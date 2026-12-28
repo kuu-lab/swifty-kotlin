@@ -321,3 +321,26 @@ private def scan (s : String) (legacy : UInt64) :=
 #guard scan "$$$\"" 1 == #[0,0,0,0]
 end ParserProofs.Tests.AnnotationCoreHelpers
 end
+
+section
+namespace ParserProofs.Tests.JVMRepeatableAnnotationWire
+
+private def repeatableWords (values : Array UInt64) : UInt8 × UInt8 × UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.JVMRepeatableAnnotations.run ⟨values⟩
+  (result.valid, result.error, result.errorDescriptor, result.items)
+
+#guard repeatableWords #[0,0] == (1,0,0,#[])
+#guard repeatableWords #[5,1,2,1,2,1,3,10,20,0] == (1,0,0,#[1,3,0,2,4,1,2,1,3])
+#guard repeatableWords #[4,1,2,1,3,3,10,0,0] == (1,0,0,#[1,2,0,2,0,1,0,3])
+#guard repeatableWords #[3,1,2,1,2,2,0] == (1,2,1,#[])
+#guard repeatableWords #[3,2,1,1,2,2,0] == (1,2,1,#[])
+#guard repeatableWords #[2,1,1,1,1] == (1,2,1,#[])
+#guard repeatableWords #[4,3,3,1,1,3,0,0,0] == (1,1,3,#[])
+#guard repeatableWords #[2,1,2,2,2,0] == (1,0,0,#[0,0,0,1])
+#guard repeatableWords #[1,0,1,0] == (0,0,0,#[])
+#guard repeatableWords #[1,2,1,0] == (0,0,0,#[])
+#guard repeatableWords #[2,1,1,1] == (0,0,0,#[])
+#guard repeatableWords #[0,0,0] == (0,0,0,#[])
+
+end ParserProofs.Tests.JVMRepeatableAnnotationWire
+end

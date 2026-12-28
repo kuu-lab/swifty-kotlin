@@ -148,27 +148,25 @@ package enum Inflater {
         else {
             throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
         }
-        let input = [
-            bitCountWord,
-            indexWord,
-            inputCountWord,
-            outputRemainingWord,
-            header[0],
-            header[1],
-            header[2],
-            header[3],
-        ]
-        guard let cells = LeanParser.klibStoredBlock(input), let status = cells.first else {
+        guard let plan = LeanParser.klibStoredBlock(KlibStoredBlockInput(
+            bitCount: bitCountWord,
+            index: indexWord,
+            inputCount: inputCountWord,
+            outputRemaining: outputRemainingWord,
+            lenLo: header[0],
+            lenHi: header[1],
+            nlenLo: header[2],
+            nlenHi: header[3]
+        )) else {
             throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
         }
-        switch status {
+        switch plan.status {
         case 0:
-            guard cells.count == 6,
-                  let alignedPosition = Int(exactly: cells[1]),
-                  let length = Int(exactly: cells[2]),
-                  let copyStart = Int(exactly: cells[3]),
-                  let copyEnd = Int(exactly: cells[4]),
-                  let nextPosition = Int(exactly: cells[5]),
+            guard let alignedPosition = Int(exactly: plan.alignedPosition),
+                  let length = Int(exactly: plan.length),
+                  let copyStart = Int(exactly: plan.copyStart),
+                  let copyEnd = Int(exactly: plan.copyEnd),
+                  let nextPosition = Int(exactly: plan.nextPosition),
                   alignedPosition == alignedOffset,
                   copyStart == alignedPosition + 4,
                   copyEnd == copyStart + length,

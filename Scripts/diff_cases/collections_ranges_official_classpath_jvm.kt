@@ -548,6 +548,33 @@ private fun caseJvmRandomAccessTypealias() {
     println((java.util.LinkedList<Int>() as Any) is RandomAccess)
 }
 
+private fun caseCollectionFactoryBinding() {
+    val elements = arrayOf(3, 1, 3)
+    val nullable = arrayOf("a", null, "b", "a")
+    val pairs = arrayOf("x" to 1, "y" to 2, "x" to 3)
+    println(listOf(element = 7))
+    println(listOf(*elements))
+    println(listOfNotNull(element = "a"))
+    println(listOfNotNull(*nullable))
+    println(mutableListOf(*elements))
+    println(arrayListOf(*elements))
+    println(setOf(element = 7))
+    println(setOf(*elements))
+    println(setOfNotNull(element = "a"))
+    println(setOfNotNull(*nullable))
+    println(mutableSetOf(*elements))
+    val hash = hashSetOf(*elements)
+    println(hash.size)
+    println(hash.contains(1))
+    println(linkedSetOf(*elements))
+    println(mapOf(pair = "z" to 9))
+    println(mapOf(*pairs))
+    println(mutableMapOf(*pairs))
+    println(emptyList<Int>())
+    println(emptySet<Int>())
+    println(emptyMap<String, Int>())
+}
+
 private class RangeOperatorDispatchProbe(val value: Int) {
     operator fun rangeTo(other: RangeOperatorDispatchProbe): String {
         println("rangeTo")
@@ -577,6 +604,8 @@ private fun caseRangeOperatorDispatchOrder() {
 }
 
 fun main() {
+    println("[collection_factory_binding]")
+    caseCollectionFactoryBinding()
     println("[range_operator_dispatch_order]")
     caseRangeOperatorDispatchOrder()
     println("[random_access_jdk_typealias]")

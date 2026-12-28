@@ -125,27 +125,28 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
-    struct JVMRawMethodLayout {
-        struct Attribute {
-            let nameIndex: Int
-            let payload: Range<Int>
+/// Package-level classfile scan ABI. Consumers provide name matching, not an IR constant pool.
+package enum LeanJVMRawClassfile {
+    package struct JVMRawMethodLayout {
+        package struct Attribute {
+            package let nameIndex: Int
+            package let payload: Range<Int>
         }
 
-        let access: UInt16
-        let nameIndex: Int
-        let descriptorIndex: Int
-        let attributes: [Attribute]
-        let code: Range<Int>?
-        let end: Int
+        package let access: UInt16
+        package let nameIndex: Int
+        package let descriptorIndex: Int
+        package let attributes: [Attribute]
+        package let code: Range<Int>?
+        package let end: Int
     }
 
-    struct JVMRawCodeLayout {
-        let maxStack: UInt16
-        let maxLocals: UInt16
-        let code: Range<Int>
-        let exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)]
-        let stackMap: Range<Int>?
+    package struct JVMRawCodeLayout {
+        package let maxStack: UInt16
+        package let maxLocals: UInt16
+        package let code: Range<Int>
+        package let exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)]
+        package let stackMap: Range<Int>?
     }
 
     private typealias MatchName = @convention(c) (UnsafeMutableRawPointer, UInt16) -> UInt8
@@ -159,10 +160,10 @@ extension LeanParser {
         let emitRow: (Int, Int, Int, Int) -> Void
     }
 
-    private static let rawMethodScanner = featureSymbol("kswiftk_lean_parser_scan_jvm_raw_method", as: RawScanner.self)
-    private static let rawCodeScanner = featureSymbol("kswiftk_lean_parser_scan_jvm_raw_code", as: RawScanner.self)
+    private static let rawMethodScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_method", as: RawScanner.self)
+    private static let rawCodeScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_code", as: RawScanner.self)
 
-    static func scanJVMRawMethod(
+    package static func scanJVMRawMethod(
         _ bytes: [UInt8], at start: Int, codeNameIndices: Set<Int>
     ) -> JVMRawMethodLayout? {
         var attributes: [JVMRawMethodLayout.Attribute] = []
@@ -178,14 +179,15 @@ extension LeanParser {
         )
     }
 
-    static func scanJVMRawCode(
-        _ bytes: [UInt8], at start: Int, size: Int, pool: JVMRawConstantPool
+    package static func scanJVMRawCode(
+        _ bytes: [UInt8], at start: Int, size: Int,
+        matchesStackMapName: @escaping (Int) -> Bool
     ) -> JVMRawCodeLayout? {
         guard start >= 0, start <= bytes.count, size >= 0, size <= bytes.count - start else { return nil }
         var exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)] = []
         guard let words = scanJVMRawLayout(
             rawCodeScanner, bytes, start: start, end: start + size,
-            matchesName: { pool.utf8($0) == "StackMapTable" },
+            matchesName: matchesStackMapName,
             emitRow: { lower, upper, handler, type in
                 exceptions.append((UInt16(lower), UInt16(upper), UInt16(handler), UInt16(type)))
             }
@@ -475,37 +477,31 @@ package struct LeanWasmBoxUnboxClassification: Equatable {
     package let helper: String?
 }
 
-extension LeanParser {
-    /// Runs the Lean Wasm box/unbox family classifier and helper selector.
-    static func wasmBoxUnboxClassification(_ name: String) -> LeanWasmBoxUnboxClassification? {
-        let bytes = Array(name.utf8)
-        var input = [UInt64(bytes.count)]
-        input.append(contentsOf: bytes.map(UInt64.init))
-
-        let maximumHelperByteCount = 64
-        let outputCapacity = 2 + maximumHelperByteCount
-        guard let result = runScan(WasmBoxUnboxFFIInput(words: input), capacityBoost: outputCapacity),
-              result.valid else { return nil }
-        let output = result.words
-        let wordCount = output.count
-        guard wordCount >= 2, wordCount <= outputCapacity,
-              let family = LeanWasmBoxUnboxFamily(rawValue: output[0])
-        else { return nil }
-
-        let helperByteCount = Int(output[1])
-        guard helperByteCount <= maximumHelperByteCount, 2 + helperByteCount == Int(wordCount),
-              output[2 ..< (2 + helperByteCount)].allSatisfy({ $0 <= 255 })
-        else { return nil }
-        let helperBytes = output[2 ..< (2 + helperByteCount)].map { UInt8($0) }
-        return LeanWasmBoxUnboxClassification(
-            family: family,
-            helper: helperBytes.isEmpty ? nil : String(decoding: helperBytes, as: UTF8.self)
-        )
-    }
-}
-
+/// Runs the Lean Wasm box/unbox family classifier and helper selector.
 package func classifyWasmBoxUnboxNameWithLean(_ name: String) -> LeanWasmBoxUnboxClassification? {
-    LeanParser.wasmBoxUnboxClassification(name)
+    let bytes = Array(name.utf8)
+    var input = [UInt64(bytes.count)]
+    input.append(contentsOf: bytes.map(UInt64.init))
+
+    let maximumHelperByteCount = 64
+    let outputCapacity = 2 + maximumHelperByteCount
+    guard let result = LeanParser.runScan(WasmBoxUnboxFFIInput(words: input), capacityBoost: outputCapacity),
+          result.valid else { return nil }
+    let output = result.words
+    let wordCount = output.count
+    guard wordCount >= 2, wordCount <= outputCapacity,
+          let family = LeanWasmBoxUnboxFamily(rawValue: output[0])
+    else { return nil }
+
+    let helperByteCount = Int(output[1])
+    guard helperByteCount <= maximumHelperByteCount, 2 + helperByteCount == Int(wordCount),
+          output[2 ..< (2 + helperByteCount)].allSatisfy({ $0 <= 255 })
+    else { return nil }
+    let helperBytes = output[2 ..< (2 + helperByteCount)].map { UInt8($0) }
+    return LeanWasmBoxUnboxClassification(
+        family: family,
+        helper: helperBytes.isEmpty ? nil : String(decoding: helperBytes, as: UTF8.self)
+    )
 }
 
 extension LeanParser {
@@ -603,71 +599,6 @@ package struct LeanWasmLocalSlotPlan {
     package let nextLocal: Int
 }
 
-extension LeanParser {
-    static func wasmLocalSlots(
-        parameterCount: Int,
-        bodyCount: Int,
-        allowReuse: Bool,
-        definitions: [(expression: Int32, position: Int)],
-        uses: [(expression: Int32, position: Int)],
-        boundaries: [Int],
-        loops: [(open: Int, close: Int)]
-    ) -> LeanWasmLocalSlotPlan? {
-        guard parameterCount >= 0, bodyCount >= 0,
-              definitions.allSatisfy({ $0.expression >= 0 && $0.position >= 0 }),
-              uses.allSatisfy({ $0.expression >= 0 && $0.position >= 0 }),
-              boundaries.allSatisfy({ $0 >= 0 }),
-              loops.allSatisfy({ $0.open >= 0 && $0.close >= 0 })
-        else { return nil }
-
-        var input: [UInt64] = [UInt64(parameterCount), UInt64(bodyCount), allowReuse ? 1 : 0]
-        input.append(UInt64(definitions.count))
-        for event in definitions {
-            input.append(UInt64(UInt32(bitPattern: event.expression)))
-            input.append(UInt64(event.position))
-        }
-        input.append(UInt64(uses.count))
-        for event in uses {
-            input.append(UInt64(UInt32(bitPattern: event.expression)))
-            input.append(UInt64(event.position))
-        }
-        input.append(UInt64(boundaries.count))
-        input.append(contentsOf: boundaries.map(UInt64.init))
-        input.append(UInt64(loops.count))
-        for loop in loops {
-            input.append(UInt64(loop.open))
-            input.append(UInt64(loop.close))
-        }
-
-        let outputCapacity = definitions.count * 2 + 3
-        guard let result = runScan(
-            WasmLocalSlotsInput(words: input),
-            capacityBoost: outputCapacity + 4
-        ), result.valid != 0, result.output.count >= 3, result.output.count <= outputCapacity else { return nil }
-        let output = result.output
-
-        let assignmentCount = Int(output[0])
-        guard assignmentCount <= definitions.count, 1 + assignmentCount * 2 + 2 == output.count else { return nil }
-        var localByExpression: [Int32: Int] = [:]
-        var offset = 1
-        for _ in 0..<assignmentCount {
-            let expression = Int32(bitPattern: UInt32(output[offset]))
-            let local = Int(output[offset + 1])
-            guard local >= parameterCount else { return nil }
-            localByExpression[expression] = local
-            offset += 2
-        }
-        let scratchLocal = Int(output[offset])
-        let nextLocal = Int(output[offset + 1])
-        guard scratchLocal >= parameterCount, nextLocal == scratchLocal + 8 else { return nil }
-        return LeanWasmLocalSlotPlan(
-            localByExpression: localByExpression,
-            scratchLocal: scratchLocal,
-            nextLocal: nextLocal
-        )
-    }
-}
-
 package func planWasmLocalSlotsWithLean(
     parameterCount: Int,
     bodyCount: Int,
@@ -677,14 +608,57 @@ package func planWasmLocalSlotsWithLean(
     boundaries: [Int],
     loops: [(open: Int, close: Int)]
 ) -> LeanWasmLocalSlotPlan? {
-    LeanParser.wasmLocalSlots(
-        parameterCount: parameterCount,
-        bodyCount: bodyCount,
-        allowReuse: allowReuse,
-        definitions: definitions,
-        uses: uses,
-        boundaries: boundaries,
-        loops: loops
+    guard parameterCount >= 0, bodyCount >= 0,
+          definitions.allSatisfy({ $0.expression >= 0 && $0.position >= 0 }),
+          uses.allSatisfy({ $0.expression >= 0 && $0.position >= 0 }),
+          boundaries.allSatisfy({ $0 >= 0 }),
+          loops.allSatisfy({ $0.open >= 0 && $0.close >= 0 })
+    else { return nil }
+
+    var input: [UInt64] = [UInt64(parameterCount), UInt64(bodyCount), allowReuse ? 1 : 0]
+    input.append(UInt64(definitions.count))
+    for event in definitions {
+        input.append(UInt64(UInt32(bitPattern: event.expression)))
+        input.append(UInt64(event.position))
+    }
+    input.append(UInt64(uses.count))
+    for event in uses {
+        input.append(UInt64(UInt32(bitPattern: event.expression)))
+        input.append(UInt64(event.position))
+    }
+    input.append(UInt64(boundaries.count))
+    input.append(contentsOf: boundaries.map(UInt64.init))
+    input.append(UInt64(loops.count))
+    for loop in loops {
+        input.append(UInt64(loop.open))
+        input.append(UInt64(loop.close))
+    }
+
+    let outputCapacity = definitions.count * 2 + 3
+    guard let result = LeanParser.runScan(
+        WasmLocalSlotsInput(words: input),
+        capacityBoost: outputCapacity + 4
+    ), result.valid != 0, result.output.count >= 3, result.output.count <= outputCapacity else { return nil }
+    let output = result.output
+
+    let assignmentCount = Int(output[0])
+    guard assignmentCount <= definitions.count, 1 + assignmentCount * 2 + 2 == output.count else { return nil }
+    var localByExpression: [Int32: Int] = [:]
+    var offset = 1
+    for _ in 0..<assignmentCount {
+        let expression = Int32(bitPattern: UInt32(output[offset]))
+        let local = Int(output[offset + 1])
+        guard local >= parameterCount else { return nil }
+        localByExpression[expression] = local
+        offset += 2
+    }
+    let scratchLocal = Int(output[offset])
+    let nextLocal = Int(output[offset + 1])
+    guard scratchLocal >= parameterCount, nextLocal == scratchLocal + 8 else { return nil }
+    return LeanWasmLocalSlotPlan(
+        localByExpression: localByExpression,
+        scratchLocal: scratchLocal,
+        nextLocal: nextLocal
     )
 }
 
@@ -724,88 +698,68 @@ package func resolveWasmMemberThunkWithLean(fqName: [String], parameterCount: In
     requireLeanResult(LeanParser.wasmMemberThunk(fqName: fqName, parameterCount: parameterCount))
 }
 
-extension LeanParser {
-    static func wasmModuleSections(
-        exports: [(name: String, kind: UInt8, index: Int)],
-        memoryName: String?,
-        tableFunctions: [Int]
-    ) -> (exports: [UInt8], elements: [UInt8]?)? {
-        var input: [UInt64] = [
-            UInt64(exports.count),
-            memoryName.map { UInt64($0.utf8.count) } ?? UInt64.max,
-            UInt64(tableFunctions.count),
-        ]
-        let maxULEBSize = 10
-        var outputCapacity = 1 + maxULEBSize
-        for export in exports {
-            let name = export.name.utf8
-            input.append(UInt64(name.count))
-            input.append(contentsOf: name.lazy.map(UInt64.init))
-            input.append(UInt64(export.kind))
-            input.append(UInt64(export.index))
-            outputCapacity += name.count + 2 * maxULEBSize + 1
-        }
-        if let name = memoryName?.utf8 {
-            input.append(contentsOf: name.lazy.map(UInt64.init))
-            outputCapacity += name.count + maxULEBSize + 2
-        }
-        if !tableFunctions.isEmpty {
-            input.append(contentsOf: tableFunctions.lazy.map(UInt64.init))
-            outputCapacity += 5 + maxULEBSize * (1 + tableFunctions.count)
-        }
-
-        guard let result = runScan(WasmModuleSectionsFFIInput(words: input), capacityBoost: outputCapacity),
-              result.valid else { return nil }
-        let output = result.words
-        let written = output.count
-        guard written >= 2, written <= outputCapacity, output[0] > 0, output[0] < written else {
-            return nil
-        }
-        let elementStart = 1 + Int(output[0])
-        let end = Int(written)
-        return (
-            output[1..<elementStart].map(UInt8.init),
-            elementStart == end ? nil : output[elementStart..<end].map(UInt8.init)
-        )
-    }
-}
-
 package func encodeWasmModuleSectionsWithLean(
     exports: [(name: String, kind: UInt8, index: Int)],
     memoryName: String?,
     tableFunctions: [Int]
 ) -> (exports: [UInt8], elements: [UInt8]?)? {
-    LeanParser.wasmModuleSections(exports: exports, memoryName: memoryName, tableFunctions: tableFunctions)
-}
-
-extension LeanParser {
-    static func wasmStorageSections(
-        tableFunctionCount: Int, memoryMinPages: UInt64, globals: [(mutable: Bool, initValue: Int64)]
-    ) -> [UInt8]? {
-        var input = [UInt64(tableFunctionCount), memoryMinPages]
-        input.reserveCapacity(2 + 2 * globals.count)
-        for global in globals {
-            input.append(global.mutable ? 1 : 0)
-            input.append(UInt64(bitPattern: global.initValue))
-        }
-
-        // At most 68 bytes for three section headers, both limits and the global count.
-        // Each global adds four fixed bytes and at most ten signed LEB128 bytes.
-        let capacity = 68 + 14 * globals.count
-        guard let result = runScan(WasmStorageSectionsInput(words: input),
-                                   capacityBoost: 12 * globals.count + 4),
-              result.valid, result.words.count <= capacity
-        else { return nil }
-        return result.words.map(UInt8.init)
+    var input: [UInt64] = [
+        UInt64(exports.count),
+        memoryName.map { UInt64($0.utf8.count) } ?? UInt64.max,
+        UInt64(tableFunctions.count),
+    ]
+    let maxULEBSize = 10
+    var outputCapacity = 1 + maxULEBSize
+    for export in exports {
+        let name = export.name.utf8
+        input.append(UInt64(name.count))
+        input.append(contentsOf: name.lazy.map(UInt64.init))
+        input.append(UInt64(export.kind))
+        input.append(UInt64(export.index))
+        outputCapacity += name.count + 2 * maxULEBSize + 1
     }
+    if let name = memoryName?.utf8 {
+        input.append(contentsOf: name.lazy.map(UInt64.init))
+        outputCapacity += name.count + maxULEBSize + 2
+    }
+    if !tableFunctions.isEmpty {
+        input.append(contentsOf: tableFunctions.lazy.map(UInt64.init))
+        outputCapacity += 5 + maxULEBSize * (1 + tableFunctions.count)
+    }
+
+    guard let result = LeanParser.runScan(WasmModuleSectionsFFIInput(words: input), capacityBoost: outputCapacity),
+          result.valid else { return nil }
+    let output = result.words
+    let written = output.count
+    guard written >= 2, written <= outputCapacity, output[0] > 0, output[0] < written else {
+        return nil
+    }
+    let elementStart = 1 + Int(output[0])
+    let end = Int(written)
+    return (
+        output[1..<elementStart].map(UInt8.init),
+        elementStart == end ? nil : output[elementStart..<end].map(UInt8.init)
+    )
 }
 
 package func encodeWasmStorageSectionsWithLean(
     tableFunctionCount: Int, memoryMinPages: UInt64, globals: [(mutable: Bool, initValue: Int64)]
 ) -> [UInt8]? {
-    LeanParser.wasmStorageSections(
-        tableFunctionCount: tableFunctionCount, memoryMinPages: memoryMinPages, globals: globals
-    )
+    var input = [UInt64(tableFunctionCount), memoryMinPages]
+    input.reserveCapacity(2 + 2 * globals.count)
+    for global in globals {
+        input.append(global.mutable ? 1 : 0)
+        input.append(UInt64(bitPattern: global.initValue))
+    }
+
+    // At most 68 bytes for three section headers, both limits and the global count.
+    // Each global adds four fixed bytes and at most ten signed LEB128 bytes.
+    let capacity = 68 + 14 * globals.count
+    guard let result = LeanParser.runScan(WasmStorageSectionsInput(words: input),
+                               capacityBoost: 12 * globals.count + 4),
+          result.valid, result.words.count <= capacity
+    else { return nil }
+    return result.words.map(UInt8.init)
 }
 
 
@@ -814,38 +768,29 @@ package struct LeanWasmTableRegistration {
     package let tableFunctions: [Int]
 }
 
-extension LeanParser {
-    static func wasmTableSlot(tableFunctions: [Int], functionIndex: Int) -> LeanWasmTableRegistration? {
-        guard tableFunctions.allSatisfy({ $0 >= 0 }), functionIndex >= 0
-        else { return nil }
+package func registerWasmTableSlotWithLean(tableFunctions: [Int], functionIndex: Int) -> LeanWasmTableRegistration? {
+    guard tableFunctions.allSatisfy({ $0 >= 0 }), functionIndex >= 0
+    else { return nil }
 
-        var input = [UInt64(tableFunctions.count)]
-        input.append(contentsOf: tableFunctions.map(UInt64.init))
-        input.append(UInt64(functionIndex))
+    var input = [UInt64(tableFunctions.count)]
+    input.append(contentsOf: tableFunctions.map(UInt64.init))
+    input.append(UInt64(functionIndex))
 
-        let outputCapacity = tableFunctions.count + 3
-        guard let result = runScan(
-            WasmTableSlotsInput(words: input),
-            capacityBoost: outputCapacity + 4
-        ), result.valid != 0 else { return nil }
+    let outputCapacity = tableFunctions.count + 3
+    guard let result = LeanParser.runScan(
+        WasmTableSlotsInput(words: input),
+        capacityBoost: outputCapacity + 4
+    ), result.valid != 0 else { return nil }
 
-        let slot = Int(result.slot)
-        let newCount = Int(result.tableCount)
-        guard result.table.count == newCount,
-              newCount == tableFunctions.count || newCount == tableFunctions.count + 1,
-              slot >= 0, slot < max(newCount, 1)
-        else { return nil }
-        let newTable = result.table.map { Int($0) }
-        guard newTable.allSatisfy({ $0 >= 0 }) else { return nil }
-        return LeanWasmTableRegistration(slot: slot, tableFunctions: newTable)
-    }
-}
-
-package func registerWasmTableSlotWithLean(
-    tableFunctions: [Int],
-    functionIndex: Int
-) -> LeanWasmTableRegistration? {
-    LeanParser.wasmTableSlot(tableFunctions: tableFunctions, functionIndex: functionIndex)
+    let slot = Int(result.slot)
+    let newCount = Int(result.tableCount)
+    guard result.table.count == newCount,
+          newCount == tableFunctions.count || newCount == tableFunctions.count + 1,
+          slot >= 0, slot < max(newCount, 1)
+    else { return nil }
+    let newTable = result.table.map { Int($0) }
+    guard newTable.allSatisfy({ $0 >= 0 }) else { return nil }
+    return LeanWasmTableRegistration(slot: slot, tableFunctions: newTable)
 }
 
 package enum LeanWasmSectionEncoder {
@@ -901,93 +846,89 @@ package enum LeanWasmSectionEncoder {
 
 // MARK: - ReflectionMetadataSerialization
 
+/// Encodes reflection records as a transport byte stream and decodes the
+/// packed byte blob returned by the generated Lean word binding. All
+/// serialization decisions (simple-name selection, interning, saturation,
+/// offsets, and output bytes) are made by Lean.
 package func serializeReflectionMetadataWithLean(records: [MetadataRecord]) -> Data? {
-    LeanParser.reflectionMetadataSerialization(records: records)
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(records.count * 40)
+
+    func appendLE32(_ value: UInt32) {
+        bytes.append(UInt8(value & 0xff))
+        bytes.append(UInt8((value >> 8) & 0xff))
+        bytes.append(UInt8((value >> 16) & 0xff))
+        bytes.append(UInt8((value >> 24) & 0xff))
+    }
+    func appendLE64(_ value: UInt64) {
+        for shift in stride(from: 0, through: 56, by: 8) {
+            bytes.append(UInt8((value >> UInt64(shift)) & 0xff))
+        }
+    }
+    func appendSignedMagnitude(_ value: Int) {
+        bytes.append(value < 0 ? 1 : 0)
+        appendLE64(UInt64(value.magnitude))
+    }
+    func appendStringLength(_ string: String) {
+        appendLE32(UInt32(string.utf8.count))
+    }
+
+    for record in records {
+        bytes.append(LeanParser.symbolKindTransportOrdinal(record.kind))
+        var flags: UInt8 = 0
+        if record.isDataClass { flags |= 1 << 0 }
+        if record.isSealedClass { flags |= 1 << 1 }
+        if record.isValueClass { flags |= 1 << 2 }
+        if record.isSuspend { flags |= 1 << 3 }
+        if record.isInline { flags |= 1 << 4 }
+        bytes.append(flags)
+        appendSignedMagnitude(record.arity)
+
+        bytes.append(record.declaredFieldCount == nil ? 0 : 1)
+        appendSignedMagnitude(record.declaredFieldCount ?? 0)
+
+        bytes.append(record.declaredInstanceSizeWords == nil ? 0 : 1)
+        appendSignedMagnitude(record.declaredInstanceSizeWords ?? 0)
+
+        bytes.append(record.superFQName == nil ? 0 : 1)
+        appendStringLength(record.fqName)
+        appendStringLength(record.superFQName ?? "")
+        bytes.append(contentsOf: record.fqName.utf8)
+        if let superFQName = record.superFQName {
+            bytes.append(contentsOf: superFQName.utf8)
+        }
+    }
+
+    // A deduplicated table cannot be larger than carrying every input
+    // string plus one simple-name entry per record. The boost covers the
+    // word-stream transport's output-capacity heuristic; it is not part of
+    // the serialized format.
+    let inputStringBytes = records.reduce(0) {
+        $0 + $1.fqName.utf8.count + ($1.superFQName?.utf8.count ?? 0)
+    }
+    let byteUpperBound = 16 + records.count * 24 + 4 + records.count * 12 + inputStringBytes * 2
+    guard let result = LeanParser.runScan(
+        ReflectionMetadataSerializationInput(bytes: bytes, recordCount: UInt64(records.count)),
+        capacityBoost: byteUpperBound / 8 + 64
+    ), let byteCountWord = result.words.first,
+          byteCountWord > 0,
+          byteCountWord <= UInt64(Int.max)
+    else { return nil }
+
+    let byteCount = Int(byteCountWord)
+    let packed = Array(result.words.dropFirst())
+    guard packed.count >= (byteCount + 7) / 8 else { return nil }
+    var output = Data()
+    output.reserveCapacity(byteCount)
+    for index in 0 ..< byteCount {
+        let word = packed[index / 8]
+        let shift = UInt64((index % 8) * 8)
+        output.append(UInt8((word >> shift) & 0xff))
+    }
+    return output
 }
 
 extension LeanParser {
-    /// Encodes reflection records as a transport byte stream and decodes the
-    /// packed byte blob returned by the generated Lean word binding. All
-    /// serialization decisions (simple-name selection, interning, saturation,
-    /// offsets, and output bytes) are made by Lean.
-    static func reflectionMetadataSerialization(records: [MetadataRecord]) -> Data? {
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(records.count * 40)
-
-        func appendLE32(_ value: UInt32) {
-            bytes.append(UInt8(value & 0xff))
-            bytes.append(UInt8((value >> 8) & 0xff))
-            bytes.append(UInt8((value >> 16) & 0xff))
-            bytes.append(UInt8((value >> 24) & 0xff))
-        }
-        func appendLE64(_ value: UInt64) {
-            for shift in stride(from: 0, through: 56, by: 8) {
-                bytes.append(UInt8((value >> UInt64(shift)) & 0xff))
-            }
-        }
-        func appendSignedMagnitude(_ value: Int) {
-            bytes.append(value < 0 ? 1 : 0)
-            appendLE64(UInt64(value.magnitude))
-        }
-        func appendStringLength(_ string: String) {
-            appendLE32(UInt32(string.utf8.count))
-        }
-
-        for record in records {
-            bytes.append(symbolKindTransportOrdinal(record.kind))
-            var flags: UInt8 = 0
-            if record.isDataClass { flags |= 1 << 0 }
-            if record.isSealedClass { flags |= 1 << 1 }
-            if record.isValueClass { flags |= 1 << 2 }
-            if record.isSuspend { flags |= 1 << 3 }
-            if record.isInline { flags |= 1 << 4 }
-            bytes.append(flags)
-            appendSignedMagnitude(record.arity)
-
-            bytes.append(record.declaredFieldCount == nil ? 0 : 1)
-            appendSignedMagnitude(record.declaredFieldCount ?? 0)
-
-            bytes.append(record.declaredInstanceSizeWords == nil ? 0 : 1)
-            appendSignedMagnitude(record.declaredInstanceSizeWords ?? 0)
-
-            bytes.append(record.superFQName == nil ? 0 : 1)
-            appendStringLength(record.fqName)
-            appendStringLength(record.superFQName ?? "")
-            bytes.append(contentsOf: record.fqName.utf8)
-            if let superFQName = record.superFQName {
-                bytes.append(contentsOf: superFQName.utf8)
-            }
-        }
-
-        // A deduplicated table cannot be larger than carrying every input
-        // string plus one simple-name entry per record. The boost covers the
-        // word-stream transport's output-capacity heuristic; it is not part of
-        // the serialized format.
-        let inputStringBytes = records.reduce(0) {
-            $0 + $1.fqName.utf8.count + ($1.superFQName?.utf8.count ?? 0)
-        }
-        let byteUpperBound = 16 + records.count * 24 + 4 + records.count * 12 + inputStringBytes * 2
-        guard let result = runScan(
-            ReflectionMetadataSerializationInput(bytes: bytes, recordCount: UInt64(records.count)),
-            capacityBoost: byteUpperBound / 8 + 64
-        ), let byteCountWord = result.words.first,
-              byteCountWord > 0,
-              byteCountWord <= UInt64(Int.max)
-        else { return nil }
-
-        let byteCount = Int(byteCountWord)
-        let packed = Array(result.words.dropFirst())
-        guard packed.count >= (byteCount + 7) / 8 else { return nil }
-        var output = Data()
-        output.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = packed[index / 8]
-            let shift = UInt64((index % 8) * 8)
-            output.append(UInt8((word >> shift) & 0xff))
-        }
-        return output
-    }
-
     /// Transport-only encoding of the `SymbolKind` cases in declaration order.
     /// The emitted metadata ordinal is fixed by Lean's serializer.
     static func symbolKindTransportOrdinal(_ kind: SymbolKind) -> UInt8 {
@@ -1060,9 +1001,7 @@ extension LeanParser {
 // MARK: - VirtualCallABI
 
 extension LeanParser {
-    private static let virtualCallABIScalarBinding: VirtualCallABIScalar? = {
-        VirtualCallABIScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let virtualCallABIScalarBinding: VirtualCallABIScalar? = VirtualCallABIScalar(resolve: resolveFeatureSymbol)
 
     static func virtualCallABIDecision(
         _ evidence: LeanVirtualCallABIPlanner.Evidence
@@ -1649,9 +1588,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func runtimeVariantSelection(_ input: [UInt64]) -> (found: Bool, position: Int)? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(RuntimeVariantInput(words: Array(input.dropFirst()))) else { return nil }
+    static func runtimeVariantSelection(words: [UInt64]) -> (found: Bool, position: Int)? {
+        guard let result = runScan(RuntimeVariantInput(words: words)) else { return nil }
         guard result.status <= 1, result.position <= UInt64(Int.max) else { return nil }
         return (result.status == 1, Int(result.position))
     }
@@ -1660,9 +1598,7 @@ extension LeanParser {
 // MARK: - RuntimeBuiltinCallee
 
 extension LeanParser {
-    private static let runtimeBuiltinCalleeScalarBinding: RuntimeBuiltinCalleeScalar? = {
-        RuntimeBuiltinCalleeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let runtimeBuiltinCalleeScalarBinding: RuntimeBuiltinCalleeScalar? = RuntimeBuiltinCalleeScalar(resolve: resolveFeatureSymbol)
 
     static func runtimeBuiltinCalleeDecision(
         calleeKind: LeanBindings.RuntimeBuiltinKind,

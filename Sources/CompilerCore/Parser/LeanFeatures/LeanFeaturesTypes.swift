@@ -3,13 +3,10 @@ import Foundation
 // MARK: - TypeSupport
 
 extension LeanParser {
-    static func typeArgumentsEndScan(_ input: [UInt64]) -> Int? {
-        guard input.count >= 2 else { return nil }
-        let count = Int(input[0])
-        guard input.count == 2 + count else { return nil }
+    static func typeArgumentsEndScan(tokens: [UInt64], startPos: UInt64) -> Int? {
         guard let result = runScan(TypeArgumentsEndInput(
-            tokens: Array(input.dropFirst(2)),
-            startPos: input[1]
+            tokens: tokens,
+            startPos: startPos
         )) else { return nil }
         guard result.endIndex <= UInt64(Int.max) else { return nil }
         return Int(result.endIndex)
@@ -516,9 +513,7 @@ extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: the
     /// symbol is resolved once, and a missing symbol disables only this
     /// feature without affecting others.
-    private static let captureVarianceScalarBinding: CaptureVarianceScalar? = {
-        CaptureVarianceScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let captureVarianceScalarBinding: CaptureVarianceScalar? = CaptureVarianceScalar(resolve: resolveFeatureSymbol)
 
     static func captureVarianceComposition(
         outer: LeanBindings.CaptureVariance,
@@ -583,9 +578,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let projectionSubtypeScalarBinding: ProjectionSubtypeScalar? = {
-        ProjectionSubtypeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let projectionSubtypeScalarBinding: ProjectionSubtypeScalar? = ProjectionSubtypeScalar(resolve: resolveFeatureSymbol)
 
     static func projectionSubtypeDecision(
         lhs: LeanBindings.ProjectionKind,
@@ -603,9 +596,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let nullabilitySubtypeScalarBinding: NullabilitySubtypeScalar? = {
-        NullabilitySubtypeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let nullabilitySubtypeScalarBinding: NullabilitySubtypeScalar? = NullabilitySubtypeScalar(resolve: resolveFeatureSymbol)
 
     static func nullabilitySubtypeDecision(
         lhs: LeanBindings.Nullability,
@@ -618,9 +609,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let substituteNullabilityScalarBinding: SubstituteNullabilityScalar? = {
-        SubstituteNullabilityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let substituteNullabilityScalarBinding: SubstituteNullabilityScalar? = SubstituteNullabilityScalar(resolve: resolveFeatureSymbol)
 
     static func substituteNullabilityDecision(
         hasCapture: Bool,
@@ -638,9 +627,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let subtypeDecompositionScalarBinding: SubtypeDecompositionScalar? = {
-        SubtypeDecompositionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let subtypeDecompositionScalarBinding: SubtypeDecompositionScalar? = SubtypeDecompositionScalar(resolve: resolveFeatureSymbol)
 
     static func subtypeDecompositionDecision(
         rightIsNullable: Bool,
@@ -1019,9 +1006,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let flatStringReturnScalarBinding: FlatStringReturnScalar? = {
-        FlatStringReturnScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let flatStringReturnScalarBinding: FlatStringReturnScalar? = FlatStringReturnScalar(resolve: resolveFeatureSymbol)
 
     static func flatStringReturnMode(resultIsAggregate: Bool, bridgeable: Bool) -> LeanBindings.RestoreMode? {
         flatStringReturnScalarBinding?.call(FlatStringReturnInput(resultIsAggregate: resultIsAggregate, bridgeable: bridgeable))?.mode
@@ -1041,9 +1026,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let glbDecisionScalarBinding: GlbDecisionScalar? = {
-        GlbDecisionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let glbDecisionScalarBinding: GlbDecisionScalar? = GlbDecisionScalar(resolve: resolveFeatureSymbol)
 
     static func glbSelection(
         isEmpty: Bool, allEqual: Bool, containsNothing: Bool,
@@ -1085,9 +1068,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let lubNullabilityScalarBinding: LubNullabilityScalar? = {
-        LubNullabilityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let lubNullabilityScalarBinding: LubNullabilityScalar? = LubNullabilityScalar(resolve: resolveFeatureSymbol)
 
     static func lubNullabilityDecision(anyMarked: Bool, anyCapable: Bool, baseCapable: Bool) -> LeanBindings.LubWrap? {
         lubNullabilityScalarBinding?.call(LubNullabilityInput(anyMarked: anyMarked, anyCapable: anyCapable, baseCapable: baseCapable))?.decision
@@ -1121,9 +1102,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let nominalAlignmentScalarBinding: NominalAlignmentScalar? = {
-        NominalAlignmentScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let nominalAlignmentScalarBinding: NominalAlignmentScalar? = NominalAlignmentScalar(resolve: resolveFeatureSymbol)
 
     static func nominalAlignmentDecision(nullabilityOk: Bool, sameSymbol: Bool, reachable: Bool) -> LeanBindings.Alignment? {
         nominalAlignmentScalarBinding?.call(NominalAlignmentInput(nullabilityOk: nullabilityOk, sameSymbol: sameSymbol, reachable: reachable))?.alignment
@@ -1133,9 +1112,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let nullAssertPlanScalarBinding: NullAssertPlanScalar? = {
-        NullAssertPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let nullAssertPlanScalarBinding: NullAssertPlanScalar? = NullAssertPlanScalar(resolve: resolveFeatureSymbol)
 
     static func nullAssertDecision(
         probeCannotBeNull: Bool, hasMessage: Bool, hasPrimitiveUnbox: Bool, hasValueClassUnbox: Bool
@@ -1152,13 +1129,9 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar bindings: a
     /// missing symbol disables only this feature.
-    private static let physicalReprScalarBinding: PhysicalReprScalar? = {
-        PhysicalReprScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let physicalReprScalarBinding: PhysicalReprScalar? = PhysicalReprScalar(resolve: resolveFeatureSymbol)
 
-    private static let physicalFieldIndexScalarBinding: PhysicalFieldIndexScalar? = {
-        PhysicalFieldIndexScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let physicalFieldIndexScalarBinding: PhysicalFieldIndexScalar? = PhysicalFieldIndexScalar(resolve: resolveFeatureSymbol)
 
     static func physicalReprTag(isStringStruct: Bool) -> LeanBindings.PhysicalRepr? {
         physicalReprScalarBinding?.call(PhysicalReprInput(isStringStruct: isStringStruct))?.repr
@@ -1173,9 +1146,7 @@ extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: the
     /// symbol is resolved once, and a missing symbol disables only this
     /// feature without affecting others.
-    private static let signatureVarianceScalarBinding: SignatureVarianceScalar? = {
-        SignatureVarianceScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let signatureVarianceScalarBinding: SignatureVarianceScalar? = SignatureVarianceScalar(resolve: resolveFeatureSymbol)
 
     static func signatureVarianceScalar(
         kind: LeanBindings.ArgKind,
@@ -1201,9 +1172,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let suspendConversionScalarBinding: SuspendConversionScalar? = {
-        SuspendConversionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let suspendConversionScalarBinding: SuspendConversionScalar? = SuspendConversionScalar(resolve: resolveFeatureSymbol)
 
     static func suspendConversionDecision(
         targetIsSuspendFunction: Bool,
@@ -1221,9 +1190,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let thrownChannelPlanScalarBinding: ThrownChannelPlanScalar? = {
-        ThrownChannelPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let thrownChannelPlanScalarBinding: ThrownChannelPlanScalar? = ThrownChannelPlanScalar(resolve: resolveFeatureSymbol)
 
     static func thrownSlotPlan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> LeanBindings.ThrownChannelPlan.Plan? {
         thrownChannelPlanScalarBinding?.call(ThrownChannelPlanInput(
@@ -1235,9 +1202,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let valueClassReadPlanScalarBinding: ValueClassReadPlanScalar? = {
-        ValueClassReadPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let valueClassReadPlanScalarBinding: ValueClassReadPlanScalar? = ValueClassReadPlanScalar(resolve: resolveFeatureSymbol)
 
     static func valueClassReadPlan(
         executingConstructorThis: Bool, valueClassReceiver: Bool, nullableUnderlyingReceiver: Bool,

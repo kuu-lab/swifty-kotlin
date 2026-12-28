@@ -379,6 +379,37 @@ struct FinallyExecutionOnControlFlowTests {
         expectLabels(shadowed, expectedBreak: nil, expectedContinue: nil)
     }
 
+    @Test func testFilteredFinallyBlocksLowerInnerFirstWithOriginalStackIndices() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let ctx = fixture.driver.ctx
+        let outer = appendTypedExpr(.intLiteral(1, makeRange()), type: fixture.types.intType, fixture: fixture)
+        let middle = appendTypedExpr(.intLiteral(2, makeRange()), type: fixture.types.intType, fixture: fixture)
+        let inner = appendTypedExpr(.intLiteral(3, makeRange()), type: fixture.types.intType, fixture: fixture)
+        ctx.pushFinallyBlock(outer)
+        ctx.pushLoopControl(continueLabel: 100, breakLabel: 101, name: nil)
+        ctx.pushFinallyBlock(middle)
+        ctx.pushFinallyBlock(inner)
+
+        let shared = fixture.makeShared()
+        var instructions: [KIRInstruction] = []
+        fixture.driver.exprLowerer.inlineFinallyBlocksForBreakOrContinue(
+            label: nil, ast: shared.ast, sema: shared.sema, arena: shared.arena,
+            interner: shared.interner, propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &instructions
+        )
+        let skips = instructions.compactMap { instruction -> Int? in
+            if case let .beginFinallyCleanup(skipping) = instruction { return skipping }
+            return nil
+        }
+        let literals = instructions.compactMap { instruction -> Int64? in
+            if case let .constValue(_, .intLiteral(value)) = instruction { return value }
+            return nil
+        }
+        #expect(skips == [1, 2])
+        #expect(literals == [3, 2])
+        #expect(ctx.enclosingFinallyBlocks() == [outer, middle, inner])
+    }
+
     @Test func testFinallyBlockScopeFilteringSkipsInnerTryForBreak() {
         let ctx = KIRLoweringContext()
         ctx.pushLoopControl(continueLabel: 100, breakLabel: 101, name: nil)

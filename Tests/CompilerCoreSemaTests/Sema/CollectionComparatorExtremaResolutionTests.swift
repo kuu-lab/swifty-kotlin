@@ -41,13 +41,25 @@ struct CollectionComparatorExtremaResolutionTests {
         var targets: [String] = []
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+            guard case let .memberCall(_, name, _, args, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
                   ["maxWith", "maxWithOrNull", "minWith", "minWithOrNull"].contains(ctx.interner.resolve(name))
             else { continue }
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            #expect(binding.parameterMapping == Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) }))
+            let expectedType: TypeID
+            if symbol.fqName.first == ctx.interner.intern("probe") {
+                expectedType = sema.types.stringType
+            } else {
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                expectedType = ctx.interner.resolve(name).hasSuffix("OrNull")
+                    ? sema.types.makeNullable(sema.types.intType) : sema.types.intType
+            }
+            #expect(sema.bindings.exprType(for: id) == expectedType)
         }
         #expect(targets.sorted() == [
             "kotlin.collections.maxWith", "kotlin.collections.maxWithOrNull",

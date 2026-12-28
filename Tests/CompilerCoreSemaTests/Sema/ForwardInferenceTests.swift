@@ -138,6 +138,12 @@ struct ForwardObjectComputedPropertyInferenceTests {
         class Consumer { fun read(): Int = Chain.value }
         object Chain { val value = Later.value + 1 }
         object Later { val value = 41 }
+        class ClassOwner { object Nested { val value = 41 } }
+        interface InterfaceOwner { object Nested { val value = 42 } }
+        object ObjectOwner { object Nested { val value = 43 } }
+        fun classNested(): Int = ClassOwner.Nested.value
+        fun interfaceNested(): Int = InterfaceOwner.Nested.value
+        fun objectNested(): Int = ObjectOwner.Nested.value
         fun main() { println(Consumer().read()) }
         // Keep the Sema fixture independent of bundled stdlib checking.
         fun println(value: Int) {}
@@ -151,6 +157,12 @@ struct ForwardObjectComputedPropertyInferenceTests {
             ))
             #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
         }
+        for owner in ["ClassOwner", "InterfaceOwner", "ObjectOwner"] {
+            let property = try #require(sema.symbols.lookup(
+                fqName: [owner, "Nested", "value"].map(ctx.interner.intern)
+            ))
+            #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        }
     }
 
     @Test(arguments: [true, false])
@@ -159,12 +171,20 @@ struct ForwardObjectComputedPropertyInferenceTests {
         import model.Chain
         fun read(): Int = Chain.value
         fun text(): String = Chain.text
+        fun difference(): Int = Chain.difference
+        fun product(): Int = Chain.product
+        fun quotient(): Int = Chain.quotient
+        fun remainder(): Int = Chain.remainder
         """
         let chain = """
         package model
         object Chain {
             val value = Middle.value + 1
             val text = Later.text + "!"
+            val difference = Later.value - 1
+            val product = Later.value * 2
+            val quotient = Later.value / 2
+            val remainder = Later.value % 3
         }
         object Middle { val value = Later.value + 1 }
         """
@@ -179,7 +199,9 @@ struct ForwardObjectComputedPropertyInferenceTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        for (name, type) in [("value", sema.types.intType), ("text", sema.types.stringType)] {
+        for (name, type) in [("value", sema.types.intType), ("text", sema.types.stringType),
+                             ("difference", sema.types.intType), ("product", sema.types.intType),
+                             ("quotient", sema.types.intType), ("remainder", sema.types.intType)] {
             let property = try #require(sema.symbols.lookup(
                 fqName: ["model", "Chain", name].map(ctx.interner.intern)
             ))

@@ -85,19 +85,15 @@ extension JVMFunctionBuilder {
         let accumulatorType = emissionPlan.accumulatorType
 
         let collection = try convert(requireValue(receiverID), to: .reference("java/lang/Iterable", nullable: false))
-        let iteratorType: JVMValueType = .reference("java/util/Iterator", nullable: false)
-        guard let iterator = try jdkCall("java/lang/Iterable", "iterator", [], iteratorType, receiver: collection, interface: true) else { return nil }
+        guard let iterator = try jdkIterableIterator(collection) else { return nil }
         let accumulator = try value(accumulatorType)
         instructions.append(.constant(emissionPlan.initialAccumulator, accumulator))
         let count = emissionPlan.usesCounter ? try constant(.int(0), .int) : nil
         let loop = label(), end = label()
         mark(loop)
-        guard let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true) else { return nil }
+        guard let hasNext = try jdkIteratorHasNext(iterator) else { return nil }
         instructions.append(.jumpIfFalse(hasNext, end))
-        guard let boxedElement = try jdkCall(
-            "java/util/Iterator", "next", [], .reference("java/lang/Object", nullable: true),
-            receiver: iterator, interface: true
-        ) else { return nil }
+        guard let boxedElement = try jdkIteratorNext(iterator) else { return nil }
         let rawValue = try aggregateElement(boxedElement, type: elementType)
         let term = try convert(rawValue, to: accumulatorType)
         let next = try value(accumulatorType)
@@ -140,30 +136,25 @@ extension JVMFunctionBuilder {
         let iterableType = JVMValueType.reference("java/lang/Iterable", nullable: false)
         let iterable = try convert(requireValue(receiverID), to: iterableType)
         let operation = try requireValue(callback)
-        let iterator = try jdkCall(
-            "java/lang/Iterable", "iterator", [],
-            .reference("java/util/Iterator", nullable: false),
-            receiver: iterable,
-            interface: true
-        )!
+        let iterator = try jdkIterableIterator(iterable)!
         let resultType = try program.expressionType(id)
         let result = try value(resultType)
         let accumulatorType = try program.type(signature.params[0])
         let accumulator = try value(accumulatorType)
-        let hasFirst = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+        let hasFirst = try jdkIteratorHasNext(iterator)!
         let empty = label(), loop = label(), finished = label(), done = label()
         instructions.append(.jumpIfFalse(hasFirst, empty))
 
-        let first = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)!
+        let first = try jdkIteratorNext(iterator)!
         instructions.append(.copy(try convert(first, to: accumulatorType), accumulator))
         let values = try constructJDK("java/util/ArrayList")
         _ = try jdkCall("java/util/ArrayList", "add", [object], .boolean, receiver: values, arguments: [accumulator])
         jump(loop)
 
         mark(loop)
-        let hasNext = try jdkCall("java/util/Iterator", "hasNext", [], .boolean, receiver: iterator, interface: true)!
+        let hasNext = try jdkIteratorHasNext(iterator)!
         instructions.append(.jumpIfFalse(hasNext, finished))
-        let element = try jdkCall("java/util/Iterator", "next", [], object, receiver: iterator, interface: true)!
+        let element = try jdkIteratorNext(iterator)!
         guard let next = try invoke(operation, signature: signature, arguments: [accumulator, element], resultType: accumulatorType) else {
             throw fail("JVM Iterable runningReduce callback must return a value.", id)
         }

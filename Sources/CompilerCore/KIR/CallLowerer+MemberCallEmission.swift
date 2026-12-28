@@ -386,19 +386,15 @@ extension CallLowerer {
         sema: SemaModule,
         nullableReceiverAllowed: Bool
     ) -> Bool {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        let longType = sema.types.make(.primitive(.long, .nonNull))
-        let uintType = sema.types.make(.primitive(.uint, .nonNull))
-        let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-        let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-        let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
-        let byteType = sema.types.byteType
-        let shortType = sema.types.shortType
         var receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if nullableReceiverAllowed {
             receiverType = sema.types.makeNonNullable(receiverType)
         }
-        return receiverType == intType || receiverType == longType || receiverType == uintType || receiverType == ulongType || receiverType == ubyteType || receiverType == ushortType || receiverType == byteType || receiverType == shortType
+        guard case let .primitive(primitive, .nonNull) = sema.types.kind(of: receiverType) else { return false }
+        switch primitive {
+        case .int, .long, .uint, .ulong, .ubyte, .ushort, .byte, .short: return true
+        default: return false
+        }
     }
 
     func isNumericPrimitiveOperand(_ exprID: ExprID, sema: SemaModule) -> Bool {
@@ -422,88 +418,77 @@ extension CallLowerer {
     ) {
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let calleeText = interner.resolve(calleeName)
-        if sema.bindings.isRangeExpr(receiverExpr) {
-            let rangeMembers: Set<String> = [
-                "first", "last", "endExclusive", "step", "contains", "isEmpty", "sum", "count",
-                "toList", "forEach", "map", "mapIndexed", "mapNotNull",
-                "filter", "filterIndexed", "filterNot", "reduce", "reduceIndexed",
-                "fold", "foldIndexed", "find", "findLast", "firstOrNull",
-                "lastOrNull", "any", "all", "none", "chunked", "windowed",
-                "reversed",
-                "take", "drop", "average", "sorted",
-                "random",
-            ]
-            if rangeMembers.contains(calleeText) {
-                arguments.insert(loweredReceiverID, at: 0)
-                return
+        let needsReceiver: Bool = {
+            if sema.bindings.isRangeExpr(receiverExpr) {
+                let rangeMembers: Set<String> = [
+                    "first", "last", "endExclusive", "step", "contains", "isEmpty", "sum", "count",
+                    "toList", "forEach", "map", "mapIndexed", "mapNotNull",
+                    "filter", "filterIndexed", "filterNot", "reduce", "reduceIndexed",
+                    "fold", "foldIndexed", "find", "findLast", "firstOrNull",
+                    "lastOrNull", "any", "all", "none", "chunked", "windowed",
+                    "reversed",
+                    "take", "drop", "average", "sorted",
+                    "random",
+                ]
+                if rangeMembers.contains(calleeText) {
+                    return true
+                }
             }
-        }
-        if let chosenCallee,
-           let signature = sema.symbols.functionSignature(for: chosenCallee),
-           signature.receiverType != nil
-        {
+            if let chosenCallee {
+                return sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil
+            }
+            if unresolvedAnyMemberLinkName(
+                memberName: calleeName,
+                receiverType: receiverType,
+                argumentCount: arguments.count,
+                sema: sema,
+                interner: interner
+            ) != nil {
+                return true
+            }
+            guard prependReceiverForUnresolvedCollectionCall else {
+                return false
+            }
+            if sequenceMemberCompatibilityCallee(
+                memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
+                sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner
+            ) != nil {
+                return true
+            }
+            if Self.unresolvedCollectionMemberNames.contains(calleeText) {
+                return true
+            }
+            if calleeText == "length" {
+                return true
+            }
+            if calleeText == "name" || calleeText == "ordinal",
+               let (_, classSym) = resolveClassTypeSymbol(receiverType, sema: sema),
+               classSym.kind == .enumClass
+            {
+                return true
+            }
+            let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
+            let isCoroutineHandleReceiver = receiverClassifier.isCoroutineHandleReceiverType(receiverType)
+            if isCoroutineHandleReceiver,
+               Self.unresolvedCoroutineHandleMemberNames.contains(calleeText)
+            {
+                return true
+            }
+            let isChannelReceiver = receiverClassifier.isChannelReceiverType(receiverType)
+            if isChannelReceiver,
+               Self.unresolvedChannelMemberNames.contains(calleeText)
+            {
+                return true
+            }
+            if Self.unresolvedFlowMemberNames.contains(calleeText),
+               isFlowReceiverType(receiverType, sema: sema, interner: interner)
+            {
+                return true
+            }
+            return false
+        }()
+        if needsReceiver {
             arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if chosenCallee == nil,
-           unresolvedAnyMemberLinkName(
-               memberName: calleeName,
-               receiverType: receiverType,
-               argumentCount: arguments.count,
-               sema: sema,
-               interner: interner
-           ) != nil
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        guard chosenCallee == nil,
-              prependReceiverForUnresolvedCollectionCall
-        else {
-            return
-        }
-        if sequenceMemberCompatibilityCallee(
-            memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
-            sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner
-        ) != nil {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if Self.unresolvedCollectionMemberNames.contains(calleeText) {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if calleeText == "length" {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if calleeText == "name" || calleeText == "ordinal",
-           let (_, classSym) = resolveClassTypeSymbol(receiverType, sema: sema),
-           classSym.kind == .enumClass
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        let isCoroutineHandleReceiver = receiverClassifier.isCoroutineHandleReceiverType(receiverType)
-        if isCoroutineHandleReceiver,
-           Self.unresolvedCoroutineHandleMemberNames.contains(calleeText)
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        let isChannelReceiver = receiverClassifier.isChannelReceiverType(receiverType)
-        if isChannelReceiver,
-           Self.unresolvedChannelMemberNames.contains(calleeText)
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
-        if Self.unresolvedFlowMemberNames.contains(calleeText),
-           isFlowReceiverType(receiverType, sema: sema, interner: interner)
-        {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
         }
     }
 
@@ -553,6 +538,24 @@ extension CallLowerer {
             return true
         }
         return false
+    }
+
+    private func emitScopeHandleIfAvailable(
+        _ scope: @autoclosure () -> KIRExprID,
+        sema: SemaModule, arena: KIRArena, interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID? {
+        guard let handleSymbol = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "__kkScopeHandle"].map { interner.intern($0) }).first(where: {
+            sema.symbols.symbol($0)?.kind == .function
+        }),
+              let handleInfo = sema.symbols.symbol(handleSymbol)
+        else { return nil }
+        let scopeHandle = arena.appendTemporary(type: sema.types.anyType)
+        instructions.append(.call(
+            symbol: handleSymbol, callee: handleInfo.name, arguments: [scope()],
+            result: scopeHandle, canThrow: true
+        ))
+        return scopeHandle
     }
 
     func emitMemberCallInstruction(
@@ -646,19 +649,10 @@ extension CallLowerer {
                 instructions.append(.constValue(result: zero, value: .intLiteral(0)))
                 finalArguments[parameterIndex + 1] = zero
             }
-            if let handleSymbol = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "__kkScopeHandle"].map { interner.intern($0) }).first(where: {
-                   sema.symbols.symbol($0)?.kind == .function
-               }),
-               let handleInfo = sema.symbols.symbol(handleSymbol)
-            {
-                let scopeHandle = arena.appendTemporary(type: sema.types.anyType)
-                instructions.append(.call(
-                    symbol: handleSymbol,
-                    callee: handleInfo.name,
-                    arguments: [finalArguments[0]],
-                    result: scopeHandle,
-                    canThrow: true
-                ))
+            if let scopeHandle = emitScopeHandleIfAvailable(
+                finalArguments[0], sema: sema, arena: arena, interner: interner,
+                instructions: &instructions
+            ) {
                 finalArguments[0] = scopeHandle
             }
             finalArguments.append(contentsOf: driver.ctx.callableValueInfo(for: finalArguments[3])?.captureArguments ?? [])
@@ -964,19 +958,11 @@ extension CallLowerer {
         }
         if (loweredCalleeText == "kk_coroutine_scope_launch" || loweredCalleeText == "kk_coroutine_scope_async"),
            !finalArguments.isEmpty,
-           let handleSymbol = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "__kkScopeHandle"].map { interner.intern($0) }).first(where: {
-               sema.symbols.symbol($0)?.kind == .function
-           }),
-           let handleInfo = sema.symbols.symbol(handleSymbol)
+           let scopeHandle = emitScopeHandleIfAvailable(
+               finalArguments[0], sema: sema, arena: arena, interner: interner,
+               instructions: &instructions
+           )
         {
-            let scopeHandle = arena.appendTemporary(type: sema.types.anyType)
-            instructions.append(.call(
-                symbol: handleSymbol,
-                callee: handleInfo.name,
-                arguments: [finalArguments[0]],
-                result: scopeHandle,
-                canThrow: true
-            ))
             finalArguments[0] = scopeHandle
         }
         if loweredCalleeText == "kk_coroutine_scope_launch",
@@ -1052,13 +1038,7 @@ extension CallLowerer {
                     isSuperCall: isSuperCall,
                     qualifiedSuperType: qualifiedSuperType
                 ))
-                let continueLabel = driver.ctx.makeLoopLabel()
-                let rethrowLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-                instructions.append(.jump(continueLabel))
-                instructions.append(.label(rethrowLabel))
-                instructions.append(.rethrow(value: thrownResult))
-                instructions.append(.label(continueLabel))
+                driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
                 return
             }
         }
@@ -1289,30 +1269,27 @@ extension CallLowerer {
                 isBroadcastChannelReceiverType($0, sema: sema, interner: interner)
             } == true
             && chosenCallee.map { isChannelRuntimeBridgeCallee($0, sema: sema) } == true
-        if (loweredCallee == calleeName && !isRuntimeBridgedCallee)
-            || usesBroadcastChannelVirtualBridge
-            || usesRuntimeSetContains
-            || listIteratorInheritedDispatch
-            || isImportedLibraryLink
-            || chosenCallee.map({ isClockRuntimeVirtualBridge($0, sema: sema) }) == true
-            || chosenCallee.map({
-                isIteratorRuntimeVirtualBridge(
-                    $0,
-                    receiverTypeID: receiver.type(in: sema),
-                    sema: sema,
-                    interner: interner
-                )
-            }) == true
-            || chosenCallee.map({
-                isRuntimeBoxedCollectionVirtualBridge(
-                    $0,
-                    receiverTypeID: receiver.type(in: sema),
-                    sema: sema,
-                    interner: interner
-                )
-            }) == true
-            || usesClassReceiverListGetRuntimeBridge
-            || chosenCallee.map({ isJavaIOStreamVirtualBridge($0, sema: sema, interner: interner) }) == true,
+        if let chosenCallee,
+           (loweredCallee == calleeName && !isRuntimeBridgedCallee)
+           || usesBroadcastChannelVirtualBridge
+           || usesRuntimeSetContains
+           || listIteratorInheritedDispatch
+           || isImportedLibraryLink
+           || isClockRuntimeVirtualBridge(chosenCallee, sema: sema)
+           || isIteratorRuntimeVirtualBridge(
+               chosenCallee,
+               receiverTypeID: receiver.type(in: sema),
+               sema: sema,
+               interner: interner
+           )
+           || isRuntimeBoxedCollectionVirtualBridge(
+               chosenCallee,
+               receiverTypeID: receiver.type(in: sema),
+               sema: sema,
+               interner: interner
+           )
+           || usesClassReceiverListGetRuntimeBridge
+           || isJavaIOStreamVirtualBridge(chosenCallee, sema: sema, interner: interner),
            let inst = tryEmitVirtualDispatch(
                chosenCallee: chosenCallee, calleeName: loweredCallee,
                receiverExpr: memberExtensionDispatchReceiver == nil && receiver.typeOverride == nil ? receiver.expr : nil,
@@ -1321,7 +1298,7 @@ extension CallLowerer {
                result: result, sema: sema, arena: arena, interner: interner
            )
         {
-            if let probeEndLabel = emitFloatingPointRangeMemberProbe(
+            let probeEndLabel = emitFloatingPointRangeMemberProbe(
                 chosenCallee: chosenCallee,
                 receiverID: memberExtensionDispatchReceiver ?? receiver.loweredID,
                 sourceReceiverID: receiver.loweredID,
@@ -1331,12 +1308,9 @@ extension CallLowerer {
                 arena: arena,
                 interner: interner,
                 instructions: &instructions
-            ) {
-                instructions.append(inst)
-                instructions.append(.label(probeEndLabel))
-            } else {
-                instructions.append(inst)
-            }
+            )
+            instructions.append(inst)
+            if let probeEndLabel { instructions.append(.label(probeEndLabel)) }
             return
         }
         var callArguments = finalArguments
@@ -1406,13 +1380,7 @@ extension CallLowerer {
             // exception sentinel instead of throwing. Inside a try this is a
             // no-op — the guarded copy+check already diverted on a throw.
             if let bridgeThrownResult {
-                let continueLabel = driver.ctx.makeLoopLabel()
-                let rethrowLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: bridgeThrownResult, target: rethrowLabel))
-                instructions.append(.jump(continueLabel))
-                instructions.append(.label(rethrowLabel))
-                instructions.append(.rethrow(value: bridgeThrownResult))
-                instructions.append(.label(continueLabel))
+                driver.ctx.emitRethrowIfThrown(bridgeThrownResult, into: &instructions)
             }
             return
         }
@@ -1447,13 +1415,7 @@ extension CallLowerer {
         if let thrownResult,
            shouldRethrowThrownChannelResult(calleeName: loweredCallee, interner: interner)
         {
-            let continueLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-            instructions.append(.jump(continueLabel))
-            instructions.append(.label(rethrowLabel))
-            instructions.append(.rethrow(value: thrownResult))
-            instructions.append(.label(continueLabel))
+            driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
         }
     }
 
@@ -1712,7 +1674,7 @@ extension CallLowerer {
             return nil
         }
 
-        if calleeName == knownNames.windowed,
+        if calleeName == knownNames.windowed || calleeName == knownNames.chunked,
            let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
            !sema.symbols.isSyntheticStubSymbol(chosenCallee)
         {
@@ -1743,13 +1705,6 @@ extension CallLowerer {
                sema: sema,
                interner: interner
            )
-        {
-            return nil
-        }
-
-        if calleeName == knownNames.chunked,
-           let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-           !sema.symbols.isSyntheticStubSymbol(chosenCallee)
         {
             return nil
         }

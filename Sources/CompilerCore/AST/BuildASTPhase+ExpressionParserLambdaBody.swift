@@ -217,11 +217,7 @@ extension BuildASTPhase.ExpressionParser {
               let trailingExpr,
               case .indexedAccess = astArena.expr(trailingExpr),
               let mutation = statements.last,
-              case let .indexedAssign(_, _, valueExpr, _) = astArena.expr(mutation),
-              case let .memberCall(_, callee, typeArgs, args, _) = astArena.expr(valueExpr),
-              typeArgs.isEmpty,
-              args.isEmpty,
-              astArena.isExplicitCall(valueExpr)
+              isIndexedIncDec(mutation)
         else {
             if let diagnosticsCheckpoint {
                 diagnostics?.rollback(to: diagnosticsCheckpoint)
@@ -229,13 +225,6 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
 
-        let name = interner.resolve(callee)
-        guard name == "inc" || name == "dec" else {
-            if let diagnosticsCheckpoint {
-                diagnostics?.rollback(to: diagnosticsCheckpoint)
-            }
-            return nil
-        }
         return expression
     }
 

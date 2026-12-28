@@ -3,9 +3,8 @@ import Foundation
 // MARK: - FunctionLambdaSupport
 
 extension LeanParser {
-    static func anonymousFunctionStart(_ input: [UInt64]) -> Bool? {
-        guard !input.isEmpty else { return nil }
-        guard let result = runScan(AnonymousFunctionStartInput(tokens: Array(input.dropFirst()))) else { return nil }
+    static func anonymousFunctionStart(words: [UInt64]) -> Bool? {
+        guard let result = runScan(AnonymousFunctionStartInput(tokens: words)) else { return nil }
         return result.accepted
     }
 }
@@ -923,9 +922,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func trailingLambdaAcceptance(_ input: [UInt64]) -> Bool? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(TrailingLambdaAcceptanceInput(words: Array(input.dropFirst()))) else { return nil }
+    static func trailingLambdaAcceptance(words: [UInt64]) -> Bool? {
+        guard let result = runScan(TrailingLambdaAcceptanceInput(words: words)) else { return nil }
         guard result.accept <= 1 else { return nil }
         return result.accept == 1
     }
@@ -1077,15 +1075,15 @@ extension LeanParser {
         branches: [CallableReferenceBranchFacts]
     ) -> [CallableReferenceBranchAdaptationPlan] {
         var bytes: [UInt8] = []
-        appendBranchWord(&bytes, resultIsFunctionType ? 1 : 0)
-        appendBranchWord(&bytes, UInt64(max(0, expressionCount)))
-        appendBranchWord(&bytes, UInt64(max(0, branchTypeCount)))
-        appendBranchWord(&bytes, UInt64(branches.count))
+        appendUInt64LE(&bytes, resultIsFunctionType ? 1 : 0)
+        appendUInt64LE(&bytes, UInt64(max(0, expressionCount)))
+        appendUInt64LE(&bytes, UInt64(max(0, branchTypeCount)))
+        appendUInt64LE(&bytes, UInt64(branches.count))
         for branch in branches {
-            appendBranchWord(&bytes, branch.sameTypeAsResult ? 1 : 0)
-            appendBranchWord(&bytes, branch.isFunctionType ? 1 : 0)
-            appendBranchWord(&bytes, branch.isSubtypeOfResult ? 1 : 0)
-            appendBranchWord(&bytes, UInt64(branch.path.count))
+            appendUInt64LE(&bytes, branch.sameTypeAsResult ? 1 : 0)
+            appendUInt64LE(&bytes, branch.isFunctionType ? 1 : 0)
+            appendUInt64LE(&bytes, branch.isSubtypeOfResult ? 1 : 0)
+            appendUInt64LE(&bytes, UInt64(branch.path.count))
             for node in branch.path {
                 let tag: UInt64
                 let expression: ExprID
@@ -1106,8 +1104,8 @@ extension LeanParser {
                     tag = 4
                     expression = id
                 }
-                appendBranchWord(&bytes, tag)
-                appendBranchWord(&bytes, UInt64(UInt32(bitPattern: expression.rawValue)))
+                appendUInt64LE(&bytes, tag)
+                appendUInt64LE(&bytes, UInt64(UInt32(bitPattern: expression.rawValue)))
             }
         }
         let result = requireLeanResult(runScan(
@@ -1147,12 +1145,6 @@ extension LeanParser {
             preconditionFailure("The bundled Lean library returned trailing callable reference branch plan data.")
         }
         return plans
-    }
-
-    private static func appendBranchWord(_ bytes: inout [UInt8], _ word: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64(shift)))
-        }
     }
 
     private static func expressionID(_ word: UInt64) -> ExprID? {

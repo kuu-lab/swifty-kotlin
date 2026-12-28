@@ -68,7 +68,9 @@ enum JVMClassFile {
     static func methodParameters(_ parameters: [JVMMethodParameter], pool: JVMConstantPool) throws -> Data? {
         guard !parameters.isEmpty else { return nil }
         do {
-            return Data(try LeanJVMMethodParameters.encode(parameters) { try pool.utf8($0) })
+            return Data(try LeanJVMMethodParameters.encode(
+                parameters, name: \.name, access: \.access
+            ) { try pool.utf8($0) })
         } catch LeanJVMMethodParameters.Failure.countOverflow {
             throw JVMEmissionError.limit("JVM MethodParameters count exceeds the classfile limit.")
         } catch LeanJVMMethodParameters.Failure.unavailable {

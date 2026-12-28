@@ -105,8 +105,30 @@ struct VarargTrailingLambdaResolutionTests {
         fun pick(vararg values: Int, action: Builder.(Int) -> Unit = {}): Int = 0
         fun pick(vararg values: String, action: Builder.(String) -> Unit = {}): Int = 0
         fun use() = pick(1, 2, 3) { n: Int -> value = n }
+        fun spread(xs: IntArray) = pick(*xs) { n: Int -> value = n }
+        fun named(xs: IntArray) = pick(values = xs, action = { n: Int -> value = n })
         """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == "pick"
+        }
+        #expect(calls.count == 3)
+        let chosen = try calls.map { call in
+            try #require(sema.bindings.callBinding(for: call)).chosenCallee
+        }
+        #expect(Set(chosen).count == 1)
+        let selected = try #require(chosen.first)
+        let signature = try #require(sema.symbols.functionSignature(for: selected))
+        let callback = try #require(signature.parameterTypes.last)
+        guard case let .functionType(function) = sema.types.kind(of: callback) else {
+            Issue.record("Expected pick callback function")
+            return
+        }
+        #expect(function.params == [sema.types.intType])
     }
 
     @Test

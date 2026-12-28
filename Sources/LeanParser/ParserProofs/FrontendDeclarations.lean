@@ -705,25 +705,16 @@ private def isPart (byte : UInt8) : Bool :=
 private def isQuotedBody (byte : UInt8) : Bool :=
   byte != BacktickedIdentifier.delimiter && byte != 0x0A
 
-@[specialize] private def scanWhile (bytes : ByteArray) (accept : UInt8 → Bool)
-    (position : Nat) : Nat → Nat
-  | 0 => position
-  | remaining + 1 =>
-    if accept bytes[position]! then scanWhile bytes accept (position + 1) remaining
-    else position
+@[inline] private def scanWhile (bytes : ByteArray) (accept : UInt8 → Bool)
+    (position remaining : Nat) : Nat :=
+  LexerTrivia.scanRun (fun index => accept bytes[index]!) position remaining
 
 private theorem scanWhileBounds (bytes : ByteArray) (accept : UInt8 → Bool)
     (position remaining : Nat) :
     position ≤ scanWhile bytes accept position remaining ∧
-      scanWhile bytes accept position remaining ≤ position + remaining := by
-  induction remaining generalizing position with
-  | zero => simp [scanWhile]
-  | succ remaining ih =>
-    simp only [scanWhile]
-    split
-    · have := ih (position + 1)
-      omega
-    · omega
+      scanWhile bytes accept position remaining ≤ position + remaining :=
+  let spec := LexerTrivia.scanRun_spec (fun index => accept bytes[index]!) position remaining
+  ⟨spec.1, spec.2.1⟩
 
 private def collect (bytes : ByteArray) (position : Nat) (spans : Array (Nat × Nat)) :
     Array (Nat × Nat) :=

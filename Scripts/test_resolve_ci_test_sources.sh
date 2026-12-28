@@ -146,6 +146,33 @@ for source, expected in (
 ):
     assert list(swift_tokens(source)) == expected, source
 
+# Literal escape detection needs only the suffix and adjacent slash parity,
+# never a copy of the preceding literal body.
+class ObservedLiteral(str):
+    copied = 0
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            size = len(range(*key.indices(len(self))))
+            if size > 1024:
+                self.copied += size
+        return super().__getitem__(key)
+
+
+expected = ['let', 'x', '=', ';', '@Test', 'func', 'real', '(', ')', '{', '}']
+payload = "ordinary π🚋 " * 10000
+for hashes, quote in (("", '"'), ("", '"""'), ("#", '"'), ("##", '"""'), ("##", "/")):
+    closer = quote + hashes
+    opener = hashes + quote
+    for slash_count in range(1, 7):
+        # Matching raw escape always escapes; ordinary slash parity matters.
+        escaped = bool(hashes) or slash_count % 2 == 1
+        suffix = "@Test fake" + closer if escaped else ""
+        source = ObservedLiteral("let x = " + opener + payload + chr(92) * slash_count
+                                 + hashes + closer + suffix + "; @Test func real() {}")
+        assert list(swift_tokens(source)) == expected, (hashes, quote, slash_count)
+        assert source.copied == 0, (hashes, quote, slash_count, source.copied)
+
 assert matches_suite(r"^ExampleTests\.V[^/]+Tests/", "VersionTests")
 assert not matches_suite(r"^ExampleTests\.V[^/]+Tests/", "OtherTests")
 assert matches_suite(r"^ExampleTests\.(VersionTests|OtherTests)/", "OtherTests")
@@ -221,6 +248,91 @@ with TemporaryDirectory() as temp:
     expected = {"Primary.swift", "Conformance.swift", "Conditional.swift"}
     assert set(resolve(root, targets, [narrow])["ExampleTests"]) == expected
     assert set(resolve(root, targets, [whole])["ExampleTests"]) == expected | {"Unmatched.swift"}
+
+# Keep conservative dependencies from all text, but stream unique identifiers
+# without first materializing every repeated regex match.
+import resolve_ci_test_sources as selector_module
+from unittest.mock import patch
+
+
+class ObservedIdentifierPattern:
+    def __init__(self, pattern):
+        self.pattern = pattern
+        self.finditer_calls = 0
+        self.findall_calls = 0
+
+    def finditer(self, source):
+        self.finditer_calls += 1
+        return self.pattern.finditer(source)
+
+    def findall(self, source):
+        self.findall_calls += 1
+        return self.pattern.findall(source)
+
+
+source = 'struct FooTests { @Test func works() { let x = "literalHelper repeated repeated" } } // commentHelper repeated'
+expected = set(selector_module.IDENTIFIER.findall(source))
+observed = ObservedIdentifierPattern(selector_module.IDENTIFIER)
+with patch.object(selector_module, "IDENTIFIER", observed):
+    info = scan(source)
+assert info.identifiers == expected
+assert {"literalHelper", "commentHelper", "repeated"} <= info.identifiers
+assert observed.findall_calls == 0 and observed.finditer_calls == 1
+
+# The scan's top-level declaration walk should not copy the entire token
+# list just to look ahead by one. Trailing declarations have no name; final
+# braces only affect the finished local depth counter.
+class ObservedTokens(list):
+    full_prefix_copies = 0
+
+    def __getitem__(self, index):
+        if isinstance(index, slice) and index.start is None and index.stop == -1:
+            ObservedTokens.full_prefix_copies += 1
+        return super().__getitem__(index)
+
+with patch.object(selector_module, "list", ObservedTokens, create=True):
+    for source in ("", "struct", "func", "extension", "{", "}", "}{"):
+        info = scan(source)
+        assert not info.declarations and not info.suites and not info.methods, source
+    for source in ("struct A", "struct A {", "struct A {}", "struct A {} struct",
+                   "struct A { class", "struct A } extension", "struct A {} { } } func"):
+        info = scan(source)
+        assert info.declarations == info.suites == info.primary_suites == {"A"}, source
+    info = scan("struct A {} { } } func b")
+    assert info.declarations == {"A", "b"} and info.suites == {"A"}
+    for tail, required in (("}", False), ("", True), ("} extension", False), ("} class", False)):
+        info = scan("extension A { @Test func a() {} " + tail)
+        assert info.methods == {"a"} and info.extensions["A"].methods == {"a"}
+        assert info.extensions["A"].required is required, tail
+    assert ObservedTokens.full_prefix_copies == 0, ObservedTokens.full_prefix_copies
+
+# Locate annotation positions with strictly advancing list searches; retain
+# exact lookahead results for trailing, malformed, nested and XCTest tokens.
+class ObservedAnnotations(list):
+    def __init__(self, values):
+        super().__init__(values)
+        self.starts = []
+
+    def index(self, value, start=0):
+        assert value == "@Test"
+        self.starts.append(start)
+        return super().index(value, start)
+
+for tokens, expected in (
+    ([], (set(), True)),
+    (["@Test"], (set(), False)),
+    (["@Test", "func", "real", "(", ")"], ({1}, True)),
+    (["x", "@Test", "(", "name", ")", "func", "first", "(", ")",
+      "@Test", "func", "second", "(", ")"], ({5, 10}, True)),
+    (["@Test", "(", "[", "x", "]", ")", "func", "ok", "(", ")", "@Test"], ({6}, False)),
+    (["@Test", "(", "[", ")", "]", "func", "bad", "(", ")"], (set(), False)),
+    (["@Test", "(", "@Test", ")", "func", "nested", "(", ")"], ({4}, False)),
+    (["@Test", "var", "bad", "@Test", "func", "ok", "(", ")"], ({4}, False)),
+    (["XCTestCase", "@Test", "func", "test", "(", ")"], ({2}, False)),
+):
+    observed_tokens = ObservedAnnotations(tokens)
+    assert selector_module.test_method_declarations(observed_tokens) == expected, tokens
+    assert observed_tokens.starts == [0] + [i + 1 for i, token in enumerate(tokens) if token == "@Test"], observed_tokens.starts
 
 # A method filter keeps the primary suite and only matching extensions, while
 # retaining test-free or referenced helper extensions and conservative fallbacks.

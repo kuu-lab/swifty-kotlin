@@ -3,16 +3,12 @@ struct InlineExpansion {
     let returnedExpr: KIRExprID?
     let hasNonLocalReturn: Bool
     let hasNormalReturn: Bool
-    var callAncestries: [Int: [SymbolID]] = [:]
-    var callExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
+    var pendingCalls: [Int: InlinePendingCall] = [:]
 
     var callsInOrder: [InlinePendingCall] {
         instructions.enumerated().compactMap { offset, instruction in
             guard case .call = instruction else { return nil }
-            return InlinePendingCall(
-                ancestry: callAncestries[offset] ?? [],
-                externalLoopAliases: callExternalLoopAliases[offset] ?? []
-            )
+            return pendingCalls[offset] ?? InlinePendingCall(ancestry: [])
         }
     }
 
@@ -28,29 +24,29 @@ struct InlineExpansion {
             returnedExpr: returnedExpr,
             hasNonLocalReturn: hasNonLocalReturn,
             hasNormalReturn: hasNormalReturn,
-            callAncestries: callAncestries,
-            callExternalLoopAliases: callExternalLoopAliases
+            pendingCalls: pendingCalls
         )
     }
 
     func remappingCallExternalLoopAliases(using mapping: [Int32: Int32]) -> InlineExpansion {
-        var remappedAliases = callExternalLoopAliases
-        for (offset, aliases) in remappedAliases {
-            remappedAliases[offset] = aliases.map { alias in
+        var remappedCalls = pendingCalls
+        for (offset, call) in pendingCalls {
+            var remappedCall = call
+            remappedCall.externalLoopAliases = call.externalLoopAliases.map { alias in
                 guard alias.needsRelocation else { return alias }
                 return InlineLoopLabelAliases(
                     labels: alias.labels.mapValues { mapping[$0] ?? $0 },
                     needsRelocation: false
                 )
             }
+            remappedCalls[offset] = remappedCall
         }
         return InlineExpansion(
             instructions: instructions,
             returnedExpr: returnedExpr,
             hasNonLocalReturn: hasNonLocalReturn,
             hasNormalReturn: hasNormalReturn,
-            callAncestries: callAncestries,
-            callExternalLoopAliases: remappedAliases
+            pendingCalls: remappedCalls
         )
     }
 }

@@ -29,6 +29,39 @@ struct JVMJarRecordsTests {
         try checkReaders(archive, expected: ["20:48", "15:4", "13:3", "27:2"])
     }
 
+    @Test(arguments: [0, 1, 70, 71, 139, 140, 4096])
+    func typedManifestMatchesPackedLayoutAndPhysicalLines(count: Int) throws {
+        let mainLine = (0..<count).map { UInt8(truncatingIfNeeded: 65 + $0 % 26) }
+        for hasMain in [false, true] {
+            var expected = Array("Manifest-Version: 1.0\r\n".utf8)
+            if hasMain, !mainLine.isEmpty {
+                expected.append(contentsOf: mainLine.prefix(70))
+                expected.append(contentsOf: [13, 10])
+                for start in stride(from: 70, to: mainLine.count, by: 69) {
+                    expected.append(32)
+                    expected.append(contentsOf: mainLine[start..<min(start + 69, mainLine.count)])
+                    expected.append(contentsOf: [13, 10])
+                }
+            }
+            expected.append(contentsOf: [13, 10])
+            let result = try #require(LeanManifestWrap.wrap(mainLine: mainLine, hasMain: hasMain))
+            #expect(result == expected.map(UInt64.init))
+            if !mainLine.isEmpty {
+                let packed = [UInt64(count)] + mainLine.map(UInt64.init) + [hasMain ? 1 : 0]
+                #expect(LeanManifestWrap.wrap(packed) == result)
+            }
+        }
+    }
+
+    @Test
+    func packedManifestCompatibilityRetainsMalformedAndWordSemantics() throws {
+        #expect(LeanManifestWrap.wrap([]) == nil)
+        #expect(LeanManifestWrap.wrap([1]) == nil)
+        #expect(LeanManifestWrap.wrap([2, 65, 1]) == nil)
+        let header = "Manifest-Version: 1.0\r\n".utf8.map(UInt64.init)
+        #expect(LeanManifestWrap.wrap([1, 256, 2, 99]) == header + [256, 13, 10, 13, 10])
+    }
+
     @Test
     func longUTF8NameAndEmptyArchive() throws {
         let name = String(repeating: "é", count: 125)
@@ -76,6 +109,17 @@ struct JVMJarRecordsTests {
             try JVMJarArchive.emit(className: "A", classFile: Data(), classes: [("A.class", Data())])
         }
         #expect(duplicate?.description == "Duplicate JVM JAR entry: A.class.")
+    }
+
+    @Test
+    func packedManifestAcceptsZeroLengthForEitherFlag() throws {
+        let expected = "Manifest-Version: 1.0\r\n\r\n".utf8.map(UInt64.init)
+        let inputs: [[UInt64]] = [[0, 0], [0, 1], [0, 2, 99]]
+        for input in inputs {
+            let result = try #require(LeanManifestWrap.wrap(input))
+            #expect(result == expected)
+        }
+        #expect(LeanManifestWrap.wrap([0]) == nil)
     }
 
     private func checkReaders(_ archive: Data, expected: [String]) throws {

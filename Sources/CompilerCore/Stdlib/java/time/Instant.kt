@@ -20,7 +20,10 @@ public class Instant private constructor(
 
     public fun plusMillis(millisToAdd: Long): Instant = plus(Duration.ofMillis(millisToAdd))
 
-    public fun plusNanos(nanosToAdd: Long): Instant = ofEpochSecond(epochSecond, nano.toLong() + nanosToAdd)
+    public fun plusNanos(nanosToAdd: Long): Instant = ofEpochSecond(
+        epochSecond + nanosToAdd / javaTimeNanosPerSecond,
+        nano.toLong() + nanosToAdd % javaTimeNanosPerSecond
+    )
 
     public fun plus(duration: Duration): Instant = ofEpochSecond(epochSecond + duration.seconds, nano.toLong() + duration.nano)
 
@@ -28,7 +31,8 @@ public class Instant private constructor(
 
     public fun minusMillis(millisToSubtract: Long): Instant = plusMillis(-millisToSubtract)
 
-    public fun minusNanos(nanosToSubtract: Long): Instant = plusNanos(-nanosToSubtract)
+    public fun minusNanos(nanosToSubtract: Long): Instant =
+        if (nanosToSubtract == Long.MIN_VALUE) plusNanos(Long.MAX_VALUE).plusNanos(1L) else plusNanos(-nanosToSubtract)
 
     public fun minus(duration: Duration): Instant = ofEpochSecond(epochSecond - duration.seconds, nano.toLong() - duration.nano)
 
@@ -67,8 +71,11 @@ public class Instant private constructor(
         public fun ofEpochSecond(epochSecond: Long): Instant = ofEpochSecond(epochSecond, 0L)
 
         public fun ofEpochSecond(epochSecond: Long, nanoAdjustment: Long): Instant {
-            val normalizedSeconds = epochSecond + javaTimeFloorDiv(nanoAdjustment, javaTimeNanosPerSecond)
+            val normalizedSeconds = java.lang.Math.addExact(epochSecond, javaTimeFloorDiv(nanoAdjustment, javaTimeNanosPerSecond))
             val normalizedNano = javaTimeFloorMod(nanoAdjustment, javaTimeNanosPerSecond).toInt()
+            if (normalizedSeconds < -31_557_014_167_219_200L || normalizedSeconds > 31_556_889_864_403_199L) {
+                throw DateTimeException("Instant exceeds minimum or maximum instant")
+            }
             return Instant(normalizedSeconds, normalizedNano)
         }
 

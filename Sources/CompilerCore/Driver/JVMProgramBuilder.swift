@@ -9,7 +9,7 @@ final class JVMProgramBuilder {
     var methods: [SymbolID: JVMForeignMethod] = [:] { didSet { methodTablesVersion &+= 1 } }
     var collectionInterfaceMethods: [SymbolID: JVMForeignMethod] = [:] { didSet { methodTablesVersion &+= 1 } }
     var properties: [SymbolID: JVMProperty] = [:]
-    var foreignInterfaceDefaultMethodsCache: [SymbolID: [String: (method: JVMForeignMethod, owner: String)]] = [:]
+    var foreignInterfaceDefaultMethodsCache: [SymbolID: [String: JVMForeignMethod]] = [:]
     var facadeName = ""
     var facadePlan: JVMClassPlan?
     var references: [SymbolID: JVMFunctionReference] = [:]
@@ -47,18 +47,18 @@ final class JVMProgramBuilder {
     lazy var knownNames = KnownCompilerNames(interner: context.interner)
     var rawAnnotationConstructions: [String: ExprID] = [:]
 
-    private var methodsByOwnerCache: [String: [SymbolID]]?
-    private var foreignMethodsByOwnerCache: [String: [JVMForeignMethod]]?
+    private var methodsByOwnerCache: [String: [SymbolID]] = [:]
+    private var foreignMethodsByOwnerCache: [String: [JVMForeignMethod]] = [:]
     private var methodOwnerCacheVersion = -1
 
     func methodSymbolsOwned(by owner: String) -> [SymbolID] {
         rebuildMethodOwnerCachesIfNeeded()
-        return methodsByOwnerCache?[owner] ?? []
+        return methodsByOwnerCache[owner] ?? []
     }
 
     func foreignMethodsOwned(by owner: String) -> [JVMForeignMethod] {
         rebuildMethodOwnerCachesIfNeeded()
-        return foreignMethodsByOwnerCache?[owner] ?? []
+        return foreignMethodsByOwnerCache[owner] ?? []
     }
 
     private func rebuildMethodOwnerCachesIfNeeded() {
@@ -124,21 +124,7 @@ final class JVMProgramBuilder {
     }
 
     func type(_ id: TypeID) throws -> JVMValueType {
-        let actual = specialized(id)
-        noteFunctionTypes(actual)
-        if usesLegacyDurationLongMapping(),
-           case let .classType(type) = sema.types.kind(of: actual),
-           type.nullability == .nonNull,
-           sema.symbols.symbol(type.classSymbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
-            return .long
-        }
-        if usesLegacyDurationLongMapping(),
-           case let .classType(type) = sema.types.kind(of: actual),
-           type.nullability == .nullable,
-           sema.symbols.symbol(type.classSymbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
-            return .reference("kotlin/time/Duration", nullable: true)
-        }
-        return try JVMClasspathIndex.type(actual, sema: sema, ctx: context)
+        try erasedType(specialized(id))
     }
     func parameterType(_ id: TypeID) throws -> JVMValueType {
         try type(id).withBoxedUnit
@@ -278,17 +264,6 @@ final class JVMProgramBuilder {
         }
         var facade = String(stem.prefix(1)).uppercased() + stem.dropFirst() + "Kt"
         let jvmNameFQName = ["kotlin", "jvm", "JvmName"].map(context.interner.intern)
-        var jvmNameSpellings: Set<String> = ["kotlin.jvm.JvmName", "JvmName"]
-        for imported in file.imports {
-            let importPath = imported.path.map(context.interner.resolve).joined(separator: ".")
-            if importPath == "kotlin.jvm.JvmName", let name = imported.alias ?? imported.path.last {
-                jvmNameSpellings.insert(context.interner.resolve(name))
-            } else if importPath == "kotlin.jvm", imported.isWildcard {
-                jvmNameSpellings.insert("JvmName")
-            } else if importPath == "kotlin.jvm", let alias = imported.alias {
-                jvmNameSpellings.insert(context.interner.resolve(alias) + ".JvmName")
-            }
-        }
         var jvmMultifileSpellings: Set<String> = ["kotlin.jvm.JvmMultifileClass", "JvmMultifileClass"]
         for imported in file.imports {
             let importPath = imported.path.map(context.interner.resolve).joined(separator: ".")
@@ -408,7 +383,7 @@ final class JVMProgramBuilder {
         let multifileFacadeNames = Set(sourceGroups.compactMap { name, indices in
             indices.count > 1 && indices.allSatisfy { names[$0].2 } ? name : nil
         })
-        if Set(names.map { $0.0 }).count != names.count {
+        if sourceGroups.count != names.count {
             if context.options.stdlibOnly {
                 let repeated = sourceGroups.values.filter { $0.count > 1 }.flatMap { $0 }
                 guard repeated.allSatisfy({ index in
@@ -700,9 +675,7 @@ final class JVMFunctionBuilder {
         if result == nil,
            program.sema.bindings.exprType(for: id) == program.sema.types.unitType || (try? program.expressionType(id)) == .unit {
             program.functionArities.insert(0)
-            let unit: JVMValueType = .reference("kotlin/Unit", nullable: false), result = try value(unit)
-            instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: unit, access: 0x19), result))
-            return result
+            return try loadUnit()
         }
         guard let result else {
             throw fail("JVM value expression does not produce a supported value.", id)
@@ -710,12 +683,7 @@ final class JVMFunctionBuilder {
         return result
     }
     func localStorageType(_ semantic: TypeID) throws -> JVMValueType {
-        let type = try program.type(semantic)
-        if type == .unit {
-            program.functionArities.insert(0)
-            return .reference("kotlin/Unit", nullable: false)
-        }
-        return type
+        try erasedLocalStorageType(program.specialized(semantic))
     }
     func erasedLocalStorageType(_ semantic: TypeID) throws -> JVMValueType {
         let type = try program.erasedType(semantic)
@@ -954,15 +922,12 @@ final class JVMFunctionBuilder {
             if let symbol = program.sema.bindings.identifierSymbol(for: id),
                program.sema.symbols.symbol(symbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinUnitFQName {
                 program.functionArities.insert(0)
-                let type: JVMValueType = .reference("kotlin/Unit", nullable: false), result = try value(type)
-                instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: type, access: 0x19), result))
-                return result
+                return try loadUnit()
             }
             if let symbol = program.sema.bindings.identifierSymbol(for: id),
                program.sema.symbols.symbol(symbol)?.fqName == KnownCompilerNames(interner: context.interner).kotlinCoroutinesEmptyCoroutineContextFQName {
-                let type: JVMValueType = .reference("kotlin/coroutines/EmptyCoroutineContext", nullable: false), result = try value(type)
-                instructions.append(.getStatic(JVMField(owner: "kotlin/coroutines/EmptyCoroutineContext", name: "INSTANCE", type: type, access: 0x19), result))
-                return result
+                let type: JVMValueType = .reference("kotlin/coroutines/EmptyCoroutineContext", nullable: false)
+                return try loadStatic(JVMField(owner: "kotlin/coroutines/EmptyCoroutineContext", name: "INSTANCE", type: type, access: 0x19))
             }
             if !scopes.contains(where: { $0[name] != nil }),
                let property = reflectionHierarchyPropertyName(at: id, spelling: name) {
@@ -1083,9 +1048,8 @@ final class JVMFunctionBuilder {
                 let right = try compoundOperand(rhs, target: field.type)
                 if terminated { return nil }
                 guard try permitsCompound(left.type, right.type) else { throw fail("Unsupported JVM backing field conversion.", id) }
-                let converted = right, result = try value(field.type)
-                let operators: [CompoundAssignOp: BinaryOp] = [.plusAssign: .add, .minusAssign: .subtract, .timesAssign: .multiply, .divAssign: .divide, .modAssign: .modulo]
-                try compoundInstruction(operators[op]!, left, converted, result)
+                let result = try value(field.type)
+                try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), left, right, result)
                 instructions.append(property.getter.isStatic ? .putStatic(field, result) : .putField(field, thisValue!, result))
                 return arena.incrementDecrementReturnsValue(id) ? result : nil
             }
@@ -1115,17 +1079,8 @@ final class JVMFunctionBuilder {
                 let rawRight = try compoundOperand(rhs, target: old.type)
                 if terminated { return nil }
                 guard try permitsCompound(old.type, rawRight.type) else { throw fail("JVM compound assignment cannot narrow its numeric result.", id) }
-                let right = rawRight
                 let result = try value(old.type)
-                let binary: BinaryOp
-                switch op {
-                case .plusAssign: binary = .add
-                case .minusAssign: binary = .subtract
-                case .timesAssign: binary = .multiply
-                case .divAssign: binary = .divide
-                case .modAssign: binary = .modulo
-                }
-                try compoundInstruction(binary, old, right, result); try writeLocal(local, result)
+                try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), old, rawRight, result); try writeLocal(local, result)
                 return arena.incrementDecrementReturnsValue(id) ? result : nil
             }
             guard local.mutable, let carrier = local.value.type.numericCarrier else { throw fail("JVM compound assignment requires a mutable numeric local.", id) }
@@ -1135,15 +1090,7 @@ final class JVMFunctionBuilder {
             guard try permitsCompound(carrier, rawRight.type) else { throw fail("JVM compound assignment cannot narrow its numeric result.", id) }
             let right = try convert(rawRight, to: carrier)
             let result = try value(carrier)
-            let binary: BinaryOp
-            switch op {
-            case .plusAssign: binary = .add
-            case .minusAssign: binary = .subtract
-            case .timesAssign: binary = .multiply
-            case .divAssign: binary = .divide
-            case .modAssign: binary = .modulo
-            }
-            try compoundInstruction(binary, left, right, result)
+            try compoundInstruction(TypeCheckHelpers().compoundAssignToBinaryOp(op), left, right, result)
             let stored = try convert(result, to: local.value.type)
             try writeLocal(local, stored)
             return arena.incrementDecrementReturnsValue(id) ? stored : nil
@@ -1213,21 +1160,8 @@ final class JVMFunctionBuilder {
                   context.sourceManager.path(of: site.start.file) == JVMPreparationPhase.consolePath else { throw fail("JVM M6 can call only source functions and print/println.", id) }
             let name = context.interner.resolve(symbol.name)
             guard ["print", "println"].contains(name), args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
-            let argument = try args.first.map { arg in
-                let raw = try requireValue(arg.expr)
-                // The blank-classpath JVM route uses the physical long carrier
-                // for non-null Duration, but Kotlin's console API prints the
-                // logical value. Reuse the existing value-class boxing route;
-                // ordinary Long and already boxed nullable values are unchanged.
-                if program.usesLegacyDurationLongMapping(), raw.type == .long,
-                   let semantic = program.sema.bindings.exprType(for: arg.expr),
-                   case let .classType(duration) = program.sema.types.kind(of: program.specialized(semantic)),
-                   program.sema.symbols.symbol(duration.classSymbol)?.fqName
-                       == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
-                    return try convert(raw, to: .reference("kotlin/time/Duration", nullable: false))
-                }
-                return raw
-            }
+            // Print the logical Kotlin value, not the erased JVM carrier.
+            let argument = try args.first.map { try logicalTextValue(requireValue($0.expr), expression: $0.expr) }
             instructions.append(.print(argument, newline: name == "println")); return nil
         case let .memberAssign(receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }
@@ -1354,8 +1288,7 @@ final class JVMFunctionBuilder {
                     try emitFinalizers()
                     if !terminated { instructions.append(.returnValue(nil)) }
                 } else {
-                    let unit = try value(.reference("kotlin/Unit", nullable: false))
-                    instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: unit.type, access: 0x19), unit))
+                    let unit = try loadUnit()
                     let result = try convert(unit, to: reference.result)
                     try emitFinalizers()
                     if !terminated { instructions.append(.returnValue(result)) }

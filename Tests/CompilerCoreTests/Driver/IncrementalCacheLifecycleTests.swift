@@ -1,6 +1,11 @@
 @testable import CompilerCore
 import Foundation
 import Testing
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 @Suite
 struct ArtifactGenerationPruningTests {
@@ -430,3 +435,64 @@ extension IncrementalCompilationCacheTests {
     }
 }
 #endif
+
+@Suite
+struct ContainedIntegrityIndexWriterTests {
+    @Test
+    func writesSortedIndexWithoutFollowingLinksAndRejectsUnsafeTree() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let nested = root.appendingPathComponent("nested")
+        try fm.createDirectory(at: nested, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        defer { try? fm.removeItem(at: root) }
+        let a = nested.appendingPathComponent("a")
+        let z = root.appendingPathComponent("z")
+        try Data("a".utf8).write(to: a)
+        try Data("z".utf8).write(to: z)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("alias"), withDestinationURL: nested)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("link"), withDestinationURL: z)
+        let key = Data(repeating: 0x19, count: 32)
+        let expected = ["nested/a": FileFingerprint.sha256Hex(Data("a".utf8)),
+                        "z": FileFingerprint.sha256Hex(Data("z".utf8))]
+        let indexURL = root.appendingPathComponent(IncrementalCacheTrust.integrityIndexName)
+        #expect(IncrementalCacheTrust.writeIntegrityIndex(cachePath: root.path, key: key) == expected)
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: root.path, key: key) == expected)
+        let first = try Data(contentsOf: indexURL)
+        let object = try #require(JSONSerialization.jsonObject(with: first) as? [String: Any])
+        let entries = try #require(object["entries"] as? [[String: String]])
+        #expect(entries.compactMap { $0["path"] } == ["nested/a", "z"])
+        #expect(IncrementalCacheTrust.writeIntegrityIndex(cachePath: root.path, key: key) == expected)
+        #expect(try Data(contentsOf: indexURL) == first)
+
+        try fm.setAttributes([.posixPermissions: 0o666], ofItemAtPath: a.path)
+        #expect(IncrementalCacheTrust.writeIntegrityIndex(cachePath: root.path, key: key) == nil)
+        #expect(try Data(contentsOf: indexURL) == first)
+        try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: a.path)
+        try fm.setAttributes([.posixPermissions: 0o777], ofItemAtPath: nested.path)
+        #expect(IncrementalCacheTrust.writeIntegrityIndex(cachePath: root.path, key: key) == nil)
+        #expect(try Data(contentsOf: indexURL) == first)
+    }
+
+    @Test
+    func publicationUsesHeldRootAfterPathReplacementAndFreshCursorEachTime() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = base.appendingPathComponent("cache"), moved = base.appendingPathComponent("moved")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: base) }
+        try Data("old".utf8).write(to: root.appendingPathComponent("artifact"))
+        let fd = try #require(CacheSecurity.openSafeDirectory(at: root.path, allowCreate: false))
+        defer { _ = close(fd) }
+        try fm.moveItem(at: root, to: moved)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try Data("new".utf8).write(to: root.appendingPathComponent("artifact"))
+        let key = Data(repeating: 0x27, count: 32)
+        let expected = ["artifact": FileFingerprint.sha256Hex(Data("old".utf8))]
+        for _ in 0..<2 {
+            #expect(IncrementalCacheTrust.writeIntegrityIndex(in: fd, key: key) == expected)
+        }
+        #expect(IncrementalCacheTrust.readIntegrityIndex(cachePath: moved.path, key: key) == expected)
+        #expect(!fm.fileExists(atPath: root.appendingPathComponent(IncrementalCacheTrust.integrityIndexName).path))
+    }
+}
