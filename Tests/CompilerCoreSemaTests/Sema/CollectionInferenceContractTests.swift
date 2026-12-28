@@ -7,46 +7,6 @@ import Testing
 struct CollectionInferenceContractTests {}
 
 extension CollectionInferenceContractTests {
-    @Test
-    func fallbackMapValueProjectionPreservesAllVariantsAndMissingArguments() {
-        let fixture = makeTypeCheckFixture()
-        let ctx = fixture.makeInferenceContext()
-        let entrySymbol = fixture.symbols.define(
-            kind: .class, name: fixture.interner.intern("Entry"),
-            fqName: [fixture.interner.intern("Entry")], declSite: nil, visibility: .public
-        )
-        func resultType(for receiverElementType: TypeID) -> TypeID {
-            // Exercise the result-type helper directly, not overload acceptance.
-            fixture.driver.callChecker.collectionFallbackResultType(
-                memberName: fixture.interner.intern("getValue"),
-                receiverElementType: receiverElementType,
-                isMapReceiver: true, isListReceiver: false, isSetReceiver: false,
-                args: [], ctx: ctx, sema: fixture.sema, interner: fixture.interner
-            )
-        }
-        let projections: [(TypeArg, TypeID)] = [
-            (.invariant(fixture.types.stringType), fixture.types.stringType),
-            (.out(fixture.types.intType), fixture.types.intType),
-            (.in(fixture.types.longType), fixture.types.longType),
-            (.star, fixture.types.anyType),
-        ]
-        for (projection, expected) in projections {
-            let entry = fixture.types.make(.classType(ClassType(
-                classSymbol: entrySymbol, args: [.invariant(fixture.types.intType), projection],
-                nullability: .nonNull
-            )))
-            #expect(resultType(for: entry) == expected)
-        }
-        let shortArgumentLists: [[TypeArg]] = [[], [.invariant(fixture.types.stringType)]]
-        for args in shortArgumentLists {
-            let entry = fixture.types.make(.classType(ClassType(
-                classSymbol: entrySymbol, args: args, nullability: .nonNull
-            )))
-            #expect(resultType(for: entry) == fixture.types.anyType)
-        }
-        #expect(resultType(for: fixture.types.intType) == fixture.types.anyType)
-    }
-
     private static let collectionSurface = """
     package kotlin.collections
 

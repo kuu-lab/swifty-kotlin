@@ -32,7 +32,6 @@ extension CallTypeChecker {
         for spec: StdlibSurfaceSpec,
         memberName: InternedString,
         receiverElementType: TypeID,
-        isMapReceiver: Bool,
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner
@@ -42,15 +41,7 @@ extension CallTypeChecker {
         case .any, .nullableAny:
             return nil
         case .receiver:
-            guard isMapReceiver else { return nil }
-            let mapEntryTypes = stdlibSurfaceMapEntryTypes(receiverElementType: receiverElementType, sema: sema)
-            return makeSyntheticMapType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                keyType: mapEntryTypes.key,
-                valueType: mapEntryTypes.value
-            )
+            return nil
         case .receiverElement:
             return receiverElementType
         case .nullableReceiverElement:
@@ -186,7 +177,6 @@ extension CallTypeChecker {
             for: surfaceSpec,
             memberName: memberName,
             receiverElementType: receiverElementType,
-            isMapReceiver: isMapReceiver,
             args: args,
             sema: sema,
             interner: interner
@@ -286,10 +276,6 @@ extension CallTypeChecker {
             return sema.types.stringType
         }
 
-        if memberName == knownNames.putAll {
-            return sema.types.unitType
-        }
-
         let destinationCollectionReturningMembers = knownNames.destinationCollectionReturningMembers
         if destinationCollectionReturningMembers.contains(memberName),
            let firstArg = args.first
@@ -377,15 +363,6 @@ extension CallTypeChecker {
             return sema.types.anyType
         }
 
-        if memberName == knownNames.getValue {
-            if case let .classType(classType) = sema.types.kind(of: receiverElementType),
-               classType.args.count >= 2
-            {
-                return collectionFallbackProjectedType(classType.args[1], sema: sema)
-            }
-            return sema.types.anyType
-        }
-
         if memberName == knownNames.minBy || memberName == knownNames.min {
             return receiverElementType
         }
@@ -417,23 +394,6 @@ extension CallTypeChecker {
                 }
             }
             return sema.types.nullableAnyType
-        }
-
-        if memberName == knownNames.toList, isMapReceiver,
-           let pairSymbol = sema.symbols.lookupByShortName(knownNames.pair).first
-        {
-            let entryTypes = stdlibSurfaceMapEntryTypes(receiverElementType: receiverElementType, sema: sema)
-            let pairType = sema.types.make(.classType(ClassType(
-                classSymbol: pairSymbol,
-                args: [.invariant(entryTypes.key), .invariant(entryTypes.value)],
-                nullability: .nonNull
-            )))
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: pairType
-            )
         }
 
         if memberName == knownNames.toList,
@@ -695,20 +655,6 @@ extension CallTypeChecker {
         return (destinationCollectionElementType, destinationMapKeyType, destinationMapValueType)
     }
 
-    private func stdlibSurfaceMapEntryTypes(
-        receiverElementType: TypeID,
-        sema: SemaModule
-    ) -> (key: TypeID, value: TypeID) {
-        guard case let .classType(entryType) = sema.types.kind(of: receiverElementType),
-              entryType.args.count >= 2
-        else {
-            return (sema.types.anyType, sema.types.anyType)
-        }
-        let keyType: TypeID = collectionFallbackProjectedType(entryType.args[0], sema: sema)
-        let valueType: TypeID = collectionFallbackProjectedType(entryType.args[1], sema: sema)
-        return (keyType, valueType)
-    }
-
     private func stdlibSurfaceLambdaReturnType(
         _ strategy: StdlibSurfaceLambdaReturnStrategy,
         args: [CallArgument],
@@ -780,16 +726,8 @@ extension CallTypeChecker {
             argumentIndex = index
             parameterTypes = [sema.types.intType, receiverElementType]
             returnStrategy = strategy
-        case let .mapKey(argumentIndex: index, returnStrategy: strategy):
-            let mapEntryTypes = stdlibSurfaceMapEntryTypes(receiverElementType: receiverElementType, sema: sema)
-            argumentIndex = index
-            parameterTypes = [mapEntryTypes.key]
-            returnStrategy = strategy
-        case let .mapValue(argumentIndex: index, returnStrategy: strategy):
-            let mapEntryTypes = stdlibSurfaceMapEntryTypes(receiverElementType: receiverElementType, sema: sema)
-            argumentIndex = index
-            parameterTypes = [mapEntryTypes.value]
-            returnStrategy = strategy
+        case .mapKey, .mapValue:
+            return nil
         }
         let returnType = stdlibSurfaceLambdaReturnType(
             returnStrategy,
@@ -858,11 +796,6 @@ extension CallTypeChecker {
 
         let boolOneParamMembers = knownNames.boolOneParamMembers
         let oneParamMembers = knownNames.oneParamMembers
-        if memberName == knownNames.getOrDefault {
-            guard isMapReceiver else {
-                return nil
-            }
-        }
         if oneParamMembers.contains(memberName), argCount == 1 {
             let lambdaReturnType = boolOneParamMembers.contains(memberName)
                 ? sema.types.make(.primitive(.boolean, .nonNull))
