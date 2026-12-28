@@ -3661,6 +3661,22 @@ private fun caseArraySortReverseContracts() {
     println(arrayOf(3, 1, 2).sortedWith(compareBy { -it }))
     println(emptyArray<String>().sorted())
     println(emptyArray<String>().reversed())
+    println(emptyArray<String?>().reversed() === emptyList<String?>())
+    val objectSingleton = arrayOf<String?>(null)
+    val singletonSnapshot: List<String?> = objectSingleton.reversed()
+    objectSingleton[0] = "changed"
+    println(singletonSnapshot)
+    println(objectSingleton.toList())
+    val objectSource = arrayOf<String?>("left", null, "right")
+    val objectSnapshot: List<String?> = objectSource.reversed()
+    objectSource[2] = "changed"
+    println(objectSnapshot)
+    println(objectSource.toList())
+    val boxedLongs = arrayOf<Long?>(Long.MIN_VALUE, null, 0L)
+    val boxedSnapshot: List<Long?> = boxedLongs.reversed()
+    boxedLongs[0] = 7L
+    println(boxedSnapshot)
+    println(boxedLongs.toList())
     val singleton = arrayOf("x")
     singleton.reverse()
     singleton.sortDescending()
