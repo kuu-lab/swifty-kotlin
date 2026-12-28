@@ -471,5 +471,21 @@ namespace ParserProofs.Tests.MavenManagedAndPOMWire
     #[0, 1, 18446744073709551615, 0], #[0, 1, 1, 1, 120], #[0, 0, 0]] : List (Array UInt64)).all fun words =>
     let result := ParserProofs.Runtime.MavenPOMExpansion.run ⟨words⟩
     result.valid == 0 && result.output.isEmpty
+-- An empty value is still present; the first duplicate key wins in raw lookups.
+#guard ParserProofs.MavenManagedVersions.mvLookup ([255,0], [])
+    [(([], []), [99]), (([255,0], []), []), (([255,0], []), [8])] == some []
+#guard ParserProofs.MavenManagedVersions.mvLookup ([0,255], []) [(([255,0], []), [8])] == none
+#guard ParserProofs.MavenPOMExpansion.mpLookup [255,0] [([255,0], []), ([255,0], [9])] == some []
+#guard ParserProofs.MavenPOMExpansion.mpLookup [] [([0], [9])] == none
+#guard
+  let result := ParserProofs.Runtime.MavenManagedVersions.run ⟨#[2,1,255,0,0,1,255,0,1,9,
+    0,1,2,1,255,0,1,8,0,0,1,0]⟩
+  result.valid == 1 && result.output == #[3,1,255,0,0,1,255,0,1,9,0,0,1,0]
+#guard
+  let result := ParserProofs.Runtime.MavenPOMExpansion.run ⟨#[3,2,36,123,125,0,0,0,1,7]⟩
+  result.valid == 1 && result.output == #[0]
+#guard
+  let result := ParserProofs.Runtime.MavenPOMExpansion.run ⟨#[8,1,36,123,122,125,36,123,120,125,1,1,120,9]⟩
+  result.valid == 1 && result.output == #[8,36,123,122,125,36,123,120,125]
 end ParserProofs.Tests.MavenManagedAndPOMWire
 end
