@@ -75,6 +75,11 @@ private fun caseOwnMathSurface() {
 private fun caseOwnStringCharsetCallable() {
     val encode: (String, Charset) -> ByteArray = String::toByteArray
     println(encode("é", Charsets.UTF_8).contentToString())
+    println(encode("é", Charsets.ISO_8859_1).contentToString())
+    println(encode("é", Charsets.UTF_16BE).contentToString())
+    println(encode("az", Charsets.US_ASCII).contentToString())
+    println("iı".uppercase())
+    println("İΣ".lowercase())
 }
 
 private fun caseOwnCharProgressionStep() {

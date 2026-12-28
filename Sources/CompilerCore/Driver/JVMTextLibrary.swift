@@ -792,9 +792,7 @@ extension JVMFunctionBuilder {
             return try convert(absValue, to: resultType)
         }
         if let field = program.textLibraryFields[symbol] {
-            let loaded = try value(field.type)
-            instructions.append(.getStatic(field, loaded))
-            return try convert(loaded, to: program.expressionType(id))
+            return try convert(loadStatic(field), to: program.expressionType(id))
         }
         if program.textLibraryProperties[symbol] == nil,
            let property = program.sema.symbols.symbol(symbol),
