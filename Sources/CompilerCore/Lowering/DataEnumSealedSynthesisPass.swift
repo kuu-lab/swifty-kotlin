@@ -498,22 +498,22 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
     ) {
         let entries = enumEntrySymbols(owner: nominalSymbol, symbols: sema.symbols)
         let helperName = ctx.interner.intern("\(ctx.interner.resolve(nominalSymbol.name))$enumValuesCount")
-        appendSyntheticCountFunctionIfNeeded(
-            name: helperName, owner: nominalSymbol, value: Int64(entries.count),
+        appendSyntheticConstantFunctionIfNeeded(
+            name: helperName, owner: nominalSymbol, value: .intLiteral(Int64(entries.count)),
             returnType: intType, module: module, sema: sema,
             existingFunctionSymbols: existingFunctionSymbols
         )
         let stringType = sema.types.stringType
         for (ordinal, entry) in entries.enumerated() {
-            appendSyntheticCountFunctionIfNeeded(
+            appendSyntheticConstantFunctionIfNeeded(
                 name: NameMangler.enumEntryOrdinalHelperName(for: entry, interner: ctx.interner),
-                owner: nominalSymbol, value: Int64(ordinal),
+                owner: nominalSymbol, value: .intLiteral(Int64(ordinal)),
                 returnType: intType, module: module, sema: sema,
                 existingFunctionSymbols: existingFunctionSymbols
             )
-            appendSyntheticStringFunctionIfNeeded(
+            appendSyntheticConstantFunctionIfNeeded(
                 name: NameMangler.enumEntryNameHelperName(for: entry, interner: ctx.interner),
-                owner: nominalSymbol, value: entry.name,
+                owner: nominalSymbol, value: .stringLiteral(entry.name),
                 returnType: stringType, module: module, sema: sema,
                 existingFunctionSymbols: existingFunctionSymbols
             )
@@ -591,8 +591,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
     ) {
         let subtypeCount = Int64(sema.symbols.directSubtypes(of: nominalSymbol.id).count)
         let helperName = ctx.interner.intern("\(ctx.interner.resolve(nominalSymbol.name))$sealedSubtypeCount")
-        appendSyntheticCountFunctionIfNeeded(
-            name: helperName, owner: nominalSymbol, value: subtypeCount,
+        appendSyntheticConstantFunctionIfNeeded(
+            name: helperName, owner: nominalSymbol, value: .intLiteral(subtypeCount),
             returnType: intType, module: module, sema: sema,
             existingFunctionSymbols: existingFunctionSymbols
         )
@@ -900,10 +900,10 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         symbols.orderedEnumEntrySymbols(owner: owner.id)
     }
 
-    private func appendSyntheticCountFunctionIfNeeded(
+    private func appendSyntheticConstantFunctionIfNeeded(
         name: InternedString,
         owner: SemanticSymbol,
-        value: Int64,
+        value: KIRExprKind,
         returnType: TypeID,
         module: KIRModule,
         sema: SemaModule,
@@ -913,35 +913,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         let resultExpr = module.arena.appendTemporary(type: returnType
         )
         let body: [KIRInstruction] = [
-            .constValue(result: resultExpr, value: .intLiteral(value)),
-            .returnValue(resultExpr),
-        ]
-        appendSyntheticFunctionIfNeeded(
-            name: name,
-            owner: owner,
-            module: module,
-            sema: sema,
-            signature: signature,
-            params: [],
-            body: body,
-            existingFunctionSymbols: existingFunctionSymbols
-        )
-    }
-
-    private func appendSyntheticStringFunctionIfNeeded(
-        name: InternedString,
-        owner: SemanticSymbol,
-        value: InternedString,
-        returnType: TypeID,
-        module: KIRModule,
-        sema: SemaModule,
-        existingFunctionSymbols: Set<SymbolID>
-    ) {
-        let signature = FunctionSignature(parameterTypes: [], returnType: returnType, isSuspend: false)
-        let resultExpr = module.arena.appendTemporary(type: returnType
-        )
-        let body: [KIRInstruction] = [
-            .constValue(result: resultExpr, value: .stringLiteral(value)),
+            .constValue(result: resultExpr, value: value),
             .returnValue(resultExpr),
         ]
         appendSyntheticFunctionIfNeeded(
