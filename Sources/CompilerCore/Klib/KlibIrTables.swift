@@ -247,7 +247,7 @@ package struct KlibIrDeclarationMultiTable {
         try declarationTable(fileIndex: fileIndex).element(declarationId)
     }
 
-    private func declarationTable(fileIndex: Int) throws -> KlibIrDeclarationTable {
+    func declarationTable(fileIndex: Int) throws -> KlibIrDeclarationTable {
         guard fileIndex >= 0, fileIndex < fileCount else {
             throw KlibFormatError.corruptChunk("file index \(fileIndex) out of bounds (files \(fileCount))")
         }
