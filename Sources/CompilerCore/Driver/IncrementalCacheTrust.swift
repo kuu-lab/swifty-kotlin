@@ -66,6 +66,7 @@ enum IncrementalCacheTrust {
     }
 
     static func ensureSecureLocation(cachePath: String, managedAncestorBase: String?) -> Bool {
+        guard !cachePath.utf8.contains(0), managedAncestorBase?.utf8.contains(0) != true else { return false }
         let fm = FileManager.default
         if let base = managedAncestorBase.map(normalize) {
             let parent = parentPath(of: base)
@@ -148,16 +149,15 @@ enum IncrementalCacheTrust {
             }
             _ = path.withCString { mkdir($0, directoryMode) }
         }
-        guard let info = lstatInfo(path),
-              info.isDirectory, !info.isSymlink, info.uid == geteuid()
-        else {
+        guard let descriptor = openOwnedItem(at: path, flags: O_DIRECTORY, kind: mode_t(S_IFDIR)) else {
             return false
         }
-        _ = chmod(path, directoryMode)
-        guard let secured = lstatInfo(path) else {
-            return false
-        }
-        return secured.isDirectory && !secured.isSymlink && (secured.mode & 0o077 == 0)
+        defer { close(descriptor) }
+        guard fchmod(descriptor, directoryMode) == 0 else { return false }
+        var secured = stat()
+        return fstat(descriptor, &secured) == 0
+            && (secured.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR)
+            && secured.st_uid == geteuid() && (secured.st_mode & 0o077 == 0)
     }
 
 
@@ -289,18 +289,8 @@ enum IncrementalCacheTrust {
         guard let keyPath = integrityKeyFilePath() else {
             return nil
         }
-        if let info = lstatInfo(keyPath) {
-            guard info.isRegular, !info.isSymlink, info.uid == geteuid() else {
-                return nil
-            }
-            _ = chmod(keyPath, keyFileMode)
-            guard let secured = lstatInfo(keyPath), secured.mode & 0o077 == 0,
-                  let data = try? Data(contentsOf: URL(fileURLWithPath: keyPath)),
-                  data.count >= 32
-            else {
-                return nil
-            }
-            return data
+        if lstatInfo(keyPath) != nil {
+            return readIntegrityKey(at: keyPath)
         }
         guard createIfMissing else {
             return nil
@@ -314,7 +304,7 @@ enum IncrementalCacheTrust {
         // O_EXCL avoids clobbering a key created concurrently; the loser reads
         // the winner's key so every cache shares one MAC key.
         let descriptor = keyPath.withCString {
-            open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, keyFileMode)
+            open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, keyFileMode)
         }
         if descriptor >= 0 {
             defer { close(descriptor) }
@@ -330,6 +320,59 @@ enum IncrementalCacheTrust {
             return integrityKey(createIfMissing: false)
         }
         return nil
+    }
+
+    /// Open the exact owned object seen by lstat, never a final-component
+    /// symlink. The descriptor remains the authority for all later operations.
+    private static func openOwnedItem(at path: String, flags: Int32, kind: mode_t) -> Int32? {
+        guard !path.utf8.contains(0) else { return nil }
+        var expected = stat()
+        guard lstat(path, &expected) == 0,
+              (expected.st_mode & mode_t(S_IFMT)) == kind, expected.st_uid == geteuid()
+        else { return nil }
+        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK | flags)
+        guard descriptor >= 0 else { return nil }
+        var actual = stat()
+        guard fstat(descriptor, &actual) == 0,
+              (actual.st_mode & mode_t(S_IFMT)) == kind, actual.st_uid == geteuid(),
+              actual.st_dev == expected.st_dev, actual.st_ino == expected.st_ino
+        else {
+            close(descriptor)
+            return nil
+        }
+        return descriptor
+    }
+
+    /// Isolated path parameter also allows regression tests to use a disposable
+    /// owned key without touching the user's actual integrity key.
+    static func readIntegrityKey(at path: String) -> Data? {
+        guard let descriptor = openOwnedItem(at: path, flags: 0, kind: mode_t(S_IFREG)) else { return nil }
+        defer { close(descriptor) }
+        guard fchmod(descriptor, keyFileMode) == 0 else { return nil }
+        var secured = stat()
+        guard fstat(descriptor, &secured) == 0,
+              (secured.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              secured.st_uid == geteuid(), secured.st_mode & 0o077 == 0,
+              let data = readDescriptor(descriptor), data.count >= 32
+        else { return nil }
+        return data
+    }
+
+    private static func readDescriptor(_ descriptor: Int32) -> Data? {
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        var data = Data()
+        while true {
+            let (count, readError) = buffer.withUnsafeMutableBytes { bytes -> (Int, Int32) in
+                let count = read(descriptor, bytes.baseAddress, bytes.count)
+                return (count, errno)
+            }
+            if count == 0 { return data }
+            if count < 0 {
+                if readError == EINTR { continue }
+                return nil
+            }
+            data.append(contentsOf: buffer.prefix(count))
+        }
     }
 
     private static func integrityKeyFilePath() -> String? {

@@ -198,6 +198,55 @@ struct IncrementalCacheSecurityTests {
         #expect(!produced.isEmpty)
     }
 
+    @Test
+    func secureLocationRejectsSymlinkWithoutChangingItsTargetPermissions() throws {
+        let fm = FileManager.default
+        let root = tempDir + "/owned-directory-fixture"
+        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: root) }
+        let directory = root + "/target"
+        let alias = root + "/alias"
+        try fm.createDirectory(atPath: directory, withIntermediateDirectories: false)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o755)], ofItemAtPath: directory)
+        try fm.createSymbolicLink(atPath: alias, withDestinationPath: directory)
+
+        #expect(!IncrementalCacheTrust.ensureSecureLocation(cachePath: alias, managedAncestorBase: nil))
+        #expect(try permissions(at: directory) == 0o755)
+        #expect(IncrementalCacheTrust.ensureSecureLocation(cachePath: directory, managedAncestorBase: nil))
+        #expect(try permissions(at: directory) == 0o700)
+    }
+
+    @Test
+    func integrityKeyRepairAndReadUseOnlyOwnedRegularFile() throws {
+        // All inputs are disposable fixtures, never the user's actual key.
+        let fm = FileManager.default
+        let root = tempDir + "/owned-key-fixture"
+        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: root) }
+        let key = root + "/fixture.key"
+        let alias = root + "/alias.key"
+        let short = root + "/short.key"
+        let bytes = Data((0..<48).map { UInt8($0) })
+        try bytes.write(to: URL(fileURLWithPath: key))
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o644)], ofItemAtPath: key)
+        try fm.createSymbolicLink(atPath: alias, withDestinationPath: key)
+
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: alias) == nil)
+        #expect(try permissions(at: key) == 0o644)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key) == bytes)
+        #expect(try permissions(at: key) == 0o600)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: root) == nil)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: root + "/missing.key") == nil)
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: key + "\u{0000}.suffix") == nil)
+        try Data(repeating: 0, count: 31).write(to: URL(fileURLWithPath: short))
+        #expect(IncrementalCacheTrust.readIntegrityKey(at: short) == nil)
+    }
+
+    private func permissions(at path: String) throws -> Int {
+        let value = try #require((try FileManager.default.attributesOfItem(atPath: path))[.posixPermissions] as? NSNumber)
+        return value.intValue & 0o777
+    }
+
     // MARK: - Integrity
 
     @Test
