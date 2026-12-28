@@ -168,7 +168,7 @@ public fun Path(path: String): Path {
     return Path(removeTrailingSeparators(path), true)
 }
 
-public fun Path(base: String, vararg parts: String): Path {
+private fun joinPathParts(base: String, parts: Array<out String>): Path {
     var result = base
     for (part in parts) {
         if (result.isNotEmpty() && !result.endsWith('/')) result += SystemPathSeparator
@@ -177,13 +177,7 @@ public fun Path(base: String, vararg parts: String): Path {
     return Path(result)
 }
 
-// Forwarding `vararg` through a spread (`*parts`) crashes at runtime in this
-// compiler, so this overload repeats the join loop instead of delegating.
-public fun Path(base: Path, vararg parts: String): Path {
-    var result = base.toString()
-    for (part in parts) {
-        if (result.isNotEmpty() && !result.endsWith('/')) result += SystemPathSeparator
-        result += part
-    }
-    return Path(result)
-}
+// Pass the packed array directly; forwarding vararg through a spread crashes.
+public fun Path(base: String, vararg parts: String): Path = joinPathParts(base, parts)
+
+public fun Path(base: Path, vararg parts: String): Path = joinPathParts(base.toString(), parts)
