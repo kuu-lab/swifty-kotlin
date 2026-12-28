@@ -974,10 +974,13 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
         var low = 0
         var high = 9
         var digit = 0
+        var selectedProduct = "0"
         while (low <= high) {
             val mid = (low + high) / 2
-            if (compareMagnitudes(multiplyByDigit(divisor, mid), remainder) <= 0) {
+            val product = multiplyByDigit(divisor, mid)
+            if (compareMagnitudes(product, remainder) <= 0) {
                 digit = mid
+                selectedProduct = product
                 low = mid + 1
             } else {
                 high = mid - 1
@@ -985,7 +988,7 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
         }
         quotient[index] = ('0'.code + digit).toChar()
         if (digit != 0) {
-            remainder = subtractMagnitudes(remainder, multiplyByDigit(divisor, digit))
+            remainder = subtractMagnitudes(remainder, selectedProduct)
         }
         index++
     }
