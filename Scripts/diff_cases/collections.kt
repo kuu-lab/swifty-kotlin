@@ -10541,6 +10541,41 @@ private fun caseCollectionZip() {
     println(values.zip(arrayOf(6, 7)) { left, right -> left + right })
     val mappedWithoutCapture = values.zip(listOf(4, 5)) { left, right -> left to right }
     println(mappedWithoutCapture)
+    fun traced(label: String, data: List<Long?>, fail: String, trace: MutableList<String>): Iterable<Long?> =
+        object : Iterable<Long?> {
+            override fun iterator(): Iterator<Long?> {
+                trace.add("$label.iterator")
+                return object : Iterator<Long?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        val event = "$label.has:$index"
+                        trace.add(event)
+                        if (event == fail) error(event)
+                        return index < data.size
+                    }
+                    override fun next(): Long? {
+                        val event = "$label.next:$index"
+                        trace.add(event)
+                        if (event == fail) error(event)
+                        return data[index++]
+                    }
+                }
+            }
+        }
+    for (fail in listOf("", "left.next:1", "right.has:1", "right.next:0")) {
+        val trace = mutableListOf<String>()
+        val left = traced("left", listOf(null, Long.MIN_VALUE, 7L), fail, trace)
+        val right = traced("right", listOf(1L, null), fail, trace)
+        try { println(left.zip(right)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(trace)
+    }
+    for (right in listOf(emptyArray<Long?>(), arrayOf<Long?>(null), arrayOf<Long?>(Long.MIN_VALUE, 2L))) {
+        val trace = mutableListOf<String>()
+        val left = traced("left", listOf(null, Long.MIN_VALUE, 7L), "", trace)
+        println(left.zip(right))
+        println(trace)
+    }
     val offset = 1
     val mapped = values.zip(listOf(4, 5)) { left, right -> (left + offset) to right }
     println(mapped.unzip().second)
