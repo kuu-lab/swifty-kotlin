@@ -34,6 +34,16 @@ def require(condition):
         raise ValueError("ineligible or invalid reference cache entry")
 
 
+def _unique_object(pairs):
+    # JSON object names must be unambiguous at every receipt level. The
+    # default decoder silently keeps the last occurrence of duplicate keys.
+    result = {}
+    for name, value in pairs:
+        require(name not in result)
+        result[name] = value
+    return result
+
+
 def executable(command):
     resolved = shutil.which(command)
     require(resolved is not None)
@@ -57,7 +67,8 @@ def hash_file(digest, path):
         require(stat.S_ISREG(before.st_mode))
         field(digest, str(stat.S_IMODE(before.st_mode)))
         field(digest, str(before.st_size))
-        while chunk := handle.read(1024 * 1024):
+        # Bound temporary read buffers without changing the complete digest.
+        while chunk := handle.read(256 * 1024):
             digest.update(chunk)
         after = os.fstat(handle.fileno())
         require((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
@@ -183,7 +194,7 @@ def get(root, key, case_dir):
             require(info.st_size <= MAX_ENTRY_BYTES)
             raw = handle.read(MAX_ENTRY_BYTES + 1)
         require(len(raw) <= MAX_ENTRY_BYTES)
-        entry = json.loads(raw)
+        entry = json.loads(raw, object_pairs_hook=_unique_object)
         require(isinstance(entry, dict) and entry.keys() == {"format", "key", "compile", "run", "files"})
         require(type(entry["format"]) is int and entry["format"] == FORMAT and entry["key"] == key)
         require(type(entry["compile"]) is int and entry["compile"] == 0)
@@ -211,7 +222,8 @@ def put(root, key, case_dir):
     total = 0
     for filename in FILES:
         with (Path(case_dir) / filename).open("rb") as handle:
-            data = handle.read(MAX_OUTPUT_BYTES + 1)
+            # Read at most the remaining shared budget and one overflow byte.
+            data = handle.read(MAX_OUTPUT_BYTES - total + 1)
         total += len(data)
         require(total <= MAX_OUTPUT_BYTES)
         contents[filename] = {"sha256": hashlib.sha256(data).hexdigest(),

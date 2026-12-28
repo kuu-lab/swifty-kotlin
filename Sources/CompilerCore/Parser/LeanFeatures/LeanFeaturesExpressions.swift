@@ -118,22 +118,16 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static func appendNoArgOverlapU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
     /// Returns whether an existing constructor already makes the plugin's
     /// zero-argument constructor redundant. Missing default flags are false.
     static func noArgShouldSkip(
         constructors: [(parameterCount: UInt64, defaultFlags: [Bool], isPrimary: Bool)]
     ) -> Bool? {
         var input: [UInt8] = []
-        appendNoArgOverlapU64(&input, UInt64(constructors.count))
+        appendUInt64LE(&input, UInt64(constructors.count))
         for ctor in constructors {
-            appendNoArgOverlapU64(&input, ctor.parameterCount)
-            appendNoArgOverlapU64(&input, UInt64(ctor.defaultFlags.count))
+            appendUInt64LE(&input, ctor.parameterCount)
+            appendUInt64LE(&input, UInt64(ctor.defaultFlags.count))
             input.append(contentsOf: ctor.defaultFlags.map { $0 ? 1 : 0 })
             input.append(ctor.isPrimary ? 1 : 0)
         }
@@ -544,25 +538,9 @@ extension LeanParser {
     }
 
     static func uncheckedArrayViewLiteralDecision(
-        valueIsLiteral: Bool,
-        receiverIsUnsafeCast: Bool,
-        castOperandHasType: Bool,
-        sourceIsKotlinArray: Bool,
-        sourcePrimitive: LeanBindings.IndexedLiteralExpectedType.PrimitiveKind?,
-        viewIsKotlinArray: Bool,
-        viewElementIsNonNullAny: Bool
+        _ input: UncheckedArrayViewLiteralInput
     ) -> LeanBindings.IndexedLiteralExpectedType.PrimitiveKind?? {
-        uncheckedArrayViewLiteralScalarBinding?.call(
-            UncheckedArrayViewLiteralInput(
-                valueIsLiteral: valueIsLiteral,
-                receiverIsUnsafeCast: receiverIsUnsafeCast,
-                castOperandHasType: castOperandHasType,
-                sourceIsKotlinArray: sourceIsKotlinArray,
-                sourcePrimitive: sourcePrimitive,
-                viewIsKotlinArray: viewIsKotlinArray,
-                viewElementIsNonNullAny: viewElementIsNonNullAny
-            )
-        )?.expected
+        uncheckedArrayViewLiteralScalarBinding?.call(input)?.expected
     }
 }
 
@@ -620,15 +598,9 @@ extension LeanParser {
 
 extension LeanParser {
 
-    private static let binaryOperatorScalarBinding: BinaryOperatorScalar? = {
-        BinaryOperatorScalar(resolve: resolveFeatureSymbol)
-    }()
-    private static let binaryPrecedenceScalarBinding: BinaryPrecedenceScalar? = {
-        BinaryPrecedenceScalar(resolve: resolveFeatureSymbol)
-    }()
-    private static let binaryRightAssociativeScalarBinding: BinaryRightAssociativeScalar? = {
-        BinaryRightAssociativeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let binaryOperatorScalarBinding: BinaryOperatorScalar? = BinaryOperatorScalar(resolve: resolveFeatureSymbol)
+    private static let binaryPrecedenceScalarBinding: BinaryPrecedenceScalar? = BinaryPrecedenceScalar(resolve: resolveFeatureSymbol)
+    private static let binaryRightAssociativeScalarBinding: BinaryRightAssociativeScalar? = BinaryRightAssociativeScalar(resolve: resolveFeatureSymbol)
 
     private static func binaryInputCode(_ token: Token?) -> (UInt8, UInt8) {
         guard let token else { return (20, 0) }
@@ -1345,11 +1317,9 @@ extension LeanParser {
     }
 
     /// Runs the Lean `when` branch-body end scan.
-    /// Input words: `[count, word...]`; returns the zero-based end offset in
-    /// the supplied token suffix.
-    static func whenBranchBodyEnd(_ input: [UInt64]) -> UInt64? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(WhenBranchBodyEndInput(words: Array(input.dropFirst()))) else { return nil }
+    /// Returns the zero-based end offset in the supplied token suffix.
+    static func whenBranchBodyEnd(words: [UInt64]) -> UInt64? {
+        guard let result = runScan(WhenBranchBodyEndInput(words: words)) else { return nil }
         return result.endOffset
     }
 }

@@ -26,28 +26,33 @@ extension LLVMCAPIBindings {
         buildUnreachableFn(builder)
     }
 
+    // Raw LLVMIntPredicate values from the stable LLVM-C ABI.
+    enum ICmpPredicate: UInt32 {
+        case equal = 32
+        case notEqual = 33
+        case unsignedGreaterThan = 34
+        case unsignedGreaterOrEqual = 35
+        case unsignedLessThan = 36
+        case unsignedLessOrEqual = 37
+        case signedGreaterThan = 38
+        case signedGreaterOrEqual = 39
+        case signedLessThan = 40
+        case signedLessOrEqual = 41
+    }
+
+    func buildICmp(
+        _ builder: LLVMBuilderRef?, _ predicate: ICmpPredicate,
+        lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String
+    ) -> LLVMValueRef? {
+        name.withCString { buildICmpFn(builder, predicate.rawValue, lhs, rhs, $0) }
+    }
+
     func buildICmpEqual(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 32, lhs, rhs, $0) }
+        buildICmp(builder, .equal, lhs: lhs, rhs: rhs, name: name)
     }
 
     func buildICmpNotEqual(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 33, lhs, rhs, $0) }
-    }
-
-    func buildICmpSignedLessThan(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 40, lhs, rhs, $0) }
-    }
-
-    func buildICmpSignedLessOrEqual(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 41, lhs, rhs, $0) }
-    }
-
-    func buildICmpSignedGreaterThan(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 38, lhs, rhs, $0) }
-    }
-
-    func buildICmpSignedGreaterOrEqual(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 39, lhs, rhs, $0) }
+        buildICmp(builder, .notEqual, lhs: lhs, rhs: rhs, name: name)
     }
 
     func buildZExt(_ builder: LLVMBuilderRef?, value: LLVMValueRef?, type: LLVMTypeRef?, name: String) -> LLVMValueRef? {
@@ -220,23 +225,6 @@ extension LLVMCAPIBindings {
         name.withCString { buildSDivFn(builder, lhs, rhs, $0) }
     }
 
-
-    /// LLVM ICmp predicate: 34=UGT, 35=UGE, 36=ULT, 37=ULE
-    func buildICmpUnsignedLessThan(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 36, lhs, rhs, $0) }
-    }
-
-    func buildICmpUnsignedLessOrEqual(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 37, lhs, rhs, $0) }
-    }
-
-    func buildICmpUnsignedGreaterThan(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 34, lhs, rhs, $0) }
-    }
-
-    func buildICmpUnsignedGreaterOrEqual(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
-        name.withCString { buildICmpFn(builder, 35, lhs, rhs, $0) }
-    }
 
     func buildAnd(_ builder: LLVMBuilderRef?, lhs: LLVMValueRef?, rhs: LLVMValueRef?, name: String) -> LLVMValueRef? {
         guard let buildAndFn else { return nil }

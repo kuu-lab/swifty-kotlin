@@ -64,6 +64,19 @@ example : selectIndices 4 [(0, 1), (1, 2)] [2] = [3] := by decide
 example : selectIndices 5 [(2, 1), (0, 1), (3, 4)] [4] =
     selectIndices 5 [(3, 4), (1, 2), (1, 0)] [4] := by decide
 
+private def componentWire (count edges bad : UInt64) (bytes : ByteArray) : Array UInt64 :=
+  (ParserProofs.Runtime.ComparableCharComponents.run ⟨bytes, count, edges, bad⟩).words
+
+#guard componentWire 0 0 0 ByteArray.empty == #[0]
+#guard componentWire 1 0 0 ByteArray.empty == #[1, 0]
+#guard componentWire 4 0 0 ByteArray.empty == #[4, 0, 1, 2, 3]
+#guard componentWire 4 2 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0, 2, 0, 2, 0]) == #[1, 3]
+#guard componentWire 4 3 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 0, 0, 1, 0]) ==
+  #[1, 3]
+#guard componentWire 3 2 1 (ByteArray.mk #[0, 0, 1, 0, 2]) == #[3, 0, 1, 2]
+#guard componentWire 3 0 1 (ByteArray.mk #[3, 0]) == #[3, 0, 1, 2]
+#guard componentWire 3 0 1 (ByteArray.mk #[1, 0]) == #[2, 0, 2]
+
 end ParserProofs.Tests.ComparableCharComponents
 end
 

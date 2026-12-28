@@ -16,11 +16,13 @@ extension JVMBackendTests {
 
             public final class Contracts {
                 public static final Map<String, String> IDS = Collections.singletonMap("name", "value");
+                public final Map<String, String> instanceIds = Collections.singletonMap("instance", "value");
                 public static <T extends Number> T from(Callable<? extends T> factory) throws Exception {
                     return factory.call();
                 }
                 public interface Publisher<T> {}
                 public static class Flow<T> implements Publisher<T> {
+                    public static final Map<String, Integer> COUNTS = Collections.singletonMap("count", 7);
                     public static <T> Flow<T> of(T value) { return new Flow<T>(); }
                     public static <T> Flow<T> defer(Callable<? extends Publisher<? extends T>> factory) throws Exception {
                         factory.call();
@@ -49,6 +51,9 @@ extension JVMBackendTests {
             fun main() {
                 val ids: Map<String, String> = Contracts.IDS
                 println(ids["name"])
+                val nestedCounts: Map<String, Int> = Flow.COUNTS
+                val instanceIds: Map<String, String> = Contracts().instanceIds
+                check(nestedCounts["count"] == 7 && instanceIds["instance"] == "value")
                 val number: Int = Contracts.from { 42 }
                 println(number)
                 val flow: Flow<String> = Flow.defer { Flow.of("one") }

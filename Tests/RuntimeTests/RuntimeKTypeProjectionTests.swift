@@ -109,3 +109,55 @@ struct RuntimeKTypeProjectionTests {
         #expect(typeError.message == "Star projection must have no type specified.")
     }
 }
+
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeKVarianceMappingTests {
+    @Test func checkedProjectionAndParameterGetterUseSameKotlinOrdinalFallback() throws {
+        let classifier = __kk_kclass_create(2, 0)
+        let typeRaw = __kk_ktype_create(classifier, 0, 0)
+        defer { _ = runtimeReleaseObject(typeRaw) }
+        let names = ["INVARIANT", "IN", "OUT"]
+        let enumClass = Int(runtimeStableNominalTypeID(fqName: "kotlin.reflect.KVariance"))
+        for (index, ordinal) in [-10, -1, 0, 1, 2, 3, 99].enumerated() {
+            let expected = ordinal == 1 ? 1 : ordinal == 2 ? 2 : 0
+            let expectedBox = kk_enum_box_ordinal(expected, runtimeMakeStringRaw(names[expected]), enumClass)
+            for input in [ordinal, kk_box_int(ordinal)] {
+                var thrown = 0
+                let projection = __kk_ktypeprojection_create_checked(input, typeRaw, &thrown)
+                defer { _ = runtimeReleaseObject(projection) }
+                #expect(thrown == 0)
+                #expect(__kk_ktypeprojection_get_variance(projection) == expectedBox)
+                #expect(__kk_ktypeprojection_get_type(projection) == typeRaw)
+
+                var badThrown = 0
+                #expect(__kk_ktypeprojection_create_checked(input, 0, &badThrown) == 0)
+                defer { _ = runtimeReleaseObject(badThrown) }
+                let error = try #require(resolveRuntimeHandle(badThrown, as: RuntimeThrowableBox.self))
+                #expect(error.message == "The projection variance \(names[expected]) requires type to be specified.")
+                #expect(__kk_ktypeprojection_create_checked(input, 0, nil) == 0)
+            }
+
+            // The actual KTypeParameter variance getter is at itable slot 0:3.
+            let parameter = __kk_ktypeparameter_create(840_000 + index, runtimeMakeStringRaw("T"), ordinal, 0)
+            let getterRaw = try #require(runtimeStorage.withMetadataLock { state in
+                state.objectItableMethods[UInt(bitPattern: parameter)]?[3]
+            })
+            let getter = unsafeBitCast(getterRaw, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+            var thrown = 0
+            #expect(getter(parameter, &thrown) == expectedBox)
+            #expect(thrown == 0)
+        }
+
+        var thrown = 0
+        let first = __kk_ktypeprojection_create_checked(runtimeNullSentinelInt, 0, &thrown)
+        defer { _ = runtimeReleaseObject(first) }
+        #expect(thrown == 0)
+        let second = __kk_ktypeprojection_create_checked(runtimeNullSentinelInt, runtimeNullSentinelInt, &thrown)
+        defer { _ = runtimeReleaseObject(second) }
+        #expect(thrown == 0)
+        #expect(first != second)
+        #expect(first != __kk_ktypeprojection_star())
+        #expect(__kk_ktypeprojection_get_variance(first) == runtimeNullSentinelInt)
+        #expect(__kk_ktypeprojection_get_type(second) == runtimeNullSentinelInt)
+    }
+}

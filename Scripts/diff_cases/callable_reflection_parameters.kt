@@ -379,6 +379,15 @@ private fun casePropertyAccessorParameterIdentity() {
     val target = C(0)
     setter.callBy(mapOf(setter.parameters[0] to target, setter.parameters[1] to 9))
     println(target.w)
+    val boundRead = target::v
+    val boundMutable = target::w
+    println(boundRead.getter.call())
+    println(boundMutable.getter.call())
+    boundMutable.setter.call(12)
+    println(boundMutable.getter.call())
+    println(C::w.getter.call(target))
+    setter.call(target, 15)
+    println(boundMutable.getter.call())
 }
 
 class ParameterHost {
@@ -714,6 +723,10 @@ fun CachedModalityFlags(k: KClass<*>) {
     println(k.isSealed)
 }
 fun <T : Any> CachedModalityInstance(k: KClass<T>): T? = k.objectInstance
+private fun KClass<*>.sealedSubclasses(): String = "extension"
+private fun safeSealedSubclassesExtension(k: KClass<*>?): String? = k?.sealedSubclasses()
+private fun KClass<*>.objectInstance(): String = "object extension"
+private fun safeObjectInstanceExtension(k: KClass<*>?): String? = k?.objectInstance()
 private fun caseCachedKClassModalityAndSingletons() {
     val classifier = typeOf<CachedModalityRoot>().classifier as KClass<*>
     println(classifier.sealedSubclasses.size)
@@ -734,6 +747,10 @@ private fun caseCachedKClassModalityAndSingletons() {
     val nullableClassifier = typeOf<CachedModalityObj?>().classifier as KClass<*>
     println(nullableClassifier == CachedModalityObj::class)
     println(nullableClassifier.objectInstance === CachedModalityObj)
+    println(CachedModalityObj::class.objectInstance())
+    println(erased.objectInstance())
+    println(safeObjectInstanceExtension(erased))
+    println(safeObjectInstanceExtension(null))
     val typed: CachedModalityObj? = CachedModalityInstance(CachedModalityObj::class)
     println(typed?.value)
     println(CachedModalityPlain::class.objectInstance == null)
@@ -745,6 +762,10 @@ private fun caseCachedKClassModalityAndSingletons() {
     println(subclasses.contains(CachedModalityChild::class))
     println(subclasses.contains(CachedModalityLeaf::class))
     println(subclasses.contains(CachedModalityGrandchild::class))
+    println(CachedModalityRoot::class.sealedSubclasses())
+    println(classifier.sealedSubclasses())
+    println(safeSealedSubclassesExtension(classifier))
+    println(safeSealedSubclassesExtension(null))
     println(CachedModalityRoot::class.sealedSubclasses.size)
     println(CachedModalityPlain::class.sealedSubclasses.size)
     println(CachedModalitySealedIface::class.sealedSubclasses.contains(CachedModalityImpl::class))

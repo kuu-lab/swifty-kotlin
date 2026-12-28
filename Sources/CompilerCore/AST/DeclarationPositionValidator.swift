@@ -169,9 +169,7 @@ struct DeclarationPositionValidator {
             )
         }
 
-        for (modifier, name) in Self.funImpossibleModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: target, range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.funImpossibleModifiers, in: modifiers, to: target, range: decl.range)
 
         if modifiers.contains(.companion) {
             let isCompanionExtension = if case .file = site { decl.receiverType != nil } else { false }
@@ -182,10 +180,7 @@ struct DeclarationPositionValidator {
 
         switch site {
         case .file:
-            for (modifier, name) in Self.topLevelFunForbidden
-            where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                emitNotApplicable(name, to: "top level function", range: decl.range)
-            }
+            emitNotApplicableModifiers(Self.topLevelMemberForbidden, in: modifiers, except: conflictCovered, to: "top level function", range: decl.range)
         case .function:
             break
         case .nominal(let nominal):
@@ -317,10 +312,7 @@ struct DeclarationPositionValidator {
 
         switch site {
         case .file:
-            for (modifier, name) in Self.topLevelPropertyForbidden
-            where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                emitNotApplicable(name, to: target, range: decl.range)
-            }
+            emitNotApplicableModifiers(Self.topLevelMemberForbidden, in: modifiers, except: conflictCovered, to: target, range: decl.range)
         case .function:
             break
         case .nominal(let nominal):
@@ -654,13 +646,7 @@ struct DeclarationPositionValidator {
                     range: decl.range
                 )
             }
-            for superType in decl.superTypeEntries where superType.hasConstructorCallSyntax {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0457",
-                    "'expect' classes cannot initialize supertypes.",
-                    range: superType.range ?? decl.range
-                )
-            }
+            emitExpectSuperTypeInitializers(decl.superTypeEntries, fallbackRange: decl.range)
             for entry in decl.enumEntries {
                 if entry.hasConstructorCallSyntax {
                     diagnostics?.error(
@@ -677,19 +663,10 @@ struct DeclarationPositionValidator {
                     )
                 }
             }
-            for body in decl.initBlocks {
-                switch body {
-                case .block(_, let bodyRange), .expr(_, let bodyRange):
-                    emitExpectHasBody(range: bodyRange)
-                case .unit:
-                    break
-                }
-            }
+            emitExpectInitBlocks(decl.initBlocks)
         }
 
-        for (modifier, name) in Self.classImpossibleModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: kindName, range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.classImpossibleModifiers, in: modifiers, to: kindName, range: decl.range)
         if modifiers.contains(.inline) {
             if isEnum {
                 emitNotApplicable("inline", to: "enum class", range: decl.range)
@@ -705,20 +682,14 @@ struct DeclarationPositionValidator {
         }
         if site == .function {
             if isAnnotation {
-                for (modifier, name) in Self.localNominalVisibilityModifiers
-                where modifiers.contains(modifier) {
-                    emitInside(name, inside: "function", range: decl.range)
-                }
+                emitLocalVisibility(modifiers, range: decl.range)
                 diagnostics?.error(
                     "KSWIFTK-SEMA-0429",
                     "annotation class cannot be local.",
                     range: decl.range
                 )
             } else {
-                for (modifier, name) in Self.localClassForbiddenModifiers
-                where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                    emitNotApplicable(name, to: "local class", range: decl.range)
-                }
+                emitNotApplicableModifiers(Self.localClassForbiddenModifiers, in: modifiers, except: conflictCovered, to: "local class", range: decl.range)
                 if modifiers.contains(.final), !conflictCovered.contains(.final) {
                     emitInside("final", inside: "function", range: decl.range)
                 }
@@ -742,10 +713,7 @@ struct DeclarationPositionValidator {
             }
         }
         if isAnnotation {
-            for (modifier, name) in Self.annotationForbiddenModifiers
-            where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-                emitNotApplicable(name, to: "annotation class", range: decl.range)
-            }
+            emitNotApplicableModifiers(Self.annotationForbiddenModifiers, in: modifiers, except: conflictCovered, to: "annotation class", range: decl.range)
         }
         if isValue {
             let hasInheritableModality = modifiers.contains(.open)
@@ -868,26 +836,42 @@ struct DeclarationPositionValidator {
         validateClassMembers(decl, site: memberSite)
     }
 
-    private func validateClassMembers(_ decl: ClassDecl, site: NominalSite) {
+    private func validateNominalMembers(
+        functions: [DeclID],
+        properties: [DeclID],
+        nestedClasses: [DeclID],
+        nestedObjects: [DeclID],
+        typeAliases: [TypeAliasDecl],
+        companion: DeclID?,
+        site: NominalSite
+    ) {
         let memberSite = OwnerSite.nominal(site)
-        for declID in decl.memberFunctions {
+        for declID in functions {
             validate(declID: declID, site: memberSite)
         }
-        for declID in decl.memberProperties {
+        for declID in properties {
             validate(declID: declID, site: memberSite)
         }
-        for declID in decl.nestedClasses {
+        for declID in nestedClasses {
             validate(declID: declID, site: memberSite)
         }
-        for declID in decl.nestedObjects {
+        for declID in nestedObjects {
             validate(declID: declID, site: memberSite)
         }
-        for typeAlias in decl.nestedTypeAliases {
+        for typeAlias in typeAliases {
             validateTypeAlias(typeAlias, site: memberSite)
         }
-        if let companionID = decl.companionObject {
+        if let companionID = companion {
             validate(declID: companionID, site: memberSite)
         }
+    }
+
+    private func validateClassMembers(_ decl: ClassDecl, site: NominalSite) {
+        validateNominalMembers(
+            functions: decl.memberFunctions, properties: decl.memberProperties,
+            nestedClasses: decl.nestedClasses, nestedObjects: decl.nestedObjects,
+            typeAliases: decl.nestedTypeAliases, companion: decl.companionObject, site: site
+        )
         for entry in decl.enumEntries {
             let entrySite = OwnerSite.nominal(NominalSite(
                 kind: .enumEntry,
@@ -914,9 +898,7 @@ struct DeclarationPositionValidator {
         let modifiers = decl.modifiers
         validateVisibilityModifierConflicts(modifiers, range: decl.range)
 
-        for (modifier, name) in Self.interfaceForbiddenModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: "interface", range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.interfaceForbiddenModifiers, in: modifiers, to: "interface", range: decl.range)
         if modifiers.contains(.external) {
             emitNotApplicable("external", to: "class", range: decl.range)
         }
@@ -969,25 +951,11 @@ struct DeclarationPositionValidator {
     }
 
     private func validateInterfaceMembers(_ decl: InterfaceDecl, site: NominalSite) {
-        let memberSite = OwnerSite.nominal(site)
-        for declID in decl.memberFunctions {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.memberProperties {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedClasses {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedObjects {
-            validate(declID: declID, site: memberSite)
-        }
-        for typeAlias in decl.nestedTypeAliases {
-            validateTypeAlias(typeAlias, site: memberSite)
-        }
-        if let companionID = decl.companionObject {
-            validate(declID: companionID, site: memberSite)
-        }
+        validateNominalMembers(
+            functions: decl.memberFunctions, properties: decl.memberProperties,
+            nestedClasses: decl.nestedClasses, nestedObjects: decl.nestedObjects,
+            typeAliases: decl.nestedTypeAliases, companion: decl.companionObject, site: site
+        )
     }
 
     private func validateObject(_ decl: ObjectDecl, site: OwnerSite) {
@@ -995,9 +963,7 @@ struct DeclarationPositionValidator {
         validateVisibilityModifierConflicts(modifiers, range: decl.range)
         let kindName = "standalone object"
 
-        for (modifier, name) in Self.objectImpossibleModifiers where modifiers.contains(modifier) {
-            emitNotApplicable(name, to: kindName, range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.objectImpossibleModifiers, in: modifiers, to: kindName, range: decl.range)
         if modifiers.contains(.external) {
             emitNotApplicable("external", to: "class", range: decl.range)
         }
@@ -1005,26 +971,11 @@ struct DeclarationPositionValidator {
             if modifiers.contains(.private) {
                 emitExpectNotPrivate(range: decl.range)
             }
-            for superType in decl.superTypeEntries where superType.hasConstructorCallSyntax {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0457",
-                    "'expect' classes cannot initialize supertypes.",
-                    range: superType.range ?? decl.range
-                )
-            }
-            for body in decl.initBlocks {
-                switch body {
-                case .block(_, let bodyRange), .expr(_, let bodyRange):
-                    emitExpectHasBody(range: bodyRange)
-                case .unit:
-                    break
-                }
-            }
+            emitExpectSuperTypeInitializers(decl.superTypeEntries, fallbackRange: decl.range)
+            emitExpectInitBlocks(decl.initBlocks)
         }
         if site == .function {
-            for (modifier, name) in Self.localNominalVisibilityModifiers where modifiers.contains(modifier) {
-                emitInside(name, inside: "function", range: decl.range)
-            }
+            emitLocalVisibility(modifiers, range: decl.range)
         }
 
         let owner = site.objectDeclarationOwner
@@ -1071,22 +1022,11 @@ struct DeclarationPositionValidator {
     }
 
     private func validateObjectMembers(_ decl: ObjectDecl, site: NominalSite) {
-        let memberSite = OwnerSite.nominal(site)
-        for declID in decl.memberFunctions {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.memberProperties {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedClasses {
-            validate(declID: declID, site: memberSite)
-        }
-        for declID in decl.nestedObjects {
-            validate(declID: declID, site: memberSite)
-        }
-        for typeAlias in decl.nestedTypeAliases {
-            validateTypeAlias(typeAlias, site: memberSite)
-        }
+        validateNominalMembers(
+            functions: decl.memberFunctions, properties: decl.memberProperties,
+            nestedClasses: decl.nestedClasses, nestedObjects: decl.nestedObjects,
+            typeAliases: decl.nestedTypeAliases, companion: nil, site: site
+        )
         if site.kind == .companionObject {
             validateCollectionLiteralOfOverloadSet(decl.memberFunctions)
         }
@@ -1109,13 +1049,9 @@ struct DeclarationPositionValidator {
     private func validateTypeAlias(_ decl: TypeAliasDecl, site: OwnerSite) {
         validateVisibilityModifierConflicts(decl.modifiers, range: decl.range)
         validateDuplicateTypeParamNames(decl.typeParams, range: decl.range)
-        for (modifier, name) in Self.typeAliasForbiddenModifiers where decl.modifiers.contains(modifier) {
-            emitNotApplicable(name, to: "typealias", range: decl.range)
-        }
+        emitNotApplicableModifiers(Self.typeAliasForbiddenModifiers, in: decl.modifiers, to: "typealias", range: decl.range)
         if site == .function {
-            for (modifier, name) in Self.localNominalVisibilityModifiers where decl.modifiers.contains(modifier) {
-                emitInside(name, inside: "function", range: decl.range)
-            }
+            emitLocalVisibility(decl.modifiers, range: decl.range)
         }
         if site == .file, decl.modifiers.contains(.protected) {
             emitNotApplicable("protected", to: "top level typealias", range: decl.range)
@@ -1270,6 +1206,21 @@ struct DeclarationPositionValidator {
         }
     }
 
+    private func emitNotApplicableModifiers(
+        _ table: [(Modifiers, String)], in modifiers: Modifiers, except covered: Modifiers = [],
+        to target: String, range: SourceRange
+    ) {
+        for (modifier, name) in table where modifiers.contains(modifier) && !covered.contains(modifier) {
+            emitNotApplicable(name, to: target, range: range)
+        }
+    }
+
+    private func emitLocalVisibility(_ modifiers: Modifiers, range: SourceRange) {
+        for (modifier, name) in Self.localNominalVisibilityModifiers where modifiers.contains(modifier) {
+            emitInside(name, inside: "function", range: range)
+        }
+    }
+
     private func emitNotApplicable(_ name: String, to target: String, range: SourceRange) {
         diagnostics?.error(
             "KSWIFTK-SEMA-0400",
@@ -1314,6 +1265,30 @@ struct DeclarationPositionValidator {
             "'expect' declaration cannot have a body.",
             range: range
         )
+    }
+
+    private func emitExpectSuperTypeInitializers(
+        _ entries: [SuperTypeEntry],
+        fallbackRange: SourceRange
+    ) {
+        for superType in entries where superType.hasConstructorCallSyntax {
+            diagnostics?.error(
+                "KSWIFTK-SEMA-0457",
+                "'expect' classes cannot initialize supertypes.",
+                range: superType.range ?? fallbackRange
+            )
+        }
+    }
+
+    private func emitExpectInitBlocks(_ bodies: [FunctionBody]) {
+        for body in bodies {
+            switch body {
+            case .block(_, let bodyRange), .expr(_, let bodyRange):
+                emitExpectHasBody(range: bodyRange)
+            case .unit:
+                break
+            }
+        }
     }
 
     private func emitExpectDelegationDiagnostics(
@@ -1516,7 +1491,7 @@ struct DeclarationPositionValidator {
         (.funModifier, "fun"),
     ]
 
-    private static let topLevelFunForbidden: [(Modifiers, String)] = [
+    private static let topLevelMemberForbidden: [(Modifiers, String)] = [
         (.abstract, "abstract"), (.open, "open"), (.final, "final"),
         (.override, "override"), (.protected, "protected"),
     ]
@@ -1528,11 +1503,6 @@ struct DeclarationPositionValidator {
         (.inline, "inline"), (.operator, "operator"), (.infix, "infix"),
         (.external, "external"), (.vararg, "vararg"), (.crossinline, "crossinline"),
         (.noinline, "noinline"), (.funModifier, "fun"),
-    ]
-
-    private static let topLevelPropertyForbidden: [(Modifiers, String)] = [
-        (.abstract, "abstract"), (.open, "open"), (.final, "final"),
-        (.override, "override"), (.protected, "protected"),
     ]
 
     private static let classImpossibleModifiers: [(Modifiers, String)] = [

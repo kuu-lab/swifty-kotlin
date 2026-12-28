@@ -41,9 +41,7 @@ extension CallTypeChecker {
         var resultType: TypeID
         var sourceBackedSequenceAggregateTypeArguments: [TypeID]?
         var sourceBackedIterableAggregateTypeArguments: [TypeID]?
-        var sourceBackedIterableAggregateMatchingParameterTypes: [TypeID]?
         var didReturnNil = false
-        var foldAccumulatorType: TypeID?
 
         init(
             checker: CallTypeChecker,

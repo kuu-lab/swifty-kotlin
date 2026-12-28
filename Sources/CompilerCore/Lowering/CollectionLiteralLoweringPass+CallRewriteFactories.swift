@@ -112,21 +112,19 @@ extension CollectionLiteralConstructionLoweringPass {
         if lookup.listFactoryNames.contains(callee),
            isStdlibCollectionFactory(symbol: symbol, lookup: lookup, ctx: ctx) {
             let count = arguments.count
+            let runtimeCallee = callee == lookup.arrayListOfName
+                || callee == lookup.mutableListOfName
+                ? lookup.kkArrayListOfName
+                : lookup.kkListOfName
             if count == 0 && callee != lookup.mutableListOfName && callee != lookup.arrayListOfName {
-                if callee == lookup.emptyArrayName {
-                    loweredBody.append(.call(callee: lookup.kkEmptyArrayName, arguments: [], result: result, canThrow: false))
-                } else {
-                    loweredBody.append(.call(callee: lookup.kkEmptyListName, arguments: [], result: result, canThrow: false))
-                }
+                // emptyArray is not a member of listFactoryNames; typed array
+                // construction belongs to CallLowerer, not this List fallback.
+                loweredBody.append(.call(callee: lookup.kkEmptyListName, arguments: [], result: result, canThrow: false))
             } else if count == 0 {
                 let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
                 loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
                 let nullExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
                 loweredBody.append(.constValue(result: nullExpr, value: .intLiteral(0)))
-                let runtimeCallee = callee == lookup.arrayListOfName
-                    || callee == lookup.mutableListOfName
-                    ? lookup.kkArrayListOfName
-                    : lookup.kkListOfName
                 loweredBody.append(.call(callee: runtimeCallee, arguments: [nullExpr, zeroExpr], result: result, canThrow: false))
             } else {
                 let (arrayExpr, countExpr) = appendRuntimeArrayStorage(
@@ -137,10 +135,6 @@ extension CollectionLiteralConstructionLoweringPass {
                     lookup: lookup,
                     loweredBody: &loweredBody
                 )
-                let runtimeCallee = callee == lookup.arrayListOfName
-                    || callee == lookup.mutableListOfName
-                    ? lookup.kkArrayListOfName
-                    : lookup.kkListOfName
                 loweredBody.append(.call(callee: runtimeCallee, arguments: [arrayExpr, countExpr], result: result, canThrow: false))
             }
             return true
@@ -290,25 +284,17 @@ extension CollectionLiteralConstructionLoweringPass {
             let nullExpr2 = module.arena.appendExpr(.intLiteral(0), type: nil)
             loweredBody.append(.constValue(result: nullExpr2, value: .intLiteral(0)))
 
-            let copyArgument: KIRExprID?
+            let candidate: KIRExprID?
             if let symbol,
                ctx.sema?.symbols.symbol(symbol)?.kind == .constructor,
                let signature = ctx.sema?.symbols.functionSignature(for: symbol) {
-                if signature.parameterTypes.count == 1,
-                   let argument = arguments.last,
-                   state.mapExprIDs.contains(argument.rawValue) {
-                    copyArgument = argument
-                } else {
-                    copyArgument = nil
-                }
-            } else if arguments.count == 1,
-                      state.mapExprIDs.contains(arguments[0].rawValue) {
-                copyArgument = arguments[0]
+                candidate = signature.parameterTypes.count == 1 ? arguments.last : nil
             } else {
-                copyArgument = nil
+                candidate = arguments.count == 1 ? arguments[0] : nil
             }
+            let copyArgument = candidate.flatMap { state.mapExprIDs.contains($0.rawValue) ? $0 : nil }
+            loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
             if let copyArgument {
-                loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
                 let putAllResult = module.arena.appendTemporary(type: nil
                 )
                 loweredBody.append(.call(
@@ -318,7 +304,6 @@ extension CollectionLiteralConstructionLoweringPass {
                     canThrow: false
                 ))
             } else {
-                loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
                 // KUU-4500: `LinkedHashMap(capacity, loadFactor, accessOrder)`
                 // is java.util.LinkedHashMap's LRU-order constructor. The box
                 // starts insertion-ordered; a separate setter flips it to
@@ -341,6 +326,25 @@ extension CollectionLiteralConstructionLoweringPass {
             return true
         }
 
+        func emitSortedConstructorCall(
+            _ callee: InternedString, copying: Bool, into body: inout KIRLoweringEmitContext
+        ) {
+            let callArguments: [KIRExprID]
+            if copying {
+                callArguments = Array(arguments.suffix(1))
+            } else if let argument = arguments.last, arguments.count >= 2 {
+                callArguments = [argument]
+            } else {
+                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                callArguments = [zeroExpr]
+            }
+            body.append(.call(
+                callee: callee, arguments: callArguments, result: result,
+                canThrow: copying, thrownResult: copying ? thrownResult : nil
+            ))
+        }
+
         if isTreeSetConstructor(
             callee: callee, symbol: symbol, arguments: arguments, result: result,
             module: module, lookup: lookup, ctx: ctx
@@ -350,27 +354,11 @@ extension CollectionLiteralConstructionLoweringPass {
                 state: state, ctx: ctx
             ) {
             case .emptyOrComparator:
-                var callArguments: [KIRExprID] = []
-                if let argument = arguments.last, arguments.count >= 2 {
-                    callArguments = [argument]
-                } else {
-                    let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                    loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    callArguments = [zeroExpr]
-                }
-                loweredBody.append(.call(callee: lookup.kkTreeSetNewName, arguments: callArguments, result: result, canThrow: false))
+                emitSortedConstructorCall(lookup.kkTreeSetNewName, copying: false, into: &loweredBody)
             case .collection:
-                loweredBody.append(.call(
-                    callee: lookup.kkTreeSetNewCollectionName,
-                    arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: true, thrownResult: thrownResult
-                ))
+                emitSortedConstructorCall(lookup.kkTreeSetNewCollectionName, copying: true, into: &loweredBody)
             case .sortedSet:
-                loweredBody.append(.call(
-                    callee: lookup.kkTreeSetNewSortedSetName,
-                    arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: true, thrownResult: thrownResult
-                ))
+                emitSortedConstructorCall(lookup.kkTreeSetNewSortedSetName, copying: true, into: &loweredBody)
             }
             if let result {
                 state.setExprIDs.insert(result.rawValue)
@@ -387,23 +375,11 @@ extension CollectionLiteralConstructionLoweringPass {
                 state: state, ctx: ctx
             ) {
             case .emptyOrComparator:
-                var callArguments: [KIRExprID] = []
-                if let argument = arguments.last, arguments.count >= 2 {
-                    callArguments = [argument]
-                } else {
-                    let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                    loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    callArguments = [zeroExpr]
-                }
-                loweredBody.append(.call(callee: lookup.kkTreeMapNewName, arguments: callArguments, result: result, canThrow: false))
+                emitSortedConstructorCall(lookup.kkTreeMapNewName, copying: false, into: &loweredBody)
             case .map:
-                loweredBody.append(.call(callee: lookup.kkTreeMapNewMapName, arguments: Array(arguments.suffix(1)), result: result, canThrow: true, thrownResult: thrownResult))
+                emitSortedConstructorCall(lookup.kkTreeMapNewMapName, copying: true, into: &loweredBody)
             case .sortedMap:
-                loweredBody.append(.call(
-                    callee: lookup.kkTreeMapNewSortedMapName,
-                    arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: true, thrownResult: thrownResult
-                ))
+                emitSortedConstructorCall(lookup.kkTreeMapNewSortedMapName, copying: true, into: &loweredBody)
             }
             if let result {
                 state.mapExprIDs.insert(result.rawValue)
@@ -419,33 +395,29 @@ extension CollectionLiteralConstructionLoweringPass {
                 && callee != lookup.hashSetOfName
                 && callee != lookup.linkedSetOfName {
                 loweredBody.append(.call(callee: lookup.kkEmptySetName, arguments: [], result: result, canThrow: false))
-            } else if count == 0 {
-                // Mutable/hash/linked set factories produce a fresh instance via
-                // the shared set storage, each keeping its own nominal tag:
-                // hashSetOf is a HashSet, mutableSetOf/linkedSetOf a LinkedHashSet
-                // (BUG-254 -- `__kk_set_of` is shared with the read-only `setOf`,
-                // so it must stay on the `Set` identity).
-                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                let nullExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: nullExpr, value: .intLiteral(0)))
-                loweredBody.append(.call(
-                    callee: callee == lookup.hashSetOfName
-                        ? lookup.kkHashSetOfName
-                        : lookup.kkLinkedHashSetOfName,
-                    arguments: [nullExpr, zeroExpr],
-                    result: result,
-                    canThrow: false
-                ))
             } else {
-                let (arrayExpr, countExpr) = appendRuntimeArrayStorage(
-                    arguments: arguments,
-                    boxPrimitiveElements: true,
-                    module: module,
-                    ctx: ctx,
-                    lookup: lookup,
-                    loweredBody: &loweredBody
-                )
+                let storage: (array: KIRExprID, count: KIRExprID)
+                if count == 0 {
+                    // Mutable/hash/linked set factories produce a fresh instance via
+                    // the shared set storage, each keeping its own nominal tag:
+                    // hashSetOf is a HashSet, mutableSetOf/linkedSetOf a LinkedHashSet
+                    // (BUG-254 -- `__kk_set_of` is shared with the read-only `setOf`,
+                    // so it must stay on the `Set` identity).
+                    let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                    loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                    let nullExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                    loweredBody.append(.constValue(result: nullExpr, value: .intLiteral(0)))
+                    storage = (nullExpr, zeroExpr)
+                } else {
+                    storage = appendRuntimeArrayStorage(
+                        arguments: arguments,
+                        boxPrimitiveElements: true,
+                        module: module,
+                        ctx: ctx,
+                        lookup: lookup,
+                        loweredBody: &loweredBody
+                    )
+                }
                 // KUU-4144: `setOfNotNull(element)` resolves to the
                 // single-element overload — `Collections.singleton` for a
                 // non-null element, the shared `EmptySet` for null — so it
@@ -465,7 +437,7 @@ extension CollectionLiteralConstructionLoweringPass {
                     : callee == lookup.mutableSetOfName || callee == lookup.linkedSetOfName
                     ? lookup.kkLinkedHashSetOfName
                     : lookup.kkSetOfName
-                loweredBody.append(.call(callee: runtimeCallee, arguments: [arrayExpr, countExpr], result: result, canThrow: false))
+                loweredBody.append(.call(callee: runtimeCallee, arguments: [storage.array, storage.count], result: result, canThrow: false))
             }
             if let result { state.setExprIDs.insert(result.rawValue) }
             return true
@@ -474,6 +446,13 @@ extension CollectionLiteralConstructionLoweringPass {
         if lookup.mapFactoryNames.contains(callee),
            isStdlibCollectionFactory(symbol: symbol, lookup: lookup, ctx: ctx) {
             let count = arguments.count
+            let runtimeCallee = if callee == lookup.hashMapOfName {
+                lookup.kkHashMapOfName
+            } else if callee == lookup.mutableMapOfName || callee == lookup.linkedMapOfName {
+                lookup.kkLinkedHashMapOfName
+            } else {
+                lookup.kkMapOfName
+            }
             if count == 0
                 && callee != lookup.mutableMapOfName
                 && callee != lookup.hashMapOfName
@@ -486,12 +465,6 @@ extension CollectionLiteralConstructionLoweringPass {
                 loweredBody.append(.constValue(result: nullKeysExpr, value: .intLiteral(0)))
                 let nullValsExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
                 loweredBody.append(.constValue(result: nullValsExpr, value: .intLiteral(0)))
-                let runtimeCallee: InternedString
-                if callee == lookup.hashMapOfName {
-                    runtimeCallee = lookup.kkHashMapOfName
-                } else {
-                    runtimeCallee = lookup.kkLinkedHashMapOfName
-                }
                 loweredBody.append(.call(callee: runtimeCallee, arguments: [nullKeysExpr, nullValsExpr, zeroExpr], result: result, canThrow: false))
             } else {
                 let countExpr = module.arena.appendExpr(.intLiteral(Int64(count)), type: nil)
@@ -529,15 +502,7 @@ extension CollectionLiteralConstructionLoweringPass {
                     ))
                 }
                 loweredBody.append(.call(
-                    callee: {
-                        if callee == lookup.hashMapOfName {
-                            return lookup.kkHashMapOfName
-                        }
-                        if callee == lookup.mutableMapOfName || callee == lookup.linkedMapOfName {
-                            return lookup.kkLinkedHashMapOfName
-                        }
-                        return lookup.kkMapOfName
-                    }(),
+                    callee: runtimeCallee,
                     arguments: [keysArrayExpr, valuesArrayExpr, countExpr],
                     result: result,
                     canThrow: false

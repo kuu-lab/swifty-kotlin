@@ -91,7 +91,10 @@ def expand_glob(source_dir: str, glob_spec: str) -> list:
             results.append(rel_prefix + ".lean")
         root_dir = os.path.join(source_dir, rel_prefix)
         if os.path.isdir(root_dir):
-            for dirpath, dirnames, filenames in os.walk(root_dir):
+            def fail_walk(error):
+                raise RuntimeImportError(f"cannot enumerate Lean target glob {glob_spec}: {error}") from error
+
+            for dirpath, dirnames, filenames in os.walk(root_dir, onerror=fail_walk):
                 dirnames.sort()
                 for filename in sorted(filenames):
                     if filename.endswith(".lean"):
@@ -103,6 +106,12 @@ def expand_glob(source_dir: str, glob_spec: str) -> list:
         if os.path.isfile(os.path.join(source_dir, rel)):
             results.append(rel)
     return results
+
+
+HEADER_COMMENT_DELIMITER = re.compile(r"/-|-/")
+# Unicode \w is the original isalnum + underscore set. Keep the existing
+# Lean prime, punctuation and letter-like continuation characters.
+HEADER_IDENTIFIER = re.compile(r"[\w.'!?\u2100-\u214f]+")
 
 
 def parse_header_imports(path: str) -> list:
@@ -125,24 +134,15 @@ def parse_header_imports(path: str) -> list:
                 depth = 1
                 pos += 2
                 while pos < n and depth > 0:
-                    if text[pos] == "/" and pos + 1 < n and text[pos + 1] == "-":
-                        depth += 1
-                        pos += 2
-                    elif text[pos] == "-" and pos + 1 < n and text[pos + 1] == "/":
-                        depth -= 1
-                        pos += 2
-                    else:
-                        pos += 1
+                    delimiter = HEADER_COMMENT_DELIMITER.search(text, pos)
+                    if delimiter is None:
+                        pos = n
+                        break
+                    depth += 1 if delimiter[0] == "/-" else -1
+                    pos = delimiter.end()
             else:
                 break
         return pos
-
-    def identifier_char(ch: str) -> bool:
-        # Lean's identifier continuation also admits primes and letter-like
-        # Unicode symbols (Init.Meta.Defs.isIdRest / isLetterLike). Python's
-        # isalnum() alone truncates valid imported module names.
-        return (ch.isalnum() or ch in "_.'!?"
-                or 0x2100 <= ord(ch) <= 0x214f)
 
     def read_token(pos: int):
         end = pos
@@ -152,8 +152,8 @@ def parse_header_imports(path: str) -> list:
                 if close == -1:
                     raise RuntimeImportError(f"{path}: unterminated quoted import identifier")
                 end = close + 1
-            elif identifier_char(text[end]):
-                end += 1
+            elif match := HEADER_IDENTIFIER.match(text, end):
+                end = match.end()
             else:
                 break
         return text[pos:end], end

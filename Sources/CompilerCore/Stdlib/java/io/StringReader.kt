@@ -13,9 +13,7 @@ public class StringReader(private val source: String) : Reader {
 
     public override fun read(buffer: CharArray, offset: Int, length: Int): Int {
         checkOpen()
-        if (offset < 0 || length < 0 || offset > buffer.size - length) {
-            throw IndexOutOfBoundsException()
-        }
+        checkReaderWriterRange(offset, length, buffer)
         if (length == 0) return 0
         if (nextIndex >= source.length) return -1
 

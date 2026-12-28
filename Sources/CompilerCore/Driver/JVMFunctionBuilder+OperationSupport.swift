@@ -21,17 +21,9 @@ extension JVMFunctionBuilder {
             }
         ))
         for (index, argument) in args.enumerated() {
-            guard mappingPlan.rows.indices.contains(index) else {
-                throw fail("Unsupported JVM annotation constructor argument mapping.", id)
-            }
-            let parameter: Int
-            switch mappingPlan.rows[index] {
-            case let .valid(mapped):
-                parameter = mapped
-            case .invalid:
-                throw fail("Unsupported JVM annotation constructor argument mapping.", id)
-            }
-            guard parameterSymbols.indices.contains(parameter), let symbol = parameterSymbols[parameter] else {
+            guard mappingPlan.rows.indices.contains(index),
+                  case let .valid(parameter) = mappingPlan.rows[index],
+                  parameterSymbols.indices.contains(parameter), let symbol = parameterSymbols[parameter] else {
                 throw fail("Unsupported JVM annotation constructor argument mapping.", id)
             }
             let name = try constant(.string(context.interner.resolve(symbol.name)), .string)
@@ -511,7 +503,7 @@ extension JVMFunctionBuilder {
         jump(test)
         mark(end)
 
-        guard plan.usesCounter, let count else { return try convert(sum, to: resultType) }
+        guard let count else { return try convert(sum, to: resultType) }
         let result = try value(resultType)
         if plan.emptyAverageIsNaN {
             let empty = try value(.boolean)
@@ -571,7 +563,6 @@ extension JVMFunctionBuilder {
         var pendingSpreads: [Int: JVMValue] = [:]
         var objectArray: JVMValue?
         var result: JVMValue?
-        var didCall = false
 
         func varargArgument(_ index: Int) throws -> CallArgument {
             let argumentIndex = formatIndex + 1 + index
@@ -629,10 +620,9 @@ extension JVMFunctionBuilder {
                     arguments: jdkArguments,
                     resolved: program.expressionType(id)
                 )
-                didCall = true
             }
         }
-        guard didCall else { throw fail("Lean JVM String format plan did not emit a call.", id) }
+        guard let result else { throw fail("Lean JVM String format plan did not emit a call.", id) }
         return JVMIntrinsicResult(value: result)
     }
 }
@@ -743,7 +733,7 @@ extension JVMProgramBuilder {
         return type
     }
     func objectConstructor() -> JVMForeignMethod {
-        JVMForeignMethod(owner: "java/lang/Object", name: "<init>", descriptor: "()V", parameters: [], result: .reference("java/lang/Object", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+        JVMForeignMethod.constructor(of: "java/lang/Object")
     }
     func closureClass(_ name: String, captures: [(String, JVMValueType)], inputs: [JVMValueType], result: JVMValueType, helper: JVMFunctionReference, suspend: Bool = false, superclass: String = "java/lang/Object") throws -> JVMClass {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
@@ -798,7 +788,7 @@ extension JVMProgramBuilder {
         let name = "kotlin/Unit", unit: JVMValueType = .reference("kotlin/Unit", nullable: false)
         let receiver = JVMValue(slot: 0, type: unit), text = JVMValue(slot: 1, type: .string)
         let constructor = rawFunction(name, name: "<init>", parameters: [], result: .unit, access: 2, locals: [receiver], instructions: [.foreignCall(objectConstructor(), receiver: receiver, arguments: [], result: nil), .returnValue(nil)], constructor: true)
-        let own = JVMForeignMethod(owner: name, name: "<init>", descriptor: "()V", parameters: [], result: unit, isStatic: false, isInterface: false, isAbstract: false)
+        let own = JVMForeignMethod.constructor(of: name)
         let field = JVMField(owner: name, name: "INSTANCE", type: unit, access: 0x19)
         let initializer = rawFunction(name, name: "<clinit>", parameters: [], result: .unit, access: 8, locals: [receiver], instructions: [.allocate(name, receiver), .foreignCall(own, receiver: receiver, arguments: [], result: nil), .putStatic(field, receiver), .returnValue(nil)])
         let description = rawFunction(name, name: "toString", parameters: [], result: .string, access: 0x11, locals: [receiver, text], instructions: [.constant(.string("kotlin.Unit"), text), .returnValue(text)])

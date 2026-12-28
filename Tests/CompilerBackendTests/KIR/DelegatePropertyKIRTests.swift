@@ -7,6 +7,31 @@ import Testing
 @Suite(.serialized)
 struct DelegatePropertyKIRTests {
     @Test
+    func delegateStoragePlannerPreservesAuthoritativeOwnerAndReceiverRoutes() {
+        let rows: [(DelegateHandleOwnerKind, Bool, Bool, Bool, Bool, Bool, DelegateHandleStoragePlan)] = [
+            (.enumClassOwner, false, true, true, true, true, .enumPropertyHelper),
+            (.enumClassOwner, false, true, true, false, true, .global),
+            (.enumClassOwner, true, true, false, true, false, .global),
+            (.classOwner, false, true, true, true, false, .dispatchReceiverField),
+            (.classOwner, false, true, false, true, false, .implicitReceiverField),
+            (.classOwner, false, false, true, true, false, .global),
+            (.classOwner, false, true, false, false, false, .global),
+            (.interfaceOwner, false, true, true, true, false, .dispatchReceiverField),
+            (.objectOwner, true, true, false, true, false, .implicitReceiverField),
+            (.objectOwner, false, true, false, true, false, .global),
+            (.topLevel, true, true, true, true, true, .global),
+            (.other, true, true, true, true, true, .global),
+        ]
+        for (owner, literal, field, dispatch, implicitReceiver, storageName, expected) in rows {
+            #expect(LeanParser.delegateHandleStoragePlan(
+                ownerKind: owner, isObjectLiteralProperty: literal,
+                hasFieldOffset: field, hasDispatchReceiver: dispatch,
+                hasImplicitReceiver: implicitReceiver, hasEnumStorageName: storageName
+            ) == expected)
+        }
+    }
+
+    @Test
     func testLazyDelegateEndToEndCompilesToExecutable() throws {
         let source = """
         val x by lazy { 42 }

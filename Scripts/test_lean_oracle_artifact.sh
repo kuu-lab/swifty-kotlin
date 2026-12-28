@@ -43,6 +43,54 @@ check
 printf 'wrong-head\n' > "$tmp/oracles/commit"
 reject 'Lean oracle artifact does not match checkout HEAD'
 
+# A non-regular checkout marker must fail before opening it (the oracle
+# data already has a regular-file check). Keep symlink-to-regular support.
+python3 - "$script_dir/check_lean.py" "$tmp" <<'PY'
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+script, root = map(Path, sys.argv[1:])
+marker = root / "oracles/commit"
+head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True)
+command = [sys.executable, str(script), "--skip-build"]
+def reject(expected):
+    # The Python verifier's git command has already finished before it
+    # opens the marker; this timeout kills and reaps only that verifier.
+    result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+    assert result.returncode == 1 and not result.stdout, result
+    assert expected in result.stderr, result.stderr
+
+marker.unlink()
+os.mkfifo(marker)
+reject("expected a regular Lean oracle artifact commit marker")
+marker.unlink()
+marker.mkdir()
+reject("expected a regular Lean oracle artifact commit marker")
+marker.rmdir()
+reject("No such file or directory")
+# HEAD mismatch must still win over missing/empty oracle data.
+oracle = root / "oracles/Fixture.json"
+original = oracle.read_bytes()
+oracle.unlink()
+marker.write_text("wrong-head\n")
+reject("Lean oracle artifact does not match checkout HEAD")
+oracle.write_bytes(original)
+# Existing artifact paths may use a symlink to a regular commit file.
+marker.unlink()
+target = marker.with_name("saved-commit")
+target.write_text(head)
+marker.symlink_to(target)
+result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+assert result.returncode == 0 and result.stdout == "swift fixture stdout\n", result
+marker.unlink()
+marker.write_text(head)
+result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+assert result.returncode == 0 and result.stdout == "swift fixture stdout\n", result
+print("PASS regular Lean checkout marker and bounded FIFO rejection")
+PY
+
 # Exercise both normal and artifact-write generation with fake tools. The fake
 # Lean install guarantees no actual compiler or Swift build is involved.
 unset LEAN_CHECK_READ_ORACLES

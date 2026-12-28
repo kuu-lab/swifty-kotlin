@@ -39,26 +39,19 @@ extension CallLowerer {
                 var lhs = loweredReceiverID
                 var rhs = loweredArgIDs[0]
                 if resultType == doubleType {
-                    if nonNullReceiverType == floatType {
+                    func widened(_ value: KIRExprID, from type: TypeID, emit: inout [KIRInstruction]) -> KIRExprID {
+                        guard type == floatType else { return value }
                         let converted = arena.appendExpr(.temporary(Int32(arena.expressions.count)), type: doubleType)
                         emitNonThrowingCall(
                             callee: interner.intern("__kk_float_to_double_bits"),
-                            arg: lhs,
+                            arg: value,
                             result: converted,
-                            into: &instructions
+                            into: &emit
                         )
-                        lhs = converted
+                        return converted
                     }
-                    if nonNullRhsType == floatType {
-                        let converted = arena.appendExpr(.temporary(Int32(arena.expressions.count)), type: doubleType)
-                        emitNonThrowingCall(
-                            callee: interner.intern("__kk_float_to_double_bits"),
-                            arg: rhs,
-                            result: converted,
-                            into: &instructions
-                        )
-                        rhs = converted
-                    }
+                    lhs = widened(lhs, from: nonNullReceiverType, emit: &instructions)
+                    rhs = widened(rhs, from: nonNullRhsType, emit: &instructions)
                 }
                 instructions.append(.call(
                     callee: interner.intern(resultType == doubleType ? "kk_op_dfloor_mod" : "kk_op_ffloor_mod"),

@@ -620,6 +620,27 @@ extension LambdaLowerer {
             || elseBody.map(check) ?? false
     }
 
+    func localFunctionCaptureValues(
+        for function: SymbolID,
+        missingCaptureKind: String,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> [KIRExprID] {
+        var values: [KIRExprID] = []
+        for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: function) {
+            guard let value = captureValueExpr(
+                for: capturedSymbol, sema: sema, arena: arena, interner: interner, instructions: &instructions
+            ) else {
+                assertionFailure("BuildKIRPhase: missing \(missingCaptureKind) capture '\(capturedSymbol)'")
+                continue
+            }
+            values.append(value)
+        }
+        return values
+    }
+
     func captureValueExpr(
         for symbol: SymbolID,
         sema: SemaModule,

@@ -85,6 +85,37 @@ struct RuntimeRangeFactoryTests {
     }
 
     @Test
+    func rawClosedAndOpenRangeFactoriesKeepResultAndNominalRegistration() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let intRange = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "ranges", "IntRange"])
+        let sourceRange = makeRange()
+        let lhs = appendTypedExpr(.intLiteral(1, sourceRange), type: fixture.types.intType, fixture: fixture)
+        let rhs = appendTypedExpr(.intLiteral(4, sourceRange), type: fixture.types.intType, fixture: fixture)
+        let cases: [(BinaryOp, RuntimeRangeFactory)] = [(.rangeTo, .intClosed), (.rangeUntil, .intOpen)]
+        for (op, factory) in cases {
+            let expr = appendTypedExpr(
+                .binary(op: op, lhs: lhs, rhs: rhs, range: sourceRange),
+                type: fixture.types.intType, fixture: fixture
+            )
+            var body = KIRLoweringEmitContext()
+            let result = fixture.driver.callLowerer.lowerBinaryExpr(
+                expr, op: op, lhs: lhs, rhs: rhs, shared: fixture.makeShared(), emit: &body
+            )
+            let calls = kirCalls(in: body.instructions).filter {
+                $0.callee == fixture.interner.intern(factory.rawValue)
+            }
+            try #require(calls.count == 1)
+            #expect(calls[0].arguments.count == 2)
+            #expect(calls[0].result == result)
+            #expect(!calls[0].canThrow)
+            let type = try #require(fixture.kirArena.exprType(result))
+            #expect(fixture.types.kind(of: type) == .classType(ClassType(
+                classSymbol: intRange, args: [], nullability: .nonNull
+            )))
+        }
+    }
+
+    @Test
     func ordinaryUntilDeclarationsKeepNominalRangeResults() throws {
         let ctx = try kirContext(from: """
         fun ints(): IntRange = 1 until 4

@@ -5,7 +5,11 @@ extension MemberLowerer {
         memberProperties: [DeclID],
         nestedClasses: [DeclID],
         nestedObjects: [DeclID],
-        shared: KIRLoweringSharedContext,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
         compilationCtx: CompilationContext? = nil,
         isInterfaceContext: Bool = false
     ) -> (directMembers: [KIRDeclID], allDecls: [KIRDeclID]) {
@@ -14,11 +18,10 @@ extension MemberLowerer {
             memberProperties: memberProperties,
             nestedClasses: nestedClasses,
             nestedObjects: nestedObjects,
-            ast: shared.ast,
-            sema: shared.sema,
-            arena: shared.arena,
-            interner: shared.interner,
-            propertyConstantInitializers: shared.propertyConstantInitializers,
+            shared: KIRLoweringSharedContext(
+                ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers
+            ),
             compilationCtx: compilationCtx,
             isInterfaceContext: isInterfaceContext
         )
@@ -282,7 +285,6 @@ extension MemberLowerer {
         )
         allDecls.append(kirID)
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
     }
 
     func dispatchedDelegateMemberCall(
@@ -765,7 +767,6 @@ extension MemberLowerer {
         )
         allDecls.append(kirID)
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
     }
 
     private func appendSynthesizedAccessorDecl(

@@ -33,6 +33,9 @@ lean_object *kswiftk_lean_zip_set_error_name(size_t context, uint64_t start, uin
 uint64_t kswiftk_lean_parser_decode_zip_directory(const uint8_t *bytes, size_t count, uint64_t entry_limit,
                                                 uint64_t total_limit, void *state, zip_entry_fn emit_entry,
                                                 uint64_t *error_name) {
+    if ((count != 0 && bytes == NULL) || emit_entry == NULL || error_name == NULL) {
+        return UINT64_MAX;
+    }
     if (!kswiftk_lean_bridge_prepare_thread()) {
         return UINT64_MAX;
     }
