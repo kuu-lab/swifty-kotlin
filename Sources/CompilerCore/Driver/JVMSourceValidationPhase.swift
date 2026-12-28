@@ -105,7 +105,7 @@ private struct JVMSourceGrammar {
                 _ = take(.keyword(.in)) || take(.softKeyword(.out))
                 try type()
             }
-        } while take(.symbol(.comma))
+        } while take(.symbol(.comma)) && kind != .symbol(.greaterThan)
         try require(.symbol(.greaterThan))
     }
     mutating func qualifiedContextReceiverSuffix() throws {

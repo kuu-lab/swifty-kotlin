@@ -149,6 +149,32 @@ import Testing
     }
 }
 
+@Suite struct JVMTypeReferenceTrailingCommaGrammarTests {
+    @Test(arguments: [
+        ("fun take(x: List<Int>) {}", true),
+        ("fun take(x: List<Int,>) {}", true),
+        ("fun take(x: Map<String, Int,>) {}", true),
+        ("fun take(x: List<*,>) {}", true),
+        ("fun take(x: MutableList<in Int,>) {}", true),
+        ("fun take(x: MutableList<out Int,>) {}", true),
+        ("class Outer<T>\nfun take(x: Map<Outer<Int,>, Map<*, String,>,>) {}", true),
+        ("class Outer<T> { inner class Inner<U> }\nfun take(f: context(String) Outer<Int,>.Inner<String,>.() -> Unit) {}", true),
+        ("fun take(x: List<>) {}", false),
+        ("fun take(x: List<,Int>) {}", false),
+        ("fun take(x: List<Int,,String>) {}", false),
+        ("fun take(x: List<Int,,>) {}", false),
+        ("fun take(x: List<out,>) {}", false),
+        ("fun take(x: List<Int,) {}", false),
+        ("fun main() { consume<Int,> { 1 } }", false),
+    ])
+    func acceptsSingleTrailingTypeReferenceArgumentComma(source: String, valid: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+    }
+}
+
 @Suite struct JVMContextFunctionTypeGrammarTests {
     @Test(arguments: [
         """
