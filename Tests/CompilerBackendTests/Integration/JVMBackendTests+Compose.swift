@@ -22,6 +22,7 @@ extension JVMBackendTests {
                 }
 
                 @Composable @ReadOnlyComposable fun ReadOnly(): Int = Bridge.depth(composer)
+                @Composable fun ReadOnlyCaller(): Int = ReadOnly()
                 """
             let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Screen.kt", source)], name: "app.jar", classpath: [dependencies.path])
             try #require(exit == 0, "\(diagnostics.map(\.message))")
@@ -45,6 +46,8 @@ extension JVMBackendTests {
                         if (firstSite == Bridge.keys[1]) throw new AssertionError("call sites share a key");
                         if (ScreenKt.ReadOnly(Bridge.COMPOSER, 0) != 0) throw new AssertionError("read-only call opened a group");
                         Bridge.checkClosed(0);
+                        if (ScreenKt.ReadOnlyCaller(Bridge.COMPOSER, 0) != 1) throw new AssertionError("read-only nested call opened a group");
+                        Bridge.checkClosed(1);
                     }
                 }
                 """
