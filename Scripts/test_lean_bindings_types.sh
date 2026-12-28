@@ -668,8 +668,8 @@ case "$(uname -s)" in
     sdk_root=${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}
     [[ -n "$c_compiler" ]] || c_compiler=$(xcrun --sdk macosx --find clang)
     lib_ext=dylib
-    c_flags=(-fPIC -O2 -isysroot "$sdk_root" -mmacosx-version-min=12.0 -I "$lean_prefix/include" -I "$lean_proj")
-    link_flags=(-dynamiclib -isysroot "$sdk_root" -mmacosx-version-min=12.0 -Wl,-w -lc++ \
+    c_flags=(-fPIC -O2 -isysroot "$sdk_root" -mmacosx-version-min=26.0 -I "$lean_prefix/include" -I "$lean_proj")
+    link_flags=(-dynamiclib -isysroot "$sdk_root" -mmacosx-version-min=26.0 -Wl,-w -lc++ \
       "$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" \
       "$lean_lib/libcadical.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
     ;;
