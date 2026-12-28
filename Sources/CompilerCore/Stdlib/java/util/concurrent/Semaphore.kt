@@ -5,6 +5,7 @@ package java.util.concurrent
 import kotlinx.atomicfu.locks.ParkingHandle
 import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlin.concurrent.Volatile
 
 public class Semaphore(permits: Int, fair: Boolean = false) {
@@ -21,24 +22,14 @@ public class Semaphore(permits: Int, fair: Boolean = false) {
         available = permits
     }
 
-    public fun availablePermits(): Int {
-        guard.lock()
-        try {
-            return available
-        } finally {
-            guard.unlock()
-        }
+    public fun availablePermits(): Int = synchronized(guard) {
+        available
     }
 
-    public fun drainPermits(): Int {
-        guard.lock()
-        try {
-            val drained = available
-            available = 0
-            return drained
-        } finally {
-            guard.unlock()
-        }
+    public fun drainPermits(): Int = synchronized(guard) {
+        val drained = available
+        available = 0
+        drained
     }
 
     public fun acquire() {
@@ -71,23 +62,13 @@ public class Semaphore(permits: Int, fair: Boolean = false) {
         releasePermits(permits)
     }
 
-    public fun hasQueuedThreads(): Boolean {
-        guard.lock()
-        try {
-            return waiters.isNotEmpty()
-        } finally {
-            guard.unlock()
-        }
+    public fun hasQueuedThreads(): Boolean = synchronized(guard) {
+        waiters.isNotEmpty()
     }
 
     public val queueLength: Int
-        get() {
-            guard.lock()
-            try {
-                return waiters.size
-            } finally {
-                guard.unlock()
-            }
+        get() = synchronized(guard) {
+            waiters.size
         }
 
     private fun acquirePermits(permits: Int) {

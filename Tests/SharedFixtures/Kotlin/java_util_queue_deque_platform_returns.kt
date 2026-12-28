@@ -15,6 +15,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.TreeMap
 import java.util.TreeSet
 import java.util.Properties
+import java.util.concurrent.Semaphore
 
 fun takeInt(value: Int) { println("take:$value") }
 
@@ -73,6 +74,15 @@ fun main() {
     println("deque-poll:${deque.poll() + 1}:${deque.pollFirst() + 1}:${deque.pollLast() + 1}:${deque.size}")
     val emptyDeque = ArrayDeque<Int>()
     println("deque-empty:${emptyDeque.pollFirst() == null}:${emptyDeque.peekLast()}")
+
+    // Semaphore no-wait count and drain guards.
+    val permits = Semaphore(3, false)
+    check(permits.availablePermits() == 3 && !permits.hasQueuedThreads() && permits.queueLength == 0)
+    check(permits.drainPermits() == 3 && permits.availablePermits() == 0)
+    check(permits.drainPermits() == 0 && !permits.hasQueuedThreads() && permits.queueLength == 0)
+    permits.release(2)
+    check(permits.availablePermits() == 2 && permits.drainPermits() == 2)
+    check(permits.availablePermits() == 0)
 
     // PriorityQueue.peek joins poll() from KUU-3373.
     val pq = PriorityQueue<Int>()
