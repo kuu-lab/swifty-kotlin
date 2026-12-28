@@ -34,6 +34,9 @@ public fun CharSequence.startsWith(prefix: CharSequence, startIndex: Int, ignore
 }
 
 public fun CharSequence.startsWith(char: Char, ignoreCase: Boolean = false): Boolean {
+    if (this !is String) {
+        return length > 0 && __kkCharsEqual(this[0], char, ignoreCase)
+    }
     val selfChars = this.toString().toList()
     return selfChars.size > 0 && __kkCharsEqual(selfChars[0], char, ignoreCase)
 }
@@ -45,6 +48,9 @@ public fun CharSequence.endsWith(suffix: CharSequence, ignoreCase: Boolean = fal
 }
 
 public fun CharSequence.endsWith(char: Char, ignoreCase: Boolean = false): Boolean {
+    if (this !is String) {
+        return length > 0 && __kkCharsEqual(this[length - 1], char, ignoreCase)
+    }
     val selfChars = this.toString().toList()
     return selfChars.size > 0 && __kkCharsEqual(selfChars[selfChars.size - 1], char, ignoreCase)
 }
