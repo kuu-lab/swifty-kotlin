@@ -92,8 +92,8 @@ def strip_comments(text: str) -> str:
     """Mask Lean comments/literals before scanning declaration and scope syntax."""
     out: list[str] = []
     pos = 0
+    copied = 0
     while match := LEAN_TOKEN.search(text, pos):
-        out.append(text[pos:match.start()])
         end = match.end()
         if match[0] == "--":
             newline = text.find("\n", end)
@@ -118,16 +118,18 @@ def strip_comments(text: str) -> str:
                 raise ScanError("unterminated Lean string")
             end = close.end()
         elif not match["char"]:
-            out.append(match[0])
+            # Leave ordinary spans in one contiguous copy until a mask
+            # actually needs to replace characters.
             pos = end
             continue
         # Preserve token separation and newlines, including a comment with no
         # adjacent whitespace (Lean treats it as a separator).
         # Replace each LF-separated run by spaces of the same code-point
         # length. Keep all LF positions without a per-character join list.
+        out.append(text[copied:match.start()])
         out.append("\n".join(" " * len(line) for line in text[match.start():end].split("\n")))
-        pos = end
-    out.append(text[pos:])
+        copied = pos = end
+    out.append(text[copied:])
     return "".join(out)
 
 
