@@ -93,9 +93,23 @@ struct NativeSourceLocationPlannerTests {
             changed.instructionLocations = [instructionRange]
             return changed
         }
+        let otherRange = sourceRange(file: primaryFile, offset: "first\n".utf8.count)
+        let otherDecl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9003), name: interner.intern("otherLocation"),
+            params: [], returnType: types.unitType, body: [.returnUnit],
+            isSuspend: false, isInline: false, sourceRange: otherRange,
+            instructionLocations: [otherRange]
+        )))
+        let nominalDecl = arena.appendDecl(.nominalType(KIRNominalType(symbol: SymbolID(rawValue: 9004))))
+        let excludedDecl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9005), name: interner.intern("excludedLocation"),
+            params: [], returnType: types.unitType, body: [.returnUnit],
+            isSuspend: false, isInline: true, isInlineOnly: true,
+            sourceRange: otherRange, instructionLocations: [otherRange]
+        )))
         let module = KIRModule(
             files: [
-                KIRFile(fileID: primaryFile, decls: []),
+                KIRFile(fileID: primaryFile, decls: [otherDecl, nominalDecl, excludedDecl]),
                 KIRFile(fileID: functionFile, decls: [functionDecl]),
             ],
             arena: arena
@@ -130,6 +144,15 @@ struct NativeSourceLocationPlannerTests {
         let fileID = localVariable[fileMarker.upperBound...].prefix(while: \.isNumber)
         #expect(!fileID.isEmpty)
         #expect(ir.contains("!\(fileID) = !DIFile(filename: \"NativeLocationPrimary.kt\""))
+        let otherSubprogram = try #require(ir.split(separator: "\n").first {
+            $0.contains("!DISubprogram(name: \"otherLocation\"")
+        })
+        #expect(otherSubprogram.contains("line: 2,"))
+        let otherFileMarker = try #require(otherSubprogram.range(of: "file: !"))
+        let otherFileID = otherSubprogram[otherFileMarker.upperBound...].prefix(while: \.isNumber)
+        #expect(!otherFileID.isEmpty)
+        #expect(ir.contains("!\(otherFileID) = !DIFile(filename: \"NativeLocationPrimary.kt\""))
+        #expect(!ir.contains("!DISubprogram(name: \"excludedLocation\""))
     }
 
     @Test

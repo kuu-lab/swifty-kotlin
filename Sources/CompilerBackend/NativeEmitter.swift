@@ -1157,7 +1157,7 @@ struct NativeEmitter {
         )
 
         let diFiles = buildDIFiles(diBuilder: diBuilder, defaultFile: diFile)
-        let sourceLocationPlans = buildSourceLocationPlans(
+        let (debugFunctions, sourceLocationPlans) = buildSourceLocationPlans(
             internalFunctions: internalFunctions,
             debugFileIDs: Set(diFiles.keys)
         )
@@ -1168,7 +1168,7 @@ struct NativeEmitter {
             diBuilder: diBuilder, diFile: diFile, diFiles: diFiles,
             sourceLocationPlans: sourceLocationPlans,
             subroutineType: subroutineType, isOptimized: isOptimized,
-            internalFunctions: internalFunctions
+            functions: debugFunctions, internalFunctions: internalFunctions
         )
 
         return DebugInfoContext(
@@ -1206,13 +1206,11 @@ struct NativeEmitter {
         sourceLocationPlans: [SymbolID: LeanNativeSourceLocationPlanner.Plan],
         subroutineType: LLVMCAPIBindings.LLVMMetadataRef?,
         isOptimized: Bool,
+        functions: [KIRFunction],
         internalFunctions: [SymbolID: LLVMFunction]
     ) -> [SymbolID: LLVMCAPIBindings.LLVMMetadataRef] {
         var subprograms: [SymbolID: LLVMCAPIBindings.LLVMMetadataRef] = [:]
-        let functions = module.arena.declarations.compactMap { decl -> (name: String, function: KIRFunction)? in
-            guard case let .function(function) = decl,
-                  internalFunctions[function.symbol] != nil
-            else { return nil }
+        let orderedFunctions = functions.map { function -> (name: String, function: KIRFunction) in
             let name = CodegenSymbolSupport.cFunctionSymbol(
                 for: function,
                 interner: interner,
@@ -1225,16 +1223,10 @@ struct NativeEmitter {
             if lhs.name != rhs.name { return lhs.name < rhs.name }
             return lhs.function.symbol.rawValue < rhs.function.symbol.rawValue
         }
-        for (functionName, function) in functions {
-            guard let llvmFunction = internalFunctions[function.symbol] else { continue }
-            let sourcePlan = sourceLocationPlans[function.symbol]
-                ?? LeanNativeSourceLocationPlanner.plan(
-                    functionRange: function.sourceRange,
-                    instructionRanges: function.instructionLocations,
-                    bodyCount: function.body.count,
-                    sourceManagerAvailable: sourceManager != nil,
-                    debugFileIDs: Set(diFiles.keys)
-                )
+        for (functionName, function) in orderedFunctions {
+            guard let llvmFunction = internalFunctions[function.symbol],
+                  let sourcePlan = sourceLocationPlans[function.symbol]
+            else { continue }
             var lineNo: UInt32 = 0
             var funcDIFile = diFile
             if sourcePlan.functionPosition == .function,
@@ -1265,7 +1257,8 @@ struct NativeEmitter {
     private func buildSourceLocationPlans(
         internalFunctions: [SymbolID: LLVMFunction],
         debugFileIDs: Set<FileID>
-    ) -> [SymbolID: LeanNativeSourceLocationPlanner.Plan] {
+    ) -> (functions: [KIRFunction], plans: [SymbolID: LeanNativeSourceLocationPlanner.Plan]) {
+        var functions: [KIRFunction] = []
         var plans: [SymbolID: LeanNativeSourceLocationPlanner.Plan] = [:]
         for declaration in module.arena.declarations {
             guard case let .function(function) = declaration,
@@ -1273,6 +1266,9 @@ struct NativeEmitter {
             else {
                 continue
             }
+            // Keep arena order for planning and subsequent name rendering, including
+            // duplicate symbols (their source-location plan is still last-wins).
+            functions.append(function)
             plans[function.symbol] = LeanNativeSourceLocationPlanner.plan(
                 functionRange: function.sourceRange,
                 instructionRanges: function.instructionLocations,
@@ -1281,7 +1277,7 @@ struct NativeEmitter {
                 debugFileIDs: debugFileIDs
             )
         }
-        return plans
+        return (functions, plans)
     }
 
     func finalizeDebugInfo(
