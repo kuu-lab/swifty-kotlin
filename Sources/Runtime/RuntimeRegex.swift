@@ -1094,21 +1094,10 @@ public func kk_string_matches_regex_flat(
     _ hash: Int,
     _ regexRaw: Int
 ) -> Int {
-    runtimeStringMatchesRegex(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
-        regexRaw
+    runtimeRegexMatches(
+        regexRaw,
+        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
     )
-}
-
-private func runtimeStringMatchesRegex(_ rawStr: String, _ regexRaw: Int) -> Int {
-    guard let regexBox = regexBoxFromRaw(regexRaw) else { return kk_box_bool(0) }
-    let subject = RegexSubject(encoded: regexBox.normalizeIfNeeded(rawStr))
-    guard let anchoredRegex = regexBox.anchoredRegex else {
-        return kk_box_bool(0)
-    }
-    let range = NSRange(location: 0, length: subject.icuUnits.count)
-    let match = boundedFirstMatch(anchoredRegex, in: subject.icu, options: [], range: range)
-    return kk_box_bool(match != nil ? 1 : 0)
 }
 
 @_cdecl("__kk_string_contains_regex_flat")
@@ -1119,18 +1108,10 @@ public func kk_string_contains_regex_flat(
     _ hash: Int,
     _ regexRaw: Int
 ) -> Int {
-    runtimeStringContainsRegex(
-        regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash),
-        regexRaw
+    runtimeRegexContainsMatchIn(
+        regexRaw,
+        input: regexStringFromFlat(data: data, length: length, byteCount: byteCount, hash: hash)
     )
-}
-
-private func runtimeStringContainsRegex(_ rawStr: String, _ regexRaw: Int) -> Int {
-    guard let regexBox = regexBoxFromRaw(regexRaw) else { return kk_box_bool(0) }
-    let subject = RegexSubject(encoded: regexBox.normalizeIfNeeded(rawStr))
-    let range = NSRange(location: 0, length: subject.icuUnits.count)
-    let match = boundedFirstMatch(regexBox.regex, in: subject.icu, options: [], range: range)
-    return kk_box_bool(match != nil ? 1 : 0)
 }
 
 
