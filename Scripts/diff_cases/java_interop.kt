@@ -988,6 +988,24 @@ private fun caseReaderUseLinesContracts() {
         println(e.javaClass.simpleName)
     }
     val success = TrackingReader()
+    val closedChars = java.io.CharArrayReader(charArrayOf('a'))
+    closedChars.close()
+    for (operation in 0..6) {
+        try {
+            when (operation) {
+                0 -> closedChars.read()
+                1 -> closedChars.read(CharArray(1), 0, 1)
+                2 -> closedChars.read(CharArray(1), -1, 1)
+                3 -> closedChars.skip(-1L)
+                4 -> closedChars.ready()
+                5 -> closedChars.mark(0)
+                else -> closedChars.reset()
+            }
+            println("accepted")
+        } catch (e: java.io.IOException) {
+            println("$operation:${e.javaClass.simpleName}:${e.message}")
+        }
+    }
     val raw: Reader = success
     val lines = raw.useLines { values: Sequence<String> -> values.toList().joinToString("|") }
     println("$lines/${success.closed}")
