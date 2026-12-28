@@ -207,13 +207,24 @@ final class InlineExpansionIndex {
     var inlineFunctionsByName: [InternedString: [SymbolID]] {
         if let cachedInlineFunctionsByName { return cachedInlineFunctionsByName }
         var groups: [InternedString: [SymbolID]] = [:]
-        for (symbol, function) in inlineFunctionsBySymbol.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+        for (symbol, function) in inlineFunctionsBySymbol {
             groups[function.name, default: []].append(symbol)
         }
-        for (symbol, descriptor) in importedStore.descriptors.sorted(by: { $0.key.rawValue < $1.key.rawValue })
+        func ordered(_ symbols: [SymbolID]) -> [SymbolID] {
+            symbols.count > 1 ? symbols.sorted { $0.rawValue < $1.rawValue } : symbols
+        }
+        groups = groups.mapValues(ordered)
+
+        // Preserve the existing precedence: available bodies precede
+        // descriptor-only candidates, with ascending IDs within each cohort.
+        var deferredGroups: [InternedString: [SymbolID]] = [:]
+        for (symbol, descriptor) in importedStore.descriptors
             where inlineFunctionsBySymbol[symbol] == nil
         {
-            groups[descriptor.name, default: []].append(symbol)
+            deferredGroups[descriptor.name, default: []].append(symbol)
+        }
+        for (name, symbols) in deferredGroups {
+            groups[name, default: []].append(contentsOf: ordered(symbols))
         }
         cachedInlineFunctionsByName = groups
         return groups
