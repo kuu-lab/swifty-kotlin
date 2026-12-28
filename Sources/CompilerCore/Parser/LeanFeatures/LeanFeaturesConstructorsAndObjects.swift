@@ -901,7 +901,7 @@ extension LeanParser {
         arena: KIRArena,
         interner: StringInterner
     ) -> [SyntheticCompanionPlanEntry] {
-        var rows: [[UInt64]] = []
+        var words: [UInt64] = [0]
         for expression in arena.expressions {
             guard case let .symbolRef(companionSymbol) = expression,
                   let companion = sema.symbols.symbol(companionSymbol)
@@ -931,7 +931,7 @@ extension LeanParser {
                 .joined(separator: ".")
                 .precomposedStringWithCanonicalMapping
                 .unicodeScalars.map { UInt64($0.value) }
-            rows.append([
+            let header: [UInt64] = [
                 syntheticCompanionSymbolWord(companionSymbol),
                 companion.kind == .object ? 1 : 0,
                 companion.flags.contains(.synthetic) ? 1 : 0,
@@ -940,7 +940,10 @@ extension LeanParser {
                 ownerKind.rawValue,
                 ownerCompanionMatches ? 1 : 0,
                 UInt64(orderingKey.count),
-            ] + orderingKey)
+            ]
+            words[0] += 1
+            words.append(contentsOf: header)
+            words.append(contentsOf: orderingKey)
         }
 
         var existingGlobals: [UInt64] = []
@@ -956,10 +959,6 @@ extension LeanParser {
             }
         }
 
-        var words: [UInt64] = [UInt64(rows.count)]
-        for row in rows {
-            words.append(contentsOf: row)
-        }
         words.append(UInt64(existingGlobals.count))
         words.append(contentsOf: existingGlobals)
         words.append(UInt64(existingNominals.count))
