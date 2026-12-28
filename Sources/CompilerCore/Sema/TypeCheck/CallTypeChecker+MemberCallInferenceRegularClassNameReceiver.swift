@@ -56,35 +56,23 @@ extension CallTypeChecker {
             // facts into the owner/signature/receiver predicate and tier plan.
             func hydrateStaticMethodFacts(_ candidates: [SymbolID]) -> [LeanStaticMethodCandidateFacts] {
                 candidates.map { candidate in
-                    var symbolPresent = false
-                    var isFunction = false
-                    var parentPresent = false
-                    var parentWord: UInt64 = 0
-                    var hasSignature = false
-                    var receiverTypeAbsent = false
-                    if let symbol = request.sema.symbols.symbol(candidate) {
-                        symbolPresent = true
-                        isFunction = symbol.kind == .function
-                        if symbol.kind == .function,
-                           let parent = request.sema.symbols.parentSymbol(for: candidate)
-                        {
-                            parentPresent = true
-                            parentWord = LeanParser.staticMethodSymbolWord(parent)
-                            if parent == ownerSymbol,
-                               let signature = request.sema.symbols.functionSignature(for: candidate)
-                            {
-                                hasSignature = true
-                                receiverTypeAbsent = signature.receiverType == nil
-                            }
-                        }
-                    }
+                    let symbol = request.sema.symbols.symbol(candidate)
+                    let isFunction = symbol?.kind == .function
+                    let parent = isFunction
+                        ? request.sema.symbols.parentSymbol(for: candidate)
+                        : nil
+                    // Preserve word encoding before the conditional signature read.
+                    let parentWord = parent.map(LeanParser.staticMethodSymbolWord) ?? 0
+                    let signature = parent == ownerSymbol
+                        ? request.sema.symbols.functionSignature(for: candidate)
+                        : nil
                     return LeanStaticMethodCandidateFacts(
-                        symbolPresent: symbolPresent,
+                        symbolPresent: symbol != nil,
                         isFunction: isFunction,
-                        parentPresent: parentPresent,
+                        parentPresent: parent != nil,
                         parent: parentWord,
-                        hasSignature: hasSignature,
-                        receiverTypeAbsent: receiverTypeAbsent
+                        hasSignature: signature != nil,
+                        receiverTypeAbsent: signature.map { $0.receiverType == nil } ?? false
                     )
                 }
             }
