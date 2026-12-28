@@ -2425,6 +2425,16 @@ private fun caseIntegralVarargMinOfByteVararg() {
     val c: Byte = 8
     val d: Byte = 1
     println(minOf(a, b, c, d))
+    var n = 10
+    println(minOf(n, 30, if (n == 10) { n = 20; 15 } else 0, 40))
+    println(n)
+    n = 30
+    println(maxOf(n, 5, if (n == 30) { n = 10; 15 } else 0, 20))
+    println(n)
+    var f = 1.0f
+    println(minOf(f, 4.0f, if (f == 1.0f) { f = 2.0f; 1.5f } else 0.0f, 3.0f))
+    println(f)
+    println(minOf(f, 4.0f, 3.0f, 5.0f))
 }
 
 private fun case_raw_string_simple_name_templates() {

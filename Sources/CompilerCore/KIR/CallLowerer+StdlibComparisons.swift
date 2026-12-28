@@ -106,8 +106,16 @@ extension CallLowerer {
         let boolType = sema.types.booleanType
         let intType = sema.types.intType
 
-        let loweredArgIDs = args.map { argument in
-            driver.lowerExpr(
+        let freezesVarargOperands: Bool = switch plan.strategy {
+        case .primitive, .floatingPoint:
+            args.count > 3
+                && signature.valueParameterIsVararg == [false, true]
+                && args.allSatisfy { !$0.isSpread && $0.label == nil }
+        default:
+            false
+        }
+        let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
+            let raw = driver.lowerExpr(
                 argument.expr,
                 ast: ast,
                 sema: sema,
@@ -116,6 +124,25 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
+            // The primitive vararg plan consumes operands after evaluating
+            // every argument, so a later mutation must not alter an earlier value.
+            guard freezesVarargOperands,
+                  argumentIndex + 1 < args.count,
+                  !sema.symbols.isRecordingOverloadReads,
+                  needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                  anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                  let parameterIndex = callBinding.parameterMapping[argumentIndex],
+                  signature.parameterTypes.indices.contains(parameterIndex),
+                  let argumentType = sema.bindings.exprTypes[argument.expr],
+                  signature.parameterTypes[parameterIndex] == argumentType,
+                  arena.exprType(raw) == argumentType,
+                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                  driver.ctx.callableValueInfo(for: raw) == nil,
+                  arena.callableValueInfo(for: raw) == nil,
+                  arena.platformNullAssertMessages[raw] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            else { return raw }
+            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
         }
 
         var comparisonArgIndices = Array(args.indices)
