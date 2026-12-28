@@ -55,3 +55,66 @@ struct EnumSelectedFunctionIdentityTests {
         try checkSelectedCalls()
     }
 }
+
+extension EnumSelectedFunctionIdentityTests {
+    @Test
+    func nearestEnumAncestorWorksForEntriesAndProducerWithoutOverridingDeclaredReturnType() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        func define(_ name: String, kind: SymbolKind, parent: SymbolID? = nil, flags: SymbolFlags = []) -> SymbolID {
+            let id = interner.intern(name)
+            let path = parent.flatMap { symbols.symbol($0)?.fqName } ?? []
+            let symbol = symbols.define(kind: kind, name: id, fqName: path + [id], declSite: nil, visibility: .public, flags: flags)
+            if let parent { symbols.setParentSymbol(parent, for: symbol) }
+            return symbol
+        }
+        let outer = define("Outer", kind: .enumClass)
+        let inner = define("Inner", kind: .enumClass, parent: outer)
+        let companion = define("Companion", kind: .object, parent: inner)
+        let other = define("Other", kind: .class)
+        let outerGetter = define("entries$get", kind: .function, parent: outer)
+        let innerGetter = define("entries$get", kind: .function, parent: inner)
+        let toString = define("toString", kind: .function, parent: inner)
+        let outerString = define("toString", kind: .function, parent: outer)
+        let direct = define("entries", kind: .property, parent: outer, flags: [.synthetic])
+        let nested = define("entries", kind: .property, parent: companion, flags: [.synthetic])
+        let foreign = define("entries", kind: .property, parent: other, flags: [.synthetic])
+        let producer = define("produce", kind: .function, parent: companion)
+        let nonenumReturn = define("number", kind: .function, parent: companion)
+        let enumReturn = define("otherEnum", kind: .function, parent: other)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.intType), for: nonenumReturn)
+        let outerType = types.make(.classType(ClassType(classSymbol: outer)))
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: outerType), for: enumReturn)
+        let missing = SymbolID(rawValue: Int32.max)
+        let arena = KIRArena()
+        let entriesName = interner.intern("entries")
+        let conversion = LoweringTestRuntime.callee("any_member_to_string", interner: interner)
+        var body: [KIRInstruction] = []
+        var expected: [(KIRExprID, SymbolID?)] = []
+        for (property, getter) in [(direct, outerGetter), (nested, innerGetter), (foreign, foreign)] {
+            let result = arena.appendTemporary(type: types.anyType)
+            body.append(.call(symbol: property, callee: entriesName, arguments: [], result: result, canThrow: false))
+            expected.append((result, getter))
+        }
+        let producers: [(SymbolID, SymbolID?)] = [(producer, toString), (inner, toString), (other, nil),
+                                                   (missing, nil), (nonenumReturn, nil), (enumReturn, outerString)]
+        for (selected, target) in producers {
+            let value = arena.appendTemporary()
+            let result = arena.appendTemporary(type: types.stringType)
+            body.append(.call(symbol: selected, callee: interner.intern("produce"), arguments: [], result: value, canThrow: false))
+            body.append(.call(callee: conversion, arguments: [value], result: result, canThrow: false))
+            expected.append((result, target))
+        }
+        let decl = arena.appendDecl(.function(KIRFunction(symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"),
+            params: [], returnType: types.unitType, body: body + [.returnUnit], isSuspend: false, isInline: false)))
+        let module = KIRModule(files: [], arena: arena)
+        let context = makeKIRContext(interner: interner, sema: sema)
+        try EnumEntriesLoweringPass().run(module: module, ctx: context)
+        try EnumNameAccessLoweringPass().run(module: module, ctx: context)
+        let lowered = try #require(arena.decl(decl)?.function)
+        let calls = loweringCalls(in: lowered.body)
+        for (result, target) in expected {
+            let call = try #require(calls.first { $0.result == result })
+            #expect(call.symbol == target)
+        }
+    }
+}
