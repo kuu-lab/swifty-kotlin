@@ -11,6 +11,21 @@ extension CallLowerer {
         return false
     }
 
+    private static let kPropertyFamilyInterfaceNames: Set<String> = [
+        "KProperty", "KProperty0", "KProperty1", "KProperty2",
+        "KMutableProperty", "KMutableProperty0", "KMutableProperty1", "KMutableProperty2",
+    ]
+
+    private func reflectionInterfaceName(_ symbol: SemanticSymbol, interner: StringInterner) -> String? {
+        guard symbol.fqName.count == 3,
+              symbol.fqName[0] == interner.intern("kotlin"),
+              symbol.fqName[1] == interner.intern("reflect")
+        else {
+            return nil
+        }
+        return interner.resolve(symbol.name)
+    }
+
     private func isKCallableReceiverType(
         _ receiverType: TypeID,
         sema: SemaModule,
@@ -21,22 +36,13 @@ extension CallLowerer {
             return functionType.isCallableReference
         }
         guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema),
-              symbol.fqName.count == 3,
-              symbol.fqName[0] == interner.intern("kotlin"),
-              symbol.fqName[1] == interner.intern("reflect") else {
+              let resolvedName = reflectionInterfaceName(symbol, interner: interner)
+        else {
             return false
         }
-        let resolvedName = interner.resolve(symbol.name)
         return resolvedName == "KCallable"
             || isKFunctionFamilyInterfaceName(resolvedName)
-            || resolvedName == "KProperty"
-            || resolvedName == "KProperty0"
-            || resolvedName == "KProperty1"
-            || resolvedName == "KProperty2"
-            || resolvedName == "KMutableProperty"
-            || resolvedName == "KMutableProperty0"
-            || resolvedName == "KMutableProperty1"
-            || resolvedName == "KMutableProperty2"
+            || Self.kPropertyFamilyInterfaceNames.contains(resolvedName)
     }
 
     private func lowerReflectiveMemberRead(
@@ -153,10 +159,7 @@ extension CallLowerer {
         let nonNullType = sema.types.makeNonNullable(receiverType)
         if let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema)
         {
-            guard symbol.fqName.count == 3,
-                  symbol.fqName[0] == interner.intern("kotlin"),
-                  symbol.fqName[1] == interner.intern("reflect") else { return false }
-            let resolvedName = interner.resolve(symbol.name)
+            guard let resolvedName = reflectionInterfaceName(symbol, interner: interner) else { return false }
             return isKFunctionFamilyInterfaceName(resolvedName)
                 || resolvedName == "KCallable"
         }
