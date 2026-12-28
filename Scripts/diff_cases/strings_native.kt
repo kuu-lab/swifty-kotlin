@@ -4994,6 +4994,42 @@ private fun caseEdgeKotlinTextIndexOfAnyCharsEdgeCases() {
     println(firstAny("abc", charArrayOf('x'), 0, false))
     println(firstAny("abc", charArrayOf('a'), 5, false))
     println("abc".indexOfAny(charArrayOf('B'), 0, true))
+    class IndexedSearchText(var value: String, private val replacement: String?, private val failAt: Int) : CharSequence {
+        val trace = mutableListOf<String>()
+        private var reads = 0
+        override val length: Int
+            get() { trace.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            trace.add("get:$index")
+            reads++
+            if (reads == failAt) error("indexed-search-get-failure")
+            val ch = value[index]
+            if (reads == 1 && replacement != null) value = replacement
+            return ch
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+        override fun toString(): String = error("indexed-search-rendered")
+    }
+    for (start in listOf(-1, 0, 1, 99)) {
+        for (needles in listOf(charArrayOf(), charArrayOf('B'), charArrayOf('b', '\u0000'), charArrayOf('\uD800'))) {
+            val receiver: CharSequence = IndexedSearchText("a\u0000b\uD800", null, 0)
+            val trace = receiver as IndexedSearchText
+            println(receiver.indexOfAny(needles, start, true))
+            println(trace.trace)
+        }
+    }
+    for (replacement in listOf("abz", "a")) {
+        val receiver: CharSequence = IndexedSearchText("ab", replacement, 0)
+        val trace = receiver as IndexedSearchText
+        try { println(receiver.indexOf('z', 0, false)) }
+        catch (_: IndexOutOfBoundsException) { println("indexed-search:index-error") }
+        println(trace.trace)
+    }
+    val failure: CharSequence = IndexedSearchText("abc", null, 2)
+    val failureTrace = failure as IndexedSearchText
+    try { println(failure.indexOfAny(charArrayOf(), 0, false)) }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(failureTrace.trace)
 }
 
 fun firstAny(value: CharSequence, strings: Collection<String>, start: Int, ignore: Boolean): Int {

@@ -2,8 +2,8 @@ package kotlin.text
 
 // Character traversal goes through toString().toList() (see StringSearchReplace.kt /
 // StringPrefixSuffix.kt): the flat String aggregate's length/get(i) are unreliable for
-// non-ASCII input on a CharSequence-typed receiver, so every function here normalizes
-// to a concrete List<Char> before scanning.
+// non-ASCII input on a CharSequence-typed String receiver. Keep that normalization
+// for String while indexed custom-receiver forward character searches use their own get.
 //
 // ignoreCase=false and ignoreCase=true diverge on kotlinc for one specific shape: an
 // empty String needle combined with an out-of-range startIndex. ignoreCase=false mirrors
@@ -197,6 +197,7 @@ public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase:
 }
 
 public fun CharSequence.indexOf(char: Char, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
+    if (this !is String) return indexOfAnyIndexed(this, charArrayOf(char), startIndex, ignoreCase)
     val selfChars = this.toString().toList()
     var pos = forwardSearchStart(startIndex, ignoreCase, selfChars.size)
     while (pos <= selfChars.size) {
@@ -237,6 +238,7 @@ public fun CharSequence.lastIndexOf(char: Char, startIndex: Int, ignoreCase: Boo
     lastIndexOfCharImpl(this.toString().toList(), char, startIndex, ignoreCase)
 
 public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
+    if (this !is String) return indexOfAnyIndexed(this, chars, startIndex, ignoreCase)
     val selfChars = this.toString().toList()
     var pos = forwardSearchStart(startIndex, ignoreCase, selfChars.size)
     while (pos <= selfChars.size) {
@@ -253,6 +255,26 @@ public fun CharSequence.indexOfAny(strings: Collection<String>, startIndex: Int 
     while (pos <= selfChars.size) {
         if (stringCollectionMatchIndexAt(selfChars, pos, needlesList, ignoreCase) >= 0) return pos
         pos++
+    }
+    return -1
+}
+
+private fun indexOfAnyIndexed(
+    source: CharSequence,
+    chars: CharArray,
+    startIndex: Int,
+    ignoreCase: Boolean
+): Int {
+    val end = source.length
+    var index = startIndex.coerceAtLeast(0)
+    while (index < end) {
+        val charAtIndex = source[index]
+        var needleIndex = 0
+        while (needleIndex < chars.size) {
+            if (__kkCharsEqual(chars[needleIndex], charAtIndex, ignoreCase)) return index
+            needleIndex++
+        }
+        index++
     }
     return -1
 }
