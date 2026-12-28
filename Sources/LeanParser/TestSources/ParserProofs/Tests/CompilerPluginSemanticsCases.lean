@@ -322,3 +322,22 @@ private def captureWire (words : Array UInt64) : UInt8 × Array UInt64 :=
 
 end ParserProofs.Tests.PowerAssertCaptureWire
 end
+
+section
+namespace ParserProofs.Tests.PluginOptionFirstByte
+
+#guard ParserProofs.PluginOptions.findByte [] 0 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 0 1 == some 0
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 1 1 == some 2
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 2 0 == some 3
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 4 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 100 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 1 3 == none
+#guard ParserProofs.PluginOptions.findByte [255, 0, 255] 1 255 == some 2
+
+-- The independent public fuel-bounded helper preserves its zero-default behavior.
+#guard ParserProofs.PluginOptions.findByteLoop [] 5 6 0 1 == some 5
+#guard ParserProofs.PluginOptions.findByteLoop [1, 2, 1] 1 3 1 1 == none
+
+end ParserProofs.Tests.PluginOptionFirstByte
+end

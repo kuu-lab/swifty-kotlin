@@ -717,7 +717,7 @@ private def findByteLoopFast (bytes : List UInt8) (pos finish : Nat) (needle : U
   exact findByteFastGo_eq bytes pos finish needle fuel
 
 def findByte (bytes : List UInt8) (start : Nat) (needle : UInt8) : Option Nat :=
-  findByteLoop bytes start bytes.length needle (bytes.length + 1)
+  List.findIdx?.go (· == needle) (bytes.drop start) start
 
 structure PluginOption where
   pluginID : List UInt8
