@@ -36,16 +36,30 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {"formatVersion": 1, "moduleName": "InlineParameters", "metadata": "metadata.bin"}
         """
-        let records = [MetadataRecord(
-            kind: .function,
-            mangledName: "_KK_inlineParameters",
-            fqName: "test.inlineParameters",
-            arity: 3,
-            isInline: true,
-            typeSignature: "F3<F0<Z>,F0<Z>,F0<Z>,Z>",
-            valueParameterAllowsNonLocalReturn: [true, false, false],
-            valueParameterNames: ["block", "crossinlineBlock", "noinlineBlock"]
-        )]
+        let records = [
+            MetadataRecord(
+                kind: .function,
+                mangledName: "_KK_inlineParameters",
+                fqName: "test.inlineParameters",
+                arity: 3,
+                isInline: true,
+                typeSignature: "F3<F0<Z>,F0<Z>,F0<Z>,Z>",
+                valueParameterAllowsNonLocalReturn: [true, false, false],
+                valueParameterNames: ["block", "crossinlineBlock", "noinlineBlock"]
+            ),
+            MetadataRecord(
+                kind: .class, mangledName: "_KK_CompanionOwner",
+                fqName: "test.CompanionOwner", companionObjectFQName: "test.CompanionOwner.Companion"
+            ),
+            MetadataRecord(
+                kind: .object, mangledName: "_KK_CompanionOwner_Companion",
+                fqName: "test.CompanionOwner.Companion"
+            ),
+            MetadataRecord(
+                kind: .class, mangledName: "_KK_NoCompanion",
+                fqName: "test.NoCompanion"
+            )
+        ]
         let encoder = MetadataEncoder()
         let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
@@ -61,6 +75,13 @@ struct LibMetadataImportIntegrationTests {
             let signature = try #require(sema.symbols.functionSignature(for: function))
             #expect(signature.parameterTypes.count == 3)
             #expect(signature.valueParameterAllowsNonLocalReturn == [true, false, false])
+            let owner = try #require(ctx.symbol("test.CompanionOwner"))
+            let linkedCompanion = try #require(sema.symbols.companionObjectSymbol(for: owner))
+            let companion = try #require(ctx.symbol("test.CompanionOwner.Companion"))
+            #expect(linkedCompanion == companion)
+            #expect(sema.symbols.symbol(companion)?.kind == .object)
+            let noCompanion = try #require(ctx.symbol("test.NoCompanion"))
+            #expect(sema.symbols.companionObjectSymbol(for: noCompanion) == nil)
         }
     }
 
@@ -633,7 +654,7 @@ struct LibMetadataImportIntegrationTests {
             body: "returnValue value=_",
             externalKIRURL: outsideKIR
         )
-        assertHasDiagnostic("KSWIFTK-LIB-0019", in: ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0019" && $0.severity == .error && $0.message == "Inline KIR path for 'InlineBody' escapes inline directory" })
     }
 
     private func base64(_ value: String) -> String {
@@ -730,6 +751,12 @@ struct LibMetadataImportIntegrationTests {
             MetadataRecord(kind: .class, mangledName: "_Foo", fqName: "dup.Foo"),
             MetadataRecord(kind: .constructor, mangledName: "_Foo_init", fqName: "dup.Foo.<init>",
                            arity: 1, typeSignature: "F1<I,Ldup.Foo;>"),
+            MetadataRecord(kind: .class, mangledName: "_Other", fqName: "dup.Other"),
+            MetadataRecord(kind: .function, mangledName: "_extension", fqName: "dup.extension",
+                           arity: 0, receiverOwnerFQName: "dup.Foo", typeSignature: "F0<RLdup.Foo;,I>"),
+            MetadataRecord(kind: .function, mangledName: "_member_extension", fqName: "dup.Foo.memberExtension",
+                           arity: 0, isMemberExtension: true, receiverOwnerFQName: "dup.Other",
+                           typeSignature: "F0<RLdup.Other;,I>"),
         ])
         let factoryLibrary = try library("FactoryLib", records: [
             MetadataRecord(kind: .function, mangledName: "_Foo_factory", fqName: "dup.Foo",
@@ -746,6 +773,13 @@ struct LibMetadataImportIntegrationTests {
                 let kinds = candidates.compactMap { sema.symbols.symbol($0)?.kind }
                 #expect(kinds.contains(.class))
                 #expect(kinds.contains(.function))
+                let owner = try #require(candidates.first { sema.symbols.symbol($0)?.kind == .class })
+                let other = try #require(ctx.symbol("dup.Other"))
+                let extensionSymbol = try #require(ctx.symbol("dup.extension"))
+                let memberExtension = try #require(ctx.symbol("dup.Foo.memberExtension"))
+                #expect(sema.symbols.parentSymbol(for: extensionSymbol) == owner)
+                #expect(sema.symbols.parentSymbol(for: memberExtension) == owner)
+                #expect(sema.symbols.parentSymbol(for: memberExtension) != other)
             }
         }
     }

@@ -477,6 +477,48 @@ struct LSPReferenceSymbolTests {
         }
     }
 
+    @Test
+    func sharedCursorSelectionPreservesUTF16BindingAndMissingFileResults() throws {
+        let source = "fun target(): Int = 1\nfun probe() { val emoji = \"😀\"; val answer = 42 }\n\n"
+        try withAnalysis(source) { analysis in
+            let context = analysis.context
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let fileID = try #require(analysis.fileID)
+            let cursor = try #require(LSPTestSupport.position(of: "42", in: source))
+            // The cursor follows a surrogate pair; UTF-16 and UTF-8 offsets differ.
+            let offset = try #require(context.sourceManager.offset(
+                ofLine: cursor.line, utf16Character: cursor.character, in: fileID
+            ))
+            let expr = try #require(PositionResolver(ast: ast, fileID: fileID).innermostExpr(at: offset))
+            let symbol = try #require(sema.symbols.allSymbols().first {
+                context.interner.resolve($0.name) == "target" && $0.kind == .function
+            })
+            sema.bindings.bindIdentifier(expr, symbol: symbol.id)
+            expectReference(
+                "target",
+                at: LSPPosition(line: cursor.line, character: cursor.character),
+                declarationLine: 0, in: analysis
+            )
+
+            let unavailableFileIDs: [FileID?] = [nil, FileID(rawValue: Int32.max)]
+            for unavailable in unavailableFileIDs {
+                let missing = Analyzer.Analysis(
+                    uri: analysis.uri, path: analysis.path, result: analysis.result, fileID: unavailable
+                )
+                #expect(HoverFeature.hover(for: missing, line: cursor.line, character: cursor.character) == nil)
+                #expect(DefinitionFeature.definition(for: missing, line: cursor.line, character: cursor.character) == nil)
+            }
+
+            // SourceManager clamps out-of-range coordinates; the trailing
+            // blank lines contain no expression after that clamping.
+            let end = try #require(context.sourceManager.offset(ofLine: 1000, utf16Character: 1000, in: fileID))
+            #expect(PositionResolver(ast: ast, fileID: fileID).innermostExpr(at: end) == nil)
+            #expect(HoverFeature.hover(for: analysis, line: 1000, character: 1000) == nil)
+            #expect(DefinitionFeature.definition(for: analysis, line: 1000, character: 1000) == nil)
+        }
+    }
+
     private func withAnalysis(_ source: String, _ body: (Analyzer.Analysis) throws -> Void) throws {
         try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
             try body(Analyzer(stdlibLibraryPath: artifactPath).analyze(uri: uri, text: source))

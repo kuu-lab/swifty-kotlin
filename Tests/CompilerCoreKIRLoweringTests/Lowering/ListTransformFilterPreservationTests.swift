@@ -101,6 +101,105 @@ struct ListTransformFilterPreservationTests {
         }
     }
 
+    // This legacy callback route intentionally serves only List.forEach.
+    // A future runtime-backed List HOF needs an explicitly reviewed route
+    // rather than silently reactivating the retired generic fallback.
+    @Test
+    func listHOFSurfaceContainsOnlyForEachAndCoreRewriteKeepsItsShape() throws {
+        let listSpecs = StdlibSurfaceSpec.collectionHOFMembers.filter { $0.ownerKind == .list }
+        #expect(listSpecs.map(\.memberName) == ["forEach"])
+        let spec = try #require(listSpecs.first)
+        #expect(spec.arity.minimum == 1)
+        #expect(spec.arity.maximum == 1)
+
+        let interner = StringInterner()
+        let registry = CollectionLiteralLoweringRegistry(interner: interner)
+        let lookup = registry.lookupRegistry.tables
+        let listForEach = try #require(lookup.collectionHOFRuntimeName(
+            ownerKind: .list, callee: lookup.forEachName, arity: 1
+        ))
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let receiver = arena.appendTemporary(type: nil)
+        let callback = arena.appendTemporary(type: nil)
+        let environment = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+        let thrown = arena.appendTemporary(type: nil)
+
+        for hasEnvironment in [false, true] {
+            for hasResult in [false, true] {
+                for canThrow in [false, true] {
+                    var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                    state.listExprIDs.insert(receiver.rawValue)
+                    // List must still win over the live range fallback.
+                    state.rangeExprIDs.insert(receiver.rawValue)
+                    var body: KIRLoweringEmitContext = []
+                    let originalArgs = hasEnvironment ? [receiver, callback, environment] : [receiver, callback]
+                    try #require(registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
+                        callee: lookup.forEachName, arguments: originalArgs,
+                        result: hasResult ? result : nil, canThrow: canThrow,
+                        thrownResult: canThrow ? thrown : nil,
+                        module: module, lookup: lookup, state: &state, loweredBody: &body
+                    ))
+                    let instructions = Array(body)
+                    #expect(instructions.count == (hasEnvironment ? 1 : 2) + (hasResult ? 1 : 0))
+                    let callIndex = hasEnvironment ? 0 : 1
+                    let env: KIRExprID
+                    if hasEnvironment {
+                        env = environment
+                    } else if case let .constValue(zero, .intLiteral(0)) = try #require(instructions.first) {
+                        env = zero
+                    } else {
+                        Issue.record("Expected the original zero environment constant")
+                        continue
+                    }
+                    try #require(instructions.indices.contains(callIndex))
+                    if case let .call(_, callee, args, temporary?, throwsCall, thrownResult, _, _) = instructions[callIndex] {
+                        #expect(callee == listForEach)
+                        #expect(args == [receiver, callback, env])
+                        #expect(throwsCall == canThrow)
+                        #expect(thrownResult == (canThrow ? thrown : nil))
+                        #expect(!state.listExprIDs.contains(temporary.rawValue))
+                        #expect(!state.listExprIDs.contains(result.rawValue))
+                        if hasResult {
+                            #expect(instructions.last == .copy(from: temporary, to: result))
+                        }
+                    } else {
+                        Issue.record("Expected the live List forEach call")
+                    }
+                }
+            }
+        }
+
+        // All twelve retired core dispatch names must fall through unchanged,
+        // even with both List and Range provenance; other rewrite routes may
+        // still handle these names. List-only map also remains source-backed.
+        let retired = [
+            lookup.filterName, lookup.filterNotName, lookup.mapNotNullName,
+            lookup.onEachName, lookup.flatMapName, lookup.flatMapIndexedName,
+            lookup.anyName, lookup.noneName, lookup.allName,
+            lookup.mapValuesName, lookup.mapKeysName, lookup.toListName,
+        ]
+        for name in retired + [lookup.mapName] {
+            for count in 0...4 {
+                for markRange in [false, true] where !markRange || name != lookup.mapName {
+                    var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                    state.listExprIDs.insert(receiver.rawValue)
+                    if markRange { state.rangeExprIDs.insert(receiver.rawValue) }
+                    var body: KIRLoweringEmitContext = []
+                    let candidates = [receiver, callback, environment, thrown]
+                    #expect(!registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
+                        callee: name, arguments: Array(candidates.prefix(count)), result: result,
+                        canThrow: false, thrownResult: nil, module: module, lookup: lookup,
+                        state: &state, loweredBody: &body
+                    ))
+                    #expect(body.isEmpty)
+                    #expect(state.listExprIDs == [receiver.rawValue])
+                }
+            }
+        }
+    }
+
     /// No synthetic stub may shadow the bundled declarations either: a synthetic
     /// symbol is not source-backed, so it would bypass the preservation path
     /// entirely and be lowered through its `externalLinkName`.

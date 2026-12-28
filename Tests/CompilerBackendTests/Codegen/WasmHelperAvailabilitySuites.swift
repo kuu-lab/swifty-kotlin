@@ -157,12 +157,32 @@ struct WasmUnavailableHelperDiagnosticTests {
                 kir: KIRModule(files: [], arena: KIRArena()), interner: StringInterner(),
                 symbols: nil, types: nil, isWASI: target.isWASI, target: target
             )
-            let index = context.emittedHelperIndex(for: "__kk_io_fs_close", argumentCount: 1)
-            #expect(context.emittedHelperIndex(for: "__kk_io_fs_close", argumentCount: 1) == index)
-            #expect(context.unresolvedCallees == [
-                WasmStubRecord(callee: "__kk_io_fs_close", argumentCount: 1, target: target,
-                               reason: target.isWASI ? .hostImportUnavailable : .targetUnavailable),
-            ])
+            let absentHost: WasmStubReason = target.isWASI ? .hostImportUnavailable : .targetUnavailable
+            let clockBridges = WasmRuntimeHelpers.wasiClockBridgeArities.sorted { $0.key < $1.key }
+                .map { ($0.key, $0.value) }
+            let missingImports = clockBridges + [
+                (WasmRuntimeHelpers.wasiRandomSeedBridge, 0),
+                (WasmRuntimeHelpers.wasiCloseBridge, 1),
+                (WasmRuntimeHelpers.wasiReadBridge, 4),
+            ]
+            var expected: [WasmStubRecord] = []
+            func expectStub(_ name: String, _ arity: Int, _ reason: WasmStubReason) {
+                let index = context.emittedHelperIndex(for: name, argumentCount: arity)
+                #expect(context.emittedHelperIndex(for: name, argumentCount: arity) == index)
+                expected.append(WasmStubRecord(callee: name, argumentCount: arity, target: target, reason: reason))
+            }
+            for (name, arity) in missingImports {
+                expectStub(name, arity, absentHost)
+                expectStub(name, arity + 1, .invalidArity)
+            }
+            for name in WasmRuntimeHelpers.instantAccessorOffsets.keys.sorted() {
+                expectStub(name, 2, .invalidArity)
+            }
+            expectStub(WasmRuntimeHelpers.wasiWriteBridge, 3, .invalidArity)
+            if !target.isWASI {
+                expectStub(WasmRuntimeHelpers.wasiWriteBridge, 4, .targetUnavailable)
+            }
+            #expect(context.unresolvedCallees == expected)
         }
     }
 

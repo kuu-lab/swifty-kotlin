@@ -5,6 +5,38 @@ import Testing
 
 @Suite
 struct TypeCheckDelegateCoverageTests {
+    @Test func joinMemberFlowKeepsOnlyFactsPresentInEveryReachingBranch() {
+        let fixture = makeTypeCheckFixture()
+        let checker = fixture.driver.controlFlowChecker
+        let kept = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 11)])
+        let missingLater = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 12)])
+        let onlyLater = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 13)])
+        let stablePlatform = VariableFlowState(
+            possibleTypes: [fixture.types.intType], nullability: .platformType, isStable: true,
+            valueFacts: DataFlowValueFacts(possibleValues: [.boolean(true)])
+        )
+        let unstableNullable = VariableFlowState(
+            possibleTypes: [fixture.types.stringType], nullability: .nullable, isStable: false
+        )
+        var first: LocalBindings = [:]
+        first.memberFlow = [kept: stablePlatform, missingLater: stablePlatform]
+        var second: LocalBindings = [:]
+        second.memberFlow = [kept: unstableNullable, missingLater: unstableNullable, onlyLater: unstableNullable]
+        var third: LocalBindings = [:]
+        third.memberFlow = [kept: stablePlatform, onlyLater: stablePlatform]
+        let base = [onlyLater: stablePlatform]
+        #expect(checker.joinMemberFlow(from: [], base: base) == base)
+        #expect(checker.joinMemberFlow(from: [first], base: base) == first.memberFlow)
+        #expect(checker.joinMemberFlow(from: [first, second, third], base: base) == [
+            kept: VariableFlowState(
+                possibleTypes: [fixture.types.intType, fixture.types.stringType],
+                nullability: .nullable, isStable: false
+            ),
+        ])
+        #expect(checker.joinMemberFlow(from: [first, first], base: base)[kept] == VariableFlowState(
+            possibleTypes: [fixture.types.intType], nullability: .nonNull, isStable: true
+        ))
+    }
 
     @Test func receiverCopyingKeepsExplicitNilAndGenericEnclosingLookup() throws {
         let fixture = makeTypeCheckFixture()
@@ -58,15 +90,16 @@ struct TypeCheckDelegateCoverageTests {
         #expect(base.implicitReceiverType == nil)
         #expect(base.activeDslMarkerAnnotations.isEmpty)
     }
+
     @Test func rangeClassificationsUseTheDeclaredElementType() {
         let fixture = makeTypeCheckFixture()
         let helpers = TypeCheckHelpers()
 
-        func nominalType(_ name: String, args: [TypeArg] = []) -> TypeID {
+        func nominalType(_ name: String, args: [TypeArg] = [], root: String = "kotlin") -> TypeID {
             let interned = fixture.interner.intern(name)
             let symbol = fixture.symbols.define(
                 kind: .class, name: interned,
-                fqName: [fixture.interner.intern("kotlin"), fixture.interner.intern("ranges"), interned],
+                fqName: [fixture.interner.intern(root), fixture.interner.intern("ranges"), interned],
                 declSite: nil, visibility: .public
             )
             return fixture.types.make(.classType(ClassType(classSymbol: symbol, args: args, nullability: .nonNull)))
@@ -92,11 +125,61 @@ struct TypeCheckDelegateCoverageTests {
             #expect(helpers.isRangeLikeType(type, sema: fixture.sema, interner: fixture.interner))
             #expect(helpers.isRangeInterfaceType(type, sema: fixture.sema, interner: fixture.interner))
             #expect(helpers.rangeLikeDeclaredElementType(for: type, sema: fixture.sema, interner: fixture.interner) == fixture.types.doubleType)
+            if case let .classType(classType) = fixture.types.kind(of: type) {
+                let starred = fixture.types.make(.classType(ClassType(classSymbol: classType.classSymbol, args: [.star])))
+                #expect(helpers.isRangeLikeType(starred, sema: fixture.sema, interner: fixture.interner))
+                #expect(helpers.isRangeInterfaceType(starred, sema: fixture.sema, interner: fixture.interner))
+                #expect(helpers.rangeLikeDeclaredElementType(for: starred, sema: fixture.sema, interner: fixture.interner) == nil)
+            } else {
+                Issue.record("Expected a nominal range interface type")
+            }
         }
+        for element in [fixture.types.intType, fixture.types.longType, fixture.types.uintType, fixture.types.ulongType] {
+            #expect(helpers.iterableElementType(for: element, isRangeExpr: true, sema: fixture.sema, interner: fixture.interner) == element)
+        }
+        #expect(helpers.iterableElementType(for: fixture.types.intType, isRangeExpr: true, isCharRangeExpr: true, sema: fixture.sema, interner: fixture.interner) == fixture.types.charType)
+        let foreign = nominalType("IntRange", root: "user")
+        #expect(!helpers.isRangeLikeType(foreign, sema: fixture.sema, interner: fixture.interner))
+        #expect(!helpers.isRangeInterfaceType(foreign, sema: fixture.sema, interner: fixture.interner))
         let other = nominalType("CustomRange")
         #expect(!helpers.isRangeLikeType(other, sema: fixture.sema, interner: fixture.interner))
         #expect(!helpers.isRangeInterfaceType(other, sema: fixture.sema, interner: fixture.interner))
         #expect(helpers.rangeLikeDeclaredElementType(for: other, sema: fixture.sema, interner: fixture.interner) == nil)
+    }
+
+    @Test
+    func resolvedCollectionElementTypeDoesNotDependOnReceiverSyntax() {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let range = makeRange()
+        let name = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("receiver"), range))
+        let call = fixture.astArena.appendExpr(.call(callee: name, typeArgs: [], args: [], range: range))
+        let absent = ExprID(rawValue: .max)
+
+        let fqName = ["kotlin", "collections", "List"].map(fixture.interner.intern)
+        let list = fixture.symbols.define(
+            kind: .interface, name: fqName[2], fqName: fqName,
+            declSite: nil, visibility: .public
+        )
+        let concrete = types.make(.classType(ClassType(
+            classSymbol: list, args: [.out(types.stringType)]
+        )))
+        let star = types.make(.classType(ClassType(classSymbol: list, args: [.star])))
+        let cases: [(TypeID, TypeID)] = [
+            (concrete, types.stringType),
+            (types.makeNullable(concrete), types.stringType),
+            (star, types.anyType),
+            (types.intType, types.anyType),
+        ]
+        for receiver in [name, call, absent] {
+            for (type, expected) in cases {
+                #expect(fixture.driver.callChecker.resolvedCollectionElementType(
+                    receiverID: receiver, receiverType: type, sema: fixture.sema,
+                    interner: fixture.interner, ctx: ctx
+                ) == expected)
+            }
+        }
     }
 
     @Test
@@ -755,6 +838,8 @@ struct TypeCheckDelegateCoverageTests {
         #expect(ControlFlowTypeChecker.isRangeExpression(downToExpr, ast: fixture.ast))
         #expect(ControlFlowTypeChecker.isRangeExpression(stepExpr, ast: fixture.ast))
         #expect(!(ControlFlowTypeChecker.isRangeExpression(addExpr, ast: fixture.ast)))
+        #expect(!ControlFlowTypeChecker.isRangeExpression(lhs, ast: fixture.ast))
+        #expect(!ControlFlowTypeChecker.isRangeExpression(bodyExpr, ast: fixture.ast))
         #expect(!(ControlFlowTypeChecker.isRangeExpression(ExprID(rawValue: 9999), ast: fixture.ast)))
     }
 

@@ -446,3 +446,85 @@ for source in (wrapper("x" * 200000, '"ok"'),
     assert peak < 4 * 1024 * 1024, peak
 print("PASS triple literal matching preserves first delimiter and bounds nonquote-run regex allocation")
 PYTEST
+
+# Git C-quotes paths with non-ASCII bytes, quotes, backslashes, or control
+# characters. Exercise the public CLI against real commits, not a fabricated
+# patch header, and ensure decoded control characters cannot add log lines.
+python3 -B - "$scripts" <<'PYTEST'
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+script = Path(sys.argv[1]) / "check_test_growth.py"
+with tempfile.TemporaryDirectory() as temp:
+    repo = Path(temp)
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, text=True)
+    def put(name, content):
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    def advisory(base):
+        return subprocess.check_output([sys.executable, str(script), base], cwd=repo, text=True)
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test fixture")
+    git("config", "commit.gpgsign", "false")
+    git("config", "core.quotePath", "true")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    base = git("rev-parse", "HEAD").strip()
+    ordinary = "Tests/CompilerCoreTests/ASCII.swift"
+    unicode_src = "Tests/CompilerCoreTests/日本語.swift"
+    spaced = "Tests/CompilerCoreTests/has space.swift"
+    pin = "Tests/CompilerCoreKIRLoweringTests/tab\tname.swift"
+    wrapper = 'Tests/CompilerBackendTests/quote"slash\\.swift'
+    plain_case = "Scripts/diff_cases/ordinary.kt"
+    unicode_case = "Scripts/diff_cases/日本語.kt"
+    control_case = "Scripts/diff_cases/line\n::error::fixture.kt"
+    separator_case = "Scripts/diff_cases/line\u2028separator.kt"
+
+    for path in (ordinary, unicode_src, spaced,
+                 "Tests/CompilerCoreTests/Fixtures/日本語.swift"):
+        put(path, "let ctx = fixture(includeStdlib: true)\n")
+    put(pin, '#expect(callees.contains("kk_simple"))\n')
+    put(wrapper, '@Test func pure() throws {\n let source = try diffCaseSource("pure.kt")\n'
+                 ' try assertKotlinOutput(source, expected: "ok")\n}\n')
+    for path in (plain_case, unicode_case, control_case, separator_case):
+        put(path, "fun main() { println(1) }\n")
+    git("add", "Tests", "Scripts")
+    git("commit", "-qm", "add fixtures")
+    patch = git("diff", "--unified=0", base, "HEAD")
+    assert '+++ "b/' in patch and '+ b/' in patch, patch
+
+    output = advisory(base)
+    lines = output.splitlines()
+    assert len(lines) == 7, output
+    assert sum("Net stdlib opt-in growth: +3" in line for line in lines) == 1, output
+    assert any(line.startswith(pin.replace("\t", "\\t") + ":1: warning: Positive runtime-symbol") for line in lines), output
+    assert any(line.startswith(wrapper + ":1: warning: New simple stdout-only") for line in lines), output
+    for path in (plain_case, unicode_case, control_case.replace("\n", "\\n"),
+                 separator_case.replace("\u2028", "\\u2028")):
+        assert any(line.startswith(path + ":1: warning: New small ordinary") for line in lines), (path, output)
+    assert not any(line.startswith("::error::") for line in lines), output
+    assert not advisory("HEAD")
+
+    # Override only the diff command; repository configuration is untouched.
+    git("config", "core.quotePath", "false")
+    assert advisory(base) == output
+    assert git("config", "core.quotePath").strip() == "false"
+
+    # Pure rename has no new coverage and a quoted removed opt-in must balance
+    # a different unquoted addition, not show a spurious net increase.
+    git("mv", wrapper, "Tests/CompilerBackendTests/移動.swift")
+    git("commit", "-qm", "rename")
+    assert not advisory("HEAD^")
+    git("rm", unicode_src)
+    put("Tests/CompilerCoreTests/replacement.swift",
+        "let different = fixture(includeStdlib: true)\n")
+    git("add", "Tests")
+    git("commit", "-qm", "replace")
+    assert not advisory("HEAD^")
+print("PASS Git quoted advisory paths preserve counts, source reads, exclusions, renames and safe logs")
+PYTEST

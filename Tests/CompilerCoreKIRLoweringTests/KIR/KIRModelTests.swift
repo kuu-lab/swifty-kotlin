@@ -269,6 +269,45 @@ struct KIRLoweringContextTests {
         #expect(ctx.nextLoopLabel == 20000, "Label should be restored after block")
     }
 
+    @Test func memberAccessorPreservesEnclosingReceiverAndFunctionOnReturn() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let outer = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Outer"])
+        let outerFunction = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Outer", "create"])
+        let inner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Inner"])
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["Inner", "value"])
+        fixture.symbols.setParentSymbol(inner, for: property)
+        let outerType = fixture.types.make(
+            .classType(ClassType(classSymbol: outer, args: [], nullability: .nonNull))
+        )
+        let receiver = fixture.kirArena.appendExpr(.symbolRef(outer), type: outerType)
+        let scope = fixture.driver.ctx
+        scope.setImplicitReceiver(symbol: outer, exprID: receiver)
+        scope.setCurrentFunctionSymbol(outerFunction)
+        scope.setLocalValue(receiver, for: outer)
+        scope.nextLoopLabel = 23000
+
+        var declarations: [KIRDeclID] = []
+        for kind in [PropertyAccessorKind.getter, .setter] {
+            fixture.driver.memberLowerer.lowerAccessorBody(
+                accessorBody: .unit, propertySymbol: property, propertyType: fixture.types.unitType,
+                accessorKind: kind, setterParamName: nil, shared: fixture.makeShared(),
+                allDecls: &declarations
+            )
+            #expect(scope.activeImplicitReceiverSymbol() == outer)
+            #expect(scope.activeImplicitReceiverExprID() == receiver)
+            #expect(scope.currentFunctionSymbol == outerFunction)
+            #expect(scope.localValue(for: outer) == receiver)
+            #expect(scope.nextLoopLabel == 23000)
+        }
+        #expect(declarations.compactMap { fixture.kirArena.decl($0) }.compactMap { declaration -> SymbolID? in
+            guard case let .function(function) = declaration else { return nil }
+            return function.symbol
+        } == [
+            SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property),
+            SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property),
+        ])
+    }
+
     @Test func testNestedWithNewScopeRestoresCorrectly() {
         ctx.nextLoopLabel = 30000
 

@@ -89,18 +89,8 @@ def unicodeWhitespaceWidthAt (bytes : ByteInput) (index : Nat) : Nat :=
   if byteIs bytes index 32 || byteIs bytes index 9 then 1
   else if byteSeq2 bytes index 0xC2 0xA0 then 2
   else if byteSeq3 bytes index 0xE1 0x9A 0x80 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x80 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x81 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x82 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x83 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x84 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x85 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x86 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x87 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x88 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x89 then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0x8A then 3
-  else if byteSeq3 bytes index 0xE2 0x80 0xAF then 3
+  else if byteSeq2 bytes index 0xE2 0x80 &&
+      (readByte bytes (index + 2)).any (fun b => (0x80 ≤ b && b ≤ 0x8A) || b == 0xAF) then 3
   else if byteSeq3 bytes index 0xE2 0x81 0x9F then 3
   else if byteSeq3 bytes index 0xE3 0x80 0x80 then 3
   else 0

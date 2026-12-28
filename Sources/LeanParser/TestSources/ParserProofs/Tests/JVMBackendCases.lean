@@ -125,6 +125,23 @@ open ParserProofs.Runtime.JVMValueSemantics
 #guard (run ⟨0, 0, 2, 0⟩).signature = 252
 #guard (run ⟨1, 0, 2, 0⟩).signature = 65
 #guard (run ⟨2, 0, 2, 0⟩).signature = 66
+
+-- All source metadata fields, including the shared constants.
+#guard ParserProofs.JVMValueSemantics.signature .equals =
+  ⟨.boolean, true, true, true, true, true, true, 0x11⟩
+#guard ParserProofs.JVMValueSemantics.signature .hashCode =
+  ⟨.int, false, false, false, false, true, false, 0x11⟩
+#guard ParserProofs.JVMValueSemantics.signature .toString =
+  ⟨.string, false, false, false, false, true, false, 0x11⟩
+
+private def signatureWire (method existing : UInt8) : UInt8 × UInt8 × UInt8 × UInt8 × UInt16 :=
+  let result := ParserProofs.Runtime.JVMValueSemantics.run ⟨method, existing, 2, 0⟩
+  (result.generate, result.order, result.signature, result.policy, result.access)
+
+#guard signatureWire 0 0 == (1, 0, 252, 1, 0x11)
+#guard signatureWire 1 0 == (1, 1, 65, 3, 0x11)
+#guard signatureWire 2 0 == (1, 2, 66, 4, 0x11)
+#guard signatureWire 255 255 == (0, 2, 66, 4, 0x11)
 #guard (run ⟨0, 0, 4, 0⟩).policy = 2
 #guard (run ⟨0, 0, 5, 0⟩).policy = 3
 #guard (run ⟨1, 0, 14, 1⟩).policy = 1

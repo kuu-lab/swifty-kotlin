@@ -319,6 +319,7 @@ struct RuntimeSortedCollectionTests {
         #expect(thrown == failure)
         #expect(kk_tree_set_new_sorted_set(bounded, &thrown) == runtimeNullSentinelInt)
         #expect(thrown == failure)
+        #expect(kk_tree_set_new_sorted_set(bounded) == runtimeNullSentinelInt)
         _ = kk_array_set(comparator, 0, 0, nil)
         let rangeCopy = kk_tree_set_new_sorted_set(bounded, &thrown)
         #expect(thrown == 0)
@@ -818,6 +819,48 @@ struct RuntimeSortedCollectionTests {
     }
 
     @Test
+    func sortedCopyConstructorsKeepCheckedAndLegacyComparatorPolicy() {
+        let comparator = makeReverseComparator()
+        let set = makeTreeSet([1, 2, 3], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (2, 20), (3, 30)], comparatorRaw: comparator)
+        let list = registerRuntimeObject(RuntimeListBox(elements: [3, 1, 2]))
+        let plain = registerRuntimeObject(RuntimeMapBox(keys: [3, 1, 2], values: [30, 10, 20]))
+        for checked in [false, true] {
+            var thrown = 123
+            func invoke(_ call: (Int, UnsafeMutablePointer<Int>?) -> Int, _ raw: Int) -> Int {
+                if checked { return call(raw, &thrown) }
+                return call(raw, nil)
+            }
+
+            let naturalSet = invoke(kk_tree_set_new_collection, set)
+            #expect(setElements(naturalSet) == [1, 2, 3])
+            #expect(kk_sorted_set_comparator(naturalSet) == runtimeNullSentinelInt)
+            let sortedSet = invoke(kk_tree_set_new_sorted_set, set)
+            #expect(sortedSet != set)
+            #expect(setElements(sortedSet) == [3, 2, 1])
+            #expect(kk_sorted_set_comparator(sortedSet) == comparator)
+            let fallbackSet = invoke(kk_tree_set_new_sorted_set, list)
+            #expect(setElements(fallbackSet) == [1, 2, 3])
+            #expect(kk_sorted_set_comparator(fallbackSet) == runtimeNullSentinelInt)
+
+            let naturalMap = invoke(kk_tree_map_new_map, map)
+            #expect(mapKeys(naturalMap) == [1, 2, 3])
+            #expect(kk_sorted_map_comparator(naturalMap) == runtimeNullSentinelInt)
+            let sortedMap = invoke(kk_tree_map_new_sorted_map, map)
+            #expect(sortedMap != map)
+            #expect(mapKeys(sortedMap) == [3, 2, 1])
+            #expect(kk_sorted_map_comparator(sortedMap) == comparator)
+            let fallbackMap = invoke(kk_tree_map_new_sorted_map, plain)
+            #expect(mapKeys(fallbackMap) == [1, 2, 3])
+            #expect(kk_sorted_map_comparator(fallbackMap) == runtimeNullSentinelInt)
+            for copy in [naturalMap, sortedMap, fallbackMap] {
+                #expect(kk_map_get(copy, 2) == 20)
+            }
+            #expect(thrown == (checked ? 0 : 123))
+        }
+    }
+
+    @Test
     func treeMapSortsKeysAndReadsValues() {
         let map = makeTreeMap([(3, 30), (1, 10), (2, 20)])
         #expect(mapKeys(map) == [1, 2, 3])
@@ -914,6 +957,45 @@ struct RuntimeSortedCollectionTests {
         #expect(kk_pair_first(polledLast) == 3)
         #expect(mapKeys(map) == [2])
         #expect(kk_sorted_map_first_entry(kk_tree_map_new(0)) == runtimeNullSentinelInt)
+    }
+
+    @Test
+    func mapEntryRoutesKeepFreshSnapshotsAndFailureSlots() {
+        let wrong = kk_tree_set_new(0)
+        for checked in [false, true] {
+            for first in [false, true] {
+                let get = first ? kk_sorted_map_first_entry : kk_sorted_map_last_entry
+                let poll = first ? kk_sorted_map_poll_first_entry : kk_sorted_map_poll_last_entry
+                var thrown = 0
+                func invoke(_ call: (Int, UnsafeMutablePointer<Int>?) -> Int, _ raw: Int) -> Int {
+                    if checked { return call(raw, &thrown) }
+                    return call(raw, nil)
+                }
+                for raw in [0, runtimeNullSentinelInt, wrong, kk_tree_map_new(0)] {
+                    thrown = 123
+                    #expect(invoke(get, raw) == runtimeNullSentinelInt)
+                    #expect(thrown == (checked ? 0 : 123))
+                    thrown = 123
+                    #expect(invoke(poll, raw) == runtimeNullSentinelInt)
+                    #expect(thrown == (checked ? 0 : 123))
+                }
+                let root = makeTreeMap([(1, 10), (2, 20)])
+                let descending = kk_sorted_map_descending(root)
+                let key = first ? 2 : 1
+                let entry = invoke(get, descending)
+                let other = invoke(get, descending)
+                #expect(entry != other)
+                #expect(kk_pair_first(entry) == key)
+                #expect(kk_pair_second(entry) == key * 10)
+                #expect(mapKeys(root) == [1, 2])
+                let removed = invoke(poll, descending)
+                #expect(removed != entry)
+                #expect(kk_pair_first(removed) == key)
+                #expect(kk_pair_second(removed) == key * 10)
+                #expect(mapKeys(root) == [first ? 1 : 2])
+                #expect(kk_pair_second(entry) == key * 10)
+            }
+        }
     }
 
     @Test
@@ -1175,6 +1257,7 @@ struct RuntimeSortedCollectionTests {
         #expect(thrown == failure)
         #expect(kk_tree_map_new_sorted_map(bounded, &thrown) == runtimeNullSentinelInt)
         #expect(thrown == failure)
+        #expect(kk_tree_map_new_sorted_map(bounded) == runtimeNullSentinelInt)
         _ = kk_array_set(comparator, 0, 0, nil)
         let freshBounded = kk_sorted_map_sub_map(original, 2, 5, &thrown)
         #expect(thrown == 0)

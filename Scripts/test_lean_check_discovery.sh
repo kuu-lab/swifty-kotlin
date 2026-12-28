@@ -97,4 +97,73 @@ export LEANCHECK_DRY_RUN=1
 reset_trace
 expect_failure 1 'invalid test filter:'
 [[ ! -s "$LEAN_FIXTURE_TRACE" ]]
+# Exercise the real discovery verifier directly with an unsorted listing.
+# Literal prefixes must not accidentally interpret regex metacharacters or
+# assume the listing is sorted, unique, ASCII, or an exact method name.
+python3 -B - "$script_dir" <<'PY'
+import contextlib
+import io
+import random
+import re
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, sys.argv[1])
+import check_lean as checker
+
+literal = [rf"^ExampleTests\.Suite/method{i}" for i in range(20)]
+literal += [r"^ExampleTests\.Suite/method99", r"^ExampleTests\.Suite/method99"]
+fallback = [
+    r"^ExampleTests\.Suite/(method2|missing)", r"^OtherTests\.none|available",
+    r"^ExampleTests\.Suite/method3$", r"^ExampleTests\.Suite/method[0-9]",
+    r"^ExampleTests\.(?i:suite)/METHOD", r"^ExampleTests\.Suite/method\d+",
+    r"^ExampleTests\.Suite/é", r"^ExampleTests\.Suite/method\.extra",
+]
+tests = ["available", "ExampleTests.Suite/method3", "ExampleTests.Suite/method3",
+         "ExampleTests.Suite/method2()", "ExampleTests.Suite/é",
+         "ExampleTests.Suite/method.extra", "ExampleTests.Suite/method19β",
+         "ExampleTests.Suite/method10\x00suffix", "prefix ExampleTests.Suite/method99"]
+# Use splitlines exactly as production does, including Unicode separators.
+stdout = "\n".join(tests) + "\u2028ExampleTests.Suite/method15()\r\n"
+real_compile = re.compile
+def verify(filters, stdout, expected_compile):
+    checks = [checker.LeanCheck("sema", f, "ExampleTests") for f in filters]
+    missing = [f for f in filters if not any(real_compile(f).search(t) for t in stdout.splitlines())]
+    compiled = []
+    def observing_compile(pattern, *args, **kwargs):
+        compiled.append(pattern)
+        return real_compile(pattern, *args, **kwargs)
+    stderr = io.StringIO()
+    with patch.object(checker.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=stdout)), \
+         patch.object(checker.re, "compile", observing_compile), contextlib.redirect_stderr(stderr):
+        result = checker.verify_discovered_filters(checks, args=[], repo_root=Path("."), env={})
+    assert result == (not missing), (result, missing)
+    reported = [line[2:] for line in stderr.getvalue().splitlines() if line.startswith("  ")]
+    assert reported == missing, (reported, missing)
+    assert compiled == expected_compile, ("unexpected per-filter regex compilation", compiled, expected_compile)
+
+verify(literal + fallback, stdout, fallback)
+verify(literal[:1] + fallback[:1], stdout, literal[:1] + fallback[:1])
+verify(literal, "\n".join("ExampleTests.Suite/method" + str(i) for i in range(100)), [])
+verify(literal, "", [])
+rng = random.Random(25033)
+for _ in range(60):
+    selected = rng.sample(tests, rng.randrange(len(tests)+1))
+    rng.shuffle(selected)
+    verify(literal + fallback, "\n".join(selected), fallback)
+
+# Invalid regex remains an error at the original point even in large groups.
+checks = [checker.LeanCheck("sema", f, "ExampleTests") for f in literal + [r"^ExampleTests\.("]]
+with patch.object(checker.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=stdout)), \
+     contextlib.redirect_stderr(io.StringIO()):
+    try:
+        checker.verify_discovered_filters(checks, args=[], repo_root=Path("."), env={})
+    except re.error:
+        pass
+    else:
+        raise AssertionError("invalid regex accepted")
+print("PASS exact literal-prefix discovery, ordered fallback and small-group regex path")
+PY
 echo 'Lean grouped discovery and manifest regex checks passed'
