@@ -19,18 +19,18 @@ func findKIRFunction(
     interner: StringInterner,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
 ) throws -> KIRFunction {
-    guard let function = findAllKIRFunctions(in: module).first(where: { function in
-        interner.resolve(function.name) == name
-    }) else {
-        // 非テストターゲットでは TestingMacros が使えないため #require の代わりに
-        // Issue.record + throw でテスト失敗とする。
-        Issue.record(
-            "KIR function '\(name)' not found in module",
-            sourceLocation: sourceLocation
-        )
-        throw MissingKIRFunctionError(name: name)
+    for declaration in module.arena.declarations {
+        if let function = declaration.function, interner.resolve(function.name) == name {
+            return function
+        }
     }
-    return function
+    // 非テストターゲットでは TestingMacros が使えないため #require の代わりに
+    // Issue.record + throw でテスト失敗とする。
+    Issue.record(
+        "KIR function '\(name)' not found in module",
+        sourceLocation: sourceLocation
+    )
+    throw MissingKIRFunctionError(name: name)
 }
 
 func findKIRFunctionBody(
