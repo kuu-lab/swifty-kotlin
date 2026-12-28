@@ -146,6 +146,81 @@ struct CoroutineCapturePrefixTests {
         #expect(captureSlots.count == 1)
         #expect(arena.expr(captureSlot) == .intLiteral(layout == .receiverFirst ? 1 : 0))
     }
+
+    @Test(arguments: [
+        "createCoroutine", "createCoroutineUnintercepted", "startCoroutineUninterceptedOrReturn",
+        "startCoroutine", "kk_create_coroutine_unintercepted_with_receiver",
+        "kk_start_coroutine_unintercepted_or_return_with_receiver",
+    ])
+    func resolvedCoroutineIntrinsicKeepsCompletionAndLauncherSlots(route: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let type = fixture.types.intType
+        let mainSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["main"])
+        let blockSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["block"])
+        let captureSymbol = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["block", "capture"])
+        let receiverSymbol = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["block", "receiver"])
+        let block = arena.appendExpr(.symbolRef(blockSymbol))
+        let capture = arena.appendExpr(.intLiteral(41), type: type)
+        let receiver = arena.appendExpr(.intLiteral(82), type: type)
+        let completion = arena.appendExpr(.intLiteral(7), type: type)
+        let result = arena.appendTemporary(type: type)
+        let thrown = arena.appendTemporary(type: fixture.types.nullableAnyType)
+        let packed = route.hasPrefix("kk_")
+        if !packed {
+            arena.registerLambdaCaptureArgs(blockSymbol, captureArgs: [capture])
+        }
+        let blockFunction = KIRFunction(
+            symbol: blockSymbol, name: fixture.interner.intern("block"),
+            params: [KIRParameter(symbol: captureSymbol, type: type), KIRParameter(symbol: receiverSymbol, type: type)],
+            returnType: type, body: [.returnValue(arena.appendExpr(.symbolRef(captureSymbol), type: type))],
+            isSuspend: true, isInline: false
+        )
+        let main = KIRFunction(
+            symbol: mainSymbol, name: fixture.interner.intern("main"), params: [], returnType: type,
+            body: [
+                .constValue(result: block, value: .symbolRef(blockSymbol)),
+                .call(callee: fixture.interner.intern(route),
+                      arguments: packed ? [block, capture, receiver, completion] : [block, receiver, completion],
+                      result: result, canThrow: true, thrownResult: thrown),
+                .returnValue(result),
+            ], isSuspend: false, isInline: false
+        )
+        let mainID = arena.appendDecl(.function(main))
+        let blockID = arena.appendDecl(.function(blockFunction))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID, blockID])], arena: arena)
+        let ctx = makeKIRContext(moduleName: "IntrinsicLauncherSlots", interner: fixture.interner, sema: fixture.sema)
+        try CoroutineLoweringPass().run(module: module, ctx: ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let lowered = try #require(arena.function(for: mainSymbol))
+        let calls = kirCalls(in: lowered.body)
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        }
+        let factory = try #require(calls.first { $0.callee == runtime("create_coroutine_unintercepted") })
+        let stores = calls.filter { $0.callee == runtime("coroutine_launcher_arg_set") }
+        try #require(factory.arguments.count == 2 && stores.count == 2)
+        try #require(stores.allSatisfy { $0.arguments.count == 3 })
+        let continuation = try #require(factory.result)
+        #expect(factory.arguments[1] == completion && !factory.canThrow)
+        #expect(stores.map { $0.arguments[2] } == [capture, receiver])
+        #expect(stores.allSatisfy { $0.arguments[0] == continuation })
+        #expect(stores.map { arena.expr($0.arguments[1]) } == [.intLiteral(0), .intLiteral(1)])
+        #expect(factory.index < stores[0].index && stores[0].index < stores[1].index)
+        if route == "startCoroutine" {
+            let resume = try #require(calls.last)
+            try #require(resume.arguments.count == 2)
+            #expect(stores[1].index < resume.index && resume.arguments[0] == continuation)
+            #expect(arena.expr(resume.arguments[1]) == .unit && !resume.canThrow)
+            #expect(lowered.body.contains(.constValue(result: result, value: .unit)))
+        } else if route.contains("OrReturn") || route.contains("_or_return") {
+            let launch = try #require(calls.first { $0.callee == runtime("start_coroutine_unintercepted_or_return") })
+            #expect(stores[1].index < launch.index && launch.arguments == [factory.arguments[0], continuation])
+            #expect(launch.result == result && launch.canThrow && launch.thrownResult == thrown)
+        } else {
+            #expect(continuation == result)
+        }
+    }
 }
 
 #if canImport(Testing)
