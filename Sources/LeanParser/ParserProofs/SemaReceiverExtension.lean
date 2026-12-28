@@ -1519,10 +1519,8 @@ def candidateMatchesTransform (lambdaReturnsSequence : Bool)
     && candidate.transformReturnsSequence == lambdaReturnsSequence
 
 def firstCandidateIndex (predicate : FlatMapCandidate → Bool) :
-    List FlatMapCandidate → Nat → Option Nat
-  | [], _ => none
-  | candidate :: rest, index =>
-      if predicate candidate then some index else firstCandidateIndex predicate rest (index + 1)
+    List FlatMapCandidate → Nat → Option Nat :=
+  List.findIdx?.go predicate
 
 def selectSourceBackedFlatMapOverload (lambdaReturnsSequence : Bool)
     (candidates : List FlatMapCandidate) : Option Nat :=

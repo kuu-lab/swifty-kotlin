@@ -212,6 +212,15 @@ example : selectSourceBackedFlatMapOverload false
 example : selectSourceBackedFlatMapOverload true [] = none := by
   rfl
 
+-- The public offset-aware wrapper retains arbitrary Nat starts.
+#guard ParserProofs.firstCandidateIndex ParserProofs.candidateIsEligible
+    [ineligibleCandidate, candidate true true true, candidate true true false] 17 == some 18
+#guard ParserProofs.firstCandidateIndex ParserProofs.candidateIsEligible
+    [ineligibleCandidate, candidate true true true] 18446744073709551616 == some 18446744073709551617
+#guard ParserProofs.firstCandidateIndex ParserProofs.candidateIsEligible
+    [ineligibleCandidate] 17 == none
+#guard ParserProofs.firstCandidateIndex ParserProofs.candidateIsEligible [] 17 == none
+
 end ParserProofs.Tests.SourceBackedFlatMapOverload
 
 namespace ParserProofs.Tests.SourceBackedFlatMapTypedWire
@@ -229,5 +238,19 @@ open ParserProofs.Runtime.SourceBackedFlatMapOverloadTyped
 #guard (run ⟨#[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]⟩).selected == 0
 #guard (run ⟨#[1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1]⟩).valid
 #guard (run ⟨#[1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1]⟩).selected == UInt64.ofNat 18446744073709551615
+
+
+private def flatMapWire (words : Array UInt64) : Bool × UInt64 :=
+  let result := ParserProofs.Runtime.SourceBackedFlatMapOverloadTyped.run ⟨words⟩
+  (result.valid, result.selected)
+
+#guard flatMapWire #[1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 0,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] == (true, 1)
+#guard flatMapWire #[1, 1, 2, 1, 1, 1, 1, 1, 1, 0, 0,
+  1, 1, 1, 1, 1, 1, 1, 0] == (true, 0)
+#guard flatMapWire #[1, 0, 2, 0, 1, 1, 1, 1, 1, 1, 0,
+  255, 1, 1, 1, 1, 1, 1, 0] == (true, 1)
+#guard flatMapWire #[1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1] ==
+  (true, 18446744073709551615)
 
 end ParserProofs.Tests.SourceBackedFlatMapTypedWire
