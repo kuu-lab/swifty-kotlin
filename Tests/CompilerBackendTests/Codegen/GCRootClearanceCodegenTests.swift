@@ -104,6 +104,28 @@ struct GCRootClearanceCodegenTests {
     }
 
     @Test
+    func clearanceTransportExtentIncludesEverySparseInputCohort() {
+        // The largest expression ID can be a candidate without a slot, a
+        // live ID, or a slot key that is not itself a candidate.
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [12, 8, 1, 3], live: [7, 3],
+            slots: [8: 2, 3: 1, 0: 0], rootCount: 3
+        ) == [8])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [1, 0], live: [9], slots: [1: 1, 0: 0], rootCount: 2
+        ) == [1, 0])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [1, 0], live: [], slots: [1: 1, 0: 0, 9: 3], rootCount: 2
+        ) == [1, 0])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [0], live: [-1], slots: [0: 0], rootCount: 2
+        ) == nil)
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [0], live: [], slots: [-1: 0], rootCount: 2
+        ) == nil)
+    }
+
+    @Test
     func largeStraightLineFunctionClearsDeadCopiesAndKeepsReturnedRoot() throws {
         let interner = StringInterner()
         let types = TypeSystem()

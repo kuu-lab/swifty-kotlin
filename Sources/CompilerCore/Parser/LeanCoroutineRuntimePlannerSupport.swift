@@ -156,7 +156,10 @@ public enum LeanGCRootClearancePlanner {
         if Set(slots.values).count != slots.count {
             return []
         }
-        let maxIndex = ([-1] + candidates.map(Int.init) + live.map(Int.init) + slots.keys.map(Int.init)).max() ?? -1
+        let maxIndex = Int(max(
+            candidates.max() ?? -1,
+            max(live.max() ?? -1, slots.keys.max() ?? -1)
+        ))
         let valueCount = maxIndex + 1
         var liveWords = Array(repeating: UInt64(0), count: valueCount)
         for expression in live {
@@ -173,7 +176,7 @@ public enum LeanGCRootClearancePlanner {
             UInt64(valueCount),
         ]
         input.reserveCapacity(3 + candidates.count + valueCount * 2)
-        input.append(contentsOf: candidates.map { UInt64(bitPattern: Int64($0)) })
+        input.append(contentsOf: candidates.lazy.map { UInt64(bitPattern: Int64($0)) })
         input.append(contentsOf: liveWords)
         input.append(contentsOf: slotWords)
         guard let output = LeanParser.gcRootClearancePlan(input, candidateCount: candidates.count)
