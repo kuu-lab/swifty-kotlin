@@ -38,18 +38,7 @@ extension LeanParser {
               result.indices.count <= parameterCount
         else { return nil }
 
-        var evaluationOrder: [Int] = []
-        evaluationOrder.reserveCapacity(result.indices.count)
-        var previousIndex = -1
-        for word in result.indices {
-            guard let index = Int(exactly: word),
-                  index > previousIndex,
-                  index < parameterCount
-            else { return nil }
-            evaluationOrder.append(index)
-            previousIndex = index
-        }
-        return evaluationOrder
+        return decodeIncreasingIndices(result.indices[...], upperBound: parameterCount)
     }
 }
 
