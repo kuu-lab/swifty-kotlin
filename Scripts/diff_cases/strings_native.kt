@@ -4413,6 +4413,56 @@ private fun caseEdgeKotlinTextSumByDoubleEdgeCases() {
     println(EdgeKotlinTextSumByDoubleEdgeCasessumFromSequence("aba"))
     println("bbb".sumByDouble { ch -> if (ch == 'b') 2.0 else 0.0 })
     println("".sumByDouble { 1.0 })
+    class SumText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+    }
+    for (replace in listOf("abc", "")) {
+        for (double in listOf(false, true)) {
+            val receiver: CharSequence = SumText("ab")
+            val trace = receiver as SumText
+            if (double) {
+                println(receiver.sumByDouble { ch ->
+                    trace.events.add("sum:${ch.code}")
+                    if (ch == 'a') trace.value = replace
+                    ch.code.toDouble()
+                })
+            } else {
+                println(receiver.sumBy { ch ->
+                    trace.events.add("sum:${ch.code}")
+                    if (ch == 'a') trace.value = replace
+                    ch.code
+                })
+            }
+            println(trace.events)
+        }
+    }
+    val extrema: CharSequence = "\u0000ab"
+    println(extrema.sumBy { Int.MAX_VALUE })
+    println(extrema.sumByDouble { if (it == '\u0000') Double.NaN else 1.0 }.isNaN())
+    println(extrema.sumByDouble { if (it == 'a') Double.POSITIVE_INFINITY else Double.NEGATIVE_INFINITY }.isNaN())
+    println(extrema.sumByDouble { -0.0 }.toBits())
+    fun sumExit(source: CharSequence): String {
+        source.sumBy { if (it == 'b') return "sum-exit"; 0 }
+        return "unexpected"
+    }
+    fun sumDoubleExit(source: CharSequence): String {
+        source.sumByDouble { if (it == 'b') return "sum-double-exit"; 0.0 }
+        return "unexpected"
+    }
+    println(sumExit("abc"))
+    println(sumDoubleExit("abc"))
+    val fail: CharSequence = SumText("abc")
+    val failTrace = fail as SumText
+    try { fail.sumBy { ch -> failTrace.events.add("sum:${ch.code}"); if (ch == 'b') error("sum-selector-failure"); 1 } }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(failTrace.events)
 }
 
 fun pairCount(value: CharSequence): Int {
