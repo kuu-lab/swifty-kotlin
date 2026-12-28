@@ -6639,6 +6639,68 @@ private fun caseDeclaredMapSelectorComparator() {
     println("$selects:$compares")
     val absent: Map<out Number, String?>? = null
     println(absent?.maxOfWith(selector = selector, comparator = comparator))
+
+    for (mode in 0..3) {
+        for (count in listOf(0, 1, 3)) {
+            for (failure in 0..3) {
+                val trace = StringBuilder()
+                val backing: Map<Int, String?> = when (count) {
+                    0 -> emptyMap()
+                    1 -> mapOf(1 to null)
+                    else -> linkedMapOf(1 to "aa", 2 to null, 3 to "bb")
+                }
+                val source: Map<Int, String?> = object : Map<Int, String?> by backing {
+                    override val entries: Set<Map.Entry<Int, String?>> get() {
+                        trace.append("E;")
+                        val base = backing.entries
+                        return object : Set<Map.Entry<Int, String?>> by base {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.append("I;")
+                                val inner = base.iterator()
+                                var probes = 0
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean {
+                                        trace.append("H;")
+                                        probes += 1
+                                        if ((failure == 1 || failure == 3) && probes == 2)
+                                            throw IllegalStateException("value probe")
+                                        return inner.hasNext()
+                                    }
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        trace.append("N;")
+                                        return inner.next()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                val select: (Map.Entry<Int, String?>) -> String? = { selected ->
+                    trace.append("S${selected.key};")
+                    if (failure == 2 || failure == 3) throw IllegalStateException("value selector")
+                    selected.value
+                }
+                val order = Comparator<String?> { a, b ->
+                    trace.append("C;")
+                    (a?.length ?: -1).compareTo(b?.length ?: -1)
+                }
+                try {
+                    val result = when (mode) {
+                        0 -> source.maxOfWith(order, select)
+                        1 -> source.minOfWith(order, select)
+                        2 -> source.maxOfWithOrNull(order, select)
+                        else -> source.minOfWithOrNull(order, select)
+                    }
+                    println(result)
+                } catch (e: NoSuchElementException) {
+                    println("empty value extrema")
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace.toString())
+            }
+        }
+    }
 }
 
 private fun caseMapMaxByOrNullEmptyMap() {
