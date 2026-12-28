@@ -1,12 +1,62 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    private func requiresDeclaredCollectionSelectorAggregateShape() -> Bool {
-        let isNominalSet: Bool = {
-            guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
-            else { return false }
-            return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
-        }()
+    private func requiresDeclaredCollectionSelectorAggregateShape(locals: LocalBindings) -> Bool {
+        let nominalReceiver = resolveClassTypeSymbol(receiverType, sema: sema)
+        let isNominalSet = nominalReceiver?.classType.args.count == 1
+            && nominalReceiver?.symbol.fqName == knownNames.kotlinCollectionsSetFQName
+        let sequenceHandoff: (required: Bool, namedFunction: SymbolID?) = if calleeName == knownNames.sumOf, isSequenceReceiver,
+           nominalReceiver?.classType.args.count == 1,
+           nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName
+        {
+            if args.count != 1 {
+                (true, nil)
+            } else {
+                switch ast.arena.expr(args[0].expr) {
+                case .intLiteral, .boolLiteral: (true, nil)
+                case let .nameRef(argumentName, _):
+                    if explicitTypeArgs.isEmpty, ctx.builderInference == nil,
+                       argumentName != knownNames.thisName,
+                       let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                       !locals.delegatedLocalSymbols.contains(local.symbol),
+                       case let .functionType(function) = sema.types.kind(of: local.type),
+                       function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
+                       function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
+                       function.params.count != 1
+                    {
+                        (true, local.symbol)
+                    } else {
+                        (false, nil)
+                    }
+                default: (false, nil)
+                }
+            }
+        } else {
+            (false, nil)
+        }
+        if sequenceHandoff.required,
+           (sequenceHandoff.namedFunction.map { symbolID in
+               guard let symbol = ctx.cachedSymbol(symbolID) else { return false }
+               return symbol.kind == .local || symbol.kind == .valueParameter
+           } ?? true),
+           sema.symbols.lookupAll(
+               fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
+           ).contains(where: { candidate in
+               guard sema.symbols.isSourceBackedSymbol(candidate), !sema.symbols.isSyntheticStubSymbol(candidate),
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     signature.parameterTypes.count == 1,
+                     let declaredReceiver = signature.receiverType
+               else { return false }
+               if args.count == 1 {
+                   guard case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+                   else { return false }
+               }
+               return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
+                   == knownNames.kotlinSequenceFQName
+           })
+        {
+            return true
+        }
         guard receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet
         else { return false }
         // sumOf has return-type overloads needing existing selector inference.
@@ -156,7 +206,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumOf:
-            if requiresDeclaredCollectionSelectorAggregateShape() {
+            if requiresDeclaredCollectionSelectorAggregateShape(locals: locals) {
                 didReturnNil = true
                 return nil
             }
