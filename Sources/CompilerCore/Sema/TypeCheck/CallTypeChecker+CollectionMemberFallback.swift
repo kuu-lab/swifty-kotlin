@@ -32,53 +32,24 @@ extension CallTypeChecker {
         for spec: StdlibSurfaceSpec,
         memberName: InternedString,
         receiverElementType: TypeID,
-        args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
         let knownNames = KnownCompilerNames(interner: interner)
         switch spec.returnStrategy {
-        case .any, .nullableAny:
-            return nil
-        case .receiver:
+        case .any, .nullableAny, .receiver,
+             .destinationArgument, .double, .list, .set, .map:
             return nil
         case .receiverElement:
             return receiverElementType
         case .nullableReceiverElement:
             return sema.types.makeNullable(receiverElementType)
-        case .destinationArgument:
-            guard let firstArg = args.first else { return nil }
-            return sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType
         case .unit:
             return sema.types.unitType
         case .boolean:
             return sema.types.booleanType
         case .int:
             return sema.types.intType
-        case .double:
-            return sema.types.doubleType
-        case .list:
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
-        case .set:
-            return makeSyntheticSetType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: receiverElementType
-            )
-        case .map:
-            return makeSyntheticMapType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                keyType: sema.types.anyType,
-                valueType: sema.types.anyType
-            )
         case .sequence:
             let elementType = memberName == knownNames.filterNotNull
                 ? sema.types.makeNonNullable(receiverElementType)
@@ -171,7 +142,6 @@ extension CallTypeChecker {
             for: surfaceSpec,
             memberName: memberName,
             receiverElementType: receiverElementType,
-            args: args,
             sema: sema,
             interner: interner
            ) {
@@ -495,115 +465,27 @@ extension CallTypeChecker {
         return sema.types.anyType
     }
 
-    private func stdlibSurfaceDestinationTypes(
-        args: [CallArgument],
-        sema: SemaModule
-    ) -> (collectionElement: TypeID, mapKey: TypeID, mapValue: TypeID) {
-        let destinationType = args.first.flatMap { sema.bindings.exprTypes[$0.expr] } ?? sema.types.anyType
-        let destinationCollectionElementType: TypeID = if case let .classType(destClassType) = sema.types.kind(of: destinationType),
-                                                               destClassType.args.count >= 1
-        {
-            collectionFallbackProjectedType(destClassType.args[0], sema: sema)
-        } else {
-            sema.types.anyType
-        }
-        let destinationMapKeyType: TypeID = if case let .classType(destClassType) = sema.types.kind(of: destinationType),
-                                                      destClassType.args.count >= 2
-        {
-            collectionFallbackProjectedType(destClassType.args[0], sema: sema)
-        } else {
-            sema.types.anyType
-        }
-        let destinationMapValueType: TypeID = if case let .classType(destClassType) = sema.types.kind(of: destinationType),
-                                                        destClassType.args.count >= 2
-        {
-            collectionFallbackProjectedType(destClassType.args[1], sema: sema)
-        } else {
-            sema.types.anyType
-        }
-        return (destinationCollectionElementType, destinationMapKeyType, destinationMapValueType)
-    }
-
-    private func stdlibSurfaceLambdaReturnType(
-        _ strategy: StdlibSurfaceLambdaReturnStrategy,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID {
-        let knownNames = KnownCompilerNames(interner: interner)
-        let destinationTypes = stdlibSurfaceDestinationTypes(args: args, sema: sema)
-        switch strategy {
-        case .any:
-            return sema.types.anyType
-        case .nullableAny:
-            return sema.types.nullableAnyType
-        case .boolean:
-            return sema.types.booleanType
-        case .int:
-            return sema.types.intType
-        case .double:
-            return sema.types.doubleType
-        case .unit:
-            return sema.types.unitType
-        case .destinationElement:
-            return destinationTypes.collectionElement
-        case .destinationMapKey:
-            return destinationTypes.mapKey
-        case .destinationMapValue:
-            return destinationTypes.mapValue
-        case .collectionOfDestinationElement:
-            if let collectionSymbol = sema.symbols.lookupByShortName(knownNames.collection).first {
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: collectionSymbol,
-                    args: [.out(destinationTypes.collectionElement)],
-                    nullability: .nonNull
-                )))
-            }
-            return sema.types.anyType
-        case .pairOfDestinationKeyValue:
-            if let pairSymbol = sema.symbols.lookupByShortName(knownNames.pair).first {
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: pairSymbol,
-                    args: [.out(destinationTypes.mapKey), .out(destinationTypes.mapValue)],
-                    nullability: .nonNull
-                )))
-            }
-            return sema.types.anyType
-        }
-    }
-
     private func stdlibSurfaceLambdaExpectation(
         for spec: StdlibSurfaceSpec,
         receiverElementType: TypeID,
-        args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner
     ) -> (argumentIndex: Int, expectedType: TypeID)? {
-        let argumentIndex: Int
-        let parameterTypes: [TypeID]
-        let returnStrategy: StdlibSurfaceLambdaReturnStrategy
-        switch spec.lambdaExpectation {
-        case .none:
-            return nil
-        case let .receiverElement(argumentIndex: index, returnStrategy: strategy),
-             let .destinationElement(argumentIndex: index, returnStrategy: strategy):
-            argumentIndex = index
-            parameterTypes = [receiverElementType]
-            returnStrategy = strategy
-        case let .indexedReceiverElement(argumentIndex: index, returnStrategy: strategy),
-             let .indexedDestinationElement(argumentIndex: index, returnStrategy: strategy):
-            argumentIndex = index
-            parameterTypes = [sema.types.intType, receiverElementType]
-            returnStrategy = strategy
-        case .mapKey, .mapValue:
+        guard case let .receiverElement(argumentIndex, returnStrategy) = spec.lambdaExpectation else {
             return nil
         }
-        let returnType = stdlibSurfaceLambdaReturnType(
-            returnStrategy,
-            args: args,
-            sema: sema,
-            interner: interner
-        )
+        let parameterTypes = [receiverElementType]
+        _ = KnownCompilerNames(interner: interner)
+        let returnType: TypeID
+        switch returnStrategy {
+        case .boolean:
+            returnType = sema.types.booleanType
+        case .unit:
+            returnType = sema.types.unitType
+        case .any, .nullableAny, .int, .double, .destinationElement, .destinationMapKey,
+             .destinationMapValue, .collectionOfDestinationElement, .pairOfDestinationKeyValue:
+            return nil
+        }
         let expectedType = sema.types.make(.functionType(FunctionType(
             params: parameterTypes,
             returnType: returnType,
@@ -642,7 +524,6 @@ extension CallTypeChecker {
            let surfaceExpectation = stdlibSurfaceLambdaExpectation(
             for: surfaceSpec,
             receiverElementType: receiverElementType,
-            args: args,
             sema: sema,
             interner: interner
            ) {
