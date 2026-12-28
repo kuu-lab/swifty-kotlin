@@ -223,10 +223,8 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.maxOfOrNull(selector: 
 public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Double): Double {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -237,7 +235,7 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Doub
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
@@ -248,10 +246,8 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Doub
 public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Float): Float {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -262,7 +258,7 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Floa
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
@@ -282,10 +278,8 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOf(
 public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -> Double): Double? {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) return null
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -296,7 +290,7 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
@@ -307,10 +301,8 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
 public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -> Float): Float? {
     val iterator = this.entries.iterator()
     if (!iterator.hasNext()) return null
-    val firstEntry = iterator.next()
-    if (!iterator.hasNext()) return selector(firstEntry)
-    var minValue = selector(firstEntry)
-    do {
+    var minValue = selector(iterator.next())
+    while (iterator.hasNext()) {
         val value = selector(iterator.next())
         if (value.isNaN()) {
             minValue = value
@@ -321,7 +313,7 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
                 minValue = value
             }
         }
-    } while (iterator.hasNext())
+    }
     return minValue
 }
 
