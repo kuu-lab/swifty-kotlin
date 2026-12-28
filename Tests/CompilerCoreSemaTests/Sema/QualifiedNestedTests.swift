@@ -134,10 +134,35 @@ struct QualifiedNestedClassifierCallTests {
 
     @Test
     func qualifiedNestedClassConstructorResolves() throws {
-        try expectResolves("""
-        interface Contract { class Entry { fun get(): String = "x" } }
+        let ctx = try context("""
+        interface Contract {
+            class Entry { fun get(): String = "x" }
+            class WithValue(val value: Int)
+        }
         fun value(): Contract.Entry = Contract.Entry()
+        fun withValue(): Contract.WithValue = Contract.WithValue(7)
         """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected: \(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var arities: [String: Int] = [:]
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, name, _, _, _) = expression else { continue }
+            let nameText = ctx.interner.resolve(name)
+            guard nameText == "Entry" || nameText == "WithValue" else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            #expect(sema.symbols.symbol(binding.chosenCallee)?.kind == .constructor)
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let owner = try #require(ctx.symbol("Contract.\(nameText)"))
+            #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == owner)
+            #expect(sema.bindings.isTypeQualifiedConstructorCallExpr(id))
+            #expect(sema.bindings.exprType(for: id) == signature.returnType)
+            #expect(binding.parameterMapping == (nameText == "Entry" ? [:] : [0: 0]))
+            arities[nameText] = signature.parameterTypes.count
+        }
+        #expect(arities == ["Entry": 0, "WithValue": 1])
     }
 
     @Test
