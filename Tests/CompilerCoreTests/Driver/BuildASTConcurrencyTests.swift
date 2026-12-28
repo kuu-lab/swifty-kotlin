@@ -93,6 +93,30 @@ struct BuildASTDeterminismTests {
         #expect(actual.diagnostics.diagnostics == expected.diagnostics.diagnostics)
     }
 
+    @Test
+    func expressionRangeIndexIgnoresMixedFileEndpoints() {
+        let arena = ASTArena()
+        let first = FileID(rawValue: 0)
+        let second = FileID(rawValue: 1)
+        func range(_ startFile: FileID, _ start: Int, _ endFile: FileID, _ end: Int) -> SourceRange {
+            SourceRange(start: SourceLocation(file: startFile, offset: start),
+                        end: SourceLocation(file: endFile, offset: end))
+        }
+        let firstExpr = arena.appendExpr(.intLiteral(1, range(first, 0, first, 20)))
+        let secondExpr = arena.appendExpr(.intLiteral(2, range(second, 0, second, 20)))
+        #expect(arena.indexedInnermostExpr(at: 5, in: first) == firstExpr)
+        #expect(arena.indexedInnermostExpr(at: 5, in: second) == secondExpr)
+
+        _ = arena.appendExpr(.intLiteral(3, range(first, 4, second, 6)))
+        _ = arena.appendExpr(.intLiteral(4, range(second, 4, first, 6)))
+        _ = arena.appendExpr(.intLiteral(5, range(first, 30, second, 40)))
+        _ = arena.appendExpr(.intLiteral(6, range(second, 30, first, 40)))
+        #expect(arena.indexedInnermostExpr(at: 5, in: first) == firstExpr)
+        #expect(arena.indexedInnermostExpr(at: 5, in: second) == secondExpr)
+        #expect(arena.indexedInnermostExpr(at: 35, in: first) == nil)
+        #expect(arena.indexedInnermostExpr(at: 35, in: second) == nil)
+    }
+
     @Test(arguments: [false, true])
     func lambdaAndAdapterRawKIRIsIdenticalAcrossJobs(includeObjects: Bool) throws {
         var sources = [
