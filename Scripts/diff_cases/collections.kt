@@ -447,6 +447,20 @@ private fun case_list_access_basic() {
     println(list.getOrElse(3) { it * 100 })
     println(list.getOrElse(-2) { it * 100 })
     println(empty.getOrElse(0) { -1 })
+    fun nonlocalDefault(source: List<Int>, index: Int): String {
+        val value = source.getOrElse(index) { return "default:$it" }
+        return "hit:$value"
+    }
+    for (count in listOf(0, 2)) {
+        for (failure in listOf(0, 2)) {
+            for (index in listOf(0, 3)) {
+                val probe = ForwardFoldDispatchProbe(count, failure)
+                try { println(nonlocalDefault(probe, index)) }
+                catch (e: IllegalStateException) { println(e.message) }
+                println(probe.calls)
+            }
+        }
+    }
 
     println(list.elementAt(1))
     println(list.elementAtOrNull(2))
