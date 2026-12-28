@@ -35,9 +35,15 @@ fi
 if grep -Eq '^[[:space:]]+[0-9a-f]+:([[:space:]][0-9a-f]{2})+[[:space:]]+call[[:space:]]' <<<"$DISASSEMBLY"; then
   echo "generated function contains a direct call; force-inlining failed" >&2
   exit 1
+elif [[ $? -ne 1 ]]; then
+  echo "grep failed; refusing to emit an unvalidated parser body (direct-call check)" >&2
+  exit 1
 fi
 if grep -Eq '^[[:space:]]+[0-9a-f]+:([[:space:]][0-9a-f]{2})+[[:space:]]+global\.(get|set)[[:space:]]' <<<"$DISASSEMBLY"; then
   echo "generated function references wasm globals; refusing external state" >&2
+  exit 1
+elif [[ $? -ne 1 ]]; then
+  echo "grep failed; refusing to emit an unvalidated parser body (global-access check)" >&2
   exit 1
 fi
 

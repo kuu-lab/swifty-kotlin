@@ -194,8 +194,9 @@ extension ControlFlowTypeChecker {
                 let flowFactBranches = completingLocals + (mergePlan.includesIncomingState ? [locals] : [])
                 locals.joinVariableFacts(from: flowFactBranches)
             }
+            let branchExpressions = branches.map(\.body) + (elseExpr.map { [$0] } ?? [])
             let contextualizedTypes = contextualizeLongBranchLiterals(
-                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
+                expressions: branchExpressions,
                 types: branchTypes, ctx: ctx
             )
             let inferredType = mergePlan.resultIsUnit
@@ -210,7 +211,7 @@ extension ControlFlowTypeChecker {
                 )
                 : inferredType
             adaptCallableReferenceBranches(
-                expressions: branches.map(\.body) + (elseExpr.map { [$0] } ?? []),
+                expressions: branchExpressions,
                 branchTypes: contextualizedTypes,
                 resultType: type,
                 ctx: ctx
@@ -322,15 +323,16 @@ extension ControlFlowTypeChecker {
                 }
                 return label == nil
             }()
-            let hasExplicitNullBranch = branches.contains { branch in
-                branch.conditions.contains { cond in
-                    guard let conditionExpr = ast.arena.expr(cond),
-                          case .nullLiteral = conditionExpr
-                    else {
-                        return false
-                    }
-                    return true
+            func isNullCondition(_ conditionID: ExprID) -> Bool {
+                guard let conditionExpr = ast.arena.expr(conditionID),
+                      case .nullLiteral = conditionExpr
+                else {
+                    return false
                 }
+                return true
+            }
+            let hasExplicitNullBranch = branches.contains { branch in
+                branch.conditions.contains(where: isNullCondition)
             }
             var branchTypes: [TypeID] = []
             var pendingBranchRetries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings)] = []
@@ -345,15 +347,6 @@ extension ControlFlowTypeChecker {
             let subjectNominalSymbol = driver.helpers.nominalSymbol(of: subjectType, types: sema.types)
             var allSeenConditionKeys: Set<WhenConditionKey> = []
             var nextBranchFlowState = ctx.flowState.includingMembers(from: locals)
-
-            func isNullCondition(_ conditionID: ExprID) -> Bool {
-                guard let conditionExpr = ast.arena.expr(conditionID),
-                      case .nullLiteral = conditionExpr
-                else {
-                    return false
-                }
-                return true
-            }
 
             func recordCoverage(for conditionID: ExprID, conditionType: TypeID, isGuarded: Bool) {
                 guard let conditionExpr = ast.arena.expr(conditionID) else {

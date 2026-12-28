@@ -58,6 +58,23 @@ extension RuntimeReflectionMetadataEmitterTests {
 }
 
 extension RuntimeReflectionMetadataEmitterTests {
+    @Test
+    func packageReflectionSerializationRetainsExactEmptyAndMixedBytes() throws {
+        let empty: [UInt8] = [0x4B, 0x4B, 0x52, 0x4D, 1, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0]
+        #expect(serializeReflectionMetadataWithLean(records: []) == Data(empty))
+        let record = MetadataRecord(kind: .class, mangledName: "type", fqName: "p.é",
+                                    arity: Int.min, declaredInstanceSizeWords: 2,
+                                    superFQName: "p.é", isDataClass: true, isSealedClass: true)
+        let expected: [UInt8] = [
+            0x4B, 0x4B, 0x52, 0x4D, 1, 0, 0, 0, 1, 0, 0, 0, 40, 0, 0, 0,
+            SymbolKind.class.transportOrdinal, 3, 0, 0,
+            0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+            0xFF, 0xFF, 0xFF, 0xFF, 2, 0, 0, 0,
+            2, 0, 0, 0, 4, 0, 0, 0, 0x70, 0x2E, 0xC3, 0xA9, 2, 0, 0, 0, 0xC3, 0xA9,
+        ]
+        #expect(serializeReflectionMetadataWithLean(records: [record]) == Data(expected))
+    }
+
     @Test(arguments: 0 ..< 8)
     func reflectionSerializationPreservesEveryFinalWordLength(remainder: Int) {
         let name = String(repeating: "x", count: 7 + remainder) + "Z"

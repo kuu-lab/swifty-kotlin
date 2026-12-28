@@ -275,7 +275,13 @@ struct LocalNominalDiagnosticPreservationTests {
         }
         """
 
-        _ = try semaContext(from: source, expecting: [], includeStdlib: false)
+        let ctx = try semaContext(from: source, expecting: [], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let localName = ctx.interner.intern("L")
+        let local = try #require(sema.bindings.declSymbols.values.first {
+            sema.symbols.symbol($0)?.name == localName
+        })
+        #expect(sema.symbols.nominalLayout(for: local) != nil)
     }
 
     @Test
@@ -403,7 +409,17 @@ struct LocalNominalDiagnosticPreservationTests {
         }
         """
 
-        _ = try semaContext(from: source, expecting: [], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [], includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        for name in ["InnerLocal1", "InnerLocal2"] {
+            let id = ctx.interner.intern(name)
+            let matches = Set(sema.bindings.declSymbols.values.filter {
+                sema.symbols.symbol($0)?.name == id
+            })
+            #expect(matches.count == 1)
+            let symbol = try #require(matches.first)
+            #expect(sema.symbols.nominalLayout(for: symbol) != nil)
+        }
     }
 }
 

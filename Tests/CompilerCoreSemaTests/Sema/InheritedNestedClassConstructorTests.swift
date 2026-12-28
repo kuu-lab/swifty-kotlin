@@ -137,7 +137,9 @@ struct InheritedNestedClassConstructorTests {
         import imported.Selected as Entry
         class Entry(val number: Int)
         interface Base { interface Entry }
-        class Child : Base { fun construct(): String = Entry("import").text }
+        interface Left : Base
+        interface Right : Base
+        class Child : Left, Right { fun construct(): String = Entry("import").text }
         """
         let ctx = try semaContext(from: [declaration, usage], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -171,6 +173,8 @@ struct InheritedNestedClassConstructorTests {
         class ConcreteChild : ConcreteBase() {
             fun value(): String = Entry("outer").text
             fun inherited(): ConcreteBase.Entry = Entry(1)
+            fun namedOuter(): String = Entry(text = "outer").text
+            fun namedInherited(): ConcreteBase.Entry = Entry(number = 1)
             fun qualified(): ConcreteBase.Entry = ConcreteBase.Entry(2)
         }
 

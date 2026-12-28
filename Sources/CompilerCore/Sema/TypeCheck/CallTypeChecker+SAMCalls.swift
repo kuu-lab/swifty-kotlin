@@ -334,23 +334,36 @@ extension CallTypeChecker {
 
         let argExpr = args[0].expr
         let argType = driver.inferExpr(argExpr, ctx: ctx, locals: &locals)
-        guard let probeInterfaceType = samFunctionValueProbeInterfaceType(
-            target.interfaceSymbol,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            ctx: ctx
-        ), let samFunction = driver.helpers.samFunctionType(
-            for: probeInterfaceType, sema: ctx.sema
-        ), ctx.sema.types.functionTypeWitness(
-            from: argType,
-            compatibleWith: ctx.sema.types.make(.functionType(samFunction))
-        ) != nil
-        else { return nil }
+        guard functionValueMatchesSamInterface(
+            argType, interfaceSymbol: target.interfaceSymbol,
+            expectedType: expectedType, explicitTypeArgs: explicitTypeArgs, ctx: ctx
+        ) else { return nil }
         return inferSamConstructorCallExpr(
             id, calleeName: calleeName, qualifiedName: qualifiedName,
             argExpr: argExpr, ctx: ctx, locals: &locals,
             expectedType: expectedType, explicitTypeArgs: explicitTypeArgs
         )
+    }
+
+    private func functionValueMatchesSamInterface(
+        _ argType: TypeID,
+        interfaceSymbol: SymbolID,
+        expectedType: TypeID?,
+        explicitTypeArgs: [TypeID],
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        guard let probeInterfaceType = samFunctionValueProbeInterfaceType(
+            interfaceSymbol, expectedType: expectedType,
+            explicitTypeArgs: explicitTypeArgs, ctx: ctx
+        ), let samFunction = driver.helpers.samFunctionType(
+            for: probeInterfaceType, sema: ctx.sema
+        ) else {
+            return false
+        }
+        return ctx.sema.types.functionTypeWitness(
+            from: argType,
+            compatibleWith: ctx.sema.types.make(.functionType(samFunction))
+        ) != nil
     }
 
     private func samFunctionValueProbeInterfaceType(
@@ -367,17 +380,10 @@ extension CallTypeChecker {
             return expectedType
         }
         let typeParameters = sema.types.nominalTypeParameterSymbols(for: interfaceSymbol)
-        if !explicitTypeArgs.isEmpty, explicitTypeArgs.count == typeParameters.count {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: interfaceSymbol,
-                args: explicitTypeArgs.map { .invariant($0) },
-                nullability: .nonNull
-            )))
-        }
-        guard typeParameters.isEmpty else { return nil }
+        guard typeParameters.isEmpty || explicitTypeArgs.count == typeParameters.count else { return nil }
         return sema.types.make(.classType(ClassType(
             classSymbol: interfaceSymbol,
-            args: [],
+            args: typeParameters.isEmpty ? [] : explicitTypeArgs.map { .invariant($0) },
             nullability: .nonNull
         )))
     }
@@ -496,20 +502,10 @@ extension CallTypeChecker {
                 if case .functionType = ctx.sema.types.kind(of: ctx.sema.types.makeNonNullable(argType)) {
                     return true
                 }
-                guard let probeInterfaceType = samFunctionValueProbeInterfaceType(
-                    classifierSymbol,
-                    expectedType: expectedType,
-                    explicitTypeArgs: explicitTypeArgs,
-                    ctx: ctx
-                ), let samFunction = driver.helpers.samFunctionType(
-                    for: probeInterfaceType, sema: ctx.sema
-                ) else {
-                    return false
-                }
-                return ctx.sema.types.functionTypeWitness(
-                    from: argType,
-                    compatibleWith: ctx.sema.types.make(.functionType(samFunction))
-                ) != nil
+                return functionValueMatchesSamInterface(
+                    argType, interfaceSymbol: classifierSymbol,
+                    expectedType: expectedType, explicitTypeArgs: explicitTypeArgs, ctx: ctx
+                )
             } ?? false)
         guard args.count == 1,
               args[0].label == nil,

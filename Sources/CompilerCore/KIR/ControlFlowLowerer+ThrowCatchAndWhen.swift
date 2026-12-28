@@ -99,9 +99,6 @@ extension ControlFlowLowerer {
         if isCatchAllType(type, sema: sema) {
             return true
         }
-        if type == sema.types.anyType || type == sema.types.nullableAnyType {
-            return true
-        }
         guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }

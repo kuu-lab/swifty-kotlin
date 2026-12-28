@@ -284,6 +284,31 @@ private fun casePrecompiledPrimitiveCollectionConversion() {
     println(emptyList<Float>().toFloatArray().size)
 }
 
+private fun Map<Int, Int>.implicitMapSizeProbe(): Int = size
+private fun Collection<Int>.implicitCollectionSizeProbe(): Int = size
+private fun java.util.HashMap<Int, Int>.implicitHashMapSizeProbe(): Int = size
+private fun java.util.ArrayList<Int>.implicitArrayListSizeProbe(): Int = size
+private fun IntArray.implicitArraySizeProbe(): Int = size
+private fun Map<Int, Int>.implicitShadowSizeProbe(size: Int): Int = size
+
+private fun caseImplicitReceiverSizeRoutes() {
+    val map: Map<Int, Int> = mapOf(1 to 10, 2 to 20)
+    val collection: Collection<Int> = listOf(1, 2, 3)
+    println(map.implicitMapSizeProbe())
+    println(collection.implicitCollectionSizeProbe())
+    val hashMap = java.util.HashMap<Int, Int>()
+    hashMap.put(1, 10)
+    println(hashMap.implicitHashMapSizeProbe())
+    hashMap.put(2, 20)
+    println(hashMap.implicitHashMapSizeProbe())
+    val arrayList = java.util.ArrayList<Int>()
+    arrayList.add(1)
+    arrayList.add(2)
+    println(arrayList.implicitArrayListSizeProbe())
+    println(intArrayOf(1, 2, 3, 4).implicitArraySizeProbe())
+    println(map.implicitShadowSizeProbe(99))
+}
+
 private fun caseArrayUtilitiesFacade() {
     println(arrayOf<String?>("x", null).contentToString())
     println((null as Array<String>?).contentToString())
@@ -313,6 +338,8 @@ private fun caseArrayUtilitiesFacade() {
 }
 
 fun main() {
+    println("[implicit_receiver_size_routes]")
+    caseImplicitReceiverSizeRoutes()
     println("[array_utilities_facade]")
     caseArrayUtilitiesFacade()
     println("[PrecompiledSnapshotCollection]")

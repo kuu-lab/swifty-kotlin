@@ -11,29 +11,6 @@ extension NativeEmitter {
         let entryBlock: LLVMCAPIBindings.LLVMBasicBlockRef?
         let allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef?
         let internalFunctions: InternalFunctionAccess
-
-        init(
-            builder: LLVMCAPIBindings.LLVMBuilderRef,
-            int64Type: LLVMCAPIBindings.LLVMTypeRef,
-            zeroValue: LLVMCAPIBindings.LLVMValueRef,
-            context: LLVMCAPIBindings.LLVMContextRef? = nil,
-            module: LLVMCAPIBindings.LLVMModuleRef? = nil,
-            typeLowering: LLVMTypeLowering? = nil,
-            entryBlock: LLVMCAPIBindings.LLVMBasicBlockRef? = nil,
-            allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef? = nil,
-            internalFunctions: InternalFunctionAccess
-        ) {
-            self.builder = builder
-            self.int64Type = int64Type
-            self.zeroValue = zeroValue
-            self.context = context
-            self.module = module
-            self.typeLowering = typeLowering
-            self.entryBlock = entryBlock
-            self.allocaBuilder = allocaBuilder
-            self.internalFunctions = internalFunctions
-        }
-
     }
 
     private static let shiftBuiltins: [String: LeanNativeShiftPlanner.Builtin] = [
@@ -164,6 +141,18 @@ extension NativeEmitter {
             return inverted
         }
 
+        func emitComparison(
+            _ predicate: LLVMCAPIBindings.ICmpPredicate,
+            name: String
+        ) -> LLVMCAPIBindings.LLVMValueRef? {
+            guard let compared = bindings.buildICmp(
+                state.builder, predicate, lhs: lhs, rhs: rhs, name: "\(name)_\(instructionIndex)"
+            ) else { return nil }
+            return bindings.buildZExt(
+                state.builder, value: compared, type: state.int64Type, name: "\(name)64_\(instructionIndex)"
+            )
+        }
+
         let lowered: LLVMCAPIBindings.LLVMValueRef?
         switch calleeName {
         case "__kk_string_struct_get_length", "kk_string_struct_get_length", "length":
@@ -185,30 +174,30 @@ extension NativeEmitter {
             // sourced from a collection element) are raw Int64 handles even though their
             // semantic type is .stringStruct. Extracting a struct field from such a value
             // crashes LLVM, so confirm the actual LLVM value is an aggregate before doing so.
+            let aggregate: LLVMCAPIBindings.LLVMValueRef
+            let name: String
             if let firstType,
                let typeSystem,
                case .stringStruct = typeSystem.kind(of: firstType),
                bindings.isAggregateStructValue(lhs)
             {
-                lowered = bindings.buildExtractValue(
-                    state.builder,
-                    aggregate: lhs,
-                    index: 1,
-                    name: "string_length_\(instructionIndex)"
-                )
+                aggregate = lhs
+                name = "string_length_\(instructionIndex)"
             } else if let bridged = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
                 lhs,
                 suffix: "string_length_raw_\(instructionIndex)"
             ) {
-                lowered = bindings.buildExtractValue(
-                    state.builder,
-                    aggregate: bridged,
-                    index: 1,
-                    name: "string_length_raw_\(instructionIndex)"
-                )
+                aggregate = bridged
+                name = "string_length_raw_\(instructionIndex)"
             } else {
                 return (false, nil)
             }
+            lowered = bindings.buildExtractValue(
+                state.builder,
+                aggregate: aggregate,
+                index: 1,
+                name: name
+            )
         case "kk_op_add":
             lowered = bindings.buildAdd(state.builder, lhs: lhs, rhs: rhs, name: "add_\(instructionIndex)")
         case "__kk_int_range_induction_add":
@@ -235,10 +224,8 @@ extension NativeEmitter {
                 invert: false
             ) {
                 lowered = stringEq
-            } else if let compared = bindings.buildICmpEqual(state.builder, lhs: lhs, rhs: rhs, name: "eq_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "eq64_\(instructionIndex)")
             } else {
-                lowered = nil
+                lowered = emitComparison(.equal, name: "eq")
             }
         case "kk_op_ne":
             if let stringNe = emitStringAggregateEquality(
@@ -247,65 +234,27 @@ extension NativeEmitter {
                 invert: true
             ) {
                 lowered = stringNe
-            } else if let compared = bindings.buildICmpNotEqual(state.builder, lhs: lhs, rhs: rhs, name: "ne_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ne64_\(instructionIndex)")
             } else {
-                lowered = nil
+                lowered = emitComparison(.notEqual, name: "ne")
             }
         case "kk_op_lt":
-            if let compared = bindings.buildICmpSignedLessThan(state.builder, lhs: lhs, rhs: rhs, name: "lt_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "lt64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedLessThan, name: "lt")
         case "kk_op_le":
-            if let compared = bindings.buildICmpSignedLessOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "le_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "le64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedLessOrEqual, name: "le")
         case "__kk_int_range_induction_le":
-            if let compared = bindings.buildICmpSignedLessOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "range_induction_le_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "range_induction_le64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedLessOrEqual, name: "range_induction_le")
         case "kk_op_gt":
-            if let compared = bindings.buildICmpSignedGreaterThan(state.builder, lhs: lhs, rhs: rhs, name: "gt_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "gt64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedGreaterThan, name: "gt")
         case "kk_op_ge":
-            if let compared = bindings.buildICmpSignedGreaterOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "ge_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ge64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedGreaterOrEqual, name: "ge")
         case "kk_op_ult":
-            if let compared = bindings.buildICmpUnsignedLessThan(state.builder, lhs: lhs, rhs: rhs, name: "ult_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ult64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedLessThan, name: "ult")
         case "kk_op_ule":
-            if let compared = bindings.buildICmpUnsignedLessOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "ule_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ule64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedLessOrEqual, name: "ule")
         case "kk_op_ugt":
-            if let compared = bindings.buildICmpUnsignedGreaterThan(state.builder, lhs: lhs, rhs: rhs, name: "ugt_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ugt64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedGreaterThan, name: "ugt")
         case "kk_op_uge":
-            if let compared = bindings.buildICmpUnsignedGreaterOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "uge_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "uge64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedGreaterOrEqual, name: "uge")
         case "kk_op_and":
             if let lhsBool = boolCondition(from: lhs, name: "and_lhs_\(instructionIndex)"),
                let rhsBool = boolCondition(from: rhs, name: "and_rhs_\(instructionIndex)"),
