@@ -1,5 +1,18 @@
 import java.util.Arrays
 
+private class MismatchProbe(
+    private val value: Int,
+    private val fail: Boolean,
+    private val trace: MutableList<String>
+) {
+    override fun equals(other: Any?): Boolean {
+        trace.add("eq:$value")
+        if (fail) error("equals must not run for alias")
+        return other is MismatchProbe && value == other.value
+    }
+    override fun hashCode(): Int = value
+}
+
 fun main() {
     println(Arrays.asList("a", "b"))
     println(Arrays.asList(1, 2))
@@ -36,6 +49,17 @@ fun main() {
     println(Arrays.deepHashCode(nested) == Arrays.deepHashCode(arrayOf<Any>(arrayOf(1, 2), intArrayOf(3, 4))))
     println(Arrays.mismatch(intArrayOf(1, 2), intArrayOf(1, 3)))
     println(Arrays.mismatch(doubleArrayOf(Double.NaN), doubleArrayOf(Double.NaN)))
+    val mismatchTrace = mutableListOf<String>()
+    val alias = arrayOf<Any?>(MismatchProbe(7, true, mismatchTrace), null)
+    println("mismatch-alias:${Arrays.mismatch(alias, alias)}:$mismatchTrace")
+    val left = arrayOf<Any?>(MismatchProbe(2, false, mismatchTrace), null)
+    val right = arrayOf<Any?>(MismatchProbe(2, false, mismatchTrace), null)
+    println("mismatch-distinct:${Arrays.mismatch(left, right)}:$mismatchTrace")
+    println("mismatch-different:${Arrays.mismatch(arrayOf<Any?>("a", null), arrayOf<Any?>("b", null))}")
+    try {
+        Arrays.mismatch(null as Array<Any?>?, null as Array<Any?>?)
+        println("mismatch-null:missing")
+    } catch (_: NullPointerException) { println("mismatch-null") }
     println(Arrays.toString(null as IntArray?))
     println(Arrays.equals(null as IntArray?, null))
 }
