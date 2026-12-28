@@ -230,3 +230,21 @@ extension JVMFunctionBuilder {
         return try constructJDK(name, parameters: captures.map(\.type), arguments: captures)
     }
 }
+
+// The JVM registry is immutable. Encode its scalar selection facts once, lazily,
+// while keeping the original candidate indices tied to JVMTextOperation.operations.
+extension LeanTextReferenceTargetPlanner {
+    private static let jvmOperations = makeOperationTable(
+        JVMTextOperation.operations,
+        name: \.name,
+        receiver: \.receiver,
+        parameters: \.parameters,
+        descriptor: { $0.type.descriptor },
+        variadic: \.variadic,
+        hasFallback: { $0.fallback != nil }
+    )
+
+    static func authoritativeSelect(library: LibraryFacts?, query: Query) -> Decision {
+        authoritativeSelect(library: library, query: query, operations: jvmOperations)
+    }
+}
