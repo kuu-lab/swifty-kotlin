@@ -461,6 +461,20 @@ extension WasmRuntimeHelpers {
         code.localSet(t)
         func endpoint(_ slot: Int64) {
             code.localGet(t)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.LongRange"))
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(t)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.LongProgression"))
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+            code.openIf(result: .i64)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: slot)
+            // Non-null Long endpoints may have the canonical null bit pattern.
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_long_sentinel", 1)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            code.elseBranch()
+            code.localGet(t)
             code.i64Const(stableNominalTypeID("kotlin.ranges.CharRange"))
             code.op(WasmOpcode.i64Eq)
             code.localGet(t)
@@ -485,6 +499,7 @@ extension WasmRuntimeHelpers {
             code.i64Const(1) // retain the existing Long representation
             code.end()
             emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            code.end()
             code.end()
         }
         let progressionNames = [

@@ -2863,6 +2863,19 @@ struct WasmCodegenTests {
             const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
             return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
         }
+        // These non-null Long endpoints must not render as the null sentinel.
+        const min = -(1n << 63n);
+        for (const [kind, first, last, step, expected] of [
+            [2, min, min, 1n, "-9223372036854775808..-9223372036854775808"],
+            [2, min, min + 1n, 1n, "-9223372036854775808..-9223372036854775807"],
+            [3, min, min + 2n, 2n, "-9223372036854775808..-9223372036854775806 step 2"],
+            [3, min + 2n, min, -2n, "-9223372036854775806 downTo -9223372036854775808 step 2"],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const obj = kind === 2 ? e.create2(first, last) : e.create3(first, last, step);
+            assert.equal(read(e, e.render0(obj)), expected);
+            assert.equal(read(e, e.render1(obj)), expected);
+        }
         let failures=0;
         for(const [kind,f,l,s,expected] of cases) {
             const e=(await WebAssembly.instantiate(module)).exports;
