@@ -22,6 +22,14 @@ enum JVMRangeGetterABI {
 }
 
 extension JVMProgramBuilder {
+    private func catalogNominalMatches(_ id: DeclID, fileID: FileID, names: [[String]]) -> Bool {
+        guard context.jvmStdlibDeclarationFiles.contains(fileID),
+              let symbol = sema.bindings.declSymbol(for: id),
+              let declaration = sema.symbols.symbol(symbol)
+        else { return false }
+        return names.contains(declaration.fqName.map(context.interner.resolve))
+    }
+
     /// Duration's value-class identity must be read before conversion to the
     /// legacy JVM long carrier. The same logical encoding names companion
     /// results, properties, the operator catalog, and direct plus calls.
@@ -389,16 +397,21 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if ["<kswiftk-jvm>/instant.kt", "<kswiftk-jvm>/random.kt"].contains(path) {
-                try visit(file.topLevelDecls.filter { id in
-                    if case .classDecl = ast.arena.decl(id) { return true }
-                    return false
-                }, path: path)
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+                let timeAndRandomDecls = file.topLevelDecls.filter { id in
+                    guard case .classDecl = ast.arena.decl(id) else { return false }
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["kotlin", "time", "Instant"], ["kotlin", "random", "Random"],
+                    ])
+                }
+                if !timeAndRandomDecls.isEmpty {
+                    try visit(timeAndRandomDecls, path: path)
+                }
             }
-            if path == "<kswiftk-jvm>/result.kt" {
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 for id in file.topLevelDecls {
                     guard case let .classDecl(declaration) = ast.arena.decl(id),
-                          context.interner.resolve(declaration.name) == "Result"
+                          catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "Result"]])
                     else { continue }
                     for memberID in declaration.memberFunctions {
                         guard case let .funDecl(function) = ast.arena.decl(memberID),
@@ -416,13 +429,16 @@ extension JVMProgramBuilder {
             ].contains(path) {
                 try visit(file.topLevelDecls, path: path)
             }
-            if path == "<kswiftk-jvm>/grouping.kt" {
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 // Inline Grouping helpers (e.g. foldTo) call sourceIterator/keyOf
                 // on kotlin.collections.Grouping, so bind its interface members.
-                try visit(file.topLevelDecls.filter { id in
-                    if case .interfaceDecl = ast.arena.decl(id) { return true }
-                    return false
-                }, path: path)
+                let groupingDecls = file.topLevelDecls.filter { id in
+                    guard case .interfaceDecl = ast.arena.decl(id) else { return false }
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "collections", "Grouping"]])
+                }
+                if !groupingDecls.isEmpty {
+                    try visit(groupingDecls, path: path)
+                }
             }
             if path == "<kswiftk-jvm>/string-constructors.kt" {
                 for id in file.topLevelDecls {
@@ -433,10 +449,10 @@ extension JVMProgramBuilder {
                     try method(symbol, owner: "java/lang/String", name: "<init>", declarations: declaration.valueParams)
                 }
             }
-            if path == "<kswiftk-jvm>/charsets.kt" {
+            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 for id in file.topLevelDecls {
                     guard case let .objectDecl(declaration) = ast.arena.decl(id),
-                          context.interner.resolve(declaration.name) == "Charsets" else { continue }
+                          catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "text", "Charsets"]]) else { continue }
                     for member in declaration.memberProperties {
                         guard case let .propertyDecl(property) = ast.arena.decl(member),
                               let symbol = sema.bindings.declSymbol(for: member),
