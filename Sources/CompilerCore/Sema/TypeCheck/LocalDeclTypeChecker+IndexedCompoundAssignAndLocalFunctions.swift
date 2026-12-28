@@ -424,25 +424,9 @@ extension LocalDeclTypeChecker {
             }
         }
         guard !candidates.isEmpty else { return nil }
-        let hasUninferredReturn = candidates.contains { candidate in
-            driver.inferredReturnFunctions[candidate] != nil
-                && !driver.checkedInferredReturnFunctions.contains(candidate)
-                && !driver.checkingInferredReturnFunctions.contains(candidate)
-        }
-        if hasUninferredReturn {
-            let inputSelection = ctx.resolver.resolveCall(
-                candidates: candidates, call: call,
-                expectedType: nil, implicitReceiverType: elementType, ctx: ctx.sema
-            )
-            if inputSelection.diagnostic == nil,
-               let chosen = inputSelection.chosenCallee
-            {
-                driver.inferFunctionReturnTypesIfNeeded(for: [chosen])
-            }
-        }
-        let resolved = ctx.resolver.resolveCall(
-            candidates: candidates, call: call,
-            expectedType: nil, implicitReceiverType: elementType, ctx: ctx.sema
+        let resolved = resolveIndexedGet(
+            candidates: candidates, call: call, receiverType: elementType,
+            expectedType: nil, ctx: ctx
         )
         guard resolved.diagnostic == nil,
               let chosen = resolved.chosenCallee,
