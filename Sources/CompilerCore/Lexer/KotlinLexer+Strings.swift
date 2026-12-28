@@ -673,7 +673,6 @@ extension KotlinLexer {
         }
     }
 
-    @discardableResult
     private func scanStringEscape(segmentStart: inout Int) -> Bool {
         if offset + 1 >= byteCount() {
             diagnostics.error(
@@ -696,25 +695,18 @@ extension KotlinLexer {
                     "Invalid unicode escape sequence in string literal.",
                     range: makeRange(start: offset, end: missingEnd)
                 )
-                if offset + 6 <= byteCount() {
-                    offset += 6
-                } else {
-                    offset += 2
-                }
-                segmentStart = offset
-                return true
             case .unavailable:
                 reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 6, byteCount())))
-                if offset + 6 <= byteCount() {
-                    offset += 6
-                } else {
-                    offset += 2
-                }
-                segmentStart = offset
-                return true
             }
+            if offset + 6 <= byteCount() {
+                offset += 6
+            } else {
+                offset += 2
+            }
+            segmentStart = offset
+            return true
         }
-        if scalarValue(forEscape: escaped) == nil {
+        if !"ntr\"'\\$b".utf8.contains(escaped) {
             diagnostics.error(
                 "KSWIFTK-LEX-0003",
                 "Invalid escape sequence in string literal.",

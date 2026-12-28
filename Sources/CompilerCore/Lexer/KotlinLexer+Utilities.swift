@@ -77,20 +77,6 @@ extension KotlinLexer {
         return String(decoding: bytes[range.lowerBound ..< range.upperBound], as: UTF8.self)
     }
 
-    func scalarValue(forEscape escape: UInt8) -> UInt32? {
-        switch escape {
-        case 0x6E: 10
-        case 0x74: 9
-        case 0x72: 13
-        case 0x22: 34
-        case 0x27: 39
-        case 0x5C: 92
-        case 0x24: 36
-        case 0x62: 8
-        default: nil
-        }
-    }
-
     func scanUnicodeEscape(escapeStart: Int) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
         LeanParser.scanUnicodeEscape(smallByteSlice(at: escapeStart, maximumCount: 5))
     }
