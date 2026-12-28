@@ -273,6 +273,133 @@ struct DynamicJvmPluginPolicyTests {
     }
 
     @Test
+    func dynamicCacheReevaluatesSamePathWhenBytesChangeEvenWithSameSizeAndDate() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let jar = root.appendingPathComponent("fixture.jar")
+        try Data("one".utf8).write(to: jar)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: jar.path)
+        let initialDate = try #require((try fm.attributesOfItem(atPath: jar.path))[.modificationDate] as? Date)
+
+        let options = makeCompilationContext(
+            inputs: [], frontendFlags: ["-Xplugin=\(jar.path)"], includeStdlib: false,
+            allowDynamicJVMPlugins: true
+        ).options
+        let cache = DynamicJvmPluginCache()
+        var inspected = 0
+        func inspect(_ path: String) throws -> JvmPluginInspectionResult {
+            inspected += 1
+            #expect(path == jar.resolvingSymlinksInPath().standardizedFileURL.path)
+            return JvmPluginInspectionResult(
+                pluginId: try String(contentsOfFile: path, encoding: .utf8),
+                commandLineProcessor: "fixture", registrar: "", options: []
+            )
+        }
+        func plugin() throws -> JvmCompilerPlugin {
+            let plugins = cache.plugins(for: options, inspect: inspect)
+            return try #require(plugins.compactMap { $0 as? JvmCompilerPlugin }.first)
+        }
+        let first = try plugin()
+        let firstHit = try plugin()
+        #expect(first.id == "one")
+        #expect(first === firstHit)
+        #expect(inspected == 1)
+
+        // Rewrite in place with the same byte count and restore the timestamp.
+        try Data("two".utf8).write(to: jar)
+        try fm.setAttributes([.modificationDate: initialDate], ofItemAtPath: jar.path)
+        #expect((try fm.attributesOfItem(atPath: jar.path))[.modificationDate] as? Date == initialDate)
+        let second = try plugin()
+        let secondHit = try plugin()
+        #expect(second.id == "two")
+        #expect(first !== second)
+        #expect(second === secondHit)
+        #expect(inspected == 2)
+
+        // Replacing the file atomically with an earlier digest must not restore
+        // the older cached plugin instance.
+        try Data("one".utf8).write(to: jar, options: .atomic)
+        let third = try plugin()
+        #expect(third.id == "one")
+        #expect(third !== first)
+        #expect(inspected == 3)
+
+        var changedOptions = options
+        changedOptions.frontendFlags.append("plugin:fixture:key=value")
+        _ = cache.plugins(for: changedOptions, inspect: inspect)
+        #expect(inspected == 4)
+    }
+
+    @Test
+    func dynamicCacheDoesNotPublishIdentityChangedDuringInspection() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let jar = root.appendingPathComponent("fixture.jar")
+        try Data("old".utf8).write(to: jar)
+        let options = makeCompilationContext(
+            inputs: [], frontendFlags: ["-Xplugin=\(jar.path)"], includeStdlib: false,
+            allowDynamicJVMPlugins: true
+        ).options
+        let cache = DynamicJvmPluginCache()
+        var inspected = 0
+        func inspect(_ path: String) throws -> JvmPluginInspectionResult {
+            inspected += 1
+            let id = try String(contentsOfFile: path, encoding: .utf8)
+            if inspected == 1 { try Data("new".utf8).write(to: jar) }
+            return JvmPluginInspectionResult(pluginId: id, commandLineProcessor: "", registrar: "", options: [])
+        }
+        #expect(cache.plugins(for: options, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        let next = cache.plugins(for: options, inspect: inspect)
+        #expect(next.contains { $0.id == "new" })
+        #expect(inspected == 2)
+        #expect(cache.plugins(for: options, inspect: inspect).contains { $0.id == "new" })
+        #expect(inspected == 2)
+    }
+
+    @Test
+    func dynamicCacheRejectsNonRegularFilesAndPreservesAliasFallbackID() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let target = root.appendingPathComponent("target.jar")
+        let alias = root.appendingPathComponent("alias.jar")
+        let directory = root.appendingPathComponent("directory.jar", isDirectory: true)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let cache = DynamicJvmPluginCache()
+        let flags = ["-Xplugin=\(directory.path)", "-Xplugin=\(alias.path)",
+                     "-Xplugin=\(target.path)\u{0000}.suffix"]
+        let denied = makeCompilationContext(inputs: [], frontendFlags: flags, includeStdlib: false).options
+        var allowed = denied
+        allowed.allowDynamicJVMPlugins = true
+        var inspected: [String] = []
+        func inspect(_ path: String) -> JvmPluginInspectionResult {
+            inspected.append(path)
+            return JvmPluginInspectionResult(pluginId: "", commandLineProcessor: "", registrar: "", options: [])
+        }
+        #expect(cache.plugins(for: denied, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        #expect(cache.plugins(for: allowed, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        #expect(inspected.isEmpty)
+
+        try Data("fixture".utf8).write(to: target)
+        try fm.createSymbolicLink(atPath: alias.path, withDestinationPath: target.path)
+        let plugins = cache.plugins(for: allowed, inspect: inspect)
+        let plugin = try #require(plugins.compactMap { $0 as? JvmCompilerPlugin }.first)
+        let canonical = target.resolvingSymlinksInPath().standardizedFileURL.path
+        #expect(inspected == [canonical])
+        #expect(plugin.jarPath == canonical)
+        #expect(plugin.id == "alias.jar")
+
+        try fm.removeItem(at: target)
+        #expect(cache.plugins(for: allowed, inspect: inspect).count == CompilerPluginRegistry.builtins.count)
+        #expect(inspected.count == 1)
+    }
+
+    @Test
     func builtInPluginOptionsDoNotRequireExternalPluginOptIn() {
         let ctx = makeCompilationContext(
             inputs: [], frontendFlags: ["plugin:org.jetbrains.kotlin.allopen:annotation=example.Open"],

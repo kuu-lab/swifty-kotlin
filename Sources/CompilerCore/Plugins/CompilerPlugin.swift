@@ -1,5 +1,11 @@
 import Foundation
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 protocol CompilerPlugin: Sendable {
     var id: String { get }
 
@@ -103,6 +109,88 @@ struct CompilerPluginConfig {
     }
 }
 
+/// Identity of a regular JAR at lookup time. This is a cache key, not a
+/// signature, sandbox or promise that a trusted local caller will not mutate
+/// the file again while a compilation is in progress.
+private struct DynamicJvmPluginJarIdentity: Hashable {
+    let flag: String
+    let resolvedPath: String
+    let sha256: String
+
+    static func read(flag: String) -> Self? {
+        let path = String(flag.dropFirst("-Xplugin=".count))
+        // POSIX open receives a C string: reject embedded NUL before URL
+        // normalization or a shorter path could be inspected accidentally.
+        guard !path.isEmpty, !path.utf8.contains(0) else { return nil }
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+        // Inspect and read the same opened regular file. Nonblocking open
+        // prevents a FIFO from stalling discovery; reject it before reading.
+        let descriptor = open(resolved, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        defer { _ = close(descriptor) }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0,
+              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+        do {
+            let data = try handle.readToEnd() ?? Data()
+            return Self(flag: flag, resolvedPath: resolved, sha256: FileFingerprint.sha256Hex(data))
+        } catch {
+            return nil
+        }
+    }
+}
+
+final class DynamicJvmPluginCache: @unchecked Sendable {
+    private struct Key: Hashable {
+        let flags: [String]
+        let jars: [DynamicJvmPluginJarIdentity]
+    }
+
+    private let lock = NSLock()
+    private var entries: [Key: [any CompilerPlugin]] = [:]
+
+    func plugins(
+        for options: CompilerOptions, inspect: (String) throws -> JvmPluginInspectionResult
+    ) -> [any CompilerPlugin] {
+        let builtins = CompilerPluginRegistry.builtins
+        // A request flag is not authority to read or execute a JVM plugin.
+        guard options.requestsDynamicJVMPlugins, options.allowDynamicJVMPlugins else { return builtins }
+        let flags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
+
+        lock.lock()
+        defer { lock.unlock() }
+        let jars = flags.filter { $0.hasPrefix("-Xplugin=") }.compactMap(DynamicJvmPluginJarIdentity.read(flag:))
+        let key = Key(flags: flags, jars: jars)
+        if let cached = entries[key] { return cached }
+
+        // Keep only the latest content identity per flag sequence, just as the
+        // original cache kept one entry per sequence. Avoid retaining stale
+        // plugin instances across repeated replacements at the same path.
+        entries = entries.filter { $0.key.flags != flags }
+        var result = builtins
+        for jar in jars {
+            let originalPath = String(jar.flag.dropFirst("-Xplugin=".count))
+            if let descriptor = try? inspect(jar.resolvedPath) {
+                result.append(JvmCompilerPlugin(jarPath: jar.resolvedPath, descriptor: descriptor, fallbackIDPath: originalPath))
+            }
+        }
+        // A trusted file can still change during inspection. Do not cache or
+        // use a descriptor under an identity that no longer matches.
+        guard flags.filter({ $0.hasPrefix("-Xplugin=") })
+            .compactMap(DynamicJvmPluginJarIdentity.read(flag:)) == jars
+        else { return builtins }
+        entries[key] = result
+        return result
+    }
+
+    func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll()
+    }
+}
+
 enum CompilerPluginRegistry {
     static let builtins: [any CompilerPlugin] = [
         AllOpenPlugin(),
@@ -116,39 +204,16 @@ enum CompilerPluginRegistry {
         ComposePlugin(),
     ]
 
-    private static let cacheLock = NSLock()
-    private nonisolated(unsafe) static var dynamicPluginsCache: [String: [any CompilerPlugin]] = [:]
+    private static let dynamicPluginsCache = DynamicJvmPluginCache()
 
     static func plugins(for options: CompilerOptions) -> [any CompilerPlugin] {
-        // A request flag is not authority to execute a JVM plugin. Guard here
-        // even for direct registry callers outside the normal diagnostic path.
-        guard !options.requestsDynamicJVMPlugins || options.allowDynamicJVMPlugins else { return builtins }
-        let pluginFlags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
-        guard !pluginFlags.isEmpty else {
-            return builtins
+        dynamicPluginsCache.plugins(for: options) {
+            try JvmPluginHostClient.shared.inspectPlugin(pluginJarPath: $0)
         }
-        let cacheKey = pluginFlags.joined(separator: "\n")
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        if let cached = dynamicPluginsCache[cacheKey] {
-            return cached
-        }
-
-        var result = builtins
-        for flag in options.frontendFlags where flag.hasPrefix("-Xplugin=") {
-            let jarPath = String(flag.dropFirst("-Xplugin=".count))
-            if let descriptor = try? JvmPluginHostClient.shared.inspectPlugin(pluginJarPath: jarPath) {
-                result.append(JvmCompilerPlugin(jarPath: jarPath, descriptor: descriptor))
-            }
-        }
-        dynamicPluginsCache[cacheKey] = result
-        return result
     }
 
     static func clearDynamicPluginsCache() {
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        dynamicPluginsCache.removeAll()
+        dynamicPluginsCache.clear()
     }
 
     static func semaContext(
