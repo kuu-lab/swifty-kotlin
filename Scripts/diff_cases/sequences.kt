@@ -4150,6 +4150,8 @@ fun main() {
     caseIndexedLookaheadRetries()
     println("[SequenceAsIterableConsumer]")
     caseSequenceAsIterableConsumer()
+    println("[sequence_take_direct_next]")
+    caseSequenceTakeDirectNext()
     println("[ConstrainOnce]")
     caseConstrainOnce()
     println("[require_nonnull_description]")
@@ -5060,6 +5062,60 @@ private fun caseSequencePredicateIndexTraversal() {
     println(sequenceOf<Int?>(1, null, null).indexOfLast { it == null })
     println(emptySequence<Int>().indexOfFirst { true })
     println(emptySequence<Int>().indexOfLast { true })
+}
+
+
+private class TakeDirectProbe(
+    val trace: MutableList<String>, val mode: String
+) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("source")
+        if (mode == "acquire") throw IllegalStateException("acquire")
+        return object : Iterator<Int> {
+            var position = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:" + position)
+                if (mode == "probe") throw IllegalStateException("probe")
+                return mode != "false" && position < 3
+            }
+            override fun next(): Int {
+                val current = position++
+                trace.add("next:" + current)
+                if (mode == "pull" && current == 0) throw IllegalStateException("pull")
+                if (current >= 3) throw NoSuchElementException()
+                return current
+            }
+        }
+    }
+}
+
+private fun caseSequenceTakeDirectNext() {
+    for (limit in listOf(-1, 0, 1, 2, 4)) {
+        for (mode in listOf("normal", "acquire", "probe", "false", "pull")) {
+            val trace = mutableListOf<String>()
+            try {
+                val selected = TakeDirectProbe(trace, mode).take(limit)
+                trace.add("selected")
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hnhnnhnn") {
+                    try {
+                        if (op == 'h') trace.add("result-h:" + cursor.hasNext())
+                        else trace.add("result-n:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                trace.add(e.message ?: "invalid")
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
 }
 
 private fun caseEdgeSequenceTerminalOps() {
