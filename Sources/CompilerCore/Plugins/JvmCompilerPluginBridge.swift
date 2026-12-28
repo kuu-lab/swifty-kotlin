@@ -1,4 +1,5 @@
 import Foundation
+import CompilerProcessSupport
 
 public struct JvmPluginOption: Codable, Sendable {
     public let name: String
@@ -259,32 +260,10 @@ public final class JvmPluginHostClient: @unchecked Sendable {
         }
         let compilerJar = findKotlinCompilerJar() ?? "-"
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: javaBin)
-        process.arguments = [
-            hostSource,
-            "inspect",
-            pluginJarPath,
-            compilerJar,
-        ]
-
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-
-        try process.run()
-        process.waitUntilExit()
-
-        let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0 else {
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            let errMsg = String(data: errData, encoding: .utf8) ?? "unknown error"
-            throw JvmPluginError.executionFailed(exitCode: process.terminationStatus, message: errMsg)
-        }
-
-        let decoder = JSONDecoder()
-        return try decoder.decode(JvmPluginInspectionResult.self, from: data)
+        let data = try runPluginHost(
+            javaBin: javaBin, arguments: [hostSource, "inspect", pluginJarPath, compilerJar]
+        )
+        return try JSONDecoder().decode(JvmPluginInspectionResult.self, from: data)
     }
 
     public func transformSema(
@@ -307,33 +286,32 @@ public final class JvmPluginHostClient: @unchecked Sendable {
             throw JvmPluginError.executionFailed(exitCode: 1, message: "Failed to encode request payload")
         }
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: javaBin)
-        process.arguments = [
-            hostSource,
-            "transformSema",
-            pluginJarPath,
-            compilerJar,
-            payloadJson,
-        ]
+        let data = try runPluginHost(
+            javaBin: javaBin, arguments: [hostSource, "transformSema", pluginJarPath, compilerJar, payloadJson]
+        )
+        return try JSONDecoder().decode(JvmSemaTransformPlan.self, from: data)
+    }
 
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-
-        try process.run()
-        process.waitUntilExit()
-
-        let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0 else {
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            let errMsg = String(data: errData, encoding: .utf8) ?? "unknown error"
-            throw JvmPluginError.executionFailed(exitCode: process.terminationStatus, message: errMsg)
+    private func runPluginHost(javaBin: String, arguments: [String]) throws -> Data {
+        do {
+            let result = try CommandRunner.run(
+                executable: javaBin, arguments: arguments, timeout: 120,
+                maximumOutputBytesPerStream: 16 * 1024 * 1024
+            )
+            guard let data = result.stdoutBytes else {
+                throw JvmPluginError.executionFailed(exitCode: -1, message: "Missing JVM plugin host output")
+            }
+            return data
+        } catch let CommandRunnerError.nonZeroExit(result) {
+            let message = result.stderrBytes.flatMap { String(data: $0, encoding: .utf8) } ?? "unknown error"
+            throw JvmPluginError.executionFailed(exitCode: result.exitCode, message: message)
+        } catch CommandRunnerError.timedOut {
+            throw JvmPluginError.executionFailed(exitCode: -1, message: "JVM plugin host timed out")
+        } catch CommandRunnerBoundedOutputError.limitExceeded {
+            throw JvmPluginError.executionFailed(exitCode: -1, message: "JVM plugin host output exceeds 16 MiB per stream")
+        } catch is CommandRunnerBoundedOutputError {
+            throw JvmPluginError.executionFailed(exitCode: -1, message: "Cannot capture JVM plugin host output")
         }
-
-        let decoder = JSONDecoder()
-        return try decoder.decode(JvmSemaTransformPlan.self, from: data)
     }
 }
 

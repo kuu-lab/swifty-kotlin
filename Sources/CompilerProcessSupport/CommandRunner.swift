@@ -10,11 +10,16 @@ package struct CommandResult: Sendable {
     package let exitCode: Int32
     package let stdout: String
     package let stderr: String
+    // Raw captures are retained only when the caller opts into bounded output.
+    package let stdoutBytes: Data?
+    package let stderrBytes: Data?
 
-    package init(exitCode: Int32, stdout: String, stderr: String) {
+    package init(exitCode: Int32, stdout: String, stderr: String, stdoutBytes: Data? = nil, stderrBytes: Data? = nil) {
         self.exitCode = exitCode
         self.stdout = stdout
         self.stderr = stderr
+        self.stdoutBytes = stdoutBytes
+        self.stderrBytes = stderrBytes
     }
 }
 
@@ -22,6 +27,14 @@ package enum CommandRunnerError: Error, Sendable {
     case launchFailed(String)
     case nonZeroExit(CommandResult)
     case timedOut(String)
+}
+
+/// Separate from CommandRunnerError so existing callers' exhaustive switches
+/// do not change when they continue using unbounded capture.
+package enum CommandRunnerBoundedOutputError: Error, Sendable {
+    case invalidLimit
+    case limitExceeded
+    case readFailed
 }
 
 private enum CommandOutputStream {
@@ -33,8 +46,10 @@ private final class LockedCommandOutput: @unchecked Sendable {
     private let lock = NSLock()
     private var stdoutData = Data()
     private var stderrData = Data()
+    private var exceededLimit = false
+    private var failedRead = false
 
-    func store(_ data: Data, for stream: CommandOutputStream) {
+    func store(_ data: Data, for stream: CommandOutputStream, exceeded: Bool = false, readFailed: Bool = false) {
         lock.lock()
         switch stream {
         case .stdout:
@@ -42,7 +57,17 @@ private final class LockedCommandOutput: @unchecked Sendable {
         case .stderr:
             stderrData = data
         }
+        exceededLimit = exceededLimit || exceeded
+        failedRead = failedRead || readFailed
         lock.unlock()
+    }
+
+    func boundedFailure() -> CommandRunnerBoundedOutputError? {
+        lock.lock()
+        defer { lock.unlock() }
+        if exceededLimit { return .limitExceeded }
+        if failedRead { return .readFailed }
+        return nil
     }
 
     func data(for stream: CommandOutputStream) -> Data {
@@ -63,20 +88,40 @@ private final class CommandPipeDrain: @unchecked Sendable {
     private let stream: CommandOutputStream
     private let group: DispatchGroup
     private let name: String
+    private let maximumBytes: Int?
 
-    init(handle: FileHandle, output: LockedCommandOutput, stream: CommandOutputStream, group: DispatchGroup, name: String) {
+    init(handle: FileHandle, output: LockedCommandOutput, stream: CommandOutputStream, group: DispatchGroup, name: String, maximumBytes: Int?) {
         self.handle = handle
         self.output = output
         self.stream = stream
         self.group = group
         self.name = name
+        self.maximumBytes = maximumBytes
     }
 
     func start() {
         group.enter()
         let thread = Thread { [self] in
             defer { group.leave() }
-            output.store(handle.readDataToEndOfFile(), for: stream)
+            guard let maximumBytes else {
+                output.store(handle.readDataToEndOfFile(), for: stream)
+                return
+            }
+            var retained = Data()
+            var exceeded = false
+            var readFailed = false
+            do {
+                while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+                    // Keep draining after overflow to avoid blocking the child
+                    // on a full pipe, but never retain bytes beyond the limit.
+                    let available = maximumBytes - retained.count
+                    if chunk.count > available { exceeded = true }
+                    if available > 0 { retained.append(contentsOf: chunk.prefix(available)) }
+                }
+            } catch {
+                readFailed = true
+            }
+            output.store(retained, for: stream, exceeded: exceeded, readFailed: readFailed)
         }
         thread.name = name
         thread.start()
@@ -175,8 +220,12 @@ package enum CommandRunner {
         environmentOverrides: [String: String] = [:],
         phaseTimer: PhaseTimer? = nil,
         subPhaseName: String? = nil,
-        timeout: TimeInterval = 120
+        timeout: TimeInterval = 120,
+        maximumOutputBytesPerStream: Int? = nil
     ) throws -> CommandResult {
+        if let maximumOutputBytesPerStream, maximumOutputBytesPerStream < 0 {
+            throw CommandRunnerBoundedOutputError.invalidLimit
+        }
         let startTime: UInt64 = (phaseTimer != nil && subPhaseName != nil) ? DispatchTime.now().uptimeNanoseconds : 0
         defer {
             if let timer = phaseTimer, let label = subPhaseName {
@@ -216,14 +265,14 @@ package enum CommandRunner {
                     output: output,
                     stream: .stdout,
                     group: drainGroup,
-                    name: "CommandRunner.stdout"
+                    name: "CommandRunner.stdout", maximumBytes: maximumOutputBytesPerStream
                 )
                 let stderrDrain = CommandPipeDrain(
                     handle: stderrReadHandle,
                     output: output,
                     stream: .stderr,
                     group: drainGroup,
-                    name: "CommandRunner.stderr"
+                    name: "CommandRunner.stderr", maximumBytes: maximumOutputBytesPerStream
                 )
                 stdoutDrain.start()
                 stderrDrain.start()
@@ -265,10 +314,17 @@ package enum CommandRunner {
 
         let didDrain = wait(for: drainGroup, timeout: drainTimeoutSeconds)
 
-        let stdout = String(decoding: output.data(for: .stdout), as: UTF8.self)
-        let stderr = String(decoding: output.data(for: .stderr), as: UTF8.self)
+        let stdoutBytes = output.data(for: .stdout)
+        let stderrBytes = output.data(for: .stderr)
+        let stdout = String(decoding: stdoutBytes, as: UTF8.self)
+        let stderr = String(decoding: stderrBytes, as: UTF8.self)
 
         if didTimeOut {
+            if maximumOutputBytesPerStream != nil {
+                // Do not echo potentially sensitive request arguments or
+                // partial plugin output into a bounded transport diagnostic.
+                throw CommandRunnerError.timedOut("Timed out after \(timeout)s")
+            }
             throw CommandRunnerError.timedOut(timeoutMessage(
                 executable: executable,
                 arguments: arguments,
@@ -280,10 +336,16 @@ package enum CommandRunner {
             ))
         }
 
+        if maximumOutputBytesPerStream != nil {
+            guard didDrain else { throw CommandRunnerBoundedOutputError.readFailed }
+            if let error = output.boundedFailure() { throw error }
+        }
         let result = CommandResult(
             exitCode: process.terminationStatus,
             stdout: stdout,
-            stderr: stderr
+            stderr: stderr,
+            stdoutBytes: maximumOutputBytesPerStream == nil ? nil : stdoutBytes,
+            stderrBytes: maximumOutputBytesPerStream == nil ? nil : stderrBytes
         )
 
         if !didDrain {
