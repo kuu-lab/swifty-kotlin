@@ -178,38 +178,8 @@ private func securityExpandPKCS12Block(_ source: [UInt8], width: Int) -> [UInt8]
     return (0 ..< count).map { source[$0 % source.count] }
 }
 
-private func securityPKCS12SHA1Key(
-    password: [UInt8],
-    salt: [UInt8],
-    diversifier: UInt8,
-    outputCount: Int,
-    iterations: Int
-) -> [UInt8] {
-    let blockSize = 64
-    let diversifierBytes = [UInt8](repeating: diversifier, count: blockSize)
-    var state = securityExpandPKCS12Block(salt, width: blockSize)
-        + securityExpandPKCS12Block(password, width: blockSize)
-    var result: [UInt8] = []
-    while result.count < outputCount {
-        var digest = Array(Insecure.SHA1.hash(data: Data(diversifierBytes + state)))
-        if iterations > 1 {
-            for _ in 1 ..< iterations { digest = Array(Insecure.SHA1.hash(data: Data(digest))) }
-        }
-        result.append(contentsOf: digest)
-        let adjustment = (0 ..< blockSize).map { digest[$0 % digest.count] }
-        if !state.isEmpty {
-            for start in stride(from: 0, to: state.count, by: blockSize) {
-                var carry = 1
-                for index in stride(from: start + blockSize - 1, through: start, by: -1) {
-                    let sum = Int(state[index]) + Int(adjustment[index - start]) + carry
-                    state[index] = UInt8(sum & 0xff)
-                    carry = sum >> 8
-                }
-            }
-        }
-    }
-    return Array(result.prefix(outputCount))
-}
+// Export policy only. Readers continue accepting legacy KDF/MAC parameters.
+private let securityPKCS12ExportIterations = 300_000
 
 private func securityPKCS12FriendlyName(_ name: String) -> [UInt8] {
     let utf16 = name.utf16.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xff)] }
@@ -221,7 +191,7 @@ private func securityPKCS12LocalKeyID(_ id: [UInt8]) -> [UInt8] {
 }
 
 private func securityEncryptPKCS8(_ pkcs8: [UInt8], password: String) -> [UInt8]? {
-    let iterations = 2048
+    let iterations = securityPKCS12ExportIterations
     var salt = [UInt8](repeating: 0, count: 16)
     var iv = [UInt8](repeating: 0, count: 16)
     guard SecRandomCopyBytes(kSecRandomDefault, salt.count, &salt) == errSecSuccess,
@@ -360,27 +330,26 @@ private func securityPKCS12Export(_ wire: [UInt8], password: String) -> [UInt8]?
     let safeContents = derSequence(bags)
     let authenticatedSafe = derSequence([pkcs12ContentInfo(safeContents)])
     let authenticatedSafeContentInfo = pkcs12ContentInfo(authenticatedSafe)
-    var salt = [UInt8](repeating: 0, count: 20)
+    let macHash = SecurityPKCS12Hash.sha256
+    var salt = [UInt8](repeating: 0, count: macHash.digestLength)
     guard SecRandomCopyBytes(kSecRandomDefault, salt.count, &salt) == errSecSuccess else { return nil }
     let passwordBytes: [UInt8] = Array(password.utf16).flatMap {
         [UInt8($0 >> 8), UInt8($0 & 0xff)]
     } + [0, 0]
-    let macKey = securityPKCS12SHA1Key(
+    let macKey = securityPKCS12KDF(
+        hash: macHash,
         password: passwordBytes,
         salt: salt,
         diversifier: 3,
-        outputCount: 20,
-        iterations: 2048
+        outputCount: macHash.digestLength,
+        iterations: securityPKCS12ExportIterations
     )
-    let mac = HMAC<Insecure.SHA1>.authenticationCode(
-        for: Data(authenticatedSafe),
-        using: SymmetricKey(data: Data(macKey))
-    )
+    let mac = macHash.hmac(authenticatedSafe, key: macKey)
     let digestInfo = derSequence([
-        derSequence([derOID([1, 3, 14, 3, 2, 26]), derElement(0x05, [])]),
-        derElement(0x04, Array(mac)),
+        derSequence([derOID([2, 16, 840, 1, 101, 3, 4, 2, 1]), derElement(0x05, [])]),
+        derElement(0x04, mac),
     ])
-    let macData = derSequence([digestInfo, derElement(0x04, salt), derInteger(2048)])
+    let macData = derSequence([digestInfo, derElement(0x04, salt), derInteger(securityPKCS12ExportIterations)])
     return derSequence([derInteger(3), authenticatedSafeContentInfo, macData])
 }
 
