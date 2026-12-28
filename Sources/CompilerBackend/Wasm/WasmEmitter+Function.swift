@@ -655,6 +655,14 @@ final class WasmFunctionEmission {
         }
     }
 
+    private func storeOrDrop(_ result: KIRExprID) {
+        if let local = localIndexByExpr[result.rawValue] {
+            code.localSet(local)
+        } else {
+            code.op(WasmOpcode.drop)
+        }
+    }
+
     private func emitInstruction(_ instruction: KIRInstruction) throws {
         switch instruction {
         case .nop, .beginBlock, .endBlock,
@@ -676,28 +684,16 @@ final class WasmFunctionEmission {
             resolveValue(lhs)
             resolveValue(rhs)
             emitPrimitiveOp(LeanWasmPrimitiveOps.binary(op))
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .unary(op, operand, result):
             resolveValue(operand)
             emitPrimitiveOp(LeanWasmPrimitiveOps.unary(op))
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .nullAssert(operand, result):
             resolveValue(operand)
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .call(symbol, callee, arguments, result, canThrow, thrownResult, _, _):
             emitCall(
@@ -721,11 +717,7 @@ final class WasmFunctionEmission {
 
         case let .copy(from, to):
             resolveValue(from)
-            if let local = localIndexByExpr[to.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(to)
 
         case let .storeGlobal(value, symbol):
             resolveValue(value)
@@ -733,11 +725,7 @@ final class WasmFunctionEmission {
 
         case let .loadGlobal(result, symbol):
             code.globalGet(globalIndex(for: symbol))
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .rethrow(value):
             resolveValue(value)
@@ -855,17 +843,10 @@ final class WasmFunctionEmission {
             code.i64Const(0xFFFF)
             code.op(WasmOpcode.i64And)
         }
-        emitCodeUnit(arguments[0])
-        emitCodeUnit(arguments[1])
-        code.op(WasmOpcode.i64LtU)
-        code.openIf(result: .i64)
-        code.i64Const(-1)
-        code.elseBranch()
-        emitCodeUnit(arguments[0])
-        emitCodeUnit(arguments[1])
-        code.op(WasmOpcode.i64GtU)
-        code.op(WasmOpcode.i64ExtendI32U)
-        code.end()
+        emitThreeWayCompare(lessThan: WasmOpcode.i64LtU, greaterThan: WasmOpcode.i64GtU) {
+            emitCodeUnit(arguments[0])
+            emitCodeUnit(arguments[1])
+        }
         return true
     }
 
@@ -892,7 +873,8 @@ final class WasmFunctionEmission {
             default: false
             }
         }
-        if signedInteger(lhs), signedInteger(rhs) {
+        let signed = signedInteger(lhs) && signedInteger(rhs)
+        if signed {
             guard kind == (lhs == .long || rhs == .long ? 1 : 0) else { return false }
         } else {
             guard lhs == rhs else { return false }
@@ -930,19 +912,26 @@ final class WasmFunctionEmission {
                 break
             }
         }
-        let signed = signedInteger(lhs) && signedInteger(rhs)
-        emitKey(arguments[0], type: lhs)
-        emitKey(arguments[1], type: rhs)
-        code.op(signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU)
+        emitThreeWayCompare(
+            lessThan: signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU,
+            greaterThan: signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU
+        ) {
+            emitKey(arguments[0], type: lhs)
+            emitKey(arguments[1], type: rhs)
+        }
+        return true
+    }
+
+    private func emitThreeWayCompare(lessThan: UInt8, greaterThan: UInt8, pushOperands: () -> Void) {
+        pushOperands()
+        code.op(lessThan)
         code.openIf(result: .i64)
         code.i64Const(-1)
         code.elseBranch()
-        emitKey(arguments[0], type: lhs)
-        emitKey(arguments[1], type: rhs)
-        code.op(signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU)
+        pushOperands()
+        code.op(greaterThan)
         code.op(WasmOpcode.i64ExtendI32U)
         code.end()
-        return true
     }
 
     /// Map canonical IEEE floating encodings to an unsigned total-order
@@ -1062,9 +1051,7 @@ final class WasmFunctionEmission {
         )
         for argument in arguments { resolveValue(argument) }
         switch resolution {
-        case let .direct(index):
-            code.call(index)
-        case let .emittedHelper(index):
+        case let .direct(index), let .emittedHelper(index):
             code.call(index)
         case let .stub(stubName):
             code.call(ctx.stubIndex(for: stubName, argumentCount: arguments.count))
