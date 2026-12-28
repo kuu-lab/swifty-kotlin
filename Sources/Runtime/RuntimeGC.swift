@@ -1926,34 +1926,51 @@ func kk_runtime_reset_metadata() {
 }
 
 func removeRuntimeObjectMetadata(forObjectKey key: UInt) {
+    removeRuntimeObjectMetadata(forObjectKeys: CollectionOfOne(key)) { $0 == key }
+}
+
+private func removeRuntimeObjectMetadata(forObjectKeys keys: Set<UInt>) {
+    removeRuntimeObjectMetadata(forObjectKeys: keys) { keys.contains($0) }
+}
+
+// Singleton release needs no temporary set; sweep supplies a Set so each
+// reflection cache is traversed once with constant-time membership checks.
+private func removeRuntimeObjectMetadata<Keys: Collection>(
+    forObjectKeys keys: Keys, contains: (UInt) -> Bool
+) where Keys.Element == UInt {
+    guard !keys.isEmpty else { return }
     runtimeStorage.withMetadataLock { state in
         state.kClassBoxCache = state.kClassBoxCache.filter { _, raw in
-            UInt(bitPattern: raw) != key
+            !contains(UInt(bitPattern: raw))
         }
         state.javaClassCache = state.javaClassCache.filter { _, raw in
-            UInt(bitPattern: raw) != key
+            !contains(UInt(bitPattern: raw))
         }
         state.primitiveJavaClassCache = state.primitiveJavaClassCache.filter { _, raw in
-            UInt(bitPattern: raw) != key
+            !contains(UInt(bitPattern: raw))
         }
-        if state.kTypeProjectionStarRaw == Int(bitPattern: key) {
+        if let raw = state.kTypeProjectionStarRaw, contains(UInt(bitPattern: raw)) {
             state.kTypeProjectionStarRaw = nil
         }
         state.kTypeParameterCache = state.kTypeParameterCache.filter { _, raw in
-            UInt(bitPattern: raw) != key
+            !contains(UInt(bitPattern: raw))
         }
-        state.objectTypeByPointer.removeValue(forKey: key)
-        state.arrayTypeIDsByPointer.removeValue(forKey: key)
-        state.objectVtableMethods.removeValue(forKey: key)
-        state.objectEqualsOverrides.removeValue(forKey: key)
-        state.objectHashCodeOverrides.removeValue(forKey: key)
-        state.objectAnyToStringMethods.removeValue(forKey: key)
-        state.objectItableMethods.removeValue(forKey: key)
-        state.objectInterfaceSlots.removeValue(forKey: key)
+        for key in keys {
+            state.objectTypeByPointer.removeValue(forKey: key)
+            state.arrayTypeIDsByPointer.removeValue(forKey: key)
+            state.objectVtableMethods.removeValue(forKey: key)
+            state.objectEqualsOverrides.removeValue(forKey: key)
+            state.objectHashCodeOverrides.removeValue(forKey: key)
+            state.objectAnyToStringMethods.removeValue(forKey: key)
+            state.objectItableMethods.removeValue(forKey: key)
+            state.objectInterfaceSlots.removeValue(forKey: key)
+        }
     }
     runtimeStorage.withDelegateLock { state in
-        state.functionTypePayloadByValue.removeValue(forKey: Int(bitPattern: key))
-        state.functionDescriptionsByValue.removeValue(forKey: Int(bitPattern: key))
+        for key in keys {
+            state.functionTypePayloadByValue.removeValue(forKey: Int(bitPattern: key))
+            state.functionDescriptionsByValue.removeValue(forKey: Int(bitPattern: key))
+        }
     }
 }
 
@@ -2121,6 +2138,22 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
         }
     }
 
+    // Discover all keys to retire before freeing any raw storage or queuing
+    // managed ARC releases. Cache entries must not outlive address reuse, and
+    // filtering once per pass avoids rescanning every cache for each object.
+    var sweptKeys: Set<UInt> = []
+    for (key, object) in state.heapObjects {
+        let header = object.pointer.assumingMemoryBound(to: KKObjHeader.self)
+        if (header.pointee.flags & kkObjMarkFlag) == 0 {
+            sweptKeys.insert(key)
+        }
+    }
+    for key in state.managedObjectPointers
+    where !markedManagedObjects.contains(key) && UnsafeMutableRawPointer(bitPattern: key) != nil {
+        sweptKeys.insert(key)
+    }
+    removeRuntimeObjectMetadata(forObjectKeys: sweptKeys)
+
     var survivors: [UInt: HeapObjectRecord] = [:]
     survivors.reserveCapacity(state.heapObjects.count)
     var sweptBytes: UInt64 = 0
@@ -2132,7 +2165,6 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
             stats.keptCount += 1
         } else {
             state.retireForeignResources(ownedBy: key)
-            removeRuntimeObjectMetadata(forObjectKey: key)
             runtimeForgetFrozenObject(Int(bitPattern: key))
             object.pointer.deallocate()
             sweptBytes += UInt64(object.byteCount)
@@ -2155,7 +2187,6 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
         state.tracedObjectReferences.removeValue(forKey: key)
         state.tracedResultGenerations.removeValue(forKey: key)
         state.retireForeignResources(ownedBy: key)
-        removeRuntimeObjectMetadata(forObjectKey: key)
         runtimeForgetFrozenObject(Int(bitPattern: pointer))
         unregisterActiveWorker(handle: Int(bitPattern: pointer))
         state.retiredManagedObjects.append(pointer)

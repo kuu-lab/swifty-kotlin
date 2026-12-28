@@ -4373,6 +4373,118 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func gcBatchesAllSweptReflectionMetadataBeforeForeignResourceRelease() {
+        withDummyTypeInfo { typeInfo in
+            let survivorRaw = Int(bitPattern: kk_alloc(16, typeInfo))
+            let survivorManaged = kk_object_new(0, 0x24002)
+            let rawRoot = ConcurrentFrameSlot(UnsafeMutableRawPointer(bitPattern: survivorRaw))
+            let managedRoot = ConcurrentFrameSlot(UnsafeMutableRawPointer(bitPattern: survivorManaged))
+            kk_register_global_root(rawRoot.pointer)
+            kk_register_global_root(managedRoot.pointer)
+            defer {
+                kk_unregister_global_root(rawRoot.pointer)
+                kk_unregister_global_root(managedRoot.pointer)
+            }
+            let deadRaw = (0..<32).map { _ in Int(bitPattern: kk_alloc(16, typeInfo)) }
+            let deadManaged = (0..<32).map { _ -> Int in
+                let raw = kk_object_new(0, 0x24002)
+                kk_gc_shadow_push()
+                kk_gc_shadow_set(0, raw) // consume the pending allocation root
+                kk_gc_shadow_pop(0, 0)
+                return raw
+            }
+            let raws = [survivorRaw, survivorManaged] + deadRaw + deadManaged
+            let tokenBase = 0x24002_000
+            runtimeStorage.withMetadataLock { state in
+                for (index, raw) in raws.enumerated() {
+                    let token = tokenBase + index
+                    let key = UInt(bitPattern: raw)
+                    state.kClassBoxCache[KClassCacheKey(typeToken: token, ambiguousNameHint: nil, arrayComponent: 0)] = raw
+                    state.javaClassCache[JavaClassCacheKey(typeToken: token)] = raw
+                    state.primitiveJavaClassCache[token] = raw
+                    state.kTypeParameterCache[token] = raw
+                    state.objectTypeByPointer[key] = Int64(token)
+                    state.arrayTypeIDsByPointer[key] = [Int64(token)]
+                    state.objectVtableMethods[key] = [0: token]
+                    state.objectEqualsOverrides[key] = token
+                    state.objectHashCodeOverrides[key] = token
+                    state.objectAnyToStringMethods[key] = token
+                    state.objectItableMethods[key] = [0: token]
+                    state.objectInterfaceSlots[key] = [Int64(token): 0]
+                }
+                state.kTypeProjectionStarRaw = deadRaw[0]
+            }
+            runtimeStorage.withDelegateLock { state in
+                for (index, raw) in raws.enumerated() {
+                    state.functionTypePayloadByValue[raw] = tokenBase + index
+                    state.functionDescriptionsByValue[raw] = "probe-\(tokenBase + index)"
+                }
+            }
+
+            var retiredMetadataWasGone: [Bool] = []
+            for owner in [deadRaw[0], deadManaged[0]] {
+                let token = runtimeForeignResourceCreate(ForeignResourceRetirementProbe {
+                    // Retirement must happen after metadata cleanup and after
+                    // gcLock is released; both locks can be acquired here.
+                    let removed = runtimeStorage.withMetadataLock { state in
+                        (deadRaw + deadManaged).allSatisfy { state.objectTypeByPointer[UInt(bitPattern: $0)] == nil }
+                    }
+                    let ownerRetired = runtimeStorage.withGCLock { state in
+                        !state.foreignResources.values.contains { $0.owner == UInt(bitPattern: owner) }
+                    }
+                    retiredMetadataWasGone.append(removed && ownerRetired)
+                })
+                #expect(runtimeForeignResourceAttach(token, owner: owner))
+            }
+
+            func expectMetadata(keeping kept: Set<Int>) {
+                runtimeStorage.withMetadataLock { state in
+                    for (index, raw) in raws.enumerated() {
+                        let token = tokenBase + index
+                        let key = UInt(bitPattern: raw)
+                        let live = kept.contains(raw)
+                        #expect(state.kClassBoxCache[KClassCacheKey(typeToken: token, ambiguousNameHint: nil, arrayComponent: 0)] == (live ? raw : nil))
+                        #expect(state.javaClassCache[JavaClassCacheKey(typeToken: token)] == (live ? raw : nil))
+                        #expect(state.primitiveJavaClassCache[token] == (live ? raw : nil))
+                        #expect(state.kTypeParameterCache[token] == (live ? raw : nil))
+                        #expect(state.objectTypeByPointer[key] == (live ? Int64(token) : nil))
+                        #expect(state.arrayTypeIDsByPointer[key] == (live ? Set([Int64(token)]) : nil))
+                        #expect(state.objectVtableMethods[key] == (live ? [0: token] : nil))
+                        #expect(state.objectEqualsOverrides[key] == (live ? token : nil))
+                        #expect(state.objectHashCodeOverrides[key] == (live ? token : nil))
+                        #expect(state.objectAnyToStringMethods[key] == (live ? token : nil))
+                        #expect(state.objectItableMethods[key] == (live ? [UInt64(0): token] : nil))
+                        #expect(state.objectInterfaceSlots[key] == (live ? [Int64(token): 0] : nil))
+                    }
+                }
+                runtimeStorage.withDelegateLock { state in
+                    for (index, raw) in raws.enumerated() {
+                        let token = tokenBase + index
+                        let live = kept.contains(raw)
+                        #expect(state.functionTypePayloadByValue[raw] == (live ? token : nil))
+                        #expect(state.functionDescriptionsByValue[raw] == (live ? "probe-\(token)" : nil))
+                    }
+                }
+            }
+
+            kk_gc_collect()
+            expectMetadata(keeping: [survivorRaw, survivorManaged])
+            #expect(runtimeStorage.withMetadataLock { $0.kTypeProjectionStarRaw == nil })
+            #expect(retiredMetadataWasGone == [true, true])
+            #expect(kk_runtime_heap_object_count() == 1)
+
+            // The shared singleton-release path must still remove only this
+            // object's metadata, rather than any other survivor's entries.
+            kk_unregister_global_root(managedRoot.pointer)
+            #expect(kk_object_release(survivorManaged) == 1)
+            expectMetadata(keeping: [survivorRaw])
+            kk_unregister_global_root(rawRoot.pointer)
+            kk_gc_collect()
+            expectMetadata(keeping: [])
+            #expect(kk_runtime_heap_object_count() == 0)
+        }
+    }
+
     @Test func testGCRemovesPerObjectDispatchMetadataForSweptHeapObject() {
         withDummyTypeInfo { ti in
             let object = kk_alloc(16, ti)
