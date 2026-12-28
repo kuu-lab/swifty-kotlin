@@ -10,6 +10,21 @@ import Testing
 // suite's tests concurrently races on that global.
 @Suite("CLI.Parser", .serialized)
 struct CLIParserTests {
+    @Test(arguments: [
+        "", "../escape", "a/b", "a\\b", ".hidden", "a..b", "a\u{0000}b", "a\nb", "a\u{007F}b",
+        "a/\u{0301}b", "a\\\u{0301}b", ".\u{0301}hidden", "a..\u{0301}b",
+    ])
+    func rejectsUnsafeModuleNames(name: String) {
+        #expect(throws: CLIParseError.invalidModuleName) {
+            try CLIParser.parse(args: ["--emit", "library", "-m", name, "hello.kt"])
+        }
+    }
+
+    @Test(arguments: ["Main", "module_1", "my-module", "a.b", "日本語"])
+    func acceptsValidModuleNames(name: String) throws {
+        #expect(try CLIParser.parse(args: ["--emit", "library", "-m", name, "hello.kt"]).moduleName == name)
+    }
+
     @Test(arguments: ["class", "jar"])
     func parsesM22JVMStdlibBuild(mode: String) throws {
         for args in [["--stdlib-only", "--emit", mode], ["--emit", mode, "--no-stdlib", "--stdlib-only"]] {

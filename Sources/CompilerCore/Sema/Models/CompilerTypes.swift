@@ -258,6 +258,19 @@ public enum DiagnosticsFormat: String, Equatable {
 
 public struct CompilerOptions: Equatable {
     public var moduleName: String
+
+    package static let invalidModuleNameMessage = "Module name must be nonempty and contain no path separators, '..', leading dot or control characters."
+
+    package static func isValidModuleName(_ name: String) -> Bool {
+        // Check path delimiters as UTF-8 bytes, not grapheme clusters: a
+        // combining mark after a delimiter must not hide it from validation.
+        let bytes = name.utf8
+        return !bytes.isEmpty && bytes.first != 0x2E
+            && !bytes.contains(0x2F) && !bytes.contains(0x5C)
+            && !zip(bytes, bytes.dropFirst()).contains { $0.0 == 0x2E && $0.1 == 0x2E }
+            && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
     public var inputs: [String]
     public var outputPath: String
     public var emit: EmitMode

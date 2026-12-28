@@ -5,6 +5,7 @@ import Foundation
 enum CLIParseError: Error, Equatable {
     case usageRequested
     case missingValue(String)
+    case invalidModuleName
     case unsupportedEmitMode(String)
     case unsupportedOptimizationLevel(String)
     case invalidTargetTriple(String)
@@ -185,6 +186,9 @@ enum CLIParser {
                 explicitOutputPath = true
             case "-m":
                 moduleName = try requireValue(option: arg, args: args, index: &index)
+                guard CompilerOptions.isValidModuleName(moduleName) else {
+                    throw CLIParseError.invalidModuleName
+                }
             case "--entry-point":
                 entryPointFQName = try requireValue(option: arg, args: args, index: &index)
             case "--classpath", "-classpath", "-cp":
