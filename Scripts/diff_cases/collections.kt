@@ -7718,6 +7718,64 @@ private fun case_singleton_set_factory_evaluation() {
     println(nonNull)
     println(empty.isEmpty())
     println(singletonSetFactoryEvaluations)
+
+    for (count in listOf(0, 1)) {
+        for (initial in listOf<Long?>(null, Long.MIN_VALUE)) {
+            for (failure in listOf("", "size", "iterator", "H", "N")) {
+                val trace = mutableListOf<String>()
+                val backing = linkedSetOf<Long?>()
+                if (count == 1) backing.add(initial)
+                val source: Set<Long?> = object : Set<Long?> by backing {
+                    override val size: Int get() {
+                        trace.add("size")
+                        if (failure == "size") error(failure)
+                        return backing.size
+                    }
+                    override fun iterator(): Iterator<Long?> {
+                        trace.add("iterator")
+                        if (failure == "iterator") error(failure)
+                        val iterator = backing.iterator()
+                        return object : Iterator<Long?> {
+                            override fun hasNext(): Boolean {
+                                trace.add("H")
+                                if (failure == "H") error(failure)
+                                return iterator.hasNext()
+                            }
+                            override fun next(): Long? {
+                                trace.add("N")
+                                if (failure == "N") error(failure)
+                                return iterator.next()
+                            }
+                        }
+                    }
+                }
+                try {
+                    val copied: Set<Long?> = source.toSet()
+                    backing.clear()
+                    backing.add(7L)
+                    println("${copied.size}:${copied.firstOrNull()}")
+                    val canonical: Set<Long?> = if (count == 0) emptySet() else setOf(initial)
+                    if (count == 0) println(copied === canonical)
+                    fun addOutcome(values: Set<Long?>): String {
+                        return try {
+                            (values as MutableSet<Long?>).add(9L)
+                            "added"
+                        } catch (_: UnsupportedOperationException) { "unsupported" }
+                        catch (_: ClassCastException) { "cast" }
+                    }
+                    println(addOutcome(copied) == addOutcome(canonical))
+                } catch (e: IllegalStateException) { println(e.message) }
+                println("set-toset-small:$count:$initial:$failure:$trace")
+            }
+        }
+    }
+    val marker = Any()
+    val markerSet: Set<Any?> = setOf(marker)
+    println(markerSet.toSet().first() === marker)
+    val many = linkedSetOf<Long?>(null, Long.MIN_VALUE, 7L)
+    val manyCopy = many.toSet()
+    many.clear()
+    println(manyCopy)
 }
 
 private fun case_mutable_set_add_all_collections() {
