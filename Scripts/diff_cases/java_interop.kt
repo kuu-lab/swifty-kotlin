@@ -418,6 +418,26 @@ private fun <T : Any> ClassMappingProbegeneric(type: java.lang.Class<T>): KClass
 
 private class ClassMappingProbeMappingSample
 
+private fun printInstantEpochMillis(seconds: Long, nanos: Long) {
+    try {
+        println(java.time.Instant.ofEpochSecond(seconds, nanos).toEpochMilli())
+    } catch (_: ArithmeticException) {
+        println("instant epoch milliseconds overflow")
+    }
+}
+
+private fun caseInstantEpochMillisBoundaries() {
+    printInstantEpochMillis(-1L, 999_999_999L)
+    printInstantEpochMillis(-1L, 1L)
+    printInstantEpochMillis(0L, 999_999L)
+    printInstantEpochMillis(Long.MIN_VALUE / 1_000L - 1L, 191_999_999L)
+    printInstantEpochMillis(Long.MIN_VALUE / 1_000L - 1L, 192_000_000L)
+    printInstantEpochMillis(Long.MIN_VALUE / 1_000L - 1L, 192_000_001L)
+    printInstantEpochMillis(Long.MAX_VALUE / 1_000L, 807_999_999L)
+    printInstantEpochMillis(Long.MAX_VALUE / 1_000L, 808_000_000L)
+    printInstantEpochMillis(Long.MAX_VALUE / 1_000L + 1L, 0L)
+}
+
 private fun caseJvmClassMappingIssue2062() {
     println(ClassMappingProbemapped("value".javaClass) == String::class)
     val integer = ClassMappingProbeprimitive(Int::class)
@@ -968,6 +988,8 @@ fun main() {
     caseFilePathComponentHelpers()
     println("[reader_use_lines_contracts]")
     caseReaderUseLinesContracts()
+    println("[InstantEpochMillisBoundaries]")
+    caseInstantEpochMillisBoundaries()
 }
 
 
