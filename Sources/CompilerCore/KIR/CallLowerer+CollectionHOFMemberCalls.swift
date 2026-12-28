@@ -38,6 +38,40 @@ extension CallLowerer {
         ].contains(interner.resolve(calleeName))
     }
 
+    private func collectionHOFCallableInfo(
+        loweredArgID: KIRExprID,
+        argExprID: ExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner
+    ) -> KIRCallableValueInfo? {
+        let isMarked = sema.bindings.isCollectionHOFLambdaExpr(argExprID)
+        let info = driver.ctx.callableValueInfo(for: loweredArgID)
+        guard let info else {
+            guard isMarked, case let .symbolRef(symbol)? = arena.expr(loweredArgID) else {
+                return nil
+            }
+            return KIRCallableValueInfo(
+                symbol: symbol,
+                callee: interner.intern(""),
+                captureArguments: arena.lambdaCaptureArgsBySymbol[symbol] ?? [],
+                hasClosureParam: true
+            )
+        }
+        if isMarked, info.hasClosureParam { return info }
+        guard !info.hasClosureParam else { return nil }
+        return makeCollectionHOFCallableAdapter(
+            callableInfo: info,
+            loweredArgID: loweredArgID,
+            argExprID: argExprID,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            namePrefix: "kk_hof_adapter",
+            symbolIDOffsetBase: -700_000
+        )
+    }
+
     func addCollectionHOFClosureArguments(
         loweredArgIDs: [KIRExprID],
         argExprIDs: [ExprID],
@@ -53,41 +87,10 @@ extension CallLowerer {
         finalArgs.reserveCapacity(loweredArgIDs.count + 1)
 
         for (loweredArgID, argExprID) in zip(loweredArgIDs, argExprIDs) {
-            let callableInfo: KIRCallableValueInfo? = {
-                if sema.bindings.isCollectionHOFLambdaExpr(argExprID) {
-                    if let info = driver.ctx.callableValueInfo(for: loweredArgID) {
-                        if info.hasClosureParam { return info }
-                    } else {
-                        return {
-                            guard case let .symbolRef(symbol)? = arena.expr(loweredArgID) else {
-                                return nil
-                            }
-                            return KIRCallableValueInfo(
-                                symbol: symbol,
-                                callee: interner.intern(""),
-                                captureArguments: arena.lambdaCaptureArgsBySymbol[symbol] ?? [],
-                                hasClosureParam: true
-                            )
-                        }()
-                    }
-                }
-                guard let loweredCallable = driver.ctx.callableValueInfo(for: loweredArgID),
-                      !loweredCallable.hasClosureParam,
-                      let adapted = makeCollectionHOFCallableAdapter(
-                          callableInfo: loweredCallable,
-                          loweredArgID: loweredArgID,
-                          argExprID: argExprID,
-                          sema: sema,
-                          arena: arena,
-                          interner: interner,
-                          namePrefix: "kk_hof_adapter",
-                          symbolIDOffsetBase: -700_000
-                      )
-                else {
-                    return nil
-                }
-                return adapted
-            }()
+            let callableInfo = collectionHOFCallableInfo(
+                loweredArgID: loweredArgID, argExprID: argExprID,
+                sema: sema, arena: arena, interner: interner
+            )
             guard let callableInfo else {
                 finalArgs.append(loweredArgID)
                 continue
