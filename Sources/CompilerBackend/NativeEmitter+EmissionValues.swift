@@ -70,7 +70,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func loweredLLVMTypes(for types: [TypeID]) -> [LLVMCAPIBindings.LLVMTypeRef?] {
         types.map {
-            loweredLLVMType(for: $0, lowering: typeLowering, defaultType: int64Type)
+            loweredLLVMType(for: $0)
         }
     }
 
@@ -178,18 +178,9 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func resolveValue(_ id: KIRExprID) -> LLVMCAPIBindings.LLVMValueRef {
         if let alloca = copyTargetAllocas[id.rawValue] {
-            let loadType = loweredLLVMType(
-                for: module.arena.exprType(id),
-                lowering: typeLowering,
-                defaultType: int64Type
-            )
+            let loadType = loweredLLVMType(for: module.arena.exprType(id))
             return bindings.buildLoad(builder, type: loadType, pointer: alloca, name: nameCounter.nextName("load_"))
-                ?? (zeroLLVMValue(
-                    for: module.arena.exprType(id),
-                    lowering: typeLowering,
-                    int64Type: int64Type,
-                    context: context
-                ) ?? zeroValue)
+                ?? (zeroLLVMValue(for: module.arena.exprType(id)) ?? zeroValue)
         }
         if let value = values[id.rawValue] {
             return value
@@ -236,12 +227,7 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let result else {
             return
         }
-        var storedValue: LLVMCAPIBindings.LLVMValueRef = value ?? zeroLLVMValue(
-            for: module.arena.exprType(result),
-            lowering: typeLowering,
-            int64Type: int64Type,
-            context: context
-        ) ?? zeroValue
+        var storedValue: LLVMCAPIBindings.LLVMValueRef = value ?? zeroLLVMValue(for: module.arena.exprType(result)) ?? zeroValue
         // The stored representation must match what `loweredLLVMType` yields
         // for the result expression: copy-slot allocas and `resolveValue`
         // loads both derive from it. A flat string aggregate leaking into an

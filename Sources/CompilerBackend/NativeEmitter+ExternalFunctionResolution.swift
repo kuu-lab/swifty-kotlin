@@ -338,11 +338,7 @@ extension NativeEmitter.FunctionEmissionContext {
         {
             return type
         }
-        return loweredLLVMType(
-            for: signature.returnType,
-            lowering: typeLowering,
-            defaultType: int64Type
-        )
+        return loweredLLVMType(for: signature.returnType)
     }
 
 }

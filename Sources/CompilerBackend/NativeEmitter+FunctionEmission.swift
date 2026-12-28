@@ -256,11 +256,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 let parameterType = usesRuntimeCallbackRawABI
                     ? int64Type
-                    : loweredLLVMType(
-                        for: parameter.type,
-                        lowering: typeLowering,
-                        defaultType: int64Type
-                    )
+                    : loweredLLVMType(for: parameter.type)
                 let paramAlloca = bindings.buildAlloca(builder, type: parameterType, name: "dbg_\(paramName)")
                 if let paramAlloca {
                     _ = bindings.buildStore(builder, value: paramValue, pointer: paramAlloca)
@@ -291,12 +287,7 @@ extension NativeEmitter.FunctionEmissionContext {
         zeroReturnValue = if returnsRawStringRuntimeCallback {
             zeroValue
         } else {
-            zeroLLVMValue(
-                for: function.returnType,
-                lowering: typeLowering,
-                int64Type: int64Type,
-                context: context
-            ) ?? zeroValue
+            zeroLLVMValue(for: function.returnType) ?? zeroValue
         }
         guard let undefThrownPointer = bindings.getUndef(type: outThrownPointerType) else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMGetUndef for outThrown pointer returned null")
@@ -329,20 +320,11 @@ extension NativeEmitter.FunctionEmissionContext {
             if copyTargetAllocas[target.rawValue] == nil,
                let alloca = bindings.buildAlloca(
                    builder,
-                   type: loweredLLVMType(
-                       for: module.arena.exprType(target),
-                       lowering: typeLowering,
-                       defaultType: int64Type
-                   ),
+                   type: loweredLLVMType(for: module.arena.exprType(target)),
                    name: nameCounter.nextName("copy_slot_")
                )
             {
-                let initialValue = zeroLLVMValue(
-                    for: module.arena.exprType(target),
-                    lowering: typeLowering,
-                    int64Type: int64Type,
-                    context: context
-                ) ?? zeroValue
+                let initialValue = zeroLLVMValue(for: module.arena.exprType(target)) ?? zeroValue
                 _ = bindings.buildStore(builder, value: initialValue, pointer: alloca)
                 copyTargetAllocas[target.rawValue] = alloca
             }
@@ -549,11 +531,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         type: int64DIType
                     ) {
                         let emptyExpr = bindings.diBuilderCreateExpression(diContext.diBuilder)
-                        let debugStorageType = loweredLLVMType(
-                            for: module.arena.exprType(result),
-                            lowering: typeLowering,
-                            defaultType: int64Type
-                        )
+                        let debugStorageType = loweredLLVMType(for: module.arena.exprType(result))
                         let localAlloca = copyTargetAllocas[result.rawValue]
                             ?? stringAggregateBridge.buildEntrySlot(name: "dbg_\(varName)", type: debugStorageType)
                         if let localAlloca {
