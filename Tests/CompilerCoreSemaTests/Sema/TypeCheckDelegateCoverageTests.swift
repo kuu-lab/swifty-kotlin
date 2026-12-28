@@ -869,6 +869,41 @@ struct TypeCheckDelegateCoverageTests {
     }
 
     @Test
+    func qualifiedEnumEntryReceiverUsesOnlyTheLastMatchingLabel() {
+        let fixture = makeTypeCheckFixture()
+        let base = fixture.makeInferenceContext()
+        let label = fixture.interner.intern("A")
+
+        func enumReceiver(_ name: String) -> (owner: SymbolID, type: TypeID, entry: SymbolID) {
+            let ownerName = fixture.interner.intern(name)
+            let owner = fixture.symbols.define(
+                kind: .enumClass, name: ownerName, fqName: [ownerName],
+                declSite: nil, visibility: .public
+            )
+            let type = fixture.types.make(.classType(ClassType(classSymbol: owner)))
+            let entry = fixture.symbols.define(
+                kind: .field, name: label, fqName: [ownerName, label],
+                declSite: nil, visibility: .public
+            )
+            fixture.symbols.setParentSymbol(owner, for: entry)
+            return (owner, type, entry)
+        }
+
+        let outer = enumReceiver("Outer")
+        let inner = enumReceiver("Inner")
+        #expect(base.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == nil)
+        let outerContext = base.withOuterReceiver(label: label, type: outer.type, symbol: outer.owner)
+        #expect(outerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == outer.entry)
+        let innerContext = outerContext.withOuterReceiver(label: label, type: inner.type, symbol: inner.owner)
+        #expect(innerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == inner.entry)
+        let noSymbol = innerContext.withOuterReceiver(label: label, type: fixture.types.intType)
+        #expect(noSymbol.resolveQualifiedThis(label: label) == fixture.types.intType)
+        #expect(noSymbol.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == nil)
+        #expect(innerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: fixture.interner.intern("missing")) == nil)
+        #expect(outerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == outer.entry)
+    }
+
+    @Test
     func testEmitSubtypeConstraintEmitsPlatformWarningInUserSource() {
         let sourceManager = SourceManager()
         let userFile = sourceManager.addFile(
