@@ -918,6 +918,27 @@ private fun caseVarargAndDefaultReferenceAdaptation() {
     println(isAdaptedReferenceReflective(packed))
 }
 
+fun lengthFunction(): (String) -> Int = String::length
+fun bracket(value: String): String = "[$value]"
+
+fun caseKuu1180StringLengthPropertyReferences() {
+    println(listOf("a", "bb").map(String::length))
+    val length: (String) -> Int = String::length
+    println(length("abc"))
+    println(listOf("", "kotlin").map(length))
+    val property = String::length
+    println(property.get("abcd"))
+    println(property("abcde"))
+    println(listOf("", "🙂", "e\u0301").map(String::length))
+    val bound = "kotlin"::length
+    println(bound.get())
+    println(bound())
+    println("direct".length)
+    println(lengthFunction()("return"))
+    println(listOf("x", "yy").map(::bracket))
+    println(bracket("z"))
+}
+
 fun foldCharArrayWithStringPlusReference() = charArrayOf('O', 'K').fold("", String::plus)
 private fun caseStringPlusCallableArrayFold() {
     println("[string_plus_callable_array_fold]")
@@ -1382,6 +1403,8 @@ fun main() {
     case_migrated_sam_explicit_callable_reference_comparator()
     println("[migrated_sam_explicit_function_value_comparator]")
     case_migrated_sam_explicit_function_value_comparator()
+    println("[kuu1180_string_length_property_references]")
+    caseKuu1180StringLengthPropertyReferences()
     caseStringPlusCallableArrayFold()
     caseInlineInnerConstructorReference()
     caseDefaultedCallableReferenceThroughGeneric()
