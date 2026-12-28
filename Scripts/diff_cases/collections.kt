@@ -4742,6 +4742,21 @@ private fun caseTestCodegenListSumByDoubleUsesListRuntime() {
     val values = listOf(1, 2, 3)
     println(values.sumByDouble { if (it == 2) 1.5 else 0.25 })
     println(emptyList<Int>().sumByDouble { 1.0 })
+
+    fun escape(source: Iterable<Int>): String {
+        val sum = source.sumByDouble { value: Int ->
+            if (value == 2) return "sumByDouble exit"
+            value.toDouble()
+        }
+        return "sumByDouble result:$sum"
+    }
+    for (elements in listOf(emptyList<Int>(), listOf(1, 3), listOf(1, 2, 3))) {
+        val probe = FixtureProbeIterable(elements)
+        val source: Iterable<Int> = probe
+        println(escape(source))
+        println(probe.iteratorCalls)
+        println(probe.iteratorValue.nextCalls)
+    }
 }
 
 private fun case_sum_by_double_named_local_extension() {
