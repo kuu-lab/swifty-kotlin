@@ -378,14 +378,6 @@ public operator fun <T> Sequence<T>.minus(element: T): Sequence<T> {
     }
 }
 
-private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
-    val elements = mutableListOf<T>()
-    for (e in other) {
-        elements.add(e)
-    }
-    return elements
-}
-
 public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
@@ -402,7 +394,7 @@ public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> {
-            val removalElements = buildRemovalElements(elements)
+            val removalElements = elements.toMutableList()
             if (removalElements.isEmpty()) return source.iterator()
             return source.filterNot { item -> removalElements.contains(item) }.iterator()
         }

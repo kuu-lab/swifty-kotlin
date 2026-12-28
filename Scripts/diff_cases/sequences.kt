@@ -1083,6 +1083,58 @@ private fun caseEdgeSequenceMinus() {
     exclude = 3
     println(retained.toList())
     println("$sourceReads/$otherReads")
+    val snapshotTrace = mutableListOf<String>()
+    val snapshotSource = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("source.iterator")
+            return listOf(1, 2, 3).iterator()
+        }
+    }
+    val snapshotOther = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("rhs.iterator")
+            return object : Iterator<Int> {
+                private var available = true
+                override fun hasNext(): Boolean {
+                    snapshotTrace.add("rhs.hasNext:$available")
+                    return available
+                }
+                override fun next(): Int {
+                    snapshotTrace.add("rhs.next")
+                    available = false
+                    return 2
+                }
+            }
+        }
+    }
+    val snapshotResult = snapshotSource.minus(elements = snapshotOther)
+    println(snapshotTrace)
+    val snapshotIterator = snapshotResult.iterator()
+    println(snapshotTrace)
+    println(snapshotIterator.next())
+    snapshotTrace.clear()
+    val emptyOther = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("empty.iterator")
+            return emptyList<Int>().iterator()
+        }
+    }
+    println(snapshotSource.minus(elements = emptyOther).iterator().next())
+    println(snapshotTrace)
+    snapshotTrace.clear()
+    val failingOther = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("failing.iterator")
+            return object : Iterator<Int> {
+                override fun hasNext(): Boolean = true
+                override fun next(): Int = error("rhs-stop")
+            }
+        }
+    }
+    try { snapshotSource.minus(elements = failingOther).iterator() }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(snapshotTrace)
+
     val singlePass = sequenceOf(1, 2, 3).minus(sequenceOf(2).constrainOnce())
     println(singlePass.toList())
     try {
