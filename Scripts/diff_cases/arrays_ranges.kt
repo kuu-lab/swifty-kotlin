@@ -1835,6 +1835,103 @@ private fun printFailure(operation: () -> Unit) {
     }
 }
 
+fun printEmpty(label: String, progression: LongProgression) {
+    try {
+        progression.first()
+        println("$label:first-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:first=${error.message}")
+    }
+    try {
+        progression.last()
+        println("$label:last-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:last=${error.message}")
+    }
+    println("$label:orNull=${progression.firstOrNull()},${progression.lastOrNull()}")
+}
+
+private fun caseKsp1286LongProgressionEndpoints() {
+    val positive = LongProgression.fromClosedRange(2L, 11L, 3)
+    val negative = 10L downTo -10L step 3
+    val emptyPositive = LongProgression.fromClosedRange(5L, 1L, 1)
+    val emptyNegative = LongProgression.fromClosedRange(1L, 5L, -1)
+    val minValue = LongProgression.fromClosedRange(Long.MIN_VALUE, Long.MIN_VALUE, 1)
+    val maxValue = LongProgression.fromClosedRange(Long.MAX_VALUE, Long.MAX_VALUE, 1)
+
+    println("properties=${positive.first},${positive.last}")
+    println("positive=${positive.first().toString()},${positive.firstOrNull()},${positive.last().toString()},${positive.lastOrNull()}")
+    println("negative=${negative.first().toString()},${negative.firstOrNull()},${negative.last().toString()},${negative.lastOrNull()}")
+    println("min=${minValue.first().toString()},${minValue.firstOrNull()},${minValue.last().toString()},${minValue.lastOrNull()}")
+    println("max=${maxValue.first().toString()},${maxValue.firstOrNull()},${maxValue.last().toString()},${maxValue.lastOrNull()}")
+    printEmpty("positive", emptyPositive)
+    printEmpty("negative", emptyNegative)
+}
+
+fun printEmpty(label: String, progression: UIntProgression) {
+    try {
+        progression.first()
+        println("$label:first-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:first=${error.message}")
+    }
+    try {
+        progression.last()
+        println("$label:last-returned")
+    } catch (error: NoSuchElementException) {
+        println("$label:last=${error.message}")
+    }
+    println("$label:orNull=${progression.firstOrNull()},${progression.lastOrNull()}")
+}
+
+private fun caseKsp1289UIntProgressionEndpoints() {
+    val positive = UIntProgression.fromClosedRange(2u, 11u, 3)
+    val negative = 10u downTo 1u step 3
+    val emptyPositive = UIntProgression.fromClosedRange(10u, 1u, 3)
+    val emptyNegative = UIntProgression.fromClosedRange(1u, 10u, -3)
+    val minValue = UIntProgression.fromClosedRange(UInt.MIN_VALUE, UInt.MIN_VALUE, 1)
+    val maxValue = UIntProgression.fromClosedRange(UInt.MAX_VALUE, UInt.MAX_VALUE, 1)
+
+    println("properties=${positive.first},${positive.last}")
+    println("positive=${positive.first().toString()},${positive.firstOrNull()},${positive.last().toString()},${positive.lastOrNull()}")
+    println("negative=${negative.first().toString()},${negative.firstOrNull()},${negative.last().toString()},${negative.lastOrNull()}")
+    println("min=${minValue.first().toString()},${minValue.firstOrNull()},${minValue.last().toString()},${minValue.lastOrNull()}")
+    println("max=${maxValue.first().toString()},${maxValue.firstOrNull()},${maxValue.last().toString()},${maxValue.lastOrNull()}")
+    printEmpty("positive", emptyPositive)
+    printEmpty("negative", emptyNegative)
+}
+
+fun probe(label: String, progression: ULongProgression) {
+    try {
+        println("$label:first=${progression.first().toString()}")
+    } catch (error: NoSuchElementException) {
+        println("$label:first=${error.message}")
+    }
+    try {
+        println("$label:last=${progression.last().toString()}")
+    } catch (error: NoSuchElementException) {
+        println("$label:last=${error.message}")
+    }
+    println("$label:orNull=${progression.firstOrNull()},${progression.lastOrNull()}")
+}
+
+private fun caseKsp1291ULongProgressionEndpoints() {
+    val positive = ULongProgression.fromClosedRange(2uL, 11uL, 3)
+    val negative = 10uL downTo 0uL step 3
+    val emptyPositive = ULongProgression.fromClosedRange(5uL, 1uL, 1)
+    val emptyNegative = ULongProgression.fromClosedRange(1uL, 5uL, -1)
+    val minValue = ULongProgression.fromClosedRange(ULong.MIN_VALUE, ULong.MIN_VALUE, 1)
+    val maxValue = ULongProgression.fromClosedRange(ULong.MAX_VALUE, ULong.MAX_VALUE, 1)
+
+    println("properties=${positive.first},${positive.last}")
+    println("positive=${positive.first().toString()},${positive.firstOrNull()},${positive.last().toString()},${positive.lastOrNull()}")
+    println("negative=${negative.first().toString()},${negative.firstOrNull()},${negative.last().toString()},${negative.lastOrNull()}")
+    println("min=${minValue.first().toString()},${minValue.firstOrNull()},${minValue.last().toString()},${minValue.lastOrNull()}")
+    println("max=${maxValue.first().toString()},${maxValue.firstOrNull()},${maxValue.last().toString()},${maxValue.lastOrNull()}")
+    probe("emptyPositive", emptyPositive)
+    probe("emptyNegative", emptyNegative)
+}
+
 private fun caseMigratedRangePropertyReadsAndExplicitExtremaHaveDistinctSemantics() {
     val range = 2..5
     println(range.start)
@@ -6529,6 +6626,12 @@ fun main() {
     caseMigratedULongRangeIteratorStepAndWindowingExecution()
     println("[migrated_ulong_range_step_near_max_value_does_not_wrap]")
     caseMigratedULongRangeStepNearMaxValueDoesNotWrap()
+    println("[ksp1286_long_progression_endpoints]")
+    caseKsp1286LongProgressionEndpoints()
+    println("[ksp1289_uint_progression_endpoints]")
+    caseKsp1289UIntProgressionEndpoints()
+    println("[ksp1291_ulong_progression_endpoints]")
+    caseKsp1291ULongProgressionEndpoints()
     println("[migrated_range_property_reads_and_explicit_extrema_have_distinct_semantics]")
     caseMigratedRangePropertyReadsAndExplicitExtremaHaveDistinctSemantics()
     println("[migrated_empty_range_first_last_throw_no_such_element_exception]")
