@@ -592,11 +592,7 @@ final class ControlFlowTypeChecker {
             bodyLocals[loopVariable] = (loopValueType, loopVariableSymbol, false, true)
             sema.bindings.bindIdentifier(id, symbol: loopVariableSymbol)
         }
-        var newLabelStack = ctx.loopLabelStack
-        if let label { newLabelStack.append(label) }
-        let loopFlowScope = LoopControlFlowInferenceScope(label: label)
-        var loopFlowScopes = ctx.loopFlowScopes
-        loopFlowScopes.append(loopFlowScope)
+        let (newLabelStack, loopFlowScopes, _) = loopEntryStacks(label: label, ctx: ctx)
         var bodyCtx = ctx.copying(
             loopDepth: ctx.loopDepth + 1,
             loopLabelStack: newLabelStack,
@@ -612,6 +608,18 @@ final class ControlFlowTypeChecker {
         )
         sema.bindings.bindExprType(id, type: sema.types.unitType)
         return sema.types.unitType
+    }
+
+    func loopEntryStacks(
+        label: @autoclosure () -> InternedString?,
+        ctx: TypeInferenceContext
+    ) -> ([InternedString], [LoopControlFlowInferenceScope], LoopControlFlowInferenceScope) {
+        var newLabelStack = ctx.loopLabelStack
+        if let value = label() { newLabelStack.append(value) }
+        let loopFlowScope = LoopControlFlowInferenceScope(label: label())
+        var loopFlowScopes = ctx.loopFlowScopes
+        loopFlowScopes.append(loopFlowScope)
+        return (newLabelStack, loopFlowScopes, loopFlowScope)
     }
 
     func inferWhileExpr(
@@ -645,11 +653,7 @@ final class ControlFlowTypeChecker {
         )
         var bodyLocals = locals
         driver.exprChecker.applyFlowStateToLocals(branch.trueState, locals: &bodyLocals, sema: sema)
-        var newLabelStack = ctx.loopLabelStack
-        if let label { newLabelStack.append(label) }
-        let loopFlowScope = LoopControlFlowInferenceScope(label: label)
-        var loopFlowScopes = ctx.loopFlowScopes
-        loopFlowScopes.append(loopFlowScope)
+        let (newLabelStack, loopFlowScopes, loopFlowScope) = loopEntryStacks(label: label, ctx: ctx)
         var bodyCtx = ctx.copying(
             loopDepth: ctx.loopDepth + 1,
             loopLabelStack: newLabelStack,
@@ -695,11 +699,7 @@ final class ControlFlowTypeChecker {
         let sema = ctx.sema
         let boolType = sema.types.booleanType
         invalidateNullableControlFlowAssignments(id, ctx: ctx, locals: &locals)
-        var newLabelStack = ctx.loopLabelStack
-        if let label { newLabelStack.append(label) }
-        let loopFlowScope = LoopControlFlowInferenceScope(label: label)
-        var loopFlowScopes = ctx.loopFlowScopes
-        loopFlowScopes.append(loopFlowScope)
+        let (newLabelStack, loopFlowScopes, loopFlowScope) = loopEntryStacks(label: label, ctx: ctx)
         var bodyLocals = locals
         let loopScope = BlockScope(parent: ctx.scope, symbols: sema.symbols)
         let loopCtx = ctx.copying(
