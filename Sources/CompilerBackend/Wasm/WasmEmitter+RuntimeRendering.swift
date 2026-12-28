@@ -474,13 +474,22 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         opening: String,
-        separator: String
+        separator: String,
+        checkFirst: Bool
     ) {
         emitLiteralString(&code, ctx: ctx, opening)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "__kk_pair_first", 1)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        if checkFirst {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitLiteralString(&code, ctx: ctx, separator)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
@@ -488,6 +497,12 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_pair_second", 1)
         code.i64Const(1)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitLiteralString(&code, ctx: ctx, ")")
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
@@ -496,7 +511,7 @@ extension WasmRuntimeHelpers {
     static func emitPairToStringBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext) {
-        emitPairLikeToStringBody(&code, ctx: ctx, opening: "(", separator: ", ")
+        emitPairLikeToStringBody(&code, ctx: ctx, opening: "(", separator: ", ", checkFirst: true)
     }
 
     static func emitEntryToStringBody(
@@ -596,7 +611,7 @@ extension WasmRuntimeHelpers {
     static func emitIndexedValueToStringBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext) {
-        emitPairLikeToStringBody(&code, ctx: ctx, opening: "IndexedValue(index=", separator: ", value=")
+        emitPairLikeToStringBody(&code, ctx: ctx, opening: "IndexedValue(index=", separator: ", value=", checkFirst: false)
     }
 
     static func emitArrayIdentityToStringBody(
