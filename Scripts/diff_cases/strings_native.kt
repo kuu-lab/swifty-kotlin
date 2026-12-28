@@ -4180,6 +4180,47 @@ private fun caseEdgeKotlinTextReplaceRangeEdgeCases() {
     println(utf16.replaceRange(3..2, "!").toString())
 }
 
+private fun caseCharSequenceReplaceRangeAppendTrace() {
+    for (mode in listOf("plain", "grow", "shrink", "throw-length", "throw-get", "invalid-start", "invalid-end", "utf16")) {
+        val trace = mutableListOf<String>()
+        fun observed(role: String, initial: String): CharSequence = object : CharSequence {
+            var text = initial
+            var reads = 0
+            override val length: Int
+                get() {
+                    trace.add("$role:length")
+                    reads++
+                    if (role == "replacement" && mode == "throw-length" && reads == 2) error("length failed")
+                    return text.length
+                }
+            override fun get(index: Int): Char {
+                trace.add("$role:get:$index")
+                if (role == "replacement" && mode == "throw-get" && index == 1) error("get failed")
+                val value = text[index]
+                if (role == "source" && index == 0 && mode == "grow") text += "z"
+                if (role == "source" && index == 0 && mode == "shrink") text = text.substring(0, 1)
+                return value
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected slice")
+            override fun toString(): String = error("unexpected render")
+        }
+        val source = observed("source", if (mode == "utf16") "A\uD83D\uDE00B" else "abcd")
+        val replacement = observed("replacement", if (mode == "utf16") "\uD83D\uDE00" else "XY")
+        val start = if (mode == "invalid-start") -1 else 1
+        val end = if (mode == "invalid-end") 7 else if (mode == "utf16") 3 else 2
+        try {
+            val result = source.replaceRange(start, end, replacement)
+            println(result.toString())
+            println(result is StringBuilder)
+        } catch (failure: IndexOutOfBoundsException) {
+            println(failure.message)
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
+}
+
 fun marker(value: String) {
     println(value.replace("\n", "/"))
 }
@@ -6404,6 +6445,8 @@ fun main() {
     caseEdgeKotlinTextCharSequenceZipEdgeCases()
     println("[edge_kotlin_text_replace_range_edge_cases]")
     caseEdgeKotlinTextReplaceRangeEdgeCases()
+    println("[char_sequence_replace_range_append_trace]")
+    caseCharSequenceReplaceRangeAppendTrace()
     println("[edge_kotlin_text_replace_indent_by_margin_edge_cases]")
     caseEdgeKotlinTextReplaceIndentByMarginEdgeCases()
     println("[edge_kotlin_text_remove_prefix_suffix_char_sequence_edge_cases]")
