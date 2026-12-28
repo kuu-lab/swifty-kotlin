@@ -64,6 +64,29 @@ struct BlockCommentScanLeanTests {
     }
 
     @Test
+    func unfinishedCommentKeepsPreviouslyConsumedTriviaAndCursor() {
+        let complete = KotlinLexer(
+            file: file, source: Data("  /* ok */\tx".utf8),
+            interner: interner, diagnostics: DiagnosticEngine()
+        )
+        let preceding: [TriviaPiece] = [.spaces(2), .blockComment("/* ok */"), .tabs(1)]
+        #expect(complete.consumeTrivia() == preceding)
+        #expect(complete.offset == 11)
+        #expect(complete.diagnostics.diagnostics.isEmpty)
+
+        let source = "  /* ok */\t/* never"
+        let incomplete = KotlinLexer(
+            file: file, source: Data(source.utf8),
+            interner: interner, diagnostics: DiagnosticEngine()
+        )
+        #expect(incomplete.consumeTrivia() == preceding)
+        #expect(incomplete.offset == source.utf8.count)
+        #expect(!incomplete.stoppedForUnavailableScanner)
+        #expect(incomplete.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
+        #expect(incomplete.diagnostics.diagnostics.map(\.primaryRange) == [range(11, source.utf8.count)])
+    }
+
+    @Test
     func adjacentDelimitersNest() throws {
         // `/*/` opens a nested comment, so the outer close comes later.
         let (tokens, diagnostics) = lex("/*/x*/ */y")
