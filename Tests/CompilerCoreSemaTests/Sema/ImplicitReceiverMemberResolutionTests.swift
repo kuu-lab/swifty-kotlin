@@ -165,6 +165,10 @@ import Testing
         #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
         let length = try lambdaLengthExpr(in: ast)
         #expect(sema.bindings.implicitReceiverOuterReceiver(for: length) == nil)
+        let property = try #require(sema.bindings.identifierSymbol(for: length))
+        #expect(sema.symbols.symbol(property)?.fqName.map { ctx.interner.resolve($0) } == ["Text", "length"])
+        #expect(sema.bindings.implicitReceiverMemberNames[length] == ctx.interner.intern("length"))
+        #expect(sema.bindings.exprType(for: length) == sema.types.intType)
     }
 
     private func lambdaLengthExpr(in ast: ASTModule) throws -> ExprID {
