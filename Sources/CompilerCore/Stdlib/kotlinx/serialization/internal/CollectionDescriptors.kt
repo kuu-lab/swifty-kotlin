@@ -8,6 +8,10 @@ package kotlinx.serialization.internal
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 
+private fun SerialDescriptor.requireIndex(index: Int) {
+    require(index >= 0) { "Illegal index $index, $serialName expects only non-negative indices" }
+}
+
 internal sealed class ListLikeDescriptor(val elementDescriptor: SerialDescriptor) : SerialDescriptor {
     override val kind: SerialKind get() = StructureKind.LIST
     override val elementsCount: Int = 1
@@ -17,17 +21,17 @@ internal sealed class ListLikeDescriptor(val elementDescriptor: SerialDescriptor
         name.toIntOrNull() ?: throw IllegalArgumentException("$name is not a valid list index")
 
     override fun isElementOptional(index: Int): Boolean {
-        require(index >= 0) { "Illegal index $index, $serialName expects only non-negative indices"}
+        this.requireIndex(index)
         return false
     }
 
     override fun getElementAnnotations(index: Int): List<Annotation> {
-        require(index >= 0) { "Illegal index $index, $serialName expects only non-negative indices"}
+        this.requireIndex(index)
         return emptyList()
     }
 
     override fun getElementDescriptor(index: Int): SerialDescriptor {
-        require(index >= 0) { "Illegal index $index, $serialName expects only non-negative indices"}
+        this.requireIndex(index)
         return elementDescriptor
     }
 
@@ -57,22 +61,18 @@ internal sealed class MapLikeDescriptor(
         name.toIntOrNull() ?: throw IllegalArgumentException("$name is not a valid map index")
 
     override fun isElementOptional(index: Int): Boolean {
-        require(index >= 0) { "Illegal index $index, $serialName expects only non-negative indices"}
+        this.requireIndex(index)
         return false
     }
 
     override fun getElementAnnotations(index: Int): List<Annotation> {
-        require(index >= 0) { "Illegal index $index, $serialName expects only non-negative indices"}
+        this.requireIndex(index)
         return emptyList()
     }
 
     override fun getElementDescriptor(index: Int): SerialDescriptor {
-        require(index >= 0) { "Illegal index $index, $serialName expects only non-negative indices"}
-        return when (index % 2) {
-            0 -> keyDescriptor
-            1 -> valueDescriptor
-            else -> error("Unreached")
-        }
+        this.requireIndex(index)
+        return if (index % 2 == 0) keyDescriptor else valueDescriptor
     }
 
     override fun equals(other: Any?): Boolean {
