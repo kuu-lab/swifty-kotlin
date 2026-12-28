@@ -4142,6 +4142,8 @@ fun main() {
     caseSequenceSelectorSortContract()
     println("[sequence_selector_sort_shadow]")
     caseSequenceSelectorSortShadow()
+    println("[indexed_observation_retries]")
+    caseIndexedObservationRetries()
     println("[SequenceIdentityLazyIterator]")
     caseSequenceIdentityLazyIterator()
     println("[SequenceAsIterableConsumer]")
@@ -4892,6 +4894,49 @@ private fun caseEdgeSequenceFirstVariantsUnbounded() {
 }
 
 var edgeSequenceMapTakeLazyCounter = 0
+
+
+private class IndexedObservationProbe(val trace: MutableList<String>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("iterator")
+        return object : Iterator<Int> {
+            var pulls = 0
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return pulls < 4
+            }
+            override fun next(): Int {
+                pulls++
+                trace.add("next:" + pulls)
+                if (pulls == 1) throw IllegalStateException("source")
+                if (pulls > 4) throw NoSuchElementException()
+                return pulls
+            }
+        }
+    }
+}
+
+private fun caseIndexedObservationRetries() {
+    val trace = mutableListOf<String>()
+    val observed = IndexedObservationProbe(trace).onEachIndexed { index, value ->
+        trace.add("action:" + index + ":" + value)
+        if (value == 2) throw IllegalArgumentException("action")
+    }
+    println(trace.joinToString())
+    repeat(2) {
+        val iterator = observed.iterator()
+        println(iterator.hasNext())
+        repeat(5) {
+            try { println(iterator.next()) }
+            catch (e: IllegalStateException) { println(e.message) }
+            catch (e: IllegalArgumentException) { println(e.message) }
+            catch (e: NoSuchElementException) { println("exhausted") }
+        }
+        println(iterator.hasNext())
+        println(trace.joinToString())
+        trace.clear()
+    }
+}
 
 private fun caseSequenceMapTakeLazy() {
     val result = sequenceOf(1, 2, 3, 4, 5)

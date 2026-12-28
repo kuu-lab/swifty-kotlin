@@ -146,9 +146,9 @@ public fun <T> Sequence<T>.onEachIndexed(action: (Int, T) -> Unit): Sequence<T> 
             var index = 0
             override fun hasNext(): Boolean = sourceIterator.hasNext()
             override fun next(): T {
+                val currentIndex = checkIndexOverflow(index++)
                 val item = sourceIterator.next()
-                action(index, item)
-                index = index + 1
+                action(currentIndex, item)
                 return item
             }
         }
