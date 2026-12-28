@@ -240,17 +240,17 @@ package final class MavenDependencyResolver {
     /// Encodes Gradle attribute strings into the small exact-value classes used
     /// by the Lean model. Unknown values are the class after the expected list.
     static func leanRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int?? {
-        var input = [UInt64(variants.count)]
+        var words: [UInt64] = []
         for variant in variants {
             let attributes = variant["attributes"] as? [String: Any] ?? [:]
             func value(_ key: String) -> String? { attributes[key] as? String }
-            input.append(runtimeAttributeClass(value("org.gradle.category"), expected: ["library"]))
-            input.append(runtimeAttributeClass(value("org.gradle.usage"), expected: ["java-runtime"]))
-            input.append(runtimeAttributeClass(value("org.jetbrains.kotlin.platform.type"), expected: ["androidJvm", "jvm"]))
-            input.append(runtimeAttributeClass(value("org.gradle.jvm.environment"), expected: ["android", "standard-jvm"]))
-            input.append(runtimeAttributeClass(value("org.gradle.libraryelements"), expected: ["jar", "aar"]))
+            words.append(runtimeAttributeClass(value("org.gradle.category"), expected: ["library"]))
+            words.append(runtimeAttributeClass(value("org.gradle.usage"), expected: ["java-runtime"]))
+            words.append(runtimeAttributeClass(value("org.jetbrains.kotlin.platform.type"), expected: ["androidJvm", "jvm"]))
+            words.append(runtimeAttributeClass(value("org.gradle.jvm.environment"), expected: ["android", "standard-jvm"]))
+            words.append(runtimeAttributeClass(value("org.gradle.libraryelements"), expected: ["jar", "aar"]))
         }
-        guard let result = LeanParser.runtimeVariantSelection(input) else { return nil }
+        guard let result = LeanParser.runtimeVariantSelection(words: words) else { return nil }
         if !result.found { return .some(nil) }
         guard variants.indices.contains(result.position) else { return nil }
         return .some(result.position)

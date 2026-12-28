@@ -163,6 +163,12 @@ struct MavenDependencyResolverTests {
 
     @Test
     func runtimeVariantSelectionPrefersAndroidAndKeepsTieOrder() throws {
+        let empty = try #require(LeanParser.runtimeVariantSelection(words: []))
+        #expect(!empty.found && empty.position == 0)
+        let defaulted = try #require(LeanParser.runtimeVariantSelection(words: [0, 1, 0, 0, 0]))
+        #expect(defaulted.found && defaulted.position == 0)
+        let ranked = try #require(LeanParser.runtimeVariantSelection(words: [1, 1, 2, 0, 1, 1, 1, 1, 1, 2]))
+        #expect(ranked.found && ranked.position == 1)
         try withRepository { repo in
             let android = variantJSON("android", platform: "androidJvm", environment: "android", elements: "aar", file: "core-1.0-android.aar")
             let jvm = variantJSON("jvm", platform: "jvm", environment: "standard-jvm", elements: "jar", file: "core-1.0-jvm.jar")
