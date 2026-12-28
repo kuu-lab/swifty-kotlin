@@ -233,12 +233,10 @@ extension BuildASTPhase {
     }
 
     func inlineAccessorStartIndex(in tokens: [Token], bodyIsSiblingBlock: Bool = false) -> Int? {
-        var input: [UInt64] = [UInt64(tokens.count), bodyIsSiblingBlock ? 1 : 0]
-        input.reserveCapacity(2 + tokens.count)
-        for token in tokens {
-            input.append(classifyInlineAccessorToken(token.kind))
-        }
-        guard let result = LeanParser.inlineAccessorScan(input) else {
+        let words = tokens.map { classifyInlineAccessorToken($0.kind) }
+        guard let result = LeanParser.inlineAccessorScan(
+            tokens: words, bodyIsSiblingBlock: bodyIsSiblingBlock
+        ) else {
             LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
