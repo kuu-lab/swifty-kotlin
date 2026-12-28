@@ -35,24 +35,16 @@ final class WasmFunctionEmission {
             intervals = planned
             assignLocals()
             try emitStructuredBody()
-        } catch let error as WasmEmitterError {
-            switch error {
-            case .nonLaminarControlFlow:
-                intervals.removeAll()
-                activeStack.removeAll()
-                code = WasmCode()
-                localIndexByExpr.removeAll()
-                paramLocalBySymbol.removeAll()
-                assignLocals(allowLocalReuse: false)
-                // Coroutine resume dispatch can enter a loop body from outside its structured block.
-                let programCounterLocal = nextLocal
-                nextLocal += 1
-                try emitDispatcherBody(programCounterLocal: programCounterLocal)
-            case .leanBranchDepthUnavailable, .leanVirtualCallPlanUnavailable:
-                throw error
-            }
-        } catch {
-            throw error
+        } catch WasmEmitterError.nonLaminarControlFlow(_) {
+            intervals.removeAll()
+            activeStack.removeAll()
+            code = WasmCode()
+            localIndexByExpr.removeAll()
+            assignLocals(allowLocalReuse: false)
+            // Coroutine resume dispatch can enter a loop body from outside its structured block.
+            let programCounterLocal = nextLocal
+            nextLocal += 1
+            try emitDispatcherBody(programCounterLocal: programCounterLocal)
         }
 
         var body = WasmCode()
@@ -71,21 +63,18 @@ final class WasmFunctionEmission {
 
     private func emitStructuredBody() throws {
         var opensAt: [Int: [LabelInterval]] = [:]
-        var closesAt: [Int: [LabelInterval]] = [:]
+        var closeCounts: [Int: Int] = [:]
         for interval in intervals {
             opensAt[interval.open, default: []].append(interval)
-            closesAt[interval.close, default: []].append(interval)
+            closeCounts[interval.close, default: 0] += 1
         }
         for key in opensAt.keys {
             opensAt[key]?.sort { $0.close > $1.close }
         }
-        for key in closesAt.keys {
-            closesAt[key]?.sort { $0.open > $1.open }
-        }
 
         for index in 0..<function.body.count {
-            if let closing = closesAt[index] {
-                for _ in closing {
+            if let closingCount = closeCounts[index] {
+                for _ in 0..<closingCount {
                     _ = activeStack.popLast()
                     code.end()
                 }
@@ -126,6 +115,36 @@ final class WasmFunctionEmission {
         for (blockIndex, block) in blocks.enumerated() {
             code.end()
             let dispatchDepth = blocks.count - blockIndex
+
+            func jump(to label: Int32, branchDepth: Int) throws {
+                guard let targetBlock = blockByLabel[label] else {
+                    throw WasmEmitterError.nonLaminarControlFlow(
+                        ctx.interner.resolve(function.name)
+                    )
+                }
+                code.i64Const(Int64(targetBlock))
+                code.localSet(programCounterLocal)
+                code.br(branchDepth)
+            }
+
+            func fallThrough() {
+                if blockIndex + 1 < blocks.count {
+                    code.i64Const(Int64(blockIndex + 1))
+                    code.localSet(programCounterLocal)
+                    code.br(dispatchDepth)
+                } else {
+                    code.i64Const(0)
+                    code.op(WasmOpcode.return)
+                }
+            }
+
+            func jumpOrFallThrough(to target: Int32) throws {
+                code.openIf()
+                try jump(to: target, branchDepth: dispatchDepth + 1)
+                code.end()
+                fallThrough()
+            }
+
             for instructionIndex in block {
                 let instruction = function.body[instructionIndex]
                 guard instructionIndex == block.upperBound - 1 else {
@@ -135,60 +154,24 @@ final class WasmFunctionEmission {
 
                 switch instruction {
                 case let .jump(target):
-                    try emitDispatcherJump(
-                        to: target,
-                        blockByLabel: blockByLabel,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    try jump(to: target, branchDepth: dispatchDepth)
 
                 case let .jumpIfEqual(lhs, rhs, target):
                     resolveValue(lhs)
                     resolveValue(rhs)
                     code.op(WasmOpcode.i64Eq)
-                    code.openIf()
-                    try emitDispatcherJump(
-                        to: target,
-                        blockByLabel: blockByLabel,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth + 1
-                    )
-                    code.end()
-                    emitDispatcherFallthrough(
-                        from: blockIndex,
-                        blockCount: blocks.count,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    try jumpOrFallThrough(to: target)
 
                 case let .jumpIfNotNull(value, target):
                     emitNotNullCondition(value)
-                    code.openIf()
-                    try emitDispatcherJump(
-                        to: target,
-                        blockByLabel: blockByLabel,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth + 1
-                    )
-                    code.end()
-                    emitDispatcherFallthrough(
-                        from: blockIndex,
-                        blockCount: blocks.count,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    try jumpOrFallThrough(to: target)
 
                 case .rethrow, .returnUnit, .returnValue, .nonLocalReturn, .resumeNonLocalReturn:
                     try emitInstruction(instruction)
 
                 default:
                     try emitInstruction(instruction)
-                    emitDispatcherFallthrough(
-                        from: blockIndex,
-                        blockCount: blocks.count,
-                        programCounterLocal: programCounterLocal,
-                        branchDepth: dispatchDepth
-                    )
+                    fallThrough()
                 }
             }
         }
@@ -197,38 +180,6 @@ final class WasmFunctionEmission {
         code.end()
         code.i64Const(0)
         code.op(WasmOpcode.return)
-    }
-
-    private func emitDispatcherJump(
-        to label: Int32,
-        blockByLabel: [Int32: Int],
-        programCounterLocal: Int,
-        branchDepth: Int
-    ) throws {
-        guard let targetBlock = blockByLabel[label] else {
-            throw WasmEmitterError.nonLaminarControlFlow(
-                ctx.interner.resolve(function.name)
-            )
-        }
-        code.i64Const(Int64(targetBlock))
-        code.localSet(programCounterLocal)
-        code.br(branchDepth)
-    }
-
-    private func emitDispatcherFallthrough(
-        from blockIndex: Int,
-        blockCount: Int,
-        programCounterLocal: Int,
-        branchDepth: Int
-    ) {
-        if blockIndex + 1 < blockCount {
-            code.i64Const(Int64(blockIndex + 1))
-            code.localSet(programCounterLocal)
-            code.br(branchDepth)
-        } else {
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-        }
     }
 
     private func assignLocals(allowLocalReuse: Bool = true) {
@@ -261,7 +212,6 @@ final class WasmFunctionEmission {
         var safeArrayUses: [KIRExprID: Int] = [:]
         boxedEnumArrayResults.removeAll(keepingCapacity: true)
         for (pos, instruction) in function.body.enumerated() {
-            var isControlFlowBoundary = false
             switch instruction {
             case let .constValue(result, _),
                  let .loadGlobal(result, _):
@@ -313,20 +263,17 @@ final class WasmFunctionEmission {
             case let .jumpIfEqual(lhs, rhs, _):
                 recordUse(lhs, at: pos)
                 recordUse(rhs, at: pos)
-                isControlFlowBoundary = true
+                boundaries.append(pos)
             case let .jumpIfNotNull(value, _):
                 recordUse(value, at: pos)
-                isControlFlowBoundary = true
+                boundaries.append(pos)
             case .label, .jump:
-                isControlFlowBoundary = true
+                boundaries.append(pos)
             case .nop, .beginBlock, .endBlock, .returnUnit,
                  .beginNonLocalReturnScope, .endNonLocalReturnScope,
                  .beginFinallyCleanup, .endFinallyCleanup,
                  .beginFinallyGuard, .endFinallyGuard:
                 break
-            }
-            if isControlFlowBoundary {
-                boundaries.append(pos)
             }
         }
 
@@ -696,6 +643,14 @@ final class WasmFunctionEmission {
         }
     }
 
+    private func storeOrDrop(_ result: KIRExprID) {
+        if let local = localIndexByExpr[result.rawValue] {
+            code.localSet(local)
+        } else {
+            code.op(WasmOpcode.drop)
+        }
+    }
+
     private func emitInstruction(_ instruction: KIRInstruction) throws {
         switch instruction {
         case .nop, .beginBlock, .endBlock,
@@ -717,28 +672,16 @@ final class WasmFunctionEmission {
             resolveValue(lhs)
             resolveValue(rhs)
             emitPrimitiveOp(LeanWasmPrimitiveOps.binary(op))
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .unary(op, operand, result):
             resolveValue(operand)
             emitPrimitiveOp(LeanWasmPrimitiveOps.unary(op))
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .nullAssert(operand, result):
             resolveValue(operand)
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .call(symbol, callee, arguments, result, canThrow, thrownResult, _, _):
             emitCall(
@@ -762,11 +705,7 @@ final class WasmFunctionEmission {
 
         case let .copy(from, to):
             resolveValue(from)
-            if let local = localIndexByExpr[to.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(to)
 
         case let .storeGlobal(value, symbol):
             resolveValue(value)
@@ -774,11 +713,7 @@ final class WasmFunctionEmission {
 
         case let .loadGlobal(result, symbol):
             code.globalGet(globalIndex(for: symbol))
-            if let local = localIndexByExpr[result.rawValue] {
-                code.localSet(local)
-            } else {
-                code.op(WasmOpcode.drop)
-            }
+            storeOrDrop(result)
 
         case let .rethrow(value):
             resolveValue(value)
@@ -896,17 +831,10 @@ final class WasmFunctionEmission {
             code.i64Const(0xFFFF)
             code.op(WasmOpcode.i64And)
         }
-        emitCodeUnit(arguments[0])
-        emitCodeUnit(arguments[1])
-        code.op(WasmOpcode.i64LtU)
-        code.openIf(result: .i64)
-        code.i64Const(-1)
-        code.elseBranch()
-        emitCodeUnit(arguments[0])
-        emitCodeUnit(arguments[1])
-        code.op(WasmOpcode.i64GtU)
-        code.op(WasmOpcode.i64ExtendI32U)
-        code.end()
+        emitThreeWayCompare(lessThan: WasmOpcode.i64LtU, greaterThan: WasmOpcode.i64GtU) {
+            emitCodeUnit(arguments[0])
+            emitCodeUnit(arguments[1])
+        }
         return true
     }
 
@@ -933,7 +861,8 @@ final class WasmFunctionEmission {
             default: false
             }
         }
-        if signedInteger(lhs), signedInteger(rhs) {
+        let signed = signedInteger(lhs) && signedInteger(rhs)
+        if signed {
             guard kind == (lhs == .long || rhs == .long ? 1 : 0) else { return false }
         } else {
             guard lhs == rhs else { return false }
@@ -971,19 +900,26 @@ final class WasmFunctionEmission {
                 break
             }
         }
-        let signed = signedInteger(lhs) && signedInteger(rhs)
-        emitKey(arguments[0], type: lhs)
-        emitKey(arguments[1], type: rhs)
-        code.op(signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU)
+        emitThreeWayCompare(
+            lessThan: signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU,
+            greaterThan: signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU
+        ) {
+            emitKey(arguments[0], type: lhs)
+            emitKey(arguments[1], type: rhs)
+        }
+        return true
+    }
+
+    private func emitThreeWayCompare(lessThan: UInt8, greaterThan: UInt8, pushOperands: () -> Void) {
+        pushOperands()
+        code.op(lessThan)
         code.openIf(result: .i64)
         code.i64Const(-1)
         code.elseBranch()
-        emitKey(arguments[0], type: lhs)
-        emitKey(arguments[1], type: rhs)
-        code.op(signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU)
+        pushOperands()
+        code.op(greaterThan)
         code.op(WasmOpcode.i64ExtendI32U)
         code.end()
-        return true
     }
 
     /// Map canonical IEEE floating encodings to an unsigned total-order
@@ -1103,9 +1039,7 @@ final class WasmFunctionEmission {
         )
         for argument in arguments { resolveValue(argument) }
         switch resolution {
-        case let .direct(index):
-            code.call(index)
-        case let .emittedHelper(index):
+        case let .direct(index), let .emittedHelper(index):
             code.call(index)
         case let .stub(stubName):
             code.call(ctx.stubIndex(for: stubName, argumentCount: arguments.count))

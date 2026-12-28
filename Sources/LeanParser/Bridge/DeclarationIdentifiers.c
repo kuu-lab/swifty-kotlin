@@ -4,9 +4,10 @@
 
 size_t *kswiftk_lean_parser_declaration_identifier_spans(const uint8_t *bytes, size_t count,
                                                         size_t *span_count) {
+    if (span_count == NULL || (count != 0 && bytes == NULL)) return NULL;
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;
-    lean_object *input = lean_alloc_sarray(1, count, count);
-    if (count != 0) memcpy(lean_sarray_cptr(input), bytes, count);
+    lean_object *input = kswiftk_lean_bridge_copy_bytes(bytes, count);
+    if (input == NULL) return NULL;
     lean_object *spans = kswiftk_lean_declaration_identifier_spans(input);
 
     size_t size = lean_array_size(spans);

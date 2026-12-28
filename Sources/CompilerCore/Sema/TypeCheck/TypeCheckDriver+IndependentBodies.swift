@@ -30,7 +30,7 @@ private final class IndependentBodyInputs: @unchecked Sendable {
     func run(_ index: Int) -> [IndependentBodyResult] {
         let input = files[index]
         return IndependentFileWork(
-            parent: parent, file: input.file, fileScope: input.scope, declarations: input.declarations
+            parent: parent, input: input
         ).run()
     }
 }
@@ -38,15 +38,11 @@ private final class IndependentBodyInputs: @unchecked Sendable {
 private final class IndependentFileWork: @unchecked Sendable {
     let worker: SemaBodyWorker
     var driver: TypeCheckDriver { worker.driver }
-    let file: ASTFile
-    let declarations: [(DeclID, FunDecl, SymbolID, [ExprID])]
+    let input: IndependentFileInput
     let initialTypeCount: Int
-    let fileScope: FileScope
 
-    init(parent: TypeCheckDriver, file: ASTFile, fileScope: FileScope, declarations: [(DeclID, FunDecl, SymbolID, [ExprID])]) {
-        self.file = file
-        self.fileScope = fileScope
-        self.declarations = declarations
+    init(parent: TypeCheckDriver, input: IndependentFileInput) {
+        self.input = input
         let worker = SemaBodyWorker(parent: parent)
         self.worker = worker
         let driver = worker.driver
@@ -54,9 +50,9 @@ private final class IndependentFileWork: @unchecked Sendable {
     }
 
     func run() -> [IndependentBodyResult] {
-        let context = worker.inferenceContext(file: file, scope: fileScope)
+        let context = worker.inferenceContext(file: input.file, scope: input.scope)
         var results: [IndependentBodyResult] = []
-        for (declaration, function, symbol, expressions) in declarations {
+        for (declaration, function, symbol, expressions) in input.declarations {
             let initialSymbolCount = driver.sema.symbols.symbolCount
             let initialStringCount = driver.interner.internedStringCount
             let parameterSymbols = Set(driver.sema.symbols.functionSignature(for: symbol)?.valueParameterSymbols ?? [])
@@ -85,14 +81,15 @@ private final class IndependentFileWork: @unchecked Sendable {
                     compoundAssignReceiverTypes[expression] = type
                 }
             }
+            let expressionSet = Set(expressions)
             let sourceDeclaredExpectedTypeExpressions =
-                driver.sema.bindings.sourceDeclaredExpectedTypeExprIDs.intersection(Set(expressions))
+                driver.sema.bindings.sourceDeclaredExpectedTypeExprIDs.intersection(expressionSet)
             guard let localSymbols,
                   localSymbols.count == expectedLocals,
                   localSymbols.allSatisfy({ driver.isIndependentScalarType($0.type) }),
                   identifierSymbols.values.allSatisfy(ownedSymbols.contains),
                   driver.sema.bindings.hasOnlyIndependentScalarBindings(
-                    allowingSourceDeclaredExpectedTypeExprIDs: Set(expressions)
+                    allowingSourceDeclaredExpectedTypeExprIDs: expressionSet
                   ),
                   driver.diagnostics.diagnostics.isEmpty
             else { return [] }

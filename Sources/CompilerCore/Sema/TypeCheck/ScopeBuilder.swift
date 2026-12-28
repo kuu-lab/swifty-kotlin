@@ -16,20 +16,15 @@ struct TypeCheckScopeBuilder {
             return builtinClassifierFQNames.contains(fqName)
         }
         for packagePath in defaultImportPackages {
-            for importedSymbol in topLevelSymbolsByPackage[packagePath] ?? [] {
-                if shouldSkipDefaultImport(importedSymbol, sema: sema)
-                    || shouldSkipMappedJavaLangTypeDefaultImport(importedSymbol, sema: sema, interner: interner)
-                    || isFilePrivateTopLevel(importedSymbol, sema: sema)
-                {
-                    continue
-                }
-                defaultImportScope.insert(importedSymbol)
-            }
-            defaultImportScope.addPackage(packagePath) { [self, sema] symbolID in
+            let include: (SymbolID) -> Bool = { [self, sema] symbolID in
                 !shouldSkipDefaultImport(symbolID, sema: sema)
                     && !shouldSkipMappedJavaLangTypeDefaultImport(symbolID, sema: sema, interner: interner)
                     && !isFilePrivateTopLevel(symbolID, sema: sema)
             }
+            for importedSymbol in topLevelSymbolsByPackage[packagePath] ?? [] where include(importedSymbol) {
+                defaultImportScope.insert(importedSymbol)
+            }
+            defaultImportScope.addPackage(packagePath, include: include)
         }
         var fileScopes: [Int32: FileScope] = [:]
 
@@ -441,8 +436,7 @@ struct TypeCheckScopeBuilder {
         interner: StringInterner,
         sourceManager: SourceManager? = nil
     ) {
-        var usedAliasNames: Set<InternedString> = []
-        var functionOnlyAliasNames: Set<InternedString> = []
+        var aliasIsFunctionOnly: [InternedString: Bool] = [:]
         let suppressesInvisibleAccess = file.suppressesInvisibleAccess
         let visibility = VisibilityChecker(
             symbols: sema.symbols, sourceManager: sourceManager, diagnostics: diagnostics, interner: interner,
@@ -552,8 +546,8 @@ struct TypeCheckScopeBuilder {
                 let isFunctionOnlyImport = resolved.allSatisfy {
                     sema.symbols.symbol($0)?.kind == .function
                 }
-                if usedAliasNames.contains(alias),
-                   !(isFunctionOnlyImport && functionOnlyAliasNames.contains(alias))
+                if let previous = aliasIsFunctionOnly[alias],
+                   !(isFunctionOnlyImport && previous)
                 {
                     diagnostics.error(
                         "KSWIFTK-SEMA-0023",
@@ -575,14 +569,7 @@ struct TypeCheckScopeBuilder {
                     explicitImportScope.insertWithAlias(importedSymbol, asName: alias)
                 }
 
-                if !usedAliasNames.contains(alias) || functionOnlyAliasNames.contains(alias),
-                   isFunctionOnlyImport
-                {
-                    functionOnlyAliasNames.insert(alias)
-                } else {
-                    functionOnlyAliasNames.remove(alias)
-                }
-                usedAliasNames.insert(alias)
+                aliasIsFunctionOnly[alias] = isFunctionOnlyImport
                 continue
             }
 
@@ -716,18 +703,12 @@ struct TypeCheckScopeBuilder {
                 }
                 return symbol.kind != .package && !wildcardClassifierOwners.contains(symbolID)
             }
-            if !importedSymbols.isEmpty, !hasPackageImport {
+            if !importedSymbols.isEmpty {
                 guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
                 for importedSymbol in importedSymbols {
                     explicitImportScope.insert(importedSymbol)
                 }
-                continue
-            }
-            if !importedSymbols.isEmpty, hasPackageImport {
-                guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
-                for importedSymbol in importedSymbols {
-                    explicitImportScope.insert(importedSymbol)
-                }
+                if !hasPackageImport { continue }
             }
 
             if sema.symbols.importPathContributesMembers(importDecl.path, isWildcard: importDecl.isWildcard) {

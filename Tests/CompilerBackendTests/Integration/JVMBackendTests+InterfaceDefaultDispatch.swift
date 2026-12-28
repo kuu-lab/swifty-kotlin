@@ -26,6 +26,14 @@ extension JVMBackendTests {
             interface Sequence<E> {
                 interface Builder<E> : MutableList<E>, Group.Builder<E>
             }
+            interface ForeignDefaultRoot {
+                fun foreignLabel(): String = "root"
+                var foreignTag: String
+                    get() = "tag"
+                    set(value) { val ignored = value.length }
+            }
+            interface ForeignDefaultMiddle : ForeignDefaultRoot
+            interface ForeignDefaultLeaf : ForeignDefaultMiddle
             private class Rows : Sequence.Builder<String>, MutableList<String> by arrayListOf("session")
             fun builder(): Sequence.Builder<String> = Rows()
             """
@@ -37,6 +45,12 @@ extension JVMBackendTests {
 
             let source = """
             import fixture.builder
+            import fixture.ForeignDefaultLeaf
+            class ForeignDefaultConsumer : ForeignDefaultLeaf
+            fun verifyForeignDefaults(value: ForeignDefaultConsumer): String {
+                value.foreignTag = "updated"
+                return value.foreignLabel() + value.foreignTag
+            }
             fun main() { println(builder()[0]) }
             """
             let (app, exit, diagnostics) = try m22Build(
@@ -46,6 +60,10 @@ extension JVMBackendTests {
             let run = try java(["-Xverify:all", "-cp", ([app.path] + libraries).joined(separator: ":"), "ConsumerKt"])
             #expect(run.exitCode == 0, "\(run.stderr)")
             #expect(run.stdout == "session\n")
+            let defaults = try jvmTool("javap", ["-p", "-c", "-classpath", ([app.path] + libraries).joined(separator: ":"), "ForeignDefaultConsumer"], root: root).stdout
+            #expect(defaults.contains("java.lang.String foreignLabel()"))
+            #expect(defaults.contains("java.lang.String getForeignTag()"))
+            #expect(defaults.contains("void setForeignTag(java.lang.String)"))
 
             let conflict = """
             interface Left { fun count(): Int = 1 }
@@ -67,7 +85,12 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let result = try compile("""
             interface A { fun f() = "A"; val p2: String get() = "pA" }
-            interface B : A { fun g() = "B"; val p3: String get() = "pB" }
+            interface B : A {
+                fun g() = "B"
+                val p3: String get() = "pB"
+                fun wide(left: Long, right: Double, tail: Long): Long = left + right.toLong() + tail
+                fun discardWide(value: Long, fraction: Double) { val ignored = value + fraction.toLong() }
+            }
             open class C : B
             class D : B { override fun f() = "D" }
             class E : C()
@@ -93,6 +116,8 @@ extension JVMBackendTests {
             let interface = try jvmTool("javap", ["-p", "-c", "-classpath", jar.path, "B"], root: root).stdout
             #expect(interface.contains("access$f$jd(B)"))
             #expect(interface.contains("access$getP2$jd(B)"))
+            #expect(interface.contains("access$wide$jd(B, long, double, long)"))
+            #expect(interface.contains("access$discardWide$jd(B, long, double)"))
 
             let defaults = try jvmTool("javap", ["-p", "-c", "-classpath", jar.path, "B$DefaultImpls"], root: root).stdout
             #expect(defaults.contains("g(B)"))
@@ -103,6 +128,10 @@ extension JVMBackendTests {
             #expect(defaults.contains("B.access$getP3$jd"))
             #expect(defaults.contains("B.access$f$jd"))
             #expect(defaults.contains("B.access$getP2$jd"))
+            #expect(defaults.contains("long wide(B, long, double, long)"))
+            #expect(defaults.contains("void discardWide(B, long, double)"))
+            #expect(defaults.contains("B.access$wide$jd"))
+            #expect(defaults.contains("B.access$discardWide$jd"))
 
             let implementation = try jvmTool("javap", ["-v", "-p", "-c", "-classpath", jar.path, "C"], root: root).stdout
             #expect(implementation.contains("ACC_BRIDGE"))
@@ -110,6 +139,8 @@ extension JVMBackendTests {
             #expect(implementation.contains("invokespecial") && implementation.contains("B.getP3"))
             #expect(implementation.contains("invokespecial") && implementation.contains("B.f"))
             #expect(implementation.contains("invokespecial") && implementation.contains("B.getP2"))
+            #expect(implementation.contains("B.wide"))
+            #expect(implementation.contains("B.discardWide"))
 
             let explicitOverride = try jvmTool("javap", ["-p", "-c", "-classpath", jar.path, "D"], root: root).stdout
             #expect(!explicitOverride.contains("B.f"))
@@ -125,6 +156,12 @@ extension JVMBackendTests {
             public class JavaConsumer {
                 public static void main(String[] args) {
                     B value = new C();
+                    if (value.wide(7L, 2.0, 30L) != 39L ||
+                        B.DefaultImpls.wide(value, 7L, 2.0, 30L) != 39L) {
+                        throw new AssertionError("wide default argument slots");
+                    }
+                    value.discardWide(11L, 3.0);
+                    B.DefaultImpls.discardWide(value, 11L, 3.0);
                     System.out.println(B.DefaultImpls.f(value));
                     System.out.println(B.DefaultImpls.getP2(value));
                     System.out.println(B.DefaultImpls.g(value));
@@ -134,6 +171,7 @@ extension JVMBackendTests {
             """.write(to: root.appendingPathComponent("JavaConsumer.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["-classpath", jar.path, "JavaConsumer.java"], root: root)
             let javaRun = try java(["-classpath", root.path + ":" + jar.path, "JavaConsumer"])
+            #expect(javaRun.exitCode == 0, "\(javaRun.stderr)")
             #expect(javaRun.stdout == "A\npA\nB\npB\n")
         }
     }

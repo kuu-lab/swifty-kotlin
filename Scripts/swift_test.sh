@@ -255,10 +255,16 @@ fi
 parse_failed_tests() {
     local -n __out="$1"
     local line match
+    # swift-corelibs-xctest emits Class.method and a numeric duration.
+    local linux_xctest_failure="^Test Case '([[:alnum:]_]+([.][[:alnum:]_]+)+)' failed [(]-?[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)? seconds[)]"$'\r?''$'
     local -A seen=()
-    while IFS= read -r line; do
+    # A crash can leave a complete failure record without a final newline.
+    # Include that record so a genuine failure cannot be retried as a crash.
+    while IFS= read -r line || [[ -n "$line" ]]; do
         match=""
         if [[ "$line" == *"Test Case '-["* ]] && [[ "$line" =~ "Test Case '-["([^]]+)"]' failed" ]]; then
+            match="${BASH_REMATCH[1]}"
+        elif [[ "$line" == "Test Case '"* ]] && [[ "$line" =~ $linux_xctest_failure ]]; then
             match="${BASH_REMATCH[1]}"
         elif [[ "$line" == *FAILED:* ]] && [[ "$line" =~ ^[[:space:]]*FAILED:[[:space:]]*(.+)$ ]]; then
             match="${BASH_REMATCH[1]}"
@@ -283,12 +289,32 @@ while true; do
     trap 'rm -f "$tmpout"' EXIT
 
     test_exit=0
-    "${command[@]}" 2>&1 | tee "$tmpout" || test_exit=$?
+    tee_exit=0
+    if "${command[@]}" 2>&1 | tee "$tmpout"; then
+        :
+    else
+        # Read PIPESTATUS before any subsequent command overwrites it.
+        # Keep pipefail's rightmost nonzero exit, but do not treat a failed
+        # output capture as a retryable Swift process crash.
+        pipeline_status=("${PIPESTATUS[@]}")
+        tee_exit="${pipeline_status[1]}"
+        test_exit="${pipeline_status[0]}"
+        if (( tee_exit != 0 )); then
+            test_exit="$tee_exit"
+            echo "swift_test.sh: unable to capture Swift test output (tee exit $tee_exit)." >&2
+        fi
+    fi
 
     declare -a unique_failures=()
-    parse_failed_tests unique_failures
+    if (( tee_exit != 0 )); then
+        # Preserve any readable failure records without superseding the
+        # known capture failure if the log itself cannot be read.
+        parse_failed_tests unique_failures || :
+    else
+        parse_failed_tests unique_failures
+    fi
 
-    if (( test_exit != 0 )) && (( ${#unique_failures[@]} == 0 )) \
+    if (( tee_exit == 0 && test_exit != 0 )) && (( ${#unique_failures[@]} == 0 )) \
         && grep -qE '\*\*\* Signal [0-9]+:|Program crashed:|exited with unexpected signal code' "$tmpout"; then
         # Surface an annotation (not just a stderr line) so recurrence of this
         # infra flake is countable from the Actions UI across runs/jobs.
@@ -309,11 +335,25 @@ done
 # mixed XCTest/Swift Testing runs print a zero count for one runner even when
 # another runner succeeds, so a positive count takes precedence.
 if [[ "$supports_parallel_flags" == true && ${#filters[@]} -gt 0 ]] && (( test_exit == 0 )); then
-    if { grep -qF 'No matching test cases were run' "$tmpout" \
-        || grep -qE 'Test run with 0 tests?|Executed 0 tests?' "$tmpout"; } \
-        && ! grep -qE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$tmpout"; then
-        echo "swift_test.sh: no tests matched the filter; check the registered test names." >&2
-        test_exit=1
+    zero_status=0
+    grep -qF 'No matching test cases were run' "$tmpout" || zero_status=$?
+    if (( zero_status == 1 )); then
+        zero_status=0
+        grep -qE 'Test run with 0 tests?|Executed 0 tests?' "$tmpout" || zero_status=$?
+    fi
+    if (( zero_status == 0 )); then
+        positive_status=0
+        grep -qE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$tmpout" || positive_status=$?
+        if (( positive_status == 1 )); then
+            echo "swift_test.sh: no tests matched the filter; check the registered test names." >&2
+            test_exit=1
+        elif (( positive_status > 1 )); then
+            echo "swift_test.sh: unable to scan filtered test output." >&2
+            test_exit=2
+        fi
+    elif (( zero_status > 1 )); then
+        echo "swift_test.sh: unable to scan filtered test output." >&2
+        test_exit=2
     fi
 fi
 

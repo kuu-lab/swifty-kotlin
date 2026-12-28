@@ -25,16 +25,34 @@ cp "$repo/bin/compiler" "$repo/bin/kotlinc"
 cat > "$repo/bin/java" <<'TOOL'
 #!/usr/bin/env bash
 printf 'OK\n'
-printf 'Picked up JAVA_TOOL_OPTIONS: %s\n' "$JAVA_TOOL_OPTIONS" >&2
+selected=0
 if [[ "$BAD_STDERR" == reference.jar && "$*" == *'/reference.jar:'* ]] ||
    [[ "$BAD_STDERR" == candidate && "$*" == *'/candidate HelloKt'* ]]; then
-    printf 'actual program stderr\n' >&2
+    selected=1
 fi
+kind=none
+if [[ "$selected" == 1 ]]; then kind="${BAD_KIND:-text}"; fi
+if [[ "$kind" == before ]]; then printf '\0' >&2; fi
+if [[ ${JAVA_TOOL_OPTIONS+x} ]]; then
+    case "$kind" in
+        embedded) printf 'Picked up JAVA\0_TOOL_OPTIONS: %s\n' "$JAVA_TOOL_OPTIONS" >&2 ;;
+        missing-newline) printf 'Picked up JAVA_TOOL_OPTIONS: %s' "$JAVA_TOOL_OPTIONS" >&2 ;;
+        wrong-note) printf 'Picked up JAVA_TOOL_OPTIONS: wrong\n' >&2 ;;
+        duplicate) printf 'Picked up JAVA_TOOL_OPTIONS: %s\nPicked up JAVA_TOOL_OPTIONS: %s\n' "$JAVA_TOOL_OPTIONS" "$JAVA_TOOL_OPTIONS" >&2 ;;
+        *) printf 'Picked up JAVA_TOOL_OPTIONS: %s\n' "$JAVA_TOOL_OPTIONS" >&2 ;;
+    esac
+fi
+case "$kind" in
+    text) printf 'actual program stderr\n' >&2 ;;
+    after) printf '\0' >&2 ;;
+    extra-newline) printf '\n' >&2 ;;
+esac
 TOOL
 chmod +x "$repo/bin/"*
 export KSWIFTC="$repo/bin/compiler" KOTLINC="$repo/bin/kotlinc" JAVA_BIN="$repo/bin/java"
 export DIFF_BACKEND=jvm DIFF_JVM_STDLIB_JAR='' DIFF_KSWIFTC_FLAGS='' KOTLINC_CLASSPATH=''
 run() { bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt"; }
+export BAD_KIND=text
 for stage in reference.jar candidate; do
     export FAIL_READ="$stage" BAD_STDERR="$stage"
     rc=0
@@ -56,4 +74,30 @@ grep -F 'unexpected stderr' "$repo/out"
 export BAD_STDERR=none
 run > "$repo/out"
 grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-echo 'Strict JVM stderr read status verified'
+if [[ ${1:-} == old-witness ]]; then exit 0; fi
+# A complete launcher note is allowed; any other actual program bytes are not.
+# NUL must not disappear during command substitution at any position.
+for stage in reference.jar candidate; do
+    for kind in before embedded after missing-newline wrong-note duplicate extra-newline; do
+        export BAD_STDERR="$stage" BAD_KIND="$kind"
+        rc=0
+        run > "$repo/out" 2> "$repo/err" || rc=$?
+        [[ "$rc" == 1 ]]
+        grep -aFq 'unexpected stderr' "$repo/out"
+        printf 'PASS unexpected stderr: %s %s\n' "$stage" "$kind"
+    done
+done
+unset JAVA_TOOL_OPTIONS
+for stage in reference.jar candidate; do
+    export BAD_STDERR="$stage" BAD_KIND=after
+    rc=0
+    run > "$repo/out" 2> "$repo/err" || rc=$?
+    [[ "$rc" == 1 ]]
+    grep -aFq 'unexpected stderr' "$repo/out"
+    printf 'PASS unexpected NUL-only stderr: %s\n' "$stage"
+done
+# No launcher options and truly empty program stderr still pass.
+export BAD_STDERR=none
+run > "$repo/out"
+grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
+echo 'Strict JVM stderr read status and exact binary identity verified'

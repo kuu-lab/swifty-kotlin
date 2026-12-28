@@ -11,6 +11,67 @@ struct CoroutineCapturePrefixTests {
         case implicitReceiver
     }
 
+    @Test(arguments: [false, true])
+    func launcherArgumentStoresPreserveSlotOffsetAndOrder(produce: Bool) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let type = TypeSystem().intType
+        let suspendSymbol = SymbolID(rawValue: 410)
+        let parameters = (0..<(produce ? 3 : 2)).map {
+            KIRParameter(symbol: SymbolID(rawValue: Int32(420 + $0)), type: type)
+        }
+        let suspendFunction = KIRFunction(
+            symbol: suspendSymbol, name: interner.intern("capturedBody"),
+            params: parameters, returnType: type,
+            body: [.returnValue(arena.appendExpr(.symbolRef(parameters[1].symbol), type: type))],
+            isSuspend: true, isInline: false
+        )
+        let first = arena.appendExpr(.intLiteral(41), type: type)
+        let second = arena.appendExpr(.intLiteral(82), type: type)
+        let block = arena.appendExpr(.symbolRef(suspendSymbol), type: type)
+        let result = arena.appendTemporary(type: type)
+        let caller = KIRFunction(
+            symbol: SymbolID(rawValue: 411), name: interner.intern("main"),
+            params: [], returnType: type,
+            body: [
+                .constValue(result: block, value: .symbolRef(suspendSymbol)),
+                .call(callee: interner.intern(produce ? "produce" : "launch"),
+                      arguments: [block, first, second], result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            isSuspend: false, isInline: false
+        )
+        let callerID = arena.appendDecl(.function(caller))
+        let suspendID = arena.appendDecl(.function(suspendFunction))
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID, suspendID])],
+            arena: arena
+        )
+        let ctx = try runLowering(module: module, interner: interner, moduleName: "LauncherArgumentOrder")
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let lowered = try #require(arena.decl(callerID)?.function)
+        let setArg = interner.intern("kk_coroutine_launcher_arg_set")
+        let stores = lowered.body.compactMap { instruction -> [KIRExprID]? in
+            guard case let .call(_, name, arguments, _, _, _, _, _) = instruction,
+                  name == setArg else { return nil }
+            return arguments
+        }
+        try #require(stores.count == 2)
+        try #require(stores.allSatisfy { $0.count == 3 })
+        #expect(stores.map { $0[2] } == [first, second])
+        #expect(stores[0][0] == stores[1][0])
+        #expect(arena.expr(stores[0][1]) == .intLiteral(produce ? 1 : 0))
+        #expect(arena.expr(stores[1][1]) == .intLiteral(produce ? 2 : 1))
+        let launchCallee = interner.intern(produce ? "kk_kxmini_produce_with_cont" : "kk_kxmini_launch_with_cont")
+        let launch = try #require(lowered.body.compactMap { instruction -> [KIRExprID]? in
+            guard case let .call(_, name, arguments, _, _, _, _, _) = instruction,
+                  name == launchCallee else { return nil }
+            return arguments
+        }.first)
+        #expect(launch.count == 2)
+        #expect(launch.last == stores[0][0])
+    }
+
     @Test(arguments: ["kk_coroutine_scope_async", "kk_test_run_blocking"], ParameterLayout.allCases)
     func launcherScopeSlotFollowsParameterLayout(callee: String, layout: ParameterLayout) throws {
         let interner = StringInterner()

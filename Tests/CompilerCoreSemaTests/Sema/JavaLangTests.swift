@@ -229,6 +229,22 @@ struct JavaDoubleTests {
         """
         let context = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let owner = try #require(context.symbol("java.lang.Double"))
+        let companion = try #require(sema.symbols.companionObjectSymbol(for: owner))
+        for method in ["isNaN", "isInfinite", "isFinite", "compare", "signum", "sum",
+                       "min", "max", "parseDouble", "toString"] {
+            let call = try #require(memberCallExprIDs(
+                named: method, in: ast, path: context.inputPath(),
+                ctx: context, interner: context.interner
+            ).first)
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let parent = sema.symbols.parentSymbol(for: chosen)
+            #expect(parent == owner || parent == companion)
+            #expect(sema.symbols.symbol(chosen)?.name == context.interner.intern(method))
+        }
     }
 }
 

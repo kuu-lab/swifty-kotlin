@@ -1,4 +1,5 @@
 import ParserProofs.GeneratedEnumCodes
+import ParserProofs.Runtime.WordReader
 import ParserProofs.SemaObjectsVisibility
 import ParserProofs.Runtime.DescriptionTransport
 
@@ -18,23 +19,7 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private abbrev Reader := ReaderT (Array UInt64) (StateT Nat Option)
-
-private def word : Reader UInt64 := do
-  let words ← read
-  let index ← get
-  let value ← words[index]?
-  set (index + 1)
-  return value
-
-private def counted (element : Reader α) : Reader (List α) := do
-  let count := (← word).toNat
-  let remaining := (← read).size - (← get)
-  guard (count ≤ remaining)
-  let mut reversed := []
-  for _ in [:count] do
-    reversed := (← element) :: reversed
-  return reversed.reverse
+open ParserProofs.Runtime.WordReader (Reader word counted decodeAll)
 
 -- Safe-call bit, parameter symbols, (argument index, parameter index) pairs,
 -- (parameter symbol, invocation kind) pairs, and a capture list per argument.
@@ -65,8 +50,7 @@ structure Result where
   symbols : Array UInt64
 
 private def plan (words : Array UInt64) : Option (List UInt64) := do
-  let (call, consumed) ← (readCall.run words).run 0
-  guard (consumed == words.size)
+  let call ← decodeAll readCall words
   return candidates call
 
 -- @describe word ParserProofs.Runtime.CallsInPlacePromotionFFI.run

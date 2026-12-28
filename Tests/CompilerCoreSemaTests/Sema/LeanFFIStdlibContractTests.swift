@@ -101,6 +101,56 @@ struct LeanFFITests {
     }
 
     @Test
+    func manualBridgeRejectsNullInputsAndOutputs() throws {
+        // The public Swift wrappers always supply non-null output pointers.
+        // Resolve the raw C ABI with optional pointers to exercise that boundary.
+        typealias Spans = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<Int>?
+        typealias Cursor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?, UInt8, UInt64) -> UInt64
+        typealias Window = @convention(c) (UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
+                                          UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?) -> Int32
+        typealias Display = @convention(c) (UnsafePointer<UInt64>?, Int, UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<UInt8>?
+        let spans = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_declaration_identifier_spans", as: Spans.self))
+        let cursor = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_class_cursor", as: Cursor.self))
+        let window = try #require(LeanParser.featureSymbol("kswiftk_lean_source_window", as: Window.self))
+        let display = try #require(LeanParser.featureSymbol("kswiftk_lean_type_display", as: Display.self))
+
+        var output = 17
+        #expect(spans(nil, 1, &output) == nil)
+        #expect(spans(nil, 0, nil) == nil)
+        #expect(output == 17)
+
+        var position = 0
+        #expect(cursor(nil, 1, &position, 1, 0) == UInt64.max)
+        #expect(cursor(nil, 0, nil, 1, 0) == UInt64.max)
+        #expect(position == 0)
+        // A zero-length NULL buffer remains a normal empty cursor, not a
+        // malformed FFI argument: Lean's domain-level invalid cursor sentinel.
+        #expect(cursor(nil, 0, &position, 1, 0) == UInt64(UInt32.max) + 1)
+        #expect(cursor(nil, 0, &position, 0, 0) == 0)
+        #expect(position == 0)
+
+        var line = 11
+        var start = 12
+        var stop = 13
+        #expect(window(nil, 1, 1, 0, 0, 0, &line, &start, &stop) == 0)
+        #expect(window(nil, 0, 0, 0, 0, 0, nil, &start, &stop) == 0)
+        #expect(window(nil, 0, 0, 0, 0, 0, &line, nil, &stop) == 0)
+        #expect(window(nil, 0, 0, 0, 0, 0, &line, &start, nil) == 0)
+        #expect(line == 11 && start == 12 && stop == 13)
+
+        #expect(display(nil, 1, nil, 0, &output) == nil)
+        #expect(display(nil, 0, nil, 1, &output) == nil)
+        #expect(display(nil, 0, nil, 0, nil) == nil)
+        #expect(output == 17)
+
+        // A normal non-empty cursor still follows the real Lean computation.
+        let bytes: [UInt8] = [0x12]
+        let value = bytes.withUnsafeBufferPointer { cursor($0.baseAddress, $0.count, &position, 1, 0) }
+        #expect(value == 0x12)
+        #expect(position == 1)
+    }
+
+    @Test
     func callerOwnedVariableCollectionsAndByteInputs() throws {
         // The generated dispatcher uses caller-owned buffers; returned arrays
         // must survive future calls and mutation of another Swift value.
@@ -142,6 +192,85 @@ struct LeanFFITests {
     }
 
     @Test
+    func manualCallbackBridgeRejectsNullRequiredArguments() throws {
+        typealias AppendDependency = @convention(c) (UnsafeMutableRawPointer?, UInt32, UInt8) -> Void
+        typealias ScanDependencies = @convention(c) (UnsafeMutableRawPointer?, UInt32, UnsafeMutableRawPointer?, AppendDependency) -> Void
+        typealias EmitSnapshot = @convention(c) (UnsafeMutableRawPointer?, UInt32) -> Void
+        typealias Schedule = @convention(c) (UnsafePointer<UInt32>?, Int, UnsafeMutableRawPointer?,
+                                            ScanDependencies?, EmitSnapshot?) -> UInt8
+        typealias EmitAnnotation = @convention(c) (UnsafeMutableRawPointer?, UInt64) -> Void
+        typealias ScanAnnotation = @convention(c) (UnsafePointer<UInt8>?, Int, UInt8,
+                                                  UnsafeMutableRawPointer?, EmitAnnotation?) -> UInt
+        typealias ReadConstant = @convention(c) (UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutablePointer<UInt64>?) -> UInt8
+        typealias EmitZip = @convention(c) (UnsafeMutableRawPointer?, UInt64, UInt64, UInt64, UInt64, UInt16, UInt32, UInt32) -> Void
+        typealias DecodeZip = @convention(c) (UnsafePointer<UInt8>?, Int, UInt64, UInt64,
+                                             UnsafeMutableRawPointer?, EmitZip?, UnsafeMutablePointer<UInt64>?) -> UInt64
+        let schedule = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_inline_snapshot_schedule", as: Schedule.self))
+        let scanAnnotation = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_jvm_annotation_value", as: ScanAnnotation.self))
+        let readConstant = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_jvm_annotation_constant", as: ReadConstant.self))
+        let decodeZip = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_decode_zip_directory", as: DecodeZip.self))
+
+        let noDependencies: ScanDependencies = { _, _, _, _ in }
+        let emitSnapshot: EmitSnapshot = { _, _ in }
+        #expect(schedule(nil, 1, nil, noDependencies, emitSnapshot) == 0)
+        #expect(schedule(nil, 0, nil, nil, emitSnapshot) == 0)
+        #expect(schedule(nil, 0, nil, noDependencies, nil) == 0)
+        // An opaque context is not itself a required output buffer.
+        #expect(schedule(nil, 0, nil, noDependencies, emitSnapshot) == 1)
+        let roots: [UInt32] = [7]
+        let scheduled = roots.withUnsafeBufferPointer {
+            schedule($0.baseAddress, $0.count, nil, noDependencies, emitSnapshot)
+        }
+        #expect(scheduled == 1)
+
+        let emitAnnotation: EmitAnnotation = { opaque, word in
+            opaque?.assumingMemoryBound(to: UInt64.self).pointee = word
+        }
+        let annotation: [UInt8] = [73, 0, 7]
+        var entry: UInt64 = 99
+        annotation.withUnsafeBufferPointer { bytes in
+            withUnsafeMutablePointer(to: &entry) { output in
+                let context = UnsafeMutableRawPointer(output)
+                #expect(scanAnnotation(nil, 1, 0, context, emitAnnotation) == UInt.max)
+                #expect(scanAnnotation(bytes.baseAddress, bytes.count, 0, context, nil) == UInt.max)
+                #expect(scanAnnotation(bytes.baseAddress, bytes.count, 0, nil, emitAnnotation) == UInt.max)
+                #expect(output.pointee == 99)
+                #expect(scanAnnotation(nil, 0, 0, context, emitAnnotation) == 0)
+                #expect(output.pointee == 99)
+                #expect(scanAnnotation(bytes.baseAddress, bytes.count, 0, context, emitAnnotation) == 3)
+                #expect(output.pointee == (1 | (7 << 8)))
+            }
+        }
+
+        var bits: UInt64 = 99
+        let constant: [UInt8] = [1, 2, 3, 4]
+        constant.withUnsafeBufferPointer { bytes in
+            #expect(readConstant(nil, 4, 0, &bits) == 0)
+            #expect(readConstant(bytes.baseAddress, bytes.count, 0, nil) == 0)
+            #expect(bits == 99)
+            #expect(readConstant(bytes.baseAddress, bytes.count, 0, &bits) == 1)
+            #expect(bits == 0x01020304)
+        }
+
+        let emitZip: EmitZip = { _, _, _, _, _, _, _, _ in Issue.record("Unexpected ZIP entry") }
+        var errorName: [UInt64] = [11, 12]
+        // Empty EOCD: valid ZIP with no records.
+        let archive: [UInt8] = [0x50, 0x4b, 0x05, 0x06] + Array(repeating: 0, count: 18)
+        errorName.withUnsafeMutableBufferPointer { error in
+            #expect(decodeZip(nil, 1, 100, 100, nil, emitZip, error.baseAddress) == UInt64.max)
+            #expect(decodeZip(nil, 0, 100, 100, nil, nil, error.baseAddress) == UInt64.max)
+            #expect(decodeZip(nil, 0, 100, 100, nil, emitZip, nil) == UInt64.max)
+            #expect(error[0] == 11 && error[1] == 12)
+            #expect(decodeZip(nil, 0, 100, 100, nil, emitZip, error.baseAddress) == 1)
+            let decoded = archive.withUnsafeBufferPointer {
+                decodeZip($0.baseAddress, $0.count, 100, 100, nil, emitZip, error.baseAddress)
+            }
+            #expect(decoded == 0)
+            #expect(error[0] == 11 && error[1] == 12)
+        }
+    }
+
+    @Test
     func fixedRecordFieldsKeepOrderAndWidths() throws {
         let rows = [
             KlibBinaryEncodingInput(code: 0, usesZigZag: 0),
@@ -164,6 +293,28 @@ struct LeanFFITests {
         #expect(result[1].projectionIsStar == 0)
         #expect(result[1].projectionOrdinal == 0)
         #expect(result[1].projectionTypeIndex == 0)
+    }
+
+    @Test
+    func methodDescriptorRejectsNullNonemptyOutputBuffer() throws {
+        typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
+        let descriptor = try #require(LeanParser.featureSymbol(
+            "kswiftk_lean_parser_method_descriptor", as: MethodDescriptor.self
+        ))
+        // The output buffer has one slot per input byte; an empty input has
+        // zero output capacity, so its nil base address remains valid.
+        #expect(descriptor(nil, 0, nil) == 0)
+
+        let bytes = Array("(I)V".utf8)
+        var ends = [Int](repeating: -1, count: bytes.count)
+        bytes.withUnsafeBufferPointer { input in
+            #expect(descriptor(input.baseAddress, input.count, nil) == -1)
+            let count = ends.withUnsafeMutableBufferPointer { output in
+                descriptor(input.baseAddress, input.count, output.baseAddress)
+            }
+            #expect(count == 2)
+        }
+        #expect(ends == [2, 4, -1, -1])
     }
 
     @Test

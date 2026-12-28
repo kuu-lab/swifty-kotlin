@@ -765,6 +765,11 @@ private fun caseArtifactThrowableSubclassToString() {
     println(messageCause.cause === cause)
     println(overridden.toString())
     println(overriddenAny.toString())
+    println(codedAsThrowable.message?.length)
+    println(overriddenAny.toString().length)
+    val sink: Appendable = StringBuilder()
+    sink.append(overriddenAny.toString())
+    println(sink.toString())
 }
 
 inline fun fixtureCapturedInvokeBlock(block: () -> Int): Int = block()

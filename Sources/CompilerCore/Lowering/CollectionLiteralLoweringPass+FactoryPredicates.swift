@@ -153,6 +153,39 @@ extension CollectionLiteralLoweringSupport {
 
 extension CollectionLiteralConstructionLoweringPass {
 
+    private func isDelegatedCollectionConstructorCall(
+        callee: InternedString, symbol: SymbolID?, argumentCount: Int, ctx: KIRContext
+    ) -> Bool {
+        guard callee == ctx.interner.intern("<init>"),
+              let symbol,
+              let signature = ctx.sema?.symbols.functionSignature(for: symbol)
+        else { return false }
+        return argumentCount == signature.parameterTypes.count + 1
+    }
+
+    private func constructsCollectionClass(
+        _ expectedFQName: [InternedString], callee: InternedString, symbol: SymbolID?,
+        result: KIRExprID?, module: KIRModule, sema: SemaModule, interner: StringInterner
+    ) -> Bool {
+        if let symbol,
+           sema.symbols.symbol(symbol)?.kind == .constructor,
+           let owner = sema.symbols.parentSymbol(for: symbol),
+           let ownerInfo = sema.symbols.symbol(owner),
+           ownerInfo.fqName == expectedFQName
+        {
+            return true
+        }
+        guard callee == interner.intern("<init>"),
+              let result,
+              let resultType = module.arena.exprType(result),
+              let resultClass = resolveClassType(resultType, sema: sema),
+              let resultInfo = sema.symbols.symbol(resultClass.classSymbol)
+        else {
+            return false
+        }
+        return resultInfo.fqName == expectedFQName
+    }
+
     func isHashSetConstructor(
         callee: InternedString,
         symbol: SymbolID?,
@@ -165,13 +198,9 @@ extension CollectionLiteralConstructionLoweringPass {
         // Delegated `super(...)` / `this(...)` calls initialize an existing
         // receiver. Their source constructor bodies must run; a factory would
         // allocate a different set and count `this` as a value argument.
-        if callee == ctx.interner.intern("<init>"),
-           let symbol,
-           let signature = ctx.sema?.symbols.functionSignature(for: symbol),
-           arguments.count == signature.parameterTypes.count + 1
-        {
-            return false
-        }
+        guard !isDelegatedCollectionConstructorCall(
+            callee: callee, symbol: symbol, argumentCount: arguments.count, ctx: ctx
+        ) else { return false }
         if callee == lookup.hashSetName {
             return isStdlibCollectionConstructor(
                 symbol: symbol, className: lookup.hashSetName,
@@ -184,24 +213,10 @@ extension CollectionLiteralConstructionLoweringPass {
             ctx.interner.intern("collections"),
             lookup.hashSetName,
         ]
-        if let symbol,
-           sema.symbols.symbol(symbol)?.kind == .constructor,
-           let owner = sema.symbols.parentSymbol(for: symbol),
-           let ownerInfo = sema.symbols.symbol(owner),
-           ownerInfo.fqName == expectedFQName
-        {
-            return true
-        }
-
-        guard callee == ctx.interner.intern("<init>"),
-              let result,
-              let resultType = module.arena.exprType(result),
-              let resultClass = resolveClassType(resultType, sema: sema),
-              let resultInfo = sema.symbols.symbol(resultClass.classSymbol)
-        else {
-            return false
-        }
-        return resultInfo.fqName == expectedFQName
+        return constructsCollectionClass(
+            expectedFQName, callee: callee, symbol: symbol, result: result,
+            module: module, sema: sema, interner: ctx.interner
+        )
     }
 
     /// KUU-1361: `java.util.TreeSet`/`java.util.TreeMap` constructors are
@@ -221,35 +236,18 @@ extension CollectionLiteralConstructionLoweringPass {
         // Same delegated `super(...)` / `this(...)` exclusion as
         // `isHashSetConstructor`: a factory here would drop the subclass's
         // comparator into a discarded box instead of running `__kk_tree_*_init`.
-        if callee == ctx.interner.intern("<init>"),
-           let symbol,
-           let signature = sema.symbols.functionSignature(for: symbol),
-           arguments.count == signature.parameterTypes.count + 1
-        {
-            return false
-        }
+        guard !isDelegatedCollectionConstructorCall(
+            callee: callee, symbol: symbol, argumentCount: arguments.count, ctx: ctx
+        ) else { return false }
         let expectedFQName = [
             ctx.interner.intern("java"),
             ctx.interner.intern("util"),
             className,
         ]
-        if let symbol,
-           sema.symbols.symbol(symbol)?.kind == .constructor,
-           let owner = sema.symbols.parentSymbol(for: symbol),
-           let ownerInfo = sema.symbols.symbol(owner),
-           ownerInfo.fqName == expectedFQName
-        {
-            return true
-        }
-        guard callee == ctx.interner.intern("<init>"),
-              let result,
-              let resultType = module.arena.exprType(result),
-              let resultClass = resolveClassType(resultType, sema: sema),
-              let resultInfo = sema.symbols.symbol(resultClass.classSymbol)
-        else {
-            return false
-        }
-        return resultInfo.fqName == expectedFQName
+        return constructsCollectionClass(
+            expectedFQName, callee: callee, symbol: symbol, result: result,
+            module: module, sema: sema, interner: ctx.interner
+        )
     }
 
     func isTreeSetConstructor(
@@ -294,6 +292,12 @@ extension CollectionLiteralConstructionLoweringPass {
         case sortedMap
     }
 
+    private enum SortedConstructorArgumentKind {
+        case sorted
+        case comparator
+        case collection
+    }
+
     private func sortedConstructorArgumentKind(
         symbol: SymbolID?,
         argument: KIRExprID,
@@ -301,29 +305,32 @@ extension CollectionLiteralConstructionLoweringPass {
         collectionSimpleNames: Set<String>,
         module: KIRModule,
         ctx: KIRContext
-    ) -> String? {
+    ) -> SortedConstructorArgumentKind? {
         guard let sema = ctx.sema else { return nil }
-        var candidates: [SemanticSymbol?] = []
+        // Always retain both candidate positions, even for unresolved
+        // constructors or signatures without a declared parameter.
+        let declaredCandidate: SemanticSymbol?
         if let symbol,
            let paramType = sema.symbols.functionSignature(for: symbol)?.parameterTypes.first
         {
-            candidates.append(resolveClassTypeSymbol(paramType, sema: sema)?.symbol)
+            declaredCandidate = resolveClassTypeSymbol(paramType, sema: sema)?.symbol
+        } else {
+            declaredCandidate = nil
         }
-        candidates.append(nil)
-        if let argumentType = module.arena.exprType(argument) {
-            candidates[1] = resolveClassTypeSymbol(argumentType, sema: sema)?.symbol
+        let actualCandidate = module.arena.exprType(argument).flatMap {
+            resolveClassTypeSymbol($0, sema: sema)?.symbol
         }
-        for candidate in candidates {
+        for candidate in [declaredCandidate, actualCandidate] {
             guard let candidate else { continue }
             let simpleName = ctx.interner.resolve(candidate.fqName.last ?? candidate.name)
             if sortedSimpleNames.contains(simpleName) {
-                return "sorted"
+                return .sorted
             }
             if simpleName == "Comparator" {
-                return "comparator"
+                return .comparator
             }
             if collectionSimpleNames.contains(simpleName) {
-                return "collection"
+                return .collection
             }
         }
         return nil
@@ -356,11 +363,11 @@ extension CollectionLiteralConstructionLoweringPass {
             ctx: ctx
         )
         switch kind {
-        case "sorted":
+        case .some(.sorted):
             return .sortedSet
-        case "collection":
+        case .some(.collection):
             return .collection
-        case "comparator":
+        case .some(.comparator):
             return .emptyOrComparator
         default:
             if state.setExprIDs.contains(argument.rawValue)
@@ -395,11 +402,11 @@ extension CollectionLiteralConstructionLoweringPass {
             ctx: ctx
         )
         switch kind {
-        case "sorted":
+        case .some(.sorted):
             return .sortedMap
-        case "collection":
+        case .some(.collection):
             return .map
-        case "comparator":
+        case .some(.comparator):
             return .emptyOrComparator
         default:
             if state.mapExprIDs.contains(argument.rawValue) {

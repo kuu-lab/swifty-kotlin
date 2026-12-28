@@ -48,6 +48,27 @@ enum LeanBatchCall {
     }
 }
 
+extension LeanParser {
+    /// Read a length-prefixed UTF-8 string from a nonnegative cursor.
+    /// Once a valid header is consumed, payload failure leaves the cursor after that header.
+    static func readCountedUTF8(_ words: [UInt64], at offset: inout Int) -> String? {
+        let count = words.count
+        guard offset < count, words[offset] <= UInt64(Int.max) else { return nil }
+        let byteCount = Int(words[offset])
+        offset += 1
+        guard byteCount <= count - offset else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(byteCount)
+        for index in offset ..< offset + byteCount {
+            let word = words[index]
+            guard word <= 255 else { return nil }
+            bytes.append(UInt8(word))
+        }
+        offset += byteCount
+        return String(decoding: bytes, as: UTF8.self)
+    }
+}
+
 package enum LeanCLIArguments {
     static func encode(_ arguments: [String]) -> [UInt8] {
         var bytes: [UInt8] = []
@@ -72,6 +93,12 @@ package enum LeanCLIArguments {
 }
 
 extension LeanParser {
+    static func appendUInt64LE(_ bytes: inout [UInt8], _ value: UInt64) {
+        for shift in stride(from: 0, through: 56, by: 8) {
+            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
+        }
+    }
+
     private typealias TypedWordBatch = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
 
     private static let typedWordBatchEntry = featureSymbol(
@@ -175,6 +202,16 @@ extension LeanScanRequest {
 }
 
 extension LeanParser {
+    /// Decodes exactly the declared byte count from low-to-high bytes of each word.
+    static func unpackBytes(_ words: ArraySlice<UInt64>, count: Int) -> [UInt8]? {
+        guard count >= 0,
+              words.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+        else { return nil }
+        return (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: words[words.startIndex + index / 8] >> (8 * (index % 8)))
+        }
+    }
+
     /// Runs one single-row scan operation through the generated typed
     /// dispatch. Returns nil when the binding or the operation is
     /// unavailable.
@@ -208,6 +245,13 @@ extension LeanParser {
     }
 }
 
+extension LeanParser {
+    static func appendByteWords(_ bytes: some Collection<UInt8>, to words: inout [UInt64]) {
+        words.append(UInt64(bytes.count))
+        words.append(contentsOf: bytes.lazy.map(UInt64.init))
+    }
+}
+
 enum LeanWordError: Error { case rejected }
 
 protocol LeanWordRequest {
@@ -223,44 +267,34 @@ struct LeanWordTransport: Sendable {
     typealias Entry = @convention(c) (UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>?, Int) -> UInt64
     let invoke: Entry
 
-    private func withBuffers<R: LeanWordRequest, T>(
-        _ type: R.Type, count: Int, encode: (UnsafeMutableBufferPointer<UInt64>) -> Void,
-        decode: (UnsafeBufferPointer<UInt64>) throws -> T
-    ) throws -> T {
-        try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 1 + count * R.inputWidth) { input in
-            try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: count * R.outputWidth) { output in
+    func call<R: LeanWordRequest>(_ row: R) throws -> R.Result {
+        try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 1 + R.inputWidth) { input in
+            try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: R.outputWidth) { output in
                 input[0] = R.key
-                encode(input)
+                row.encode(into: input, at: 1)
                 guard invoke(input.baseAddress, input.count, output.baseAddress, output.count) == output.count
                 else { throw LeanWordError.rejected }
-                return try decode(UnsafeBufferPointer(output))
-            }
-        }
-    }
-
-    func call<R: LeanWordRequest>(_ row: R) throws -> R.Result {
-        try withBuffers(R.self, count: 1, encode: { row.encode(into: $0, at: 1) },
-                        decode: {
-                            guard let decoded = R.decode($0, at: 0) else { throw LeanWordError.rejected }
-                            return decoded
-                        })
-    }
-
-    func call<R: LeanWordRequest>(_ rows: [R]) throws -> [R.Result] {
-        try withBuffers(R.self, count: rows.count, encode: { input in
-            for (index, row) in rows.enumerated() {
-                row.encode(into: input, at: 1 + index * R.inputWidth)
-            }
-        }, decode: { output in
-            try rows.indices.map {
-                guard let decoded = R.decode(output, at: $0 * R.outputWidth) else { throw LeanWordError.rejected }
+                guard let decoded = R.decode(UnsafeBufferPointer(output), at: 0)
+                else { throw LeanWordError.rejected }
                 return decoded
             }
-        })
+        }
     }
 }
 
 extension LeanParser {
+    static func appendManifestString(_ string: String?, to input: inout [UInt64]) {
+        guard let string else {
+            input.append(0)
+            input.append(0)
+            return
+        }
+        let units = string.utf16.map(UInt64.init)
+        input.append(1)
+        input.append(UInt64(units.count))
+        input.append(contentsOf: units)
+    }
+
     static let wordTransport = featureSymbol("kswiftk_typed_invoke", as: LeanWordTransport.Entry.self)
         .map(LeanWordTransport.init)
 }
