@@ -965,6 +965,18 @@ private fun caseCharArrayBulkCopyABI() {
     printBuilderChars(overlapping)
     builder.toCharArray(target, 4, 0, 0)
     printBuilderChars(target)
+
+    println("[wasm_array_of_nulls_negative_size]")
+    for (size in intArrayOf(-1, -2, Int.MIN_VALUE)) {
+        try { println(arrayOfNulls<String>(size).size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+    }
+    println(arrayOfNulls<String>(0).size)
+    val nullable = arrayOfNulls<String>(2)
+    println(nullable.size == 2)
+    println(nullable[0] == null && nullable[1] == null)
+    nullable[0] = "ok"
+    println(nullable[0] == "ok" && nullable[1] == null)
 }
 
 private fun mixedByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
