@@ -11,29 +11,6 @@ extension NativeEmitter {
         let entryBlock: LLVMCAPIBindings.LLVMBasicBlockRef?
         let allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef?
         let internalFunctions: InternalFunctionAccess
-
-        init(
-            builder: LLVMCAPIBindings.LLVMBuilderRef,
-            int64Type: LLVMCAPIBindings.LLVMTypeRef,
-            zeroValue: LLVMCAPIBindings.LLVMValueRef,
-            context: LLVMCAPIBindings.LLVMContextRef? = nil,
-            module: LLVMCAPIBindings.LLVMModuleRef? = nil,
-            typeLowering: LLVMTypeLowering? = nil,
-            entryBlock: LLVMCAPIBindings.LLVMBasicBlockRef? = nil,
-            allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef? = nil,
-            internalFunctions: InternalFunctionAccess
-        ) {
-            self.builder = builder
-            self.int64Type = int64Type
-            self.zeroValue = zeroValue
-            self.context = context
-            self.module = module
-            self.typeLowering = typeLowering
-            self.entryBlock = entryBlock
-            self.allocaBuilder = allocaBuilder
-            self.internalFunctions = internalFunctions
-        }
-
     }
 
     private static let shiftBuiltins: [String: LeanNativeShiftPlanner.Builtin] = [
@@ -197,30 +174,30 @@ extension NativeEmitter {
             // sourced from a collection element) are raw Int64 handles even though their
             // semantic type is .stringStruct. Extracting a struct field from such a value
             // crashes LLVM, so confirm the actual LLVM value is an aggregate before doing so.
+            let aggregate: LLVMCAPIBindings.LLVMValueRef
+            let name: String
             if let firstType,
                let typeSystem,
                case .stringStruct = typeSystem.kind(of: firstType),
                bindings.isAggregateStructValue(lhs)
             {
-                lowered = bindings.buildExtractValue(
-                    state.builder,
-                    aggregate: lhs,
-                    index: 1,
-                    name: "string_length_\(instructionIndex)"
-                )
+                aggregate = lhs
+                name = "string_length_\(instructionIndex)"
             } else if let bridged = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
                 lhs,
                 suffix: "string_length_raw_\(instructionIndex)"
             ) {
-                lowered = bindings.buildExtractValue(
-                    state.builder,
-                    aggregate: bridged,
-                    index: 1,
-                    name: "string_length_raw_\(instructionIndex)"
-                )
+                aggregate = bridged
+                name = "string_length_raw_\(instructionIndex)"
             } else {
                 return (false, nil)
             }
+            lowered = bindings.buildExtractValue(
+                state.builder,
+                aggregate: aggregate,
+                index: 1,
+                name: name
+            )
         case "kk_op_add":
             lowered = bindings.buildAdd(state.builder, lhs: lhs, rhs: rhs, name: "add_\(instructionIndex)")
         case "__kk_int_range_induction_add":
