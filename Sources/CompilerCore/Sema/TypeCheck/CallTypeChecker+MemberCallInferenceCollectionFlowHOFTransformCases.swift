@@ -296,7 +296,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
 
                 if isMapReceiver {
-                    _ = bindBundledMapSourceFunction()
+                    _ = bindBundledMapSourceFunction(locals: &locals)
                 }
             }
 

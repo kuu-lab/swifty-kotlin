@@ -864,7 +864,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
     @discardableResult
-    func bindBundledMapSourceFunction(matchingLambdaReturnType: TypeID? = nil) -> Bool {
+    func bindBundledMapSourceFunction(matchingLambdaReturnType: TypeID? = nil, locals _: inout LocalBindings) -> Bool {
         guard isMapReceiver, !isSequenceReceiver else {
             return false
         }
