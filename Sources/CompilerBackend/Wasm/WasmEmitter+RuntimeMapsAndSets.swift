@@ -579,6 +579,17 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    private static func emitSetMutationEquality(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        // Do not consume another element or mutate the set after user equals throws.
+        code.globalGet(ctx.thrownGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitMutableSetAddBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -601,7 +612,7 @@ extension WasmRuntimeHelpers {
         code.elementAddress(array: arrL, index: iL)
         code.i64Load(offset: 0)
         code.localGet(1)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitSetMutationEquality(&code, ctx: ctx)
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()
@@ -698,7 +709,7 @@ extension WasmRuntimeHelpers {
         code.elementAddress(array: arrL, index: iL)
         code.i64Load(offset: 0)
         code.localGet(1)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitSetMutationEquality(&code, ctx: ctx)
         code.i64Const(0)
         code.op(WasmOpcode.i64Ne)
         code.openIf()

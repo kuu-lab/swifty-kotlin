@@ -288,6 +288,8 @@ extension WasmCodegenTests {
         let throwingClear = SymbolID(rawValue: 14)
         let addAt = SymbolID(rawValue: 15)
         let throwingAddAt = SymbolID(rawValue: 16)
+        let throwingEquals = SymbolID(rawValue: 17)
+        let laterEquals = SymbolID(rawValue: 18)
         let printlnRaw = interner.intern("__kk_println_raw")
 
         func constant(_ kind: KIRExprKind, into body: inout [KIRInstruction]) -> KIRExprID {
@@ -330,6 +332,24 @@ extension WasmCodegenTests {
                 symbol: symbol, name: "customMutation\(symbol.rawValue)", params: parameters, body: body
             )))
         }
+
+        let eqParameters = [
+            KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0)),
+            KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0)),
+        ]
+        var firstEqualsBody: [KIRInstruction] = []
+        let eqReceiver = constant(.symbolRef(eqParameters[0].symbol), into: &firstEqualsBody)
+        let firstMessage = constant(.stringLiteral(interner.intern("set first equals")), into: &firstEqualsBody)
+        firstEqualsBody.append(println(printlnRaw, firstMessage))
+        firstEqualsBody.append(.rethrow(value: eqReceiver))
+        var laterEqualsBody: [KIRInstruction] = []
+        let eqArgument = constant(.symbolRef(eqParameters[1].symbol), into: &laterEqualsBody)
+        let laterMessage = constant(.stringLiteral(interner.intern("set later equals")), into: &laterEqualsBody)
+        laterEqualsBody.append(println(printlnRaw, laterMessage))
+        let laterMatch = call("kk_op_eq", [
+            eqArgument, constant(.intLiteral(77), into: &laterEqualsBody),
+        ], into: &laterEqualsBody)
+        laterEqualsBody.append(.returnValue(laterMatch))
 
         var body: [KIRInstruction] = []
         func install(_ interface: String, slot: Int64, implementation: SymbolID) -> KIRExprID {
@@ -375,6 +395,34 @@ extension WasmCodegenTests {
         body.append(println(printlnRaw, oldView))
         let replacementInParent = call("__kk_list_get", [list, zero], into: &body)
         body.append(println(printlnRaw, replacementInParent))
+
+        let firstEqualsObject = call("__kk_illegal_state_exception_new", [], into: &body)
+        let laterEqualsObject = call("kk_object_new", [
+            two, constant(.intLiteral(4242), into: &body),
+        ], into: &body)
+        let setElements = call("kk_array_new", [two], into: &body)
+        _ = call("kk_array_set", [setElements, zero, firstEqualsObject], into: &body)
+        _ = call("kk_array_set", [setElements, one, laterEqualsObject], into: &body)
+        let mutableSet = call("__kk_hash_set_of", [setElements, two], into: &body)
+        let setVersion = call("__kk_wasm_list_modcount", [mutableSet], into: &body)
+        // Register after construction so initial set deduplication cannot call these overrides.
+        _ = call("kk_object_register_equals_override", [
+            firstEqualsObject, constant(.symbolRef(throwingEquals), into: &body),
+        ], into: &body)
+        _ = call("kk_object_register_equals_override", [
+            laterEqualsObject, constant(.symbolRef(laterEquals), into: &body),
+        ], into: &body)
+        for (name, target) in [("__kk_mutable_set_add", Int64(88)), ("__kk_mutable_set_remove", Int64(77))] {
+            let exception = arena.appendExpr(.unit)
+            let result = call(name, [mutableSet, constant(.intLiteral(target), into: &body)],
+                              thrownResult: exception, into: &body)
+            emitInteger(call("kk_op_eq", [exception, firstEqualsObject], into: &body))
+            emitInteger(call("kk_op_eq", [result, zero], into: &body))
+            emitInteger(call("__kk_set_size", [mutableSet], into: &body))
+            emitInteger(call("kk_op_eq", [
+                call("__kk_wasm_list_modcount", [mutableSet], into: &body), setVersion,
+            ], into: &body))
+        }
         let ordinaryMap = install("kotlin.collections.MutableMap", slot: 0, implementation: put)
         let ordinaryList = install("kotlin.collections.MutableList", slot: 2, implementation: add)
         let failingMap = install("kotlin.collections.MutableMap", slot: 0, implementation: throwingPut)
@@ -459,6 +507,10 @@ extension WasmCodegenTests {
             implementation(throwingClear, arity: 1, result: "clear", throwsError: true),
             implementation(addAt, arity: 3, result: "custom indexed add", throwsError: false),
             implementation(throwingAddAt, arity: 3, result: "addAt", throwsError: true),
+            arena.appendDecl(.function(makeFunction(symbol: throwingEquals, name: "throwingSetEquals",
+                                                   params: eqParameters, body: firstEqualsBody))),
+            arena.appendDecl(.function(makeFunction(symbol: laterEquals, name: "laterSetEquals",
+                                                   params: eqParameters, body: laterEqualsBody))),
         ]
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let wasm = try emit(module, entry: main)
@@ -473,6 +525,8 @@ extension WasmCodegenTests {
         #expect(result.status == 0, "\(result.stderr)")
         #expect(result.stdout == [
             "value", "1", "value", "1", "value", "key", "key", "value",
+            "set first equals", "1", "1", "2", "1",
+            "set first equals", "1", "1", "2", "1",
             "custom put", "custom add", "custom old value", "custom removed value", "custom clear", "custom indexed add", "caught put", "caught add",
             "caught source set", "caught source removeAt", "caught source clear", "caught source addAt",
             "caught out-of-bounds set", "caught read-only set", "value",
