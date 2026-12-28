@@ -1220,19 +1220,24 @@ extension JVMFunctionBuilder {
         let isExtension = program.extensionSymbols.contains(symbol)
             || context.jvmImports?.isExtension(symbol) == true
 
-        if let reference = program.references[symbol] {
+        func conventionArguments(_ parameters: [JVMValueType]) throws -> [JVMValue] {
             let arguments: [JVMValue]
             if isExtension {
-                guard let receiverType = reference.parameters.first else {
+                guard let receiverType = parameters.first else {
                     throw fail("JVM for-loop extension \(name)() has no receiver parameter.", id)
                 }
                 arguments = [try convert(receiver, to: receiverType)]
             } else {
                 arguments = []
             }
-            guard arguments.count == reference.parameters.count else {
+            guard arguments.count == parameters.count else {
                 throw fail("JVM for-loop \(name)() argument count mismatch.", id)
             }
+            return arguments
+        }
+
+        if let reference = program.references[symbol] {
+            let arguments = try conventionArguments(reference.parameters)
             let result = reference.result == .unit ? nil : try value(resultType)
             instructions.append(.call(reference, arguments, result))
             return result
@@ -1245,18 +1250,7 @@ extension JVMFunctionBuilder {
             return nil
         }
 
-        let arguments: [JVMValue]
-        if isExtension {
-            guard let receiverType = method.parameters.first else {
-                throw fail("JVM for-loop extension \(name)() has no receiver parameter.", id)
-            }
-            arguments = [try convert(receiver, to: receiverType)]
-        } else {
-            arguments = []
-        }
-        guard arguments.count == method.parameters.count else {
-            throw fail("JVM for-loop \(name)() argument count mismatch.", id)
-        }
+        let arguments = try conventionArguments(method.parameters)
 
         let dispatchReceiver: JVMValue?
         if method.isStatic {
@@ -1304,6 +1298,17 @@ extension JVMFunctionBuilder {
         let one = try constant(.int(1), .int), next = try value(.int)
         instructions.append(.binary(.add, counter, one, next))
         instructions.append(.copy(next, counter))
+    }
+
+    private func firstLoopTypeArgument(of expression: ExprID) -> TypeArg? {
+        guard let semantic = program.sema.bindings.exprType(for: expression),
+              case let .classType(type) = program.sema.types.kind(of: semantic) else { return nil }
+        return type.args.first
+    }
+
+    private func loweredLoopElement(_ argument: TypeArg) throws -> JVMValueType {
+        if let type = argument.projectionComponents.type { return try program.type(type) }
+        return .reference("java/lang/Object", nullable: true)
     }
 
     func sequenceLoop(
@@ -1364,26 +1369,12 @@ extension JVMFunctionBuilder {
             try mapEntryLoop(name, source, body, id, destructuringNames: destructuringNames, label: loopLabel)
             return
         }
-        let explicitElementType: TypeID? = {
-            guard let semantic = program.sema.bindings.exprType(for: iterable),
-                  case let .classType(type) = program.sema.types.kind(of: semantic),
-                  let argument = type.args.first else { return nil }
-            switch argument {
-            case let .invariant(type), let .out(type), let .in(type): return type
-            case .star: return nil
-            }
-        }()
+        let explicitElementType = firstLoopTypeArgument(of: iterable)?.projectionComponents.type
         let semanticElementType = loopBinding?.elementType ?? explicitElementType ?? jvmIterableElementType
         let elementType: JVMValueType
         if withIndexReceiver != nil, let loopBinding { elementType = try program.type(loopBinding.elementType) }
-        else if withIndexReceiver != nil,
-                let semantic = program.sema.bindings.exprType(for: iterable),
-                case let .classType(type) = program.sema.types.kind(of: semantic),
-                let argument = type.args.first {
-            switch argument {
-            case let .invariant(type), let .out(type), let .in(type): elementType = try program.type(type)
-            case .star: elementType = .reference("java/lang/Object", nullable: true)
-            }
+        else if withIndexReceiver != nil, let argument = firstLoopTypeArgument(of: iterable) {
+            elementType = try loweredLoopElement(argument)
         }
         else if source.type.isCharSequence { elementType = .char }
         else if source.type.referenceName == "kotlin/ranges/IntRange" || source.type.referenceName == "kotlin/ranges/IntProgression" { elementType = .int }
@@ -1392,11 +1383,8 @@ extension JVMFunctionBuilder {
         // A map's first type argument is its key type, not the element type
         // produced by a user-declared iterator(); use Sema's next() type.
         else if usesUserIterator, iterableIsMap, let loopBinding { elementType = try program.type(loopBinding.elementType) }
-        else if let semantic = program.sema.bindings.exprType(for: iterable), case let .classType(t) = program.sema.types.kind(of: semantic), let arg = t.args.first {
-            switch arg {
-            case let .invariant(t), let .out(t), let .in(t): elementType = try program.type(t)
-            case .star: elementType = .reference("java/lang/Object", nullable: true)
-            }
+        else if let argument = firstLoopTypeArgument(of: iterable) {
+            elementType = try loweredLoopElement(argument)
         } else if let loopBinding { elementType = try program.type(loopBinding.elementType) }
         else if let jvmIterableElementType { elementType = try program.type(jvmIterableElementType) }
         else if let iterableElementType = iterableElementTypeFromSemanticType(iterable) {
@@ -1425,13 +1413,8 @@ extension JVMFunctionBuilder {
             if source.type.isCharSequence { indexedElementType = .char }
             else if source.type.referenceName == "kotlin/ranges/IntRange" { indexedElementType = .int }
             else if source.type.referenceName?.hasPrefix("[") == true { indexedElementType = try arrayComponent(source.type) }
-            else if let semantic = program.sema.bindings.exprType(for: withIndexReceiver),
-                    case let .classType(type) = program.sema.types.kind(of: semantic),
-                    let argument = type.args.first {
-                switch argument {
-                case let .invariant(type), let .out(type), let .in(type): indexedElementType = try program.type(type)
-                case .star: indexedElementType = .reference("java/lang/Object", nullable: true)
-                }
+            else if let argument = firstLoopTypeArgument(of: withIndexReceiver) {
+                indexedElementType = try loweredLoopElement(argument)
             } else { throw fail("JVM withIndex requires an iterable receiver.", id) }
         } else { indexedElementType = nil }
 
@@ -1453,6 +1436,18 @@ extension JVMFunctionBuilder {
             _ = try expression(body, discarded: true)
             loops.removeLast()
         }
+        func storeLoopElement(_ element: JVMValue, counter: JVMValue?) throws {
+            if let counter {
+                let item = try makeIndexedValue(counter, element, as: elementType)
+                instructions.append(.copy(item, local))
+                try incrementWithIndexCounter(counter)
+            } else {
+                let stored: JVMValue
+                if let loopElementBoxType { stored = try convert(element, to: loopElementBoxType) }
+                else { stored = element }
+                instructions.append(.copy(stored, local))
+            }
+        }
         if source.type.referenceName?.hasPrefix("[") == true || source.type.isCharSequence {
             let index = try value(.int), withIndexCounter = indexedElementType == nil ? nil : try value(.int)
             let fixedSize = source.type.referenceName != "java/lang/String" && source.type.referenceName?.hasPrefix("[") != true ? nil : try textLength(source)
@@ -1462,17 +1457,8 @@ extension JVMFunctionBuilder {
             let size = try fixedSize ?? textLength(source)
             let check = try value(.boolean); instructions.append(.binary(.lessThan, index, size, check)); instructions.append(.jumpIfFalse(check, exit))
             let element = try indexedRead(source, index: index, type: indexedElementType ?? elementType)
-            if let withIndexCounter {
-                try checkWithIndexCounter(withIndexCounter)
-                let item = try makeIndexedValue(withIndexCounter, element, as: elementType)
-                instructions.append(.copy(item, local))
-                try incrementWithIndexCounter(withIndexCounter)
-            } else {
-                let storedElement: JVMValue
-                if let loopElementBoxType { storedElement = try convert(element, to: loopElementBoxType) }
-                else { storedElement = element }
-                instructions.append(.copy(storedElement, local))
-            }
+            if let withIndexCounter { try checkWithIndexCounter(withIndexCounter) }
+            try storeLoopElement(element, counter: withIndexCounter)
             try emitBody()
             mark(advance)
             let one = try constant(.int(1), .int)
@@ -1545,16 +1531,7 @@ extension JVMFunctionBuilder {
             } else {
                 next = try jdkIteratorNext(iterator, resolved: indexedElementType ?? elementType)!
             }
-            if let withIndexCounter {
-                let item = try makeIndexedValue(withIndexCounter, next, as: elementType)
-                instructions.append(.copy(item, local))
-                try incrementWithIndexCounter(withIndexCounter)
-            } else {
-                let storedNext: JVMValue
-                if let loopElementBoxType { storedNext = try convert(next, to: loopElementBoxType) }
-                else { storedNext = next }
-                instructions.append(.copy(storedNext, local))
-            }
+            try storeLoopElement(next, counter: withIndexCounter)
             try emitBody()
             mark(advance); jump(test)
         }
@@ -1581,11 +1558,6 @@ extension JVMFunctionBuilder {
             return nil
         }
 
-        switch elementArgument {
-        case let .invariant(type), let .out(type), let .in(type):
-            return type
-        case .star:
-            return program.sema.types.anyType
-        }
+        return elementArgument.projectionComponents.type ?? program.sema.types.anyType
     }
 }
