@@ -233,20 +233,9 @@ extension CallTypeChecker {
             return nil
         }
         let isArrayReceiver = receiverClassification.isArrayReceiver
-        let isIterableWindowedTransformCall: Bool = {
-            guard memberName == "windowed",
-                  (2...4).contains(args.count),
-                  receiverClassification.isIterableReceiver,
-                  let lastArgExpr = args.last?.expr,
-                  let lastArgExprNode = ctx.ast.arena.expr(lastArgExpr)
-            else {
-                return false
-            }
-            return lastArgExprNode.isLambdaOrCallableRef
-        }()
-        let isIterableChunkedTransformCall: Bool = {
-            guard memberName == "chunked",
-                  args.count == 2,
+        let isIterableTransformCall: Bool = {
+            guard (memberName == "windowed" && (2...4).contains(args.count))
+                    || (memberName == "chunked" && args.count == 2),
                   receiverClassification.isIterableReceiver,
                   let lastArgExpr = args.last?.expr,
                   let lastArgExprNode = ctx.ast.arena.expr(lastArgExpr)
@@ -273,8 +262,7 @@ extension CallTypeChecker {
                 // conversion members available from their static Array type.
                 || (isArrayReceiver && (memberName == "asSequence" || memberName == "joinToString"))
                 || admitIterableReceiver
-                || isIterableWindowedTransformCall
-                || isIterableChunkedTransformCall
+                || isIterableTransformCall
                 || (isReceiverOnlyNarrowingFallback && receiverClassification.isIterableReceiver)
         else {
             return nil
@@ -891,9 +879,6 @@ extension CallTypeChecker {
             types: sema.types,
             symbols: sema.symbols
         )
-        guard !roots.isEmpty else {
-            return nil
-        }
         var queue: [SymbolID] = roots
         var queueHead = 0
         var visited: Set<SymbolID> = []

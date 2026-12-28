@@ -82,16 +82,21 @@ struct CollectionChunkedBindingTests {
             fun Iterable<Int>.chunked(size: Int, transform: (List<Int>) -> Char): List<Char>? = null
             fun chunkedTransform(values: List<Int>, fallback: Char): List<Char>? =
                 values.chunked(2) { fallback }
+            fun namedChunkedTransform(values: List<Int>, fallback: Char): List<Char>? =
+                values.chunked(size = 2) { fallback }
             """,
             includeStdlib: false
         )
-        let body = try findKIRFunctionBody(named: "chunkedTransform", in: try #require(ctx.kir), interner: ctx.interner)
+        let kir = try #require(ctx.kir)
         let symbols = try #require(ctx.sema).symbols
         let expectedFQName = ["kotlin", "collections", "chunked"].map(ctx.interner.intern)
-        #expect(body.contains { instruction in
-            guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction else { return false }
-            return symbols.symbol(symbol)?.fqName == expectedFQName
-        })
+        for name in ["chunkedTransform", "namedChunkedTransform"] {
+            let body = try findKIRFunctionBody(named: name, in: kir, interner: ctx.interner)
+            #expect(body.contains { instruction in
+                guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbols.symbol(symbol)?.fqName == expectedFQName
+            })
+        }
     }
 
     @Test
