@@ -106,6 +106,18 @@ struct IterableSetOperationDeclarationTests {
             fun standardMutableCollectionAverage(mutableValues: MutableCollection<Double>): Double = mutableValues.average()
             fun badMutableCollectionSum(badValues: MutableCollection<Int>) = badValues.sum(1)
             fun badMutableCollectionAverage(badValues: MutableCollection<Int>) = badValues.average(1)
+            fun Collection<String>.sum(): String = "words"
+            fun Collection<Boolean>.average(): String = "flags"
+            fun MutableCollection<String>.sum(): String = "mutable words"
+            fun MutableCollection<Boolean>.average(): String = "mutable flags"
+            fun ownWords(words: Collection<String>): String = words.sum()
+            fun ownFlags(words: Collection<Boolean>): String = words.average()
+            fun ownMutableWords(mutableWords: MutableCollection<String>): String = mutableWords.sum()
+            fun ownMutableFlags(mutableWords: MutableCollection<Boolean>): String = mutableWords.average()
+            fun badCollectionWordSum(badValues: Collection<Boolean>) = badValues.sum()
+            fun badCollectionWordAverage(badValues: Collection<String>) = badValues.average()
+            fun badMutableWordSum(badValues: MutableCollection<Boolean>) = badValues.sum()
+            fun badMutableWordAverage(badValues: MutableCollection<String>) = badValues.average()
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -150,16 +162,30 @@ struct IterableSetOperationDeclarationTests {
                 let ownerName = ctx.interner.resolve(receiverName) == "mutableValues" ? "MutableCollection" : "Collection"
                 #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
             }
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ["words", "mutableWords"].contains(ctx.interner.resolve(receiverName)) {
+                #expect(binding.parameterMapping.isEmpty)
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                let receiverType = try #require(signature.receiverType)
+                guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                    Issue.record("Expected nominal extension receiver")
+                    continue
+                }
+                let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                let ownerName = ctx.interner.resolve(receiverName) == "mutableWords" ? "MutableCollection" : "Collection"
+                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
+            }
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
-            "probe.average", "probe.average", "probe.average",
-            "probe.sum", "probe.sum", "probe.sum", "probe.sum",
+            "probe.average", "probe.average", "probe.average", "probe.average", "probe.average",
+            "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum",
         ])
         #expect(zeroArgumentCollectionCalls == 4)
-        #expect(invalidRanges.count == 4)
+        #expect(invalidRanges.count == 8)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }

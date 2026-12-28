@@ -25,14 +25,21 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             // Collection<T> and MutableCollection<T> inherit the zero-argument Iterable numeric aggregates.
-            // Nonempty calls need ordinary applicability, including lexical overloads.
+            // Nonempty calls and known nonnumeric elements need ordinary applicability.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
-               !args.isEmpty, isCollectionReceiver, !isListReceiver, !isSetReceiver,
+               isCollectionReceiver, !isListReceiver, !isSetReceiver,
                !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
                let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
                receiver.args.count == 1,
                (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
                    || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName),
+               (!args.isEmpty || (
+                   collectionElementType != sema.types.anyType
+                       && collectionElementType != sema.types.nullableAnyType
+                       && !checker.typeContainsErrorType(collectionElementType, sema: sema)
+                       && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
+                       && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
+               )),
                sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
                    guard sema.symbols.isSourceBackedSymbol(candidate),
                          !sema.symbols.isSyntheticStubSymbol(candidate),
