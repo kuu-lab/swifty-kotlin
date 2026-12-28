@@ -1,4 +1,5 @@
 import Foundation
+import SHA256Support
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -278,16 +279,19 @@ package struct MavenRepositorySet: Sendable {
         if let expected = try download(address + ".sha1") {
             #if canImport(CryptoKit) || canImport(Crypto)
             let actual = Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            #else
+            let actual = portableSHA1Hex(data)
+            #endif
             try verifyChecksum(expected, actual: actual, url: address)
             return
-            #else
-            // A missing digest provider must never silently accept an artifact.
-            throw MavenResolutionError.checksum(address)
-            #endif
         }
         guard URL(string: address)?.isFileURL == true else {
             throw MavenResolutionError.checksum(address)
         }
+    }
+
+    static func portableSHA1Hex(_ data: Data) -> String {
+        CSHA256Support.compatibilitySHA1Digest(data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func verifyChecksum(_ expected: Data, actual: String, url: String) throws {

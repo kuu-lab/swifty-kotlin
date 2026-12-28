@@ -5,6 +5,11 @@ import Foundation
 import FoundationNetworking
 #endif
 import Testing
+#if canImport(CryptoKit)
+import CryptoKit
+#elseif canImport(Crypto)
+import Crypto
+#endif
 
 @Suite
 struct MavenRepositoryCacheTests {
@@ -66,6 +71,41 @@ struct MavenRepositoryCacheTests {
     }
 
     @Test
+    func portableLegacySHA1MatchesKnownVectors() {
+        let vectors: [(Data, String)] = [
+            (Data(), "da39a3ee5e6b4b0d3255bfef95601890afd80709"),
+            (Data("abc".utf8), "a9993e364706816aba3e25717850c26c9cd0d89d"),
+            (Data("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".utf8),
+             "84983e441c3bd26ebaae4aa1f95129e5e54670f1"),
+            (Data(repeating: 0x61, count: 1_000_000), "34aa973cd4c4daa4f61eeb2bdbad27316534016f"),
+        ]
+        for (data, expected) in vectors {
+            #expect(MavenRepositorySet.portableSHA1Hex(data) == expected)
+        }
+        let binaryVectors: [(Int, String)] = [
+            (55, "336243d03df910f7914a14b13dd85f56c140660c"),
+            (56, "f5cc93d5593579203ae8f3fc497baabf4fdfb417"),
+            (63, "dba1c0f21c62eea4b5d19857487ded0db6095343"),
+            (64, "4360095a2eea45a13a83190aeb049821aee57f46"),
+            (65, "c0cfbc1b7f847964bf5e51ded17c7d0e2c0f4555"),
+            (119, "99d71c308a6c094af624067e6db56482f887356f"),
+            (120, "7b28fac5d8b376e2adc48146a698aea886e48f83"),
+            (128, "fef8ef2712418d37f5464a974a0e769b24494dbe"),
+        ]
+        for (length, expected) in binaryVectors {
+            let data = Data((0..<length).map { UInt8(truncatingIfNeeded: $0 &* 131) })
+            #expect(MavenRepositorySet.portableSHA1Hex(data) == expected)
+        }
+        #if canImport(CryptoKit) || canImport(Crypto)
+        for length in [0, 1, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 255, 4096] {
+            let data = Data((0..<length).map { UInt8(truncatingIfNeeded: $0 &* 131) })
+            let expected = Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            #expect(MavenRepositorySet.portableSHA1Hex(data) == expected)
+        }
+        #endif
+    }
+
+    @Test
     func remoteChecksumsPreferSHA256AndFailClosed() throws {
         let address = "https://fixture.invalid/library.jar"
         let data = Data("abc".utf8)
@@ -107,22 +147,10 @@ struct MavenRepositoryCacheTests {
         #expect(requested == [address + ".sha256", address + ".sha1"])
 
         requested = []
-        #if canImport(CryptoKit) || canImport(Crypto)
         try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
             requested.append(url)
             return url.hasSuffix(".sha1") ? sha1 : nil
         }
-        #else
-        do {
-            try MavenRepositorySet.verifyDownloadedArtifact(data, address: address) { url in
-                requested.append(url)
-                return url.hasSuffix(".sha1") ? sha1 : nil
-            }
-            Issue.record("Expected unavailable SHA-1 provider to fail closed")
-        } catch MavenResolutionError.checksum(let url) {
-            #expect(url == address)
-        }
-        #endif
         #expect(requested == [address + ".sha256", address + ".sha1"])
 
         for invalid in [Data(), Data([0xff]), Data("abc".utf8),
