@@ -1043,6 +1043,22 @@ extension LambdaLowerer {
         return methodSymbol
     }
 
+    private func makePropertyReferenceMethodPrologue(
+        methodSymbol: SymbolID,
+        wrapperType: TypeID,
+        sema: SemaModule,
+        arena: KIRArena
+    ) -> ([KIRParameter], KIRExprID, [KIRInstruction]) {
+        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: methodSymbol)
+        let parameterSymbols = sema.symbols.functionSignature(for: methodSymbol)?.valueParameterSymbols ?? []
+        let params = [KIRParameter(symbol: receiverSymbol, type: wrapperType)] + parameterSymbols.compactMap { symbol in
+            sema.symbols.propertyType(for: symbol).map { KIRParameter(symbol: symbol, type: $0) }
+        }
+        let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: wrapperType)
+        let body: [KIRInstruction] = [.beginBlock, .constValue(result: receiverExpr, value: .symbolRef(receiverSymbol))]
+        return (params, receiverExpr, body)
+    }
+
     private func emitPropertyReferenceGetter(
         methodSymbol: SymbolID,
         wrapperType: TypeID,
@@ -1053,13 +1069,10 @@ extension LambdaLowerer {
         arena: KIRArena,
         interner: StringInterner
     ) {
-        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: methodSymbol)
-        let parameterSymbols = sema.symbols.functionSignature(for: methodSymbol)?.valueParameterSymbols ?? []
-        let params = [KIRParameter(symbol: receiverSymbol, type: wrapperType)] + parameterSymbols.compactMap { symbol in
-            sema.symbols.propertyType(for: symbol).map { KIRParameter(symbol: symbol, type: $0) }
-        }
-        let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: wrapperType)
-        var body: [KIRInstruction] = [.beginBlock, .constValue(result: receiverExpr, value: .symbolRef(receiverSymbol))]
+        let (params, receiverExpr, initialBody) = makePropertyReferenceMethodPrologue(
+            methodSymbol: methodSymbol, wrapperType: wrapperType, sema: sema, arena: arena
+        )
+        var body = initialBody
         var captures: [KIRExprID] = []
         for (index, field) in captureFields.enumerated() {
             guard let offset = fieldOffsets[field] else { continue }
@@ -1092,6 +1105,7 @@ extension LambdaLowerer {
         // its itable / vtable, exactly like an ordinary `receiver.prop` read:
         // calling the declaring accessor statically would run the abstract
         // stub (null) or the base getter instead of the implementer's.
+        let result: KIRExprID
         if accessor.ownerType != nil,
            let dispatchReceiver = callArgs.first,
            let dispatched = emitVirtualPropertyReferenceGetterRead(
@@ -1103,21 +1117,11 @@ extension LambdaLowerer {
                instructions: &body
            )
         {
-            body.append(.returnValue(dispatched))
-            body.append(.endBlock)
-            driver.ctx.appendGeneratedCallableDecl(arena.appendDecl(.function(KIRFunction(
-                symbol: methodSymbol,
-                name: interner.intern("get"),
-                params: params,
-                returnType: accessor.propertyType,
-                body: body,
-                isSuspend: false,
-                isInline: false
-            ))))
-            return
+            result = dispatched
+        } else {
+            result = arena.appendTemporary(type: accessor.propertyType)
+            body.append(.call(symbol: accessor.getterSymbol, callee: interner.intern("get"), arguments: callArgs, result: result, canThrow: false))
         }
-        let result = arena.appendTemporary(type: accessor.propertyType)
-        body.append(.call(symbol: accessor.getterSymbol, callee: interner.intern("get"), arguments: callArgs, result: result, canThrow: false))
         body.append(.returnValue(result))
         body.append(.endBlock)
         driver.ctx.appendGeneratedCallableDecl(arena.appendDecl(.function(KIRFunction(
@@ -1273,13 +1277,10 @@ extension LambdaLowerer {
         arena: KIRArena,
         interner: StringInterner
     ) {
-        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: methodSymbol)
-        let parameterSymbols = sema.symbols.functionSignature(for: methodSymbol)?.valueParameterSymbols ?? []
-        let params = [KIRParameter(symbol: receiverSymbol, type: wrapperType)] + parameterSymbols.compactMap { symbol in
-            sema.symbols.propertyType(for: symbol).map { KIRParameter(symbol: symbol, type: $0) }
-        }
-        let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: wrapperType)
-        var body: [KIRInstruction] = [.beginBlock, .constValue(result: receiverExpr, value: .symbolRef(receiverSymbol))]
+        let (params, receiverExpr, initialBody) = makePropertyReferenceMethodPrologue(
+            methodSymbol: methodSymbol, wrapperType: wrapperType, sema: sema, arena: arena
+        )
+        var body = initialBody
         var captures: [KIRExprID] = []
         for field in captureFields {
             guard let offset = fieldOffsets[field] else { continue }
@@ -1374,13 +1375,10 @@ extension LambdaLowerer {
         arena: KIRArena,
         interner: StringInterner
     ) {
-        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: methodSymbol)
-        let parameterSymbols = sema.symbols.functionSignature(for: methodSymbol)?.valueParameterSymbols ?? []
-        let params = [KIRParameter(symbol: receiverSymbol, type: wrapperType)] + parameterSymbols.compactMap { symbol in
-            sema.symbols.propertyType(for: symbol).map { KIRParameter(symbol: symbol, type: $0) }
-        }
-        let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: wrapperType)
-        var body: [KIRInstruction] = [.beginBlock, .constValue(result: receiverExpr, value: .symbolRef(receiverSymbol))]
+        let (params, receiverExpr, initialBody) = makePropertyReferenceMethodPrologue(
+            methodSymbol: methodSymbol, wrapperType: wrapperType, sema: sema, arena: arena
+        )
+        var body = initialBody
 
         let parameterReceiver = params.dropFirst().first
         let capturedReceiverOffset = captureFields.first.flatMap { fieldOffsets[$0] }
@@ -1971,13 +1969,10 @@ extension LambdaLowerer {
         arena: KIRArena,
         interner: StringInterner
     ) {
-        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: methodSymbol)
-        let parameterSymbols = sema.symbols.functionSignature(for: methodSymbol)?.valueParameterSymbols ?? []
-        let params = [KIRParameter(symbol: receiverSymbol, type: wrapperType)] + parameterSymbols.compactMap { symbol in
-            sema.symbols.propertyType(for: symbol).map { KIRParameter(symbol: symbol, type: $0) }
-        }
-        let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: wrapperType)
-        var body: [KIRInstruction] = [.beginBlock, .constValue(result: receiverExpr, value: .symbolRef(receiverSymbol))]
+        let (params, _, initialBody) = makePropertyReferenceMethodPrologue(
+            methodSymbol: methodSymbol, wrapperType: wrapperType, sema: sema, arena: arena
+        )
+        var body = initialBody
         var callArgs: [KIRExprID] = []
         for parameter in params.dropFirst() {
             let parameterExpr = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
