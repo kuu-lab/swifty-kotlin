@@ -29,6 +29,17 @@ private fun caseJavaLangWrapperStaticSurface() {
     println(java.lang.Integer.hashCode(-1))
     println(java.lang.Integer.sum(20, 22))
 
+    // Signed primitive radix conversion: keep Int.MIN_VALUE and narrow signs.
+    println(Int.MIN_VALUE.toString(2))
+    println(Int.MIN_VALUE.toString(16))
+    println(Int.MAX_VALUE.toString(36))
+    println(0.toString(36))
+    println(255.toString(16))
+    println(Byte.MIN_VALUE.toString(16))
+    println(Short.MIN_VALUE.toString(16))
+    try { println(0.toString(1)) } catch (_: IllegalArgumentException) { println("radix1:rejected") }
+    try { println(Int.MIN_VALUE.toString(37)) } catch (_: IllegalArgumentException) { println("radix37:rejected") }
+
     println(java.lang.Double.toHexString(1.5))
     println(java.lang.Double.toHexString(-0.0))
     println(java.lang.Double.hashCode(1.5))
