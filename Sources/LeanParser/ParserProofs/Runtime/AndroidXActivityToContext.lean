@@ -81,6 +81,7 @@ section
 namespace ParserProofs.Runtime.AndroidXActivityViewModelClasspath
 
 open ParserProofs.AndroidXActivityViewModel
+open ParserProofs.Runtime.DescriptionTransport (readU64 readString)
 
 structure ScanInput where
   bytes : ByteArray
@@ -250,6 +251,7 @@ section
 namespace ParserProofs.Runtime.AndroidXContextServiceClasspath
 
 open ParserProofs.AndroidXContextService
+open ParserProofs.Runtime.DescriptionTransport (readU64 readString)
 
 structure ScanInput where
   bytes : ByteArray
