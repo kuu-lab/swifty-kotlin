@@ -526,6 +526,45 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         let module = try #require(ctx.kir)
         let serializeSym = try #require(info.serializeMethod)
         let serializeFunc = try #require(module.arena.function(for: serializeSym))
+        let checkedDescriptorSymbol = try #require(info.descriptorGetter)
+        let checkedDescriptor = try #require(module.arena.function(for: checkedDescriptorSymbol))
+        let checkedDeserializeSymbol = try #require(info.deserializeMethod)
+        let checkedDeserialize = try #require(module.arena.function(for: checkedDeserializeSymbol))
+        let descriptorCalls = checkedDescriptor.body.compactMap { instruction -> (args: [KIRExprID], result: KIRExprID)? in
+            guard case let .call(symbol, callee, args, result, canThrow, _, _, _) = instruction,
+                  interner.resolve(callee) == "<init>",
+                  let result
+            else { return nil }
+            #expect(symbol != nil)
+            #expect(!canThrow)
+            if let receiver = args.first {
+                #expect(result != receiver)
+                #expect(module.arena.exprType(result) == module.arena.exprType(receiver))
+            }
+            return (args, result)
+        }
+        #expect(descriptorCalls.map { $0.args.count } ==
+            [2] + Array(repeating: 3, count: info.serializableProperties.count) + [6])
+        let finalDescriptorReceiver = try #require(descriptorCalls.last?.args.first)
+        #expect(checkedDescriptor.body.last == .returnValue(finalDescriptorReceiver))
+
+        let checkedDescriptorType = sema.symbols.functionSignature(for: checkedDescriptorSymbol)?.returnType ?? sema.types.anyType
+        for function in [serializeFunc, checkedDeserialize] {
+            let getterCalls = function.body.compactMap { instruction -> KIRExprID? in
+                guard case let .call(symbol, callee, args, result, canThrow, _, _, _) = instruction,
+                      symbol == checkedDescriptorSymbol
+                else { return nil }
+                #expect(interner.resolve(callee) == "<get-descriptor>")
+                #expect(args.count == 1)
+                #expect(!canThrow)
+                return result
+            }
+            #expect(getterCalls.count == 1)
+            for result in getterCalls {
+                #expect(module.arena.exprType(result) == checkedDescriptorType)
+            }
+        }
+
         let callsBeginStructure = serializeFunc.body.contains {
             if case let .virtualCall(_, callee, _, _, _, _, _, _) = $0 {
                 return interner.resolve(callee) == "beginStructure"

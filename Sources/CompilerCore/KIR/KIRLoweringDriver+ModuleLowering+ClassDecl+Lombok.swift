@@ -750,14 +750,10 @@ extension KIRLoweringDriver {
             body.append(.constValue(result: argRef, value: .symbolRef(param.symbol)))
             ctorArgs.append(argRef)
         }
-        let ctorResult = arena.appendTemporary(type: signature.returnType)
-        body.append(.call(
-            symbol: constructorSymbol,
-            callee: interner.intern("<init>"),
-            arguments: ctorArgs,
-            result: ctorResult,
-            canThrow: false
-        ))
+        _ = emitPluginDirectCall(
+            symbol: constructorSymbol, name: "<init>", arguments: ctorArgs,
+            resultType: signature.returnType, arena: arena, interner: interner, instructions: &body
+        )
         body.append(.returnValue(allocatedObj))
 
         return appendPluginFunction(

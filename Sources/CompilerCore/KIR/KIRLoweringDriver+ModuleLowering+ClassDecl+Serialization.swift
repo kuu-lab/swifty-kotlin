@@ -50,14 +50,10 @@ extension KIRLoweringDriver {
                         interner: interner,
                         instructions: &body
                     )
-                    let ctorRes = arena.appendTemporary(type: signature.returnType)
-                    body.append(.call(
-                        symbol: genCtor,
-                        callee: interner.intern("<init>"),
-                        arguments: [instanceExpr],
-                        result: ctorRes,
-                        canThrow: false
-                    ))
+                    _ = emitPluginDirectCall(
+                        symbol: genCtor, name: "<init>", arguments: [instanceExpr],
+                        resultType: signature.returnType, arena: arena, interner: interner, instructions: &body
+                    )
                     body.append(.returnValue(instanceExpr))
                 } else {
                     let dummyResult = arena.appendExpr(.null, type: signature.returnType)
@@ -283,14 +279,10 @@ extension KIRLoweringDriver {
                 interner: interner,
                 instructions: &body
             )
-            let builderCtorRes = arena.appendTemporary(type: builderType)
-            body.append(.call(
-                symbol: builderCtor,
-                callee: interner.intern("<init>"),
-                arguments: [builderObj, serialNameExpr],
-                result: builderCtorRes,
-                canThrow: false
-            ))
+            _ = emitPluginDirectCall(
+                symbol: builderCtor, name: "<init>", arguments: [builderObj, serialNameExpr],
+                resultType: builderType, arena: arena, interner: interner, instructions: &body
+            )
 
             let emptyListExpr = emitEmptyListCall(sema: sema, arena: arena, interner: interner, instructions: &body)
             let falseExpr = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
@@ -329,14 +321,10 @@ extension KIRLoweringDriver {
                     )
                     let primSerialExpr = arena.appendExpr(.stringLiteral(interner.intern(propInfo.serialName)), type: sema.types.stringType)
                     body.append(.constValue(result: primSerialExpr, value: .stringLiteral(interner.intern(propInfo.serialName))))
-                    let ctorRes = arena.appendTemporary(type: primDescType)
-                    body.append(.call(
-                        symbol: primDescCtor,
-                        callee: interner.intern("<init>"),
-                        arguments: [primObj, primSerialExpr, kindExpr],
-                        result: ctorRes,
-                        canThrow: false
-                    ))
+                    _ = emitPluginDirectCall(
+                        symbol: primDescCtor, name: "<init>", arguments: [primObj, primSerialExpr, kindExpr],
+                        resultType: primDescType, arena: arena, interner: interner, instructions: &body
+                    )
                     elemDescExpr = primObj
                 } else {
                     let nilDesc = arena.appendExpr(.null, type: signature.returnType)
@@ -377,14 +365,10 @@ extension KIRLoweringDriver {
                 interner: interner,
                 instructions: &body
             )
-            let descCtorRes = arena.appendTemporary(type: signature.returnType)
-            body.append(.call(
-                symbol: descImplCtor,
-                callee: interner.intern("<init>"),
-                arguments: [descImplObj, serialNameExpr, structKindExpr, countExpr, emptyListExpr, builderObj],
-                result: descCtorRes,
-                canThrow: false
-            ))
+            _ = emitPluginDirectCall(
+                symbol: descImplCtor, name: "<init>", arguments: [descImplObj, serialNameExpr, structKindExpr, countExpr, emptyListExpr, builderObj],
+                resultType: signature.returnType, arena: arena, interner: interner, instructions: &body
+            )
             body.append(.returnValue(descImplObj))
         } else {
             let nullDesc = arena.appendExpr(.null, type: signature.returnType)
@@ -451,14 +435,10 @@ extension KIRLoweringDriver {
            let endStructureSym = findPluginMethodSymbol(on: compositeSym, named: "endStructure", arity: 1, sema: sema, interner: interner)
         {
             let descType = sema.symbols.functionSignature(for: descriptorGetter)?.returnType ?? sema.types.anyType
-            let descExpr = arena.appendTemporary(type: descType)
-            body.append(.call(
-                symbol: descriptorGetter,
-                callee: interner.intern("<get-descriptor>"),
-                arguments: [selfRef],
-                result: descExpr,
-                canThrow: false
-            ))
+            let descExpr = emitPluginDirectCall(
+                symbol: descriptorGetter, name: "<get-descriptor>", arguments: [selfRef],
+                resultType: descType, arena: arena, interner: interner, instructions: &body
+            )
 
             let compositeType = sema.types.make(.classType(ClassType(classSymbol: compositeSym, args: [], nullability: .nonNull)))
             if let compositeExpr = emitPluginMemberCall(
@@ -581,14 +561,10 @@ extension KIRLoweringDriver {
            let endStructureSym = findPluginMethodSymbol(on: compositeSym, named: "endStructure", arity: 1, sema: sema, interner: interner)
         {
             let descType = sema.symbols.functionSignature(for: descriptorGetter)?.returnType ?? sema.types.anyType
-            let descExpr = arena.appendTemporary(type: descType)
-            body.append(.call(
-                symbol: descriptorGetter,
-                callee: interner.intern("<get-descriptor>"),
-                arguments: [selfRef],
-                result: descExpr,
-                canThrow: false
-            ))
+            let descExpr = emitPluginDirectCall(
+                symbol: descriptorGetter, name: "<get-descriptor>", arguments: [selfRef],
+                resultType: descType, arena: arena, interner: interner, instructions: &body
+            )
 
             let compositeType = sema.types.make(.classType(ClassType(classSymbol: compositeSym, args: [], nullability: .nonNull)))
             if let compositeExpr = emitPluginMemberCall(

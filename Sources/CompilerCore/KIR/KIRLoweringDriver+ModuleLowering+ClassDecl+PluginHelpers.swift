@@ -186,6 +186,18 @@ extension KIRLoweringDriver {
         return nil
     }
 
+    func emitPluginDirectCall(
+        symbol: SymbolID, name: String, arguments: @autoclosure () -> [KIRExprID],
+        resultType: TypeID, arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let result = arena.appendTemporary(type: resultType)
+        instructions.append(.call(
+            symbol: symbol, callee: interner.intern(name), arguments: arguments(),
+            result: result, canThrow: false
+        ))
+        return result
+    }
+
     func emitPluginMemberCall(
         receiver: KIRExprID,
         receiverNominalSymbol: SymbolID,
