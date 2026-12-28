@@ -204,6 +204,29 @@ struct WasmCode {
         }
         u(UInt64(defaultDepth))
     }
+    mutating func increment(_ local: Int) {
+        localGet(local)
+        i64Const(1)
+        op(WasmOpcode.i64Add)
+        localSet(local)
+    }
+
+    mutating func beginCountedLoop(index: Int, limit: Int, unsigned: Bool) {
+        openBlock()
+        openLoop()
+        localGet(index)
+        localGet(limit)
+        op(unsigned ? WasmOpcode.i64GeU : WasmOpcode.i64GeS)
+        brIf(1)
+    }
+
+    mutating func endCountedLoop(index: Int) {
+        increment(index)
+        br(0)
+        end()
+        end()
+    }
+
     mutating func openBlock() { op(WasmOpcode.block); op(WasmOpcode.blockVoid) }
     mutating func openBlock(result: WasmValType) { op(WasmOpcode.block); op(result.rawValue) }
     mutating func openLoop() { op(WasmOpcode.loop); op(WasmOpcode.blockVoid) }
