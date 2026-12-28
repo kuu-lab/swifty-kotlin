@@ -115,6 +115,11 @@ private fun caseCharCodeABI() {
         println(charCodeFromParameter(chars[index]))
         index++
     }
+    for (c in charArrayOf('a', 'Z', 'é', 'É', 'ω', 'Ω', 'ς', 'İ', 'ı', 'ß', 'ǆ', '\u1F80', '\uFB00', '\uD800', '\uDFFF', '\uFFFF')) {
+        println(c.uppercaseChar().code)
+        println(c.lowercaseChar().code)
+        println(c.titlecaseChar().code)
+    }
 }
 
 private data class WasmDoubleEqualityValue(val value: Double)

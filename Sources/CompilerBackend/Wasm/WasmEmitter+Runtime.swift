@@ -3237,12 +3237,20 @@ enum WasmRuntimeHelpers {
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
             emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
-        case "__kk_wasm_char_upper", "__kk_char_uppercase_code", "__kk_char_titlecase_code":
-            extraLocals = 0
-            emitCharCaseBody(&code, upper: true)
-        case "__kk_wasm_char_lower", "__kk_char_lowercase_code":
-            extraLocals = 0
-            emitCharCaseBody(&code, upper: false)
+        case "__kk_char_uppercase_code":
+            extraLocals = 5
+            emitCharSimpleCaseBody(&code, ctx: ctx, kind: .upper)
+        case "__kk_char_lowercase_code":
+            extraLocals = 5
+            emitCharSimpleCaseBody(&code, ctx: ctx, kind: .lower)
+        case "__kk_char_titlecase_code":
+            extraLocals = 5
+            emitCharSimpleCaseBody(&code, ctx: ctx, kind: .title)
+        case "__kk_wasm_char_upper", "__kk_wasm_char_lower":
+            extraLocals = 1
+            emitCharSimpleCaseAliasBody(
+                &code, ctx: ctx, argumentCount: argumentCount, upper: name == "__kk_wasm_char_upper"
+            )
         case "__kk_wasm_char_upper_str", "__kk_char_uppercase_string", "__kk_char_titlecase_string":
             extraLocals = 5
             emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: true)
