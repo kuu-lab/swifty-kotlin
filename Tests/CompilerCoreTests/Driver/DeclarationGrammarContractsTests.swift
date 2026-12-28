@@ -124,6 +124,30 @@ import Testing
     }
 
     @Test(arguments: [
+        ("class Box<T> where T : Any", true),
+        ("class Box<T> where T : Comparable<Pair<T, String>>, T : Marker", true),
+        ("class Box<T>(val value: T) where T : Any { fun read(): T = value }", true),
+        ("interface Box<T> where T : Marker { fun read(): T }", true),
+        ("class Box<T> : Base<T>() where T : Any {}", true),
+        ("class Box<T>(val value: T) : Base<T> by value where T : Base<T> {}", true),
+        ("class Box<T>\nwhere T : Any\nclass Next", true),
+        ("class Box<T> where", false),
+        ("class Box<T> where T", false),
+        ("class Box<T> where T :", false),
+        ("class Box<T> where , T : Any", false),
+        ("class Box<T> where T : Any,, T : Marker", false),
+        ("class Box where T : Any", false),
+        ("object Box where T : Any {}", false),
+        ("enum class Box<T> where T : Any { Entry }", false),
+    ])
+    func validatesGenericClassWhereConstraints(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         "class Validator(private vararg val)",
         "class Validator(private val vararg values: Int)",
         "class Validator(vararg val values)",
