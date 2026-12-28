@@ -28,7 +28,7 @@ public class StringReader(private val source: String) : Reader {
 
     public fun ready(): Boolean {
         checkOpen()
-        return nextIndex < source.length
+        return true
     }
 
     public fun mark(readAheadLimit: Int): Unit {
