@@ -992,6 +992,21 @@ extension WasmRuntimeHelpers {
         let indexLocal = argumentCount + 2
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
         code.localSet(listLocal)
+        // A newly created iterator can capture the root's current epoch
+        // even if its source subList was already stale. Check that view
+        // before consulting its stored count or array window.
+        emitLoadAt(&code, baseLocal: listLocal, byteOffset: L.typeIDOffset)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(listLocal)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_view_check", 1)
+        code.op(WasmOpcode.i32WrapI64)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
         emitLoadAt(&code, baseLocal: listLocal, byteOffset: L.listCountOffset)
         code.localSet(countLocal)
         // CME: expected modCount (@32) vs the source's live modCount —
