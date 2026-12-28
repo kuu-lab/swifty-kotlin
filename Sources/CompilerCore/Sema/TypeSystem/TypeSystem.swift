@@ -960,13 +960,13 @@ public final class TypeSystem {
             }
             for directSupertype in directNominalSupertypes(for: current).reversed() {
                 let directArgsTemplate = nominalSupertypeTypeArgs(for: current, supertype: directSupertype)
-                let substitutedDirectArgs = directArgsTemplate.map {
-                    substituteNominalTypeArg(
-                        $0,
-                        owner: current,
-                        ownerArgs: currentArgs,
-                        includeEnclosingParameters: includeEnclosingParameters
-                    )
+                let substitutedDirectArgs = directArgsTemplate.map { argument in
+                    argument.mapTypes {
+                        substituteNominalType(
+                            $0, owner: current, ownerArgs: currentArgs,
+                            includeEnclosingParameters: includeEnclosingParameters
+                        )
+                    }
                 }
                 stack.append((directSupertype, substitutedDirectArgs))
             }
@@ -1069,33 +1069,6 @@ public final class TypeSystem {
         guard !resolved.isEmpty else { return nil }
         return subtypeParams.map { symbol in
             resolved[symbol].map { TypeArg.invariant($0) } ?? .star
-        }
-    }
-
-    private func substituteNominalTypeArg(
-        _ arg: TypeArg,
-        owner: SymbolID,
-        ownerArgs: [TypeArg],
-        includeEnclosingParameters: Bool = false
-    ) -> TypeArg {
-        switch arg {
-        case let .invariant(type):
-            .invariant(substituteNominalType(
-                type, owner: owner, ownerArgs: ownerArgs,
-                includeEnclosingParameters: includeEnclosingParameters
-            ))
-        case let .out(type):
-            .out(substituteNominalType(
-                type, owner: owner, ownerArgs: ownerArgs,
-                includeEnclosingParameters: includeEnclosingParameters
-            ))
-        case let .in(type):
-            .in(substituteNominalType(
-                type, owner: owner, ownerArgs: ownerArgs,
-                includeEnclosingParameters: includeEnclosingParameters
-            ))
-        case .star:
-            .star
         }
     }
 

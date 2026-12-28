@@ -86,26 +86,21 @@ public extension TypeSystem {
     }
 
     private func renderConstraintTypeArg(_ arg: TypeArg) -> String {
-        switch arg {
-        case let .invariant(type):
-            renderConstraintType(type)
-        case let .out(type):
-            "out \(renderConstraintType(type))"
-        case let .in(type):
-            "in \(renderConstraintType(type))"
-        case .star:
-            "*"
-        }
+        renderProjectedTypeArg(arg, render: renderConstraintType)
     }
 
     private func renderTypeArg(_ arg: TypeArg) -> String {
+        renderProjectedTypeArg(arg, render: renderType)
+    }
+
+    private func renderProjectedTypeArg(_ arg: TypeArg, render: (TypeID) -> String) -> String {
         switch arg {
         case let .invariant(type):
-            renderType(type)
+            render(type)
         case let .out(type):
-            "out \(renderType(type))"
+            "out \(render(type))"
         case let .in(type):
-            "in \(renderType(type))"
+            "in \(render(type))"
         case .star:
             "*"
         }
@@ -429,15 +424,8 @@ public extension TypeSystem {
         substitution: [TypeVarID: TypeID],
         typeVarBySymbol: [SymbolID: TypeVarID]
     ) -> TypeArg {
-        switch arg {
-        case let .invariant(inner):
-            .invariant(substituteTypeParameters(in: inner, substitution: substitution, typeVarBySymbol: typeVarBySymbol))
-        case let .out(inner):
-            .out(substituteTypeParameters(in: inner, substitution: substitution, typeVarBySymbol: typeVarBySymbol))
-        case let .in(inner):
-            .in(substituteTypeParameters(in: inner, substitution: substitution, typeVarBySymbol: typeVarBySymbol))
-        case .star:
-            .star
+        arg.mapTypes {
+            substituteTypeParameters(in: $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol)
         }
     }
 

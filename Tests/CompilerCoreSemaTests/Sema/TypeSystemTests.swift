@@ -956,6 +956,37 @@ struct TypeSystemTests {
         }
     }
 
+    @Test
+    func testProjectionSubstitutionAndRenderingPreserveVarianceAndStar() {
+        let types = TypeSystem()
+        let child = SymbolID(rawValue: 40)
+        let parent = SymbolID(rawValue: 41)
+        let parameter = SymbolID(rawValue: 42)
+        let parameterType = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        let template: [TypeArg] = [.invariant(parameterType), .out(parameterType), .in(parameterType), .star]
+        let expected: [TypeArg] = [.invariant(types.stringType), .out(types.stringType), .in(types.stringType), .star]
+
+        let original = types.make(.classType(ClassType(classSymbol: parent, args: template)))
+        let substituted = types.substituteTypeParameters(
+            in: original, substitution: [TypeVarID(rawValue: 0): types.stringType],
+            typeVarBySymbol: types.makeTypeVarBySymbol([parameter])
+        )
+        #expect(substituted == types.make(.classType(ClassType(classSymbol: parent, args: expected))))
+        #expect(types.renderType(substituted) == "Class#41<String, out String, in String, *>")
+
+        types.setNominalTypeParameterSymbols([parameter], for: child)
+        types.setNominalDirectSupertypes([parent], for: child)
+        types.setNominalSupertypeTypeArgs(template, for: child, supertype: parent)
+        #expect(types.liftedNominalSupertypeArgs(
+            from: child, childArgs: [.invariant(types.stringType)], to: parent
+        ) == expected)
+
+        // Direct synthetic fixture for the constraint renderer's projection
+        // formatting: the production Comparable identity check is unchanged.
+        types.comparableInterfaceSymbol = parent
+        #expect(types.renderConstraintType(substituted) == "Comparable<String, out String, in String, *>")
+    }
+
     // MARK: - REFL-001: KClass LUB tests
 
     @Test
