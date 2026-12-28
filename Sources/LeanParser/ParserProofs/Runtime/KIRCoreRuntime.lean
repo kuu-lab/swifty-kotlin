@@ -1,4 +1,5 @@
 import ParserProofs.KIRCore
+import ParserProofs.Runtime.WordReader
 import Std.Data.HashSet.Basic
 import ParserProofs.Runtime.FrontendControlFlowRuntime
 
@@ -240,14 +241,7 @@ structure Result where
 
 private def missing : UInt64 := 0xffffffffffffffff
 
-private abbrev Reader := ReaderT (Array UInt64) (StateT Nat Option)
-
-private def word : Reader UInt64 := do
-  let words ← read
-  let cursor ← get
-  let value ← words[cursor]?
-  set (cursor + 1)
-  return value
+open ParserProofs.Runtime.WordReader (Reader word decodeAll)
 
 private def rows (readRow : Reader α) : Reader (Array α) := do
   let count := (← word).toNat
@@ -365,10 +359,8 @@ private def input : Reader ParserProofs.KIRReadInput.Input := do
   let instructions ← rows instruction
   return ⟨declaration, symbol, name, returnType, flags, range, parameters, expressions, instructions⟩
 
-def decode (words : Array UInt64) : Option ParserProofs.KIRReadInput.Input := do
-  let (parsed, cursor) ← (input.run words).run 0
-  guard (cursor == words.size)
-  return parsed
+def decode (words : Array UInt64) : Option ParserProofs.KIRReadInput.Input :=
+  decodeAll input words
 
 private def index (value : Option Nat) : UInt64 :=
   (value.map UInt64.ofNat).getD missing

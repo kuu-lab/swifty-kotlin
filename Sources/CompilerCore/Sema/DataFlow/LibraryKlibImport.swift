@@ -92,13 +92,13 @@ extension DataFlowSemaPhase {
 
         for fileIndex in 0 ..< ir.fileCount {
             guard let file = try? ir.file(fileIndex) else { continue }
-            linkKlibPropertyDecls(
-                file.declarationIds,
-                fileIndex: fileIndex,
-                ir: ir,
-                symbolBySignature: &symbolBySignature,
-                symbols: symbols
-            )
+            for declarationId in file.declarationIds {
+                guard let declaration = try? ir.declaration(declarationId, fileIndex: fileIndex) else {
+                    continue
+                }
+                linkKlibPropertyDecl(declaration, fileIndex: fileIndex, ir: ir,
+                                     symbolBySignature: &symbolBySignature, symbols: symbols)
+            }
         }
         var symbolByPublicSignature: [KlibPublicSignature: SymbolID] = [:]
         for (key, symbol) in symbolBySignature {
@@ -214,22 +214,6 @@ extension DataFlowSemaPhase {
         })
     }
 
-    private func linkKlibPropertyDecls(
-        _ declarationIds: [Int32],
-        fileIndex: Int,
-        ir: KlibIrModule,
-        symbolBySignature: inout [KlibSignatureKey: SymbolID],
-        symbols: SymbolTable
-    ) {
-        for declarationId in declarationIds {
-            guard let declaration = try? ir.declaration(declarationId, fileIndex: fileIndex) else {
-                continue
-            }
-            linkKlibPropertyDecl(declaration, fileIndex: fileIndex, ir: ir,
-                                 symbolBySignature: &symbolBySignature, symbols: symbols)
-        }
-    }
-
     private func linkKlibPropertyDecl(
         _ declaration: KlibIrDeclaration,
         fileIndex: Int,
@@ -239,13 +223,10 @@ extension DataFlowSemaPhase {
     ) {
         switch declaration {
         case .class(let klass):
-            linkKlibPropertyDecls(
-                klass.declarations,
-                fileIndex: fileIndex,
-                ir: ir,
-                symbolBySignature: &symbolBySignature,
-                symbols: symbols
-            )
+            for declaration in klass.declarations {
+                linkKlibPropertyDecl(declaration, fileIndex: fileIndex, ir: ir,
+                                     symbolBySignature: &symbolBySignature, symbols: symbols)
+            }
         case .property(let property):
             let propertyKey = KlibSignatureKey(
                 fileIndex: fileIndex,
@@ -311,16 +292,4 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func linkKlibPropertyDecls(
-        _ declarations: [KlibIrDeclaration],
-        fileIndex: Int,
-        ir: KlibIrModule,
-        symbolBySignature: inout [KlibSignatureKey: SymbolID],
-        symbols: SymbolTable
-    ) {
-        for declaration in declarations {
-            linkKlibPropertyDecl(declaration, fileIndex: fileIndex, ir: ir,
-                                 symbolBySignature: &symbolBySignature, symbols: symbols)
-        }
-    }
 }

@@ -41,6 +41,69 @@ struct JVMMethodParametersTests {
     }
 
     @Test
+    func scalarProjectionAPIKeepsNameInternAndAccessOrder() throws {
+        let names = ["first", "bad/name", "last"]
+        let flags: [UInt16] = [0x0010, 0x1000, 0x8000]
+        var trace: [String] = []
+        let bytes = try LeanJVMMethodParameters.encode(
+            [0, 1, 2],
+            name: { index in trace.append("name:\(index)"); return names[index] },
+            access: { index in trace.append("access:\(index)"); return flags[index] },
+            internName: { name in trace.append("intern:\(name)"); return name == "first" ? 0x0101 : 0x0102 }
+        )
+        #expect(bytes == [
+            3, 0x01, 0x01, 0x00, 0x10, 0, 0, 0x10, 0, 0x01, 0x02, 0x80, 0,
+        ])
+        #expect(trace == [
+            "name:0", "name:1", "name:2",
+            "name:0", "intern:first", "access:0",
+            "access:1", "name:2", "intern:last", "access:2",
+        ])
+    }
+
+    @Test
+    func scalarProjectionAPIStopsOnInternErrorAndRejectsOverflowBeforeAccess() throws {
+        enum Stop: Error { case intern }
+        var trace: [String] = []
+        #expect(throws: Stop.self) {
+            try LeanJVMMethodParameters.encode(
+                [0, 1, 2],
+                name: { index in trace.append("name:\(index)"); return "name\(index)" },
+                access: { index in trace.append("access:\(index)"); return 0 },
+                internName: { name in
+                    trace.append("intern:\(name)")
+                    if name == "name1" { throw Stop.intern }
+                    return 1
+                }
+            )
+        }
+        #expect(trace == [
+            "name:0", "name:1", "name:2",
+            "name:0", "intern:name0", "access:0",
+            "name:1", "intern:name1",
+        ])
+
+        var names = 0
+        var accesses = 0
+        var interns = 0
+        let overflow = #expect(throws: LeanJVMMethodParameters.Failure.self) {
+            try LeanJVMMethodParameters.encode(
+                Array(0..<256),
+                name: { _ in names += 1; return "parameter" },
+                access: { _ in accesses += 1; return 0 },
+                internName: { _ in interns += 1; return 1 }
+            )
+        }
+        guard case .countOverflow? = overflow else {
+            Issue.record("Expected MethodParameters count overflow")
+            return
+        }
+        #expect(names == 256)
+        #expect(accesses == 0)
+        #expect(interns == 0)
+    }
+
+    @Test
     func omitsEmptyAttributeAndEnforcesU1CountBeforeInterning() throws {
         let pool = JVMConstantPool()
         #expect(try JVMClassFile.methodParameters([], pool: pool) == nil)

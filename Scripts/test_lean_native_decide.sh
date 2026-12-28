@@ -120,6 +120,36 @@ EOF
 printf 'example : true = true := by native_decide\n' > "$tests/TestOnly.lean"
 check
 
+# Discovered nonregular Lean leaf sources must not be silently ignored (or
+# block waiting for a FIFO writer). Non-Lean special leaves and directories
+# whose names end in .lean retain the existing source-selection behavior.
+python3 - "$fixture/Scripts/check_lean_native_decide.py" "$proofs/Runtime" <<'PYFILE'
+import os
+from pathlib import Path
+import subprocess
+import sys
+script, runtime = Path(sys.argv[1]), Path(sys.argv[2])
+ordinary_fifo = runtime / "ignored.pipe"
+os.mkfifo(ordinary_fifo)
+directory = runtime / "Folder.lean"
+directory.mkdir()
+(directory / "Ordinary.lean").write_text("def ordinary : Nat := 1\n")
+def run():
+    return subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=5)
+result = run()
+assert result.returncode == 0, result
+fifo = runtime / "Pending.lean"
+os.mkfifo(fifo)
+result = run()
+assert result.returncode == 1 and not result.stdout, result
+assert "Runtime/Pending.lean: cannot check a non-regular proof source" in result.stderr, result
+fifo.unlink()
+ordinary_fifo.unlink()
+(directory / "Ordinary.lean").unlink()
+directory.rmdir()
+PYFILE
+check
+
 printf 'theorem fixture : true = true := by native_decide\n' >> "$proofs/Existing.lean"
 expect_error '2 native decision uses exceed the reviewed limit of 1'
 sed 's/by native_decide/by decide/' "$proofs/Existing.lean" > "$proofs/Replacement.lean"

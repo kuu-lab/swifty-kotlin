@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import stat
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,28 @@ def without_path(identity):
     return {key: value for key, value in identity.items() if key != "path"}
 
 
+def packaged_stdlib_identity(root):
+    # The tree walker rejects descendant symlinks, but its root can be
+    # a directory alias. A release must contain its packaged Stdlib.
+    if root.is_symlink():
+        raise ValueError("packaged Stdlib directory must not be a symlink")
+    return without_path(tree_identity(root))
+
+
+def packaged_lean_library_identity(root):
+    # The leaf may be regular even when its packaged parent is an alias.
+    if root.is_symlink():
+        raise ValueError("packaged LeanParserResources directory must not be a symlink")
+    return checked_file(root / "liblean_parser.so")
+
+
+def packaged_wasm_stdlib_identity(root):
+    # The artifact root may be regular even if the packaged parent is an alias.
+    if root.is_symlink():
+        raise ValueError("packaged wasm-stdlib directory must not be a symlink")
+    return without_path(artifact_tree_identity(root / "KSwiftKStdlib.kklib"))
+
+
 def payload_identity(root):
     if root.is_symlink() or not root.is_dir():
         raise ValueError("expected a regular release payload directory")
@@ -50,10 +73,10 @@ def payload_identity(root):
     return {
         "compiler": checked_file(compiler),
         "resource_directory": resource.name,
-        "stdlib_resources": without_path(tree_identity(resource / "Stdlib")),
-        "lean_library": checked_file(resource / "LeanParserResources" / "liblean_parser.so"),
+        "stdlib_resources": packaged_stdlib_identity(resource / "Stdlib"),
+        "lean_library": packaged_lean_library_identity(resource / "LeanParserResources"),
         "native_stdlib": without_path(artifact_tree_identity(root / "KSwiftKStdlib.kklib")),
-        "wasm32_wasi_stdlib": without_path(artifact_tree_identity(root / "wasm-stdlib" / "KSwiftKStdlib.kklib")),
+        "wasm32_wasi_stdlib": packaged_wasm_stdlib_identity(root / "wasm-stdlib"),
     }
 
 
@@ -70,7 +93,13 @@ def toolchain_identity(llvm_library):
     runtime_paths = target["paths"]["runtimeLibraryPaths"]
     libraries = {}
     for directory in runtime_paths:
-        for library in sorted(Path(directory).glob("*.so*")):
+        runtime_dir = Path(directory)
+        if not runtime_dir.is_dir():
+            continue
+        # Keep the one-level *.so* name policy, but never silently
+        # omit an unreadable declared runtime directory.
+        for library in sorted(path for path in runtime_dir.iterdir()
+                              if ".so" in os.path.normcase(path.name)):
             if not library.is_file():
                 raise ValueError(f"missing Swift runtime library: {library}")
             identity = checked_file(library.resolve(strict=True))
@@ -147,12 +176,21 @@ def same_identity(recorded, actual):
     return recorded == actual
 
 
+def _unique_receipt_object(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError("duplicate JSON object name in release identity receipt")
+        result[name] = value
+    return result
+
+
 def verify(args):
     check_expected(args.revision, args.run_id, args.run_attempt)
     path = args.directory / RECEIPT
     if path.is_symlink() or not path.is_file():
         raise ValueError("expected an adjacent regular identity receipt")
-    receipt = json.loads(path.read_text())
+    receipt = json.loads(path.read_text(), object_pairs_hook=_unique_receipt_object)
     if type(receipt.get("schema")) is not int or receipt["schema"] != 1:
         raise ValueError("unknown release identity schema")
     if (receipt.get("source_revision"), receipt.get("run_id"), receipt.get("run_attempt"),
@@ -175,7 +213,9 @@ def verify(args):
     if not same_identity(receipt.get("archive"), identity):
         raise ValueError("release archive bytes differ from receipt")
     checksum = args.directory / (ARCHIVE + ".sha256")
-    if checksum.is_symlink() or checksum.read_text() != f"{identity['sha256']}  {ARCHIVE}\n":
+    # Inspect the sidecar without following links before opening it: a
+    # non-regular file (for example a FIFO) is not an identity receipt.
+    if not stat.S_ISREG(checksum.lstat().st_mode) or checksum.read_text() != f"{identity['sha256']}  {ARCHIVE}\n":
         raise ValueError("release archive checksum sidecar differs from receipt")
     if args.payload is not None and not same_identity(receipt.get("payload"), payload_identity(args.payload)):
         raise ValueError("extracted compiler, resources or stdlib identity differs")

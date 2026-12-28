@@ -213,20 +213,26 @@ public func kk_tree_set_new(_ comparatorRaw: Int) -> Int {
     registerRuntimeObject(runtimeSortedSetBoxCreate(comparatorRaw: comparatorRaw), typeID: treeSetRuntimeTypeID)
 }
 
+private func runtimeMakeTreeSetFromCollection(
+    _ collectionRaw: Int, comparatorRaw: Int, checked: Bool
+) throws -> Int {
+    let box = runtimeSortedSetBoxCreate(comparatorRaw: comparatorRaw)
+    if checked {
+        _ = try box.insertAllSortedChecked(from: collectionRaw)
+    } else if let values = runtimeIterableValues(from: collectionRaw) {
+        for value in values {
+            box.insert(value: value)
+        }
+    }
+    return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+}
+
 @_cdecl("__kk_tree_set_new_collection")
 public func kk_tree_set_new_collection(
     _ collectionRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            _ = try box.insertAllSortedChecked(from: collectionRaw)
-        } else if let values = runtimeIterableValues(from: collectionRaw) {
-            for value in values {
-                box.insert(value: value)
-            }
-        }
-        return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+        try runtimeMakeTreeSetFromCollection(collectionRaw, comparatorRaw: 0, checked: outThrown != nil)
     }
 }
 
@@ -236,19 +242,11 @@ public func kk_tree_set_new_sorted_set(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         if let source = runtimeSetBox(from: setRaw), source.sorted {
-            let box = runtimeSortedSetBoxCreate(comparatorRaw: source.exposedComparatorRaw())
-            _ = try box.insertAllSortedChecked(from: setRaw)
-            return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+            return try runtimeMakeTreeSetFromCollection(
+                setRaw, comparatorRaw: source.exposedComparatorRaw(), checked: true
+            )
         }
-        let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            _ = try box.insertAllSortedChecked(from: setRaw)
-        } else if let values = runtimeIterableValues(from: setRaw) {
-            for value in values {
-                box.insert(value: value)
-            }
-        }
-        return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
+        return try runtimeMakeTreeSetFromCollection(setRaw, comparatorRaw: 0, checked: outThrown != nil)
     }
 }
 
@@ -640,17 +638,23 @@ public func kk_tree_map_new(_ comparatorRaw: Int) -> Int {
     registerRuntimeObject(runtimeSortedMapBoxCreate(comparatorRaw: comparatorRaw), typeID: treeMapRuntimeTypeID)
 }
 
+private func runtimePopulateTreeMap(
+    _ box: RuntimeMapBox, from mapRaw: Int, checked: Bool
+) throws {
+    if checked {
+        try runtimePutAllSortedMapChecked(box, from: mapRaw)
+    } else {
+        runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+    }
+}
+
 @_cdecl("__kk_tree_map_new_map")
 public func kk_tree_map_new_map(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            try runtimePutAllSortedMapChecked(box, from: mapRaw)
-        } else {
-            runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-        }
+        try runtimePopulateTreeMap(box, from: mapRaw, checked: outThrown != nil)
         return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
     }
 }
@@ -663,22 +667,14 @@ public func kk_tree_map_new_sorted_map(
         if let source = runtimeMapBox(from: mapRaw), source.sorted {
             let box = runtimeSortedMapBoxCreate(comparatorRaw: source.exposedComparatorRaw())
             if try !box.copyMatchingSortedSource(source) {
-                if outThrown != nil {
-                    try runtimePutAllSortedMapChecked(box, from: mapRaw)
-                } else {
-                    runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-                }
+                try runtimePopulateTreeMap(box, from: mapRaw, checked: outThrown != nil)
             }
             return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
         }
         // Legacy compatibility for non-runtime sorted-map representations.
         // Their comparator identity is not available to this runtime bridge.
         let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
-        if outThrown != nil {
-            try runtimePutAllSortedMapChecked(box, from: mapRaw)
-        } else {
-            runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-        }
+        try runtimePopulateTreeMap(box, from: mapRaw, checked: outThrown != nil)
         return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
     }
 }
@@ -777,92 +773,59 @@ public func kk_sorted_map_higher_key(
     runtimeSortedMapNavigation(mapRaw, key, lowerSide: false, strict: true, outThrown: outThrown)
 }
 
-@_cdecl("__kk_sorted_map_first_entry")
-public func kk_sorted_map_first_entry(
-    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+private func runtimeSortedMapEntry(
+    _ mapRaw: Int, first: Bool, removing: Bool, outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     if let outThrown {
         return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw), let entry = try map.navigationEntries().first else {
-                return runtimeNullSentinelInt
+            guard let map = runtimeMapBox(from: mapRaw) else { return runtimeNullSentinelInt }
+            let entry: (RuntimeValue, RuntimeValue)?
+            if removing {
+                entry = try map.pollNavigationEntry(first: first)
+            } else {
+                let entries = try map.navigationEntries()
+                entry = first ? entries.first : entries.last
             }
+            guard let entry else { return runtimeNullSentinelInt }
             return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
         }
     }
     guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.first,
+          let key = first ? map.keys.first : map.keys.last,
           let index = map.index(ofRawKey: key),
           let value = map.rawValue(at: index) else {
         return runtimeNullSentinelInt
     }
+    if removing { _ = map.remove(key: key) }
     return runtimeMapEntryNew(key: key, value: value)
+}
+
+@_cdecl("__kk_sorted_map_first_entry")
+public func kk_sorted_map_first_entry(
+    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeSortedMapEntry(mapRaw, first: true, removing: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_last_entry")
 public func kk_sorted_map_last_entry(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
-    if let outThrown {
-        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw), let entry = try map.navigationEntries().last else {
-                return runtimeNullSentinelInt
-            }
-            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
-        }
-    }
-    guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.last,
-          let index = map.index(ofRawKey: key),
-          let value = map.rawValue(at: index) else {
-        return runtimeNullSentinelInt
-    }
-    return runtimeMapEntryNew(key: key, value: value)
+    runtimeSortedMapEntry(mapRaw, first: false, removing: false, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_poll_first_entry")
 public func kk_sorted_map_poll_first_entry(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
-    if let outThrown {
-        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw),
-                  let entry = try map.pollNavigationEntry(first: true) else {
-                return runtimeNullSentinelInt
-            }
-            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
-        }
-    }
-    guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.first,
-          let index = map.index(ofRawKey: key),
-          let value = map.rawValue(at: index) else {
-        return runtimeNullSentinelInt
-    }
-    _ = map.remove(key: key)
-    return runtimeMapEntryNew(key: key, value: value)
+    runtimeSortedMapEntry(mapRaw, first: true, removing: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_poll_last_entry")
 public func kk_sorted_map_poll_last_entry(
     _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
-    if let outThrown {
-        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-            guard let map = runtimeMapBox(from: mapRaw),
-                  let entry = try map.pollNavigationEntry(first: false) else {
-                return runtimeNullSentinelInt
-            }
-            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
-        }
-    }
-    guard let map = runtimeMapBox(from: mapRaw),
-          let key = map.keys.last,
-          let index = map.index(ofRawKey: key),
-          let value = map.rawValue(at: index) else {
-        return runtimeNullSentinelInt
-    }
-    _ = map.remove(key: key)
-    return runtimeMapEntryNew(key: key, value: value)
+    runtimeSortedMapEntry(mapRaw, first: false, removing: true, outThrown: outThrown)
 }
 
 @_cdecl("__kk_sorted_map_descending")

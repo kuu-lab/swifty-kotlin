@@ -214,13 +214,22 @@ struct CollectionBuilderExpectedTypeTests {
             val l = buildList {
                 buildList { add(1) }
                 add("s")
+                this.add("t")
             }
             val element: String = l[0]
+            val s = buildSet {
+                buildList { add(1) }
+                if (true) this.add("s") else add("t")
+            }
+            val setElement: String = s.first()
             val m = buildMap {
                 buildMap { put(1, 2) }
+                buildList { put("other", "x"); add(1) }
                 put("k", "v")
+                this.put("k2", "v2")
             }
             val key: String = m.keys.first()
+            val value: String = m.values.first()
         }
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

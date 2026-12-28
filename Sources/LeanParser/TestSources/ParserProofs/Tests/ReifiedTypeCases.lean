@@ -50,10 +50,38 @@ open ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI
 #guard !(run ⟨#[1, 1, 0, 1, 42, 1]⟩).valid
 #guard !(run ⟨#[0, 0, 0]⟩).valid
 
+private def captureWire (words : Array UInt64) : Bool × Array UInt64 :=
+  let result := ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run ⟨words⟩
+  (result.valid, result.symbols)
+
+#guard captureWire #[1, 3, 0, 2, 0, 0, 4, 3, 18446744073709551615, 1, 2, 0, 1, 2, 2,
+  1, 11, 1, 0, 1, 22, 1, 0] == (true, #[22, 11])
+#guard captureWire #[1, 2, 0, 4, 0, 0, 1, 8, 1, 1, 11, 1, 0] == (true, #[11])
+#guard captureWire #[1, 2, 0, 0, 0, 0, 1, 0, 1, 1, 11, 1, 0] == (false, #[])
+
+
 section
 
 open ParserProofs.ReifiedTypeTokenCapture
 open private visit traversedChildren from ParserProofs.InlineGenericTypePlans
+
+private def mixedEdges : Array TypeEdge :=
+  #[⟨.invariant, some 0⟩, ⟨.out, some 1⟩, ⟨.in, some 2⟩, ⟨.star, some 3⟩,
+    ⟨.contextReceiver, some 4⟩, ⟨.receiver, some 5⟩, ⟨.parameter, some 6⟩,
+    ⟨.result, some 7⟩, ⟨.kClassArgument, some 8⟩, ⟨.intersectionMember, some 9⟩,
+    ⟨.out, none⟩, ⟨.out, some 1⟩]
+
+private def mixedChildren (shape : TypeShape) : List Nat :=
+  traversedChildren ⟨shape, 0, false, mixedEdges⟩
+
+-- The private model accepts arbitrary edges; wire validation remains separate.
+#guard mixedChildren .other == []
+#guard mixedChildren .typeParameter == []
+#guard mixedChildren .classType == [0, 1, 2, 1]
+#guard mixedChildren .functionType == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1]
+#guard mixedChildren .kClassType == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1]
+#guard mixedChildren .intersection == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1]
+
 
 theorem capturesReachableReifiedTokensInOrderWithoutDuplicates :
     collect #[

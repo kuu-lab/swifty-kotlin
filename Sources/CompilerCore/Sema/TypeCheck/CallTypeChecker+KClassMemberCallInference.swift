@@ -109,7 +109,9 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         switch action {
-        case .constructors where isExplicitCall():
+        case .constructors where isExplicitCall(),
+             .sealedSubclasses where isExplicitCall(),
+             .objectInstance where isExplicitCall():
             // An ordinary same-named function may be visible. A property
             // read must not stand in for an explicitly invoked function.
             return nil

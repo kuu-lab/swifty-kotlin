@@ -173,10 +173,13 @@ struct ValPropertyInitializationLeanTests {
     func distinctLoopLabelsKeepTheirOwnInitializationPaths() throws {
         _ = try semaContext(
             from: """
-            class Box(flag: Boolean) {
+            class Box(flag: Boolean, val primary: Int) {
+                val initialized: Int = primary
+                val computed: Int get() = initialized
                 val common: Int
                 val partial: Int
                 init {
+                    val preserved = computed
                     outer@ while (true) {
                         inner@ while (true) {
                             if (flag) {

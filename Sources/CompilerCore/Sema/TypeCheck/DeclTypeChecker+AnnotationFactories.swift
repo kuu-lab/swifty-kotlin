@@ -51,7 +51,7 @@ extension DeclTypeChecker {
                 $0.declSite != nil || sema.symbols.externalLinkName(for: $0.id) != nil
             })
             let constructionTokens = annotation.constructionTokens
-            let hasConstructionTokens = constructionTokens?.first != nil && constructionTokens?.last != nil
+            let hasConstructionTokens = constructionTokens?.isEmpty == false
             guard let typeCheckDecision = LeanParser.annotationFactoryStageDecision(
                 phase: .typeCheck,
                 recordFQName: initialRecord.annotationFQName,
@@ -135,8 +135,7 @@ extension DeclTypeChecker {
                 markers: sema.bindings.validatedAnnotationOptInMarkers[usageID] ?? []
             )
             _ = driver.inferExpr(construction, ctx: constructionContext, locals: &locals)
-            let typeCheckSucceeded = sema.bindings.callBindings[construction] != nil
-            guard typeCheckSucceeded else { continue }
+            guard sema.bindings.callBindings[construction] != nil else { continue }
             validateAnnotationArguments(construction, ctx: ctx)
             let runtimeRetention = resolvedAnnotationRetention(
                 records[index], symbols: sema.symbols, interner: ctx.interner
@@ -145,7 +144,7 @@ extension DeclTypeChecker {
                 phase: .runtimeFactory,
                 recordFQName: initialRecord.annotationFQName,
                 factoryAlreadyExists: records[index].factorySymbol != nil,
-                typeCheckSucceeded: typeCheckSucceeded,
+                typeCheckSucceeded: true,
                 runtimeRetention: runtimeRetention
             ) else {
                 preconditionFailure("Lean annotation factory generation decision is unavailable")
@@ -179,11 +178,8 @@ extension DeclTypeChecker {
         let typeArgs: [TypeRefID]
         let range: SourceRange
         switch ctx.ast.arena.expr(expression) {
-        case let .call(_, typeArgs_, arguments_, range_):
-            arguments = arguments_
-            typeArgs = typeArgs_
-            range = range_
-        case let .memberCall(_, _, typeArgs_, arguments_, range_):
+        case let .call(_, typeArgs_, arguments_, range_),
+             let .memberCall(_, _, typeArgs_, arguments_, range_):
             arguments = arguments_
             typeArgs = typeArgs_
             range = range_

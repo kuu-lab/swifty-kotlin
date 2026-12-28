@@ -266,6 +266,73 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
+    func boundedManifestReaderAcceptsExactLimitAndRejectsOversize() throws {
+        let fm = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let manifest = root.appendingPathComponent("manifest.json")
+        let bytes = Data("{\"formatVersion\":2}".utf8)
+        try bytes.write(to: manifest)
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: bytes.count) == .data(bytes))
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: bytes.count - 1) == .tooLarge)
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: 0) == .tooLarge)
+        #expect(StdlibArtifactCache.readManifest(at: root, limit: bytes.count) == .unavailable)
+        #expect(StdlibArtifactCache.readManifest(at: root.appendingPathComponent("missing"), limit: bytes.count) == .unavailable)
+        try Data().write(to: manifest)
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: 0) == .data(Data()))
+    }
+
+    @Test
+    func oversizedManifestRejectsExplicitArtifactAndRebuildsCache() throws {
+        let fm = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        defer { try? fm.removeItem(at: root) }
+        let target = TargetTriple.hostDefault()
+        var builds = 0
+        func resolve() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
+                target: target, cacheDirectory: root, compilerFingerprint: "manifest-bound"
+            ) { base in
+                builds += 1
+                return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
+            }
+        }
+        let artifact = try resolve()
+        let manifest = URL(fileURLWithPath: artifact + "/manifest.json")
+        #expect(try resolve() == artifact)
+        #expect(builds == 1)
+
+        func explicitReason() throws -> String? {
+            do {
+                _ = try StdlibArtifactCache.resolveOrBuild(
+                    target: target, profile: .full, environment: ["KSWIFTK_STDLIB_LIBRARY": artifact]
+                )
+                return nil
+            } catch let error as StdlibArtifactCache.Error {
+                if case let .explicitArtifactInvalid(_, reason) = error { return reason }
+                throw error
+            }
+        }
+        #expect(try explicitReason() == nil)
+
+        // Sparse extension exercises the production size cap without allocating
+        // or constructing a large JSON payload in the test process.
+        let handle = try FileHandle(forWritingTo: manifest)
+        try handle.truncate(atOffset: UInt64(StdlibArtifactCache.maximumManifestBytes) + 1)
+        try handle.close()
+        #expect(try explicitReason() == "manifest.json exceeds \(StdlibArtifactCache.maximumManifestBytes) bytes")
+        #expect(try resolve() == artifact)
+        #expect(builds == 2)
+        #expect(try explicitReason() == nil)
+
+        try Data([0xff]).write(to: manifest)
+        #expect(try explicitReason() == "manifest.json is not valid JSON")
+        #expect(try resolve() == artifact)
+        #expect(builds == 3)
+    }
+
+    @Test
     func explicitArtifactCompatibilityUsesLeanOrderAndPreservesProfileFallbacks() throws {
         let target = TargetTriple.hostDefault()
         let artifactPath = try Self.writeFakeArtifact(at: makeTemporaryCacheDirectory().path, target: target, inlineMangledNames: [])
@@ -678,6 +745,69 @@ struct StdlibArtifactCacheTests {
             atPath: artifactPath + "/inline-kir/"
                 + MetadataEncoder.inlineKIRFileName(for: "alpha_inline")
         ))
+    }
+
+    @Test
+    func cacheDirectoriesAndLocksRequireOwnedNonWritablePaths() throws {
+        let fm = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        defer { try? fm.removeItem(at: root) }
+        let target = TargetTriple.hostDefault()
+        let cache = root.appendingPathComponent("cache")
+        var builds = 0
+        func resolve(_ directory: URL) throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
+                target: target, cacheDirectory: directory, compilerFingerprint: "trust-test"
+            ) { base in
+                builds += 1
+                return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
+            }
+        }
+
+        let artifact = try resolve(cache)
+        #expect(try resolve(cache) == artifact)
+        #expect(builds == 1)
+        let cacheRoot = cache.appendingPathComponent("kswiftk")
+        let stdlibRoot = cacheRoot.appendingPathComponent("stdlib")
+        let keyDirectory = URL(fileURLWithPath: artifact).deletingLastPathComponent()
+        for directory in [cache, cacheRoot, stdlibRoot, keyDirectory] {
+            let attributes = try fm.attributesOfItem(atPath: directory.path)
+            let mode = try #require((attributes[.posixPermissions] as? NSNumber)?.intValue)
+            // A restrictive umask may remove owner bits, but must not grant
+            // any access to group/other. Successful cache use is tested above.
+            #expect(mode & 0o077 == 0)
+        }
+
+        // Reject an insecure existing ancestor before entering the builder.
+        try fm.setAttributes([.posixPermissions: 0o777], ofItemAtPath: stdlibRoot.path)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stdlibRoot.path)
+
+        let linkedRoot = root.appendingPathComponent("linked-cache")
+        try fm.createSymbolicLink(at: linkedRoot, withDestinationURL: cache)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(linkedRoot) }
+
+        let lock = URL(fileURLWithPath: artifact + ".lock")
+        try fm.setAttributes([.posixPermissions: 0o666], ofItemAtPath: lock.path)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        try fm.removeItem(at: lock)
+
+        let outside = root.appendingPathComponent("outside")
+        try Data([9]).write(to: outside)
+        try fm.createSymbolicLink(at: lock, withDestinationURL: outside)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        #expect(try Data(contentsOf: outside) == Data([9]))
+        try fm.removeItem(at: lock)
+        try fm.createDirectory(at: lock, withIntermediateDirectories: false)
+        #expect(throws: StdlibArtifactCache.Error.self) { try resolve(cache) }
+        try fm.removeItem(at: lock)
+
+        // Recreating a normal lock still allows the cached artifact to be used.
+        #expect(try resolve(cache) == artifact)
+        #expect(builds == 1)
+        let lockAttributes = try fm.attributesOfItem(atPath: lock.path)
+        let lockMode = try #require((lockAttributes[.posixPermissions] as? NSNumber)?.intValue)
+        #expect(lockMode & 0o177 == 0)
     }
 
     @Test

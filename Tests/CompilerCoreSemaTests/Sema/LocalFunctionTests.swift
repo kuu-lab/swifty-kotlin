@@ -131,7 +131,7 @@ struct LocalFunctionReturnTypeTests {
     func rangeReturnRequiresMatchingElementType(type: String, body: String, rejects: Bool) throws {
         // Minimal nominal shells keep this a frontend test; primitive range
         // expressions use the same element-type binding as bundled ranges.
-        let diagnostics = try check("""
+        let source = """
         package kotlin.ranges
         class IntRange
         class LongRange
@@ -139,10 +139,25 @@ struct LocalFunctionReturnTypeTests {
         fun main() {
             fun value(): \(type) = \(body)
         }
-        """)
-        #expect(diagnostics.contains { $0.severity == .error } == rejects, "\(diagnostics)")
-        if rejects {
-            #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" }, "\(diagnostics)")
+        """
+        try withTemporaryFile(contents: source) { path in
+            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
+            try runSema(context)
+            let diagnostics = context.diagnostics.diagnostics
+            #expect(diagnostics.contains { $0.severity == .error } == rejects, "\(diagnostics)")
+            if rejects {
+                #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" }, "\(diagnostics)")
+            } else {
+                let ast = try #require(context.ast)
+                let sema = try #require(context.sema)
+                let decl = try #require(ast.arena.exprs.indices.first { index in
+                    guard case let .localFunDecl(name, _, _, _, _, _, _, _, _) = ast.arena.exprs[index] else { return false }
+                    return name == context.interner.intern("value")
+                })
+                let symbol = try #require(sema.bindings.identifierSymbols[ExprID(rawValue: Int32(decl))])
+                #expect(sema.bindings.isRangeSymbol(symbol))
+                #expect(sema.bindings.isCharRangeSymbol(symbol) == (type == "CharRange"))
+            }
         }
     }
 

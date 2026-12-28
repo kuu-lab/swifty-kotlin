@@ -6,6 +6,25 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
+    func nonSpreadVarargBoxingUsesAnyTypeAndSkipsSpreadOrUntypedValues() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let value = arena.appendTemporary(type: fixture.types.intType)
+        let spread = arena.appendTemporary(type: fixture.types.intType)
+        let untyped = arena.appendExpr(.intLiteral(0), type: nil)
+        var arguments = [value, spread, untyped]
+        var instructions: [KIRInstruction] = []
+        fixture.driver.callSupportLowerer.boxNonSpreadVarargArguments(
+            [0, 1, 2], in: &arguments, elementType: fixture.types.anyType, spreadFlags: [false, true, false],
+            sema: fixture.sema, arena: arena, interner: fixture.interner, instructions: &instructions
+        )
+        let call = try #require(kirCalls(in: instructions).first)
+        #expect(kirCalls(in: instructions).count == 1 && call.arguments == [value])
+        #expect(call.result == arguments[0] && arena.exprType(arguments[0]) == fixture.types.anyType)
+        #expect(arguments[1] == spread && arguments[2] == untyped)
+    }
+
+    @Test
     func emptyAndNonEmptyVarargArgumentsDoNotBecomeLists() throws {
         let source = """
         fun count(vararg xs: Int) = xs.size
@@ -283,7 +302,8 @@ extension BuildKIRRegressionTests {
         let ctx = try kirContext(from: """
         fun probe(): Int {
             fun va(vararg a: String): Array<out String> = a
-            return va("x", "y").size
+            val values = va("x", "y")
+            return va(*values, "z").size + va().size
         }
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Local vararg call must resolve: \(ctx.diagnostics.diagnostics)")
@@ -292,6 +312,16 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
         #expect(!callees.contains(runtimeCallee(.arrayToList)), "Local reference varargs must reach the callee as arrays: \(callees)")
+        let va = try findKIRFunction(named: "va", in: module, interner: ctx.interner)
+        let calls = kirCalls(in: body).filter { $0.symbol == va.symbol }
+        #expect(calls.count == 3, "Plain, mixed-spread and empty calls must all reach the local vararg")
+        let sema = try #require(ctx.sema)
+        for call in calls {
+            let packed = try #require(call.arguments.last)
+            let packedType = try #require(module.arena.exprType(packed))
+            let (_, typeSymbol) = try #require(resolveClassTypeSymbol(packedType, sema: sema))
+            #expect(ctx.interner.resolve(typeSymbol.name) == "Array")
+        }
     }
 
     @Test

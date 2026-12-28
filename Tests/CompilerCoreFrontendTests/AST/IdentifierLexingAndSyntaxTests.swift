@@ -38,6 +38,27 @@ struct BacktickedIdentifierLeanTests {
 @Suite
 struct LexerIdentifierClassificationTests {
     @Test
+    func templateIdentifierStartsKeepNonStartingBytesLiteral() throws {
+        for (open, close, dollars) in [("\"", "\"", "$"), ("\"\"\"", "\"\"\"", "$"), ("$$\"", "\"", "$$")] {
+            let literal = dollars + "1-"
+            let name = "猫"
+            let result = lex(open + literal + dollars + name + close)
+            #expect(result.diagnostics.diagnostics.isEmpty)
+            let token = try #require(result.tokens.first { token in
+                if case .stringSegment = token.kind { return true }
+                return false
+            })
+            #expect(token.kind == .stringSegment(result.interner.intern(literal)))
+            #expect(token.range.start.offset == open.utf8.count)
+            #expect(token.range.end.offset == open.utf8.count + literal.utf8.count)
+            let identifier = try #require(result.tokens.first { $0.kind == .identifier(result.interner.intern(name)) })
+            #expect(identifier.range.start.offset == open.utf8.count + literal.utf8.count + dollars.utf8.count)
+            #expect(identifier.range.end.offset == identifier.range.start.offset + name.utf8.count)
+            #expect(result.tokens.filter { $0.kind == .templateSimpleNameStart }.count == 1)
+        }
+    }
+
+    @Test
     func repeatedNamesKeepTheirClassificationTriviaAndRanges() {
         let (tokens, interner, diagnostics) = lex("when by item\n\twhen by item")
         let expectedKinds: [TokenKind] = [.keyword(.when), .softKeyword(.by), .identifier(interner.intern("item"))]
@@ -195,6 +216,17 @@ struct LexerPrefixMatchingTests {
         }
         #expect(tokens.last?.range.start.offset == source.utf8.count)
         #expect(tokens.last?.range.end.offset == source.utf8.count)
+    }
+
+    @Test
+    func dollarRunsUseByteOffsetsWithoutAdvancingTheLexer() {
+        let source = Data("é$$$x$$".utf8)
+        let lexer = KotlinLexer(file: FileID(rawValue: 0), source: source, interner: StringInterner(), diagnostics: DiagnosticEngine())
+        for (position, expected) in [(-1, 0), (0, 0), (1, 0), (2, 3), (3, 2), (4, 1), (5, 0), (6, 2), (7, 1), (8, 0), (9, 0)] {
+            #expect(lexer.countConsecutiveDollars(at: position) == expected)
+            #expect(lexer.offset == 0)
+        }
+        #expect(lexer.diagnostics.diagnostics.isEmpty)
     }
 
     @Test

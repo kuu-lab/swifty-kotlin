@@ -199,9 +199,7 @@ func runtimeTypeToken(forQualifiedName name: String) -> Int64 {
                     | ((Int64(arity) | 0x100) << RuntimeTypeTokenEncoding.payloadShift)
             }
         }
-        return RuntimeTypeTokenEncoding.nominalBase
-            | ((runtimeStableNominalTypeID(fqName: name) & RuntimeTypeTokenEncoding.payloadMask)
-                << RuntimeTypeTokenEncoding.payloadShift)
+        return runtimeNominalTypeTokenBits(runtimeStableNominalTypeID(fqName: name))
     }
 }
 

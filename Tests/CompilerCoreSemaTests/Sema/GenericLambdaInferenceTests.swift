@@ -417,6 +417,12 @@ struct GenericReceiverLambdaTypeInferenceTests {
         fun <T : Any> chained(value: T?): T? = value.also { val copy: T? = it }
             .apply { val copy: T? = this }
             .let { it }
+
+        open class BoundBox<T>(val value: T)
+        class IntBox : BoundBox<Int>(1)
+        fun <T> BoundBox<T>.mapBound(block: (T) -> T): T = block(value)
+        fun useDirect(): Int = BoundBox<Int>(1).mapBound { it + 1 }
+        fun useLifted(): Int = IntBox().mapBound { it + 1 }
         """
     ]
 
