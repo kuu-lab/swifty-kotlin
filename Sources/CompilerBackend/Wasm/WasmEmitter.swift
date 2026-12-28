@@ -1301,52 +1301,35 @@ final class WasmModuleContext {
         isWASI ? .hostImportUnavailable : .targetUnavailable
     }
 
+    private func hostBridgeFailureReason(for name: String, argumentCount: Int) -> WasmStubReason? {
+        let requirement: (arity: Int, available: Bool)
+        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name] {
+            requirement = (arity, clockTimeGetImport != nil)
+        } else if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil {
+            requirement = (1, true)
+        } else {
+            switch name {
+            case WasmRuntimeHelpers.wasiRandomSeedBridge:
+                requirement = (0, randomGetImport != nil)
+            case WasmRuntimeHelpers.wasiCloseBridge:
+                requirement = (1, fdCloseImport != nil)
+            case WasmRuntimeHelpers.wasiReadBridge:
+                requirement = (4, fdReadImport != nil)
+            case WasmRuntimeHelpers.wasiWriteBridge:
+                requirement = (4, isWASI)
+            default:
+                return nil
+            }
+        }
+        if argumentCount != requirement.arity { return .invalidArity }
+        return requirement.available ? nil : unavailableHostReason
+    }
+
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
-        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name],
-           clockTimeGetImport == nil || arity != argumentCount
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != arity ? .invalidArity : unavailableHostReason
-            )
-        }
-        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, argumentCount != 1 {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: .invalidArity
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
-           randomGetImport == nil || argumentCount != 0
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 0 ? .invalidArity : unavailableHostReason
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiCloseBridge,
-           fdCloseImport == nil || argumentCount != 1
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 1 ? .invalidArity : unavailableHostReason
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiReadBridge,
-           fdReadImport == nil || argumentCount != 4
-        {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 4 ? .invalidArity : unavailableHostReason
-            )
-        }
-        if name == WasmRuntimeHelpers.wasiWriteBridge, !isWASI || argumentCount != 4 {
-            return stubIndex(
-                for: name, argumentCount: argumentCount,
-                reason: argumentCount != 4 ? .invalidArity : .targetUnavailable
-            )
+        if let reason = hostBridgeFailureReason(for: name, argumentCount: argumentCount) {
+            return stubIndex(for: name, argumentCount: argumentCount, reason: reason)
         }
         guard WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: argumentCount) else {
             return stubIndex(
