@@ -597,22 +597,22 @@ struct InlineExpansionIndexTests {
     func testRecursiveBodylessCalleesIsEmptyWhenAcyclic() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let inner = SymbolID(rawValue: 10)
-        let outer = SymbolID(rawValue: 11)
-        let innerDecl = makeFunction(
-            "inner", symbol: inner.rawValue, interner: interner, types: types,
-            isInline: true, isInlineOnly: true
-        )
-        let outerDecl = makeFunction(
-            "outer", symbol: outer.rawValue, interner: interner, types: types,
-            body: [call(to: inner, callee: "inner", interner: interner)],
-            isInline: true, isInlineOnly: true
-        )
-        let index = InlineExpansionIndex(
-            module: makeModule([innerDecl, outerDecl]),
-            importedInlineFunctions: ImportedInlineFunctionStore()
-        )
-
+        let ids = (10 ... 44).map { SymbolID(rawValue: Int32($0)) }
+        let chain = ids.prefix(32).enumerated().map { offset, symbol in
+            makeFunction("chain\(offset)", symbol: symbol.rawValue, interner: interner, types: types,
+                         body: [call(to: offset == 0 ? nil : ids[offset - 1],
+                                     callee: offset == 0 ? "$reifiedEnumValues" : "chain\(offset - 1)", interner: interner)],
+                         isInline: true, isInlineOnly: offset == 0)
+        }
+        let bodylessOnly = makeFunction("bodylessOnly", symbol: ids[32].rawValue, interner: interner, types: types, isInline: true, isInlineOnly: true)
+        let unrelated = makeFunction("unrelated", symbol: ids[33].rawValue, interner: interner, types: types,
+                                     body: [call(to: ids[32], callee: "bodylessOnly", interner: interner),
+                                            call(to: nil, callee: "chain31", interner: interner)], isInline: true)
+        let plain = makeFunction("plain", symbol: ids[34].rawValue, interner: interner, types: types,
+                                 body: [call(to: ids[0], callee: "chain0", interner: interner)])
+        let index = InlineExpansionIndex(module: makeModule(Array(chain.reversed()) + [bodylessOnly, unrelated, plain]),
+                                         importedInlineFunctions: ImportedInlineFunctionStore(), reifiedEnumValuesCallee: interner.intern("$reifiedEnumValues"))
+        #expect(index.bodylessInlineSymbols == Set(ids.prefix(33)))
         #expect(index.recursiveBodylessCallees().isEmpty)
     }
 
