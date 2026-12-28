@@ -790,6 +790,13 @@ extension TypeCheckHelpers {
         file: ASTFile?,
         ctx: TypeInferenceContext
     ) -> SymbolID? {
+        func annotationClassSymbol(at fqName: [InternedString]) -> SymbolID? {
+            guard let symbol = ctx.sema.symbols.lookup(fqName: fqName),
+                  ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+            else { return nil }
+            return symbol
+        }
+
         let parts = rawName
             .split(separator: ".")
             .map(String.init)
@@ -797,9 +804,7 @@ extension TypeCheckHelpers {
 
         if parts.count > 1 {
             let fqName = parts.map { ctx.interner.intern($0) }
-            if let symbol = ctx.sema.symbols.lookup(fqName: fqName),
-               ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
-            {
+            if let symbol = annotationClassSymbol(at: fqName) {
                 return symbol
             }
         }
@@ -811,30 +816,25 @@ extension TypeCheckHelpers {
 
         if let file {
             let samePackageFQName = file.packageFQName + [shortName]
-            if let symbol = ctx.sema.symbols.lookup(fqName: samePackageFQName),
-               ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
-            {
+            if let symbol = annotationClassSymbol(at: samePackageFQName) {
                 return symbol
             }
 
             for importDecl in file.imports {
                 if let alias = importDecl.alias, alias == shortName,
-                   let symbol = ctx.sema.symbols.lookup(fqName: importDecl.path),
-                   ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+                   let symbol = annotationClassSymbol(at: importDecl.path)
                 {
                     return symbol
                 }
 
                 if importDecl.path.last == shortName,
-                   let symbol = ctx.sema.symbols.lookup(fqName: importDecl.path),
-                   ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+                   let symbol = annotationClassSymbol(at: importDecl.path)
                 {
                     return symbol
                 }
 
                 if importDecl.isWildcard,
-                   let symbol = ctx.sema.symbols.lookup(fqName: importDecl.path + [shortName]),
-                   ctx.sema.symbols.symbol(symbol)?.kind == .annotationClass
+                   let symbol = annotationClassSymbol(at: importDecl.path + [shortName])
                 {
                     return symbol
                 }
