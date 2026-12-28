@@ -45,6 +45,34 @@ struct NativePlacementAllocResolutionTests {
                 Issue.record("Expected the explicit reified IntVar type argument")
             }
         }
+
+        let nativePtr = try #require(sema.symbols.lookupNominal(
+            fqName: qualifiedPackage + [interner.intern("NativePtr")]
+        ))
+        let nativePtrType = try #require(sema.symbols.propertyType(for: nativePtr))
+        let rawNominals: [(String, TypeID)] = [
+            ("CFunction", sema.types.anyType),
+            ("BooleanVarOf", sema.types.booleanType),
+            ("ByteVarOf", sema.types.byteType),
+        ]
+        for (name, bound) in rawNominals {
+            let ownerFQName = qualifiedPackage + [interner.intern(name)]
+            let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+            let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+            #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [bound])
+            let constructor = try #require(sema.symbols.lookupAll(
+                fqName: ownerFQName + [interner.intern("<init>")]
+            ).first { symbol in
+                sema.symbols.symbol(symbol)?.kind == .constructor
+                    && sema.symbols.functionSignature(for: symbol)?.parameterTypes == [nativePtrType]
+            })
+            #expect(sema.symbols.parentSymbol(for: constructor) == owner)
+            let signature = try #require(sema.symbols.functionSignature(for: constructor))
+            let parameterType = sema.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+            #expect(sema.types.kind(of: signature.returnType) == .classType(ClassType(
+                classSymbol: owner, args: [.invariant(parameterType)], nullability: .nonNull
+            )))
+        }
     }
 
     @Test
