@@ -57,6 +57,34 @@ final class GCShadowFrame {
         }
     }
 
+    @inline(__always)
+    func clearTransientHandoffs() {
+        returnHandoff = nil
+        thrownHandoff = nil
+        handoffs.removeAll()
+        pendingReturnHandoffs.removeAll()
+    }
+
+    /// The caller validates that slot is -1 (handoff retirement) or nonnegative.
+    /// Pending roots outside this frame are handled by the caller's lock path.
+    @inline(__always)
+    func store(_ value: Int, slot: Int) {
+        if slot == -1, value == 0 {
+            clearTransientHandoffs()
+            return
+        }
+        if slot != -1 {
+            slots[slot] = value
+        }
+        clearReturnHandoffs(matching: value)
+        if slot == -1, !handoffs.isEmpty {
+            handoffs.remove(value)
+        }
+        if !pendingReturnHandoffs.isEmpty {
+            pendingReturnHandoffs.remove(value)
+        }
+    }
+
     func resetForReuse() {
         if !slots.isEmpty { slots.removeAll(keepingCapacity: true) }
         returnHandoff = nil
@@ -1560,10 +1588,7 @@ private func runtimeGCShadowPush(
 
 func clearTransientReturnHandoffsLocked(threadID: ObjectIdentifier, state: inout GCState) {
     if let frame = state.shadowFrames[threadID]?.top {
-        frame.returnHandoff = nil
-        frame.thrownHandoff = nil
-        frame.handoffs.removeAll()
-        frame.pendingReturnHandoffs.removeAll()
+        frame.clearTransientHandoffs()
     }
     runtimeClearThreadPendingGCRootsLocked(threadID: threadID, state: &state)
 }
@@ -1580,28 +1605,7 @@ public func kk_gc_shadow_set(_ slot: Int, _ value: Int) -> Int {
         // writes through the coordinator's condition lock. Pending-root
         // retirement is deliberately left to that safepoint, which is
         // conservative but correct.
-        if slot == -1 {
-            if value == 0 {
-                frame.returnHandoff = nil
-                frame.thrownHandoff = nil
-                frame.handoffs.removeAll()
-                frame.pendingReturnHandoffs.removeAll()
-            } else {
-                frame.clearReturnHandoffs(matching: value)
-                if !frame.handoffs.isEmpty {
-                    frame.handoffs.remove(value)
-                }
-                if !frame.pendingReturnHandoffs.isEmpty {
-                    frame.pendingReturnHandoffs.remove(value)
-                }
-            }
-            return 0
-        }
-        frame.slots[slot] = value
-        frame.clearReturnHandoffs(matching: value)
-        if !frame.pendingReturnHandoffs.isEmpty {
-            frame.pendingReturnHandoffs.remove(value)
-        }
+        frame.store(value, slot: slot)
         return 0
     }
     let threadID = runtimeGCCurrentThreadID()
@@ -1613,22 +1617,12 @@ public func kk_gc_shadow_set(_ slot: Int, _ value: Int) -> Int {
             if value == 0 {
                 clearTransientReturnHandoffsLocked(threadID: threadID, state: &state)
             } else {
-                frame.clearReturnHandoffs(matching: value)
-                if !frame.handoffs.isEmpty {
-                    frame.handoffs.remove(value)
-                }
-                if !frame.pendingReturnHandoffs.isEmpty {
-                    frame.pendingReturnHandoffs.remove(value)
-                }
+                frame.store(value, slot: slot)
                 runtimeConsumePendingGCRootLocked(UInt(bitPattern: value), threadID: threadID, state: &state)
             }
             return
         }
-        frame.slots[slot] = value
-        frame.clearReturnHandoffs(matching: value)
-        if !frame.pendingReturnHandoffs.isEmpty {
-            frame.pendingReturnHandoffs.remove(value)
-        }
+        frame.store(value, slot: slot)
     }
     return 0
 }
@@ -1644,10 +1638,7 @@ func runtimeClearTransientReturnHandoffs() {
        let frame = runtimeGCThreadFrameCache().shadowStack?.top,
        kkrt_atomic_word_load(runtimeGCPendingRootTotal) == 0
     {
-        frame.returnHandoff = nil
-        frame.thrownHandoff = nil
-        frame.handoffs.removeAll()
-        frame.pendingReturnHandoffs.removeAll()
+        frame.clearTransientHandoffs()
         pthread_setspecific(runtimeGCTransientClearedEpochKey, UnsafeRawPointer(bitPattern: epoch))
         return
     }

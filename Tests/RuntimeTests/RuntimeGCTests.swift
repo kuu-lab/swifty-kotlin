@@ -3012,6 +3012,51 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func shadowFrameStoreKeepsSlotAndTransientHandoffSemanticsSeparate() {
+        let frame = GCShadowFrame()
+        frame.slots = [0: 11]
+        frame.returnHandoff = 22
+        frame.thrownHandoff = 22
+        frame.handoffs = [22, 33]
+        frame.pendingReturnHandoffs = [22, 33]
+
+        // Ordinary stores clear matching return/pending handoffs but not handoffs.
+        frame.store(22, slot: 4)
+        #expect(frame.slots == [0: 11, 4: 22])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == nil)
+        #expect(frame.handoffs == [22, 33])
+        #expect(frame.pendingReturnHandoffs == [33])
+
+        // The reserved slot consumes one handoff without writing an ordinary slot.
+        frame.returnHandoff = 33
+        frame.thrownHandoff = 44
+        frame.store(33, slot: -1)
+        #expect(frame.slots == [0: 11, 4: 22])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == 44)
+        #expect(frame.handoffs == [22])
+        #expect(frame.pendingReturnHandoffs.isEmpty)
+
+        // A zero stored to an ordinary slot is still an ordinary store.
+        frame.returnHandoff = 0
+        frame.pendingReturnHandoffs = [0, 44]
+        frame.store(0, slot: 4)
+        #expect(frame.slots == [0: 11, 4: 0])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == 44)
+        #expect(frame.handoffs == [22])
+        #expect(frame.pendingReturnHandoffs == [44])
+
+        // A reserved-slot zero clears all transient fields, preserving slots.
+        frame.store(0, slot: -1)
+        #expect(frame.slots == [0: 11, 4: 0])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == nil)
+        #expect(frame.handoffs.isEmpty)
+        #expect(frame.pendingReturnHandoffs.isEmpty)
+    }
+
     @Test func shadowFramesPreserveReturnAndThrownValuesAcrossPop() {
         withDummyTypeInfo { typeInfo in
             let result = Int(bitPattern: kk_alloc(16, typeInfo))
