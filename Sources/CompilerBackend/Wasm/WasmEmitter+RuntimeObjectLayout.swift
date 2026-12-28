@@ -7,14 +7,34 @@ extension WasmRuntimeHelpers {
     /// `ptr-16` is reserved on top of it so the next allocation's header can
     /// never land inside the previous object's body.
     static func emitAllocBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let addressLimit: Int64 = 1 << 32
+        // Unsigned comparison also rejects negative i64 sizes. Bound the
+        // input before adding header and alignment bytes.
+        code.localGet(0)
+        code.i64Const(addressLimit - 16)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+
+        // Resolve the lazy heap base locally; do not publish it until the
+        // allocation (including any required memory growth) succeeds.
         code.globalGet(ctx.heapGlobal)
+        code.localTee(1)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
         code.globalGet(ctx.dataEndGlobal)
-        code.globalSet(ctx.heapGlobal)
+        code.localSet(1)
         code.end()
-        code.globalGet(ctx.heapGlobal)
-        code.localTee(1)
+        // The returned body pointer must be representable in wasm32, even
+        // for a zero-byte allocation at the end of the address space.
+        code.localGet(1)
+        code.i64Const(addressLimit - 16)
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(1)
         code.localGet(0)
         code.i64Const(16 + 7)
         code.op(WasmOpcode.i64Add)
@@ -23,6 +43,20 @@ extension WasmRuntimeHelpers {
         code.localTee(2)
         code.op(WasmOpcode.i64Add)
         code.localSet(3)
+        // Reject unsigned wraparound and any allocation crossing wasm32's
+        // exclusive upper bound before memory.grow or heap publication.
+        code.localGet(3)
+        code.localGet(1)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(3)
+        code.i64Const(addressLimit)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
         // The bump allocator owns all memory past dataEnd; grow the linear
         // memory geometrically (at least doubling or 16 pages = 1 MiB) so
         // repeated small allocations do not trigger thousands of `memory.grow`
@@ -72,7 +106,11 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32WrapI64)
         code.op(WasmOpcode.memoryGrow)
         code.u(0)
-        code.op(WasmOpcode.drop)
+        code.i32Const(-1)
+        code.op(WasmOpcode.i32Eq)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
         code.end()
         code.end()
         code.localGet(3)
