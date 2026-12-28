@@ -95,19 +95,17 @@ package struct ProtoFields {
         varint(field).map { $0 != 0 }
     }
 
+    private func bytes(_ field: Int) -> ArraySlice<UInt8>? {
+        guard case .bytes(let value)? = values[field]?.last else { return nil }
+        return value
+    }
+
     package func string(_ field: Int) -> String? {
-        values[field]?.last.flatMap {
-            guard case .bytes(let b) = $0 else { return nil }
-            return String(decoding: b, as: UTF8.self)
-        }
+        bytes(field).map { String(decoding: $0, as: UTF8.self) }
     }
 
     package func message(_ field: Int) throws -> ProtoFields? {
-        guard let bytes = values[field]?.last.flatMap({ value -> ArraySlice<UInt8>? in
-            guard case .bytes(let b) = value else { return nil }
-            return b
-        }) else { return nil }
-        return try ProtoFields(bytes)
+        try bytes(field).map { try ProtoFields($0) }
     }
 
     package func messages(_ field: Int) throws -> [ProtoFields] {
