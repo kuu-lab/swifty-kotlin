@@ -55,6 +55,11 @@ extension JVMProgramBuilder {
     }
 
     func prepareTextLibrary() throws {
+        // Preserve the legacy inline-only route from explicit catalog ownership.
+        // Mapped facade registration and other inline functions are unchanged.
+        let legacyInlineBodyOnlyPaths = Set(try JVMStdlibCatalog.manifest().declarations
+            .filter { $0.excludeFromStdlibBuild && $0.legacyInlineBodyOnly == true }
+            .map(\.virtualPath))
         func externalJvmName(for symbol: SymbolID) -> String? {
             guard let raw = sema.symbols.annotations(for: symbol)
                 .first(where: { $0.annotationFQName == KnownCompilerAnnotation.jvmName.qualifiedName })?.arguments.first,
@@ -193,7 +198,7 @@ extension JVMProgramBuilder {
                 switch ast.arena.decl(id) {
                 case let .funDecl(f):
                     guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
-                    if path.hasSuffix("-inline.kt") { inlineDeclarations[symbol] = f; continue }
+                    if f.isInline, legacyInlineBodyOnlyPaths.contains(path) { inlineDeclarations[symbol] = f; continue }
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                     let source = context.interner.resolve(f.name)
                     var receiverType = try signature.receiverType.map(type)
