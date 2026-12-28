@@ -1023,6 +1023,30 @@ extension JVMFunctionBuilder {
         }
     }
 
+    private func prepareIndexedReceiver(_ receiver: ExprID, _ id: ExprID) throws -> JVMValue {
+        var object = try requireValue(receiver)
+        if let owner = try mappedIndexedJavaOwner(id) {
+            object = try convert(object, to: .reference(owner, nullable: false))
+        }
+        return object
+    }
+
+    private func validateIndexedWrite(_ receiver: ExprID, object: JVMValue, id: ExprID) throws {
+        try requireWritableArguments(receiver, at: id)
+        if object.type.referenceName?.hasPrefix("[") != true && object.type.referenceName != "java/lang/StringBuilder" { try requireMutableCollection(receiver, at: id) }
+    }
+
+    private func indexedCollectionReceiver(_ object: JVMValue) throws -> (String, JVMValue) {
+        guard var owner = object.type.referenceName else { throw fail("Unsupported JVM indexed receiver.") }
+        var receiver = object
+        if context.jvmImports?.isJavaConcurrentMapClass(owner) == true {
+            owner = "java/util/Map"
+            receiver = try convert(object, to: .reference("java/util/Map", nullable: false))
+        }
+        guard ["java/util/List", "kotlin/enums/EnumEntries", "java/util/Map"].contains(owner) else { throw fail("Unsupported JVM indexed receiver.") }
+        return (owner, receiver)
+    }
+
     func indexedGet(_ receiver: ExprID, _ indices: [ExprID], _ id: ExprID, precomputedReceiverValue: JVMValue? = nil) throws -> JVMValue? {
         if precomputedReceiverValue == nil, isSafeChainIndexedReceiver(receiver) {
             return try safeChainIndexedGet(receiver, indices, id)
@@ -1046,10 +1070,7 @@ extension JVMFunctionBuilder {
         if let call = try sourceCall(arguments, receiver: receiver, receiverValue: precomputedReceiverValue, id: id), let value = call.value {
             return try convert(value, to: program.expressionType(id))
         }
-        var object = try requireValue(receiver)
-        if let owner = try mappedIndexedJavaOwner(id) {
-            object = try convert(object, to: .reference(owner, nullable: false))
-        }
+        let object = try prepareIndexedReceiver(receiver, id)
         return try indexedRead(object, index: requireValue(indices[0]), type: program.expressionType(id))
     }
     func indexedRead(_ object: JVMValue, index: JVMValue, type: JVMValueType) throws -> JVMValue {
@@ -1066,13 +1087,7 @@ extension JVMFunctionBuilder {
             let result = try value(elementType)
             instructions.append(.arrayGet(object, index, result)); return result
         }
-        guard var owner = object.type.referenceName else { throw fail("Unsupported JVM indexed receiver.") }
-        var receiver = object
-        if context.jvmImports?.isJavaConcurrentMapClass(owner) == true {
-            owner = "java/util/Map"
-            receiver = try convert(object, to: .reference("java/util/Map", nullable: false))
-        }
-        guard ["java/util/List", "kotlin/enums/EnumEntries", "java/util/Map"].contains(owner) else { throw fail("Unsupported JVM indexed receiver.") }
+        let (owner, receiver) = try indexedCollectionReceiver(object)
         return try jdkCall(owner, "get", [["java/util/List", "kotlin/enums/EnumEntries"].contains(owner) ? .int : .reference("java/lang/Object", nullable: true)], .reference("java/lang/Object", nullable: true), receiver: receiver, arguments: [index], interface: true, resolved: type)!
     }
 
@@ -1153,13 +1168,9 @@ extension JVMFunctionBuilder {
         if let _ = try inlineCall(args, receiver: receiver, id: id)
             ?? sourceCall(args, receiver: receiver, id: id) { return }
         guard indices.count == 1 else { throw fail("JVM indexing requires one index.", id) }
-        var object = try requireValue(receiver)
-        if let owner = try mappedIndexedJavaOwner(id) {
-            object = try convert(object, to: .reference(owner, nullable: false))
-        }
+        let object = try prepareIndexedReceiver(receiver, id)
         let index = try requireValue(indices[0]), value = try requireValue(source)
-        try requireWritableArguments(receiver, at: id)
-        if object.type.referenceName?.hasPrefix("[") != true && object.type.referenceName != "java/lang/StringBuilder" { try requireMutableCollection(receiver, at: id) }
+        try validateIndexedWrite(receiver, object: object, id: id)
         try indexedWrite(object, index: index, source: value)
     }
     func indexedWrite(_ object: JVMValue, index: JVMValue, source: JVMValue) throws {
@@ -1173,25 +1184,15 @@ extension JVMFunctionBuilder {
             let index = try convert(index, to: .int), source = try convert(source, to: arrayComponent(object.type))
             instructions.append(.arraySet(object, index, source)); return
         }
-        guard var owner = object.type.referenceName else { throw fail("Unsupported JVM indexed receiver.") }
-        var receiver = object
-        if context.jvmImports?.isJavaConcurrentMapClass(owner) == true {
-            owner = "java/util/Map"
-            receiver = try convert(object, to: .reference("java/util/Map", nullable: false))
-        }
-        guard ["java/util/List", "kotlin/enums/EnumEntries", "java/util/Map"].contains(owner) else { throw fail("Unsupported JVM indexed receiver.") }
+        let (owner, receiver) = try indexedCollectionReceiver(object)
         let any: JVMValueType = .reference("java/lang/Object", nullable: true)
         _ = try jdkCall(owner, ["java/util/List", "kotlin/enums/EnumEntries"].contains(owner) ? "set" : "put", [["java/util/List", "kotlin/enums/EnumEntries"].contains(owner) ? .int : any, any], any, receiver: receiver, arguments: [index, source], interface: true)
     }
     func indexedCompound(_ op: CompoundAssignOp, _ receiver: ExprID, _ indices: [ExprID], _ source: ExprID, _ id: ExprID) throws -> JVMValue? {
         guard indices.count == 1 else { throw fail("JVM indexing requires one index.", id) }
-        var object = try requireValue(receiver)
-        if let owner = try mappedIndexedJavaOwner(id) {
-            object = try convert(object, to: .reference(owner, nullable: false))
-        }
+        let object = try prepareIndexedReceiver(receiver, id)
         let index = try requireValue(indices[0])
-        try requireWritableArguments(receiver, at: id)
-        if object.type.referenceName?.hasPrefix("[") != true && object.type.referenceName != "java/lang/StringBuilder" { try requireMutableCollection(receiver, at: id) }
+        try validateIndexedWrite(receiver, object: object, id: id)
         let type: JVMValueType
         if object.type.referenceName?.hasPrefix("[") == true { type = try arrayComponent(object.type) }
         else if let semantic = program.sema.bindings.exprType(for: receiver), case let .classType(t) = program.sema.types.kind(of: semantic), let arg = object.type.referenceName == "java/util/Map" ? t.args.last : t.args.first,
