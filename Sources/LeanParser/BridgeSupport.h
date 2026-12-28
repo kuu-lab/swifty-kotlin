@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 // Prototypes of every kswiftk_lean_* @[export] and @[extern] function, generated
 // by Scripts/build_lean.sh from the C that Lean emitted. Bridges must not redeclare them.
@@ -38,6 +39,17 @@ typedef struct {
     // Feature bridges keep their extra callbacks behind this pointer instead of adding fields here.
     void *feature;
 } parser_callbacks;
+
+// Copy caller-owned bytes into an owned Lean ByteArray. Empty inputs may
+// have a null pointer; reject nonempty null inputs and overflowing allocations.
+static inline lean_object *kswiftk_lean_bridge_copy_bytes(const uint8_t *bytes, size_t count) {
+    if ((count != 0 && bytes == NULL) || lean_alloc_sarray_would_overflow(1, count)) {
+        return NULL;
+    }
+    lean_object *result = lean_alloc_sarray(1, count, count);
+    if (count != 0) memcpy(lean_sarray_cptr(result), bytes, count);
+    return result;
+}
 
 // Attaches the calling thread to the Lean runtime. Call it before every Lean computation.
 KSWIFTK_LEAN_INTERNAL bool kswiftk_lean_bridge_prepare_thread(void);

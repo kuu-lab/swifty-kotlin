@@ -111,6 +111,31 @@ import Testing
 
 @Suite
 struct SequenceProvenanceFactsTests {
+    @Test
+    func accumulationPlanPreservesTrackingAndArgumentCount() throws {
+        typealias Planner = LeanSequenceAccumulationRewritePlanner
+        for operation in Planner.Operation.allCases {
+            for tracked in [false, true] {
+                for count in [-1, 0, 1, 2, 3, 4, 255, 256, Int.max] {
+                    let result = Planner.decision(.init(
+                        operation: operation, isTrackedRuntimeSequence: tracked, argumentCount: count
+                    ))
+                    if count < 0 || count > 255 {
+                        #expect(result == nil)
+                        continue
+                    }
+                    let decision = try #require(result)
+                    let applies = tracked && operation != .unsupported && (count == 2 || count == 3)
+                    let action: Planner.Action = applies
+                        ? (operation == .reduceIndexed ? .reduceIndexed : .reduceIndexedOrNull)
+                        : .notApplicable
+                    #expect(decision.action == action)
+                    #expect(decision.closureEnvironment == (applies && count == 3 ? .forwardArgument : .synthesizeZero))
+                }
+            }
+        }
+    }
+
     private typealias State = CollectionLiteralLoweringSupport.CollectionRewriteState
     private typealias Facts = CollectionLiteralLoweringSupport.ClassificationFacts
 

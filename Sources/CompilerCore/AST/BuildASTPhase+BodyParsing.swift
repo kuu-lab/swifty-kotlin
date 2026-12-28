@@ -186,35 +186,14 @@ extension BuildASTPhase {
         allowsContextualAnonymousFunctionContinuation: Bool = true,
         diagnostics: DiagnosticEngine? = nil
     ) -> Bool where Prev.Element == Token, Next.Element == Token {
-        let prevArray = Array(previousTail)
-        guard let decision = leanContinuationBoundary(
-            previousTail: previousTail,
-            prevArray: prevArray,
-            nextHead: nextHead,
-            allowsContextualAnonymousFunctionContinuation: allowsContextualAnonymousFunctionContinuation,
-            diagnostics: diagnostics
-        ) else {
-            LeanParser.reportUnavailable(diagnostics, at: previousTail.last?.range ?? nextHead.first?.range)
-            return false
-        }
-        return decision
-    }
-
-    /// Lean-decided combination: the depth scan and branch structure are
-    /// verified in Lean; the context-dependent sub-checks still run in Swift
-    /// and feed the oracle bits.
-    private static func leanContinuationBoundary<Prev: BidirectionalCollection, Next: Collection>(
-        previousTail: Prev,
-        prevArray: [Token],
-        nextHead: Next,
-        allowsContextualAnonymousFunctionContinuation: Bool,
-        diagnostics: DiagnosticEngine?
-    ) -> Bool? where Prev.Element == Token, Next.Element == Token {
+        // Lean-decided combination: the depth scan and branch structure are
+        // verified in Lean; the context-dependent sub-checks still run in Swift
+        // and feed the oracle bits.
         func encoded(_ kind: TokenKind) -> UInt64 {
             let cls = classifyContinuationToken(kind)
             return cls + (isBinaryOperatorToken(kind) ? 256 : 0)
         }
-        let previous = prevArray.map { encoded($0.kind) }
+        let previous = previousTail.map { encoded($0.kind) }
         let nextArray = Array(nextHead.prefix(2))
 
         var oracle: UInt64 = 0
@@ -232,12 +211,16 @@ extension BuildASTPhase {
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
-        return LeanParser.runScan(ContinuationBoundaryInput(
+        guard let decision = LeanParser.runScan(ContinuationBoundaryInput(
             previous: previous,
             nextFirst: nextArray.count > 0 ? encoded(nextArray[0].kind) : 0,
             nextSecond: nextArray.count > 1 ? encoded(nextArray[1].kind) : 0,
             oracle: oracle
-        ))?.continues
+        ))?.continues else {
+            LeanParser.reportUnavailable(diagnostics, at: previousTail.last?.range ?? nextHead.first?.range)
+            return false
+        }
+        return decision
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {
@@ -467,45 +450,35 @@ extension BuildASTPhase {
         requireLeanResult(LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics))
     }
 
-    private static func trailingLambdaSetBit(_ bit: Int, when value: Bool, into word: inout UInt64) {
-        if value { word |= UInt64(1) << UInt64(bit) }
-    }
-
     private static func trailingLambdaTokenWord(_ kind: TokenKind) -> UInt64 {
-        var word: UInt64 = 0
-        trailingLambdaSetBit(0, when: kind == .symbol(.lParen), into: &word)
-        trailingLambdaSetBit(1, when: kind == .symbol(.rParen), into: &word)
-        trailingLambdaSetBit(2, when: kind == .symbol(.lBracket), into: &word)
-        trailingLambdaSetBit(3, when: kind == .symbol(.rBracket), into: &word)
-        trailingLambdaSetBit(4, when: kind == .symbol(.lBrace), into: &word)
-        trailingLambdaSetBit(5, when: kind == .symbol(.rBrace), into: &word)
-        trailingLambdaSetBit(6, when: kind == .symbol(.lessThan), into: &word)
-        trailingLambdaSetBit(7, when: kind == .symbol(.greaterThan), into: &word)
         switch kind {
-        case .identifier, .backtickedIdentifier, .softKeyword:
-            trailingLambdaSetBit(8, when: true, into: &word)
-        default:
-            break
+        case .symbol(.lParen): return 1 << 0
+        case .symbol(.rParen): return 1 << 1
+        case .symbol(.lBracket): return 1 << 2
+        case .symbol(.rBracket): return 1 << 3
+        case .symbol(.lBrace): return 1 << 4
+        case .symbol(.rBrace): return 1 << 5
+        case .symbol(.lessThan): return 1 << 6
+        case .symbol(.greaterThan): return 1 << 7
+        case .softKeyword(.`init`): return (1 << 8) | (1 << 19)
+        case .identifier, .backtickedIdentifier, .softKeyword: return 1 << 8
+        case .keyword(.val): return 1 << 9
+        case .keyword(.var): return 1 << 10
+        case .keyword(.object): return 1 << 11
+        case .keyword(.fun): return 1 << 12
+        case .keyword(.class): return 1 << 13
+        case .keyword(.interface): return 1 << 14
+        case .keyword(.try): return 1 << 15
+        case .keyword(.do): return 1 << 16
+        case .keyword(.when): return 1 << 17
+        case .keyword(.suspend): return 1 << 18
+        default: return 0
         }
-        trailingLambdaSetBit(9, when: kind == .keyword(.val), into: &word)
-        trailingLambdaSetBit(10, when: kind == .keyword(.var), into: &word)
-        trailingLambdaSetBit(11, when: kind == .keyword(.object), into: &word)
-        trailingLambdaSetBit(12, when: kind == .keyword(.fun), into: &word)
-        trailingLambdaSetBit(13, when: kind == .keyword(.class), into: &word)
-        trailingLambdaSetBit(14, when: kind == .keyword(.interface), into: &word)
-        trailingLambdaSetBit(15, when: kind == .keyword(.try), into: &word)
-        trailingLambdaSetBit(16, when: kind == .keyword(.do), into: &word)
-        trailingLambdaSetBit(17, when: kind == .keyword(.when), into: &word)
-        trailingLambdaSetBit(18, when: kind == .keyword(.suspend), into: &word)
-        trailingLambdaSetBit(19, when: kind == .softKeyword(.`init`), into: &word)
-        return word
     }
 
     static func canAcceptTrailingLambda<C: BidirectionalCollection>(on tokens: C) -> Bool where C.Element == Token {
         let words = tokens.map { trailingLambdaTokenWord($0.kind) }
-        var input: [UInt64] = [UInt64(words.count)]
-        input.append(contentsOf: words)
-        return requireLeanResult(LeanParser.trailingLambdaAcceptance(input))
+        return requireLeanResult(LeanParser.trailingLambdaAcceptance(words: words))
     }
 
     func parseStatementGroup(
@@ -604,22 +577,23 @@ extension BuildASTPhase {
     /// oracle are host-encoded; the split structure and depth suppression are
     /// decided by the verified Lean scan. The continuation oracle uses the
     /// accumulated current group as `previousTail`, exactly like the original.
-    private func leanSplitStatements(_ tokens: [Token]) -> [[Token]]? {
+    /// The continuation oracle at a newline can use the entire prefix instead
+    /// of the current group: all consulted boundaries and prior splits are
+    /// top-level, zero-depth points (KUU-4761). Keep each scanner's classifier
+    /// separate, and preserve the diagnostic-producing oracle invocation order.
+    static func statementScanInput(
+        _ tokens: [Token], diagnostics: DiagnosticEngine?, classify: (TokenKind) -> UInt64
+    ) -> [UInt64] {
         func hasLeadingNewline(_ token: Token) -> Bool {
             token.leadingTrivia.contains { piece in
                 if case .newline = piece { return true }
                 return false
             }
         }
-        // The continuation oracle at a newline depends on the current group's
-        // tokens, which are exactly the tokens since the last split. Because
-        // splits only happen at top level and the oracle is only consulted at
-        // top level, evaluating against the full prefix is equivalent (see
-        // KUU-4761); compute per-token with the prefix for simplicity.
         var input: [UInt64] = [UInt64(tokens.count)]
         input.reserveCapacity(1 + tokens.count)
         for (idx, token) in tokens.enumerated() {
-            var word = classifyStatementToken(token.kind)
+            var word = classify(token.kind)
             if hasLeadingNewline(token) {
                 word += 256
                 if idx > 0,
@@ -634,6 +608,11 @@ extension BuildASTPhase {
             }
             input.append(word)
         }
+        return input
+    }
+
+    private func leanSplitStatements(_ tokens: [Token]) -> [[Token]]? {
+        let input = Self.statementScanInput(tokens, diagnostics: diagnostics, classify: classifyStatementToken)
         guard let ranges = LeanParser.statementRangesScan(input) else { return nil }
         return ranges.map { Array(tokens[$0.0 ..< $0.1]) }
     }

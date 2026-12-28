@@ -1233,34 +1233,21 @@ def rank : Method → Nat
 
 def methodOrder : List Method := [.equals, .hashCode, .toString]
 
-def signature : Method → SignaturePlan
-  | .equals =>
-    { result := .boolean
-      hasAnyParameter := true
-      parameterNamedOther := true
-      kotlinParameterNullable := true
-      isOperator := true
-      nonSynthetic := true
-      javaParameterMetadata := true
-      access := 0x11 }
-  | .hashCode =>
-    { result := .int
-      hasAnyParameter := false
-      parameterNamedOther := false
-      kotlinParameterNullable := false
-      isOperator := false
-      nonSynthetic := true
-      javaParameterMetadata := false
-      access := 0x11 }
-  | .toString =>
-    { result := .string
-      hasAnyParameter := false
-      parameterNamedOther := false
-      kotlinParameterNullable := false
-      isOperator := false
-      nonSynthetic := true
-      javaParameterMetadata := false
-      access := 0x11 }
+def signature (method : Method) : SignaturePlan :=
+  let takesOther := match method with
+    | .equals => true
+    | _ => false
+  { result := match method with
+      | .equals => .boolean
+      | .hashCode => .int
+      | .toString => .string
+    hasAnyParameter := takesOther
+    parameterNamedOther := takesOther
+    kotlinParameterNullable := takesOther
+    isOperator := takesOther
+    nonSynthetic := true
+    javaParameterMetadata := takesOther
+    access := 0x11 }
 
 def equalityPolicy : Carrier → EqualityPolicy
   | .float => .floatCompare

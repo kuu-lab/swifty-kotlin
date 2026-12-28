@@ -213,7 +213,7 @@ extension DataFlowSemaPhase {
         let plan = requireLeanResult(LeanParser.bundledPredeclarePlan(rows: input.rows, files: input.files))
         // Lean supplies the static row/file schedule. Symbol lookups stay at their original
         // execution points because they can materialize lazy imports and allocate SymbolIDs.
-        for (row, rowPlan) in zip(input.rows, plan.rows) {
+        for (row, rowPlan) in zip(input.rows, plan) {
             let packageFQName = intern(row.packageFQName)
             _ = intern(row.names)
             let skipFileFQName = intern(row.skipFileIfDefined)

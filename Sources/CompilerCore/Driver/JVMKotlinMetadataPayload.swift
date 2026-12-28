@@ -172,16 +172,23 @@ struct JVMKotlinMetadataPayload {
         return (declaration.int32(1) ?? 0) & (7 << 6) == (5 << 6)
     }
 
-    func readOnlyCollectionSupertypes(byteLimit: Int) throws -> [String: String] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [:] }
+    private func directSupertypes(byteLimit: Int) throws
+        -> (names: JVMMetadataNames, types: TypeTable, supertypes: [(type: ProtoFields, nullable: Bool)])?
+    {
+        guard kind == 1, let major = version.first, (1...2).contains(major) else { return nil }
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var types = try TypeTable(declaration.message(30))
         types.parameterNames = try Self.classTypeParameters(declaration, names: names)
         let inline = try declaration.messages(6).map { (type: $0, nullable: $0.bool(3) == true) }
         let indexed = try declaration.int32List(2).compactMap { types.resolve(index: $0) }
+        return (names, types, inline + indexed)
+    }
+
+    func readOnlyCollectionSupertypes(byteLimit: Int) throws -> [String: String] {
+        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return [:] }
         let collectionNames: Set<String> = ["Collection", "List", "Map", "Set"]
         var result: [String: String] = [:]
-        for type in inline + indexed {
+        for type in supertypes {
             guard let name = try names.resolve(type.type.int32(6)), name.hasPrefix("kotlin/collections/"),
                   let short = name.split(separator: "/").last.map(String.init), collectionNames.contains(short),
                   let carrier = JVMClasspathIndex.collectionNames[short],
@@ -192,14 +199,9 @@ struct JVMKotlinMetadataPayload {
     }
 
     func parameterizedSupertypes(byteLimit: Int) throws -> [String: [String]] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [:] }
-        let (declaration, names) = try declarationData(byteLimit: byteLimit)
-        var types = try TypeTable(declaration.message(30))
-        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
-        let inline = try declaration.messages(6).map { (type: $0, nullable: $0.bool(3) == true) }
-        let indexed = try declaration.int32List(2).compactMap { types.resolve(index: $0) }
+        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return [:] }
         var result: [String: [String]] = [:]
-        for type in inline + indexed where type.type.has(2) {
+        for type in supertypes where type.type.has(2) {
             guard let name = try names.resolve(type.type.int32(6)), !name.hasPrefix("kotlin/") else { continue }
             let arguments = try type.type.messages(2)
             let rendered = try arguments.compactMap { try Self.argumentSource($0, types: types, names: names, depth: 0) }
@@ -215,14 +217,9 @@ struct JVMKotlinMetadataPayload {
     /// hierarchy edges (e.g. `CoroutineDispatcher : AbstractCoroutineContextElement`)
     /// whose classes exist only as bundled-stdlib sources, not on the classpath.
     func kotlinSupertypes(byteLimit: Int) throws -> [String: String] {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return [:] }
-        let (declaration, names) = try declarationData(byteLimit: byteLimit)
-        var types = try TypeTable(declaration.message(30))
-        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
-        let inline = try declaration.messages(6).map { (type: $0, nullable: $0.bool(3) == true) }
-        let indexed = try declaration.int32List(2).compactMap { types.resolve(index: $0) }
+        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return [:] }
         var result: [String: String] = [:]
-        for type in inline + indexed {
+        for type in supertypes {
             guard let name = try names.resolve(type.type.int32(6)),
                   let source = try Self.sourceType(type, types: types, names: names) else { continue }
             result[name] = source
@@ -231,13 +228,8 @@ struct JVMKotlinMetadataPayload {
     }
 
     func comparableSupertype(byteLimit: Int) throws -> String? {
-        guard kind == 1, let major = version.first, (1...2).contains(major) else { return nil }
-        let (declaration, names) = try declarationData(byteLimit: byteLimit)
-        var types = try TypeTable(declaration.message(30))
-        types.parameterNames = try Self.classTypeParameters(declaration, names: names)
-        let inline = try declaration.messages(6).map { (type: $0, nullable: $0.bool(3) == true) }
-        let indexed = try declaration.int32List(2).compactMap { types.resolve(index: $0) }
-        for type in inline + indexed where try names.resolve(type.type.int32(6)) == "kotlin/Comparable" {
+        guard let (names, types, supertypes) = try directSupertypes(byteLimit: byteLimit) else { return nil }
+        for type in supertypes where try names.resolve(type.type.int32(6)) == "kotlin/Comparable" {
             return try Self.sourceType(type, types: types, names: names)
         }
         return nil
@@ -290,35 +282,14 @@ struct JVMKotlinMetadataPayload {
             // carrier, which has no Kotlin declaration (KUU-4612).
             types.parameterNames = table.ownerTypeParameters.isEmpty ? classTypes.parameterNames : table.ownerTypeParameters
             let typeParameterMessages = try function.messages(4)
-            let typeParameterIDs = try typeParameterMessages.compactMap { parameter -> Int32? in
-                guard parameter.bool(3) != true, let id = parameter.int32(1),
-                      let name = try names.resolve(parameter.int32(2)), JVMProgramBuilder.isIdentifier(name)
-                else { return nil }
-                types.parameterNames[id] = name
-                return id
-            }
-            // Register every name before resolving bounds: a bound can
-            // reference a later type parameter (e.g. `<T : Comparable<R>, R>`).
-            guard typeParameterIDs.count == typeParameterMessages.count else { continue }
-            var typeParameters: [JVMKotlinFunction.TypeParameter] = []
-            for (id, parameter) in zip(typeParameterIDs, typeParameterMessages) {
-                let inlineBounds = try parameter.messages(5).map { (type: $0, nullable: $0.bool(3) == true) }
-                let boundIDs = try parameter.int32List(6)
-                let indexedBounds = boundIDs.compactMap { types.resolve(index: $0) }
-                let allBounds = inlineBounds + indexedBounds
-                let bounds = try allBounds.compactMap {
-                    try Self.sourceType($0, types: types, names: names)
-                }
-                guard indexedBounds.count == boundIDs.count, bounds.count == allBounds.count,
-                      let parameterName = types.parameterNames[id] else { break }
-                typeParameters.append(.init(name: parameterName, bounds: bounds))
-            }
-            guard typeParameters.count == typeParameterIDs.count else { continue }
+            guard let typeParameters = try Self.sourceTypeParameters(
+                typeParameterMessages, types: &types, names: names
+            ) else { continue }
             guard let returnType = try types.resolve(function, inline: 3, indexed: 7) else { continue }
             let carrier: JVMValueType
             if let concrete = try Self.resultType(returnType, types: types, names: names) {
                 carrier = concrete
-            } else if try function.messages(4).contains(where: { parameter in
+            } else if typeParameterMessages.contains(where: { parameter in
                 returnType.type.int32(7).map { $0 == parameter.int32(1) } == true
                     || returnType.type.int32(9).map { $0 == parameter.int32(2) } == true
             }) {
@@ -676,6 +647,8 @@ struct JVMKotlinMetadataPayload {
             types.parameterNames[id] = name
             return id
         }
+        // Register every name before resolving bounds: a bound can
+        // reference a later type parameter (e.g. `<T : Comparable<R>, R>`).
         guard ids.count == parameters.count else { return nil }
         var result: [JVMKotlinFunction.TypeParameter] = []
         for (id, parameter) in zip(ids, parameters) {

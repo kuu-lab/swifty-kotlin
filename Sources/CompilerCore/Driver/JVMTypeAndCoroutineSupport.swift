@@ -174,10 +174,8 @@ extension JVMProgramBuilder {
             let b = try nominalBuilder(plan, name: name, parameters: planned.hasAnyParameter ? [any] : [], result: planned.resultKind.valueType)
             let own = b.thisValue!, stored = try b.value(field.type)
             b.instructions.append(.getField(field, own, stored))
-            if planned.method == .equals {
-                guard case let .equality(equalityPolicy) = planned.policy else {
-                    preconditionFailure("Lean equality plan did not contain an equality policy.")
-                }
+            switch planned.policy {
+            case let .equality(equalityPolicy):
                 let check = try b.value(.boolean), no = b.label(), other = b.locals[1]
                 b.instructions += [.instanceOf(other, plan.name, check), .jumpIfFalse(check, no)]
                 let cast = try b.convert(other, to: ownType), right = try b.value(field.type)
@@ -192,10 +190,7 @@ extension JVMProgramBuilder {
                 }
                 b.instructions.append(.returnValue(check)); b.mark(no)
                 b.instructions += [.constant(.boolean(false), check), .returnValue(check)]
-            } else if planned.method == .hashCode {
-                guard case let .hash(hashPolicy) = planned.policy else {
-                    preconditionFailure("Lean hash plan did not contain a hash policy.")
-                }
+            case let .hash(hashPolicy):
                 let hash: JVMValue
                 switch hashPolicy {
                 case .primitiveArray:
@@ -208,10 +203,7 @@ extension JVMProgramBuilder {
                     hash = try b.jdkCall("java/util/Objects", "hashCode", [any], .int, arguments: [stored])!
                 }
                 b.instructions.append(.returnValue(hash))
-            } else {
-                guard case let .render(renderPolicy) = planned.policy else {
-                    preconditionFailure("Lean render plan did not contain a render policy.")
-                }
+            case let .render(renderPolicy):
                 let text = try b.constructJDK("java/lang/StringBuilder")
                 let displayName = context.options.stdlibOnly ? String(plan.name.split(separator: "/").last!.split(separator: "$", omittingEmptySubsequences: false).last!) : context.interner.resolve(plan.declaration!.name)
                 let prefix = displayName + "(" + field.name + "="
@@ -470,7 +462,6 @@ struct LeanJVMNominalCaptureStoragePlan {
         let usesCapturedLocalType: Bool
     }
 
-    private static let inputWidth = 10
     private static let outputWidth = 10
 
     static func plan(_ candidates: [Facts]) -> [Row] {

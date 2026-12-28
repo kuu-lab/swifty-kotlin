@@ -11,6 +11,8 @@ struct JavaCollectionSizeTests {
         import java.util.Collections
         import java.util.LinkedList
         fun <L : List<Int>> bounded(values: L) = Collections.checkedList(values, Int::class.java).size
+        fun bundledGetter(list: LinkedList<Int>): Boolean = list.isEmpty
+        fun ordinaryCall(list: LinkedList<Int>): Boolean = list.isEmpty()
         fun main() {
             val checked = Collections.checkedList(listOf(1), Int::class.java)
             val backing = mutableListOf(1, 2)
@@ -26,6 +28,23 @@ struct JavaCollectionSizeTests {
         do { try runSema(context) } catch {}
         let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let getter = context.interner.intern("isEmpty")
+        var calls: [SymbolID] = []
+        var explicit = Set<Bool>()
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, name, _, _, range) = expression, name == getter,
+                  context.sourceManager.origin(of: range.start.file) == .user
+            else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            calls.append(try #require(sema.bindings.callBinding(for: id)?.chosenCallee))
+            explicit.insert(ast.arena.isExplicitCall(id))
+            #expect(sema.bindings.exprType(for: id) == sema.types.booleanType)
+        }
+        #expect(calls.count == 2)
+        #expect(Set(calls).count == 1)
+        #expect(explicit == [false, true])
     }
 
     @Test

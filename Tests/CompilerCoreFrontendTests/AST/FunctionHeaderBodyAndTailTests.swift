@@ -112,6 +112,22 @@ struct LocalFunctionHeaderTailLeanTests {
 struct InlineBodyScanLeanTests {
 
     @Test
+    func typedInlineBodyScanRetainsFlagsAndBoundaryWords() {
+        let cases: [([UInt64], UInt64, UInt64)] = [
+            ([], 0, 0), ([0, 0], 0, 2), ([0, 256], 1, 1),
+            ([0, 16], 2, 1), ([0, 16], 0, 2),
+            ([0, 32], 15, 1), ([0, 32], 1, 2), ([0, 64], 15, 1),
+            ([1, 16, 2, 16], 2, 3), ([0, 7, 16, 8, 16], 2, 4),
+            ([0, 128, 0], 0, 2), ([1, 128, 2, 0], 0, 4),
+            ([0, 1536], 1, 1), ([0, 2560], 0, 2),
+            ([0, 16896], 0, 2), ([0, 13824], 1, 2),
+        ]
+        for (words, flags, expected) in cases {
+            #expect(LeanParser.inlineBodyScan(words: words, flags: flags) == expected)
+        }
+    }
+
+    @Test
     func ifElseParsesEndToEnd() throws {
         let (ast, _) = try buildASTModule(from: """
         fun demo() {

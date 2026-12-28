@@ -48,6 +48,45 @@ struct MultiDollarStringLexerTests {
 }
 
 extension MultiDollarStringLexerTests {
+    @Test
+    func multiDollarEscapesKeepAcceptedBytesAndRecoveryRanges() throws {
+        let body = #"\n\t\r\"\'\\\$\b\u0041"#
+        let valid = lex("$$\"" + body + "\"")
+        #expect(valid.diagnostics.diagnostics.isEmpty)
+        #expect(valid.tokens.map(\.kind) == [
+            .multiDollarStringQuote(dollarCount: 2),
+            .stringSegment(valid.interner.intern(body)),
+            .multiDollarStringQuote(dollarCount: 2),
+            .eof,
+        ])
+        try #require(valid.tokens.count == 4)
+        #expect(valid.tokens[1].range.start.offset == 3)
+        #expect(valid.tokens[1].range.end.offset == 3 + body.utf8.count)
+
+        let invalid = lex(#"$$"\q\uXX00tail""#)
+        #expect(invalid.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0003", "KSWIFTK-LEX-0003"])
+        #expect(invalid.diagnostics.diagnostics.map { $0.primaryRange?.start.offset } == [3, 5])
+        #expect(invalid.diagnostics.diagnostics.map { $0.primaryRange?.end.offset } == [5, 16])
+        #expect(invalid.tokens.map(\.kind) == [
+            .multiDollarStringQuote(dollarCount: 2),
+            .stringSegment(invalid.interner.intern("tail")),
+            .multiDollarStringQuote(dollarCount: 2),
+            .eof,
+        ])
+        try #require(invalid.tokens.count == 4)
+        #expect(invalid.tokens[1].range.start.offset == 11)
+        #expect(invalid.tokens[1].range.end.offset == 15)
+
+        let short = lex(#"$$"\uX""#)
+        #expect(short.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0003"])
+        #expect(short.diagnostics.diagnostics.first?.primaryRange?.start.offset == 3)
+        #expect(short.diagnostics.diagnostics.first?.primaryRange?.end.offset == 7)
+        try #require(short.tokens.count == 4)
+        #expect(short.tokens[1].kind == .stringSegment(short.interner.intern("X")))
+        #expect(short.tokens[1].range.start.offset == 5)
+        #expect(short.tokens[1].range.end.offset == 6)
+    }
+
     @Test(arguments: [false, true])
     func underwidthAndNonStartingBytesRemainLiteral(raw: Bool) {
         let quote: TokenKind = raw ? .multiDollarRawStringQuote(dollarCount: 2) : .multiDollarStringQuote(dollarCount: 2)
@@ -281,6 +320,30 @@ struct TemplateQuotedLiteralLeanTests {
 
 @Suite
 struct TemplateScanLeanTests {
+    @Test
+    func typedTemplateScanRetainsEventsAbsolutePositionsAndDepth() throws {
+        let cases: [(String, UInt64, UInt64, Bool, Int, [[Int]])] = [
+            ("", 0, 1, true, 0, [[4, 0, 0]]),
+            ("}", 10, 1, true, 0, [[3, 10, 11]]),
+            ("{}}", 0, 1, true, 0, [[1, 0, 1], [2, 1, 2], [3, 2, 3]]),
+            ("// }\n}", 0, 1, true, 0, [[3, 5, 6]]),
+            ("/* } */ }", 0, 1, true, 0, [[3, 8, 9]]),
+            ("/* }", 0, 1, true, 0, [[4, 4, 4]]),
+            ("\"}", 0, 1, false, 1, [[5, 0, 1]]),
+            ("\"\"\"x", 0, 1, false, 1, [[6, 0, 3]]),
+            ("'", 0, 1, false, 1, [[7, 0, 1]]),
+            ("${", 0, 1, false, 1, [[8, 0, 2]]),
+            ("{ \"", 0, 1, false, 2, [[1, 0, 1], [5, 2, 3]]),
+            ("}}", 0, 2, true, 0, [[2, 0, 1], [3, 1, 2]]),
+        ]
+        for (source, pos, depth, terminal, depthAtStop, events) in cases {
+            let result = try #require(LeanParser.templateScan(bytes: Array(source.utf8), pos: pos, depth: depth))
+            #expect(result.terminal == terminal)
+            #expect(result.depthAtStop == depthAtStop)
+            #expect(result.events.map { [$0.type, $0.start, $0.end] } == events)
+        }
+    }
+
     private let file = FileID(rawValue: 15)
     private let interner = StringInterner()
 

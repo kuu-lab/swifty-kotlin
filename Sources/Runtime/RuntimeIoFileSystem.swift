@@ -49,7 +49,7 @@ private func ioFileSystemByteArrayLength(_ raw: Int) -> Int? {
 
 private func ioFileSystemByteSlice(_ raw: Int, offset: Int, count: Int) -> [UInt8]? {
     if let array = runtimeArrayBox(from: raw) {
-        guard offset >= 0, count >= 0, offset + count <= array.count else { return nil }
+        guard offset >= 0, count >= 0, offset <= array.count - count else { return nil }
         var bytes: [UInt8] = []
         bytes.reserveCapacity(count)
         for index in 0 ..< count {
@@ -58,7 +58,7 @@ private func ioFileSystemByteSlice(_ raw: Int, offset: Int, count: Int) -> [UInt
         return bytes
     }
     if let list = runtimeListBox(from: raw) {
-        guard offset >= 0, count >= 0, offset + count <= list.count else { return nil }
+        guard offset >= 0, count >= 0, offset <= list.count - count else { return nil }
         var bytes: [UInt8] = []
         bytes.reserveCapacity(count)
         for index in 0 ..< count {
@@ -71,20 +71,28 @@ private func ioFileSystemByteSlice(_ raw: Int, offset: Int, count: Int) -> [UInt
 
 private func ioFileSystemStoreBytes(_ raw: Int, offset: Int, bytes: [UInt8]) -> Bool {
     if let array = runtimeArrayBox(from: raw) {
-        guard offset >= 0, offset + bytes.count <= array.count else { return false }
+        guard offset >= 0, offset <= array.count - bytes.count else { return false }
         for (index, byte) in bytes.enumerated() {
             array[offset + index] = Int(Int8(bitPattern: byte))
         }
         return true
     }
     if let list = runtimeListBox(from: raw) {
-        guard offset >= 0, offset + bytes.count <= list.count else { return false }
+        guard offset >= 0, offset <= list.count - bytes.count else { return false }
         for (index, byte) in bytes.enumerated() {
             list[offset + index] = Int(Int8(bitPattern: byte))
         }
         return true
     }
     return false
+}
+
+private func ioFileSystemRangeError(_ label: String, offset: Int, count: Int) -> Int {
+    let (end, overflow) = offset.addingReportingOverflow(count)
+    let message = overflow
+        ? "\(label) offset \(offset), count \(count) is out of bounds."
+        : "\(label) range [\(offset), \(end)) is out of bounds."
+    return runtimeAllocateIllegalArgumentException(message: message)
 }
 
 private func ioFileSystemClosedError() -> Int {
@@ -211,7 +219,7 @@ public func __kk_io_fs_open_read(_ pathRaw: Int, _ outThrown: UnsafeMutablePoint
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
         let path = ioFileSystemPath(pathRaw)
         let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-        let descriptor = open(path, O_RDONLY)
+        let descriptor = open(path, O_RDONLY | O_CLOEXEC)
         let openError = errno
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if descriptor < 0 {
@@ -238,7 +246,7 @@ public func __kk_io_fs_open_write(
         let path = ioFileSystemPath(pathRaw)
         let flags = O_WRONLY | O_CREAT | (append != 0 ? O_APPEND : O_TRUNC)
         let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-        let descriptor = open(path, flags, 0o666)
+        let descriptor = open(path, flags | O_CLOEXEC, 0o644)
         let openError = errno
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if descriptor < 0 {
@@ -269,20 +277,21 @@ public func __kk_io_fs_read(
         }
         guard byteCount > 0 else { return 0 }
         guard let dstLength = ioFileSystemByteArrayLength(dstRaw),
-              dstOffset >= 0, dstOffset + byteCount <= dstLength
+              dstOffset >= 0, dstOffset <= dstLength - byteCount
         else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
-                message: "Destination range [\(dstOffset), \(dstOffset + byteCount)) is out of bounds."
-            ))
+            throw RuntimeThrownHandle(ioFileSystemRangeError("Destination", offset: dstOffset, count: byteCount))
         }
         let fd = Int32(descriptor)
         var readError: Int32 = 0
-        var scratch = [UInt8](repeating: 0, count: byteCount)
+        // This is a read-at-most operation: one bounded POSIX read still
+        // permits a short result without an additional blocking syscall.
+        let chunkSize = min(byteCount, 64 * 1024)
+        var scratch = [UInt8](repeating: 0, count: chunkSize)
         let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
         let readCount = scratch.withUnsafeMutableBytes { buffer -> Int in
             guard let base = buffer.baseAddress else { return 0 }
             while true {
-                let result = read(fd, base, byteCount)
+                let result = read(fd, base, chunkSize)
                 if result < 0 {
                     if errno == EINTR { continue }
                     readError = errno
@@ -296,9 +305,7 @@ public func __kk_io_fs_read(
             throw RuntimeThrownHandle(ioFileSystemError("Read failed: \(String(cString: strerror(readError)))"))
         }
         if readCount > 0, !ioFileSystemStoreBytes(dstRaw, offset: dstOffset, bytes: Array(scratch[0 ..< readCount])) {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
-                message: "Destination range [\(dstOffset), \(dstOffset + readCount)) is out of bounds."
-            ))
+            throw RuntimeThrownHandle(ioFileSystemRangeError("Destination", offset: dstOffset, count: readCount))
         }
         return readCount
     }
@@ -323,9 +330,7 @@ public func __kk_io_fs_write(
         }
         guard byteCount > 0 else { return 0 }
         guard let bytes = ioFileSystemByteSlice(srcRaw, offset: srcOffset, count: byteCount) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
-                message: "Source range [\(srcOffset), \(srcOffset + byteCount)) is out of bounds."
-            ))
+            throw RuntimeThrownHandle(ioFileSystemRangeError("Source", offset: srcOffset, count: byteCount))
         }
         let fd = Int32(descriptor)
         var writeError: Int32 = EIO

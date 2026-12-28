@@ -864,8 +864,10 @@ extension LoweringPassRegressionTests {
         let invokeWrapperName = try closureWrapper(for: lambdaSym, in: module).name
         #expect(!module.nonThrowingClosureCallees.contains(invokeWrapperName))
         #expect(!module.nonThrowingClosureCallees.contains(lambdaName))
+        #expect(module.nonThrowingClosureCallees.isEmpty, "Closure conversion cannot prove calls non-throwing")
 
         try ABILoweringPass().run(module: module, ctx: ctx)
+        #expect(module.nonThrowingClosureCallees.isEmpty)
         let wrapper = try closureWrapper(for: lambdaSym, in: module)
         let wrapperCall = try #require(wrapper.body.first {
             if case let .call(_, callee, _, _, _, _, _, _) = $0 { return callee == lambdaName }

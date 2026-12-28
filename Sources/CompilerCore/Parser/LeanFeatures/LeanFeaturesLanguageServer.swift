@@ -241,28 +241,9 @@ extension LeanParser {
         guard let result = runScan(DiagnosticJSONQuoteInput(bytes: bytes), capacityBoost: bytes.count),
               result.valid,
               let count = Int(exactly: result.byteCount),
-              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+              let output = unpackBytes(result.packedBytes[...], count: count)
         else { return nil }
-        let output = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: output, as: UTF8.self)
-    }
-}
-
-extension LeanParser {
-    static func jsonrpcFramePlan(
-        bytes: Data, maxBodyBytes: Int, maxHeaderBytes: Int
-    ) -> (action: Int, first: Int, second: Int, third: Int)? {
-        guard let result = runScan(JSONRPCFrameInput(
-            bytes: Array(bytes),
-            maxBody: UInt64(bitPattern: Int64(maxBodyBytes)),
-            maxHeader: UInt64(bitPattern: Int64(maxHeaderBytes))
-        )) else { return nil }
-        guard result.action <= UInt64(Int.max), result.first <= UInt64(Int.max),
-              result.second <= UInt64(Int.max), result.third <= UInt64(Int.max)
-        else { return nil }
-        return (Int(result.action), Int(result.first), Int(result.second), Int(result.third))
     }
 }
 
@@ -280,9 +261,15 @@ public enum LeanJSONRPCFrame {
     public static func plan(
         for bytes: Data, maxBodyBytes: Int, maxHeaderBytes: Int
     ) -> LeanJSONRPCFrameDecision? {
-        guard let packed = LeanParser.jsonrpcFramePlan(
-            bytes: bytes, maxBodyBytes: maxBodyBytes, maxHeaderBytes: maxHeaderBytes
-        ) else { return nil }
+        guard let result = LeanParser.runScan(JSONRPCFrameInput(
+            bytes: Array(bytes),
+            maxBody: UInt64(bitPattern: Int64(maxBodyBytes)),
+            maxHeader: UInt64(bitPattern: Int64(maxHeaderBytes))
+        )) else { return nil }
+        guard result.action <= UInt64(Int.max), result.first <= UInt64(Int.max),
+              result.second <= UInt64(Int.max), result.third <= UInt64(Int.max)
+        else { return nil }
+        let packed = (action: Int(result.action), first: Int(result.first), second: Int(result.second), third: Int(result.third))
         switch packed.action {
         case 0:
             return .needMoreHeader

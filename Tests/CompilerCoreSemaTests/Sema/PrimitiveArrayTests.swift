@@ -482,3 +482,53 @@ struct PrimitiveArrayDeclaredFoldTests {
         #expect(seen == ["fold", "foldIndexed"])
     }
 }
+
+@Suite
+struct PrimitiveArrayElementClassificationTests {
+    @Test
+    func classifiesEveryPrimitiveArrayWithoutBundledStdlib() throws {
+        let ctx = try semaContext(from: "fun marker() {}", includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let classifier = ReceiverClassifier(sema: sema, interner: ctx.interner)
+        let types = sema.types
+        let expected: [(String, TypeID)] = [
+            ("IntArray", types.intType),
+            ("LongArray", types.longType),
+            ("ShortArray", types.intType),
+            ("ByteArray", types.intType),
+            ("UByteArray", types.ubyteType),
+            ("UShortArray", types.ushortType),
+            ("UIntArray", types.uintType),
+            ("ULongArray", types.ulongType),
+            ("DoubleArray", types.doubleType),
+            ("FloatArray", types.floatType),
+            ("BooleanArray", types.booleanType),
+            ("CharArray", types.charType),
+        ]
+        for (name, element) in expected {
+            #expect(classifier.primitiveArrayElementType(className: ctx.interner.intern(name)) == element)
+        }
+        for name in ["Array", "List", "String", "UnknownArray", ""] {
+            #expect(classifier.primitiveArrayElementType(className: ctx.interner.intern(name)) == nil)
+        }
+    }
+
+    @Test
+    func annotationArrayLiteralSelectsPrimitiveFactoryWithoutBundledStdlib() throws {
+        _ = try semaContext(from: ["""
+            package kotlin
+            fun intArrayOf(vararg elements: Int): IntArray = elements
+            """, """
+            annotation class Tag(val numbers: IntArray)
+            @Tag([1, 2]) class Tagged
+            """], includeStdlib: false)
+    }
+
+    @Test
+    func primitiveArrayContainsFallbackWithoutBundledStdlib() throws {
+        _ = try semaContext(from: """
+            fun hasInt(value: Int, values: IntArray): Boolean = value in values
+            fun hasChar(value: Char, values: CharArray): Boolean = value in values
+            """, includeStdlib: false)
+    }
+}

@@ -29,6 +29,39 @@ private final class ConcurrentFrameSlot: @unchecked Sendable {
     }
 }
 
+#if canImport(Glibc)
+private final class GCAbandonedThreadProbe: @unchecked Sendable {
+    let raw: Int
+    let root: ConcurrentFrameSlot
+    // Written by the dedicated pthread, read only after pthread_join.
+    var threadID: ObjectIdentifier?
+
+    init(_ pointer: UnsafeMutableRawPointer) {
+        raw = Int(bitPattern: pointer)
+        root = ConcurrentFrameSlot(pointer)
+    }
+}
+
+private func gcAbandonedMutatorEntry(_ context: UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer? {
+    guard let context else { return nil }
+    let probe = Unmanaged<GCAbandonedThreadProbe>.fromOpaque(context).takeRetainedValue()
+    let id = runtimeGCCurrentThreadID()
+    probe.threadID = id
+    __kk_gc_mutator_enter()
+    __kk_gc_mutator_enter()
+    kk_gc_shadow_push()
+    kk_gc_shadow_push()
+    kk_gc_shadow_set(0, probe.raw)
+    _ = kk_gc_push_root_frame(UnsafeMutableRawPointer(probe.root.pointer), 1)
+    runtimeStorage.withGCLock { state in
+        runtimeAddPendingGCRootLocked(UInt(bitPattern: probe.raw), threadID: id, state: &state)
+    }
+    // Returning from a pthread start routine invokes the same POSIX TLS
+    // destructors as pthread_exit. Do not force-unwind Swift frames.
+    return nil
+}
+#endif
+
 private final class ConcurrentParkerHolder: @unchecked Sendable {
     var parker: RuntimeAtomicfuParker?
 }
@@ -1022,6 +1055,43 @@ struct RuntimeGCTests {
         let channel = kk_channel_create(1)
         #expect(kk_channel_try_send(channel, channel) == kChannelResultSuccess)
         #expect(kk_object_release(channel) == 1)
+    }
+
+    @Test func tracedReferenceLivenessRequiresMatchingGenerationAndOwnership() {
+        withDummyTypeInfo { typeInfo in
+            let heap = kk_alloc(16, typeInfo)
+            let managed = kk_object_new(0, 0x36_26_10)
+            let result = runtimeResultSuccess(Int(bitPattern: heap))
+            let heapKey = UInt(bitPattern: heap)
+            let managedKey = UInt(bitPattern: managed)
+            let resultKey = UInt(bitPattern: result)
+            defer {
+                _ = kk_object_release(result)
+                kk_gc_collect()
+                kk_gc_collect()
+            }
+            runtimeStorage.withGCLock { state in
+                guard let heapGeneration = state.heapObjects[heapKey]?.generation,
+                      let managedGeneration = state.managedObjectGenerations[managedKey],
+                      let resultGeneration = state.tracedResultGenerations[resultKey]
+                else {
+                    Issue.record("Missing registered traced-reference test generations")
+                    return
+                }
+                #expect(state.liveKey(of: .heap(key: heapKey, generation: heapGeneration)) == heapKey)
+                #expect(state.liveKey(of: .managed(key: managedKey, generation: managedGeneration)) == managedKey)
+                #expect(state.liveKey(of: .result(key: resultKey, generation: resultGeneration)) == resultKey)
+                #expect(state.liveKey(of: .heap(key: heapKey, generation: heapGeneration ^ 1)) == nil)
+                #expect(state.liveKey(of: .managed(key: managedKey, generation: managedGeneration ^ 1)) == nil)
+                #expect(state.liveKey(of: .result(key: resultKey, generation: resultGeneration ^ 1)) == nil)
+                var stale = GCState()
+                stale.managedObjectGenerations[managedKey] = managedGeneration
+                stale.tracedResultGenerations[resultKey] = resultGeneration
+                #expect(stale.liveKey(of: .managed(key: managedKey, generation: managedGeneration)) == nil)
+                #expect(stale.liveKey(of: .result(key: resultKey, generation: resultGeneration)) == nil)
+                #expect(stale.liveKey(of: .heap(key: heapKey, generation: heapGeneration)) == nil)
+            }
+        }
     }
 
     @Test(arguments: [true, false])
@@ -2113,9 +2183,7 @@ struct RuntimeGCTests {
             let slot = UnsafeMutablePointer<Int>.allocate(capacity: 1)
             slot.initialize(to: 0)
             defer {
-                runtimeStorage.withGCLock { state in
-                    _ = state.globalWordRootSlots.remove(UInt(bitPattern: slot))
-                }
+                kk_unregister_global_word_root(slot)
                 slot.deinitialize(count: 1)
                 slot.deallocate()
             }
@@ -2123,6 +2191,34 @@ struct RuntimeGCTests {
             kk_gc_collect()
             #expect(kk_weak_ref_get(weak) != runtimeNullSentinelInt)
             kk_gc_store_global(slot, 0)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
+        }
+    }
+
+    @Test func unregisterCompilerGlobalWordRootDoesNotClearSlotAndStopsRooting() {
+        withDummyTypeInfo { typeInfo in
+            let object = kk_alloc(16, typeInfo)
+            let raw = Int(bitPattern: object)
+            let weak = kk_weak_ref_create(raw)
+            defer { _ = kk_object_release(weak) }
+            let slot = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+            slot.initialize(to: 0)
+            defer {
+                kk_unregister_global_word_root(slot)
+                slot.deinitialize(count: 1)
+                slot.deallocate()
+            }
+            kk_gc_store_global(slot, raw)
+            kk_unregister_global_word_root(nil)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == raw)
+            #expect(runtimeStorage.withGCLock { $0.globalWordRootSlots.contains(UInt(bitPattern: slot)) })
+
+            kk_unregister_global_word_root(slot)
+            kk_unregister_global_word_root(slot)
+            #expect(slot.pointee == raw)
+            #expect(!runtimeStorage.withGCLock { $0.globalWordRootSlots.contains(UInt(bitPattern: slot)) })
             kk_gc_collect()
             #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
         }
@@ -2141,14 +2237,18 @@ struct RuntimeGCTests {
             let pointerSlot = UnsafeMutableRawPointer(slot).assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
             defer {
                 kk_unregister_global_root(pointerSlot)
-                runtimeStorage.withGCLock { state in
-                    _ = state.globalWordRootSlots.remove(UInt(bitPattern: slot))
-                }
+                kk_unregister_global_word_root(slot)
                 slot.deinitialize(count: 1)
                 slot.deallocate()
             }
             _ = kk_register_global_root(pointerSlot)
             _ = kk_gc_store_global(slot, Int(bitPattern: object))
+            kk_gc_collect()
+            #expect(lastGCInfoSnapshot()?.rootSet.globalReferences == baseline.rootSet.globalReferences + 1)
+
+            kk_unregister_global_word_root(slot)
+            #expect(slot.pointee == Int(bitPattern: object))
+            #expect(runtimeStorage.withGCLock { $0.globalRootSlots.contains(UInt(bitPattern: pointerSlot)) })
             kk_gc_collect()
             #expect(lastGCInfoSnapshot()?.rootSet.globalReferences == baseline.rootSet.globalReferences + 1)
         }
@@ -2162,9 +2262,7 @@ struct RuntimeGCTests {
             let slot = UnsafeMutablePointer<Int>.allocate(capacity: 1)
             slot.initialize(to: 0)
             defer {
-                runtimeStorage.withGCLock { state in
-                    _ = state.globalWordRootSlots.remove(UInt(bitPattern: slot))
-                }
+                kk_unregister_global_word_root(slot)
                 slot.deinitialize(count: 1)
                 slot.deallocate()
             }
@@ -2247,6 +2345,72 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func mutatorTLSParkingBitDistinguishesZeroAndPositiveDepth() {
+        let prior = runtimeGCMutatorTLSState()
+        #expect(prior.depth == 0)
+        #expect(!prior.parked)
+        defer { runtimeGCSetMutatorTLSState(depth: prior.depth, parked: prior.parked) }
+        for depth in [0, 1, 2, Int.max] {
+            for parked in [false, true] {
+                runtimeGCSetMutatorTLSState(depth: depth, parked: parked)
+                let state = runtimeGCMutatorTLSState()
+                #expect(state.depth == depth)
+                #expect(state.parked == parked)
+                #expect(state.encoded == ((UInt(depth) << 1) | (parked ? 1 : 0)))
+                #expect(state.isActiveUnparkedMutator == (depth > 0 && !parked))
+            }
+        }
+    }
+
+    @Test func mutatorTLSFollowsNestedCallbacksAndBlockingCollection() {
+        withDummyTypeInfo { typeInfo in
+            let raw = Int(bitPattern: kk_alloc(16, typeInfo))
+            let weak = kk_weak_ref_create(raw)
+            defer { _ = kk_object_release(weak) }
+
+            __kk_gc_mutator_enter()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            __kk_gc_mutator_enter()
+            #expect(runtimeGCMutatorTLSState().depth == 2)
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            __kk_gc_mutator_leave()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            kk_gc_shadow_push()
+            kk_gc_shadow_set(0, raw)
+
+            __kk_gc_mutator_blocking_begin()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            #expect(runtimeGCMutatorTLSState().parked)
+            #expect(!runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            kk_gc_collect()
+            #expect(runtimeGCMutatorTLSState().parked)
+
+            // A callback re-enters the mutator while its outer blocking
+            // region remains suspended, and restores parking on return.
+            __kk_gc_mutator_enter()
+            #expect(runtimeGCMutatorTLSState().depth == 2)
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            kk_gc_shadow_push()
+            kk_gc_shadow_set(0, raw)
+            #expect(kk_weak_ref_get(weak) == raw)
+            kk_gc_shadow_pop(0, 0)
+            __kk_gc_mutator_leave()
+            #expect(runtimeGCMutatorTLSState().depth == 1)
+            #expect(runtimeGCMutatorTLSState().parked)
+
+            __kk_gc_mutator_blocking_end()
+            #expect(runtimeGCMutatorTLSState().isActiveUnparkedMutator)
+            #expect(kk_weak_ref_get(weak) == raw)
+            kk_gc_shadow_pop(0, 0)
+            __kk_gc_mutator_leave()
+            #expect(runtimeGCMutatorTLSState().depth == 0)
+            #expect(!runtimeGCMutatorTLSState().parked)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
+        }
+    }
+
     @Test func safepointHooksHaveNonThrowingVoidABI() {
         let names = [
             "__kk_gc_mutator_enter",
@@ -2263,6 +2427,51 @@ struct RuntimeGCTests {
             #expect(entries.first?.isThrowing == false)
         }
     }
+
+    #if canImport(Glibc)
+    @Test func abandonedPthreadMutatorAndRootsAreRemovedAtThreadExit() {
+        withDummyTypeInfo { typeInfo in
+            let object = kk_alloc(16, typeInfo)
+            let weak = kk_weak_ref_create(Int(bitPattern: object))
+            defer { _ = kk_object_release(weak) }
+            let probe = GCAbandonedThreadProbe(object)
+            let token = Unmanaged.passRetained(probe)
+            var thread = pthread_t()
+            let created = pthread_create(&thread, nil, gcAbandonedMutatorEntry, token.toOpaque())
+            guard created == 0 else {
+                token.release()
+                Issue.record("Could not create dedicated mutator pthread")
+                kk_gc_collect()
+                return
+            }
+            let joined = pthread_join(thread, nil)
+            precondition(joined == 0, "Unable to join dedicated mutator pthread")
+            guard let id = probe.threadID else {
+                Issue.record("Mutator pthread did not record its identity")
+                return
+            }
+
+            let rootsRemoved = runtimeStorage.withGCLock { state in
+                state.shadowFrames[id] == nil && state.activeFrames[id] == nil
+                    && state.pendingGCRootCountsByThread[id] == nil
+            }
+            #expect(rootsRemoved)
+            let quiescent = runtimeWithQuiescentGCFramesResult { true }
+            #expect(quiescent)
+            if !rootsRemoved || !quiescent {
+                // A regression must fail this test, not leave a stale mutator
+                // that deadlocks the remaining runtime test process.
+                runtimeGCDiscardExitedThread(id)
+            }
+            guard runtimeWithQuiescentGCFramesResult({ true }) else {
+                Issue.record("GC registrations remain after explicit cleanup")
+                return
+            }
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
+        }
+    }
+    #endif
 
     @Test func collectionWaitsForEnrolledMutatorSafepoint() {
         withDummyTypeInfo { typeInfo in
@@ -2803,6 +3012,51 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func shadowFrameStoreKeepsSlotAndTransientHandoffSemanticsSeparate() {
+        let frame = GCShadowFrame()
+        frame.slots = [0: 11]
+        frame.returnHandoff = 22
+        frame.thrownHandoff = 22
+        frame.handoffs = [22, 33]
+        frame.pendingReturnHandoffs = [22, 33]
+
+        // Ordinary stores clear matching return/pending handoffs but not handoffs.
+        frame.store(22, slot: 4)
+        #expect(frame.slots == [0: 11, 4: 22])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == nil)
+        #expect(frame.handoffs == [22, 33])
+        #expect(frame.pendingReturnHandoffs == [33])
+
+        // The reserved slot consumes one handoff without writing an ordinary slot.
+        frame.returnHandoff = 33
+        frame.thrownHandoff = 44
+        frame.store(33, slot: -1)
+        #expect(frame.slots == [0: 11, 4: 22])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == 44)
+        #expect(frame.handoffs == [22])
+        #expect(frame.pendingReturnHandoffs.isEmpty)
+
+        // A zero stored to an ordinary slot is still an ordinary store.
+        frame.returnHandoff = 0
+        frame.pendingReturnHandoffs = [0, 44]
+        frame.store(0, slot: 4)
+        #expect(frame.slots == [0: 11, 4: 0])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == 44)
+        #expect(frame.handoffs == [22])
+        #expect(frame.pendingReturnHandoffs == [44])
+
+        // A reserved-slot zero clears all transient fields, preserving slots.
+        frame.store(0, slot: -1)
+        #expect(frame.slots == [0: 11, 4: 0])
+        #expect(frame.returnHandoff == nil)
+        #expect(frame.thrownHandoff == nil)
+        #expect(frame.handoffs.isEmpty)
+        #expect(frame.pendingReturnHandoffs.isEmpty)
+    }
+
     @Test func shadowFramesPreserveReturnAndThrownValuesAcrossPop() {
         withDummyTypeInfo { typeInfo in
             let result = Int(bitPattern: kk_alloc(16, typeInfo))
@@ -2964,6 +3218,98 @@ struct RuntimeGCTests {
             _ = kk_gc_frame_leave(0, 1)
             #expect(kk_runtime_reset_gc())
             #expect(runtimeStorage.withGCLock { $0.heapObjects[UInt(bitPattern: object)] == nil })
+        }
+    }
+
+    @Test func metadataResetKeepsOnlyProcessLifetimeIdentityFields() {
+        // Local value-only state: synthetic integer handles are never released.
+        var state = MetadataState()
+        state.kClassBoxCache[KClassCacheKey(typeToken: 1, ambiguousNameHint: "type", arrayComponent: 0)] = 1
+        state.javaClassCache[JavaClassCacheKey(typeToken: 1)] = 2
+        state.primitiveJavaClassCache = [1: 3]
+        state.delegatedPropertyStubCache = ["property": 4]
+        state.kTypeProjectionStarRaw = 5
+        state.kTypeParameterCache = [1: 6]
+        state.enumEntriesCache = [7: 8]
+        state.enumValuesByTypeToken = [7: [RuntimeEnumValueDescriptor(ordinal: 0, name: "EnumEntry", classID: 9)]]
+        state.enumClassifierIDs = [7]
+        state.objectTypeByPointer = [1: 10]
+        state.valueClassTypeIDs = [11]
+        state.arrayTypeIDsByPointer = [1: [12]]
+        state.typeParents = [1: [13]]
+        state.reflectionTypeEdgesRegistered = true
+        state.primitiveTypeEdgesRegistered = true
+        state.bigDecimalTypeEdgesRegistered = true
+        state.rangeTypeEdgesRegistered = true
+        state.jobFamilyTypeEdgesRegistered = true
+        state.channelFamilyTypeEdgesRegistered = true
+        state.coroutineDispatcherTypeEdgesRegistered = true
+        state.sortedCollectionTypeEdgesRegistered = true
+        state.mapEntryTypeEdgesRegistered = true
+        state.cinteropTypeEdgesRegistered = true
+        state.dataClassIDs = [14]
+        state.dataClassFieldMasks = [14: 15]
+        state.objectVtableMethods = [1: [0: 16]]
+        state.objectEqualsOverrides = [1: 17]
+        state.objectHashCodeOverrides = [1: 18]
+        state.objectAnyToStringMethods = [1: 19]
+        state.nominalAnyToStringMethods = [1: 20]
+        state.objectItableMethods = [1: [0: 21]]
+        state.objectInterfaceSlots = [1: [0: 22]]
+
+        // Any new field needs an explicit preservation/default policy in this test.
+        let classifiedFields: Set<String> = [
+            "kClassBoxCache", "javaClassCache", "primitiveJavaClassCache", "delegatedPropertyStubCache",
+            "kTypeProjectionStarRaw", "kTypeParameterCache", "enumEntriesCache", "enumValuesByTypeToken",
+            "enumClassifierIDs", "objectTypeByPointer", "valueClassTypeIDs", "arrayTypeIDsByPointer",
+            "typeParents", "reflectionTypeEdgesRegistered", "primitiveTypeEdgesRegistered",
+            "bigDecimalTypeEdgesRegistered", "rangeTypeEdgesRegistered", "jobFamilyTypeEdgesRegistered",
+            "channelFamilyTypeEdgesRegistered", "coroutineDispatcherTypeEdgesRegistered",
+            "sortedCollectionTypeEdgesRegistered", "mapEntryTypeEdgesRegistered", "cinteropTypeEdgesRegistered",
+            "dataClassIDs", "dataClassFieldMasks", "objectVtableMethods", "objectEqualsOverrides",
+            "objectHashCodeOverrides", "objectAnyToStringMethods", "nominalAnyToStringMethods",
+            "objectItableMethods", "objectInterfaceSlots",
+        ]
+        #expect(Set(Mirror(reflecting: state).children.compactMap { $0.label }) == classifiedFields)
+
+        for _ in 0 ..< 2 {
+            state.resetTransientFields()
+            #expect(state.kClassBoxCache.isEmpty)
+            #expect(state.javaClassCache.isEmpty)
+            #expect(state.primitiveJavaClassCache.isEmpty)
+            #expect(state.delegatedPropertyStubCache.isEmpty)
+            #expect(state.kTypeProjectionStarRaw == nil)
+            #expect(state.kTypeParameterCache.isEmpty)
+            #expect(state.enumEntriesCache == [7: 8])
+            #expect(state.enumValuesByTypeToken.keys.sorted() == [7])
+            #expect(state.enumValuesByTypeToken[7]?.count == 1)
+            #expect(state.enumValuesByTypeToken[7]?.first?.ordinal == 0)
+            #expect(state.enumValuesByTypeToken[7]?.first?.name == "EnumEntry")
+            #expect(state.enumValuesByTypeToken[7]?.first?.classID == 9)
+            #expect(state.enumClassifierIDs == [7])
+            #expect(state.objectTypeByPointer.isEmpty)
+            #expect(state.valueClassTypeIDs == [11])
+            #expect(state.arrayTypeIDsByPointer.isEmpty)
+            #expect(state.typeParents.isEmpty)
+            #expect(!state.reflectionTypeEdgesRegistered)
+            #expect(!state.primitiveTypeEdgesRegistered)
+            #expect(!state.bigDecimalTypeEdgesRegistered)
+            #expect(!state.rangeTypeEdgesRegistered)
+            #expect(!state.jobFamilyTypeEdgesRegistered)
+            #expect(!state.channelFamilyTypeEdgesRegistered)
+            #expect(!state.coroutineDispatcherTypeEdgesRegistered)
+            #expect(!state.sortedCollectionTypeEdgesRegistered)
+            #expect(!state.mapEntryTypeEdgesRegistered)
+            #expect(!state.cinteropTypeEdgesRegistered)
+            #expect(state.dataClassIDs.isEmpty)
+            #expect(state.dataClassFieldMasks.isEmpty)
+            #expect(state.objectVtableMethods.isEmpty)
+            #expect(state.objectEqualsOverrides.isEmpty)
+            #expect(state.objectHashCodeOverrides.isEmpty)
+            #expect(state.objectAnyToStringMethods.isEmpty)
+            #expect(state.nominalAnyToStringMethods.isEmpty)
+            #expect(state.objectItableMethods.isEmpty)
+            #expect(state.objectInterfaceSlots.isEmpty)
         }
     }
 
@@ -3520,6 +3866,98 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func frameMapRejectsOversizedAndUnalignedDescriptorsWithoutReplacingValidMap() {
+        let functionID: UInt32 = 80
+        defer { kk_register_frame_map(functionID, nil) }
+
+        func register(_ offsets: [Int32], count: UInt32? = nil) {
+            offsets.withUnsafeBufferPointer { buffer in
+                var descriptor = FrameMapDescriptorC(
+                    rootCount: count ?? UInt32(buffer.count), rootOffsets: buffer.baseAddress
+                )
+                withUnsafePointer(to: &descriptor) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+            }
+        }
+        func registered() -> [Int32]? {
+            runtimeStorage.withGCLock { $0.frameMaps[functionID] }
+        }
+
+        let stride = Int32(MemoryLayout<UnsafeMutableRawPointer?>.stride)
+        let valid = [-stride, 0, stride]
+        register(valid)
+        #expect(registered() == valid)
+
+        // Supply real backing storage even for the oversized case so the
+        // regression fails by assertion rather than allocating gigabytes or
+        // reading outside the caller's buffer on the old implementation.
+        let oversized = [Int32](repeating: 0, count: 65_537)
+        register(oversized, count: 65_537)
+        #expect(registered() == valid)
+        register(oversized, count: 65_536)
+        #expect(registered()?.count == 65_536)
+        register(valid)
+
+        var maximalCount = FrameMapDescriptorC(rootCount: UInt32.max, rootOffsets: nil)
+        withUnsafePointer(to: &maximalCount) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        #expect(registered() == valid)
+        var missingOffsets = FrameMapDescriptorC(rootCount: 1, rootOffsets: nil)
+        withUnsafePointer(to: &missingOffsets) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        #expect(registered() == valid)
+        register([0, 1])
+        #expect(registered() == valid)
+        register([-1, 0])
+        #expect(registered() == valid)
+
+        var empty = FrameMapDescriptorC(rootCount: 0, rootOffsets: nil)
+        withUnsafePointer(to: &empty) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        #expect(registered() == [])
+        kk_register_frame_map(functionID, nil)
+        #expect(registered() == nil)
+    }
+
+    @Test func alignedSignedFrameMapOffsetsTraceRootsAndUnalignedBaseIsSkipped() {
+        let functionID: UInt32 = 81
+        let stride = MemoryLayout<UnsafeMutableRawPointer?>.stride
+        let offsets = [-Int32(stride), 0, Int32(stride)]
+        offsets.withUnsafeBufferPointer { buffer in
+            var descriptor = FrameMapDescriptorC(rootCount: UInt32(buffer.count), rootOffsets: buffer.baseAddress)
+            withUnsafePointer(to: &descriptor) { kk_register_frame_map(functionID, UnsafeRawPointer($0)) }
+        }
+        defer { kk_register_frame_map(functionID, nil) }
+
+        withDummyTypeInfo { typeInfo in
+            let slots = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 4)
+            slots.initialize(repeating: nil, count: 4)
+            defer {
+                slots.deinitialize(count: 4)
+                slots.deallocate()
+            }
+            let first = kk_alloc(16, typeInfo)
+            let second = kk_alloc(16, typeInfo)
+            slots[0] = first
+            slots[2] = second
+            let base = UnsafeMutableRawPointer(slots.advanced(by: 1))
+            kk_push_frame(functionID, base)
+            kk_gc_collect()
+            #expect(kk_runtime_heap_object_count() == 2)
+            kk_pop_frame()
+
+            // Every mapped byte range stays in the allocated slot buffer,
+            // but the shifted frame base does not satisfy pointer alignment.
+            kk_push_frame(functionID, base.advanced(by: 1))
+            let rootCounts = runtimeStorage.withGCLock { state -> RuntimeGCRootSetCounts in
+                var counts = RuntimeGCRootSetCounts()
+                var roots: [UnsafeMutableRawPointer] = []
+                collectRootPointersLocked(state: state, threadLocalValues: [:], counts: &counts, into: &roots)
+                return counts
+            }
+            #expect(rootCounts.stackReferences == 0)
+            kk_pop_frame()
+            kk_gc_collect()
+            #expect(kk_runtime_heap_object_count() == 0)
+        }
+    }
+
     @Test func testFrameMapRootsProtectActiveFramePointers() {
         var rootOffset: Int32 = 0
         withUnsafePointer(to: &rootOffset) { offsetPtr in
@@ -3727,6 +4165,48 @@ struct RuntimeGCTests {
         _ = kk_object_release(weak)
     }
 
+    @Test func liveHeapByteAccountingTracksRegistrationSweepReuseAndReset() {
+        withDummyTypeInfo { typeInfo in
+            kk_gc_collect()
+            let baseline = runtimeStorage.withGCLock { $0.liveHeapBytes }
+            let headerSize = MemoryLayout<KKObjHeader>.stride
+            let firstSize = headerSize + 8
+            let first = kk_alloc(UInt32(firstSize), typeInfo)
+            let second = kk_alloc(1, typeInfo) // grows to the header size
+            let root = ConcurrentFrameSlot(first)
+            kk_register_global_root(root.pointer)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize + headerSize))
+
+            // Simulate storage reuse without freeing it, as the existing weak
+            // reference generation tests do. The record and byte counter
+            // must be removed and restored together.
+            let removed = runtimeStorage.withGCLock { state in
+                state.removeHeapObjectRegistration(forKey: UInt(bitPattern: second))
+            }
+            #expect(removed?.byteCount == headerSize)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize))
+            #expect(runtimeStorage.withGCLock {
+                $0.removeHeapObjectRegistration(forKey: UInt(bitPattern: second)) == nil
+            })
+            runtimeRegisterHeapAllocation(second, byteCount: headerSize)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize + headerSize))
+
+            kk_gc_collect()
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize))
+            #expect(lastGCInfoSnapshot()?.memoryUsageBeforeBytes == Int64(clamping: baseline + UInt64(firstSize + headerSize)))
+            #expect(lastGCInfoSnapshot()?.memoryUsageAfterBytes == Int64(clamping: baseline + UInt64(firstSize)))
+
+            kk_unregister_global_root(root.pointer)
+            kk_gc_collect()
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline)
+
+            _ = kk_alloc(UInt32(firstSize), typeInfo)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize))
+            #expect(kk_runtime_reset_gc())
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == 0)
+        }
+    }
+
     @Test func testAllocInitializesObjectHeader() {
         withTestTypeInfo(fieldOffsets: []) { typeInfoPtr in
             let object = kk_alloc(32, UnsafeRawPointer(typeInfoPtr))
@@ -3766,6 +4246,50 @@ struct RuntimeGCTests {
                 kk_gc_collect()
                 #expect(kk_runtime_heap_object_count() == 0)
                 kk_unregister_global_root(rootSlot)
+            }
+        }
+    }
+
+    @Test func testGCMarkSkipsMalformedFieldOffsetsAndPreservesValidChild() {
+        let headerSize = MemoryLayout<KKObjHeader>.stride
+        let pointerStride = MemoryLayout<UnsafeMutableRawPointer?>.stride
+        let pointerSize = MemoryLayout<UnsafeMutableRawPointer?>.size
+        let fieldOffset = headerSize + pointerStride
+        let parentSize = fieldOffset + pointerSize
+
+        // Header, unaligned in-bounds payload, out-of-bounds and maximal
+        // descriptor entries precede valid nil and exact-end pointer slots.
+        let offsets = [UInt32(0), UInt32(headerSize + 1), UInt32(parentSize),
+                       UInt32.max, UInt32(headerSize), UInt32(fieldOffset)]
+        withTestTypeInfo(fieldOffsets: offsets) { typeInfoPtr in
+            let parent = kk_alloc(UInt32(parentSize), UnsafeRawPointer(typeInfoPtr))
+            withDummyTypeInfo { childTI in
+                let child = kk_alloc(UInt32(headerSize), childTI)
+                let slot = parent.advanced(by: fieldOffset).assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
+                slot.pointee = child
+
+                // Assert the marker's actual worklist, not just survival:
+                // reading offset zero would append the non-null type-info
+                // pointer, even though it is not a registered heap object.
+                let children: [UnsafeMutableRawPointer] = runtimeStorage.withGCLock { state in
+                    guard let record = state.heapObjects[UInt(bitPattern: parent)] else {
+                        Issue.record("Parent allocation not registered")
+                        return []
+                    }
+                    var worklist: [UnsafeMutableRawPointer] = []
+                    appendObjectChildrenLocked(of: record, into: &worklist)
+                    return worklist
+                }
+                #expect(children == [child])
+
+                let root = ConcurrentFrameSlot(parent)
+                kk_register_global_root(root.pointer)
+                defer { kk_unregister_global_root(root.pointer) }
+                kk_gc_collect()
+                #expect(kk_runtime_heap_object_count() == 2)
+                root.pointer.pointee = nil
+                kk_gc_collect()
+                #expect(kk_runtime_heap_object_count() == 0)
             }
         }
     }
@@ -3832,6 +4356,107 @@ struct RuntimeGCTests {
         #expect(lastGCInfoSnapshot()?.epoch == 1)
         kk_gc_collect()
         #expect(lastGCInfoSnapshot()?.epoch == 2)
+    }
+
+    @Test func plainRootAddressesKeepPoolOrderAndCountOnlyNonzeroPointers() {
+        let owner = NSObject()
+        let storage = NSObject()
+        let zeroOwner = NSObject()
+        let ownerKey = UInt(bitPattern: Unmanaged.passUnretained(owner).toOpaque())
+        let storageID = ObjectIdentifier(storage)
+        let ownerID = ObjectIdentifier(owner)
+        let zeroID = ObjectIdentifier(zeroOwner)
+        var state = GCState()
+        state.objectPointers.insert(ownerKey)
+        state.retainedObjectHeapFields[ownerKey] = [0: 0, 1: 0x101]
+        state.arrayStorageByOwner[ownerKey] = storageID
+        state.retainedArrayHeapFields[storageID] = RuntimeStorageHeapRoots(storage: storage, fields: [0: 0, 1: 0x102])
+        state.retainedCoroutineHeapFields[storageID] = RuntimeStorageHeapRoots(storage: storage, fields: [0: 0, 1: 0x103])
+        state.retainedFutureHeapFields[storageID] = RuntimeStorageHeapRoots(storage: storage, fields: [0: 0, 1: 0x104])
+        state.pendingGCRoots = [0, 0x105]
+        state.coroutineRoots = [0, 0x106]
+        state.pinnedObjectCounts = [0: 1, 0x107: 1]
+        state.stableRefCounts = [0: 1, 0x108: 1]
+        let threadValues: [UInt: [ObjectIdentifier: Int]] = [1: [ownerID: -7, zeroID: 0]]
+        state.threadLocalGlobalValues[ownerID] = [1: 0, 2: runtimeNullSentinelInt]
+
+        var counts = RuntimeGCRootSetCounts()
+        var worklist: [UnsafeMutableRawPointer] = []
+        withExtendedLifetime((owner, storage, zeroOwner)) {
+            collectRootPointersLocked(state: state, threadLocalValues: threadValues, counts: &counts, into: &worklist)
+        }
+        // Inspect only pointer bits; the synthetic addresses are never dereferenced.
+        var expected: [UInt] = [0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107, 0x108, UInt(bitPattern: -7)]
+        if runtimeNullSentinelInt != 0 {
+            expected.append(UInt(bitPattern: runtimeNullSentinelInt))
+        }
+        #expect(worklist.map { UInt(bitPattern: $0) } == expected)
+        #expect(counts.stableReferences == 6)
+        #expect(counts.stackReferences == 2)
+        #expect(counts.globalReferences == 0)
+        #expect(counts.threadLocalReferences == (runtimeNullSentinelInt == 0 ? 1 : 2))
+    }
+
+    @Test func wordAndFrameRootAddressesKeepSentinelAndTrackingRules() {
+        let objects = (0 ..< 5).map { _ in NSObject() }
+        let raw = objects.map { Int(bitPattern: Unmanaged.passUnretained($0).toOpaque()) }
+        let threadID = ObjectIdentifier(objects[0])
+        let globalWords = UnsafeMutablePointer<Int>.allocate(capacity: 3)
+        let activeWords = UnsafeMutablePointer<Int>.allocate(capacity: 3)
+        let shadowWords = UnsafeMutablePointer<Int>.allocate(capacity: 3)
+        let pointerSlot = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 1)
+        for slots in [globalWords, activeWords, shadowWords] {
+            slots.initialize(repeating: 0, count: 3)
+            slots[1] = runtimeNullSentinelInt
+        }
+        globalWords[2] = 0x201
+        activeWords[2] = 0x202
+        shadowWords[2] = 0x203
+        pointerSlot.initialize(to: UnsafeMutableRawPointer(bitPattern: 0x200))
+        defer {
+            for slots in [globalWords, activeWords, shadowWords] {
+                slots.deinitialize(count: 3)
+                slots.deallocate()
+            }
+            pointerSlot.deinitialize(count: 1)
+            pointerSlot.deallocate()
+        }
+
+        var state = GCState()
+        for value in raw { state.objectPointers.insert(UInt(bitPattern: value)) }
+        let pointerSlotAddress = UInt(bitPattern: pointerSlot)
+        state.globalRootSlots = [pointerSlotAddress]
+        state.globalWordRootSlots = [pointerSlotAddress, UInt(bitPattern: globalWords),
+                                     UInt(bitPattern: globalWords.advanced(by: 1)),
+                                     UInt(bitPattern: globalWords.advanced(by: 2))]
+        let active = GCActiveFrameStack()
+        active.records = [ActiveFrameRecord(functionID: 0, frameBase: UnsafeMutableRawPointer(activeWords), rootCount: 3)]
+        state.activeFrames[threadID] = active
+        let shadow = GCShadowFrameStack()
+        shadow.push(rootSlots: UnsafeMutableRawPointer(shadowWords), rootCount: 3)
+        guard let frame = shadow.top else {
+            Issue.record("Missing shadow frame")
+            return
+        }
+        frame.slots = [0: raw[0], 1: 0, 2: runtimeNullSentinelInt, 3: 0x299]
+        frame.returnHandoff = raw[1]
+        frame.thrownHandoff = raw[2]
+        frame.handoffs = [raw[3], 0, runtimeNullSentinelInt, 0x299]
+        frame.pendingReturnHandoffs = [raw[4], 0, runtimeNullSentinelInt, 0x299]
+        state.shadowFrames[threadID] = shadow
+
+        var counts = RuntimeGCRootSetCounts()
+        var worklist: [UnsafeMutableRawPointer] = []
+        withExtendedLifetime(objects) {
+            collectRootPointersLocked(state: state, threadLocalValues: [:], counts: &counts, into: &worklist)
+        }
+        // Slot memory is valid; collected addresses are inspected only as bits.
+        let expected: [UInt] = [0x200, 0x201, 0x202, 0x203] + raw.map { UInt(bitPattern: $0) }
+        #expect(worklist.map { UInt(bitPattern: $0) } == expected)
+        #expect(counts.globalReferences == 2)
+        #expect(counts.stackReferences == 7)
+        #expect(counts.stableReferences == 0)
+        #expect(counts.threadLocalReferences == 0)
     }
 
     @Test func testLastGCInfoCountsRootSetByPool() {
@@ -3919,6 +4544,118 @@ struct RuntimeGCTests {
             #expect(snapshot != nil && fields != nil)
             guard let snapshot, let fields else { return }
             #expect(fields == snapshot.serializedFieldValues)
+        }
+    }
+
+    @Test func gcBatchesAllSweptReflectionMetadataBeforeForeignResourceRelease() {
+        withDummyTypeInfo { typeInfo in
+            let survivorRaw = Int(bitPattern: kk_alloc(16, typeInfo))
+            let survivorManaged = kk_object_new(0, 0x24002)
+            let rawRoot = ConcurrentFrameSlot(UnsafeMutableRawPointer(bitPattern: survivorRaw))
+            let managedRoot = ConcurrentFrameSlot(UnsafeMutableRawPointer(bitPattern: survivorManaged))
+            kk_register_global_root(rawRoot.pointer)
+            kk_register_global_root(managedRoot.pointer)
+            defer {
+                kk_unregister_global_root(rawRoot.pointer)
+                kk_unregister_global_root(managedRoot.pointer)
+            }
+            let deadRaw = (0..<32).map { _ in Int(bitPattern: kk_alloc(16, typeInfo)) }
+            let deadManaged = (0..<32).map { _ -> Int in
+                let raw = kk_object_new(0, 0x24002)
+                kk_gc_shadow_push()
+                kk_gc_shadow_set(0, raw) // consume the pending allocation root
+                kk_gc_shadow_pop(0, 0)
+                return raw
+            }
+            let raws = [survivorRaw, survivorManaged] + deadRaw + deadManaged
+            let tokenBase = 0x24002_000
+            runtimeStorage.withMetadataLock { state in
+                for (index, raw) in raws.enumerated() {
+                    let token = tokenBase + index
+                    let key = UInt(bitPattern: raw)
+                    state.kClassBoxCache[KClassCacheKey(typeToken: token, ambiguousNameHint: nil, arrayComponent: 0)] = raw
+                    state.javaClassCache[JavaClassCacheKey(typeToken: token)] = raw
+                    state.primitiveJavaClassCache[token] = raw
+                    state.kTypeParameterCache[token] = raw
+                    state.objectTypeByPointer[key] = Int64(token)
+                    state.arrayTypeIDsByPointer[key] = [Int64(token)]
+                    state.objectVtableMethods[key] = [0: token]
+                    state.objectEqualsOverrides[key] = token
+                    state.objectHashCodeOverrides[key] = token
+                    state.objectAnyToStringMethods[key] = token
+                    state.objectItableMethods[key] = [0: token]
+                    state.objectInterfaceSlots[key] = [Int64(token): 0]
+                }
+                state.kTypeProjectionStarRaw = deadRaw[0]
+            }
+            runtimeStorage.withDelegateLock { state in
+                for (index, raw) in raws.enumerated() {
+                    state.functionTypePayloadByValue[raw] = tokenBase + index
+                    state.functionDescriptionsByValue[raw] = "probe-\(tokenBase + index)"
+                }
+            }
+
+            var retiredMetadataWasGone: [Bool] = []
+            for owner in [deadRaw[0], deadManaged[0]] {
+                let token = runtimeForeignResourceCreate(ForeignResourceRetirementProbe {
+                    // Retirement must happen after metadata cleanup and after
+                    // gcLock is released; both locks can be acquired here.
+                    let removed = runtimeStorage.withMetadataLock { state in
+                        (deadRaw + deadManaged).allSatisfy { state.objectTypeByPointer[UInt(bitPattern: $0)] == nil }
+                    }
+                    let ownerRetired = runtimeStorage.withGCLock { state in
+                        !state.foreignResources.values.contains { $0.owner == UInt(bitPattern: owner) }
+                    }
+                    retiredMetadataWasGone.append(removed && ownerRetired)
+                })
+                #expect(runtimeForeignResourceAttach(token, owner: owner))
+            }
+
+            func expectMetadata(keeping kept: Set<Int>) {
+                runtimeStorage.withMetadataLock { state in
+                    for (index, raw) in raws.enumerated() {
+                        let token = tokenBase + index
+                        let key = UInt(bitPattern: raw)
+                        let live = kept.contains(raw)
+                        #expect(state.kClassBoxCache[KClassCacheKey(typeToken: token, ambiguousNameHint: nil, arrayComponent: 0)] == (live ? raw : nil))
+                        #expect(state.javaClassCache[JavaClassCacheKey(typeToken: token)] == (live ? raw : nil))
+                        #expect(state.primitiveJavaClassCache[token] == (live ? raw : nil))
+                        #expect(state.kTypeParameterCache[token] == (live ? raw : nil))
+                        #expect(state.objectTypeByPointer[key] == (live ? Int64(token) : nil))
+                        #expect(state.arrayTypeIDsByPointer[key] == (live ? Set([Int64(token)]) : nil))
+                        #expect(state.objectVtableMethods[key] == (live ? [0: token] : nil))
+                        #expect(state.objectEqualsOverrides[key] == (live ? token : nil))
+                        #expect(state.objectHashCodeOverrides[key] == (live ? token : nil))
+                        #expect(state.objectAnyToStringMethods[key] == (live ? token : nil))
+                        #expect(state.objectItableMethods[key] == (live ? [UInt64(0): token] : nil))
+                        #expect(state.objectInterfaceSlots[key] == (live ? [Int64(token): 0] : nil))
+                    }
+                }
+                runtimeStorage.withDelegateLock { state in
+                    for (index, raw) in raws.enumerated() {
+                        let token = tokenBase + index
+                        let live = kept.contains(raw)
+                        #expect(state.functionTypePayloadByValue[raw] == (live ? token : nil))
+                        #expect(state.functionDescriptionsByValue[raw] == (live ? "probe-\(token)" : nil))
+                    }
+                }
+            }
+
+            kk_gc_collect()
+            expectMetadata(keeping: [survivorRaw, survivorManaged])
+            #expect(runtimeStorage.withMetadataLock { $0.kTypeProjectionStarRaw == nil })
+            #expect(retiredMetadataWasGone == [true, true])
+            #expect(kk_runtime_heap_object_count() == 1)
+
+            // The shared singleton-release path must still remove only this
+            // object's metadata, rather than any other survivor's entries.
+            kk_unregister_global_root(managedRoot.pointer)
+            #expect(kk_object_release(survivorManaged) == 1)
+            expectMetadata(keeping: [survivorRaw])
+            kk_unregister_global_root(rawRoot.pointer)
+            kk_gc_collect()
+            expectMetadata(keeping: [])
+            #expect(kk_runtime_heap_object_count() == 0)
         }
     }
 

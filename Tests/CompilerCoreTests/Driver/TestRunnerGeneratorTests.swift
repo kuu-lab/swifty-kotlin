@@ -267,6 +267,41 @@ struct TestRunnerGeneratorTests {
     }
 
     @Test
+    func packagedRunnerQualifiesCasesAndSuiteHooksInOrder() throws {
+        let (context, generated) = try discover("""
+        package sample.tools
+        import kotlin.test.*
+        import kotlin.test.Test as ActualTest
+        annotation class Local
+        @Local fun unrelated() {}
+        @BeforeClass fun setupSuite() {}
+        @BeforeTest fun setup() {}
+        @ActualTest fun active() {}
+        @ActualTest @Ignore fun ignored() {}
+        @AfterTest fun cleanup() {}
+        @AfterClass fun cleanupSuite() {}
+        """)
+        let result = try #require(generated)
+        let runner = String(decoding: try #require(result.sources[result.runnerPath]), as: UTF8.self)
+        let prefix = "`sample`.`tools`.__kswiftk_test_"
+        let before = try #require(runner.range(of: prefix + "BeforeClass_file_"))
+        let active = try #require(runner.range(of: prefix + "case_"))
+        let ignored = try #require(runner.range(of: "reporter.skip(\"sample.tools.ignored [tests.kt]\")"))
+        let after = try #require(runner.range(of: prefix + "AfterClass_file_"))
+        #expect(before.lowerBound < active.lowerBound)
+        #expect(active.lowerBound < ignored.lowerBound)
+        #expect(ignored.lowerBound < after.lowerBound)
+        let overlay = String(decoding: try #require(result.sources[context.options.inputs.last!]), as: UTF8.self)
+        #expect(overlay.contains("`setupSuite`()"))
+        #expect(overlay.contains("`cleanupSuite`()"))
+        #expect(overlay.contains("`setup`()"))
+        #expect(overlay.contains("`active`()"))
+        #expect(overlay.contains("`cleanup`()"))
+        #expect(!overlay.contains("`ignored`()"))
+        #expect(!overlay.contains("`unrelated`()"))
+    }
+
+    @Test
     func entrySelectionChangesIncrementalConfiguration() {
         var options = CompilerOptions(moduleName: "Entry", inputs: ["test.kt"], outputPath: "/tmp/test-runner",
                                       emit: .executable, target: defaultTargetTriple(), includeStdlib: false)

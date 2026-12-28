@@ -4,6 +4,7 @@
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,14 @@ MARKER = re.compile(r"^[ \t]*//[ \t]*DIFF_WASM_JS_EXPORT(?:[ \t]*:|[ \t]|$)")
 EXPORT = re.compile(r"^[ \t]*//[ \t]*DIFF_WASM_JS_EXPORT:[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*$")
 SKIP_NATIVE = re.compile(r"^[ \t]*//[ \t]*DIFF_SKIP_NATIVE(?:[ \t:]|$)")
 UNSUPPORTED = re.compile(r"^[ \t]*//[ \t]*(?:XFAIL\b|DIFF_(?!WASM_JS_EXPORT\b|SKIP_NATIVE\b|EXPECT_STDERR_EMPTY\b)[A-Z_]+\b)")
+# Match the exact warning code or dedicated JSON code field, as the WASI
+# differential lane does. A message/path mentioning a code is not that code.
+STUB_DIAGNOSTIC = re.compile(
+    rb'^(?:[ \t\r\v\f]*|.*:[0-9]+:[0-9]+:[ \t\r\v\f]+)warning[ \t\r\v\f]+'
+    rb'(?:KSWIFTK-WASM-0001|\[KSWIFTK-WASM-0001\])(?:[ \t\r\v\f:]|$)'
+    rb'|^[ \t\r\v\f]*"code"[ \t\r\v\f]*:[ \t\r\v\f]*"KSWIFTK-WASM-0001"[ \t\r\v\f]*,?[ \t\r\v\f]*$',
+    re.MULTILINE,
+)
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 
@@ -20,11 +29,13 @@ def select_cases(target):
     def fail_discovery(error):
         raise error
 
+    directory_scan = False
     if target.is_file():
         if target.suffix != ".kt":
             raise ValueError("JS parity target must be a .kt source")
         files = [target]
     elif target.is_dir():
+        directory_scan = True
         files = sorted(
             Path(directory) / name
             for directory, _, names in os.walk(target, onerror=fail_discovery)
@@ -34,6 +45,12 @@ def select_cases(target):
         raise ValueError(f"Target does not exist: {target}")
     selected = []
     for file in files:
+        # Match the other backends' directory discovery (find -type f):
+        # never open a discovered symlink, FIFO or other special file.
+        # A vanished/unreadable stat remains an error, not a silent skip.
+        # Explicit file targets retain the existing behavior.
+        if directory_scan and not stat.S_ISREG(file.lstat().st_mode):
+            continue
         lines = file.read_text(encoding="utf-8").splitlines()
         markers = [(i, line) for i, line in enumerate(lines) if MARKER.match(line)]
         if not markers:
@@ -66,14 +83,17 @@ def positive_timeout(name, default):
 
 
 def run(timeout, seconds, command):
-    # GNU timeout creates and supervises its own child process group. Do not
-    # fall back to an unbounded subprocess for compiler/runtime fixtures.
-    return subprocess.run([timeout, str(seconds), *map(str, command)], capture_output=True, check=False)
+    # GNU timeout creates and supervises its own child process group. A
+    # TERM-ignoring compiler/runtime must also be forcibly stopped.
+    return subprocess.run([timeout, "--kill-after=1s", str(seconds), *map(str, command)],
+                          capture_output=True, check=False)
 
 
 def require_success(result, description, stub_check=False, clean_stderr=False):
     if (result.returncode != 0
-            or (stub_check and b"KSWIFTK-WASM-0001" in result.stdout + result.stderr)
+            or (stub_check and any(b"KSWIFTK-WASM-0001" in output
+                                   and STUB_DIAGNOSTIC.search(output) is not None
+                                   for output in (result.stdout, result.stderr)))
             or (clean_stderr and result.stderr)):
         raise ValueError(f"{description}: exit={result.returncode}\n"
                          f"stdout: {result.stdout.decode(errors='replace')}\n"

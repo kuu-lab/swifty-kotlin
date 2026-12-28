@@ -4,13 +4,11 @@ import Foundation
 
 extension LeanParser {
     /// Runs the Lean inline accessor scan.
-    /// Input words: `[count, sibling, tokenClass...]`; returns the 1-based
-    /// accessor index or 0 when none exists.
-    static func inlineAccessorScan(_ input: [UInt64]) -> Int? {
-        guard input.count >= 2 else { return nil }
+    /// Returns the 1-based accessor index or 0 when none exists.
+    static func inlineAccessorScan(tokens: [UInt64], bodyIsSiblingBlock: Bool) -> Int? {
         guard let result = runScan(InlineAccessorScanInput(
-            tokens: Array(input.dropFirst(2)),
-            sibling: input[1] == 0 ? 0 : 1
+            tokens: tokens,
+            sibling: bodyIsSiblingBlock ? 1 : 0
         )) else { return nil }
         return Int(result.position)
     }
@@ -18,12 +16,11 @@ extension LeanParser {
 
 extension LeanParser {
     /// Runs the Lean inline control-flow body scan.
-    /// Input words: `[count, flags, word...]`; returns the consumed count.
-    static func inlineBodyScan(_ input: [UInt64]) -> UInt64? {
-        guard input.count >= 2 else { return nil }
+    /// Returns the consumed count.
+    static func inlineBodyScan(words: [UInt64], flags: UInt64) -> UInt64? {
         return runScan(InlineBodyScanInput(
-            words: Array(input.dropFirst(2)),
-            flags: input[1]
+            words: words,
+            flags: flags
         ))?.consumed
     }
 }
@@ -376,10 +373,6 @@ extension LeanParser {
         })
         guard !parameterReturns.isEmpty else { return [:] }
 
-        func word(_ rawValue: Int32?) -> UInt64 {
-            rawValue.map { UInt64(UInt32(bitPattern: $0)) } ?? UInt64.max
-        }
-
         var input: [UInt64] = []
         var callCount = 0
 
@@ -391,10 +384,10 @@ extension LeanParser {
             parameterReturn: TypeID? = nil
         ) {
             input.append(operation.rawValue)
-            input.append(word(result?.rawValue))
-            input.append(word(operand?.rawValue))
-            input.append(word(thrown?.rawValue))
-            input.append(word(parameterReturn?.rawValue))
+            input.append(idWord(result?.rawValue))
+            input.append(idWord(operand?.rawValue))
+            input.append(idWord(thrown?.rawValue))
+            input.append(idWord(parameterReturn?.rawValue))
         }
 
         for instruction in function.body {

@@ -28,6 +28,9 @@ lean_object *kswiftk_lean_inline_snapshot_read_dependencies(
 uint8_t kswiftk_lean_parser_inline_snapshot_schedule(
     const uint32_t *roots, size_t count, void *state,
     scan_dependencies_fn scan, emit_snapshot_fn emit) {
+    if ((count != 0 && roots == NULL) || scan == NULL || emit == NULL) {
+        return 0;
+    }
     if (!kswiftk_lean_bridge_prepare_thread()) {
         return 0;
     }
@@ -39,13 +42,13 @@ uint8_t kswiftk_lean_parser_inline_snapshot_schedule(
     lean_object *result = kswiftk_lean_inline_snapshot_schedule(
         (size_t)&callbacks, input);
     if (!lean_io_result_is_ok(result)) {
-        lean_dec_ref(result);
+        lean_dec(result);
         return 0;
     }
     lean_object *order = lean_io_result_get_value(result);
     for (size_t i = 0; i < lean_array_size(order); ++i) {
         emit(state, lean_unbox_uint32(lean_array_get_core(order, i)));
     }
-    lean_dec_ref(result);
+    lean_dec(result);
     return 1;
 }
