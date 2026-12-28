@@ -458,6 +458,27 @@ extension TypeCheckHelpersCoverageTests {
             ) ==
             fixture.types.anyType
         )
+        // Expect/actual declarations can coexist at one qualified name.
+        // The synthetic fallback must keep selecting the smallest ID.
+        let jobName = fixture.interner.intern("Job")
+        let jobPath = ["kotlinx", "coroutines", "Job"].map(fixture.interner.intern)
+        let expectedJob = fixture.symbols.define(
+            kind: .interface, name: jobName, fqName: jobPath,
+            declSite: nil, visibility: .public, flags: [.expectDeclaration]
+        )
+        let actualJob = fixture.symbols.define(
+            kind: .interface, name: jobName, fqName: jobPath,
+            declSite: nil, visibility: .public, flags: [.actualDeclaration]
+        )
+        #expect(expectedJob.rawValue < actualJob.rawValue)
+        #expect(Set(fixture.symbols.lookupAll(fqName: jobPath)) == [expectedJob, actualJob])
+        let launchType = helpers.kxMiniCoroutineBuiltinReturnType(
+            calleeName: fixture.interner.intern("launch"), argumentCount: 1,
+            sema: fixture.sema, interner: fixture.interner
+        )
+        #expect(launchType == fixture.types.make(.classType(ClassType(
+            classSymbol: expectedJob, args: [], nullability: .nonNull
+        ))))
         #expect(
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: fixture.interner.intern("kk_array_get"),
@@ -530,7 +551,7 @@ extension TypeCheckHelpersCoverageTests {
             .named(path: [fixture.interner.intern("Int")], args: [], nullable: true)
         )
         let fnRef = fixture.astArena.appendTypeRef(
-            .functionType(contextReceivers: [], receiver: nil, params: [intRef], returnType: nullableIntRef, isSuspend: true, nullable: false)
+            .functionType(contextReceivers: [nullableIntRef], receiver: intRef, params: [intRef, nullableIntRef], returnType: nullableIntRef, isSuspend: true, nullable: false)
         )
         let intersectionRef = fixture.astArena.appendTypeRef(.intersection(parts: [intRef, nullableIntRef]))
 
@@ -541,12 +562,24 @@ extension TypeCheckHelpersCoverageTests {
 
         let resolvedFn = helpers.resolveTypeRef(fnRef, ast: fixture.ast, sema: fixture.sema, interner: fixture.interner)
         if case let .functionType(ft) = fixture.types.kind(of: resolvedFn) {
-            #expect(ft.params == [fixture.types.intType])
-            #expect(ft.returnType == fixture.types.make(.primitive(.int, .nullable)))
+            let nullableInt = fixture.types.make(.primitive(.int, .nullable))
+            #expect(ft.contextReceivers == [nullableInt])
+            #expect(ft.receiver == fixture.types.intType)
+            #expect(ft.params == [fixture.types.intType, nullableInt])
+            #expect(ft.returnType == nullableInt)
             #expect(ft.isSuspend)
         } else {
             Issue.record("Expected functionType")
         }
+
+        let projections = helpers.resolveTypeArgRefsForTypeCheck(
+            [.invariant(intRef), .out(nullableIntRef), .in(intRef), .star],
+            ast: fixture.ast, sema: fixture.sema, interner: fixture.interner
+        )
+        #expect(projections == [
+            .invariant(fixture.types.intType), .out(fixture.types.make(.primitive(.int, .nullable))),
+            .in(fixture.types.intType), .star,
+        ])
 
         let resolvedIntersection = helpers.resolveTypeRef(
             intersectionRef,

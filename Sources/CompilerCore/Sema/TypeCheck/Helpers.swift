@@ -149,8 +149,7 @@ struct TypeCheckHelpers {
                     return false
                 }
             }
-            .sorted { $0.rawValue < $1.rawValue }
-        guard let symbolID = candidates.first else {
+        guard let symbolID = candidates.min(by: { $0.rawValue < $1.rawValue }) else {
             return nil
         }
         // Source-backed Deferred is generic (`Deferred<out T>`). An empty
@@ -827,6 +826,12 @@ struct TypeCheckHelpers {
         guard let typeRef = ast.arena.typeRef(typeRefID) else {
             return sema.types.errorType
         }
+        func resolveChild(_ ref: TypeRefID) -> TypeID {
+            resolveTypeRef(
+                ref, ast: ast, sema: sema, interner: interner, scope: scope,
+                diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange
+            )
+        }
         switch typeRef {
         case .named, .qualifiedNamed:
             guard let namedType = typeRef.namedType else {
@@ -1143,12 +1148,10 @@ struct TypeCheckHelpers {
 
         case let .functionType(contextReceiverRefIDs, receiverRefID, paramRefIDs, returnRefID, isSuspend, nullable):
             let nullability: Nullability = nullable ? .nullable : .nonNull
-            let contextReceiverTypes = contextReceiverRefIDs.map {
-                resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange)
-            }
-            let receiverType: TypeID? = receiverRefID.flatMap { resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange) }
-            let paramTypes = paramRefIDs.map { resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange) }
-            let returnType = resolveTypeRef(returnRefID, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange)
+            let contextReceiverTypes = contextReceiverRefIDs.map(resolveChild)
+            let receiverType: TypeID? = receiverRefID.map(resolveChild)
+            let paramTypes = paramRefIDs.map(resolveChild)
+            let returnType = resolveChild(returnRefID)
             return sema.types.make(.functionType(FunctionType(
                 contextReceivers: contextReceiverTypes,
                 receiver: receiverType,
@@ -1159,11 +1162,11 @@ struct TypeCheckHelpers {
             )))
 
         case let .intersection(partRefs):
-            let partTypes = partRefs.map { resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange) }
+            let partTypes = partRefs.map(resolveChild)
             return sema.types.make(.intersection(partTypes))
 
         case let .annotated(base, annotations):
-            let baseType = resolveTypeRef(base, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange)
+            let baseType = resolveChild(base)
             return ExtensionFunctionTypeSupport.normalizeAnnotatedType(
                 baseType: baseType,
                 annotations: annotations,
@@ -1234,14 +1237,20 @@ struct TypeCheckHelpers {
         inferenceContext: TypeInferenceContext? = nil,
         usageRange: SourceRange? = nil
     ) -> [TypeArg] {
-        argRefs.map { argRef in
+        func resolveChild(_ ref: TypeRefID) -> TypeID {
+            resolveTypeRef(
+                ref, ast: ast, sema: sema, interner: interner, scope: scope,
+                diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange
+            )
+        }
+        return argRefs.map { argRef in
             switch argRef {
             case let .invariant(innerRef):
-                .invariant(resolveTypeRef(innerRef, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange))
+                .invariant(resolveChild(innerRef))
             case let .out(innerRef):
-                .out(resolveTypeRef(innerRef, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange))
+                .out(resolveChild(innerRef))
             case let .in(innerRef):
-                .in(resolveTypeRef(innerRef, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange))
+                .in(resolveChild(innerRef))
             case .star:
                 .star
             }
