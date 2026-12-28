@@ -613,55 +613,6 @@ extension DataFlowSemaPhase {
         }
 
     }
-
-    func registerSyntheticPlatformExceptionConstructors(
-        ownerSymbol: SymbolID,
-        ownerType: TypeID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        includeMessageOverload: Bool,
-        throwableSymbol: SymbolID? = nil,
-        noArgLinkName: String = "__kk_throwable_new",
-        messageLinkName: String = "__kk_throwable_new",
-        messageCauseLinkName: String = "__kk_throwable_new_with_cause"
-    ) {
-        registerSyntheticConstructor(
-            ownerSymbol: ownerSymbol,
-            ownerType: ownerType,
-            parameters: [],
-            externalLinkName: noArgLinkName,
-            symbols: symbols,
-            interner: interner
-        )
-        if includeMessageOverload {
-            registerSyntheticConstructor(
-                ownerSymbol: ownerSymbol,
-                ownerType: ownerType,
-                parameters: [("message", types.stringType)],
-                externalLinkName: messageLinkName,
-                symbols: symbols,
-                interner: interner
-            )
-        }
-        if includeMessageOverload, let throwableSymbol {
-            let nullableThrowableType = types.make(.classType(ClassType(
-                classSymbol: throwableSymbol,
-                args: [],
-                nullability: .nullable
-            )))
-            registerSyntheticConstructor(
-                ownerSymbol: ownerSymbol,
-                ownerType: ownerType,
-                parameters: [("message", types.stringType), ("cause", nullableThrowableType)],
-                externalLinkName: messageCauseLinkName,
-                symbols: symbols,
-                interner: interner
-            )
-        }
-    }
-
-
 }
 
 extension DataFlowSemaPhase {

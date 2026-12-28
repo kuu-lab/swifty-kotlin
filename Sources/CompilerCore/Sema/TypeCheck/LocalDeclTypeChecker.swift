@@ -428,26 +428,24 @@ final class LocalDeclTypeChecker {
                 let mutatedInClosure = ctx.dataFlow.localDeclarations[local.symbol].map {
                     ctx.dataFlow.localStability.isMutatedInClosure($0, sema: ctx.sema)
                 } ?? false
-                let narrowsFirstValAssignment = !local.isMutable
-                    && !local.isInitialized
+                let narrowsAssignment = (local.isMutable || !local.isInitialized)
                     && !mutatedInClosure
                     && valueType != ctx.sema.types.errorType
-                    && valueType != ctx.sema.types.nothingType
+                    && (local.isMutable || valueType != ctx.sema.types.nothingType)
                     && valueType != declaredType
                     && ctx.sema.types.isSubtype(valueType, declaredType)
-                let assignedType: TypeID = local.isMutable
-                    && !mutatedInClosure
-                    && valueType != ctx.sema.types.errorType
-                    && valueType != declaredType
-                    && ctx.sema.types.isSubtype(valueType, declaredType)
-                    ? valueType
-                    : narrowsFirstValAssignment
-                    ? valueType
-                    : !mutatedInClosure
-                    && ctx.sema.types.nullability(of: declaredType) == .nullable
-                    && ctx.sema.types.nullability(of: valueType) == .nonNull
-                    && valueType != ctx.sema.types.errorType
-                    ? ctx.sema.types.makeNonNullable(declaredType) : declaredType
+                let assignedType: TypeID
+                if narrowsAssignment {
+                    assignedType = valueType
+                } else if !mutatedInClosure,
+                          ctx.sema.types.nullability(of: declaredType) == .nullable,
+                          ctx.sema.types.nullability(of: valueType) == .nonNull,
+                          valueType != ctx.sema.types.errorType
+                {
+                    assignedType = ctx.sema.types.makeNonNullable(declaredType)
+                } else {
+                    assignedType = declaredType
+                }
                 locals[name] = (assignedType, local.symbol, local.isMutable, true)
                 locals.invalidateMembers(root: local.symbol)
                 if let constant = ctx.dataFlow.dataFlowValue(

@@ -179,13 +179,16 @@ extension DataFlowSemaPhase {
             }
         }
 
+        // Claimed includes every rejected index and is never reduced. For
+        // claim-only scans, skip already-claimed rows before building/sorting
+        // candidates; claim(index:) still guards reentrant registrations.
         func drainChildren(parentFQName: [InternedString]) {
             let parent = render(parentFQName)
             guard drainedParents.insert(parent).inserted else { return }
             var indexes: Set<Int> = []
             if parent.isEmpty {
                 for (index, entry) in indexedFile.entries.enumerated() {
-                    guard !rejectedIndices.contains(index),
+                    guard !claimed.contains(index),
                           let record = entry.compactRecord,
                           !record.fqName.contains(".")
                     else { continue }
@@ -194,7 +197,7 @@ extension DataFlowSemaPhase {
             } else {
                 for position in indexedFile.fQNamePrefixRange(parent + ".") {
                     let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                    guard !rejectedIndices.contains(index),
+                    guard !claimed.contains(index),
                           let record = indexedFile.entries[index].compactRecord,
                           record.fqName.lastIndex(of: ".").map({ String(record.fqName[..<$0]) }) == parent
                     else { continue }
@@ -203,7 +206,7 @@ extension DataFlowSemaPhase {
             }
             for position in indexedFile.receiverOwnerRange(matching: parent) {
                 let index = indexedFile.entryIndex(sortedByReceiverOwnerAt: position)
-                if !rejectedIndices.contains(index) { indexes.insert(index) }
+                if !claimed.contains(index) { indexes.insert(index) }
             }
             for index in indexes.sorted() {
                 claim(index: index)
@@ -215,7 +218,7 @@ extension DataFlowSemaPhase {
             guard drainedShortNames.insert(name).inserted else { return }
             for position in indexedFile.shortNameRange(matching: name) {
                 let index = indexedFile.entryIndex(sortedByShortNameAt: position)
-                guard !rejectedIndices.contains(index),
+                guard !claimed.contains(index),
                       let record = indexedFile.entries[index].compactRecord,
                       !Self.machineryKinds.contains(record.kind)
                 else { continue }
@@ -353,7 +356,6 @@ extension DataFlowSemaPhase {
             return indexedFile.fQNameRange(matching: name).reduce(0) { count, position in
                 let index = indexedFile.entryIndex(sortedByFQNameAt: position)
                 guard !claimed.contains(index),
-                      !rejectedIndices.contains(index),
                       let kind = indexedFile.entries[index].compactRecord?.kind,
                       kind == .function || kind == .constructor
                 else { return count }
@@ -368,7 +370,7 @@ extension DataFlowSemaPhase {
             var indexes: [Int] = []
             for position in indexedFile.fQNamePrefixRange(prefix) {
                 let index = indexedFile.entryIndex(sortedByFQNameAt: position)
-                guard !rejectedIndices.contains(index),
+                guard !claimed.contains(index),
                       let record = indexedFile.entries[index].compactRecord,
                       record.kind == .typeParameter,
                       let lastDot = record.fqName.lastIndex(of: "."),

@@ -7,6 +7,22 @@ enum DefinitelyNullReceiverMemberProbe {
 }
 
 extension CallTypeChecker {
+    private func literalAwareMemberFallbackArguments(
+        _ request: MemberCallInferenceRequest, types: [TypeID]
+    ) -> [CallArg] {
+        zip(request.args, types).map { argument, type in
+            let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
+            return CallArg.source(
+                argument,
+                type: type,
+                callRange: request.range,
+                ast: request.ctx.ast,
+                signedIntegerLiteral: literal.signed,
+                unsignedIntegerLiteral: literal.unsigned
+            )
+        }
+    }
+
     func handleRegularMemberResolutionDiagnostic(
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
@@ -45,24 +61,10 @@ extension CallTypeChecker {
                !(request.ctx.ast.arena.isExplicitCall(request.id)
                    && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
             {
-                if let memberSymbol = request.sema.symbols.symbol(staticMember.symbol),
-                   !request.ctx.visibilityChecker.isAccessible(
-                       memberSymbol,
-                       fromFile: request.ctx.currentFileID,
-                       enclosingClass: request.ctx.enclosingClassSymbol
-                   )
-                {
-                    driver.helpers.emitVisibilityError(
-                        for: memberSymbol,
-                        name: request.interner.resolve(request.calleeName),
-                        range: request.range,
-                        diagnostics: request.ctx.sema.diagnostics
-                    )
-                    return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-                }
-                request.sema.bindings.bindIdentifier(request.id, symbol: staticMember.symbol)
-                request.sema.bindings.bindExprType(request.id, type: staticMember.type)
-                return staticMember.type
+                return bindResolvedClassNameStaticMemberValue(
+                    request, symbol: staticMember.symbol, type: staticMember.type,
+                    diagnosticName: request.interner.resolve(request.calleeName)
+                )
             }
             if let projectionDiagnostic = makeProjectionViolationDiagnostic(
                 candidates: candidates,
@@ -137,14 +139,7 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    let probeArgs = zip(request.args, preparedArgs.argTypes).map { argument, type in
-                        let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-                        return CallArg.source(
-                            argument, type: type, callRange: request.range, ast: request.ctx.ast,
-                            signedIntegerLiteral: literal.signed,
-                            unsignedIntegerLiteral: literal.unsigned
-                        )
-                    }
+                    let probeArgs = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
                     let probe = request.ctx.resolver.resolveCall(
                         candidates: candidates,
                         call: CallExpr(
@@ -171,14 +166,7 @@ extension CallTypeChecker {
                     else {
                         return false
                     }
-                    let probeArgs = zip(request.args, preparedArgs.argTypes).map { argument, type in
-                        let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-                        return CallArg.source(
-                            argument, type: type, callRange: request.range, ast: request.ctx.ast,
-                            signedIntegerLiteral: literal.signed,
-                            unsignedIntegerLiteral: literal.unsigned
-                        )
-                    }
+                    let probeArgs = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
                     let probe = request.ctx.resolver.resolveCall(
                         candidates: candidates,
                         call: CallExpr(
@@ -344,14 +332,7 @@ extension CallTypeChecker {
         case .resolveAccessible:
             accessibleCandidates = candidateSelection.accessibleIndexes.map { declaredCandidates[$0] }
         }
-        let probeArgs = zip(request.args, argumentTypes).map { argument, type in
-            let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-            return CallArg.source(
-                argument, type: type, callRange: request.range, ast: request.ctx.ast,
-                signedIntegerLiteral: literal.signed,
-                unsignedIntegerLiteral: literal.unsigned
-            )
-        }
+        let probeArgs = literalAwareMemberFallbackArguments(request, types: argumentTypes)
         let probe = request.ctx.resolver.resolveCall(
             candidates: accessibleCandidates,
             call: CallExpr(
@@ -374,6 +355,43 @@ extension CallTypeChecker {
         case .none:
             return .none
         }
+    }
+
+    func reportUnresolvedMemberCallAfterNullProbe(
+        _ request: MemberCallInferenceRequest,
+        argTypes: [TypeID],
+        lookupReceiverType: TypeID,
+        locals: LocalBindings,
+        unresolvedName: @autoclosure () -> String
+    ) -> TypeID {
+        switch probeDefinitelyNullReceiverDeclaredMember(
+            request,
+            argumentTypes: argTypes,
+            lookupReceiverType: lookupReceiverType,
+            locals: locals
+        ) {
+        case .unsafeCall:
+            request.ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0026",
+                "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
+                range: request.range
+            )
+            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+        case .inaccessiblePrivate(let symbolID):
+            if let symbol = request.sema.symbols.symbol(symbolID) {
+                driver.helpers.emitVisibilityError(
+                    for: symbol,
+                    name: request.calleeStr,
+                    range: request.range,
+                    diagnostics: request.ctx.sema.diagnostics
+                )
+                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+            }
+        case .none:
+            break
+        }
+        request.ctx.sema.diagnostics.error("KSWIFTK-SEMA-0024", "Unresolved member function '\(unresolvedName())'.", range: request.range)
+        return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
     }
 
     private func definitelyNullReceiverDeclaredType(
@@ -418,17 +436,7 @@ extension CallTypeChecker {
             interner: request.interner
         )
         let visibleCandidates = Set(request.ctx.scope.lookupMergingChain(request.calleeName))
-        let callArguments = zip(request.args, preparedArgs.argTypes).map { argument, type in
-            let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
-            return CallArg.source(
-                argument,
-                type: type,
-                callRange: request.range,
-                ast: request.ast,
-                signedIntegerLiteral: literal.signed,
-                unsignedIntegerLiteral: literal.unsigned
-            )
-        }
+        let callArguments = literalAwareMemberFallbackArguments(request, types: preparedArgs.argTypes)
         let call = CallExpr(
             range: request.range,
             calleeName: request.calleeName,
@@ -536,24 +544,10 @@ extension CallTypeChecker {
                !(request.ctx.ast.arena.isExplicitCall(request.id)
                    && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
             {
-                if let memberSymbol = request.sema.symbols.symbol(staticMember.symbol),
-                   !request.ctx.visibilityChecker.isAccessible(
-                       memberSymbol,
-                       fromFile: request.ctx.currentFileID,
-                       enclosingClass: request.ctx.enclosingClassSymbol
-                   )
-                {
-                    driver.helpers.emitVisibilityError(
-                        for: memberSymbol,
-                        name: request.interner.resolve(request.calleeName),
-                        range: request.range,
-                        diagnostics: request.ctx.sema.diagnostics
-                    )
-                    return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-                }
-                request.sema.bindings.bindIdentifier(request.id, symbol: staticMember.symbol)
-                request.sema.bindings.bindExprType(request.id, type: staticMember.type)
-                return staticMember.type
+                return bindResolvedClassNameStaticMemberValue(
+                    request, symbol: staticMember.symbol, type: staticMember.type,
+                    diagnosticName: request.interner.resolve(request.calleeName)
+                )
             }
             if let projectionDiagnostic = makeProjectionViolationDiagnostic(
                 candidates: candidates,
@@ -590,34 +584,10 @@ extension CallTypeChecker {
                 request, memberLookupType: memberLookupType, argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver, locals: &locals
             ) { return propertyType }
-            switch probeDefinitelyNullReceiverDeclaredMember(
-                request,
-                argumentTypes: argTypes,
-                lookupReceiverType: lookupReceiverType,
-                locals: locals
-            ) {
-            case .unsafeCall:
-                request.ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0026",
-                    "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                    range: request.range
-                )
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            case .inaccessiblePrivate(let symbolID):
-                if let symbol = request.sema.symbols.symbol(symbolID) {
-                    driver.helpers.emitVisibilityError(
-                        for: symbol,
-                        name: request.calleeStr,
-                        range: request.range,
-                        diagnostics: request.ctx.sema.diagnostics
-                    )
-                    return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-                }
-            case .none:
-                break
-            }
-            request.ctx.sema.diagnostics.error("KSWIFTK-SEMA-0024", "Unresolved member function '\(request.interner.resolve(request.calleeName))'.", range: request.range)
-            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+            return reportUnresolvedMemberCallAfterNullProbe(
+                request, argTypes: argTypes, lookupReceiverType: lookupReceiverType,
+                locals: locals, unresolvedName: request.interner.resolve(request.calleeName)
+            )
         }
         if request.sema.symbols.symbol(chosen)?.flags.contains(.localFunction) == true {
             request.sema.bindings.bindIdentifier(request.id, symbol: chosen)

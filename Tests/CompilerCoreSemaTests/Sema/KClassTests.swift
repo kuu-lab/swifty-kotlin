@@ -602,6 +602,19 @@ struct KClassCaptureInferenceTests {
     func classLiteralAndStoredReceivers(statement: String) throws {
         let ctx = try semaContext(from: Self.declarations + "\nfun probe() { \(statement) }", includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        #expect(sema.bindings.classRefTargetTypes.count == 1)
+        let ref = try #require(sema.bindings.classRefTargetTypes.keys.first)
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+        let result = try #require(sema.bindings.exprType(for: ref))
+        #expect(result != sema.types.errorType)
+        if statement.hasPrefix("val k =") {
+            guard case let .kClassType(kClass) = sema.types.kind(of: result) else {
+                Issue.record("Expected an unbound KClass type")
+                return
+            }
+            #expect(kClass.argument == sema.types.intType)
+        }
     }
 
     @Test func capturedBoundsAndIdentityRemainDistinct() throws {

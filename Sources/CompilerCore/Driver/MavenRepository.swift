@@ -3,6 +3,11 @@ import SHA256Support
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 #if canImport(CryptoKit)
 import CryptoKit
 #elseif canImport(Crypto)
@@ -58,8 +63,9 @@ package struct MavenRepositorySet: Sendable {
     package let repositories: [String]
     package let cacheDirectory: URL
     package let offline: Bool
+    private let allowLocalRepositories: Bool
 
-    package init(repositories: [String], cacheDirectory: String, offline: Bool) {
+    package init(repositories: [String], cacheDirectory: String, offline: Bool, allowLocalRepositories: Bool = false) {
         let configuredRepositories = (repositories.isEmpty ? Self.defaultRepositories : repositories).map {
             $0.hasSuffix("/") ? String($0.dropLast()) : $0
         }
@@ -69,12 +75,18 @@ package struct MavenRepositorySet: Sendable {
             .appendingPathComponent(".repositories-v1", isDirectory: true)
             .appendingPathComponent(FileFingerprint.sha256Hex(Data(identity.utf8)), isDirectory: true)
         self.offline = offline
+        self.allowLocalRepositories = allowLocalRepositories
     }
 
     /// Local path of `<artifact>-<version><suffix>`, or nil when no
     /// repository has it.
     package func fetch(_ coordinate: MavenCoordinate, suffix: String) throws -> URL? {
         let relative = coordinate.directory + "/" + coordinate.fileName(suffix)
+        // Reject disallowed configured repositories before touching the cache,
+        // including offline lookups of artifacts written by local fixtures.
+        for repository in repositories {
+            _ = try checkedRepositoryURL(repository + "/" + relative)
+        }
         let cached = cacheDirectory.appendingPathComponent(relative)
         let missing = cached.appendingPathExtension("missing")
         let fileManager = FileManager.default
@@ -137,32 +149,119 @@ package struct MavenRepositorySet: Sendable {
 
     /// Returns nil for 404/410 (absent), throws for every other failure.
     private func download(_ address: String) throws -> Data? {
-        guard let url = URL(string: address) else {
-            throw MavenResolutionError.download(address, detail: "invalid URL")
-        }
+        let url = try checkedRepositoryURL(address)
         if url.isFileURL {
             guard url.path.hasPrefix("/") else {
                 throw MavenResolutionError.download(address, detail: "Maven file repository requires an absolute path")
             }
-            return FileManager.default.contents(atPath: url.path)
+            return try Self.downloadLocalFile(
+                url.path, address: address, maximumBytes: Self.maximumDownloadBytes
+            )
         }
-        let result = HTTPResult()
-        let semaphore = DispatchSemaphore(value: 0)
         var request = URLRequest(url: url, timeoutInterval: 120)
         request.setValue("kswiftc", forHTTPHeaderField: "User-Agent")
-        let task = URLSession.shared.dataTask(with: request) { data, response, error in
-            result.data = data
-            result.status = (response as? HTTPURLResponse)?.statusCode
-            result.error = error
-            semaphore.signal()
+        return try Self.downloadHTTP(
+            request, address: address, configuration: URLSession.shared.configuration,
+            maximumBytes: Self.maximumDownloadBytes
+        )
+    }
+
+    private func checkedRepositoryURL(_ address: String) throws -> URL {
+        guard let url = URL(string: address) else {
+            throw MavenResolutionError.download(address, detail: "invalid URL")
         }
-        task.resume()
-        semaphore.wait()
+        if Self.isHTTPSRepositoryURL(url) { return url }
+        if allowLocalRepositories, url.isFileURL,
+           url.host == nil || url.host == "" || url.host?.lowercased() == "localhost"
+        {
+            return url
+        }
+        throw MavenResolutionError.download(address, detail: "Maven repositories must use HTTPS")
+    }
+
+    static func isHTTPSRepositoryURL(_ url: URL?) -> Bool {
+        guard let url, url.scheme?.lowercased() == "https", let host = url.host else { return false }
+        return !host.isEmpty
+    }
+
+    static let maximumDownloadBytes = 256 * 1024 * 1024
+
+    /// The internal file-repository opt-in uses the same download budget as
+    /// HTTP. Missing/unreadable entries remain repository misses, including
+    /// non-regular files. Follow ordinary symlinks to regular local fixtures,
+    /// then validate and read the same opened descriptor.
+    static func downloadLocalFile(_ path: String, address: String, maximumBytes: Int) throws -> Data? {
+        guard maximumBytes >= 0 else {
+            throw MavenResolutionError.download(address, detail: "invalid response byte limit")
+        }
+        guard path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
+        var expected = stat()
+        guard stat(path, &expected) == 0, (expected.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+            return nil
+        }
+        let oversized = MavenResolutionError.download(address, detail: "response exceeds \(maximumBytes) byte limit")
+        guard expected.st_size >= 0, expected.st_size <= off_t(maximumBytes) else { throw oversized }
+
+        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var actual = stat()
+        guard fstat(fd, &actual) == 0, (actual.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              actual.st_dev == expected.st_dev, actual.st_ino == expected.st_ino
+        else { return nil }
+        guard actual.st_size >= 0, actual.st_size <= off_t(maximumBytes) else { throw oversized }
+
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let remaining = maximumBytes - data.count
+            // Probe one byte at the boundary to reject growth after fstat,
+            // rather than returning a silently truncated local artifact.
+            let request = max(1, min(buffer.count, remaining))
+            let (count, readError) = buffer.withUnsafeMutableBytes { bytes -> (Int, Int32) in
+                let count = read(fd, bytes.baseAddress, request)
+                return (count, errno)
+            }
+            if count == 0 { return data }
+            if count < 0 {
+                if readError == EINTR { continue }
+                return nil
+            }
+            guard count <= remaining else { throw oversized }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+    }
+
+    // The configuration/limit parameters also allow transport regression
+    // fixtures without real network traffic or multi-megabyte allocations.
+    static func downloadHTTP(
+        _ request: URLRequest, address: String, configuration: URLSessionConfiguration, maximumBytes: Int,
+        allowFixtureTransport: Bool = false
+    ) throws -> Data? {
+        let requiresHTTPS = isHTTPSRepositoryURL(request.url)
+        guard requiresHTTPS || (allowFixtureTransport && request.url?.scheme == "maven-fixture") else {
+            throw MavenResolutionError.download(address, detail: "Maven repositories must use HTTPS")
+        }
+        guard maximumBytes >= 0 else {
+            throw MavenResolutionError.download(address, detail: "invalid response byte limit")
+        }
+        let result = BoundedHTTPResult(maximumBytes: maximumBytes, requiresHTTPS: requiresHTTPS)
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        let session = URLSession(configuration: configuration, delegate: result, delegateQueue: queue)
+        defer { session.finishTasksAndInvalidate() }
+        session.dataTask(with: request).resume()
+        // Only the terminal delegate callback signals completion, including
+        // cancellation. Read the delegate's state after that synchronization.
+        result.completed.wait()
+        if let rejection = result.rejection {
+            throw MavenResolutionError.download(address, detail: rejection)
+        }
         if let error = result.error {
             throw MavenResolutionError.download(address, detail: error.localizedDescription)
         }
         switch result.status ?? 0 {
-        case 200: return result.data ?? Data()
+        case 200: return result.data
         case 404, 410: return nil
         case let status: throw MavenResolutionError.download(address, detail: "HTTP \(status)")
         }
@@ -205,9 +304,95 @@ package struct MavenRepositorySet: Sendable {
         else { throw MavenResolutionError.checksum(url) }
     }
 
-    private final class HTTPResult: @unchecked Sendable {
-        var data: Data?
+    private final class BoundedHTTPResult: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        let maximumBytes: Int
+        let requiresHTTPS: Bool
+        let completed = DispatchSemaphore(value: 0)
+        // All mutation happens on the session's serial delegate queue.
+        var data = Data()
         var status: Int?
         var error: Error?
+        var rejection: String?
+
+        init(maximumBytes: Int, requiresHTTPS: Bool) {
+            self.maximumBytes = maximumBytes
+            self.requiresHTTPS = requiresHTTPS
+            super.init()
+        }
+
+        private var limitMessage: String { "response exceeds \(maximumBytes) bytes" }
+
+        private func responseRejection(_ response: URLResponse) -> String? {
+            if response.expectedContentLength > Int64(maximumBytes) {
+                return limitMessage
+            }
+            guard let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Length")
+            else { return nil }
+
+            // A missing length is allowed; an explicitly malformed length
+            // cannot be trusted. Identical comma-separated lengths are valid.
+            var declared: UInt64?
+            for field in header.split(separator: ",", omittingEmptySubsequences: false) {
+                let text = String(field).trimmingCharacters(in: .whitespaces)
+                guard !text.isEmpty, text.utf8.allSatisfy({ (48 ... 57).contains($0) }) else {
+                    return "invalid Content-Length"
+                }
+                guard let count = UInt64(text), count <= UInt64(maximumBytes) else {
+                    return limitMessage
+                }
+                if let declared, declared != count { return "invalid Content-Length" }
+                declared = count
+            }
+            return declared == nil ? "invalid Content-Length" : nil
+        }
+
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            // A redirect is a new network request; never follow a downgrade
+            // or a redirect into a local/non-HTTPS scheme.
+            guard rejection == nil else { completionHandler(nil); return }
+            guard MavenRepositorySet.isHTTPSRepositoryURL(request.url) else {
+                rejection = "Maven repository redirects must use HTTPS"
+                completionHandler(nil)
+                return
+            }
+            completionHandler(request)
+        }
+
+        func urlSession(
+            _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
+            guard rejection == nil else { completionHandler(.cancel); return }
+            if requiresHTTPS, !MavenRepositorySet.isHTTPSRepositoryURL(response.url) {
+                rejection = "Maven repository responses must use HTTPS"
+                completionHandler(.cancel)
+                return
+            }
+            status = (response as? HTTPURLResponse)?.statusCode
+            if let reason = responseRejection(response) {
+                rejection = reason
+                completionHandler(.cancel)
+            } else {
+                completionHandler(.allow)
+            }
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+            guard rejection == nil else { return }
+            guard chunk.count <= maximumBytes - data.count else {
+                rejection = limitMessage
+                dataTask.cancel()
+                return
+            }
+            data.append(chunk)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            self.error = error
+            completed.signal()
+        }
     }
 }

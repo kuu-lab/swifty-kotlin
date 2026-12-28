@@ -282,15 +282,7 @@ struct JVMCollectionAggregateFacts: Equatable {
     var callbackShape: JVMCollectionAggregateCallbackShape = .unavailable
 }
 
-struct JVMCollectionAggregatePlan: Equatable {
-    let selection: JVMCollectionAggregateSelection
-    let elementType: JVMCollectionAggregateElementKind?
-    let accumulatorType: JVMCollectionAggregateNumericType?
-    let usesCounter: Bool
-    let emptyAverageIsNaN: Bool
-    let rejection: JVMCollectionAggregateRejection
-    let callbackRejected: Bool
-}
+typealias JVMCollectionAggregatePlan = JVMCollectionAggregatePlanResult
 
 enum LeanJVMCollectionAggregatePlanner {
     private static let scalarBinding: JVMCollectionAggregatePlanScalar? = {
@@ -317,15 +309,7 @@ enum LeanJVMCollectionAggregatePlanner {
         if result.selection == .none {
             guard result.rejection != .none else { return nil }
         }
-        return JVMCollectionAggregatePlan(
-            selection: result.selection,
-            elementType: result.elementType,
-            accumulatorType: result.accumulatorType,
-            usesCounter: result.usesCounter,
-            emptyAverageIsNaN: result.emptyAverageIsNaN,
-            rejection: result.rejection,
-            callbackRejected: result.callbackRejected
-        )
+        return result
     }
 
     static func elementFacts(
@@ -853,9 +837,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let jvmNullableFloatingEqualityScalarBinding: JVMNullableFloatingEqualityScalar? = {
-        JVMNullableFloatingEqualityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmNullableFloatingEqualityScalarBinding: JVMNullableFloatingEqualityScalar? = JVMNullableFloatingEqualityScalar(resolve: resolveFeatureSymbol)
 
     static func jvmNullableFloatingEquality(
         equalityOperator: LeanBindings.JVMNullableFloatingEquality.EqualityOperator,
@@ -871,9 +853,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let jvmRangeStepPlanScalarBinding: JVMRangeStepPlanScalar? = {
-        JVMRangeStepPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmRangeStepPlanScalarBinding: JVMRangeStepPlanScalar? = JVMRangeStepPlanScalar(resolve: resolveFeatureSymbol)
 
     static func jvmRangeStepPlan(_ input: JVMRangeStepPlanInput) -> JVMRangeStepPlanResult? {
         jvmRangeStepPlanScalarBinding?.call(input)

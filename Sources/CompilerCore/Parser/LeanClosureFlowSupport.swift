@@ -118,17 +118,7 @@ enum LeanFlowArgumentClosurePlanner {
             capacityBoost: nodeCount + 1
         ), result.valid != 0 else { return nil }
 
-        var previous = -1
-        var nodes: [Int] = []
-        nodes.reserveCapacity(result.nodes.count)
-        for word in result.nodes {
-            guard let node = Int(exactly: word), node >= 0, node < nodeCount, node > previous else {
-                return nil
-            }
-            previous = node
-            nodes.append(node)
-        }
-        return nodes
+        return LeanParser.decodeIncreasingIndices(result.nodes[...], upperBound: nodeCount)
     }
 }
 
@@ -213,7 +203,7 @@ enum LeanFlowRewritePlanner {
     }
 
     static func decision(_ input: Input) -> Decision? {
-        guard let result = LeanParser.flowRewriteCandidateDecision(
+        guard let result = LeanParser.flowRewriteCandidateDecision(.init(
             hasSymbol: input.hasSymbol ? 1 : 0,
             symbolIsSynthetic: input.symbolIsSynthetic ? 1 : 0,
             symbolIsSourceBacked: input.symbolIsSourceBacked ? 1 : 0,
@@ -222,7 +212,7 @@ enum LeanFlowRewritePlanner {
             argumentCount: input.argumentCount,
             hasIntegerRuntimeTag: input.hasIntegerRuntimeTag ? 1 : 0,
             runtimeTag: input.runtimeTag
-        ) else {
+        )) else {
             return nil
         }
         return Decision(

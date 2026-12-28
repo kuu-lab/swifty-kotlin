@@ -3,66 +3,43 @@ import Foundation
 extension DataFlowSemaPhase {
     private func collectSyntheticTypeParameters(_ typeID: TypeID, types: TypeSystem) -> [SymbolID] {
         var collected: Set<SymbolID> = []
-        collectSyntheticTypeParamsRecursive(typeID, types: types, base: Self.syntheticTypeParameterBase, into: &collected)
-        return collected.sorted { $0.rawValue > $1.rawValue }
-    }
-
-    private func collectSyntheticTypeParamsRecursive(
-        _ typeID: TypeID,
-        types: TypeSystem,
-        base: Int32,
-        into collected: inout Set<SymbolID>
-    ) {
-        switch types.kind(of: typeID) {
-        case let .typeParam(tp):
-            if tp.symbol.rawValue <= base { collected.insert(tp.symbol) }
-        case let .classType(ct):
-            collectSyntheticParamsFromClassArgs(ct.args, types: types, base: base, into: &collected)
-        case let .functionType(ft):
-            collectSyntheticParamsFromFunctionType(ft, types: types, base: base, into: &collected)
-        case let .intersection(parts):
-            for part in parts {
-                collectSyntheticTypeParamsRecursive(part, types: types, base: base, into: &collected)
-            }
-        case let .kClassType(kc):
-            collectSyntheticTypeParamsRecursive(kc.argument, types: types, base: base, into: &collected)
-        case .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .nothing, .error:
-            break
-        }
-    }
-
-    private func collectSyntheticParamsFromClassArgs(
-        _ args: [TypeArg],
-        types: TypeSystem,
-        base: Int32,
-        into collected: inout Set<SymbolID>
-    ) {
-        for arg in args {
-            switch arg {
-            case let .invariant(inner), let .out(inner), let .in(inner):
-                collectSyntheticTypeParamsRecursive(inner, types: types, base: base, into: &collected)
-            case .star:
+        func visit(_ typeID: TypeID) {
+            switch types.kind(of: typeID) {
+            case let .typeParam(tp):
+                if tp.symbol.rawValue <= Self.syntheticTypeParameterBase { collected.insert(tp.symbol) }
+            case let .classType(ct):
+                for arg in ct.args {
+                    switch arg {
+                    case let .invariant(inner), let .out(inner), let .in(inner):
+                        visit(inner)
+                    case .star:
+                        break
+                    }
+                }
+            case let .functionType(ft):
+                for contextReceiver in ft.contextReceivers {
+                    visit(contextReceiver)
+                }
+                if let receiver = ft.receiver {
+                    visit(receiver)
+                }
+                for param in ft.params {
+                    visit(param)
+                }
+                visit(ft.returnType)
+            case let .intersection(parts):
+                for part in parts {
+                    visit(part)
+                }
+            case let .kClassType(kc):
+                visit(kc.argument)
+            case .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .nothing, .error:
                 break
             }
         }
-    }
 
-    private func collectSyntheticParamsFromFunctionType(
-        _ ft: FunctionType,
-        types: TypeSystem,
-        base: Int32,
-        into collected: inout Set<SymbolID>
-    ) {
-        for contextReceiver in ft.contextReceivers {
-            collectSyntheticTypeParamsRecursive(contextReceiver, types: types, base: base, into: &collected)
-        }
-        if let receiver = ft.receiver {
-            collectSyntheticTypeParamsRecursive(receiver, types: types, base: base, into: &collected)
-        }
-        for param in ft.params {
-            collectSyntheticTypeParamsRecursive(param, types: types, base: base, into: &collected)
-        }
-        collectSyntheticTypeParamsRecursive(ft.returnType, types: types, base: base, into: &collected)
+        visit(typeID)
+        return collected.sorted { $0.rawValue > $1.rawValue }
     }
 
     func applyImportedBinding(
@@ -199,6 +176,14 @@ extension DataFlowSemaPhase {
         let record = binding.record
         let symbol = binding.symbol
 
+        func decodeSignature(_ token: String) -> TypeID? {
+            decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: binding.metadataPath,
+                ownerFQName: record.fqName, cache: cache, allowPlaceholders: isStdlibArtifact
+            )
+        }
+
         if record.kind == .function || record.kind == .constructor {
             let signature = importedFunctionSignature(
                 record: record,
@@ -314,17 +299,7 @@ extension DataFlowSemaPhase {
                 }
             }
             if let abiSig = record.abiReturnTypeSignature,
-               let abiReturnType = decodeImportedTypeSignature(
-                   token: abiSig,
-                   symbols: symbols,
-                   types: types,
-                   interner: interner,
-                   diagnostics: diagnostics,
-                   metadataPath: binding.metadataPath,
-                   ownerFQName: record.fqName,
-                   cache: cache,
-                   allowPlaceholders: isStdlibArtifact
-               )
+               let abiReturnType = decodeSignature(abiSig)
             {
                 symbols.setFunctionABIReturnType(abiReturnType, for: symbol)
             }
@@ -355,6 +330,30 @@ extension DataFlowSemaPhase {
         )
         symbols.setPropertyType(propertyType, for: symbol)
 
+        func importAccessorSymbol(
+            _ name: String,
+            visibility: Visibility,
+            isExtension: Bool,
+            existing: () -> SymbolID?
+        ) -> SymbolID {
+            let shortName = interner.intern(name)
+            let fqName = record.fqName + [interner.intern("$" + name)]
+            let accessor = existing() ?? symbols.define(
+                kind: .function,
+                name: shortName,
+                fqName: fqName,
+                declSite: nil,
+                visibility: visibility,
+                flags: [.synthetic, .importedLibrary]
+            )
+            if isExtension, binding.isKlib, accessor.rawValue < 0 {
+                symbols.registerKlibExtensionAccessor(accessor, name: shortName, fqName: fqName)
+            }
+            symbols.setParentSymbol(symbol, for: accessor)
+            symbols.setAccessorOwnerProperty(symbol, for: accessor)
+            return accessor
+        }
+
         // `const val` values are inlined at every use site, so carry the literal
         // across the library boundary instead of reading the (never initialized)
         // global slot of a precompiled library.
@@ -368,26 +367,12 @@ extension DataFlowSemaPhase {
         }
 
         if let receiverSig = record.propertyReceiverTypeSignature,
-           let receiverType = decodeImportedTypeSignature(
-               token: receiverSig,
-               symbols: symbols,
-               types: types,
-               interner: interner,
-               diagnostics: diagnostics,
-               metadataPath: binding.metadataPath,
-               ownerFQName: record.fqName,
-               cache: cache,
-               allowPlaceholders: isStdlibArtifact
-           )
+           let receiverType = decodeSignature(receiverSig)
         {
             symbols.setExtensionPropertyReceiverType(receiverType, for: symbol)
 
             var propertyTypeParameters = record.callableTypeParameterSignatures.compactMap { token -> SymbolID? in
-                guard let decoded = decodeImportedTypeSignature(
-                    token: token, symbols: symbols, types: types, interner: interner,
-                    diagnostics: diagnostics, metadataPath: binding.metadataPath, ownerFQName: record.fqName,
-                    cache: cache, allowPlaceholders: isStdlibArtifact
-                ), case let .typeParam(parameter) = types.kind(of: decoded) else { return nil }
+                guard let decoded = decodeSignature(token), case let .typeParam(parameter) = types.kind(of: decoded) else { return nil }
                 return parameter.symbol
             }
             let ownerParameters = symbols.parentSymbol(for: symbol).map { types.nominalTypeParameterSymbols(for: $0) } ?? []
@@ -398,11 +383,7 @@ extension DataFlowSemaPhase {
             let propertyUpperBounds = propertyTypeParameters.indices.map { index -> [TypeID] in
                 guard record.typeParameterUpperBoundsSignatures.indices.contains(index) else { return [] }
                 return record.typeParameterUpperBoundsSignatures[index].compactMap {
-                    guard let bound = decodeImportedTypeSignature(
-                        token: $0, symbols: symbols, types: types, interner: interner,
-                        diagnostics: diagnostics, metadataPath: binding.metadataPath, ownerFQName: record.fqName,
-                        cache: cache, allowPlaceholders: isStdlibArtifact
-                    ) else { return nil }
+                    guard let bound = decodeSignature($0) else { return nil }
                     return normalizeImportedOwnerTypeParameters(
                         bound, record: record, memberSymbol: symbol, symbols: symbols, types: types,
                         diagnostics: diagnostics, interner: interner, metadataPath: binding.metadataPath,
@@ -416,21 +397,9 @@ extension DataFlowSemaPhase {
 
             // Match the source-path convention: the accessor's short name is
             // `get` while its FQ name is `<property>.$get` (HeaderCollection).
-            let getName = interner.intern("get")
-            let getterFQName = record.fqName + [interner.intern("$get")]
-            let getterSymbol = symbols.extensionPropertyGetterAccessor(for: symbol) ?? symbols.define(
-                kind: .function,
-                name: getName,
-                fqName: getterFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .importedLibrary]
-            )
-            if binding.isKlib, getterSymbol.rawValue < 0 {
-                symbols.registerKlibExtensionAccessor(getterSymbol, name: getName, fqName: getterFQName)
-            }
-            symbols.setParentSymbol(symbol, for: getterSymbol)
-            symbols.setAccessorOwnerProperty(symbol, for: getterSymbol)
+            let getterSymbol = importAccessorSymbol(
+                "get", visibility: .public, isExtension: true
+            ) { symbols.extensionPropertyGetterAccessor(for: symbol) }
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: receiverType,
@@ -448,37 +417,15 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(getterLink, for: getterSymbol)
             }
             if let getterAbiSig = record.propertyGetterAbiReturnTypeSignature,
-               let getterAbiReturnType = decodeImportedTypeSignature(
-                   token: getterAbiSig,
-                   symbols: symbols,
-                   types: types,
-                   interner: interner,
-                   diagnostics: diagnostics,
-                   metadataPath: binding.metadataPath,
-                   ownerFQName: record.fqName,
-                   cache: cache,
-                   allowPlaceholders: isStdlibArtifact
-               )
+               let getterAbiReturnType = decodeSignature(getterAbiSig)
             {
                 symbols.setFunctionABIReturnType(getterAbiReturnType, for: getterSymbol)
             }
 
             if record.isMutable {
-                let setName = interner.intern("set")
-                let setterFQName = record.fqName + [interner.intern("$set")]
-                let setterSymbol = symbols.extensionPropertySetterAccessor(for: symbol) ?? symbols.define(
-                    kind: .function,
-                    name: setName,
-                    fqName: setterFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic, .importedLibrary]
-                )
-                if binding.isKlib, setterSymbol.rawValue < 0 {
-                    symbols.registerKlibExtensionAccessor(setterSymbol, name: setName, fqName: setterFQName)
-                }
-                symbols.setParentSymbol(symbol, for: setterSymbol)
-                symbols.setAccessorOwnerProperty(symbol, for: setterSymbol)
+                let setterSymbol = importAccessorSymbol(
+                    "set", visibility: .public, isExtension: true
+                ) { symbols.extensionPropertySetterAccessor(for: symbol) }
                 symbols.setFunctionSignature(
                     FunctionSignature(
                         receiverType: receiverType,
@@ -518,18 +465,9 @@ extension DataFlowSemaPhase {
                     ? nil
                     : types.make(.classType(ClassType(classSymbol: ownerInfo.id, args: [], nullability: .nonNull)))
             }
-            let getName = interner.intern("get")
-            let getterFQName = record.fqName + [interner.intern("$get")]
-            let getterSymbol = symbols.extensionPropertyGetterAccessor(for: symbol) ?? symbols.define(
-                kind: .function,
-                name: getName,
-                fqName: getterFQName,
-                declSite: nil,
-                visibility: record.visibility,
-                flags: [.synthetic, .importedLibrary]
-            )
-            symbols.setParentSymbol(symbol, for: getterSymbol)
-            symbols.setAccessorOwnerProperty(symbol, for: getterSymbol)
+            let getterSymbol = importAccessorSymbol(
+                "get", visibility: record.visibility, isExtension: false
+            ) { symbols.extensionPropertyGetterAccessor(for: symbol) }
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: ownerType,
@@ -543,17 +481,7 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(getterLink, for: getterSymbol)
             }
             if let getterAbiSig = record.propertyGetterAbiReturnTypeSignature,
-               let getterAbiReturnType = decodeImportedTypeSignature(
-                   token: getterAbiSig,
-                   symbols: symbols,
-                   types: types,
-                   interner: interner,
-                   diagnostics: diagnostics,
-                   metadataPath: binding.metadataPath,
-                   ownerFQName: record.fqName,
-                   cache: cache,
-                   allowPlaceholders: isStdlibArtifact
-               )
+               let getterAbiReturnType = decodeSignature(getterAbiSig)
             {
                 symbols.setFunctionABIReturnType(getterAbiReturnType, for: getterSymbol)
             }
@@ -576,18 +504,9 @@ extension DataFlowSemaPhase {
                     ? nil
                     : types.make(.classType(ClassType(classSymbol: ownerInfo.id, args: [], nullability: .nonNull)))
             }
-            let setName = interner.intern("set")
-            let setterFQName = record.fqName + [interner.intern("$set")]
-            let setterSymbol = symbols.extensionPropertySetterAccessor(for: symbol) ?? symbols.define(
-                kind: .function,
-                name: setName,
-                fqName: setterFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .importedLibrary]
-            )
-            symbols.setParentSymbol(symbol, for: setterSymbol)
-            symbols.setAccessorOwnerProperty(symbol, for: setterSymbol)
+            let setterSymbol = importAccessorSymbol(
+                "set", visibility: .public, isExtension: false
+            ) { symbols.extensionPropertySetterAccessor(for: symbol) }
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: ownerType,
@@ -795,22 +714,20 @@ extension DataFlowSemaPhase {
             return
         }
 
+        func decodeSignature(_ token: String) -> TypeID? {
+            decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: binding.metadataPath,
+                ownerFQName: binding.record.fqName, cache: cache, allowPlaceholders: isStdlibArtifact
+            )
+        }
+
         var typeParameterSymbols: [SymbolID] = []
         var variances: [TypeVariance] = []
         for entry in encoded.split(separator: ",") {
             let parts = entry.split(separator: ":", maxSplits: 1)
             guard let token = parts.first,
-                  let decoded = decodeImportedTypeSignature(
-                      token: String(token),
-                      symbols: symbols,
-                      types: types,
-                      interner: interner,
-                      diagnostics: diagnostics,
-                      metadataPath: binding.metadataPath,
-                      ownerFQName: binding.record.fqName,
-                      cache: cache,
-                      allowPlaceholders: isStdlibArtifact
-                  ),
+                  let decoded = decodeSignature(String(token)),
                   case let .typeParam(typeParam) = types.kind(of: decoded)
             else {
                 return
@@ -831,11 +748,7 @@ extension DataFlowSemaPhase {
         let nominalBounds = typeParameterSymbols.indices.map { index -> [TypeID] in
             guard binding.record.typeParameterUpperBoundsSignatures.indices.contains(index) else { return [] }
             return binding.record.typeParameterUpperBoundsSignatures[index].compactMap { token in
-                guard let bound = decodeImportedTypeSignature(
-                    token: token, symbols: symbols, types: types, interner: interner,
-                    diagnostics: diagnostics, metadataPath: binding.metadataPath,
-                    ownerFQName: binding.record.fqName, cache: cache, allowPlaceholders: isStdlibArtifact
-                ) else { return nil }
+                guard let bound = decodeSignature(token) else { return nil }
                 // An unresolved nominal reference falls back to Any in the
                 // decoder. For a bound, that recovery is flexible; it does not
                 // attest the same non-null constraint as an encoded Any.

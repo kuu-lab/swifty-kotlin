@@ -1,6 +1,8 @@
 import ParserProofs.JsExportableToFile
+import ParserProofs.Runtime.JsExportAndAnnotationRuntime
 import ParserProofs.PlatformInterop
 import ParserProofs.Runtime.PlatformInteropRuntime
+import ParserProofs.Runtime.AndroidXActivityToContext
 
 set_option warningAsError true
 
@@ -27,6 +29,29 @@ private def nestedArrayBytes :=
   (nestedArrayNodes.map encodeNode).flatten ++ (nestedArrayEdges.map encodeEdge).flatten
 
 example : isExportable nestedArrayBytes 3 2 = true := by decide
+
+private def exportWords (nodes : List TypeNode) (edges : List Nat) : Array UInt64 :=
+  let bytes := (nodes.map encodeNode).flatten ++ (edges.map encodeEdge).flatten
+  (ParserProofs.Runtime.JsExportableType.run
+    ⟨ByteArray.mk bytes.toArray, UInt64.ofNat nodes.length, UInt64.ofNat edges.length⟩).words
+
+#guard exportWords [] [] == #[0]
+#guard exportWords [] [0] == #[0]
+#guard exportWords [⟨kindUnit,0,0,0⟩] [] == #[0]
+#guard exportWords [⟨kindUnit,1,0,0⟩] [] == #[1]
+#guard exportWords [stringNode, ⟨255,0,0,0⟩] [] == #[0]
+#guard exportWords [⟨255,0,0,0⟩,stringNode] [] == #[1]
+#guard exportWords nestedArrayNodes nestedArrayEdges == #[1]
+#guard exportWords nestedArrayNodes [0,2] == #[0]
+#guard exportWords [stringNode,innerArrayNode] [] == #[0]
+#guard exportWords [stringNode,innerArrayNode] [65535] == #[0]
+#guard exportWords [⟨kindCycle,0,0,0⟩,innerArrayNode] [0] == #[1]
+#guard (ParserProofs.Runtime.JsExportableType.run
+  ⟨ByteArray.mk (nestedArrayBytes.toArray.push 0),3,2⟩).words == #[0]
+#guard (ParserProofs.Runtime.JsExportableType.run
+  ⟨ByteArray.mk (nestedArrayBytes.toArray.extract 0 (nestedArrayBytes.length - 1)),3,2⟩).words == #[0]
+#guard (ParserProofs.Runtime.JsExportableType.run
+  ⟨ByteArray.empty,18446744073709551615,0⟩).words == #[0]
 
 end ParserProofs.Tests.JsExportableType
 end
@@ -174,4 +199,60 @@ example :
 
 end ParserProofs.Tests.JsExportDeclarationPlan
 
+end
+
+section
+namespace ParserProofs.Tests.AndroidXMethodIdentity
+
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def methodFrame (schema : Nat) (owner name descriptor : String) (flags : Nat) : ByteArray :=
+  let bytes := pushU64LE ByteArray.empty schema
+  let bytes := pushStringFrame bytes owner
+  let bytes := pushStringFrame bytes name
+  let bytes := pushStringFrame bytes descriptor
+  pushU64LE bytes flags
+
+private def activityFrame (flags : Nat) : ByteArray :=
+  methodFrame 1 "androidx/activity/ActivityViewModelLazyKt" "viewModels"
+    "(Landroidx/activity/ComponentActivity;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;" flags
+
+private def contextFrame (flags : Nat) : ByteArray :=
+  methodFrame 1 "androidx/core/content/ContextKt" "getSystemService"
+    "(Landroid/content/Context;)Ljava/lang/Object;" flags
+
+private def activityWire (bytes : ByteArray) : UInt8 × UInt8 × UInt8 :=
+  let r := ParserProofs.Runtime.AndroidXActivityViewModelMethodIdentity.run ⟨bytes⟩
+  (r.wellFormed, r.entryShape, r.staticEntry)
+
+private def contextWire (bytes : ByteArray) : UInt8 × UInt8 × UInt8 :=
+  let r := ParserProofs.Runtime.AndroidXContextServiceMethodIdentity.run ⟨bytes⟩
+  (r.wellFormed, r.entryShape, r.staticEntry)
+
+#guard activityWire (activityFrame 0) == (1, 1, 0)
+#guard activityWire (activityFrame 2) == (1, 1, 0)
+#guard activityWire (activityFrame 3) == (1, 1, 1)
+#guard contextWire (contextFrame 0) == (1, 1, 0)
+#guard contextWire (contextFrame 1) == (1, 1, 1)
+#guard contextWire (contextFrame 18446744073709551615) == (1, 1, 1)
+#guard activityWire (contextFrame 1) == (1, 0, 0)
+#guard contextWire (activityFrame 1) == (1, 0, 0)
+
+private def utf8Frame := methodFrame 1 "é" "名" "😀" 1
+#guard ParserProofs.Runtime.AndroidXActivityViewModelMethodIdentity.parseInput utf8Frame ==
+  some ("é", "名", "😀", true)
+#guard ParserProofs.Runtime.AndroidXContextServiceMethodIdentity.parseInput utf8Frame ==
+  some ("é", "名", "😀", true)
+
+-- Preserve strict UTF-8 and complete-frame checks on both entry points.
+private def malformedOwner : ByteArray :=
+  utf8Frame.extract 0 16 ++ ByteArray.mk #[255] ++ utf8Frame.extract 17 utf8Frame.size
+private def truncatedFlags : ByteArray := utf8Frame.extract 0 (utf8Frame.size - 1)
+private def malformedFrames : List ByteArray :=
+  [ByteArray.empty, methodFrame 2 "" "" "" 1, malformedOwner, truncatedFlags, utf8Frame.push 0]
+
+#guard malformedFrames.all fun frame =>
+  activityWire frame == (0, 0, 0) && contextWire frame == (0, 0, 0)
+
+end ParserProofs.Tests.AndroidXMethodIdentity
 end

@@ -205,12 +205,7 @@ public extension CompilerDriver {
         }
         _ = backendPhasesForJavaSources(options)
 
-        let phases: [CompilerPhase] = [LoadSourcesPhase()]
-            + (options.emit.isJVM ? [JVMPreparationPhase()] : []) + [
-            LexPhase(),
-            ParsePhase(rejectsTopLevelStatementsOutsideScripts: true),
-            BuildASTPhase(),
-        ] + (options.emit.isJVM ? [JVMSourceValidationPhase(), SemaPhase(), JVMFrontendPhase()] : [SemaPhase()])
+        let phases = makeFrontendPhases(emit: options.emit, includeNativeLowering: false)
 
         var continuedAfterParseError = false
         for phase in phases {
@@ -289,7 +284,16 @@ public struct FileFingerprint: Equatable, Codable {
     }
 
     static func sha256Hex(_ data: Data) -> String {
-        let bytes = sha256Bytes(data)
+        sha256HexBytes(sha256Bytes(data))
+    }
+
+    /// Hash the already-opened file without reopening or retaining its bytes.
+    static func sha256Hex(fileDescriptor: Int32, chunkSize: Int = 64 * 1024) -> String? {
+        guard let bytes = CSHA256Support.digest(fileDescriptor: fileDescriptor, chunkSize: chunkSize) else { return nil }
+        return sha256HexBytes(bytes)
+    }
+
+    private static func sha256HexBytes(_ bytes: [UInt8]) -> String {
         var output = [UInt8]()
         output.reserveCapacity(bytes.count * 2)
         for byte in bytes {

@@ -39,6 +39,8 @@ struct InnerClassSupertypeReceiverTests {
         """) { ctx in
             #expect(errorCodes(ctx) == ["KSWIFTK-SEMA-0439"],
                     "Expected the missing-receiver diagnostic, got: \(ctx.diagnostics.diagnostics)")
+            let range = try #require(ctx.errorDiagnostics.first?.primaryRange)
+            #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
         }
     }
 
@@ -50,6 +52,8 @@ struct InnerClassSupertypeReceiverTests {
         """) { ctx in
             #expect(errorCodes(ctx) == ["KSWIFTK-SEMA-0440"],
                     "Expected the non-inner receiver diagnostic, got: \(ctx.diagnostics.diagnostics)")
+            let range = try #require(ctx.errorDiagnostics.first?.primaryRange)
+            #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
         }
     }
 
@@ -58,9 +62,22 @@ struct InnerClassSupertypeReceiverTests {
         open class Outer { open inner class I
             inner class C : I()
         }
+        sealed interface Boundary
+        class Holder {
+            class Child : Boundary
+            interface NestedInterface : Boundary
+            object NestedObject : Boundary
+            companion object : Boundary
+        }
         """) { ctx in
             #expect(!ctx.diagnostics.hasError,
                     "Expected an inner class to capture the enclosing receiver, got: \(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let parent = try #require(ctx.symbol("Boundary"))
+            for name in ["Child", "NestedInterface", "NestedObject", "Companion"] {
+                let child = try #require(ctx.symbol("Holder.\(name)"))
+                #expect(sema.symbols.directSupertypes(for: child).contains(parent))
+            }
         }
     }
 
@@ -136,6 +153,8 @@ struct InnerClassSupertypeReceiverTests {
         """) { ctx in
             #expect(errorCodes(ctx) == ["KSWIFTK-SEMA-0439"],
                     "Expected the missing-receiver diagnostic, got: \(ctx.diagnostics.diagnostics)")
+            let range = try #require(ctx.errorDiagnostics.first?.primaryRange)
+            #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
         }
     }
 

@@ -278,6 +278,8 @@ struct SuspendFunction0IntrinsicSourceTests {
     func noReceiverIntrinsicsHaveSourceBodies() throws {
         let ctx = try semaContext(from: """
         import kotlin.coroutines.Continuation
+        import kotlin.coroutines.suspendCoroutine
+        import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
         import kotlin.coroutines.intrinsics.createCoroutineUnintercepted
         import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 
@@ -286,8 +288,37 @@ struct SuspendFunction0IntrinsicSourceTests {
 
         fun <T> start(function: suspend () -> T, completion: Continuation<T>): Any? =
             function.startCoroutineUninterceptedOrReturn(completion)
+
+        suspend fun ordinaryContinuation(): Int = suspendCoroutine { continuation -> Unit }
+        suspend fun intrinsicContinuation(): Int = suspendCoroutineUninterceptedOrReturn<Int> { continuation -> 1 }
         """, includeStdlib: true)
         #expect(ctx.errorDiagnostics.isEmpty)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let continuationCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return ["suspendCoroutine", "suspendCoroutineUninterceptedOrReturn"].contains(ctx.interner.resolve(name))
+        }
+        #expect(continuationCalls.count == 2)
+        for call in continuationCalls {
+            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+            guard case let .call(_, _, args, _) = ast.arena.expr(call),
+                  let lambda = args.first?.expr,
+                  let lambdaType = sema.bindings.exprType(for: lambda),
+                  case let .functionType(functionType) = sema.types.kind(of: lambdaType),
+                  let parameter = functionType.params.first,
+                  case let .classType(continuation) = sema.types.kind(of: parameter)
+            else {
+                Issue.record("Expected the contextual continuation parameter type")
+                continue
+            }
+            #expect(sema.symbols.symbol(continuation.classSymbol)?.fqName ==
+                ["kotlin", "coroutines", "Continuation"].map(ctx.interner.intern))
+            #expect(continuation.args == [.invariant(sema.types.intType)])
+        }
 
         let symbols = try #require(ctx.sema?.symbols)
         let prefix = ["kotlin", "coroutines", "intrinsics"].map(ctx.interner.intern)

@@ -75,6 +75,23 @@ struct WhenSiblingRetryLeanTests {
                         else -> emptyRead()
                     }
                     val value: Element = readOnly.value
+
+                    val widened: Long = when {
+                        flag -> 1
+                        else -> 2L
+                    }
+                    val callback: () -> Int = when {
+                        flag -> ::first
+                        else -> ::second
+                    }
+                    val result: Int = callback()
+                }
+
+                fun first(): Int = 1
+                fun second(): Int = 2
+                fun nullableSubject(value: Int?): Int = when (value) {
+                    null -> 0
+                    else -> value
                 }
             }
             """, includeStdlib: false)

@@ -1,4 +1,5 @@
 import Foundation
+import Dispatch
 import CompilerCore
 
 #if canImport(Darwin)
@@ -67,18 +68,82 @@ private enum CompileDaemonSocket {
         return false
     }
 
-    static func writeAll(_ descriptor: Int32, data: Data) throws {
+    static func configureAcceptedClient(_ descriptor: Int32, timeoutMilliseconds: Int32) -> Bool {
+        // Authenticate the connected peer, not an untrusted request field.
+        #if canImport(Darwin)
+        var uid: uid_t = 0
+        var gid: gid_t = 0
+        guard getpeereid(descriptor, &uid, &gid) == 0, uid == geteuid() else { return false }
+        #elseif os(Linux)
+        // Linux's SO_PEERCRED ABI uses struct ucred { pid_t; uid_t; gid_t; }.
+        // All three fields are native-endian 32-bit values. Use contiguous
+        // words, not a Swift struct whose C layout is not guaranteed.
+        guard MemoryLayout<pid_t>.size == 4, MemoryLayout<uid_t>.size == 4,
+              MemoryLayout<gid_t>.size == 4 else { return false }
+        var credentials = [UInt32](repeating: 0, count: 3)
+        let expectedLength = socklen_t(3 * MemoryLayout<UInt32>.stride)
+        var credentialsLength = expectedLength
+        let result = credentials.withUnsafeMutableBytes {
+            getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, $0.baseAddress, &credentialsLength)
+        }
+        guard result == 0, credentialsLength == expectedLength,
+              credentials[1] == UInt32(geteuid()) else { return false }
+        #else
+        return false
+        #endif
+        var timeout = timeval()
+        timeout.tv_sec = numericCast(timeoutMilliseconds / 1000)
+        timeout.tv_usec = numericCast((timeoutMilliseconds % 1000) * 1000)
+        let length = socklen_t(MemoryLayout<timeval>.size)
+        return setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, length) == 0
+            && setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &timeout, length) == 0
+    }
+
+    static func deadline(after milliseconds: Int32) -> UInt64 {
+        DispatchTime.now().uptimeNanoseconds + UInt64(milliseconds) * 1_000_000
+    }
+
+    static func waitForReadiness(
+        _ descriptor: Int32, events: Int16, deadline: UInt64
+    ) throws {
+        while true {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now < deadline else { throw CompileDaemonError.connectionTimedOut }
+            let remaining = deadline - now
+            let milliseconds = Int32(min(UInt64(Int32.max), (remaining + 999_999) / 1_000_000))
+            var watched = pollfd(fd: descriptor, events: events, revents: 0)
+            let ready = poll(&watched, 1, milliseconds)
+            if ready > 0 {
+                guard DispatchTime.now().uptimeNanoseconds < deadline else {
+                    throw CompileDaemonError.connectionTimedOut
+                }
+                return
+            }
+            if ready == 0 { throw CompileDaemonError.connectionTimedOut }
+            let errorCode = errno
+            if errorCode != EINTR { throw socketError("poll", path: "daemon connection", errorCode: errorCode) }
+        }
+    }
+
+    static func writeAll(_ descriptor: Int32, data: Data, deadline: UInt64? = nil) throws {
         var offset = 0
         while offset < data.count {
-            let count = data.withUnsafeBytes { buffer -> Int in
-                guard let baseAddress = buffer.baseAddress else { return 0 }
-                return DarwinOrGlibc.send(
+            if let deadline {
+                try waitForReadiness(descriptor, events: Int16(POLLOUT), deadline: deadline)
+            }
+            let (count, errorCode) = data.withUnsafeBytes { buffer -> (Int, Int32) in
+                guard let baseAddress = buffer.baseAddress else { return (0, EINVAL) }
+                let count = DarwinOrGlibc.send(
                     descriptor,
                     baseAddress.advanced(by: offset),
-                    buffer.count - offset
+                    buffer.count - offset,
+                    nonblocking: deadline != nil
                 )
+                return (count, errno)
             }
-            guard count > 0 else { throw socketError("write", path: "daemon connection") }
+            if count < 0 && errorCode == EINTR { continue }
+            if deadline != nil && count < 0 && (errorCode == EAGAIN || errorCode == EWOULDBLOCK) { continue }
+            guard count > 0 else { throw socketError("write", path: "daemon connection", errorCode: errorCode) }
             offset += count
         }
     }
@@ -138,11 +203,11 @@ private enum DarwinOrGlibc {
         #endif
     }
 
-    static func send(_ descriptor: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int {
+    static func send(_ descriptor: Int32, _ buffer: UnsafeRawPointer, _ count: Int, nonblocking: Bool) -> Int {
         #if os(Linux)
-        Glibc.send(descriptor, buffer, count, Int32(MSG_NOSIGNAL))
+        Glibc.send(descriptor, buffer, count, Int32(MSG_NOSIGNAL) | (nonblocking ? Int32(MSG_DONTWAIT) : 0))
         #else
-        Darwin.send(descriptor, buffer, count, 0)
+        Darwin.send(descriptor, buffer, count, nonblocking ? MSG_DONTWAIT : 0)
         #endif
     }
 
@@ -162,26 +227,78 @@ private enum DarwinOrGlibc {
 
 private enum CompileDaemonError: Error, LocalizedError {
     case message(String)
+    case connectionTimedOut
 
     var errorDescription: String? {
         switch self {
         case let .message(value): value
+        case .connectionTimedOut: "Daemon connection timed out."
         }
+    }
+}
+
+// Keep the verified parent descriptor alive across bind and cleanup. The final
+// component is never followed during metadata lookup or mode changes.
+private struct CompileDaemonSocketDirectory {
+    let descriptor: Int32
+    let path: String
+    let name: String
+    let identity: stat
+
+    static func sameInode(_ lhs: stat, _ rhs: stat) -> Bool {
+        lhs.st_dev == rhs.st_dev && lhs.st_ino == rhs.st_ino
+    }
+
+    static func isOwnedSocket(_ info: stat) -> Bool {
+        info.st_mode & mode_t(S_IFMT) == mode_t(S_IFSOCK) && info.st_uid == geteuid()
+    }
+
+    func matchesPrivatePath() -> Bool {
+        var current = stat()
+        return lstat(path, &current) == 0
+            && Self.sameInode(identity, current)
+            && current.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+            && current.st_uid == geteuid()
+            && current.st_mode & 0o7777 == 0o700
+    }
+
+    func socketInfo() -> (stat?, Int32) {
+        var info = stat()
+        let result = name.withCString {
+            let result = fstatat(descriptor, $0, &info, AT_SYMLINK_NOFOLLOW)
+            return (result, errno)
+        }
+        return result.0 == 0 ? (info, 0) : (nil, result.1)
+    }
+
+    func unlinkIfSame(_ expected: stat) -> Bool {
+        let (current, errorCode) = socketInfo()
+        guard let current else { return errorCode == ENOENT }
+        guard Self.sameInode(expected, current), Self.isOwnedSocket(current) else { return false }
+        let (result, error) = name.withCString {
+            let result = unlinkat(descriptor, $0, 0)
+            return (result, errno)
+        }
+        return result == 0 || error == ENOENT
     }
 }
 
 final class CompileDaemonServer: @unchecked Sendable {
     private let socketPath: String
+    private let clientTimeoutMilliseconds: Int32
     private let handler: (CompileDaemonRequest) -> CompileDaemonResponse?
     private let lock = NSLock()
     private var listener = Int32(-1)
-    private var ownsSocketPath = false
+    private var socketDirectory: CompileDaemonSocketDirectory?
+    private var socketIdentity: stat?
 
     init(
         socketPath: String? = nil,
+        clientTimeoutMilliseconds: Int32 = 10_000,
         handler: ((CompileDaemonRequest) -> CompileDaemonResponse?)? = nil
     ) {
         self.socketPath = socketPath ?? CompileDaemonSocket.defaultPath
+        self.clientTimeoutMilliseconds = max(1, clientTimeoutMilliseconds)
         if handler == nil {
             KklibSemaSession.isEnabled = true
         }
@@ -206,27 +323,51 @@ final class CompileDaemonServer: @unchecked Sendable {
         defer { lock.unlock() }
         guard listener < 0 else { return }
 
-        try prepareSocketDirectory()
-        try removeStaleSocket()
+        let directory = try prepareSocketDirectory()
+        var keepDirectory = false
+        defer { if !keepDirectory { close(directory.descriptor) } }
+        try removeStaleSocket(in: directory)
 
         let descriptor = CompileDaemonSocket.create()
         guard descriptor >= 0 else {
             throw CompileDaemonError.message("Could not create daemon socket: \(String(cString: strerror(errno)))")
         }
+        var createdSocket: stat?
         do {
+            guard directory.matchesPrivatePath() else {
+                throw CompileDaemonError.message("Daemon socket directory changed before bind.")
+            }
             try CompileDaemonSocket.bind(descriptor, path: socketPath)
-            ownsSocketPath = true
-            guard chmod(socketPath, 0o600) == 0 else {
+            let (created, _) = directory.socketInfo()
+            guard let created, CompileDaemonSocketDirectory.isOwnedSocket(created) else {
+                throw CompileDaemonError.message("Could not verify created daemon socket.")
+            }
+            createdSocket = created
+            // A new pathname socket honors the current umask until chmod.
+            // Its owned 0700 parent prevents other users traversing it, and it
+            // must not listen until its own permissions and inode are verified.
+            // Do not change the process-global umask in an embedded server.
+            guard directory.matchesPrivatePath(),
+                  directory.name.withCString({
+                      fchmodat(directory.descriptor, $0, mode_t(0o600), AT_SYMLINK_NOFOLLOW)
+                  }) == 0,
+                  let secured = directory.socketInfo().0,
+                  CompileDaemonSocketDirectory.sameInode(created, secured),
+                  CompileDaemonSocketDirectory.isOwnedSocket(secured),
+                  secured.st_mode & 0o7777 == 0o600,
+                  directory.matchesPrivatePath() else {
                 throw CompileDaemonError.message("Could not secure daemon socket '\(socketPath)'.")
             }
             guard listen(descriptor, 16) == 0 else {
                 throw CompileDaemonError.message("Could not listen on daemon socket '\(socketPath)'.")
             }
+            socketDirectory = directory
+            socketIdentity = created
+            keepDirectory = true
             listener = descriptor
         } catch {
             close(descriptor)
-            if ownsSocketPath { unlink(socketPath) }
-            ownsSocketPath = false
+            if let createdSocket { _ = directory.unlinkIfSame(createdSocket) }
             throw error
         }
     }
@@ -246,6 +387,10 @@ final class CompileDaemonServer: @unchecked Sendable {
                 if isStopped || errno == EINTR { if isStopped { return }; continue }
                 return
             }
+            guard CompileDaemonSocket.configureAcceptedClient(client, timeoutMilliseconds: clientTimeoutMilliseconds) else {
+                close(client)
+                continue
+            }
             DarwinOrGlibc.preventBrokenPipeSignal(client)
             serve(client)
         }
@@ -255,43 +400,66 @@ final class CompileDaemonServer: @unchecked Sendable {
         lock.lock()
         let descriptor = listener
         listener = -1
-        let shouldUnlink = ownsSocketPath
-        ownsSocketPath = false
-        lock.unlock()
+        let directory = socketDirectory
+        let identity = socketIdentity
+        socketDirectory = nil
+        socketIdentity = nil
 
         if descriptor >= 0 {
             _ = shutdown(descriptor, Int32(SHUT_RDWR))
             close(descriptor)
         }
-        if shouldUnlink { _ = unlink(socketPath) }
+        if let directory {
+            if let identity { _ = directory.unlinkIfSame(identity) }
+            close(directory.descriptor)
+        }
+        lock.unlock()
     }
 
-    private func prepareSocketDirectory() throws {
-        let directory = URL(fileURLWithPath: socketPath).deletingLastPathComponent().path
+    private func prepareSocketDirectory() throws -> CompileDaemonSocketDirectory {
+        guard !socketPath.utf8.contains(0) else {
+            throw CompileDaemonError.message("Invalid daemon socket path.")
+        }
+        let url = URL(fileURLWithPath: socketPath)
+        let path = url.deletingLastPathComponent().path
+        let name = url.lastPathComponent
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else {
+            throw CompileDaemonError.message("Invalid daemon socket filename.")
+        }
         try FileManager.default.createDirectory(
-            atPath: directory,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
+            atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
+        let descriptor = path.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
+        guard descriptor >= 0 else {
+            throw CompileDaemonError.message("Could not open daemon socket directory without following a symlink: \(path)")
+        }
+        var keep = false
+        defer { if !keep { close(descriptor) } }
         var info = stat()
-        guard lstat(directory, &info) == 0,
+        guard fstat(descriptor, &info) == 0,
               info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-              info.st_uid == geteuid()
-        else {
-            throw CompileDaemonError.message("Daemon socket directory is not a private directory owned by the current user: \(directory)")
+              info.st_uid == geteuid(),
+              fchmod(descriptor, mode_t(0o700)) == 0 else {
+            throw CompileDaemonError.message("Daemon socket directory is not a private directory owned by the current user: \(path)")
         }
-        guard chmod(directory, 0o700) == 0 else {
-            throw CompileDaemonError.message("Could not secure daemon socket directory '\(directory)'.")
+        let directory = CompileDaemonSocketDirectory(descriptor: descriptor, path: path, name: name, identity: info)
+        guard directory.matchesPrivatePath() else {
+            throw CompileDaemonError.message("Daemon socket directory changed while it was secured.")
         }
+        keep = true
+        return directory
     }
 
-    private func removeStaleSocket() throws {
-        var info = stat()
-        guard lstat(socketPath, &info) == 0 else {
-            if errno == ENOENT { return }
+    private func removeStaleSocket(in directory: CompileDaemonSocketDirectory) throws {
+        guard directory.matchesPrivatePath() else {
+            throw CompileDaemonError.message("Daemon socket directory changed before stale-socket inspection.")
+        }
+        let (info, errorCode) = directory.socketInfo()
+        guard let info else {
+            if errorCode == ENOENT { return }
             throw CompileDaemonError.message("Could not inspect daemon socket '\(socketPath)'.")
         }
-        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFSOCK), info.st_uid == geteuid() else {
+        guard CompileDaemonSocketDirectory.isOwnedSocket(info) else {
             throw CompileDaemonError.message("Refusing to replace a non-owned daemon socket path: \(socketPath)")
         }
 
@@ -308,44 +476,65 @@ final class CompileDaemonServer: @unchecked Sendable {
         if isListening {
             throw CompileDaemonError.message("A kswiftc daemon is already listening at \(socketPath)")
         }
-        guard unlink(socketPath) == 0 || errno == ENOENT else {
-            throw CompileDaemonError.message("Could not remove stale daemon socket '\(socketPath)'.")
+        guard directory.matchesPrivatePath(), directory.unlinkIfSame(info) else {
+            throw CompileDaemonError.message("Could not remove unchanged stale daemon socket '\(socketPath)'.")
         }
     }
 
     private func serve(_ descriptor: Int32) {
-        let connection = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { connection.closeFile() }
+        defer { close(descriptor) }
         do {
-            guard let requestData = try readRequest(from: connection),
+            guard let requestData = try readRequest(from: descriptor),
                   let request = try? JSONDecoder().decode(CompileDaemonRequest.self, from: requestData)
             else {
-                try CompileDaemonSocket.writeAll(descriptor, data: Self.encode(CompileDaemonResponse(
-                    exitCode: 2,
-                    stdout: "",
-                    stderr: "Invalid compile daemon request.\n"
-                )))
+                try writeResponse(CompileDaemonResponse(exitCode: 2, stdout: "", stderr: "Invalid compile daemon request.\n"), to: descriptor)
                 return
             }
             guard let response = handler(request) else { return }
-            try CompileDaemonSocket.writeAll(descriptor, data: Self.encode(response))
+            try writeResponse(response, to: descriptor)
+        } catch CompileDaemonError.connectionTimedOut {
+            // This peer exceeded its I/O budget; do not start another write.
+            // The accept loop resumes after the descriptor is closed.
+            return
         } catch {
             let response = CompileDaemonResponse(exitCode: 1, stdout: "", stderr: "kswiftc daemon: \(error)\n")
-            try? CompileDaemonSocket.writeAll(descriptor, data: Self.encode(response))
+            try? writeResponse(response, to: descriptor)
         }
     }
 
-    private func readRequest(from connection: FileHandle) throws -> Data? {
+    private func writeResponse(_ response: CompileDaemonResponse, to descriptor: Int32) throws {
+        // Compilation itself is not subject to the socket I/O deadline.
+        try CompileDaemonSocket.writeAll(
+            descriptor, data: Self.encode(response),
+            deadline: CompileDaemonSocket.deadline(after: clientTimeoutMilliseconds)
+        )
+    }
+
+    private func readRequest(from descriptor: Int32) throws -> Data? {
         let maximumRequestSize = 4 * 1024 * 1024
+        let deadline = CompileDaemonSocket.deadline(after: clientTimeoutMilliseconds)
         var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
         while data.count <= maximumRequestSize {
-            let remainingCapacity = maximumRequestSize + 1 - data.count
-            guard let chunk = try connection.read(upToCount: min(4096, remainingCapacity)), !chunk.isEmpty else { break }
-            data.append(chunk)
-            if let newline = data.firstIndex(of: 10) {
-                guard newline <= maximumRequestSize else { return nil }
-                return Data(data[..<newline])
+            try CompileDaemonSocket.waitForReadiness(descriptor, events: Int16(POLLIN), deadline: deadline)
+            let requested = min(buffer.count, maximumRequestSize + 1 - data.count)
+            let (count, errorCode) = buffer.withUnsafeMutableBytes { bytes -> (Int, Int32) in
+                let count = recv(descriptor, bytes.baseAddress, requested, Int32(MSG_DONTWAIT))
+                return (count, errno)
             }
+            if count < 0 && (errorCode == EINTR || errorCode == EAGAIN || errorCode == EWOULDBLOCK) { continue }
+            if count == 0 { break }
+            guard count > 0 else {
+                throw CompileDaemonError.message("Daemon connection read failed: \(String(cString: strerror(errorCode)))")
+            }
+            let chunk = buffer.prefix(count)
+            if let newline = chunk.firstIndex(of: 10) {
+                let length = data.count + newline
+                guard length <= maximumRequestSize else { return nil }
+                data.append(contentsOf: chunk[..<newline])
+                return data
+            }
+            data.append(contentsOf: chunk)
         }
         return nil
     }
@@ -367,7 +556,7 @@ final class CompileDaemonServer: @unchecked Sendable {
         }
         defer { _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory) }
         return CLIOutputCapture.run {
-            CLICompilerService.shared.run(args: request.arguments, reuseJVMClasspath: true)
+            CLICompilerService.shared.run(args: request.arguments, reuseJVMClasspath: true, allowOperatorPluginOptIn: false)
         }
     }
 }

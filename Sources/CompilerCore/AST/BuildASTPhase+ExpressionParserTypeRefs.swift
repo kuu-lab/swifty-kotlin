@@ -83,17 +83,18 @@ extension BuildASTPhase.ExpressionParser {
     /// from the verified scan; type widths are precomputed per position by
     /// measuring a diagnostics-free parse, and the accepted positions are
     /// re-parsed with real diagnostics to build the refs.
-    private func leanTryParseExplicitTypeArgs(
-        options: TypeRefParserCore.Options
-    ) -> [TypeRefID]? {
+    func tryParseExplicitTypeArgs() -> [TypeRefID]? {
+        guard matches(.symbol(.lessThan)) else { return nil }
+        var options = TypeRefParserCore.Options.expressionInline
+        options.allowFunctionType = true
         let startOfLessThan = index
         let window = tokens.endIndex - startOfLessThan
         guard window > 0 else { return nil }
-        var input: [UInt64] = [UInt64(window)]
-        input.reserveCapacity(1 + 2 * window)
+        var pairs: [UInt64] = []
+        pairs.reserveCapacity(2 * window)
         for offset in 0 ..< window {
             let pos = startOfLessThan + offset
-            input.append(classifyExplicitTypeArgToken(tokens[pos].kind))
+            pairs.append(classifyExplicitTypeArgToken(tokens[pos].kind))
             var width: UInt64 = 0
             if offset > 0 {
                 var measureOptions = options
@@ -109,9 +110,9 @@ extension BuildASTPhase.ExpressionParser {
                     width = UInt64(measured.consumed)
                 }
             }
-            input.append(width)
+            pairs.append(width)
         }
-        let scanOutcome = requireLeanResult(LeanParser.explicitTypeArgsScan(input))
+        let scanOutcome = requireLeanResult(LeanParser.explicitTypeArgsScan(pairs: pairs))
         guard let outcome = scanOutcome else { return nil }
         var refs: [TypeRefID] = []
         for relPos in outcome.typePositions {
@@ -134,17 +135,6 @@ extension BuildASTPhase.ExpressionParser {
         return refs
     }
 
-    func tryParseExplicitTypeArgs() -> [TypeRefID]? {
-        guard matches(.symbol(.lessThan)) else { return nil }
-        let savedIndex = index
-        var options = TypeRefParserCore.Options.expressionInline
-        options.allowFunctionType = true
-        let result = leanTryParseExplicitTypeArgs(options: options)
-        if result == nil {
-            index = savedIndex
-        }
-        return result
-    }
 
 
 }

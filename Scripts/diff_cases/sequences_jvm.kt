@@ -919,6 +919,58 @@ private fun case_sequence_shared_map_filter() {
     println(trace)
 }
 
+private fun case_sequence_indexed_map_retry_order() {
+    for (filtering in listOf(false, true)) {
+        for (failAt in listOf("none", "source", "transform")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val source = Sequence {
+                trace.add("iterator")
+                object : Iterator<Int> {
+                    var position = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$position")
+                        return position < 3
+                    }
+                    override fun next(): Int {
+                        trace.add("source:$position")
+                        if (position >= 3) throw NoSuchElementException()
+                        if (!failed && failAt == "source") {
+                            failed = true
+                            throw IllegalStateException("source")
+                        }
+                        return position++
+                    }
+                }
+            }
+            val transform: (Int, Int) -> String? = { index, value ->
+                trace.add("transform:$index:$value")
+                if (!failed && failAt == "transform") {
+                    failed = true
+                    throw IllegalStateException("transform")
+                }
+                if (value == 1) null else "$index:$value"
+            }
+            val cursor: Iterator<String?> = if (filtering) {
+                source.mapIndexedNotNull(transform).iterator()
+            } else {
+                source.mapIndexed(transform).iterator()
+            }
+            for (op in "hhnnhhnnhn") {
+                try {
+                    if (op == 'h') trace.add("has-result:${cursor.hasNext()}")
+                    else trace.add("next-result:${cursor.next()}")
+                } catch (failure: IllegalStateException) {
+                    trace.add("failure:${failure.message}")
+                } catch (_: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+            println(trace)
+        }
+    }
+}
+
 private fun case_sequence_lazy_eval() {
     // Basic sequence builder: yield values one at a time
     val seq = sequence {
@@ -2107,6 +2159,8 @@ fun main() {
     case_sequence_join_to_string()
     println("[sequence_shared_map_filter]")
     case_sequence_shared_map_filter()
+    println("[sequence_indexed_map_retry_order]")
+    case_sequence_indexed_map_retry_order()
     println("[sequence_lazy_eval]")
     case_sequence_lazy_eval()
     println("[sequence_filter_not_null]")
