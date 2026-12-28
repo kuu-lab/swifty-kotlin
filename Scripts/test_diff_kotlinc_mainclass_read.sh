@@ -27,6 +27,16 @@ body = (b"\xca\xfe\xba\xbe" + u2(0) + u2(52) + u2(8) + cp
         + u2(0x09) + u2(5) + u2(6) + u2(1)
         + u2(7) + u4(13) + u2(0) + u2(1) + u4(1) + b"\xb1"
         + u2(0) + u2(0) + u2(0))
+def cls(i): return b"\x07"+u2(i)
+def pair(tag,a,b): return bytes([tag])+u2(a)+u2(b)
+pool=[utf("OtherKt"),cls(1),utf("java/lang/Object"),cls(3),utf("main"),
+      utf("([Ljava/lang/String;)V"),utf("Code"),utf("java/lang/System"),cls(8),
+      utf("exit"),utf("(I)V"),pair(12,10,11),pair(10,9,12)]
+code=b"\x10\x07\xb8\x00\x0d\xb1"
+other=(b"\xca\xfe\xba\xbe"+u2(0)+u2(52)+u2(len(pool)+1)+b"".join(pool)
+       +u2(0x21)+u2(2)+u2(4)+u2(0)+u2(0)+u2(1)
+       +u2(9)+u2(5)+u2(6)+u2(1)+u2(7)+u4(12+len(code))
+       +u2(1)+u2(1)+u4(len(code))+code+u2(0)+u2(0)+u2(0))
 valid = "Manifest-Version: 1.0\nMain-Class: HelloKt\nComment: CORRUPT-ME-UNIQUE\n\n"
 # Long valid trailing sections must be drained even though they do not
 # contribute a launcher; corrupt the last stored section only.
@@ -41,12 +51,18 @@ for name, manifest in (
     ("global-folded-entry", "Manifest-Version: 1.0\r\nMain-Class: Hello\r\n Kt\r\n\r\nName: HelloKt.class\r\nMain-Class: NoSuchClass\r\n\r\n"),
     ("global-empty-entry", "Manifest-Version: 1.0\nMain-Class: \n\nName: HelloKt.class\nMain-Class: HelloKt\n\n"),
     ("large-trailer", large), ("bad-trailer", large),
+    ("duplicate-separated", "Manifest-Version: 1.0\nMain-Class: HelloKt\nComment: between\nMain-Class: OtherKt\n\n"),
+    ("duplicate-mixed", "Manifest-Version: 1.0\r\nMain-Class: HelloKt\r\nComment: between\r\nmAiN-cLaSs: Other\r\n Kt\r\n\r\n"),
+    ("duplicate-adjacent", "Manifest-Version: 1.0\nMain-Class: HelloKt\nMain-Class: HelloKt\n\n"),
+    ("lowercase-only", "Manifest-Version: 1.0\nmain-class: HelloKt\n\n"),
+    ("similar-attribute", "Manifest-Version: 1.0\nMain-Class: HelloKt\nX-Main-Class: OtherKt\nComment: decoy\n Main-Class: OtherKt\n\n"),
 ):
     jar = root / (name + ".jar")
     with zipfile.ZipFile(jar, "w") as archive:
         if manifest is not None:
             archive.writestr("META-INF/MANIFEST.MF", manifest)
         archive.writestr("HelloKt.class", body)
+        archive.writestr("OtherKt.class", other)
     if name == "bad":
         raw = jar.read_bytes()
         assert raw.count(b"CORRUPT-ME-UNIQUE") == 1
@@ -141,6 +157,16 @@ check global-folded-entry global-folded-entry 0 "$full" 'Summary: total=1 failed
 check large-trailer large-trailer 0 "$full" 'Summary: total=1 failed=0 passed=1'
 check bad-trailer good 1 stock 'could not read kotlinc jar manifest'
 check good bad-trailer 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
+# Duplicate global attribute names are ambiguous, including casing and folding.
+for duplicate in duplicate-separated duplicate-mixed duplicate-adjacent; do
+    check "$duplicate" good 1 stock 'could not read kotlinc jar manifest'
+    check good "$duplicate" 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
+done
+# Preserve existing recognition of a single canonical header only; similar
+# attributes and continuations do not count as another global Main-Class.
+check lowercase-only good 1 stock 'kotlinc jar has no Main-Class'
+check good lowercase-only 1 $'stock\nreference-run\ncandidate' 'compile kotlinc=0 kswiftc=1'
+check similar-attribute similar-attribute 0 "$full" 'Summary: total=1 failed=0 passed=1'
 # Optional real Java proves the difference between a named-entry attribute
 # and a launchable global folded one, without requiring a compiler/JRE in CI.
 if [[ -n "${DIFF_MANIFEST_REAL_JAVA:-}" ]]; then
@@ -149,6 +175,11 @@ if [[ -n "${DIFF_MANIFEST_REAL_JAVA:-}" ]]; then
         LC_ALL=C "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/$named.jar" > "$repo/direct.out" 2> "$repo/direct.err" || rc=$?
         [[ "$rc" == 1 ]]
         grep -F 'no main manifest attribute' "$repo/direct.err"
+    done
+    for duplicate in duplicate-separated duplicate-mixed; do
+        rc=0
+        LC_ALL=C "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/$duplicate.jar" > "$repo/direct.out" 2> "$repo/direct.err" || rc=$?
+        [[ "$rc" == 7 ]]
     done
     "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/global-folded-entry.jar"
     "$DIFF_MANIFEST_REAL_JAVA" -jar "$repo/large-trailer.jar"
