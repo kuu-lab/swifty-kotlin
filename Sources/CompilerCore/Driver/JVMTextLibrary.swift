@@ -925,9 +925,11 @@ extension JVMFunctionBuilder {
         let values = ordered.values
         if method.owner == "kotlin/text/StringsKt", method.name == "format",
            entry.extensionReceiver == .string,
-           let site = program.sema.symbols.symbol(binding.chosenCallee)?.declSite,
+           let declaration = program.sema.symbols.symbol(binding.chosenCallee),
+           let site = declaration.declSite,
            context.sourceManager.origin(of: site.start.file)?.isBundledStdlib == true,
-           context.sourceManager.path(of: site.start.file) == "<kswiftk-jvm>/string-formatting-case-functions.kt" {
+           context.jvmStdlibDeclarationFiles.contains(site.start.file),
+           declaration.fqName.map(context.interner.resolve) == ["kotlin", "text", "format"] {
             guard let object, method.result == .string, entry.declarations.last?.isVararg == true else {
                 throw fail("Invalid JVM String format signature.", id)
             }
