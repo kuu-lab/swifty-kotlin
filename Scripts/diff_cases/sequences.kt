@@ -3282,6 +3282,8 @@ fun main() {
 
     println("[artifact_array_as_sequence_filter]")
     caseArtifactArrayAsSequenceFilterIsInstanceSharedPath()
+    println("[zip_direct_next]")
+    caseZipDirectNext()
     println("[artifact_sequence_reduce]")
     caseArtifactSequenceReduceSharedPath()
     println("[SequenceConversionsAfterSorting]")
@@ -3850,6 +3852,69 @@ private fun caseSequenceMapTakeLazy() {
         .toList()
     println(result)
     println(edgeSequenceMapTakeLazyCounter)
+}
+
+
+private class ZipDirectProbe(
+    val label: String, val count: Int, val trace: MutableList<String>,
+    val failProbe: Boolean = false
+) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add(label + "I")
+        return object : Iterator<Int> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add(label + "H")
+                if (failProbe) throw IllegalStateException("probe")
+                return index < count
+            }
+            override fun next(): Int {
+                trace.add(label + "N")
+                if (index >= count) throw NoSuchElementException()
+                index++
+                return index
+            }
+        }
+    }
+}
+
+private fun caseZipDirectNext() {
+    for (transformed in listOf(false, true)) {
+        for (lengths in listOf(Pair(2, 1), Pair(0, 2), Pair(2, 0))) {
+            val trace = mutableListOf<String>()
+            val left = ZipDirectProbe("L", lengths.first, trace)
+            val right = ZipDirectProbe("R", lengths.second, trace)
+            val iterator = if (transformed) {
+                left.zip(right) { a, b -> trace.add("T"); Pair(a, b) }.iterator()
+            } else left.zip(right).iterator()
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            repeat(3) {
+                try { println(iterator.next()) }
+                catch (e: NoSuchElementException) { println("exhausted") }
+            }
+            println(trace.joinToString())
+        }
+        val directTrace = mutableListOf<String>()
+        val probeLeft = ZipDirectProbe("L", 1, directTrace, true)
+        val probeRight = ZipDirectProbe("R", 1, directTrace, true)
+        val direct = if (transformed) {
+            probeLeft.zip(probeRight) { a, b -> directTrace.add("T"); Pair(a, b) }.iterator()
+        } else probeLeft.zip(probeRight).iterator()
+        try { println(direct.next()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(directTrace.joinToString())
+    }
+    val trace = mutableListOf<String>()
+    val throwing = ZipDirectProbe("L", 2, trace).zip(ZipDirectProbe("R", 2, trace)) { a, b ->
+        trace.add("T")
+        if (a == 1) throw IllegalStateException("transform")
+        a + b
+    }.iterator()
+    try { println(throwing.next()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(throwing.next())
+    println(trace.joinToString())
 }
 
 private class MaterializationFailureSequence : Sequence<Pair<Int, Int>> {
