@@ -314,6 +314,45 @@ struct TypeSystemTests {
     }
 
     @Test
+    func testNominalSubtypeFallbackAcceptsOnlyStarredOwnAndEnclosingArguments() {
+        let types = TypeSystem()
+        let parent = SymbolID(rawValue: 80)
+        let child = SymbolID(rawValue: 81)
+        types.setNominalDirectSupertypes([parent], for: child)
+        let source = types.make(.classType(ClassType(classSymbol: child)))
+        func target(_ own: [TypeArg], _ enclosing: [TypeArg] = []) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: parent, args: own, enclosingTypeArgs: enclosing)))
+        }
+        #expect(types.isSubtype(source, target([])))
+        #expect(types.isSubtype(source, target([.star], [.star])))
+        #expect(!types.isSubtype(source, target([.star], [.invariant(types.stringType)])))
+        #expect(!types.isSubtype(source, target([.invariant(types.stringType)], [.star])))
+
+        // A matching nonempty lift uses the projected arguments instead of
+        // the unresolved-argument fallback.
+        types.setNominalSupertypeTypeArgs([.invariant(types.stringType)], for: child, supertype: parent)
+        #expect(types.isSubtype(source, target([.invariant(types.stringType)])))
+        #expect(!types.isSubtype(source, target([.invariant(types.intType)])))
+        #expect(types.isSubtype(source, target([.star], [.star])))
+    }
+
+    @Test
+    func testKClassNominalFallbackAcceptsEmptyAndStarredArgumentsOnly() {
+        let types = TypeSystem()
+        let kClass = SymbolID(rawValue: 82)
+        let parent = SymbolID(rawValue: 83)
+        types.kClassInterfaceSymbol = kClass
+        types.setNominalDirectSupertypes([parent], for: kClass)
+        let source = types.makeKClassType(argument: types.stringType)
+        func target(_ args: [TypeArg]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: parent, args: args)))
+        }
+        #expect(types.isSubtype(source, target([])))
+        #expect(types.isSubtype(source, target([.star])))
+        #expect(!types.isSubtype(source, target([.invariant(types.stringType)])))
+    }
+
+    @Test
     func testNominalSubtypeClosureInvalidatesOnDirectSupertypeChange() {
         let ts = TypeSystem()
         let grandparentSymbol = SymbolID(rawValue: 100)
