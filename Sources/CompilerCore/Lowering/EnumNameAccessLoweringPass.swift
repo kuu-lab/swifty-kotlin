@@ -296,16 +296,9 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         // If the value was produced by an anonymous runtime call (symbol == nil),
         // such as kk_array_get, it may already contain a name string rather than a
         // raw ordinal — skip the $enumOrdinalToName transform to avoid double-conversion.
-        for instruction in instructions.reversed() {
-            switch instruction {
-            case let .call(symbol, _, _, result, _, _, _, _) where result == exprID:
-                if symbol == nil { return nil }
-            case let .copy(_, to) where to == exprID:
-                break
-            default:
-                continue
-            }
-            break
+        let producer = latestProducer(of: exprID, in: instructions)
+        if case let .call(symbol, _, _, _, _, _, _, _)? = producer, symbol == nil {
+            return nil
         }
         if let argType = arena.exprType(exprID),
            let (classType, sym) = resolveClassTypeSymbol(argType, sema: sema),
@@ -313,31 +306,34 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         {
             return classType.classSymbol
         }
-        return enumClassSymbolFromProducer(exprID: exprID, sema: sema, instructions: instructions)
+        return enumClassSymbolFromProducer(producer, sema: sema, instructions: instructions)
+    }
+
+    private func latestProducer(of exprID: KIRExprID, in instructions: [KIRInstruction]) -> KIRInstruction? {
+        instructions.reversed().first { instruction in
+            switch instruction {
+            case let .call(_, _, _, result, _, _, _, _): result == exprID
+            case let .copy(_, to): to == exprID
+            default: false
+            }
+        }
     }
 
     private func enumClassSymbolFromProducer(
-        exprID: KIRExprID,
+        _ producer: KIRInstruction?,
         sema: SemaModule,
         instructions: [KIRInstruction]
     ) -> SymbolID? {
-        for instruction in instructions.reversed() {
-            switch instruction {
-            case let .call(symbol, _, _, result, _, _, _, _):
-                guard result == exprID else { continue }
-                if let symbol {
-                    return enumClassAncestor(of: symbol, sema: sema)
-                }
-                return nil
-            case let .copy(from, to):
-                if to == exprID {
-                    return enumClassSymbolFromProducer(exprID: from, sema: sema, instructions: instructions)
-                }
-            default:
-                break
-            }
+        switch producer {
+        case let .call(symbol, _, _, _, _, _, _, _)?:
+            return symbol.flatMap { enumClassAncestor(of: $0, sema: sema) }
+        case let .copy(from, _)?:
+            return enumClassSymbolFromProducer(
+                latestProducer(of: from, in: instructions), sema: sema, instructions: instructions
+            )
+        default:
+            return nil
         }
-        return nil
     }
 
     private func enumClassAncestor(of symbol: SymbolID, sema: SemaModule) -> SymbolID? {
