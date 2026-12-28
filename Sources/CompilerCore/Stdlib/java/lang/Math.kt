@@ -210,14 +210,8 @@ public object Math {
         return product.toUInt().toInt()
     }
 
-    public fun unsignedMultiplyExact(a: kotlin.Long, b: kotlin.Int): kotlin.Long {
-        val unsignedA = a.toULong()
-        val unsignedB = b.toUInt().toULong()
-        if (unsignedB != 0uL && unsignedA > kotlin.ULong.MAX_VALUE / unsignedB) {
-            throw ArithmeticException("unsigned long overflow")
-        }
-        return (unsignedA * unsignedB).toLong()
-    }
+    public fun unsignedMultiplyExact(a: kotlin.Long, b: kotlin.Int): kotlin.Long =
+        unsignedMultiplyExact(a, b.toLong() and 0xffff_ffffL)
 
     public fun unsignedMultiplyExact(a: kotlin.Long, b: kotlin.Long): kotlin.Long {
         val unsignedA = a.toULong()
@@ -445,12 +439,12 @@ public object Math {
 
     public fun getExponent(value: kotlin.Double): kotlin.Int {
         val exponent = ((value.toRawBits() ushr 52) and 0x7ffL).toInt()
-        return if (exponent == 0) -1023 else exponent - 1023
+        return exponent - 1023
     }
 
     public fun getExponent(value: kotlin.Float): kotlin.Int {
         val exponent = (value.toRawBits() ushr 23) and 0xff
-        return if (exponent == 0) -127 else exponent - 127
+        return exponent - 127
     }
 
     @KsSymbolName("__kk_math_scalb")
