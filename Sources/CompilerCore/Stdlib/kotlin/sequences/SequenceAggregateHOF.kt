@@ -74,7 +74,7 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Int): Int {
     return sum
 }
 
-public fun <T, R : Comparable<R>> Sequence<T>.maxByOrNull(selector: (T) -> R): T? {
+public inline fun <T, R : Comparable<R>> Sequence<T>.maxByOrNull(selector: (T) -> R): T? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var bestElem = iterator.next()
@@ -91,7 +91,7 @@ public fun <T, R : Comparable<R>> Sequence<T>.maxByOrNull(selector: (T) -> R): T
     return bestElem
 }
 
-public fun <T, R : Comparable<R>> Sequence<T>.minByOrNull(selector: (T) -> R): T? {
+public inline fun <T, R : Comparable<R>> Sequence<T>.minByOrNull(selector: (T) -> R): T? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var bestElem = iterator.next()
@@ -108,7 +108,7 @@ public fun <T, R : Comparable<R>> Sequence<T>.minByOrNull(selector: (T) -> R): T
     return bestElem
 }
 
-public fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T {
+public inline fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T {
     val iterator = iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
     var bestElem = iterator.next()
@@ -125,7 +125,7 @@ public fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T {
     return bestElem
 }
 
-public fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T {
+public inline fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T {
     val iterator = iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
     var bestElem = iterator.next()

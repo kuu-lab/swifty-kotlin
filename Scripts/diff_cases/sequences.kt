@@ -1606,7 +1606,44 @@ private fun caseEdgeSequenceMinOrNull() {
     println(emptySequence<Int>().minOrNull() == null)
 }
 
+private fun sequenceMaxByNonLocal(): String {
+    sequenceOf(1, 2).maxBy { value ->
+        if (value == 1) return "maxBy-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
+private fun sequenceMinByNonLocal(): String {
+    sequenceOf(1, 2).minBy { value ->
+        if (value == 1) return "minBy-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
+private fun sequenceMaxByOrNullNonLocal(): String {
+    sequenceOf(1, 2).maxByOrNull { value ->
+        if (value == 1) return "maxByOrNull-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
+private fun sequenceMinByOrNullNonLocal(): String {
+    sequenceOf(1, 2).minByOrNull { value ->
+        if (value == 1) return "minByOrNull-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
 private fun caseEdgeSequenceMaxByOrNullRuntime() {
+    println(sequenceMaxByNonLocal())
+    println(sequenceMinByNonLocal())
+    println(sequenceMaxByOrNullNonLocal())
+    println(sequenceMinByOrNullNonLocal())
+
     println(sequenceOf(3, 1, 4, 2).maxByOrNull { -it })
     println(emptySequence<Int>().maxByOrNull { it } == null)
 
