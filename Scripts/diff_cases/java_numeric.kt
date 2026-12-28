@@ -142,6 +142,26 @@ private fun caseBigIntegerDivisionTrialProducts() {
 }
 
 private fun caseMathExternalBridge() {
+    println(Math.clamp(-0.0f, 0.0f, 1.0f).toRawBits())
+    println(Math.clamp(0.0f, -1.0f, -0.0f).toRawBits())
+    println(Math.clamp(-0.0f, -0.0f, 0.0f).toRawBits())
+    println(Math.clamp(0.0f, -0.0f, 0.0f).toRawBits())
+    println(Math.clamp(Float.fromBits(Int.MIN_VALUE or 0x7fc00123), -0.0f, 0.0f).toRawBits())
+    try {
+        println(Math.clamp(0.0f, 0.0f, -0.0f).toRawBits())
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    println(Math.clamp(-0.0, 0.0, 1.0).toRawBits())
+    println(Math.clamp(0.0, -1.0, -0.0).toRawBits())
+    println(Math.clamp(-0.0, -0.0, 0.0).toRawBits())
+    println(Math.clamp(0.0, -0.0, 0.0).toRawBits())
+    println(Math.clamp(Double.fromBits(Long.MIN_VALUE or 0x7ff8000000000123L), -0.0, 0.0).toRawBits())
+    try {
+        println(Math.clamp(0.0, 0.0, -0.0).toRawBits())
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
     println(Math.scalb(1.5, 3) == 12.0)
     println(Math.scalb(1.5f, 3) == 12.0f)
     println(Math.scalb(-0.0, 40).toRawBits() == (-0.0).toRawBits())

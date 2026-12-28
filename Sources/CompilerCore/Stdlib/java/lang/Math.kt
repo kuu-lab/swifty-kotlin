@@ -367,12 +367,30 @@ public object Math {
 
     public fun clamp(value: kotlin.Float, min: kotlin.Float, max: kotlin.Float): kotlin.Float {
         if (min.isNaN() || max.isNaN() || min > max) throw IllegalArgumentException("invalid bounds")
-        return if (value < min) min else if (value > max) max else value
+        if (min == 0.0f && max == 0.0f && min.toRawBits() >= 0 && max.toRawBits() < 0) {
+            throw IllegalArgumentException("0.0 > -0.0")
+        }
+        if (value < min) return min
+        if (value > max) return max
+        if (value == 0.0f) {
+            if (min == 0.0f && min.toRawBits() >= 0) return min
+            if (max == 0.0f && max.toRawBits() < 0) return max
+        }
+        return value
     }
 
     public fun clamp(value: kotlin.Double, min: kotlin.Double, max: kotlin.Double): kotlin.Double {
         if (min.isNaN() || max.isNaN() || min > max) throw IllegalArgumentException("invalid bounds")
-        return if (value < min) min else if (value > max) max else value
+        if (min == 0.0 && max == 0.0 && min.toRawBits() >= 0L && max.toRawBits() < 0L) {
+            throw IllegalArgumentException("0.0 > -0.0")
+        }
+        if (value < min) return min
+        if (value > max) return max
+        if (value == 0.0) {
+            if (min == 0.0 && min.toRawBits() >= 0L) return min
+            if (max == 0.0 && max.toRawBits() < 0L) return max
+        }
+        return value
     }
 
     public fun ceil(value: kotlin.Double): kotlin.Double = kotlinCeil(value)
