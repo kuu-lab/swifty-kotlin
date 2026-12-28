@@ -5288,6 +5288,57 @@ private fun caseEdgeKotlinTextIndexOfIgnoreCaseEdgeCases() {
     println("Hello".indexOf("hello", 0, true))
     println("Hello".lastIndexOf("LO", 4, true))
     println("Hello".indexOf("xyz", 0, true))
+    class BackwardNeedleText(var value: String, private val firstLength: Int?, private val replacement: String?, private val failLengthAt: Int) : CharSequence {
+        val trace = mutableListOf<String>()
+        private var lengths = 0
+        private var reads = 0
+        override val length: Int
+            get() {
+                lengths++
+                val size = if (lengths == 1 && firstLength != null) firstLength else value.length
+                trace.add("length:$size")
+                if (lengths == failLengthAt) error("backward-string-length-failure")
+                return size
+            }
+        override fun get(index: Int): Char {
+            trace.add("get:$index")
+            val ch = value[index]
+            reads++
+            if (reads == 1 && replacement != null) value = replacement
+            return ch
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unused")
+        override fun toString(): String = error("backward-string-rendered")
+    }
+    for (first in listOf(0, 1, 7)) {
+        for (needle in listOf("", "B", "a\u0000", "\uD800")) {
+            val receiver: CharSequence = BackwardNeedleText("a\u0000b\uD800", first, null, 0)
+            val trace = receiver as BackwardNeedleText
+            println(receiver.lastIndexOf(needle, ignoreCase = true))
+            println(trace.trace)
+        }
+    }
+    for (start in listOf(-1, 0, 2, 99)) {
+        val receiver: CharSequence = BackwardNeedleText("abc", null, null, 0)
+        val trace = receiver as BackwardNeedleText
+        println(receiver.lastIndexOf("", start, false))
+        println(receiver.lastIndexOf("bc", start, false))
+        println(trace.trace)
+    }
+    for (replacement in listOf("abzc", "", "a")) {
+        for (needle in listOf("ab", "zz")) {
+            val receiver: CharSequence = BackwardNeedleText("ab", null, replacement, 0)
+            val trace = receiver as BackwardNeedleText
+            try { println(receiver.lastIndexOf(needle, 99, false)) }
+            catch (_: IndexOutOfBoundsException) { println("backward-string:index-error") }
+            println(trace.trace)
+        }
+    }
+    val failing: CharSequence = BackwardNeedleText("abc", null, null, 3)
+    val failureTrace = failing as BackwardNeedleText
+    try { println(failing.lastIndexOf("", ignoreCase = false)) }
+    catch (error: IllegalStateException) { println(error.message) }
+    println(failureTrace.trace)
 }
 
 private fun caseEdgeKotlinTextTrimEdgeCases() {

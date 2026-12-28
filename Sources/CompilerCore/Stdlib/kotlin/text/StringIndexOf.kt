@@ -89,6 +89,32 @@ private fun forwardSearchStart(startIndex: Int, ignoreCase: Boolean, size: Int):
     return if (lowerClamped > size) size else lowerClamped
 }
 
+private fun lastIndexOfStringIndexed(
+    source: CharSequence,
+    needle: String,
+    startIndex: Int,
+    ignoreCase: Boolean
+): Int {
+    var position = startIndex.coerceAtMost(source.length - 1)
+    if (position < 0) return -1
+
+    // Keep the immutable String needle on the existing UTF-16 normalization path.
+    val needleChars = needle.toList()
+    val needleLength = needleChars.size
+    while (position >= 0) {
+        if (position <= source.length - needleLength) {
+            var offset = 0
+            while (offset < needleLength) {
+                if (!__kkCharsEqual(needleChars[offset], source[position + offset], ignoreCase)) break
+                offset++
+            }
+            if (offset == needleLength) return position
+        }
+        position--
+    }
+    return -1
+}
+
 // `startIndex == null` means "use the default" (upstream `lastIndex`).
 // Returns a negative value when the scan range is empty; callers must check.
 private fun backwardSearchStart(startIndex: Int?, ignoreCase: Boolean, size: Int): Int {
@@ -216,11 +242,20 @@ private fun lastIndexOfStringImpl(selfChars: List<Char>, needleChars: List<Char>
     return -1
 }
 
-public fun CharSequence.lastIndexOf(string: String, ignoreCase: Boolean = false): Int =
-    lastIndexOfStringImpl(this.toString().toList(), string.toList(), null, ignoreCase)
+public fun CharSequence.lastIndexOf(string: String, ignoreCase: Boolean = false): Int {
+    if (this !is String) {
+        val startIndex = this.length - 1
+        return lastIndexOfStringIndexed(this, string, startIndex, ignoreCase)
+    }
+    return lastIndexOfStringImpl(this.toString().toList(), string.toList(), null, ignoreCase)
+}
 
-public fun CharSequence.lastIndexOf(string: String, startIndex: Int, ignoreCase: Boolean = false): Int =
-    lastIndexOfStringImpl(this.toString().toList(), string.toList(), startIndex, ignoreCase)
+public fun CharSequence.lastIndexOf(string: String, startIndex: Int, ignoreCase: Boolean = false): Int {
+    if (this !is String) {
+        return lastIndexOfStringIndexed(this, string, startIndex, ignoreCase)
+    }
+    return lastIndexOfStringImpl(this.toString().toList(), string.toList(), startIndex, ignoreCase)
+}
 
 private fun lastIndexOfCharImpl(selfChars: List<Char>, char: Char, startIndex: Int?, ignoreCase: Boolean): Int {
     var pos = backwardSearchStart(startIndex, ignoreCase, selfChars.size)
