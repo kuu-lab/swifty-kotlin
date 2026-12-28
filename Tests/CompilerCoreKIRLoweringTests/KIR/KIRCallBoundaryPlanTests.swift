@@ -112,6 +112,42 @@ struct DefaultStubOwnerDecisionKIRTests {
 
 @Suite
 struct ReifiedCallTokenPlanKIRTests {
+    @Test(arguments: [false, true])
+    func classLiteralUsesCanonicalCapturedOrSymbolToken(captured: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let parameter = defineSemanticSymbol(
+            in: fixture, kind: .typeParameter, fqName: ["pkg", "T"], flags: [.reifiedTypeParameter]
+        )
+        let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter)
+        let capturedToken: KIRExprID? = captured ? fixture.kirArena.appendTemporary(type: fixture.types.intType) : nil
+        if let capturedToken {
+            fixture.driver.ctx.setLocalValue(capturedToken, for: tokenSymbol)
+        }
+        let type = fixture.types.make(.typeParam(TypeParamType(symbol: parameter)))
+        let expression = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("T"), makeRange()))
+        var instructions: [KIRInstruction] = []
+        _ = fixture.driver.callLowerer.lowerKClassReflectMemberCall(
+            expression, classRefTargetType: type, memberName: "simpleName", args: [],
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner,
+            propertyConstantInitializers: [:], instructions: &instructions
+        )
+        let create = try #require(kirCalls(in: instructions).first {
+            $0.callee == KIRRuntimeFunction.kClassCreate.name(in: fixture.interner)
+        })
+        let token = try #require(create.arguments.first)
+        if let capturedToken {
+            #expect(token == capturedToken)
+            #expect(!instructions.contains {
+                if case let .constValue(_, .symbolRef(symbol)) = $0 { return symbol == tokenSymbol }
+                return false
+            })
+        } else {
+            #expect(fixture.kirArena.expr(token) == .symbolRef(tokenSymbol))
+            #expect(fixture.kirArena.exprType(token) == fixture.types.intType)
+            #expect(instructions.first == .constValue(result: token, value: .symbolRef(tokenSymbol)))
+        }
+    }
+
     @Test func sourceCallsForwardNullableAndDefinitelyNonNullReifiedTypesAndEraseUnreifiedTypes() throws {
         let source = """
         inline fun <reified T> consume(value: T): Int = 0

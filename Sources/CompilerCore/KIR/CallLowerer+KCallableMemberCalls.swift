@@ -103,7 +103,8 @@ extension CallLowerer {
         // This nominal bootstrap bridge owns only name and returnType.
         // Other reflective metadata belongs to the selected interface getter
         // or the existing KFunction member-specific runtime route below.
-        guard calleeStr == "name" || calleeStr == "returnType" else { return nil }
+        guard calleeStr == "name" || calleeStr == "returnType",
+              let runtimeCallee = Self.kFunctionMemberMap[calleeStr] else { return nil }
         guard isKCallableReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
         guard let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
               !sema.symbols.isSourceBackedSymbol(propertySymbol)
@@ -114,7 +115,7 @@ extension CallLowerer {
         return lowerReflectiveMemberRead(
             exprID,
             receiverExpr: receiverExpr,
-            runtimeCallee: calleeStr == "name" ? "__kk_kcallable_get_name" : "__kk_kcallable_get_return_type",
+            runtimeCallee: runtimeCallee,
             fallbackType: calleeStr == "name" ? sema.types.stringType : sema.types.anyType,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
@@ -134,6 +135,7 @@ extension CallLowerer {
     ) -> Bool {
         let memberName = interner.resolve(calleeName)
         guard (memberName == "name" || memberName == "returnType"),
+              let runtimeCallee = Self.kFunctionMemberMap[memberName],
               let propertySymbol,
               !sema.symbols.isSourceBackedSymbol(propertySymbol),
               isKCallableReceiverType(receiverType, sema: sema, interner: interner)
@@ -141,9 +143,7 @@ extension CallLowerer {
             return false
         }
         emitNonThrowingCall(
-            callee: interner.intern(
-                memberName == "name" ? "__kk_kcallable_get_name" : "__kk_kcallable_get_return_type"
-            ),
+            callee: interner.intern(runtimeCallee),
             arg: receiverID,
             result: result,
             into: &instructions
