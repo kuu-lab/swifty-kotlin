@@ -334,22 +334,13 @@ final class CallSupportLowerer {
         var effectiveParameterTypes: [TypeID] = []
         effectiveParameterTypes.reserveCapacity(paramCount)
         for (index, (paramSymbol, paramType)) in zip(signature.valueParameterSymbols, signature.parameterTypes).enumerated() {
-            let effectiveType: TypeID
-            if index < isVararg.count, isVararg[index] {
-                if let list = runtimeReferenceVarargListType(
+            let effectiveType = isVararg[index]
+                ? runtimeReferenceVarargListType(
                     at: index, functionSymbol: originalSymbol, signature: signature, sema: sema, interner: interner
-                ) {
-                    effectiveType = list
-                } else if let primitiveArray = primitiveVarargArrayType(elementType: paramType, sema: sema, interner: interner) {
-                    effectiveType = primitiveArray
-                } else {
-                    effectiveType = referenceVarargArrayType(
-                        elementType: paramType, sema: sema, interner: interner
-                    ) ?? paramType
-                }
-            } else {
-                effectiveType = paramType
-            }
+                ) ?? primitiveVarargArrayType(elementType: paramType, sema: sema, interner: interner)
+                    ?? referenceVarargArrayType(elementType: paramType, sema: sema, interner: interner)
+                    ?? paramType
+                : paramType
             effectiveParameterTypes.append(effectiveType)
             params.append(KIRParameter(symbol: paramSymbol, type: effectiveType))
         }
