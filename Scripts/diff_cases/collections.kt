@@ -3060,6 +3060,53 @@ private fun caseCodegenListMapIndexedNotNullToUsesRuntimeHelper() {
     println(dest)
     println(returned)
     println(dest.size)
+    class NullableMapObservedList(
+        val values: MutableList<Int?>, val trace: MutableList<String>, val fail: String?
+    ) : AbstractList<Int?>() {
+        override val size: Int get() { trace.add("size"); return values.size }
+        override fun get(index: Int): Int? { trace.add("get:$index"); return values[index] }
+        override fun iterator(): Iterator<Int?> {
+            trace.add("iterator")
+            if (fail == "iterator") error("iterator failure")
+            var index = 0
+            return object : Iterator<Int?> {
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): Int? {
+                    trace.add("next:$index")
+                    if (fail == "next" && index == 1) error("next failure")
+                    return values[index++]
+                }
+            }
+        }
+    }
+    for (operation in 0..3) {
+        for (fail in listOf(null, "iterator", "next", "transform")) {
+            val trace = mutableListOf<String>()
+            val input = mutableListOf<Int?>(0, null, 3)
+            val source: List<Int?> = NullableMapObservedList(input, trace, fail)
+            val destination = mutableListOf(99)
+            fun transform(value: Int?): Int? {
+                trace.add("transform:$value")
+                if (value == 0) input[2] = 4
+                if (fail == "transform" && value == null) error("transform failure")
+                return value
+            }
+            try {
+                when (operation) {
+                    0 -> println(source.mapNotNull { transform(it) })
+                    1 -> println(source.mapIndexedNotNull { index, value ->
+                        trace.add("index:$index"); transform(value)
+                    })
+                    2 -> println(source.mapNotNullTo(destination) { transform(it) } === destination)
+                    3 -> println(source.mapIndexedNotNullTo(destination) { index, value ->
+                        trace.add("index:$index"); transform(value)
+                    } === destination)
+                }
+            } catch (e: IllegalStateException) { println(e.message) }
+            println(destination)
+            println(trace)
+        }
+    }
 }
 
 private fun caseCodegenListMapUsesRuntimeHelper() {
