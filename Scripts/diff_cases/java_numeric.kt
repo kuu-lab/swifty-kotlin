@@ -2,6 +2,27 @@
 import java.lang.Math.*
 import java.util.Random
 
+private fun printDurationNegation(value: java.time.Duration, multiply: Boolean) {
+    try {
+        val result = if (multiply) value.multipliedBy(-1L) else value.negated()
+        println(result.getSeconds())
+        println(result.getNano())
+        println(result.isZero())
+    } catch (e: ArithmeticException) {
+        println(e.message)
+    }
+}
+
+private fun caseDurationNegationBounds() {
+    for (seconds in longArrayOf(Long.MIN_VALUE, -1L, 0L, Long.MAX_VALUE)) {
+        for (nano in longArrayOf(0L, 1L, 999_999_999L)) {
+            val value = java.time.Duration.ofSeconds(seconds, nano)
+            printDurationNegation(value, false)
+            printDurationNegation(value, true)
+        }
+    }
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -73,6 +94,8 @@ private fun caseMathStarImport() {
 
 fun main() {
     caseJavaLangWrapperStaticSurface()
+    println("[DurationNegationBounds]")
+    caseDurationNegationBounds()
     println("[JavaUtilRandomMembers]")
     caseJavaUtilRandomMembers()
     println("[java_math_external_bridge]")

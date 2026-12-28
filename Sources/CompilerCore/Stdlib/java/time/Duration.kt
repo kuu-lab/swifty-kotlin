@@ -31,12 +31,21 @@ public class Duration private constructor(
     public fun multipliedBy(multiplicand: Long): Duration {
         if (isZero() || multiplicand == 0L) return ZERO
         if (multiplicand == 1L) return this
+        if (multiplicand == -1L) return negated()
         val secondsProduct = durationMultiplyExact(seconds, multiplicand)
         val nanosProduct = durationMultiplyExact(nano.toLong(), multiplicand)
         return ofSeconds(secondsProduct, nanosProduct)
     }
 
-    public fun negated(): Duration = ofSeconds(-seconds, -nano.toLong())
+    public fun negated(): Duration {
+        if (nano == 0) {
+            if (seconds == Long.MIN_VALUE) {
+                throw ArithmeticException("Exceeds capacity of Duration: 9223372036854775808000000000")
+            }
+            return ofSeconds(-seconds)
+        }
+        return ofSeconds(-1L - seconds, javaTimeNanosPerSecond - nano.toLong())
+    }
 
     public fun toDays(): Long = seconds / javaTimeSecondsPerDay
 
