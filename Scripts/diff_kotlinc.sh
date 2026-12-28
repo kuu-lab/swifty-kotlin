@@ -397,12 +397,18 @@ main_class() {
   # consuming later sections so CRC/read errors still reach pipefail.
   unzip -p "$1" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r' | awk '
     past_main { next }
-    /^$/ { if (reading) print value; reading = 0; past_main = 1; next }
-    /^Main-Class: / { value = substr($0, 13); reading = 1; next }
+    /^$/ { reading = 0; past_main = 1; next }
+    /^[Mm][Aa][Ii][Nn]-[Cc][Ll][Aa][Ss][Ss]: / { main_count++ }
+    /^Main-Class: / { value = substr($0, 13); reading = 1; found = 1; next }
     reading && /^ / { value = value substr($0, 2); next }
-    reading { print value; reading = 0 }
-    END { if (reading) print value }
-  ' | head -n 1
+    reading { reading = 0 }
+    END {
+      # Attribute names are case-insensitive and must be unique in the
+      # main section. Defer output until the complete stream is consumed.
+      if (main_count > 1) exit 1
+      if (found) print value
+    }
+  '
 }
 
 # Each ordinary produced JAR must contain its own declared launcher.
