@@ -417,7 +417,7 @@ extension TypeSystem {
                 return false
             }
             let children = symbols.declaredChildren(of: leftClass.classSymbol)
-            var abstractSignatures: [(SymbolID, FunctionSignature)] = []
+            var abstractSignatures: [FunctionSignature] = []
             for childID in children {
                 guard let childSym = symbols.symbol(childID),
                       childSym.kind == .function,
@@ -426,21 +426,18 @@ extension TypeSystem {
                 else {
                     continue
                 }
-                abstractSignatures.append((childID, signature))
+                abstractSignatures.append(signature)
             }
             guard abstractSignatures.count == 1 else { return false }
-            let samSignature = abstractSignatures[0].1
+            let samSignature = abstractSignatures[0]
             let typeParamSymbols = nominalTypeParameterSymbols(for: leftClass.classSymbol)
             guard typeParamSymbols.count == leftClass.args.count else { return false }
             let typeVarBySymbol = makeTypeVarBySymbol(typeParamSymbols)
             var substitution: [TypeVarID: TypeID] = [:]
-            for (index, arg) in leftClass.args.enumerated() {
-                guard index < typeParamSymbols.count else { break }
-                let tpSymbol = typeParamSymbols[index]
+            for (tpSymbol, arg) in zip(typeParamSymbols, leftClass.args) {
                 guard let typeVar = typeVarBySymbol[tpSymbol] else { continue }
                 switch arg {
-                case let .invariant(type): substitution[typeVar] = type
-                case let .out(type): substitution[typeVar] = type
+                case let .invariant(type), let .out(type): substitution[typeVar] = type
                 case .in, .star: substitution[typeVar] = anyType
                 }
             }
@@ -454,11 +451,9 @@ extension TypeSystem {
             )
             guard samParamTypes.count == rightFunction.params.count else { return false }
             guard samSignature.isSuspend == rightFunction.isSuspend else { return false }
-            for (samParam, rightParam) in zip(samParamTypes, rightFunction.params) {
-                // swiftlint:disable:next for_where
-                if !isSubtype(rightParam, samParam) { return false }
-            }
-            return isSubtype(samReturnType, rightFunction.returnType)
+            return zip(samParamTypes, rightFunction.params).allSatisfy { samParam, rightParam in
+                isSubtype(rightParam, samParam)
+            } && isSubtype(samReturnType, rightFunction.returnType)
 
         case let (.any(leftNullability), .any(rightNullability)):
             return nullabilitySubtype(leftNullability, rightNullability)
