@@ -97,15 +97,10 @@ extension DeclTypeChecker {
             ctx: ctx
         )
 
-        for declID in nestedObjects {
-            guard case let .objectDecl(objectDecl)? = ctx.ast.arena.decl(declID),
-                  let objectSymbol = ctx.sema.bindings.declSymbols[declID]
-            else { continue }
-            precheckIndependentObjectMemberProperties(
-                objectDecl, symbol: objectSymbol, ctx: classContext,
-                solver: solver, diagnostics: diagnostics
-            )
-        }
+        precheckIndependentNestedObjectProperties(
+            nestedObjects, lookupContext: ctx, objectContext: classContext,
+            solver: solver, diagnostics: diagnostics
+        )
         precheckIndependentNestedClassProperties(
             classDecl.nestedClasses, ctx: classContext,
             solver: solver, diagnostics: diagnostics
@@ -133,15 +128,10 @@ extension DeclTypeChecker {
             symbol: symbol,
             ctx: ctx
         )
-        for declID in nestedObjects {
-            guard case let .objectDecl(objectDecl)? = ctx.ast.arena.decl(declID),
-                  let objectSymbol = ctx.sema.bindings.declSymbols[declID]
-            else { continue }
-            precheckIndependentObjectMemberProperties(
-                objectDecl, symbol: objectSymbol, ctx: interfaceContext,
-                solver: solver, diagnostics: diagnostics
-            )
-        }
+        precheckIndependentNestedObjectProperties(
+            nestedObjects, lookupContext: ctx, objectContext: interfaceContext,
+            solver: solver, diagnostics: diagnostics
+        )
         precheckIndependentNestedClassProperties(
             interfaceDecl.nestedClasses, ctx: interfaceContext,
             solver: solver, diagnostics: diagnostics
@@ -196,12 +186,25 @@ extension DeclTypeChecker {
             objectDecl.nestedClasses, ctx: objectContext,
             solver: solver, diagnostics: diagnostics
         )
-        for declID in objectDecl.nestedObjects {
-            guard case let .objectDecl(nestedObject)? = ctx.ast.arena.decl(declID),
-                  let nestedSymbol = ctx.sema.bindings.declSymbols[declID]
+        precheckIndependentNestedObjectProperties(
+            objectDecl.nestedObjects, lookupContext: ctx, objectContext: objectContext,
+            solver: solver, diagnostics: diagnostics
+        )
+    }
+
+    private func precheckIndependentNestedObjectProperties(
+        _ declIDs: [DeclID],
+        lookupContext: TypeInferenceContext,
+        objectContext: TypeInferenceContext,
+        solver: ConstraintSolver,
+        diagnostics: DiagnosticEngine
+    ) {
+        for declID in declIDs {
+            guard case let .objectDecl(objectDecl)? = lookupContext.ast.arena.decl(declID),
+                  let objectSymbol = lookupContext.sema.bindings.declSymbols[declID]
             else { continue }
             precheckIndependentObjectMemberProperties(
-                nestedObject, symbol: nestedSymbol, ctx: objectContext,
+                objectDecl, symbol: objectSymbol, ctx: objectContext,
                 solver: solver, diagnostics: diagnostics
             )
         }
