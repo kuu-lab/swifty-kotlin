@@ -714,7 +714,7 @@ enum LeanParser {
                   GCRootClearanceScanInput(values: input),
                   capacityBoost: candidateCount + 1
               ), result.valid != 0 else { return nil }
-        return [UInt64(result.plan.count)] + result.plan
+        return result.plan
     }
 
     static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {

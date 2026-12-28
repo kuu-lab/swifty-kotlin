@@ -171,4 +171,20 @@ struct GCRootClearanceCodegenTests {
             candidates: [0], live: [], slots: [0: -1], rootCount: 2
         ) == nil)
     }
+
+    @Test
+    func clearancePlanPreservesEmptyAndRepeatedCandidateResults() {
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [], live: [], slots: [:], rootCount: 0
+        ) == [])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [2, 0, 2, 1, 0], live: [1], slots: [0: 1, 1: 2, 2: 0], rootCount: 3
+        ) == [2, 0, 2, 0])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [0, 1], live: [0, 1], slots: [0: 0, 1: 1], rootCount: 2
+        ) == [])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [-1], live: [], slots: [:], rootCount: 0
+        ) == nil)
+    }
 }
