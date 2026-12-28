@@ -401,7 +401,6 @@ extension CallLowerer {
             return adaptComparatorFactoryArgumentsForCollectionHOF(
                 calleeName: calleeName,
                 loweredArgIDs: closureAdapted,
-                argExprIDs: args.map(\.expr),
                 sema: sema,
                 arena: arena,
                 interner: interner,

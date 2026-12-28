@@ -111,41 +111,26 @@ extension CallLowerer {
         return finalArgs
     }
 
-    func makeComparatorObjectArgumentPair(
-        loweredComparatorID: KIRExprID,
-        sema: SemaModule,
-        arena: KIRArena,
-        instructions: inout [KIRInstruction]
-    ) -> [KIRExprID] {
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-        return [loweredComparatorID, zeroExpr]
-    }
+    private static let comparatorOnlyHOFNames: Set<String> = [
+        "sortWith", "maxWith", "maxWithOrNull", "minWith", "minWithOrNull",
+    ]
 
     func adaptComparatorFactoryArgumentsForCollectionHOF(
         calleeName: InternedString,
         loweredArgIDs: [KIRExprID],
-        argExprIDs: [ExprID],
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        let comparatorOnlyHOFNames: Set<String> = [
-            "sortWith", "maxWith", "maxWithOrNull", "minWith", "minWithOrNull",
-        ]
-        _ = argExprIDs
-        guard comparatorOnlyHOFNames.contains(interner.resolve(calleeName)),
+        guard Self.comparatorOnlyHOFNames.contains(interner.resolve(calleeName)),
               loweredArgIDs.count == 1,
               let comparatorArgID = loweredArgIDs.first
         else {
             return loweredArgIDs
         }
-        return makeComparatorObjectArgumentPair(
-            loweredComparatorID: comparatorArgID,
-            sema: sema,
-            arena: arena,
-            instructions: &instructions
-        )
+        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        return [comparatorArgID, zeroExpr]
     }
 }
