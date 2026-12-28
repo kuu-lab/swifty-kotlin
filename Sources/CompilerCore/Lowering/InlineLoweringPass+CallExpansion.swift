@@ -328,7 +328,13 @@ extension InlineLoweringPass {
                 let loweredThrownResult = thrownResult.map { expr -> KIRExprID in
                     InlineExprCloning.cloneOrReuseExpr(expr, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType)
                 }
-                var loweredArgs = args.map { InlineExprAliasing.resolveAlias(of: $0, aliases: localExprMap) }
+                // Without result channels neither clone above runs, so the
+                // earlier Lean-validated aliases are still authoritative.
+                var loweredArgs = if result == nil, thrownResult == nil {
+                    resolvedArgs
+                } else {
+                    args.map { InlineExprAliasing.resolveAlias(of: $0, aliases: localExprMap) }
+                }
 
                 // `Array<T>` stores erased values. A non-inlined generic body
                 // receives boxed type-parameter values, but inlining can
