@@ -1126,7 +1126,43 @@ private fun caseJvmRuntimeNumericMod() {
     println(1.0 / zero.mod(-two))
 }
 
+// KUU-3179: inline object init blocks must forward captures through enclosing lambdas.
+fun doSomething(action: () -> Unit) {
+    action()
+}
+
+class CompilerBug1(result: String) {
+    var result = "Failed"
+    init {
+        run { object { init { doSomething { completed(result) } } } }
+    }
+    fun completed(value: String) { this.result = value }
+}
+
+private fun case_kuu3179_nested_init_lambda_capture() {
+    println(CompilerBug1("OK").result)
+}
+
+// KUU-3590: preserve the enclosing receiver through run and an object initializer.
+class C(result: String) {
+    var result: String = "Failed"
+    init {
+        run {
+            object {
+                init { completed(result) }
+            }
+        }
+    }
+    fun completed(value: String) { this.result = value }
+}
+
+private fun case_kuu3590_nested_init_outer_member() { println(C("OK").result) }
+
 fun main() {
+    println("[kuu3179_nested_init_lambda_capture]")
+    case_kuu3179_nested_init_lambda_capture()
+    println("[kuu3590_nested_init_outer_member]")
+    case_kuu3590_nested_init_outer_member()
     caseJvmFloorDivNamedSafe()
     caseJvmRuntimeNumericMod()
     println("[jvm_m4_class_dispatch]"); case_jvm_m4_class_dispatch()
