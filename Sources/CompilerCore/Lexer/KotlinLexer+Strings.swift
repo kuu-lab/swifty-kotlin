@@ -276,12 +276,14 @@ extension KotlinLexer {
         while true {
             if stoppedForUnavailableScanner { return nil }
             guard byteCount() - scanPos <= scanCap else { return nil }
-            var input: [UInt64] = [UInt64(byteCount() - scanPos), UInt64(scanPos), UInt64(depth)]
-            input.reserveCapacity(3 + (byteCount() - scanPos))
+            let position = UInt64(scanPos)
+            let scanDepth = UInt64(depth)
+            var bodyBytes: [UInt8] = []
+            bodyBytes.reserveCapacity(byteCount() - scanPos)
             for index in scanPos ..< byteCount() {
-                input.append(UInt64(byte(at: index)))
+                bodyBytes.append(byte(at: index))
             }
-            guard let outcome = LeanParser.templateScan(input) else { return nil }
+            guard let outcome = LeanParser.templateScan(bytes: bodyBytes, pos: position, depth: scanDepth) else { return nil }
             guard !outcome.events.isEmpty else { return nil }
 
             var completed: (tokens: [Token], closeRange: SourceRange)?
