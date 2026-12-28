@@ -5482,6 +5482,27 @@ private fun caseIterableFilterDestinations() {
     val escape = mutableListOf<Int>()
     val escaped = escapeIterableFilterDestination(listOf(-1, 2, 4), escape)
     println("escape=$escaped:$escape")
+    for (fail in listOf("", "predicate", "add")) {
+        val events = mutableListOf<String>()
+        val input = iterableNaturalSortedTrace(arrayOf<String?>(null, "skip", "stop", "tail"), events)
+        val backing = mutableListOf<Any?>("seed")
+        val output: MutableList<Any?> = object : MutableList<Any?> by backing {
+            override fun add(element: Any?): Boolean {
+                events.add("add:$element")
+                if (fail == "add" && element == "stop") error(fail)
+                return backing.add(element)
+            }
+        }
+        try {
+            val answer = input.filterIndexedTo(output) { index, item ->
+                events.add("predicate:$index:$item")
+                if (fail == "predicate" && item == "stop") error(fail)
+                item != "skip"
+            }
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("$backing:$events")
+    }
 }
 
 private fun escapeIterableObservation(values: Iterable<Int>): Int {
