@@ -212,10 +212,37 @@ struct SamConstructorFactoryResolutionTests {
         fun interface Operation { fun apply(value: Char): Int }
         object CharOperation : Operation { override fun apply(value: Char): Int = 11 }
         fun <T : Number> Operation(block: Block<T>): Operation = CharOperation
-        fun main() { println(Operation { c: Char -> c.code }.apply('a')) }
+        fun main() {
+            println(Operation { c: Char -> c.code }.apply('a'))
+            println(Operation(block = { n: Int -> n }).apply('a'))
+        }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "An annotation violating factory bounds must permit raw SAM fallback: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let factory = try #require(sema.symbols.allSymbols().first {
+            $0.kind == .function && ctx.interner.resolve($0.name) == "Operation"
+        })
+        #expect(sema.bindings.callBindings.values.contains {
+            $0.chosenCallee == factory.id && $0.substitutedTypeArguments == [sema.types.intType]
+                && $0.parameterMapping == [0: 0]
+        })
+        let block = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("Block")]).first {
+            sema.symbols.symbol($0)?.kind == .interface
+        })
+        let operation = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("Operation")]).first {
+            sema.symbols.symbol($0)?.kind == .interface
+        })
+        var owners: Set<SymbolID> = []
+        for lambda in try sourceLambdas(in: ctx) {
+            let type = try #require(sema.bindings.samInterfaceType(for: lambda) ?? sema.bindings.exprType(for: lambda))
+            guard case let .classType(sam) = sema.types.kind(of: type) else {
+                Issue.record("Expected SAM interface for each selected lambda")
+                continue
+            }
+            owners.insert(sam.classSymbol)
+        }
+        #expect(owners == [block, operation])
     }
 
     @Test(arguments: ["42", "\"ok\""])
