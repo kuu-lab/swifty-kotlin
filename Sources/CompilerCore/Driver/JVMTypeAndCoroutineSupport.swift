@@ -462,7 +462,6 @@ struct LeanJVMNominalCaptureStoragePlan {
         let usesCapturedLocalType: Bool
     }
 
-    private static let inputWidth = 10
     private static let outputWidth = 10
 
     static func plan(_ candidates: [Facts]) -> [Row] {

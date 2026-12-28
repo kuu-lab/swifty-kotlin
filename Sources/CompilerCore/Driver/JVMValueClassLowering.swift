@@ -328,8 +328,8 @@ extension JVMProgramBuilder {
             if original.isConstructor {
                 // Kotlin adds the marker for value-class constructor parameters,
                 // even when every source argument is explicit.
-                adapter.access = 2; adapter.metadataDescriptor = "(" + (physicalParameters + [.reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)]).map(\.descriptor).joined() + ")V"; additions[1] = adapter
                 let marker: JVMValueType = .reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)
+                adapter.access = 2; adapter.metadataDescriptor = "(" + (physicalParameters + [marker]).map(\.descriptor).joined() + ")V"; additions[1] = adapter
                 if physicalParameters.last?.referenceName != marker.referenceName {
                     physicalParameters.append(marker)
                     let c = try builder(owner, "<init>", physicalParameters, .unit, staticBody: false)
@@ -356,8 +356,6 @@ extension JVMProgramBuilder {
                 if let exposed = functions.last(where: { !$0.isSynthetic }) {
                     defaultNames[f.reference.name + f.reference.descriptor] = exposed.reference.name
                     callableSignatures[owner + "." + f.reference.name + f.reference.descriptor] = exposed.reference.name + (exposed.metadataDescriptor ?? (exposed.isSuspend ? exposed.reference.suspendABI.descriptor : exposed.reference.descriptor))
-                }
-                if let exposed = functions.last(where: { !$0.isSynthetic }) {
                     for i in properties.indices {
                         func reference(_ original: JVMForeignMethod) -> JVMForeignMethod {
                             JVMForeignMethod(owner: owner, name: exposed.reference.name, descriptor: exposed.reference.descriptor, parameters: exposed.reference.parameters, result: exposed.reference.result, isStatic: (exposed.access ?? 0) & 8 != 0, isInterface: original.isInterface, isAbstract: exposed.isAbstract)
