@@ -290,7 +290,7 @@ private fun <T> collectionsMinOrMax(
     return selected
 }
 
-private class CollectionsCopiesBacking<E>(private val count: Int, private val element: E) : AbstractList<E>() {
+private class CollectionsCopiesBacking<E>(private val count: Int, private val element: E) : AbstractList<E>(), RandomAccess {
     override val size: Int get() = count
     override fun get(index: Int): E {
         if (index < 0 || index >= count) throw IndexOutOfBoundsException("Index: $index, Size: $count")
