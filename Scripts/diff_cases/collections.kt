@@ -1656,6 +1656,57 @@ private fun case_list_null_transform_preserves_zero() {
 private fun case_list_filter_not_even() {
     val values = listOf(1, 2, 3, 4)
     println(values.filterNot { it % 2 == 0 })
+    class FilterObservedList(
+        val values: MutableList<Int?>, val trace: MutableList<String>, val fail: String?
+    ) : AbstractList<Int?>() {
+        override val size: Int get() { trace.add("size"); return values.size }
+        override fun get(index: Int): Int? { trace.add("get:$index"); return values[index] }
+        override fun iterator(): Iterator<Int?> {
+            trace.add("iterator")
+            if (fail == "iterator") error("iterator failure")
+            var index = 0
+            return object : Iterator<Int?> {
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): Int? {
+                    trace.add("next:$index")
+                    if (fail == "next" && index == 1) error("next failure")
+                    return values[index++]
+                }
+            }
+        }
+    }
+    for (operation in 0..7) {
+        for (fail in listOf(null, "iterator", "next", "predicate")) {
+            val trace = mutableListOf<String>()
+            val input = mutableListOf<Int?>(1, null, 3)
+            val source: List<Int?> = FilterObservedList(input, trace, fail)
+            val dest = mutableListOf<Int?>(99)
+            val nonnullDest = mutableListOf(99)
+            fun predicate(value: Int?): Boolean {
+                trace.add("predicate:$value")
+                if (value == 1) input[2] = 4
+                if (fail == "predicate" && value == null) error("predicate failure")
+                return value != null && value % 2 == 0
+            }
+            try {
+                when (operation) {
+                    0 -> println(source.filter { predicate(it) })
+                    1 -> println(source.filterNot { predicate(it) })
+                    2 -> println(source.filterNotNull())
+                    3 -> println(source.filterIndexed { index, value -> trace.add("index:$index"); predicate(value) })
+                    4 -> println(source.filterTo(dest) { predicate(it) } === dest)
+                    5 -> println(source.filterNotTo(dest) { predicate(it) } === dest)
+                    6 -> println(source.filterNotNullTo(nonnullDest) === nonnullDest)
+                    7 -> println(source.filterIndexedTo(dest) { index, value ->
+                        trace.add("index:$index"); predicate(value)
+                    } === dest)
+                }
+            } catch (e: IllegalStateException) { println(e.message) }
+            println(dest)
+            println(nonnullDest)
+            println(trace)
+        }
+    }
 }
 
 private fun case_list_indexed_foreach_map_filter() {
