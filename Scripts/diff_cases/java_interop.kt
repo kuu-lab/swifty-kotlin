@@ -458,6 +458,17 @@ private fun printDurationNormalization(seconds: Long, adjustment: Long) {
     } catch (e: ArithmeticException) { println("normalization overflow") }
 }
 
+private fun printDurationNanoShift(value: java.time.Duration, amount: Long, subtract: Boolean) {
+    try {
+        val shifted = if (subtract) value.minusNanos(amount) else value.plusNanos(amount)
+        println(shifted.getSeconds())
+        println(shifted.getNano())
+        println(shifted.isZero())
+    } catch (e: ArithmeticException) {
+        println(e.message)
+    }
+}
+
 private fun caseJavaDurationNormalizationOverflow() {
     printDurationNormalization(1L, -1_000_000_000L)
     printDurationNormalization(0L, -1L)
@@ -470,6 +481,21 @@ private fun caseJavaDurationNormalizationOverflow() {
     printDurationNormalization(Long.MIN_VALUE, -1L)
     printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_000L)
     printDurationNormalization(Long.MIN_VALUE + 1L, -1_000_000_001L)
+
+    println("[DurationNanoShifts]")
+    val value = java.time.Duration.ofSeconds(0L, 1L)
+    for (amount in longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE, -1L, 0L, 1L)) {
+        printDurationNanoShift(value, amount, false)
+        printDurationNanoShift(value, amount, true)
+    }
+    val minDuration = java.time.Duration.ofSeconds(Long.MIN_VALUE, 0L)
+    val maxDuration = java.time.Duration.ofSeconds(Long.MAX_VALUE, 999_999_999L)
+    printDurationNanoShift(minDuration, -1L, false)
+    printDurationNanoShift(minDuration, 1L, true)
+    printDurationNanoShift(maxDuration, 1L, false)
+    printDurationNanoShift(maxDuration, -1L, true)
+    printDurationNanoShift(maxDuration, 1_000_000_000L, false)
+    printDurationNanoShift(minDuration, 1_000_000_000L, true)
 }
 
 private fun digestContractHexMessageDigestSha2(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }

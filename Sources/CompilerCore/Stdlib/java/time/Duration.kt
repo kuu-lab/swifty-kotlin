@@ -20,13 +20,17 @@ public class Duration private constructor(
 
     public fun plusMillis(millisToAdd: Long): Duration = plus(ofMillis(millisToAdd))
 
-    public fun plusNanos(nanosToAdd: Long): Duration = ofSeconds(seconds, nano.toLong() + nanosToAdd)
+    public fun plusNanos(nanosToAdd: Long): Duration = ofSeconds(
+        java.lang.Math.addExact(seconds, nanosToAdd / javaTimeNanosPerSecond),
+        nano.toLong() + nanosToAdd % javaTimeNanosPerSecond
+    )
 
     public fun minusSeconds(secondsToSubtract: Long): Duration = plusSeconds(-secondsToSubtract)
 
     public fun minusMillis(millisToSubtract: Long): Duration = plusMillis(-millisToSubtract)
 
-    public fun minusNanos(nanosToSubtract: Long): Duration = plusNanos(-nanosToSubtract)
+    public fun minusNanos(nanosToSubtract: Long): Duration =
+        if (nanosToSubtract == Long.MIN_VALUE) plusNanos(Long.MAX_VALUE).plusNanos(1L) else plusNanos(-nanosToSubtract)
 
     public fun multipliedBy(multiplicand: Long): Duration {
         if (isZero() || multiplicand == 0L) return ZERO
