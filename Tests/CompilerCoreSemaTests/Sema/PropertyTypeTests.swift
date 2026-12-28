@@ -454,3 +454,30 @@ struct PropertyTypeOverrideTests {
         #expect(diag?.message == "type of 'var y: String' doesn't match the type of the overridden 'var' property 'val y: Int' defined in 'A'.")
     }
 }
+
+extension PropertyTypeOverrideTests {
+    @Test
+    func contextInitializerKeepsModuleAndFirstDeclarationMapping() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let ast = ASTModule(files: [], arena: ASTArena(), declarationCount: 0, tokenCount: 0)
+        let diagnostics = DiagnosticEngine()
+        let first = DeclID(rawValue: 1)
+        let duplicate = DeclID(rawValue: 2)
+        let other = DeclID(rawValue: 3)
+        let sharedSymbol = SymbolID(rawValue: 7)
+        let otherSymbol = SymbolID(rawValue: 9)
+        sema.bindings.bindDecl(first, symbol: sharedSymbol)
+        sema.bindings.bindDecl(duplicate, symbol: sharedSymbol)
+        sema.bindings.bindDecl(other, symbol: otherSymbol)
+        let expectedFirst = sema.bindings.declSymbols.first { $0.value == sharedSymbol }?.key
+        let context = OpenFinalOverrideContext(
+            ast: ast, symbols: symbols, bindings: sema.bindings, types: types,
+            diagnostics: diagnostics, interner: interner, compilationModuleName: "sample.module"
+        )
+        #expect(expectedFirst != nil)
+        #expect(interner.resolve(context.compilationModuleFQN) == "sample.module")
+        #expect(context.declBySymbol[sharedSymbol] == expectedFirst)
+        #expect(context.declBySymbol.count == 2)
+        #expect(context.declBySymbol[otherSymbol] == other)
+    }
+}
