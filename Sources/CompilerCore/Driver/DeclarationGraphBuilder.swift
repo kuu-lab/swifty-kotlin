@@ -64,6 +64,9 @@ public enum DeclarationGraphBuilder {
                 entries.map { DeclarationHashInput(range: $0.range, function: $0.fun) },
                 sourceLength: contents.count
             ))
+            func copy(_ range: Range<Int>) -> Data {
+                contents.subdata(in: (contents.startIndex + range.lowerBound)..<(contents.startIndex + range.upperBound))
+            }
             var ordinals: [String: Int] = [:]
             for (entry, plan) in zip(entries, plans) {
                 let qualified = package.isEmpty ? entry.name : "\(package).\(entry.name)"
@@ -71,11 +74,11 @@ public enum DeclarationGraphBuilder {
                 ordinals[qualified] = ordinal + 1
                 let id = "\(path)::\(qualified)#\(ordinal)"
 
-                let whole = contents.subdata(in: plan.whole)
-                let body = plan.body == plan.whole ? whole : contents.subdata(in: plan.body)
-                var signature = plan.signaturePrefix == plan.whole ? whole : contents.subdata(in: plan.signaturePrefix)
+                let whole = copy(plan.whole)
+                let body = plan.body == plan.whole ? whole : copy(plan.body)
+                var signature = plan.signaturePrefix == plan.whole ? whole : copy(plan.signaturePrefix)
                 if !plan.signatureSuffix.isEmpty {
-                    signature.append(contents.subdata(in: plan.signatureSuffix))
+                    signature.append(copy(plan.signatureSuffix))
                 }
                 if plan.appendBodyToSignature {
                     signature.append(body)
