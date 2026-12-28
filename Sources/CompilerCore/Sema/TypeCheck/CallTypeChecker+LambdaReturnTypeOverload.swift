@@ -1372,9 +1372,7 @@ extension CallTypeChecker {
                 if sema.types.isSubtype(inferredType, parameterType) {
                     continue
                 }
-                if !args[otherIndex].isSpread,
-                   integerLiteralFitsParameter(args[otherIndex].expr, parameterType: parameterType, ctx: ctx)
-                {
+                if integerLiteralFitsParameter(args[otherIndex].expr, parameterType: parameterType, ctx: ctx) {
                     continue
                 }
                 if forImplicitMemberApplicability,
@@ -1391,8 +1389,7 @@ extension CallTypeChecker {
                 {
                     return false
                 }
-                if !args[otherIndex].isSpread,
-                   case let .classType(parameterClass) = sema.types.kind(of: parameterType),
+                if case let .classType(parameterClass) = sema.types.kind(of: parameterType),
                    case let .classType(argumentClass) = sema.types.kind(of: inferredType),
                    !sema.types.isNominalSubtypeSymbol(argumentClass.classSymbol, of: parameterClass.classSymbol)
                 {
