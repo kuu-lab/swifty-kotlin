@@ -57,18 +57,10 @@ extension DataFlowSemaPhase {
                 in: type, inProgress: inProgress, depth: depth + 1, symbols: symbols, types: types
             )
         }
-        func expandArg(_ arg: TypeArg) -> TypeArg {
-            switch arg {
-            case let .invariant(inner): .invariant(expand(inner))
-            case let .out(inner): .out(expand(inner))
-            case let .in(inner): .in(expand(inner))
-            case .star: .star
-            }
-        }
         switch types.kind(of: typeID) {
         case let .classType(classType):
-            let newArgs = classType.args.map(expandArg)
-            let newEnclosingTypeArgs = classType.enclosingTypeArgs.map(expandArg)
+            let newArgs = classType.args.map { $0.mapTypes(expand) }
+            let newEnclosingTypeArgs = classType.enclosingTypeArgs.map { $0.mapTypes(expand) }
             if symbols.symbol(classType.classSymbol)?.kind == .typeAlias {
                 guard !inProgress.contains(classType.classSymbol),
                       let resolved = resolveTypeAliasUnderlying(

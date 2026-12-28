@@ -185,6 +185,33 @@ struct TypeAliasExpansionLeanTests {
         #expect(fixture.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ALIAS-DEPTH" }
             .compactMap(\.primaryRange) == [secondRange])
 
+        let box = define("Box", kind: .class, in: fixture)
+        let args: [TypeArg] = [.invariant(secondType), .out(secondType), .in(secondType), .star]
+        let enclosing: [TypeArg] = [.star, .in(secondType), .out(secondType), .invariant(secondType)]
+        let nested = fixture.types.make(.classType(ClassType(
+            classSymbol: box, args: args, enclosingTypeArgs: enclosing, nullability: .nullable
+        )))
+        let nullableInt = fixture.types.make(.primitive(.int, .nullable))
+        let expected = fixture.types.make(.classType(ClassType(
+            classSymbol: box, args: [.invariant(nullableInt), .out(nullableInt), .in(nullableInt), .star],
+            enclosingTypeArgs: [.star, .in(nullableInt), .out(nullableInt), .invariant(nullableInt)],
+            nullability: .nullable
+        )))
+        let phase = DataFlowSemaPhase()
+        #expect(phase.expandNestedTypeAliases(
+            in: nested, inProgress: [], depth: 0, symbols: fixture.symbols, types: fixture.types
+        ) == expected)
+        #expect(phase.expandNestedTypeAliases(
+            in: expected, inProgress: [], depth: 0, symbols: fixture.symbols, types: fixture.types
+        ) == expected)
+        #expect(phase.expandNestedTypeAliases(
+            in: nested, inProgress: [second], depth: 0, symbols: fixture.symbols, types: fixture.types
+        ) == nested)
+        #expect(phase.expandNestedTypeAliases(
+            in: nested, inProgress: [], depth: TypeCheckHelpers.maxAliasExpansionDepth,
+            symbols: fixture.symbols, types: fixture.types
+        ) == nested)
+
         let firstType = fixture.types.make(.classType(ClassType(classSymbol: first, args: [], nullability: .nonNull)))
         fixture.symbols.setTypeAliasUnderlyingType(firstType, for: second)
         DataFlowSemaPhase().validateTypeAliasCycles(
