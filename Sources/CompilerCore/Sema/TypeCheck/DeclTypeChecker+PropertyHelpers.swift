@@ -205,7 +205,7 @@ extension DeclTypeChecker {
         let delegateCallRange = ctx.ast.arena.exprRange(delegateExpr) ?? fallbackRange
         let delegateAccessorArgs = propertyDelegateAccessorArgumentTypes(
             for: symbol,
-            valueType: result,
+            valueType: nil,
             ctx: ctx
         )
         let getValueExpectedType = result
@@ -213,7 +213,7 @@ extension DeclTypeChecker {
         let getValueResolution = resolvePropertyDelegateFunction(
             named: getValueName,
             receiverType: delegateType,
-            argumentTypes: Array(delegateAccessorArgs.prefix(2)),
+            argumentTypes: delegateAccessorArgs,
             expectedType: getValueExpectedType,
             range: delegateCallRange,
             ctx: ctx,
@@ -286,10 +286,10 @@ extension DeclTypeChecker {
         let provideDelegateResolution = resolvePropertyDelegateFunction(
             named: provideDelegateName,
             receiverType: delegateType,
-            argumentTypes: Array(propertyDelegateProvideDelegateArgumentTypes(
+            argumentTypes: propertyDelegateProvideDelegateArgumentTypes(
                 for: symbol,
                 ctx: ctx
-            ).prefix(2)),
+            ),
             expectedType: expectedProvidedType,
             range: delegateCallRange,
             ctx: ctx,
@@ -307,13 +307,13 @@ extension DeclTypeChecker {
             ) {
                 let actualAccessorArgs = propertyDelegateAccessorArgumentTypes(
                     for: symbol,
-                    valueType: result,
+                    valueType: nil,
                     ctx: ctx
                 )
                 let actualGetValueResolution = resolvePropertyDelegateFunction(
                     named: getValueName,
                     receiverType: actualDelegateType,
-                    argumentTypes: Array(actualAccessorArgs.prefix(2)),
+                    argumentTypes: actualAccessorArgs,
                     expectedType: result,
                     range: delegateCallRange,
                     ctx: ctx,

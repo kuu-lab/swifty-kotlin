@@ -178,11 +178,15 @@ struct DelegateReceiverProjectionTests {
             operator fun Delegate<String>?.getValue(host: Any?, property: Any?): String = this?.value ?: ""
 
             val answer: String by nullableDelegate()
+            val inferred by nullableDelegate()
             """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: ["projection", "answer"].map(ctx.interner.intern)))
         let getter = try #require(sema.symbols.lookup(fqName: ["projection", "getValue"].map(ctx.interner.intern)))
-        #expect(sema.symbols.delegateGetValueSymbol(for: property) == getter)
+        for name in ["answer", "inferred"] {
+            let property = try #require(sema.symbols.lookup(fqName: ["projection", name].map(ctx.interner.intern)))
+            #expect(sema.symbols.delegateGetValueSymbol(for: property) == getter)
+            #expect(sema.symbols.propertyType(for: property) == sema.types.stringType)
+        }
     }
 
     @Test
