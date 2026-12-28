@@ -372,12 +372,8 @@ public final class Server: @unchecked Sendable {
         pendingChanges.removeValue(forKey: uri)
         stateLock.unlock()
 
-        let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: text)
-        publishIfCurrent(
-            analysis,
-            uri: uri,
-            version: version,
-            generation: generation
+        analyzeAndPublish(
+            uri: uri, text: text, version: version, generation: generation
         )
     }
 
