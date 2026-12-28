@@ -99,11 +99,20 @@ struct RangeMembershipOverloadResolutionTests {
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             let parameterType = try #require(signature.parameterTypes.first)
             #expect(binding.parameterMapping == [0: 0])
+            #expect(signature.returnType == sema.types.booleanType)
+            let expectedResult: TypeID
+            if case .safeMemberCall = expression {
+                expectedResult = sema.types.makeNullable(sema.types.booleanType)
+            } else {
+                expectedResult = sema.types.booleanType
+            }
+            #expect(sema.bindings.exprType(for: id) == expectedResult)
             parameterTypes.append(parameterType)
             let parameterSymbol = try #require(signature.valueParameterSymbols.first)
             let parameter = try #require(sema.symbols.symbol(parameterSymbol))
             parameterNames.append(ctx.interner.resolve(parameter.name))
         }
+        #expect(parameterTypes.count == 4)
         #expect(parameterTypes.filter { $0 == sema.types.ulongType }.count == 2)
         #expect(parameterTypes.filter { $0 == sema.types.uintType }.count == 2)
         #expect(parameterNames.filter { $0 == "marker" }.count == 1)
@@ -137,6 +146,7 @@ struct RangeMembershipOverloadResolutionTests {
             let parameterSymbol = try #require(signature.valueParameterSymbols.first)
             let parameter = try #require(sema.symbols.symbol(parameterSymbol))
             #expect(binding.parameterMapping == [0: 0])
+            #expect(signature.returnType == sema.types.booleanType)
             boundParameters[ctx.interner.resolve(parameter.name)] = parameterType
         }
         #expect(boundParameters == ["marker": sema.types.intType, "value": sema.types.longType])
