@@ -3,6 +3,41 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct KIRVarargParameterTypeTests {
+    @Test
+    func varargArrayTypePrefersPrimitiveThenReferenceThenElement() {
+        let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
+        let types = fixture.types
+        let nullableInt = types.make(.primitive(.int, .nullable))
+
+        func lower(_ element: TypeID) -> TypeID {
+            kirVarargParameterType(elementType: element, sema: fixture.sema, interner: fixture.interner)
+        }
+
+        #expect(lower(types.intType) == types.intType)
+        #expect(lower(nullableInt) == nullableInt)
+
+        let array = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "Array"])
+        let referenceInt = types.make(.classType(ClassType(
+            classSymbol: array, args: [.out(types.intType)], nullability: .nonNull
+        )))
+        let referenceNullable = types.make(.classType(ClassType(
+            classSymbol: array, args: [.out(nullableInt)], nullability: .nonNull
+        )))
+        #expect(lower(types.intType) == referenceInt)
+        #expect(lower(nullableInt) == referenceNullable)
+
+        let intArray = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "IntArray"])
+        let primitiveInt = types.make(.classType(ClassType(
+            classSymbol: intArray, args: [], nullability: .nonNull
+        )))
+        #expect(lower(types.intType) == primitiveInt)
+        #expect(lower(nullableInt) == referenceNullable)
+    }
+}
+
+@Suite
 struct KIRInterfacePropertyDispatchTests {
     @Test
     func matchingMethodUsesFallbackOnlyWhenSignatureInformationIsMissing() {
