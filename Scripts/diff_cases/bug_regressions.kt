@@ -1,6 +1,7 @@
 import java.math.MathContext
 import java.math.RoundingMode
 import java.util.Random as JavaRandom
+import kotlin.concurrent.getOrSet
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -65,6 +66,62 @@ private fun case_kuu1142_private_use_surrogate_collision() {
     println("%h".format("\uE800"))
     println("\uD800\uE000".replace('\uD800', 'z'))
     println("\uD800\uE000".replaceFirst("\uE000", "z")[0].code)
+}
+
+private fun case_kuu2018_thread_local_initial_value() {
+ val local = object : ThreadLocal<String>() { override fun initialValue(): String = "value" }
+ println(local.get())
+ println(local.get())
+}
+
+class Value {
+    fun reset(): String = "reset"
+}
+
+class ProtectedLocal : ThreadLocal<String>() {
+    protected override fun initialValue(): String = "protected"
+}
+
+private fun case_kuu2018_thread_local_contracts() {
+    var calls = 0
+    val local: ThreadLocal<String> = object : ThreadLocal<String>() {
+        override fun initialValue(): String {
+            calls++
+            return "value"
+        }
+    }
+    println(local.get())
+    println(local.get())
+    println(local.getOrSet { "unused" })
+    println(calls)
+    println(ProtectedLocal().get())
+
+    var nullCalls = 0
+    val nullable = object : ThreadLocal<String>() {
+        override fun initialValue(): String? {
+            nullCalls++
+            return null
+        }
+    }
+    println(nullable.get())
+    println(nullable.get())
+    println(nullCalls)
+    println(nullable.getOrSet { "fallback" })
+    println(nullable.get())
+    println(nullCalls)
+
+    val direct = ThreadLocal<String>()
+    println(direct.get())
+    println(direct.getOrSet { "direct" })
+    println(direct.getOrSet { "unused" })
+    val ints = ThreadLocal<Int>()
+    println(ints.getOrSet { 42 })
+    println(ints.get())
+    println(ints.getOrSet { 99 })
+    val values = object : ThreadLocal<Value>() {
+        override fun initialValue() = Value()
+    }
+    println(values.get().reset())
 }
 
 // KUU-1110: CharDirectionality uses the standard enum API.
@@ -2847,6 +2904,10 @@ fun main() {
     case_kuu4593_definitely_null_assertion_npe()
     println("[kuu4595_local_class_member_return_inference]")
     case_kuu4595_local_class_member_return_inference()
+    println("[kuu2018_thread_local_initial_value]")
+    case_kuu2018_thread_local_initial_value()
+    println("[kuu2018_thread_local_contracts]")
+    case_kuu2018_thread_local_contracts()
     println("[kuu3597_inner_local_capture_with_outer_field] ${caseKuu3597InnerLocalCaptureWithOuterField()}")
     println("[kuu626_string_compareto_utf16_surrogate_order]")
     case_kuu626_string_compareto_utf16_surrogate_order()
