@@ -24,8 +24,10 @@ package struct ZipArchive: Sendable {
         try self.init(bytes: Array(data))
     }
 
+    static let defaultMaximumTotalBytes = 1024 * 1024 * 1024
+
     package init(bytes: [UInt8]) throws {
-        try self.init(bytes: bytes, maximumEntryBytes: 256 * 1024 * 1024, maximumTotalBytes: 1024 * 1024 * 1024)
+        try self.init(bytes: bytes, maximumEntryBytes: 256 * 1024 * 1024, maximumTotalBytes: Self.defaultMaximumTotalBytes)
     }
 
     init(bytes: [UInt8], maximumEntryBytes: Int, maximumTotalBytes: Int) throws {

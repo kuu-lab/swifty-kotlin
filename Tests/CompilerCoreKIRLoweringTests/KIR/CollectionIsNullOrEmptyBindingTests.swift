@@ -4,6 +4,36 @@ import Testing
 
 @Suite
 struct CollectionIsNullOrEmptyBindingTests {
+    @Test
+    func memberPlannerPreservesOwnerAndExtensionSymbolTransport() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let base = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "Base"])
+        let child = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "Child"])
+        fixture.symbols.setDirectSupertypes([base], for: child)
+        let member = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "Base", "member"])
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [], returnType: fixture.types.intType), for: member
+        )
+        let receiverType = fixture.types.make(.classType(ClassType(classSymbol: child)))
+        let extensionMember = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "extensionProbe"])
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(receiverType: receiverType, parameterTypes: [], returnType: fixture.types.intType),
+            for: extensionMember
+        )
+        func select(_ owner: SymbolID, _ name: String, nullable: Bool = false) -> SymbolID? {
+            LeanMemberCallBindingPlanner.select(
+                rootOwner: owner, nullableReceiver: nullable, nonNullReceiverType: receiverType,
+                argumentTypes: [], calleeName: fixture.interner.intern(name),
+                sema: fixture.sema, interner: fixture.interner, ownerTypeArguments: []
+            )
+        }
+        #expect(select(child, "member") == member)
+        #expect(select(child, "extensionProbe", nullable: true) == extensionMember)
+        #expect(select(child, "extensionProbe") == nil)
+        #expect(select(SymbolID(rawValue: Int32.min), "member") == nil)
+        #expect(select(SymbolID(rawValue: Int32.max), "member") == nil)
+    }
+
     @Test(arguments: ["Collection", "List", "Set", "Map", "Array"])
     func selectedCollectionExtensionUsesOrdinaryCallAndUnboundProbeDoesNotFabricateBridge(_ family: String) throws {
         let fixture = makeKIRDirectLoweringFixture()

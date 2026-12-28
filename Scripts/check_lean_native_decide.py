@@ -219,6 +219,8 @@ def check(root: Path) -> list[str]:
                         f"the reviewed limit of {allowed} (lines {', '.join(map(str, lines))}). "
                         "Use kernel-checked decide or a structural proof."
                     )
+            elif path.suffix == ".lean" and not path.is_dir():
+                violations.append(f"{source / relative}: cannot check a non-regular proof source")
     return violations
 
 

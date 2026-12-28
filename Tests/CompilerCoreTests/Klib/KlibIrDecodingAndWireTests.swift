@@ -116,6 +116,51 @@ struct KlibIrDecodingTests {
     }
 
     @Test
+    func boundsRecursiveExpressionPathsWithoutResettingDepth() throws {
+        let base = scalar(1, 0) + scalar(2, 0)
+        let leaf = message(5, scalar(6, 42))
+        let paths: [(Int, ([UInt8]) -> [UInt8])] = [
+            // Modern expression: one decoder edge.
+            (127, { message(18, message(1, $0)) }),
+            (42, { message(10, message(1, message(3, $0))) }),
+            (25, { message(10, message(1, message(2, message(9, message(1, base) + scalar(2, 0) + message(3, $0))))) }),
+            // Legacy getClass: legacy retagging plus its nested expression.
+            (42, { message(1, message(12, message(1, $0))) }),
+            // Call receivers/arguments: expression -> callMemberAccess -> memberAccess -> expression.
+            (42, { message(8, scalar(1, 0) + message(2, message(3, message(1, $0)))) }),
+            (42, { message(8, scalar(1, 0) + message(2, message(6, message(1, $0)))) }),
+            // Function -> functionBase -> declarationBase -> annotation -> expression.
+            (25, { child in
+                let annotation = scalar(1, 1) + scalar(2, 0) + message(5, child)
+                let function = message(1, message(1, base + message(5, annotation)) + scalar(2, 0))
+                return message(36, message(1, function) + scalar(2, 0))
+            }),
+        ]
+        for (count, wrap) in paths {
+            let accepted = (0 ..< count).reduce(leaf) { bytes, _ in wrap(bytes) }
+            _ = try KlibIrDecoding.expression(ProtoFields(accepted))
+            #expect(throws: KlibFormatError.corruptProto("IR nesting depth exceeded")) {
+                _ = try KlibIrDecoding.expression(ProtoFields(wrap(accepted)))
+            }
+        }
+        // Many siblings are not deep nesting.
+        let siblings = (0 ..< 256).flatMap { _ in message(1, leaf) }
+        let wide = try KlibIrDecoding.expression(ProtoFields(message(29, siblings)))
+        guard case .stringConcat(let arguments) = wide.kind else { Issue.record("expected string concat"); return }
+        #expect(arguments.count == 256)
+    }
+
+    @Test
+    func boundsRecursiveStatementPaths() throws {
+        let leaf = message(7, scalar(1, 1))
+        let accepted = (0 ..< 63).reduce(leaf) { bytes, _ in message(4, message(1, bytes)) }
+        _ = try KlibIrDecoding.statement(ProtoFields(accepted))
+        #expect(throws: KlibFormatError.corruptProto("IR nesting depth exceeded")) {
+            _ = try KlibIrDecoding.statement(ProtoFields(message(4, message(1, accepted))))
+        }
+    }
+
+    @Test
     func rejectsUnknownRequiredEnums() {
         let constant = message(5, scalar(6, 42))
         let typeOp = scalar(1, 255) + scalar(2, 0) + message(3, constant)

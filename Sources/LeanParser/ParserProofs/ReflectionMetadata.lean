@@ -1046,27 +1046,14 @@ namespace ParserProofs.KotlinMetadataD1Decode
 def lowSevenBits (unit : Nat) : Nat := ((unit + 65535) % 65536) % 128
 
 def packLoop (units : List Nat) (buffer bits : Nat) (acc : List UInt8) : List UInt8 :=
-  match units with
-  | [] => acc.reverse
-  | unit :: rest =>
-    let nextBuffer := buffer + lowSevenBits unit * 2 ^ bits
-    let nextBits := bits + 7
-    if nextBits >= 8 then
-      packLoop rest (nextBuffer / 256) (nextBits - 8) (UInt8.ofNat (nextBuffer % 256) :: acc)
-    else
-      packLoop rest nextBuffer nextBits acc
+  KotlinMetadata.unpack7 units buffer bits acc
 
 def packLegacy (units : List Nat) : List UInt8 := packLoop units 0 0 []
 
-def decodeUnits : List Nat → List UInt8
-  | [] => []
-  | marker :: rest =>
-    if marker == 0 then
-      rest.map fun unit => UInt8.ofNat (unit % 256)
-    else if marker == 0xFFFF then
-      packLegacy rest
-    else
-      packLegacy (marker :: rest)
+def decodeUnits (units : List Nat) : List UInt8 :=
+  match KotlinMetadata.payload true units with
+  | (.direct, data) => data.map fun unit => UInt8.ofNat (unit % 256)
+  | (.legacy, data) => packLegacy data
 
 theorem empty_input_decodes_empty : decodeUnits [] = [] := rfl
 

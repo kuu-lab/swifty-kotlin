@@ -3,6 +3,80 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct LegacyTransformSourceArityTests {
+    @Test(arguments: ["chunked", "zip"])
+    func sourceArityRemainsSeparateFromExpandedCallbackSlots(member: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let list = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "List"])
+        let listType = fixture.types.make(.classType(ClassType(
+            classSymbol: list, args: [.invariant(fixture.types.intType)], nullability: .nonNull
+        )))
+        let receiver = appendTypedExpr(.nameRef(fixture.interner.intern("receiver"), range),
+            type: listType, fixture: fixture)
+        let firstType = member == "chunked" ? fixture.types.intType : listType
+        let first = appendTypedExpr(.nameRef(fixture.interner.intern("first"), range),
+            type: firstType, fixture: fixture)
+        let callback = appendTypedExpr(
+            .callableRef(receiver: nil, member: fixture.interner.intern("callback"), range: range),
+            type: fixture.types.anyType, fixture: fixture
+        )
+        let arena = fixture.kirArena
+        let loweredReceiver = arena.appendTemporary(type: listType)
+        let loweredFirst = arena.appendTemporary(type: firstType)
+        let loweredCallback = arena.appendTemporary(type: fixture.types.anyType)
+        let environment = arena.appendTemporary(type: fixture.types.intType)
+        let callbackSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["test", "callback"])
+        fixture.driver.ctx.registerCallableValue(loweredCallback, symbol: callbackSymbol,
+            callee: fixture.interner.intern("callback"), captureArguments: [environment], hasClosureParam: true)
+        fixture.bindings.markCollectionHOFLambdaExpr(callback)
+
+        let lowerer = fixture.driver.callLowerer
+        var normalizationInstructions: [KIRInstruction] = []
+        let expanded = lowerer.addCollectionHOFClosureArguments(
+            loweredArgIDs: [loweredCallback], argExprIDs: [callback], sema: fixture.sema,
+            arena: arena, interner: fixture.interner, instructions: &normalizationInstructions
+        )
+        try #require(expanded.count == 2)
+        #expect(arena.expr(expanded[0]) == .symbolRef(callbackSymbol))
+        #expect(expanded[1] == environment)
+        #expect(!normalizationInstructions.isEmpty)
+
+        let result = arena.appendTemporary(type: listType)
+        func lower(_ source: [CallArgument], normalized: [KIRExprID], into body: inout [KIRInstruction]) -> KIRExprID? {
+            lowerer.lowerLegacyListWindowChunkCall(
+                receiverExpr: receiver, calleeNameStr: member, args: source,
+                ast: fixture.ast, sema: fixture.sema, arena: arena, interner: fixture.interner,
+                chosenCallee: nil, loweredReceiverID: loweredReceiver, normalizedArgIDs: normalized,
+                parameterMapping: [:], result: result, instructions: &body
+            )
+        }
+        let sourceCallback = CallArgument(expr: callback)
+        let sourceFirst = CallArgument(expr: first)
+        let physical = [loweredFirst, loweredCallback]
+        var body: [KIRInstruction] = []
+        let expressionCount = arena.expressions.count
+        #expect(lower([sourceCallback], normalized: expanded, into: &body) == nil)
+        #expect(lower([sourceFirst, sourceFirst, sourceCallback], normalized: physical, into: &body) == nil)
+        #expect(body.isEmpty && arena.expressions.count == expressionCount)
+
+        #expect(lower([sourceFirst, sourceCallback], normalized: physical, into: &body) == result)
+        let calls = kirCalls(in: body)
+        try #require(calls.count == 1)
+        let bridge = calls[0]
+        #expect(fixture.interner.resolve(bridge.callee) == (member == "chunked"
+            ? "__kk_list_chunked_transform" : "__kk_list_zip_transform"))
+        try #require(bridge.arguments.count == 4)
+        #expect(bridge.arguments.prefix(2).elementsEqual([loweredReceiver, loweredFirst]))
+        #expect(arena.expr(bridge.arguments[2]) == .symbolRef(callbackSymbol))
+        #expect(bridge.arguments[3] == environment)
+        #expect(bridge.result == result && bridge.canThrow)
+        let thrown = try #require(bridge.thrownResult)
+        #expect(arena.exprType(thrown) == fixture.types.nullableAnyType)
+    }
+}
+
+@Suite
 struct CollectionChunkedBindingTests {
     @Test(arguments: [false, true])
     func selectedSourceChunkedCallbackSkipsRawHOFAdaptation(recovered: Bool) throws {
@@ -82,16 +156,21 @@ struct CollectionChunkedBindingTests {
             fun Iterable<Int>.chunked(size: Int, transform: (List<Int>) -> Char): List<Char>? = null
             fun chunkedTransform(values: List<Int>, fallback: Char): List<Char>? =
                 values.chunked(2) { fallback }
+            fun namedChunkedTransform(values: List<Int>, fallback: Char): List<Char>? =
+                values.chunked(size = 2) { fallback }
             """,
             includeStdlib: false
         )
-        let body = try findKIRFunctionBody(named: "chunkedTransform", in: try #require(ctx.kir), interner: ctx.interner)
+        let kir = try #require(ctx.kir)
         let symbols = try #require(ctx.sema).symbols
         let expectedFQName = ["kotlin", "collections", "chunked"].map(ctx.interner.intern)
-        #expect(body.contains { instruction in
-            guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction else { return false }
-            return symbols.symbol(symbol)?.fqName == expectedFQName
-        })
+        for name in ["chunkedTransform", "namedChunkedTransform"] {
+            let body = try findKIRFunctionBody(named: name, in: kir, interner: ctx.interner)
+            #expect(body.contains { instruction in
+                guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbols.symbol(symbol)?.fqName == expectedFQName
+            })
+        }
     }
 
     @Test
@@ -194,12 +273,30 @@ struct CollectionWindowedBindingTests {
             return
         }
         #expect(lowered == result)
-        #expect(instructions.contains { instruction in
+        let bridgeIndex = try #require(instructions.firstIndex { instruction in
             guard case let .call(nil, callee, args, returned, true, thrown?, _, _) = instruction else { return false }
             return fixture.interner.resolve(callee) == "__kk_list_windowed_transform"
                 && args.count == 6 && args.prefix(2).elementsEqual([loweredReceiver, loweredSize])
                 && returned == result && fixture.kirArena.exprType(thrown) == fixture.types.nullableAnyType
         })
+        guard case let .call(_, _, _, _, _, thrown?, _, _) = instructions[bridgeIndex] else {
+            Issue.record("Expected the checked windowed bridge")
+            return
+        }
+        let tail = Array(instructions.dropFirst(bridgeIndex + 1))
+        try #require(tail.count == 5)
+        guard case let .jumpIfNotNull(_, rethrowLabel) = tail[0],
+              case let .jump(continueLabel) = tail[1]
+        else {
+            Issue.record("Expected checked windowed continuation and rethrow labels")
+            return
+        }
+        #expect(tail == [
+            .jumpIfNotNull(value: thrown, target: rethrowLabel),
+            .jump(continueLabel), .label(rethrowLabel),
+            .rethrow(value: thrown), .label(continueLabel),
+        ])
+        #expect(rethrowLabel == continueLabel + 1)
     }
 }
 
@@ -253,22 +350,19 @@ struct ChunkedSizeCompatibilityTests {
         #expect(canThrow)
         let thrown = try #require(thrownOpt)
         #expect(fixture.kirArena.exprType(thrown) == fixture.types.nullableAnyType)
-        let jumpIndex = bridgeIndex + 1
-        try #require(instructions.indices.contains(jumpIndex))
-        guard case let .jumpIfNotNull(value, target) = instructions[jumpIndex] else {
+        let tail = Array(instructions.dropFirst(bridgeIndex + 1))
+        try #require(tail.count >= 5)
+        guard case let .jumpIfNotNull(_, rethrowLabel) = tail[0],
+              case let .jump(continueLabel) = tail[1]
+        else {
             Issue.record("The bridge must check the thrown slot immediately")
             return
         }
-        #expect(value == thrown)
-        let rethrowIndex = try #require(instructions.firstIndex { instruction in
-            guard case let .label(label) = instruction else { return false }
-            return label == target
-        }) + 1
-        try #require(instructions.indices.contains(rethrowIndex))
-        guard case let .rethrow(value) = instructions[rethrowIndex] else {
-            Issue.record("The exception branch must rethrow")
-            return
-        }
-        #expect(value == thrown)
+        #expect(Array(tail.prefix(5)) == [
+            .jumpIfNotNull(value: thrown, target: rethrowLabel),
+            .jump(continueLabel), .label(rethrowLabel),
+            .rethrow(value: thrown), .label(continueLabel),
+        ])
+        #expect(rethrowLabel == continueLabel + 1)
     }
 }

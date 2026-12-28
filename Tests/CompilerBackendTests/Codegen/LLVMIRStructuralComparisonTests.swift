@@ -360,8 +360,51 @@ struct LLVMIRStructuralComparisonTests {
             isInline: false
         )
         let functionID = arena.appendDecl(.function(function))
+
+        let lhsSymbol = SymbolID(rawValue: 3001)
+        let rhsSymbol = SymbolID(rawValue: 3002)
+        let lhs = arena.appendExpr(.symbolRef(lhsSymbol), type: types.intType)
+        let rhs = arena.appendExpr(.symbolRef(rhsSymbol), type: types.intType)
+        // This is a direct backend ABI-to-opcode contract, not source-language parity.
+        // No typed comparison or range-induction entries exist in KIRRuntimeFunction;
+        // these exact ABI inputs must remain independent of the emitter's predicate mapping.
+        let comparisons = [
+            ("kk_op_eq", "eq", "eq"),
+            ("kk_op_ne", "ne", "ne"),
+            ("kk_op_lt", "lt", "slt"),
+            ("kk_op_le", "le", "sle"),
+            ("__kk_int_range_induction_le", "range_induction_le", "sle"),
+            ("kk_op_gt", "gt", "sgt"),
+            ("kk_op_ge", "ge", "sge"),
+            ("kk_op_ult", "ult", "ult"),
+            ("kk_op_ule", "ule", "ule"),
+            ("kk_op_ugt", "ugt", "ugt"),
+            ("kk_op_uge", "uge", "uge"),
+        ]
+        var comparisonBody: [KIRInstruction] = [
+            .constValue(result: lhs, value: .symbolRef(lhsSymbol)),
+            .constValue(result: rhs, value: .symbolRef(rhsSymbol)),
+        ]
+        for (callee, _, _) in comparisons {
+            let result = arena.appendTemporary(type: types.booleanType)
+            comparisonBody.append(.call(callee: interner.intern(callee), arguments: [lhs, rhs], result: result, canThrow: false))
+        }
+        comparisonBody.append(.returnUnit)
+        let comparisonFunction = KIRFunction(
+            symbol: SymbolID(rawValue: 3003),
+            name: interner.intern("compareProbe"),
+            params: [
+                KIRParameter(symbol: lhsSymbol, type: types.intType),
+                KIRParameter(symbol: rhsSymbol, type: types.intType),
+            ],
+            returnType: types.unitType,
+            body: comparisonBody,
+            isSuspend: false,
+            isInline: false
+        )
+        let comparisonID = arena.appendDecl(.function(comparisonFunction))
         let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [functionID])],
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [functionID, comparisonID])],
             arena: arena
         )
         let backend = try LLVMBackend(
@@ -378,6 +421,12 @@ struct LLVMIRStructuralComparisonTests {
         // Self-comparison of real output always matches — the infrastructure
         // parses real backend IR without choking.
         #expect(Self.firstDifference(irText, irText) == nil)
+        for (offset, comparison) in comparisons.enumerated() {
+            let (_, name, predicate) = comparison
+            let index = offset + 2
+            #expect(irText.contains("%\(name)_\(index) = icmp \(predicate) i64 "))
+            #expect(irText.contains("%\(name)64_\(index) = zext i1 %\(name)_\(index) to i64"))
+        }
     }
 }
 #endif

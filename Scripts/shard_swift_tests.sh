@@ -376,6 +376,10 @@ if ! type_records="$(
             exec awk "$program" "$@"
         ' static-swift-discovery '
             function emit_decl(line, decl, parts, count) {
+                # Both alternatives require one of these exact literals.
+                if (!index(line, "struct") && !index(line, "class")) {
+                    return ""
+                }
                 if (match(line, /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*(struct|class)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
                     decl = substr(line, RSTART, RLENGTH)
                     count = split(decl, parts, /[[:space:]]+/)
@@ -385,6 +389,9 @@ if ! type_records="$(
             }
 
             function emit_extension(line, extension_decl) {
+                if (!index(line, "extension")) {
+                    return ""
+                }
                 if (match(line, /extension[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
                     extension_decl = substr(line, RSTART, RLENGTH)
                     sub(/^extension[[:space:]]+/, "", extension_decl)
@@ -435,7 +442,7 @@ if ! type_records="$(
                     next
                 }
 
-                if (line ~ /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*class[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[^{:]*:[^{]*XCTestCase/) {
+                if (index(line, "XCTestCase") && line ~ /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*class[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[^{:]*:[^{]*XCTestCase/) {
                     register_candidate(suite_name)
                     next
                 }

@@ -58,6 +58,54 @@ struct KIRLabelRelocationLeanTests {
     }
 
     @Test
+    func nominalBoxingConstantsPreserveEmissionContext() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Value"], flags: [.valueType])
+        let nominalType = fixture.types.make(
+            .classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull))
+        )
+        let classID = RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: owner, symbols: fixture.symbols, interner: fixture.interner
+        )
+        let value = fixture.kirArena.appendExpr(.intLiteral(7), type: nominalType)
+        let boxed = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let unboxed = fixture.kirArena.appendTemporary(type: nominalType)
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 4)
+        let range = SourceRange(start: location, end: location)
+        var body: KIRLoweringEmitContext = [.label(19)]
+        body.currentSourceRange = range
+        emitValueClassBoxCall(
+            value: value, classSymbol: owner, result: boxed,
+            types: fixture.types, symbols: fixture.symbols, interner: fixture.interner,
+            arena: fixture.kirArena, into: &body
+        )
+        emitValueClassUnboxCall(
+            value: boxed, classSymbol: owner, result: unboxed,
+            types: fixture.types, symbols: fixture.symbols, interner: fixture.interner,
+            arena: fixture.kirArena, into: &body
+        )
+
+        try #require(body.count == 5)
+        #expect(body.maxLabelID == 19)
+        #expect(body.instructionLocations == [nil, range, range, range, range])
+        for (index, operand, result) in [(1, value, boxed), (3, boxed, unboxed)] {
+            guard case let .constValue(token, .intLiteral(bits)) = body[index],
+                  case let .call(_, _, arguments, callResult, canThrow, thrownResult, _, _) = body[index + 1]
+            else {
+                Issue.record("expected adjacent nominal token and call")
+                continue
+            }
+            #expect(bits == classID)
+            #expect(fixture.kirArena.expr(token) == .intLiteral(classID))
+            #expect(fixture.kirArena.exprType(token) == fixture.types.intType)
+            #expect(token.rawValue == unboxed.rawValue + Int32((index + 1) / 2))
+            #expect(arguments == [operand, token])
+            #expect(callResult == result)
+            #expect(!canThrow && thrownResult == nil)
+        }
+    }
+
+    @Test
     func everyTargetKindRoundTripsThroughTheRelocationRows() {
         let value = KIRExprID(rawValue: 0)
         let body: [KIRInstruction] = [

@@ -33,11 +33,14 @@ def eligibleClass (triggers : List String) (entity : Entity) : Bool :=
   !hasFlag entity.flags flagPrecomputed &&
   hasTrigger triggers entity
 
-def classIndexes (triggers : List String) (entities : List Entity) : List Nat :=
+private def indexesWhere (accepts : Entity → Bool) (entities : List Entity) : List Nat :=
   (List.range entities.length).filter fun index =>
     match entities[index]? with
-    | some entity => eligibleClass triggers entity
+    | some entity => accepts entity
     | none => false
+
+def classIndexes (triggers : List String) (entities : List Entity) : List Nat :=
+  indexesWhere (eligibleClass triggers) entities
 
 def openableMemberKind (kind : Nat) : Bool :=
   kind == kindClass || kind == kindFunction || kind == kindProperty
@@ -54,10 +57,7 @@ def eligibleMember (classes : List Nat) (entity : Entity) : Bool :=
   !hasFlag entity.flags flagImported
 
 def memberIndexes (classes : List Nat) (entities : List Entity) : List Nat :=
-  (List.range entities.length).filter fun index =>
-    match entities[index]? with
-    | some entity => eligibleMember classes entity
-    | none => false
+  indexesWhere (eligibleMember classes) entities
 
 def selectOpen (triggers : List String) (entities : List Entity) : List Nat :=
   let classes := classIndexes triggers entities
@@ -66,10 +66,10 @@ def selectOpen (triggers : List String) (entities : List Entity) : List Nat :=
 def entity (kind parentPlusOne : Nat) (isPrivate : Bool) (flags : Nat) (annotations : List String) : Entity :=
   ⟨kind, parentPlusOne, isPrivate, flags, annotations⟩
 
-theorem mem_classIndexes_iff (triggers : List String) (entities : List Entity) (index : Nat) :
-    index ∈ classIndexes triggers entities ↔
-      ∃ e, entities[index]? = some e ∧ eligibleClass triggers e = true := by
-  unfold classIndexes
+private theorem mem_indexesWhere_iff (accepts : Entity → Bool) (entities : List Entity) (index : Nat) :
+    index ∈ indexesWhere accepts entities ↔
+      ∃ e, entities[index]? = some e ∧ accepts e = true := by
+  unfold indexesWhere
   simp only [List.mem_filter, List.mem_range]
   constructor
   · rintro ⟨hLt, hMatch⟩
@@ -83,22 +83,15 @@ theorem mem_classIndexes_iff (triggers : List String) (entities : List Entity) (
     refine ⟨hLt, ?_⟩
     simp [hAt, hElig]
 
+theorem mem_classIndexes_iff (triggers : List String) (entities : List Entity) (index : Nat) :
+    index ∈ classIndexes triggers entities ↔
+      ∃ e, entities[index]? = some e ∧ eligibleClass triggers e = true := by
+  exact mem_indexesWhere_iff (eligibleClass triggers) entities index
+
 theorem mem_memberIndexes_iff (classes : List Nat) (entities : List Entity) (index : Nat) :
     index ∈ memberIndexes classes entities ↔
       ∃ e, entities[index]? = some e ∧ eligibleMember classes e = true := by
-  unfold memberIndexes
-  simp only [List.mem_filter, List.mem_range]
-  constructor
-  · rintro ⟨hLt, hMatch⟩
-    refine ⟨entities[index], by simp [hLt], ?_⟩
-    simpa [hLt] using hMatch
-  · rintro ⟨e, hAt, hElig⟩
-    have hLt : index < entities.length := by
-      by_cases h : index < entities.length
-      · exact h
-      · simp [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hAt
-    refine ⟨hLt, ?_⟩
-    simp [hAt, hElig]
+  exact mem_indexesWhere_iff (eligibleMember classes) entities index
 
 theorem eligibleClass_iff (triggers : List String) (e : Entity) :
     eligibleClass triggers e = true ↔
@@ -596,7 +589,7 @@ def decodeWireExpr (words : Array Nat) (nodeCount : Nat) : Nat → Nat → Optio
       | _ => none
 
 def sliceWords (words : Array Nat) (start count : Nat) : Array Nat :=
-  (List.range count).foldl (fun values index => values.push (wordAt words (start + index))) #[]
+  Array.ofFn (fun index : Fin count => wordAt words (start + index.val))
 
 def natSum (values : Array Nat) : Nat :=
   values.toList.foldl (· + ·) 0
@@ -724,7 +717,7 @@ private def findByteLoopFast (bytes : List UInt8) (pos finish : Nat) (needle : U
   exact findByteFastGo_eq bytes pos finish needle fuel
 
 def findByte (bytes : List UInt8) (start : Nat) (needle : UInt8) : Option Nat :=
-  findByteLoop bytes start bytes.length needle (bytes.length + 1)
+  List.findIdx?.go (· == needle) (bytes.drop start) start
 
 structure PluginOption where
   pluginID : List UInt8
@@ -884,10 +877,7 @@ structure SPChild where
 def spIsWS (b : Nat) : Bool := b == 32 || b == 9 || b == 10 || b == 13
 
 def spTrim (bytes : List Nat) : List Nat :=
-  let rec dropWhileWS : List Nat → List Nat
-    | [] => []
-    | x :: xs => if spIsWS x then dropWhileWS xs else x :: xs
-  dropWhileWS (dropWhileWS bytes.reverse).reverse
+  ((bytes.reverse.dropWhile spIsWS).reverse).dropWhile spIsWS
 
 /-- Remove every occurrence of `value=` (the bytes of "value=").
     Fuel-bounded; the recursion consumes at least one byte per step, so
@@ -912,15 +902,16 @@ def spShape (bytes : List Nat) : Option (List Nat) :=
   else if trimmed.isEmpty then none
   else some trimmed
 
-/-- Only the first annotation argument participates; an empty shaped
-    result keeps the property name, matching the host fallback. -/
+private def spSerialName (args : List (List Nat)) : Option (List Nat) :=
+  args.head?.bind spShape
+
+/-- Only the first annotation argument participates; a failed shape
+    keeps the property name, matching the host fallback. A quoted empty
+    name remains a successful shape. -/
 def spSelectName (nameId : Nat) (args : List (List Nat)) : List Nat ⊕ Nat :=
-  match args.head? with
+  match spSerialName args with
+  | some shaped => .inl shaped
   | none => .inr nameId
-  | some a =>
-    match spShape a with
-    | some shaped => .inl shaped
-    | none => .inr nameId
 
 structure SPSelection where
   nameId : Nat
@@ -930,8 +921,6 @@ structure SPSelection where
 def spScan (children : List SPChild) : List SPSelection :=
   children.filterMap (fun c =>
     if !c.eligible then none
-    else match spSelectName c.nameId c.snArgs with
-      | .inl bytes => some ⟨c.nameId, some bytes⟩
-      | .inr id => some ⟨id, none⟩)
+    else some ⟨c.nameId, spSerialName c.snArgs⟩)
 
 end ParserProofs

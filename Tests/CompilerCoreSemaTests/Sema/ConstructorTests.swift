@@ -262,6 +262,18 @@ struct ConstructorLambdaExpectedTypeTests {
         #expect(errors.isEmpty, "Constructor arguments should type-check: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(!sema.bindings.constructorDelegationTargets.isEmpty)
+
+        if source.contains("class Derived<U> : Base<U>") {
+            let derived = try #require(ctx.symbol("Derived"))
+            let base = try #require(ctx.symbol("Base"))
+            let delegation = try #require(sema.bindings.constructorDelegationTargets.first {
+                sema.symbols.parentSymbol(for: $0.key) == derived
+                    && sema.symbols.parentSymbol(for: $0.value) == base
+            })
+            let binding = try #require(sema.bindings.constructorDelegationCallBinding(for: delegation.key))
+            #expect(binding.chosenCallee == delegation.value)
+            #expect(binding.parameterMapping == [0: 1, 1: 0])
+        }
     }
 
     @Test(arguments: [

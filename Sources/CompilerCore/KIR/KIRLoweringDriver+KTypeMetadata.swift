@@ -63,24 +63,12 @@ extension KIRLoweringDriver {
                 return nullable
             }
 
-            let isNullable: Int64 = switch sema.types.kind(of: type) {
-            case .nullableUnit:
-                1
-            case let .primitive(_, nullability), let .stringStruct(nullability), let .any(nullability),
-                 let .nothing(nullability):
-                nullability == .nullable ? 1 : 0
-            case let .classType(classType):
-                classType.nullability == .nullable ? 1 : 0
-            case let .typeParam(typeParameter):
-                typeParameter.nullability == .nullable ? 1 : 0
-            case let .kClassType(kClassType):
-                kClassType.nullability == .nullable ? 1 : 0
-            case let .functionType(functionType):
-                functionType.nullability == .nullable ? 1 : 0
-            default:
-                0
+            // KType reflection keeps the original intersection policy even
+            // when TypeSystem's general intersection nullability is nullable.
+            if case .intersection = sema.types.kind(of: type) {
+                return integer(0)
             }
-            return integer(isNullable)
+            return integer(sema.types.nullability(of: type) == .nullable ? 1 : 0)
         }
 
         func typeParameterVarianceOrdinal(for parameter: SymbolID) -> Int64 {

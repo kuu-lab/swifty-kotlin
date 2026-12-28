@@ -34,13 +34,17 @@ if sys.platform == "linux":
 if os.environ.get("BENCHMARK_FAKE_BLOCK") == "1":
     (output.parent / "child-started").write_text("ready")
     time.sleep(30)
+symlink_target = os.environ.get("BENCHMARK_FAKE_FIXTURE_SYMLINK")
+if symlink_target:
+    assert "--no-stdlib" in args
+    output.symlink_to(symlink_target)
 if os.environ.get("BENCHMARK_FAKE_FAIL") == "1":
     print("ordinary compiler failure", file=sys.stderr)
     sys.exit(7)
 if "--stdlib-only" in args:
     output.mkdir()
     (output / "manifest.json").write_text("{}")
-else:
+elif not symlink_target:
     output.write_text("KIR")
 if "time-phases" in args and os.environ.get("BENCHMARK_FAKE_OMIT_PHASE") != "1":
     print("===== Phase Timing Summary =====", file=sys.stderr)
@@ -60,6 +64,44 @@ common=(--compiler "$scratch/compiler with spaces"
 # Fake CLI validates tool mechanics without performing a real stdlib build.
 export BENCHMARK_DO_NOT_RECORD_THIS_SECRET="secret-sentinel"
 python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/smoke" --fixture "$scratch/fixture.kt" --codegen-parallel
+# The fresh fixture output path must be the artifact itself, not an alias
+# to preexisting external bytes. Preserve the child failure exit priority.
+printf 'external preexisting KIR\n' > "$scratch/external.kir"
+for kind in existing dangling failed; do
+    target="$scratch/external.kir"
+    if [[ "$kind" == dangling ]]; then target="$scratch/missing.kir"; fi
+    failure=0
+    if [[ "$kind" == failed ]]; then failure=1; fi
+    status=0
+    BENCHMARK_FAKE_FIXTURE_SYMLINK="$target" BENCHMARK_FAKE_FAIL="$failure" \
+      python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/symlink-$kind" \
+      --fixture "$scratch/fixture.kt" || status=$?
+    if [[ "$kind" == failed ]]; then
+        test "$status" -eq 7
+    else
+        test "$status" -eq 1
+    fi
+done
+python3 - "$scratch" <<'PYSYMLINK'
+import json
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+for kind in ("existing", "dangling", "failed"):
+    output = root / ("symlink-" + kind)
+    receipt = json.loads((output / "receipt.json").read_text())
+    assert (output / "fixture.kir").is_symlink()
+    assert receipt["receipt_stage"] == "finalized" and receipt["success"] is False
+    assert receipt["artifact_present"] is False and receipt["artifact_nonempty"] is False
+    assert "artifact_identity" not in receipt
+    if kind == "failed":
+        assert receipt["exit_code"] == 7 and "artifact_identity_error" not in receipt
+    else:
+        assert receipt["exit_code"] == 0 and receipt["artifact_identity_error"] == "fixture output must not be a symlink"
+assert (root / "external.kir").read_text() == "external preexisting KIR\n"
+assert not (root / "missing.kir").exists()
+print("PASS fixture symlink rejects without hashing external payload or masking producer exit")
+PYSYMLINK
 for cap in 1 2 12; do
     BENCHMARK_EXPECT_CAP="$cap" python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/cap-$cap" --codegen-parallel --codegen-jobs "$cap"
 done

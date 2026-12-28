@@ -95,6 +95,23 @@ struct BareAccessorParsingTests {
         #expect(lexed.diagnostics.diagnostics.map(\.code) == expectedDiagnosticCodes)
     }
 
+    @Test(arguments: [
+        ("var x: set", nil),
+        ("var x: set;", nil),
+        ("var x: inline set", nil),
+        ("var x: Int set", 4),
+        ("var x: Int set;", 4),
+        ("var x: () -> Int set", 7),
+        ("var x: set set", 4),
+        ("var x: Int = 1 set", nil),
+        ("var x set", nil),
+    ] as [(String, Int?)])
+    func inlineBareSetterRequiresAnInterveningTypeToken(source: String, expectedIndex: Int?) {
+        let lexed = lex(source)
+        let phase = BuildASTPhase(diagnostics: lexed.diagnostics)
+        #expect(phase.inlineAccessorStartIndex(in: Array(lexed.tokens.dropLast())) == expectedIndex)
+    }
+
     @Test
     func bareGetterDeclAnchorsAtAccessorKeyword() throws {
         let source = """

@@ -209,44 +209,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
     @discardableResult
-    func bindBundledListBinarySearchSource() -> Bool {
-        guard calleeName == knownNames.binarySearch else { return false }
-        guard (!isSequenceReceiver || isListFactoryReceiver),
-              receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
-        else {
-            return false
-        }
-        let sourceFQName = [interner.intern("kotlin"), interner.intern("collections"), calleeName]
-        let candidates = sema.symbols.lookupAll(fqName: sourceFQName).filter { candidate in
-            guard let signature = sourceBackedFunctionSignature(candidate),
-                  let signatureReceiver = signature.receiverType
-            else {
-                return false
-            }
-            return receiverClassifier.isConcreteListLikeType(signatureReceiver)
-        }
-        guard !candidates.isEmpty else { return false }
-
-        let callArgs: [CallArg] = args.map { arg in
-            CallArg.source(arg, type: sema.bindings.exprTypes[arg.expr] ?? sema.types.anyType, callRange: range, ast: ctx.ast)
-        }
-        let callExpr = CallExpr(range: range, calleeName: calleeName, args: callArgs)
-        let resolved = OverloadResolver().resolveCall(
-            candidates: candidates,
-            call: callExpr,
-            expectedType: sema.types.intType,
-            implicitReceiverType: receiverType,
-            ctx: sema
-        )
-        guard let chosenCallee = resolved.chosenCallee else { return false }
-        _ = bindCallAndResolveReturnType(id, chosen: chosenCallee, resolved: resolved, sema: sema)
-        return true
-    }
-
-    @discardableResult
     func bindBundledIterableSourceFunction(
         typeArguments: [TypeID],
-        matchingParameterTypes: [TypeID]? = nil,
         enforceTypeParameterCount: Bool = false,
         matchingReceiverElementType: TypeID? = nil,
         allowNominalIterableReceiver: Bool = false,
@@ -293,21 +257,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let substitution = Dictionary(uniqueKeysWithValues: typeArguments.enumerated().map {
                 (TypeVarID(rawValue: Int32($0.offset)), $0.element)
             })
-            if let matchingParameterTypes,
-               matchingParameterTypes.count == signature.parameterTypes.count,
-               !signature.typeParameterSymbols.isEmpty
-            {
-                for (parameterType, matchingType) in zip(signature.parameterTypes, matchingParameterTypes) {
-                    let substitutedParameterType = sema.types.substituteTypeParameters(
-                        in: parameterType,
-                        substitution: substitution,
-                        typeVarBySymbol: typeVarBySymbol
-                    )
-                    guard typeMatches(substitutedParameterType, matchingType) else {
-                        return false
-                    }
-                }
-            }
             if let matchingReceiverElementType,
                let (receiverClassType, _) = resolveClassTypeSymbol(
                    sema.types.substituteTypeParameters(
@@ -843,19 +792,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         extrasForParam.append(sema.types.anyType)
                     }
                 }
-                if extrasForParam.count == extraParamSymbols.count {
-                    inferredExtras = extrasForParam.map(Optional.some)
-                    inferredLambdaArgExpr = actualArgExpr
-                    break
-                }
+                inferredExtras = extrasForParam.map(Optional.some)
+                inferredLambdaArgExpr = actualArgExpr
+                break
             }
             if let inferredLambdaArgExpr {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(inferredLambdaArgExpr)
             }
             typeArguments.append(contentsOf: inferredExtras.map { $0 ?? sema.types.anyType })
-            if typeArguments.count < signature.typeParameterSymbols.count {
-                typeArguments.append(contentsOf: Array(repeating: sema.types.anyType, count: signature.typeParameterSymbols.count - typeArguments.count))
-            }
         }
         bindSelectedBundledSource(
             chosenCallee,

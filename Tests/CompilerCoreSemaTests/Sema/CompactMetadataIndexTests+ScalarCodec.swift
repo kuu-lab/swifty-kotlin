@@ -4,6 +4,56 @@ import Foundation
 import Testing
 
 extension CompactMetadataIndexTests {
+    private struct SingleRowTransportProbe: LeanWordRequest {
+        static let key: UInt64 = 42
+        static let inputWidth = 2
+        static let outputWidth = 1
+        let mode: UInt64
+        let payload: UInt64
+
+        func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int) {
+            words[start] = mode
+            words[start + 1] = payload
+        }
+
+        static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> UInt64? {
+            #expect(start == 0)
+            #expect(words.count == outputWidth)
+            let value = words[start]
+            if value == UInt64.max - 1 {
+                Issue.record("Rejected output must not be decoded")
+                return nil
+            }
+            return value == UInt64.max ? nil : value
+        }
+    }
+
+    @Test
+    func singleRowTransportPreservesBufferLayoutAndRejectsBeforeDecoding() throws {
+        let transport = LeanWordTransport(invoke: { input, count, output, capacity in
+            guard let input, let output, count == 3, capacity == 1, input[0] == 42 else {
+                return UInt64.max
+            }
+            switch input[1] {
+            case 0:
+                output[0] = input[2]
+                return 1
+            case 1:
+                output[0] = UInt64.max
+                return 1
+            default:
+                output[0] = UInt64.max - 1
+                return input[1] == 2 ? 0 : UInt64.max
+            }
+        })
+        #expect(try transport.call(SingleRowTransportProbe(mode: 0, payload: 0x12345678)) == 0x12345678)
+        for mode in UInt64(1) ... UInt64(3) {
+            #expect(throws: LeanWordError.self) {
+                _ = try transport.call(SingleRowTransportProbe(mode: mode, payload: 0))
+            }
+        }
+    }
+
     private func checkScalar<T: FixedWidthInteger>(
         _ value: T,
         bytes: [UInt8],

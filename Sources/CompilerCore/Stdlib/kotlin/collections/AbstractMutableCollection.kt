@@ -175,7 +175,7 @@ internal fun <T> addAllArray(
     destination: MutableCollection<in T>,
     elements: Array<out T>
 ): Boolean {
-    return addAllCollection(destination, arrayToList(elements))
+    return addAllCollection(destination, elements.asList())
 }
 
 private fun <T> addAllCollection(
@@ -207,9 +207,7 @@ internal fun <T> removeAllIterable(
     if (elements is Collection) {
         return removeAllCollection(destination, elements as Collection<T>)
     }
-    val list = mutableListOf<T>()
-    for (element in elements) list.add(element)
-    return removeAllCollection(destination, list)
+    return removeAllCollection(destination, elements.toList())
 }
 
 @IgnorableReturnValue
@@ -236,8 +234,7 @@ internal fun <T> removeAllArray(
     destination: MutableCollection<in T>,
     elements: Array<out T>
 ): Boolean {
-    val list = arrayToList(elements)
-    return list.size > 0 && removeAllCollection(destination, list)
+    return elements.size > 0 && removeAllCollection(destination, elements.asList())
 }
 
 private fun <T> removeAllCollection(
@@ -258,9 +255,7 @@ private fun <T> retainAllIterable(
     if (elements is Collection) {
         return retainAllCollection(destination, elements as Collection<T>)
     }
-    val list = mutableListOf<T>()
-    for (element in elements) list.add(element)
-    return retainAllCollection(destination, list)
+    return retainAllCollection(destination, elements.toList())
 }
 
 @IgnorableReturnValue
@@ -272,8 +267,7 @@ private fun <T> retainAllArray(
     destination: MutableCollection<in T>,
     elements: Array<out T>
 ): Boolean {
-    val list = arrayToList(elements)
-    return if (list.size > 0) retainAllCollection(destination, list) else retainNothing(destination)
+    return if (elements.size > 0) retainAllCollection(destination, elements.asList()) else retainNothing(destination)
 }
 
 @IgnorableReturnValue
@@ -295,7 +289,7 @@ private fun <T> retainAllCollection(
 ): Boolean = destination.retainAll(elements)
 
 private fun retainNothing(destination: MutableCollection<*>): Boolean {
-    val result = destination.size > 0
+    val result = !destination.isEmpty()
     destination.clear()
     return result
 }

@@ -2,6 +2,7 @@
 """Check repository layout and full-SHA pins for remote GitHub Actions."""
 
 from pathlib import Path
+import os
 import re
 import sys
 
@@ -42,18 +43,52 @@ def check_lean_layout() -> list[str]:
 def check_swift_test_names() -> list[str]:
     violations = []
     tests = ROOT / "Tests"
-    candidates = (path for path in tests.rglob("*.swift")
-                  if ("LeanMigration" in path.name or "LeanParity" in path.name
-                      or re.search(r"KUU-[0-9]+", path.name)))
-    for path in sorted(candidates):
-        relative = path.relative_to(tests)
-        if any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in relative.parts[:-1]):
-            continue
+    if not tests.is_dir():
+        return violations
+
+    excluded = {"Fixtures", "GoldenCases", "SharedFixtures"}
+    discovery_errors = []
+
+    def record_error(error):
+        discovery_errors.append(f"Cannot enumerate Swift test names: {error}")
+
+    def candidates():
+        for directory, dirs, files in os.walk(tests, onerror=record_error, followlinks=False):
+            # Every descendant of these lexical fixture directories was
+            # already excluded by the filename policy.
+            dirs[:] = [name for name in dirs if name not in excluded]
+            for name in dirs + files:
+                if os.path.normcase(name).endswith(".swift") and (
+                    "LeanMigration" in name or "LeanParity" in name
+                    or re.search(r"KUU-[0-9]+", name)
+                ):
+                    yield Path(directory) / name
+
+    for path in sorted(candidates()):
         violations.append(
             f"{path.relative_to(ROOT)} uses a retired migration/ticket filename. "
             "Use a feature or domain name for Swift tests."
         )
+    if discovery_errors:
+        violations.extend(sorted(discovery_errors))
     return violations
+
+
+def yaml_paths(extension: str) -> list[Path]:
+    # Preserve the absent-directory fixture behavior but never silently
+    # omit a subtree of an existing action directory on discovery failure.
+    if not GITHUB_DIR.is_dir():
+        return []
+
+    def fail(error):
+        raise error
+
+    suffix = os.path.normcase(extension)
+    return sorted(
+        Path(directory) / name
+        for directory, directories, files in os.walk(GITHUB_DIR, onerror=fail, followlinks=False)
+        for name in directories + files if os.path.normcase(name).endswith(suffix)
+    )
 
 
 def main() -> int:
@@ -64,7 +99,13 @@ def main() -> int:
 
     violations: list[str] = []
 
-    for path in sorted(GITHUB_DIR.rglob("*.yml")) + sorted(GITHUB_DIR.rglob("*.yaml")):
+    try:
+        paths = yaml_paths(".yml") + yaml_paths(".yaml")
+    except OSError as error:
+        print(f"Cannot enumerate GitHub Actions files: {error}", file=sys.stderr)
+        return 1
+
+    for path in paths:
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             match = USES_LINE.match(line)
             if match is None:

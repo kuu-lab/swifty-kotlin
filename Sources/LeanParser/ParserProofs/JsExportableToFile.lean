@@ -114,7 +114,7 @@ def isExportable (bytes : List UInt8) (nodeCount edgeCount : Nat) : Bool :=
   else
     let nodes := parseNodesFrom bytes 0 nodeCount
     let edges := parseEdgesFrom bytes (nodeCount * nodeWidth) 0 edgeCount
-    let results := evaluateNodes edges [] nodes
+    let results := evaluateNodesFastGo edges.toArray #[] nodes
     nodeCount > 0 && results.getD (nodeCount - 1) false
 
 theorem unit_depends_on_position

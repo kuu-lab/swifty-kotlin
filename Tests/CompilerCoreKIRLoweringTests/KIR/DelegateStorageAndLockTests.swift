@@ -184,6 +184,60 @@ struct LazyDelegateLockTests {
         #expect(select(Array(repeating: mode, count: 8) + [untyped, mode, initializer]) == untyped)
     }
 
+    @Test(arguments: [0, 1, 2, 3])
+    func delegateThunkForwardsReceiverAndCapturedParametersInOrder(captureMode: Int) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["delegateProperty"])
+        let receiverSymbol = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["receiver"])
+        let capturedSymbol = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["captured"])
+        let receiver = fixture.kirArena.appendExpr(.intLiteral(41), type: fixture.types.intType)
+        let captured = fixture.kirArena.appendExpr(.intLiteral(42), type: fixture.types.intType)
+        let hasReceiver = (captureMode & 1) != 0
+        let hasCapturedParameter = (captureMode & 2) != 0
+        if hasReceiver {
+            fixture.driver.ctx.setImplicitReceiver(symbol: receiverSymbol, exprID: receiver)
+        }
+        let delegateBody: FunctionBody?
+        if hasCapturedParameter {
+            fixture.driver.ctx.setLocalValue(captured, for: capturedSymbol)
+            let expr = appendTypedExpr(.nameRef(fixture.interner.intern("captured"), makeRange()),
+                                       type: fixture.types.intType, fixture: fixture)
+            fixture.bindings.bindIdentifier(expr, symbol: capturedSymbol)
+            delegateBody = .expr(expr, makeRange())
+        } else {
+            delegateBody = nil
+        }
+        let expectedCaptures = (hasReceiver ? [receiver] : []) + (hasCapturedParameter ? [captured] : [])
+        var emit = KIRLoweringEmitContext()
+        let result = fixture.driver.lowerDelegateLambdaBody(
+            delegateBody: delegateBody, propertySymbol: property, paramCount: 0,
+            shared: fixture.makeShared(), emit: &emit
+        )
+        let functions = fixture.driver.ctx.drainGeneratedCallableDecls().compactMap { fixture.kirArena.decl($0)?.function }
+        try #require(functions.count == 2)
+        let inner = functions[0]
+        let adapter = functions[1]
+        #expect(inner.params.count == expectedCaptures.count)
+        #expect(adapter.params.count == 1)
+        let call = try #require(kirCalls(to: inner.symbol, in: adapter.body).first)
+        #expect(call.arguments.count == expectedCaptures.count)
+        let stores = kirCalls(in: emit.instructions).filter { $0.canThrow }
+        #expect(stores.compactMap { $0.arguments.last } == expectedCaptures)
+        let create = try #require(kirCalls(in: emit.instructions).last)
+        #expect(create.result == result)
+        #expect(create.arguments.count == 2)
+        let pointer = try #require(create.arguments.first)
+        #expect(fixture.kirArena.expr(pointer) == .symbolRef(adapter.symbol))
+        if expectedCaptures.isEmpty {
+            let environment = try #require(create.arguments.last)
+            #expect(fixture.kirArena.expr(environment) == .intLiteral(0))
+        } else {
+            #expect(stores.allSatisfy { $0.arguments.first == create.arguments.last })
+        }
+        #expect(fixture.driver.ctx.activeImplicitReceiver()?.exprID == (hasReceiver ? receiver : nil))
+        #expect(fixture.driver.ctx.localValue(for: capturedSymbol) == (hasCapturedParameter ? captured : nil))
+    }
+
     @Test
     func passesLockToTopLevelAndMemberDelegateConstructors() throws {
         let source = """

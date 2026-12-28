@@ -71,6 +71,7 @@ extension ZipIterableProjectionTests {
                   function.fqName == ["kotlin", "collections", "zip"].map(ctx.interner.intern),
                   let parameter = sema.symbols.functionSignature(for: binding.chosenCallee)?.parameterTypes.first
             else { return nil }
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
             return resolveClassTypeSymbol(parameter, sema: sema)?.symbol.fqName
         }
         #expect(declarations.filter { $0 == ["kotlin", "Array"].map(ctx.interner.intern) }.count == 3)

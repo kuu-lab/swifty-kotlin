@@ -726,29 +726,11 @@ extension CallLowerer {
         }
 
         let chosen = callBinding.chosenCallee
-        let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
-            let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
-            driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
-                argumentExpr: argument.expr,
-                argumentIndex: argumentIndex,
-                ast: ast,
-                sema: sema,
-                callBinding: callBinding,
-                chosen: chosen
-            )
-            defer {
-                driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance
-            }
-            return driver.lowerExpr(
-                argument.expr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-        }
+        let loweredArgIDs = lowerResolvedArgumentOperands(
+            args, callBinding: callBinding, chosen: chosen, freezesMutableOperands: false,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        )
         if let companionGuard, companionGuard.afterArguments {
             driver.emitObjectLazyInitGuardIfNeeded(
                 objectSymbol: companionGuard.companion,

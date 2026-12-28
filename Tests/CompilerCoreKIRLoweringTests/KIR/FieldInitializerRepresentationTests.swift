@@ -124,18 +124,32 @@ struct KlibFloatingFieldInitializerTests {
             let constructor = try #require(findAllKIRFunctions(in: module).first {
                 context.interner.resolve($0.name) == "<init>"
             })
-            let storedValues = constructor.body.compactMap { instruction -> KIRExprID? in
+            let stores = constructor.body.compactMap { instruction -> (offset: KIRExprID, value: KIRExprID)? in
                 guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
                       context.interner.resolve(callee) == "kk_array_set"
                 else { return nil }
-                return arguments.last
+                #expect(arguments.count == 3)
+                guard arguments.count == 3 else { return nil }
+                return (arguments[1], arguments[2])
             }
+            let storedValues = stores.map { $0.value }
             #expect(storedValues.count == 2)
             let constants = Dictionary(uniqueKeysWithValues: constructor.body.compactMap {
                 instruction -> (KIRExprID, KIRExprKind)? in
                 guard case let .constValue(result, value) = instruction else { return nil }
                 return (result, value)
             })
+            // The imported field offset must retain its literal arena kind,
+            // integer type, and matching const instruction.
+            for store in stores {
+                let value = try #require(constants[store.offset])
+                guard case .intLiteral = value else {
+                    Issue.record("expected an integer field offset")
+                    continue
+                }
+                #expect(module.arena.expr(store.offset) == value)
+                #expect(module.arena.exprType(store.offset) == sema.types.intType)
+            }
             let negatedTypes = constructor.body.compactMap { instruction -> TypeID? in
                 guard case let .binary(.multiply, lhs, rhs, result) = instruction,
                       storedValues.contains(result)
