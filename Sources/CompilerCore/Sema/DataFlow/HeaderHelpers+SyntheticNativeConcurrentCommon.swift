@@ -421,33 +421,5 @@ extension DataFlowSemaPhase {
     }
 
 
-    func registerNativeConcurrentReadOnlyProperty(
-        ownerSymbol: SymbolID,
-        name: String,
-        propertyType: TypeID,
-        getterLinkName: String? = nil,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        guard let ownerInfo = symbols.symbol(ownerSymbol) else { return }
-        let propName = interner.intern(name)
-        let propFQName = ownerInfo.fqName + [propName]
-        if symbols.lookup(fqName: propFQName) != nil { return }
-
-        let propSymbol = symbols.define(
-            kind: .property,
-            name: propName,
-            fqName: propFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(ownerSymbol, for: propSymbol)
-        symbols.setPropertyType(propertyType, for: propSymbol)
-        if let getterLinkName {
-            symbols.setExternalLinkName(getterLinkName, for: propSymbol)
-        }
-    }
-
 
 }

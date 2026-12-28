@@ -146,9 +146,19 @@ struct NativeWorkerNominalTests {
         #expect(!symbols.isSourceBackedSymbol(worker))
         #expect(!symbols.isSourceBackedSymbol(companion))
         #expect(symbols.valueClassUnderlyingType(for: worker) == sema.types.intType)
-        let property = try #require(symbols.lookup(fqName: name + [context.interner.intern("isTerminated")]))
+        let propertyPath = name + [context.interner.intern("isTerminated")]
+        let properties = symbols.lookupAll(fqName: propertyPath)
+        try #require(properties.count == 1)
+        let property = try #require(properties.first)
+        let propertyInfo = try #require(symbols.symbol(property))
+        #expect(propertyInfo.kind == .property)
+        #expect(propertyInfo.visibility == .public)
+        #expect(propertyInfo.fqName == propertyPath)
+        #expect(propertyInfo.flags.contains(.synthetic))
+        #expect(symbols.parentSymbol(for: property) == worker)
         #expect(symbols.isSyntheticStubSymbol(property))
         #expect(symbols.propertyType(for: property) == sema.types.booleanType)
+        #expect(symbols.externalLinkName(for: property)?.isEmpty == false)
         try checkHandleConstructors(in: context, source: false)
 
     }
