@@ -74,4 +74,51 @@ struct SequenceRightReductionRoutingTests {
             return symbol == selected.symbol
         })
     }
+
+    @Test
+    func syntheticCollectionRoutingKeepsSortedByAndSurfaceFamiliesDistinct() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let lowerer = fixture.driver.callLowerer
+        let listLink = try #require(StdlibSurfaceSpec.collectionHOFMember(
+            ownerKind: .list, memberName: "forEach", arity: 1
+        )).runtimeLinkName
+        let sequenceLink = try #require(StdlibSurfaceSpec.collectionHOFMember(
+            ownerKind: .sequence, memberName: "count", arity: 0
+        )).runtimeLinkName
+        for (packageName, name) in [
+            (["kotlin", "collections"], "List"),
+            (["kotlin", "collections"], "Set"),
+            (["kotlin", "collections"], "Collection"),
+            (["kotlin", "collections"], "Iterable"),
+            (["kotlin", "collections"], "Map"),
+            (["kotlin", "sequences"], "Sequence"),
+            (["kotlin"], "Array"),
+            (["user"], "Unrelated"),
+        ] {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .class, fqName: packageName + [name])
+            let receiverType = fixture.types.make(.classType(ClassType(
+                classSymbol: symbol, args: [], nullability: .nonNull
+            )))
+            let receiver = appendTypedExpr(.intLiteral(0, makeRange()), type: receiverType, fixture: fixture)
+            func route(_ member: String, arity: Int) -> String? {
+                lowerer.unresolvedSyntheticMemberCallee(
+                    memberName: interner.intern(member), receiverExpr: receiver, receiverType: receiverType,
+                    argumentCount: arity, sema: fixture.sema, interner: interner
+                ).map { interner.resolve($0) }
+            }
+            let sortedBy = ["Set", "Collection", "Iterable"].contains(name)
+            #expect(route("sortedBy", arity: 2) == (sortedBy ? RuntimeABISpec.listSortedBySpec.name : nil))
+            if name != "Sequence" {
+                #expect(route("sortedBy", arity: 1) == (sortedBy ? RuntimeABISpec.listSortedBySpec.name : nil))
+            } else {
+                let sequenceSortedBy = try #require(route("sortedBy", arity: 1))
+                #expect(sequenceSortedBy != RuntimeABISpec.listSortedBySpec.name)
+                #expect(RuntimeABISpec.byName[sequenceSortedBy] != nil)
+            }
+            #expect(route("forEach", arity: 1) == (name == "List" ? listLink : nil))
+            #expect(route("count", arity: 0) == (["Sequence", "Iterable"].contains(name) ? sequenceLink : nil))
+            #expect(route("unrelatedMember", arity: 1) == nil)
+        }
+    }
 }
