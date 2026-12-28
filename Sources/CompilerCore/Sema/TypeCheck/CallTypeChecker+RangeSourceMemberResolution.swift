@@ -203,12 +203,7 @@ extension CallTypeChecker {
             interner: request.interner,
             allowSyntacticRangeExpression: false
         )
-        switch resolution.receiverKind {
-        case .intProgression, .longProgression, .charProgression, .uintProgression, .ulongProgression:
-            break
-        default:
-            return nil
-        }
+        guard resolution.receiverKind?.isProgression == true else { return nil }
         guard let lookupType = sourceLevelRangeMemberLookupType(
             resolution, sema: request.sema, interner: request.interner
         ) else { return nil }
