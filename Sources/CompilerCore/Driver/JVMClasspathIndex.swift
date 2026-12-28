@@ -469,6 +469,13 @@ final class JVMClasspathIndex {
         return source
     }
 
+    private func genericFieldAccessor(_ field: JVMForeignField, in info: JVMClassInfo, type: JVMValueType) -> JVMForeignMethod {
+        var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
+            parameters: [], result: type, isStatic: field.isStatic, isInterface: info.isInterface, isAbstract: false)
+        accessor.genericSignature = field.genericSignature.map { "()" + $0 }
+        return accessor
+    }
+
     private func staticFieldDeclarations(_ info: JVMClassInfo, excluding: Set<String> = []) -> String {
         info.fields.compactMap { field -> String? in
             guard !excluding.contains(field.name),
@@ -478,9 +485,7 @@ final class JVMClasspathIndex {
                   field.descriptor != "L\(info.name)$\(field.name);",
                   expose(type) || field.isFinal && type.referenceName.map(Self.jdkToKotlinTypeNames.keys.contains) == true
             else { return nil }
-            var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
-                parameters: [], result: type, isStatic: true, isInterface: info.isInterface, isAbstract: false)
-            accessor.genericSignature = field.genericSignature.map { "()" + $0 }
+            let accessor = genericFieldAccessor(field, in: info, type: type)
             let sourceType = javaGenericTypes(accessor, forceJavaSignature: true)?.result ?? kotlinType(type)
             let setter = field.isFinal ? "" : " set(value) {}"
             return (field.isFinal ? "val " : "var ") + "`\(field.name)`: " + sourceType + " get() = null!!\(setter)\n"
@@ -2054,12 +2059,11 @@ final class JVMClasspathIndex {
                         matchesSetter($0, name: setterName, type: kotlinType(method.result))
                     }
                 } ?? false
-                if var existing = requiredProps[shape.name] {
-                    existing.isVar = existing.isVar || isVar
-                    requiredProps[shape.name] = existing
-                } else {
-                    requiredProps[shape.name] = PropertyRequirement(type: kotlinType(method.result), isVar: isVar)
-                }
+                let known = requiredProps[shape.name]
+                requiredProps[shape.name] = PropertyRequirement(
+                    type: known?.type ?? kotlinType(method.result),
+                    isVar: known?.isVar == true || isVar
+                )
             }
             for parent in iinfo.interfaces { collectRequiredProperties(parent) }
         }
@@ -2466,11 +2470,16 @@ final class JVMClasspathIndex {
             guard let type = runtimeStaticFieldType(field, in: info) else { return nil }
             let keyword = field.isFinal ? "val" : "var"
             let setter = field.isFinal ? "" : " set(value) {}"
-            var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
-                parameters: [], result: type, isStatic: true, isInterface: info.isInterface, isAbstract: false)
-            accessor.genericSignature = field.genericSignature.map { "()" + $0 }
+            let accessor = genericFieldAccessor(field, in: info, type: type)
             let sourceType = javaGenericTypes(accessor)?.result ?? kotlinType(type)
             return "\(keyword) `\(field.name)`: \(sourceType) get() = null!!\(setter)\n"
+        }
+        func appendKotlinStaticProperties() {
+            for (name, property) in info.kotlinStaticProperties.sorted(by: { $0.key < $1.key })
+                where isExposed(property.getter) {
+                let type = kotlinType(property.getter.result) + (property.isNullable ? "?" : "")
+                source += "val `\(name)`: \(type) get() = null!!\n"
+            }
         }
         if !allowsCompanion, info.isKotlinObject {
             for declaration in constantFields { source += declaration }
@@ -2493,11 +2502,7 @@ final class JVMClasspathIndex {
             source += " {\n"
             for declaration in constantFields { source += declaration }
             for declaration in runtimeFields { source += declaration }
-            for (name, property) in info.kotlinStaticProperties.sorted(by: { $0.key < $1.key })
-                where isExposed(property.getter) {
-                let type = kotlinType(property.getter.result) + (property.isNullable ? "?" : "")
-                source += "val `\(name)`: \(type) get() = null!!\n"
-            }
+            appendKotlinStaticProperties()
             for method in statics {
                 if let companion, let instance = companion.methods.first(where: {
                     !$0.isStatic && $0.name == method.name && $0.descriptor == method.descriptor
@@ -2559,11 +2564,7 @@ final class JVMClasspathIndex {
         if projectsKotlinObject {
             for declaration in constantFields { source += declaration }
             for declaration in runtimeFields { source += declaration }
-            for (name, property) in info.kotlinStaticProperties.sorted(by: { $0.key < $1.key })
-                where isExposed(property.getter) {
-                let type = kotlinType(property.getter.result) + (property.isNullable ? "?" : "")
-                source += "val `\(name)`: \(type) get() = null!!\n"
-            }
+            appendKotlinStaticProperties()
             for method in statics {
                 source += "external " + functionDeclaration(method) + "\n"
             }
@@ -2979,11 +2980,8 @@ final class JVMClasspathIndex {
                 where lazyClassNames.contains(ref) && isInjected(ref) {
                     markNeeded(ref)
                 }
-                if let signature = field.genericSignature {
-                    var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
-                                                    parameters: [], result: type, isStatic: field.isStatic,
-                                                    isInterface: info.isInterface, isAbstract: false)
-                    accessor.genericSignature = "()" + signature
+                if field.genericSignature != nil {
+                    let accessor = genericFieldAccessor(field, in: info, type: type)
                     for name in javaGenericTypes(accessor)?.referencedClasses ?? [] { markNeeded(name) }
                 }
             }
