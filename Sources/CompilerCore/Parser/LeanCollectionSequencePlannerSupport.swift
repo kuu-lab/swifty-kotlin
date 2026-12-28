@@ -18,14 +18,14 @@ enum LeanArrayListConstructorPlanner {
     ) -> Decision {
         guard let argumentCount = UInt64(exactly: argumentCount),
               let signatureParameterCount = UInt64(exactly: signatureParameterCount),
-              let result = LeanParser.arrayListConstructorPlanDecision(
+              let result = LeanParser.arrayListConstructorPlanDecision(.init(
                   argumentCount: argumentCount,
                   signatureParameterCount: signatureParameterCount,
                   hasResolvedConstructor: hasResolvedConstructor,
                   signatureParameterIsCollection: signatureParameterIsCollection,
                   firstArgumentIsCollection: firstArgumentIsCollection,
                   secondArgumentIsCollection: secondArgumentIsCollection
-              )
+              ))
         else {
             preconditionFailure("LeanArrayListConstructorPlanner did not return a valid decision")
         }

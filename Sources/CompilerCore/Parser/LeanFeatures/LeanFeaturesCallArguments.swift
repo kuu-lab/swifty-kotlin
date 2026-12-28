@@ -70,23 +70,9 @@ extension LeanParser {
     }()
 
     static func arrayListConstructorPlanDecision(
-        argumentCount: UInt64,
-        signatureParameterCount: UInt64,
-        hasResolvedConstructor: Bool,
-        signatureParameterIsCollection: Bool,
-        firstArgumentIsCollection: Bool,
-        secondArgumentIsCollection: Bool
+        _ input: ArrayListConstructorPlanInput
     ) -> ArrayListConstructorPlanResult? {
-        arrayListConstructorPlanScalarBinding?.call(
-            ArrayListConstructorPlanInput(
-                argumentCount: argumentCount,
-                signatureParameterCount: signatureParameterCount,
-                hasResolvedConstructor: hasResolvedConstructor,
-                signatureParameterIsCollection: signatureParameterIsCollection,
-                firstArgumentIsCollection: firstArgumentIsCollection,
-                secondArgumentIsCollection: secondArgumentIsCollection
-            )
-        )
+        arrayListConstructorPlanScalarBinding?.call(input)
     }
 }
 
