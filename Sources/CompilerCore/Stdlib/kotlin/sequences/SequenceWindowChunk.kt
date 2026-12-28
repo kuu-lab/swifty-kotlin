@@ -493,49 +493,14 @@ public fun <T, R> Sequence<T>.zipWithNext(transform: (T, T) -> R): Sequence<R> {
 }
 
 public fun <T> Sequence<T>.distinct(): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            val seen = mutableSetOf<Any?>()
-            var nextState = -2
-            var nextItem: T? = null
-
-            fun compute() {
-                if (nextState == 0 || nextState == -1) return
-                nextState = -3
-                while (sourceIterator.hasNext()) {
-                    val item = sourceIterator.next()
-                    val key = item as Any?
-                    if (seen.add(key)) {
-                        nextItem = item
-                        nextState = 0
-                        return
-                    }
-                }
-                nextState = -1
-            }
-
-            override fun hasNext(): Boolean {
-                if (nextState == -3) throw IllegalArgumentException("hasNext called when the iterator is in the FAILED state.")
-                compute()
-                return nextState == 0
-            }
-
-            override fun next(): T {
-                compute()
-                if (nextState != 0) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as T
-                nextItem = null
-                return result
-            }
-        }
-    }
+    return distinctByKey<T, T> { item -> item }
 }
 
 public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
+    return distinctByKey(selector)
+}
+
+private fun <T, K> Sequence<T>.distinctByKey(selector: (T) -> K): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {

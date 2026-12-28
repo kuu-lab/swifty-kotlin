@@ -2977,6 +2977,66 @@ private fun caseSequenceFilterIsInstanceToRuntime() {
     println(destination)
 }
 
+private fun caseDistinctSharedCursorContract() {
+    val integers = sequenceOf(1, 2, 1, 3, 2)
+    println(integers.distinct().toList())
+    println(integers.distinctBy { it }.toList())
+    val characters = sequenceOf('a', 'b', 'a', 'c', 'b')
+    println(characters.distinct().toList())
+    println(characters.distinctBy { it }.toList())
+
+    for (selected in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        return index < 4
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (current >= 4) throw NoSuchElementException()
+                        return if (current % 2 == 0) null else 7
+                    }
+                }
+            }
+        }
+        val sequence = if (selected) source.distinctBy { item ->
+            trace.add("selector:" + item)
+            item
+        } else source.distinct()
+        println(trace.joinToString())
+        val first = sequence.iterator()
+        val second = sequence.iterator()
+        println(first.hasNext())
+        println(first.hasNext())
+        println(second.next())
+        println(first.next())
+        println(second.next())
+        println(first.next())
+        println(first.hasNext())
+        println(second.hasNext())
+        println(trace.joinToString())
+    }
+
+    val trace = mutableListOf<String>()
+    val projected = sequenceOf("alpha", "apple", "beta", "bravo", "cat").distinctBy { value ->
+        trace.add(value)
+        value[0]
+    }.iterator()
+    println(projected.hasNext())
+    println(projected.hasNext())
+    println(projected.next())
+    println(projected.next())
+    println(projected.next())
+    println(projected.hasNext())
+    println(trace.joinToString())
+}
+
 private fun caseSequenceFilterToRuntime() {
     val values = sequenceOf(1, 2, 3, 4, 5)
     val destination = mutableListOf<Int>(99)
@@ -3612,6 +3672,8 @@ fun main() {
     caseSequenceDistinct()
     println("[SequenceDistinctBy]")
     caseSequenceDistinctBy()
+    println("[distinct_shared_cursor_contract]")
+    caseDistinctSharedCursorContract()
     println("[SequenceZip]")
     caseSequenceZip()
     println("[SequenceDrop]")
