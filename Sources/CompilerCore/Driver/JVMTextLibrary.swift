@@ -469,11 +469,17 @@ extension JVMProgramBuilder {
                     try visit(groupingDecls, path: path)
                 }
             }
-            if path == "<kswiftk-jvm>/string-constructors.kt" {
-                for id in file.topLevelDecls {
+            // The inline UTF-8 overloads share kotlin.String's function name
+            // but belong to an explicit Kotlin facade, not Java constructors.
+            if runtimeFacades[path] == nil {
+                for id in catalogDeclarations {
                     guard case let .funDecl(declaration) = ast.arena.decl(id),
-                          context.interner.resolve(declaration.name) == "String",
-                          let symbol = sema.bindings.declSymbol(for: id)
+                          !declaration.isInline,
+                          let symbol = sema.bindings.declSymbol(for: id),
+                          sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve) == ["kotlin", "String"],
+                          let signature = sema.symbols.functionSignature(for: symbol),
+                          signature.receiverType == nil,
+                          signature.returnType == sema.types.stringType
                     else { continue }
                     try method(symbol, owner: "java/lang/String", name: "<init>", declarations: declaration.valueParams)
                 }

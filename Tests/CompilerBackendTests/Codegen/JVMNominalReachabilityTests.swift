@@ -120,6 +120,52 @@ struct JVMNominalReachabilityTests {
     }
 
     @Test
+    func stringConstructorsStayDistinctFromInlineUtf8FacadeFunctions() throws {
+        let result = frontend("fun answer(): Int = 42")
+        let ast = try #require(result.context.ast)
+        let sema = try #require(result.context.sema)
+        let builder = try JVMProgramBuilder(context: result.context)
+        try builder.prepareTextLibrary()
+        var constructors = 0
+        var utf8Functions = 0
+        var constructorDescriptors: Set<String> = []
+        var utf8Descriptors: Set<String> = []
+        for file in ast.files where result.context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .funDecl(function) = ast.arena.decl(id),
+                      let symbol = sema.bindings.declSymbol(for: id),
+                      sema.symbols.symbol(symbol)?.fqName.map(result.context.interner.resolve) == ["kotlin", "String"]
+                else { continue }
+                let signature = try #require(sema.symbols.functionSignature(for: symbol))
+                #expect(signature.receiverType == nil)
+                #expect(signature.returnType == sema.types.stringType)
+                let method = try #require(builder.textLibraryMethods[symbol]?.method)
+                if function.isInline {
+                    utf8Functions += 1
+                    utf8Descriptors.insert(method.descriptor)
+                    #expect(method.owner == "kotlin/text/StringsKt")
+                    #expect(method.name == "String")
+                    #expect(builder.inlineDeclarations[symbol] != nil)
+                } else {
+                    constructors += 1
+                    constructorDescriptors.insert(method.descriptor)
+                    #expect(method.owner == "java/lang/String")
+                    #expect(method.name == "<init>")
+                    #expect(builder.inlineDeclarations[symbol] == nil)
+                }
+            }
+        }
+        #expect(constructors == 8)
+        #expect(utf8Functions == 2)
+        #expect(constructorDescriptors == [
+            "()V", "([C)V", "([CII)V", "([III)V",
+            "([BLjava/nio/charset/Charset;)V", "([BIILjava/nio/charset/Charset;)V",
+            "(Ljava/lang/StringBuilder;)V", "(Ljava/lang/StringBuffer;)V",
+        ])
+        #expect(utf8Descriptors == ["([B)Ljava/lang/String;", "([BII)Ljava/lang/String;"])
+    }
+
+    @Test
     func unusedCatalogInlineObjectsDoNotPoisonNoStdlibJVMEmission() throws {
         let result = frontend("fun answer(): Int = 42")
         try #require(!result.context.diagnostics.hasError, "\(result.diagnostics)")
