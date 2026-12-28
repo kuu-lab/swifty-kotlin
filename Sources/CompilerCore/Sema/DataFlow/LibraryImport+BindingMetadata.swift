@@ -199,6 +199,14 @@ extension DataFlowSemaPhase {
         let record = binding.record
         let symbol = binding.symbol
 
+        func decodeSignature(_ token: String) -> TypeID? {
+            decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: binding.metadataPath,
+                ownerFQName: record.fqName, cache: cache, allowPlaceholders: isStdlibArtifact
+            )
+        }
+
         if record.kind == .function || record.kind == .constructor {
             let signature = importedFunctionSignature(
                 record: record,
@@ -314,17 +322,7 @@ extension DataFlowSemaPhase {
                 }
             }
             if let abiSig = record.abiReturnTypeSignature,
-               let abiReturnType = decodeImportedTypeSignature(
-                   token: abiSig,
-                   symbols: symbols,
-                   types: types,
-                   interner: interner,
-                   diagnostics: diagnostics,
-                   metadataPath: binding.metadataPath,
-                   ownerFQName: record.fqName,
-                   cache: cache,
-                   allowPlaceholders: isStdlibArtifact
-               )
+               let abiReturnType = decodeSignature(abiSig)
             {
                 symbols.setFunctionABIReturnType(abiReturnType, for: symbol)
             }
@@ -368,26 +366,12 @@ extension DataFlowSemaPhase {
         }
 
         if let receiverSig = record.propertyReceiverTypeSignature,
-           let receiverType = decodeImportedTypeSignature(
-               token: receiverSig,
-               symbols: symbols,
-               types: types,
-               interner: interner,
-               diagnostics: diagnostics,
-               metadataPath: binding.metadataPath,
-               ownerFQName: record.fqName,
-               cache: cache,
-               allowPlaceholders: isStdlibArtifact
-           )
+           let receiverType = decodeSignature(receiverSig)
         {
             symbols.setExtensionPropertyReceiverType(receiverType, for: symbol)
 
             var propertyTypeParameters = record.callableTypeParameterSignatures.compactMap { token -> SymbolID? in
-                guard let decoded = decodeImportedTypeSignature(
-                    token: token, symbols: symbols, types: types, interner: interner,
-                    diagnostics: diagnostics, metadataPath: binding.metadataPath, ownerFQName: record.fqName,
-                    cache: cache, allowPlaceholders: isStdlibArtifact
-                ), case let .typeParam(parameter) = types.kind(of: decoded) else { return nil }
+                guard let decoded = decodeSignature(token), case let .typeParam(parameter) = types.kind(of: decoded) else { return nil }
                 return parameter.symbol
             }
             let ownerParameters = symbols.parentSymbol(for: symbol).map { types.nominalTypeParameterSymbols(for: $0) } ?? []
@@ -398,11 +382,7 @@ extension DataFlowSemaPhase {
             let propertyUpperBounds = propertyTypeParameters.indices.map { index -> [TypeID] in
                 guard record.typeParameterUpperBoundsSignatures.indices.contains(index) else { return [] }
                 return record.typeParameterUpperBoundsSignatures[index].compactMap {
-                    guard let bound = decodeImportedTypeSignature(
-                        token: $0, symbols: symbols, types: types, interner: interner,
-                        diagnostics: diagnostics, metadataPath: binding.metadataPath, ownerFQName: record.fqName,
-                        cache: cache, allowPlaceholders: isStdlibArtifact
-                    ) else { return nil }
+                    guard let bound = decodeSignature($0) else { return nil }
                     return normalizeImportedOwnerTypeParameters(
                         bound, record: record, memberSymbol: symbol, symbols: symbols, types: types,
                         diagnostics: diagnostics, interner: interner, metadataPath: binding.metadataPath,
@@ -448,17 +428,7 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(getterLink, for: getterSymbol)
             }
             if let getterAbiSig = record.propertyGetterAbiReturnTypeSignature,
-               let getterAbiReturnType = decodeImportedTypeSignature(
-                   token: getterAbiSig,
-                   symbols: symbols,
-                   types: types,
-                   interner: interner,
-                   diagnostics: diagnostics,
-                   metadataPath: binding.metadataPath,
-                   ownerFQName: record.fqName,
-                   cache: cache,
-                   allowPlaceholders: isStdlibArtifact
-               )
+               let getterAbiReturnType = decodeSignature(getterAbiSig)
             {
                 symbols.setFunctionABIReturnType(getterAbiReturnType, for: getterSymbol)
             }
@@ -543,17 +513,7 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(getterLink, for: getterSymbol)
             }
             if let getterAbiSig = record.propertyGetterAbiReturnTypeSignature,
-               let getterAbiReturnType = decodeImportedTypeSignature(
-                   token: getterAbiSig,
-                   symbols: symbols,
-                   types: types,
-                   interner: interner,
-                   diagnostics: diagnostics,
-                   metadataPath: binding.metadataPath,
-                   ownerFQName: record.fqName,
-                   cache: cache,
-                   allowPlaceholders: isStdlibArtifact
-               )
+               let getterAbiReturnType = decodeSignature(getterAbiSig)
             {
                 symbols.setFunctionABIReturnType(getterAbiReturnType, for: getterSymbol)
             }
@@ -795,22 +755,20 @@ extension DataFlowSemaPhase {
             return
         }
 
+        func decodeSignature(_ token: String) -> TypeID? {
+            decodeImportedTypeSignature(
+                token: token, symbols: symbols, types: types, interner: interner,
+                diagnostics: diagnostics, metadataPath: binding.metadataPath,
+                ownerFQName: binding.record.fqName, cache: cache, allowPlaceholders: isStdlibArtifact
+            )
+        }
+
         var typeParameterSymbols: [SymbolID] = []
         var variances: [TypeVariance] = []
         for entry in encoded.split(separator: ",") {
             let parts = entry.split(separator: ":", maxSplits: 1)
             guard let token = parts.first,
-                  let decoded = decodeImportedTypeSignature(
-                      token: String(token),
-                      symbols: symbols,
-                      types: types,
-                      interner: interner,
-                      diagnostics: diagnostics,
-                      metadataPath: binding.metadataPath,
-                      ownerFQName: binding.record.fqName,
-                      cache: cache,
-                      allowPlaceholders: isStdlibArtifact
-                  ),
+                  let decoded = decodeSignature(String(token)),
                   case let .typeParam(typeParam) = types.kind(of: decoded)
             else {
                 return
@@ -831,11 +789,7 @@ extension DataFlowSemaPhase {
         let nominalBounds = typeParameterSymbols.indices.map { index -> [TypeID] in
             guard binding.record.typeParameterUpperBoundsSignatures.indices.contains(index) else { return [] }
             return binding.record.typeParameterUpperBoundsSignatures[index].compactMap { token in
-                guard let bound = decodeImportedTypeSignature(
-                    token: token, symbols: symbols, types: types, interner: interner,
-                    diagnostics: diagnostics, metadataPath: binding.metadataPath,
-                    ownerFQName: binding.record.fqName, cache: cache, allowPlaceholders: isStdlibArtifact
-                ) else { return nil }
+                guard let bound = decodeSignature(token) else { return nil }
                 // An unresolved nominal reference falls back to Any in the
                 // decoder. For a bound, that recovery is flexible; it does not
                 // attest the same non-null constraint as an encoded Any.
