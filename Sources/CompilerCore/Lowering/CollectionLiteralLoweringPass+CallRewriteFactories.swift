@@ -284,25 +284,17 @@ extension CollectionLiteralConstructionLoweringPass {
             let nullExpr2 = module.arena.appendExpr(.intLiteral(0), type: nil)
             loweredBody.append(.constValue(result: nullExpr2, value: .intLiteral(0)))
 
-            let copyArgument: KIRExprID?
+            let candidate: KIRExprID?
             if let symbol,
                ctx.sema?.symbols.symbol(symbol)?.kind == .constructor,
                let signature = ctx.sema?.symbols.functionSignature(for: symbol) {
-                if signature.parameterTypes.count == 1,
-                   let argument = arguments.last,
-                   state.mapExprIDs.contains(argument.rawValue) {
-                    copyArgument = argument
-                } else {
-                    copyArgument = nil
-                }
-            } else if arguments.count == 1,
-                      state.mapExprIDs.contains(arguments[0].rawValue) {
-                copyArgument = arguments[0]
+                candidate = signature.parameterTypes.count == 1 ? arguments.last : nil
             } else {
-                copyArgument = nil
+                candidate = arguments.count == 1 ? arguments[0] : nil
             }
+            let copyArgument = candidate.flatMap { state.mapExprIDs.contains($0.rawValue) ? $0 : nil }
+            loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
             if let copyArgument {
-                loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
                 let putAllResult = module.arena.appendTemporary(type: nil
                 )
                 loweredBody.append(.call(
@@ -312,7 +304,6 @@ extension CollectionLiteralConstructionLoweringPass {
                     canThrow: false
                 ))
             } else {
-                loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
                 // KUU-4500: `LinkedHashMap(capacity, loadFactor, accessOrder)`
                 // is java.util.LinkedHashMap's LRU-order constructor. The box
                 // starts insertion-ordered; a separate setter flips it to
@@ -335,6 +326,25 @@ extension CollectionLiteralConstructionLoweringPass {
             return true
         }
 
+        func emitSortedConstructorCall(
+            _ callee: InternedString, copying: Bool, into body: inout KIRLoweringEmitContext
+        ) {
+            let callArguments: [KIRExprID]
+            if copying {
+                callArguments = Array(arguments.suffix(1))
+            } else if let argument = arguments.last, arguments.count >= 2 {
+                callArguments = [argument]
+            } else {
+                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                callArguments = [zeroExpr]
+            }
+            body.append(.call(
+                callee: callee, arguments: callArguments, result: result,
+                canThrow: copying, thrownResult: copying ? thrownResult : nil
+            ))
+        }
+
         if isTreeSetConstructor(
             callee: callee, symbol: symbol, arguments: arguments, result: result,
             module: module, lookup: lookup, ctx: ctx
@@ -344,27 +354,11 @@ extension CollectionLiteralConstructionLoweringPass {
                 state: state, ctx: ctx
             ) {
             case .emptyOrComparator:
-                var callArguments: [KIRExprID] = []
-                if let argument = arguments.last, arguments.count >= 2 {
-                    callArguments = [argument]
-                } else {
-                    let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                    loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    callArguments = [zeroExpr]
-                }
-                loweredBody.append(.call(callee: lookup.kkTreeSetNewName, arguments: callArguments, result: result, canThrow: false))
+                emitSortedConstructorCall(lookup.kkTreeSetNewName, copying: false, into: &loweredBody)
             case .collection:
-                loweredBody.append(.call(
-                    callee: lookup.kkTreeSetNewCollectionName,
-                    arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: true, thrownResult: thrownResult
-                ))
+                emitSortedConstructorCall(lookup.kkTreeSetNewCollectionName, copying: true, into: &loweredBody)
             case .sortedSet:
-                loweredBody.append(.call(
-                    callee: lookup.kkTreeSetNewSortedSetName,
-                    arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: true, thrownResult: thrownResult
-                ))
+                emitSortedConstructorCall(lookup.kkTreeSetNewSortedSetName, copying: true, into: &loweredBody)
             }
             if let result {
                 state.setExprIDs.insert(result.rawValue)
@@ -381,23 +375,11 @@ extension CollectionLiteralConstructionLoweringPass {
                 state: state, ctx: ctx
             ) {
             case .emptyOrComparator:
-                var callArguments: [KIRExprID] = []
-                if let argument = arguments.last, arguments.count >= 2 {
-                    callArguments = [argument]
-                } else {
-                    let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                    loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    callArguments = [zeroExpr]
-                }
-                loweredBody.append(.call(callee: lookup.kkTreeMapNewName, arguments: callArguments, result: result, canThrow: false))
+                emitSortedConstructorCall(lookup.kkTreeMapNewName, copying: false, into: &loweredBody)
             case .map:
-                loweredBody.append(.call(callee: lookup.kkTreeMapNewMapName, arguments: Array(arguments.suffix(1)), result: result, canThrow: true, thrownResult: thrownResult))
+                emitSortedConstructorCall(lookup.kkTreeMapNewMapName, copying: true, into: &loweredBody)
             case .sortedMap:
-                loweredBody.append(.call(
-                    callee: lookup.kkTreeMapNewSortedMapName,
-                    arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: true, thrownResult: thrownResult
-                ))
+                emitSortedConstructorCall(lookup.kkTreeMapNewSortedMapName, copying: true, into: &loweredBody)
             }
             if let result {
                 state.mapExprIDs.insert(result.rawValue)
