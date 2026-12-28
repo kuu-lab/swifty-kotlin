@@ -283,7 +283,8 @@ extension BuildKIRRegressionTests {
         let ctx = try kirContext(from: """
         fun probe(): Int {
             fun va(vararg a: String): Array<out String> = a
-            return va("x", "y").size
+            val values = va("x", "y")
+            return va(*values, "z").size + va().size
         }
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Local vararg call must resolve: \(ctx.diagnostics.diagnostics)")
@@ -292,6 +293,16 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
         #expect(!callees.contains(runtimeCallee(.arrayToList)), "Local reference varargs must reach the callee as arrays: \(callees)")
+        let va = try findKIRFunction(named: "va", in: module, interner: ctx.interner)
+        let calls = kirCalls(in: body).filter { $0.symbol == va.symbol }
+        #expect(calls.count == 3, "Plain, mixed-spread and empty calls must all reach the local vararg")
+        let sema = try #require(ctx.sema)
+        for call in calls {
+            let packed = try #require(call.arguments.last)
+            let packedType = try #require(module.arena.exprType(packed))
+            let (_, typeSymbol) = try #require(resolveClassTypeSymbol(packedType, sema: sema))
+            #expect(ctx.interner.resolve(typeSymbol.name) == "Array")
+        }
     }
 
     @Test
