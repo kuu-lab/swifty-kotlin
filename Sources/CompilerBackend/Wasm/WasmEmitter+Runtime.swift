@@ -1572,29 +1572,20 @@ enum WasmRuntimeHelpers {
             code.localGet(4)
             code.i64Const(0)
             code.op(WasmOpcode.i64LeS)
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            code.returnIf(0)
             for (array, offset) in [(0, 1), (2, 3)] {
                 emitIsNullish(&code, local: array)
                 code.localGet(offset)
                 code.i64Const(0)
                 code.op(WasmOpcode.i64LtS)
                 code.op(WasmOpcode.i32Or)
-                code.openIf()
-                code.i64Const(0)
-                code.op(WasmOpcode.return)
-                code.end()
+                code.returnIf(0)
                 emitLoadAt(&code, baseLocal: array, byteOffset: L.metaOffset)
                 code.localGet(offset)
                 code.op(WasmOpcode.i64Sub)
                 code.localGet(4)
                 code.op(WasmOpcode.i64LtS)
-                code.openIf()
-                code.i64Const(0)
-                code.op(WasmOpcode.return)
-                code.end()
+                code.returnIf(0)
             }
 
             // Each CharArray element occupies one i64 word. memory.copy is
@@ -2384,10 +2375,7 @@ enum WasmRuntimeHelpers {
             // thrown channel and leave both cache fields unchanged.
             code.globalGet(ctx.thrownGlobal)
             code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            code.returnIf(0)
             emitStoreAt(&code, baseLocal: 0, byteOffset: 40, valueLocal: argumentCount)
             emitStoreAtConst(&code, baseLocal: 0, byteOffset: 48, value: 1)
             code.end()
@@ -3665,10 +3653,7 @@ enum WasmRuntimeHelpers {
         code.localGet(d)
         code.op(WasmOpcode.i64Eqz)
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(0x7FF8_0000_0000_0000)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0x7FF8_0000_0000_0000)
 
         // An infinite divisor or either signed zero dividend returns x.
         code.localGet(d)
@@ -3892,10 +3877,7 @@ enum WasmRuntimeHelpers {
         code.end()
         code.localGet(byteCount)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
 
         // Check heap address, header and full backing extent before narrowing
         // addresses or touching host I/O. The allocation end is inclusive for
@@ -4358,20 +4340,14 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eq)
         }
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(infinity)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(infinity)
         for local in [a, b] {
             code.localGet(local)
             code.i64Const(infinity)
             code.op(WasmOpcode.i64GtU)
         }
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(0x7FF8_0000_0000_0000)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0x7FF8_0000_0000_0000)
 
         code.localGet(a)
         code.localGet(b)
@@ -4462,10 +4438,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64GtU)
         }
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(nan)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(nan)
 
         func emitValue(_ code: inout WasmCode, local: Int) {
             code.localGet(local)
@@ -4836,10 +4809,7 @@ extension WasmRuntimeHelpers {
         code.localGet(exponentLocal)
         code.i64Const(1)
         code.op(WasmOpcode.i64LeU)
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
 
         code.localGet(exponentLocal)
         code.i64Const(Int64(fractionBits))
