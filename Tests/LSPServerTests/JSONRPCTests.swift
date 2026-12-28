@@ -152,4 +152,73 @@ struct JSONRPCTests {
         }
     }
 }
+
+extension JSONRPCTests {
+    @Test(arguments: [1, 2, 3, 7])
+    func fragmentedHeadersPreserveRecoveryAndBodyLimit(chunkSize: Int) {
+        let malformed = Data("Content-Length: invalid\r\n\r\n".utf8)
+        let oversizedBody = Data("{\"oversized\":true}".utf8)
+        let oversized = Data("Content-Length: \(oversizedBody.count)\r\n\r\n".utf8) + oversizedBody
+        let valid = LSPTestSupport.frame(["x": 1])
+        let second = LSPTestSupport.frame(["x": 2])
+        let bytes = malformed + oversized + valid + second
+        let chunks = stride(from: 0, to: bytes.count, by: chunkSize).map { offset in
+            Data(bytes.dropFirst(offset).prefix(chunkSize))
+        }
+        let connection = JSONRPCConnection(
+            input: MemoryInputStream(chunks: chunks),
+            output: MemoryOutputStream(),
+            maxBodyBytes: 7
+        )
+        #expect(connection.receive()?["x"] as? Int == 1)
+        #expect(connection.receive()?["x"] as? Int == 2)
+        #expect(connection.receive() == nil)
+    }
+
+    @Test
+    func fragmentedHeaderLimitPreservesStrictBoundaryAndReadOrder() {
+        let header = Data("Content-Length: 7".utf8)
+        let terminator = Data("\r\n\r\n".utf8)
+        let body = Data("{\"x\":1}".utf8)
+        let fragments = header.map { Data([$0]) }
+        let limits = header.count
+
+        // A completed header takes precedence over the size limit in the Lean plan.
+        let accepted = JSONRPCConnection(
+            input: MemoryInputStream(chunks: fragments + [terminator, body]),
+            output: MemoryOutputStream(),
+            maxBodyBytes: 7,
+            maxHeaderBytes: limits
+        )
+        #expect(accepted.receive()?["x"] as? Int == 1)
+        #expect(accepted.receive() == nil)
+
+        // An incomplete buffer terminates only once it strictly exceeds the limit,
+        // without consuming the next chunk in the underlying stream.
+        let next = LSPTestSupport.frame(["x": 3])
+        let input = MemoryInputStream(chunks: fragments + [Data([13]), next])
+        let rejected = JSONRPCConnection(
+            input: input,
+            output: MemoryOutputStream(),
+            maxHeaderBytes: limits
+        )
+        #expect(rejected.receive() == nil)
+        #expect(input.readChunk() == next)
+    }
+
+    @Test(arguments: [1, 2, 3])
+    func fragmentedIncompleteHeaderEOF(chunkSize: Int) {
+        let bytes = Data("Content-Length: 7\r\n\r".utf8)
+        let chunks = stride(from: 0, to: bytes.count, by: chunkSize).map { offset in
+            Data(bytes.dropFirst(offset).prefix(chunkSize))
+        }
+        let connection = JSONRPCConnection(
+            input: MemoryInputStream(chunks: chunks),
+            output: MemoryOutputStream(),
+            maxHeaderBytes: bytes.count
+        )
+        #expect(connection.receive() == nil)
+    }
+}
+
 #endif

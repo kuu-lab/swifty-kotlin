@@ -43,6 +43,8 @@ public final class JSONRPCConnection {
 
     public static let defaultMaxHeaderBytes = 64 * 1024
 
+    private static let headerTerminator = Data([13, 10, 13, 10])
+
     private let input: ByteInputStream
     private let output: ByteOutputStream
     private let sendLock = NSLock()
@@ -89,7 +91,21 @@ public final class JSONRPCConnection {
 
             switch plan {
             case .needMoreHeader:
-                if !readMore() { return nil }
+                // The Lean plan established that no terminator is present and
+                // the current header is within its limit. Only newly possible
+                // matches (including the last three previous bytes) can change
+                // that decision. Lean still owns every completed/oversized plan.
+                var previousCount = buffer.count
+                while true {
+                    if !readMore() { return nil }
+                    let searchStart = buffer.startIndex + max(0, previousCount - 3)
+                    if buffer.count > maxHeaderBytes ||
+                        buffer.range(of: Self.headerTerminator, in: searchStart ..< buffer.endIndex) != nil
+                    {
+                        break
+                    }
+                    previousCount = buffer.count
+                }
             case .terminate(let reason):
                 if reason == 1 {
                     buffer.removeAll(keepingCapacity: false)
