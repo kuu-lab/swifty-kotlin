@@ -266,6 +266,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 1 else {
+                if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull),
+                   hasDeclaredCollectionComparatorOverload(parameterCount: 1)
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
                     : sema.types.errorType
@@ -343,6 +349,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 2 else {
+                if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull),
+                   hasDeclaredCollectionComparatorOverload(parameterCount: 2)
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
                     : sema.types.errorType
@@ -413,6 +425,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 break
         }
         return nil
+    }
+
+    // Collection<T> inherits the Iterable comparator overloads. Only unusual
+    // arities reach this probe; leave existing contextual inference untouched.
+    private func hasDeclaredCollectionComparatorOverload(parameterCount: Int) -> Bool {
+        guard isCollectionReceiver, !isListReceiver, !isSetReceiver,
+              !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
+              let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+              receiver.args.count == 1, owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType,
+                  resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName,
+                  signature.parameterTypes.count == parameterCount,
+                  let comparator = signature.parameterTypes.first,
+                  resolveClassTypeSymbol(comparator, sema: sema)?.symbol.fqName == knownNames.kotlinComparatorFQName
+            else { return false }
+            if parameterCount == 1 { return true }
+            guard parameterCount == 2,
+                  case .functionType = sema.types.kind(of: signature.parameterTypes[1])
+            else { return false }
+            return true
+        }
     }
 
 }
