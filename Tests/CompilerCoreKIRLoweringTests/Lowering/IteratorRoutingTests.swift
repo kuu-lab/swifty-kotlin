@@ -78,6 +78,19 @@ struct CustomIteratorSelectionTests {
         let ctx = try semaContext(from: """
         package loopselection
 
+        class MemberSource
+        class MemberCursor
+        class MemberOwner {
+            private var available = true
+            operator fun MemberSource.iterator(): MemberCursor = MemberCursor()
+            operator fun MemberCursor.hasNext(): Boolean = if (available) { available = false; true } else false
+            operator fun MemberCursor.next(): Int = 5
+
+            fun memberExtensionLoop() {
+                for (unused in MemberSource()) { break }
+            }
+        }
+
         class Members {
             fun iterator(index: Int): Cursor = Cursor()
             operator fun iterator(): Cursor = Cursor()
@@ -154,6 +167,31 @@ struct CustomIteratorSelectionTests {
 
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
+
+        // Member extensions need both receiver roles; virtual dispatch removes
+        // only the dispatch receiver from the explicit argument list.
+        let memberOwner = try #require(sema.symbols.lookupAll(fqName: ["loopselection", "MemberOwner"].map(interner.intern)).first)
+        let extensionBinding = try #require(loopBindings.values.first { binding in
+            guard let iterator = binding.iteratorCall else { return false }
+            return sema.symbols.memberExtensionOwnerSymbol(for: iterator.chosenCallee) == memberOwner
+        })
+        let extensionIterator = try #require(extensionBinding.iteratorCall?.chosenCallee)
+        let expectedSymbols = [extensionIterator, extensionBinding.hasNextCall.chosenCallee, extensionBinding.nextCall.chosenCallee]
+        let extensionBody = try findKIRFunctionBody(named: "memberExtensionLoop", in: module, interner: interner)
+        let extensionCalls = extensionBody.compactMap { instruction -> SymbolID? in
+            switch instruction {
+            case let .call(symbol?, _, arguments, _, _, _, _, _) where expectedSymbols.contains(symbol):
+                #expect(arguments.count == 2)
+                return symbol
+            case let .virtualCall(symbol?, _, _, arguments, _, _, _, _) where expectedSymbols.contains(symbol):
+                #expect(arguments.count == 1)
+                return symbol
+            default:
+                return nil
+            }
+        }
+        #expect(extensionCalls == expectedSymbols)
+
         for (name, iterator) in [("memberLoop", memberIterator), ("extensionLoop", genericIterator)] {
             let binding = try #require(loopBindings.values.first { $0.iteratorCall?.chosenCallee == iterator })
             let body = try findKIRFunctionBody(named: name, in: module, interner: interner)

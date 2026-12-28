@@ -41,10 +41,13 @@ extension ControlFlowLowerer {
         // the virtual call receiver; extension functions receive it as the first
         // explicit argument, so tryEmitVirtualDispatch strips it. Pass the
         // argument list that matches this contract to avoid double receivers.
-        let isClassMember: Bool
         let chosenCallee = callBinding.chosenCallee
-        if sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil {
-            guard let dispatchReceiverID = driver.callLowerer.memberExtensionDispatchReceiver(
+        let isMemberExtension = sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil
+        let dispatchReceiverID: KIRExprID
+        let dispatchReceiverExpr: ExprID?
+        let virtualArguments: [KIRExprID]
+        if isMemberExtension {
+            guard let ownerReceiverID = driver.callLowerer.memberExtensionDispatchReceiver(
                 for: chosenCallee,
                 callExprID: nil,
                 dispatchReceiverSymbol: callBinding.dispatchReceiverSymbol,
@@ -55,42 +58,31 @@ extension ControlFlowLowerer {
             ) else {
                 preconditionFailure("Bound for-loop member extension has no dispatch receiver during lowering.")
             }
-            let arguments = [dispatchReceiverID, receiverID]
-            if let virtualInstruction = driver.callLowerer.tryEmitVirtualDispatch(
-                chosenCallee: chosenCallee,
-                calleeName: calleeName,
-                receiverExpr: nil,
-                loweredReceiverID: dispatchReceiverID,
-                isSuperCall: false,
-                finalArguments: arguments,
-                result: result,
-                sema: sema,
-                arena: arena,
-                interner: interner
-            ) {
-                instructions.append(virtualInstruction)
+            dispatchReceiverID = ownerReceiverID
+            dispatchReceiverExpr = nil
+            virtualArguments = [ownerReceiverID, receiverID]
+        } else {
+            let isClassMember: Bool
+            if let parentSymbolID = sema.symbols.parentSymbol(for: chosenCallee),
+               let parentSymbol = sema.symbols.symbol(parentSymbolID) {
+                switch parentSymbol.kind {
+                case .class, .interface, .object, .enumClass, .annotationClass:
+                    isClassMember = true
+                default:
+                    isClassMember = false
+                }
             } else {
-                instructions.append(.call(symbol: chosenCallee, callee: calleeName, arguments: arguments, result: result, canThrow: false))
-            }
-            return
-        }
-        if let parentSymbolID = sema.symbols.parentSymbol(for: chosenCallee),
-           let parentSymbol = sema.symbols.symbol(parentSymbolID) {
-            switch parentSymbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass:
-                isClassMember = true
-            default:
                 isClassMember = false
             }
-        } else {
-            isClassMember = false
+            dispatchReceiverID = receiverID
+            dispatchReceiverExpr = receiverExpr
+            virtualArguments = isClassMember ? [] : [receiverID]
         }
-        let virtualArguments: [KIRExprID] = isClassMember ? [] : [receiverID]
         if let virtualInstruction = driver.callLowerer.tryEmitVirtualDispatch(
-            chosenCallee: callBinding.chosenCallee,
+            chosenCallee: chosenCallee,
             calleeName: calleeName,
-            receiverExpr: receiverExpr,
-            loweredReceiverID: receiverID,
+            receiverExpr: dispatchReceiverExpr,
+            loweredReceiverID: dispatchReceiverID,
             isSuperCall: false,
             finalArguments: virtualArguments,
             result: result,
@@ -100,7 +92,8 @@ extension ControlFlowLowerer {
         ) {
             instructions.append(virtualInstruction)
         } else {
-            instructions.append(.call(symbol: callBinding.chosenCallee, callee: calleeName, arguments: [receiverID], result: result, canThrow: false))
+            let arguments = isMemberExtension ? virtualArguments : [receiverID]
+            instructions.append(.call(symbol: chosenCallee, callee: calleeName, arguments: arguments, result: result, canThrow: false))
         }
     }
 
