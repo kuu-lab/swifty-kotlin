@@ -1246,42 +1246,29 @@ extension LambdaLowerer {
                     type: type
                 )
             }
-            var body: [KIRInstruction] = [.beginBlock]
-            let receiverRef = arena.appendExpr(.symbolRef(receiverParam.symbol), type: receiverParam.type)
-            body.append(.constValue(result: receiverRef, value: .symbolRef(receiverParam.symbol)))
-            var valueRefs: [KIRExprID] = []
-            for valueParam in valueParams {
-                let valueRef = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
-                body.append(.constValue(result: valueRef, value: .symbolRef(valueParam.symbol)))
-                valueRefs.append(valueRef)
-            }
+            var thunk = CallableRefThunkBuilder(
+                symbol: callableSymbol, name: callableName,
+                closureParam: needsHOFWrapper ? receiverParam : nil,
+                captureParams: needsHOFWrapper ? [] : [receiverParam],
+                valueParams: valueParams, returnType: returnType,
+                isSuspend: functionType?.isSuspend ?? false, arena: arena
+            )
+            let receiverRef = thunk.loadParameter(receiverParam)
+            let valueRefs = thunk.loadParameters(valueParams)
             let callResult = arena.appendTemporary(type: returnType)
-            body.append(.virtualCall(
-                symbol: callTargetSymbol,
-                callee: callableTargetName(for: callTargetSymbol, sema: sema, interner: interner),
-                receiver: receiverRef,
-                arguments: valueRefs,
-                result: callResult,
-                canThrow: false,
-                dispatch: dispatch
-            ))
-            switch sema.types.kind(of: returnType) {
-            case .unit, .nothing(.nonNull):
-                body.append(.returnUnit)
-            default:
-                body.append(.returnValue(callResult))
+            thunk.emit { body in
+                body.append(.virtualCall(
+                    symbol: callTargetSymbol,
+                    callee: callableTargetName(for: callTargetSymbol, sema: sema, interner: interner),
+                    receiver: receiverRef,
+                    arguments: valueRefs,
+                    result: callResult,
+                    canThrow: false,
+                    dispatch: dispatch
+                ))
             }
-            body.append(.endBlock)
-            let wrapperDecl = arena.appendDecl(.function(KIRFunction(
-                symbol: callableSymbol,
-                name: callableName,
-                params: [receiverParam] + valueParams,
-                returnType: returnType,
-                body: body,
-                isSuspend: functionType?.isSuspend ?? false,
-                isInline: false
-            )))
-            driver.ctx.appendGeneratedCallableDecl(wrapperDecl)
+            thunk.returnResult(callResult, types: sema.types)
+            thunk.finish(in: driver.ctx)
         } else if let callTargetSymbol,
                   needsHOFWrapper || needsInlineWrapper || needsTopLevelStringReturnWrapper
                     || needsFunctionValueStringReturnWrapper
@@ -1416,47 +1403,27 @@ extension LambdaLowerer {
             let fallbackValueParamTypes = fallbackFunctionType?.params ?? []
             let fallbackReturnType = fallbackFunctionType?.returnType ?? sema.types.anyType
 
-            let captureParams: [KIRParameter] = captureArguments.enumerated().map { index, captureExpr in
-                KIRParameter(
-                    symbol: syntheticLambdaCaptureParamSymbol(lambdaExprID: exprID, captureIndex: index),
-                    type: arena.exprType(captureExpr) ?? sema.types.anyType
-                )
-            }
-            let valueParams: [KIRParameter] = fallbackValueParamTypes.enumerated().map { index, type in
-                KIRParameter(
-                    symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                    type: type
-                )
-            }
-            var body: [KIRInstruction] = [.beginBlock]
-            switch sema.types.kind(of: fallbackReturnType) {
-            case .unit, .nothing(.nonNull):
-                body.append(.returnUnit)
-            case .nothing(.nullable), .nothing(.platformType):
-                let nullValue = arena.appendExpr(.null, type: fallbackReturnType)
-                body.append(.constValue(result: nullValue, value: .null))
-                body.append(.returnValue(nullValue))
-            default:
-                let zero = arena.appendExpr(.intLiteral(0), type: fallbackReturnType)
-                body.append(.constValue(result: zero, value: .intLiteral(0)))
-                body.append(.returnValue(zero))
-            }
-            body.append(.endBlock)
-
-            let fallbackDecl = arena.appendDecl(
-                .function(
-                    KIRFunction(
-                        symbol: callableSymbol,
-                        name: callableName,
-                        params: captureParams + valueParams,
-                        returnType: fallbackReturnType,
-                        body: body,
-                        isSuspend: fallbackFunctionType?.isSuspend ?? false,
-                        isInline: false
-                    )
-                )
+            var thunk = makeCallableRefThunkBuilder(
+                exprID, symbol: callableSymbol, name: callableName, hasClosureParam: false,
+                captureArguments: captureArguments, valueParamTypes: fallbackValueParamTypes,
+                returnType: fallbackReturnType, isSuspend: fallbackFunctionType?.isSuspend ?? false,
+                sema: sema, arena: arena
             )
-            driver.ctx.appendGeneratedCallableDecl(fallbackDecl)
+            thunk.emit { body in
+                switch sema.types.kind(of: fallbackReturnType) {
+                case .unit, .nothing(.nonNull):
+                    body.append(.returnUnit)
+                case .nothing(.nullable), .nothing(.platformType):
+                    let nullValue = arena.appendExpr(.null, type: fallbackReturnType)
+                    body.append(.constValue(result: nullValue, value: .null))
+                    body.append(.returnValue(nullValue))
+                default:
+                    let zero = arena.appendExpr(.intLiteral(0), type: fallbackReturnType)
+                    body.append(.constValue(result: zero, value: .intLiteral(0)))
+                    body.append(.returnValue(zero))
+                }
+            }
+            thunk.finish(in: driver.ctx)
         }
 
         let callableType = boundType ?? typeForSymbolReference(callableSymbol, sema: sema)
