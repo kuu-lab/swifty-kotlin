@@ -12,6 +12,11 @@ fun check(value: Any, expected: KClass<*>) {
     println(actual.isInstance(value))
 }
 
+fun checkRebinding(initial: KClass<*>, replacement: KClass<*>, value: Any, flag: Boolean): Boolean {
+    var klass = initial
+    return klass.isInstance(if (flag) { klass = replacement; value } else value)
+}
+
 fun main() {
     println(name(1..2))
     // The first erased lookup runs before an explicit IntRange class literal.
@@ -36,6 +41,9 @@ fun main() {
     check(2uL downTo 1uL, ULongProgression::class)
     check(2..1, IntRange::class)
     check((1..3) step 2, IntProgression::class)
+    println(checkRebinding(IntRange::class, LongRange::class, 1..2, true))
+    println(checkRebinding(IntRange::class, LongRange::class, 1L..2L, true))
+    println(checkRebinding(IntRange::class, LongRange::class, 1..2, false))
     val number: Any = 42
     println(number::class.simpleName)
     println(number::class.qualifiedName)
