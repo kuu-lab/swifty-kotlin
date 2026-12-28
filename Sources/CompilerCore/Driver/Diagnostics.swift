@@ -542,17 +542,15 @@ public final class DiagnosticEngine: @unchecked Sendable {
                 return header + " }"
             }
             let editsJSON = action.edits.map { edit in
-                let editStart = sourceManager.lspPosition(of: edit.range.start)
-                let editEnd = sourceManager.lspPosition(of: edit.range.end)
-                return "{ \"range\": { \"start\": { \"line\": \(editStart.line), \"character\": \(editStart.character) }, \"end\": { \"line\": \(editEnd.line), \"character\": \(editEnd.character) } }, \"newText\": \(escapeJSON(edit.newText)) }"
+                let range = rangeJSON(edit.range, sourceManager: sourceManager)
+                return "{ \"range\": \(range), \"newText\": \(escapeJSON(edit.newText)) }"
             }.joined(separator: ", ")
             return header + ", \"edits\": [\(editsJSON)] }"
         }.joined(separator: ", ")
 
         let relatedJSON = diagnostic.secondaryRanges.map { relatedRange in
-            let relatedStart = sourceManager.lspPosition(of: relatedRange.start)
-            let relatedEnd = sourceManager.lspPosition(of: relatedRange.end)
-            return "{ \"location\": { \"uri\": \(escapeJSON(sourceManager.path(of: relatedRange.start.file))), \"range\": { \"start\": { \"line\": \(relatedStart.line), \"character\": \(relatedStart.character) }, \"end\": { \"line\": \(relatedEnd.line), \"character\": \(relatedEnd.character) } } }, \"message\": \(escapeJSON(secondaryRangeLabel(for: diagnostic.code))) }"
+            let range = rangeJSON(relatedRange, sourceManager: sourceManager)
+            return "{ \"location\": { \"uri\": \(escapeJSON(sourceManager.path(of: relatedRange.start.file))), \"range\": \(range) }, \"message\": \(escapeJSON(secondaryRangeLabel(for: diagnostic.code))) }"
         }.joined(separator: ", ")
         let relatedField = diagnostic.secondaryRanges.isEmpty
             ? ""
@@ -573,6 +571,12 @@ public final class DiagnosticEngine: @unchecked Sendable {
               "codeActions": [\(actionsJSON)]\(relatedField)
             }
         """
+    }
+
+    private func rangeJSON(_ range: SourceRange, sourceManager: SourceManager) -> String {
+        let start = sourceManager.lspPosition(of: range.start)
+        let end = sourceManager.lspPosition(of: range.end)
+        return "{ \"start\": { \"line\": \(start.line), \"character\": \(start.character) }, \"end\": { \"line\": \(end.line), \"character\": \(end.character) } }"
     }
 
     private func escapeJSON(_ value: String) -> String {
