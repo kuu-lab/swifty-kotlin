@@ -5798,6 +5798,28 @@ private fun caseEdgeStringBuilderReverseSurrogatePairs() {
     println(unpaired[0] == '\uD800')
     println(unpaired[1] == '\uDC00')
 
+    fun units(text: CharSequence): List<Int> = (0 until text.length).map { text[it].code }
+    for (text in listOf("", "abc", "a\uD800\uDC00b", "\uDC00\uD800",
+            "\uD800\uDC00\uD801", "\uDC00\uD800\uDC01", "\u0000\uD801\uDC01")) {
+        val generic: CharSequence = text
+        println(units(text.reversed()))
+        val reversed = generic.reversed()
+        println(units(reversed))
+        println(reversed is StringBuilder)
+    }
+    val trace = StringBuilder()
+    val value = "a\uD800\uDC00b"
+    val custom: CharSequence = object : CharSequence {
+        override val length: Int get() { trace.append("L;"); return value.length }
+        override fun get(index: Int): Char {
+            trace.append("G$index;")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("slice")
+        override fun toString(): String = error("render")
+    }
+    println(units(custom.reversed()))
+    println(trace.toString())
     println(StringBuilder("abc").reverse().toString())
     println(StringBuilder("x").reverse().toString())
     println(StringBuilder("").reverse().toString().length)
