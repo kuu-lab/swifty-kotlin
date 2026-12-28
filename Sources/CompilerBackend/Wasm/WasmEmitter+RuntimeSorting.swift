@@ -324,6 +324,14 @@ extension WasmRuntimeHelpers {
         let i = argumentCount + 2, j = argumentCount + 3
         let e = argumentCount + 4, c = argumentCount + 5
         let ka = argumentCount + 6, kb = argumentCount + 7
+        func returnIfThrown(_ code: inout WasmCode) {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         func guardWrite(_ code: inout WasmCode) {
             // A user comparator/selector may freeze the root or invalidate
             // its view. Recheck after callbacks, not only on entry.
@@ -382,10 +390,12 @@ extension WasmRuntimeHelpers {
             code.i64Load(offset: 0)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke", 2)
             code.localSet(ka)
+            returnIfThrown(&code)
             code.localGet(1)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke", 2)
             code.localSet(kb)
+            returnIfThrown(&code)
             code.localGet(2)
             code.i64Truthy()
             code.openIf()
