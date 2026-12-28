@@ -2,6 +2,22 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    /// Leaves the unsigned heap-range and alignment predicate on the stack.
+    static func emitIsHeapObject(_ code: inout WasmCode, ctx: WasmModuleContext, valueLocal: Int) {
+        code.localGet(valueLocal)
+        code.globalGet(ctx.dataEndGlobal)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(valueLocal)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(valueLocal)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+    }
+
     static func emitNumericBoxBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -125,18 +141,7 @@ extension WasmRuntimeHelpers {
         code.openIf(result: .i64)
         code.localGet(0)
         code.elseBranch()
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.op(WasmOpcode.i32And)
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
         code.openIf(result: .i64)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localGet(1)
@@ -178,18 +183,7 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.op(WasmOpcode.i32And)
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
         code.openIf(result: .i64)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localGet(1)

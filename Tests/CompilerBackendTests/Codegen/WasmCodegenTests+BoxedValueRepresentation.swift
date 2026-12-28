@@ -154,6 +154,28 @@ extension WasmCodegenTests {
             ctx: unknownUnbox.emission.ctx, emission: unknownUnbox.emission
         )
         #expect(unknownUnbox.code.bytes.isEmpty)
+
+        // Heap membership is an unsigned range check followed by alignment.
+        // Pin the stack-producing ABI sequence for both argument and scratch locals.
+        for valueLocal in [0, 3] {
+            var actual = WasmCode()
+            let ctx = knownBox.emission.ctx
+            WasmRuntimeHelpers.emitIsHeapObject(&actual, ctx: ctx, valueLocal: valueLocal)
+            var expected = WasmCode()
+            expected.localGet(valueLocal)
+            expected.globalGet(ctx.dataEndGlobal)
+            expected.op(WasmOpcode.i64GeU)
+            expected.localGet(valueLocal)
+            expected.globalGet(ctx.heapGlobal)
+            expected.op(WasmOpcode.i64LtU)
+            expected.op(WasmOpcode.i32And)
+            expected.localGet(valueLocal)
+            expected.i64Const(7)
+            expected.op(WasmOpcode.i64And)
+            expected.op(WasmOpcode.i64Eqz)
+            expected.op(WasmOpcode.i32And)
+            #expect(actual.bytes == expected.bytes)
+        }
     }
 
     private func makeBoxUnboxEmission() -> (emission: WasmFunctionEmission, code: WasmCode) {

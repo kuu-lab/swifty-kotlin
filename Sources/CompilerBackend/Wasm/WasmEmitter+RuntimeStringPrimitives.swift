@@ -523,18 +523,7 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.op(WasmOpcode.return)
         code.end()
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.op(WasmOpcode.i32And)
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
         // Tag 14 is always a raw signed Int on wasm (integer boxing is the
         // identity there), so an address-valued bit pattern is a collision,
         // not an object reference to inspect.
