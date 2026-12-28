@@ -6772,6 +6772,14 @@ private fun caseEdgeKotlinTextLinesEdgeCases() {
 
     // single line (no newline)
     println("hello".lines())
+    val lineBuilderSources = listOf("", "\r\n\r\n\r\n", "\r\r\n\n\r", "A\u0000\r\n\uD83D\uDE00\r\uD800\n\uDC00", "\uD800\r\n\uDC00\r", "\u2028\u2029\u0085\nZ", "\r\n  a\r\n  b\r\n")
+    for (lineBuilderSource in lineBuilderSources) {
+        val lineParts = lineBuilderSource.lines()
+        println(lineParts.size)
+        for (linePart in lineParts) println(linePart.map { it.code })
+        println(lineBuilderSource.replaceIndent("> ").map { it.code })
+        println(lineBuilderSource.prependIndent(".").map { it.code })
+    }
 
     // trailing newline — runtime includes trailing empty element
     println("hello\n".lines())
