@@ -138,23 +138,36 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitIterableIteratorBody(
+    /// Push the receiver, resolve one itable entry, and trap on a missing slot.
+    private static func emitUnaryInterfaceCall(
         _ code: inout WasmCode,
-        ctx: WasmModuleContext
+        ctx: WasmModuleContext,
+        interfaceName: String,
+        methodSlot: Int64,
+        methodLocal: Int
     ) {
         code.localGet(0)
         code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterable"))
-        code.i64Const(0)
+        code.i64Const(stableNominalTypeID(interfaceName))
+        code.i64Const(methodSlot)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(1)
+        code.localTee(methodLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
         code.op(WasmOpcode.unreachable)
         code.end()
-        code.localGet(1)
+        code.localGet(methodLocal)
         code.op(WasmOpcode.i32WrapI64)
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+    }
+
+    static func emitIterableIteratorBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        emitUnaryInterfaceCall(
+            &code, ctx: ctx, interfaceName: "kotlin.collections.Iterable", methodSlot: 0, methodLocal: 1
+        )
     }
 
     /// A collection receiver is an allocated Kotlin object. Unlike the
@@ -230,33 +243,34 @@ extension WasmRuntimeHelpers {
 
     /// Resolve the ordinary Iterable iterator method when a Set is source-defined.
     /// Native-layout sets retain their existing iteration implementation.
-    static func emitCheckedSetIteratorBody(
+    private static func emitCheckedUnaryInterfaceCall(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        methodLocal: Int,
+        interfaceName: String,
+        methodSlot: Int64,
+        fallbackTypeNames: [String],
+        fallbackHelper: String,
+        missingMessage: String
     ) {
-        let methodLocal = argumentCount
         code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterable"))
-        code.i64Const(0)
+        code.i64Const(stableNominalTypeID(interfaceName))
+        code.i64Const(methodSlot)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
         code.localTee(methodLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        for fqName in [
-            "kotlin.collections.Set", "kotlin.collections.MutableSet",
-            "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
-        ] {
+        for fqName in fallbackTypeNames {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
             code.i64Const(stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.localGet(0)
-            emitHelperCall(&code, ctx: ctx, "kk_list_iterator", 1)
+            emitHelperCall(&code, ctx: ctx, fallbackHelper, 1)
             code.op(WasmOpcode.return)
             code.end()
         }
-        emitLiteralString(&code, ctx: ctx, "Set.iterator is unavailable")
+        emitLiteralString(&code, ctx: ctx, missingMessage)
         emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
         code.op(WasmOpcode.return)
         code.end()
@@ -264,6 +278,22 @@ extension WasmRuntimeHelpers {
         code.localGet(methodLocal)
         code.op(WasmOpcode.i32WrapI64)
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+    }
+
+    static func emitCheckedSetIteratorBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Iterable", methodSlot: 0,
+            fallbackTypeNames: [
+                "kotlin.collections.Set", "kotlin.collections.MutableSet",
+                "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
+            ],
+            fallbackHelper: "kk_list_iterator", missingMessage: "Set.iterator is unavailable"
+        )
     }
 
     /// list/set boxes carry `count@24`, map boxes `count@32`; anything else
@@ -314,19 +344,9 @@ extension WasmRuntimeHelpers {
         }
         // Generic Collection-typed receivers (Kotlin-defined collections):
         // Collection.size getter lives at method slot 4.
-        code.localGet(0)
-        code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Collection"))
-        code.i64Const(4)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(typeLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(typeLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+        emitUnaryInterfaceCall(
+            &code, ctx: ctx, interfaceName: "kotlin.collections.Collection", methodSlot: 4, methodLocal: typeLocal
+        )
     }
 
     /// Checked Map properties follow the registered getter, not an assumed
@@ -340,37 +360,17 @@ extension WasmRuntimeHelpers {
         propertyName: String,
         fallbackHelper: String
     ) {
-        let methodLocal = argumentCount
-        code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Map"))
-        code.i64Const(methodSlot)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(methodLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
         // Only recognized built-in map layouts may use their direct
         // nonthrowing helper when no source getter is registered.
-        for fqName in [
-            "kotlin.collections.Map", "kotlin.collections.MutableMap",
-            "kotlin.collections.HashMap", "kotlin.collections.LinkedHashMap",
-        ] {
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-            code.i64Const(stableNominalTypeID(fqName))
-            code.op(WasmOpcode.i64Eq)
-            code.openIf()
-            code.localGet(0)
-            emitHelperCall(&code, ctx: ctx, fallbackHelper, 1)
-            code.op(WasmOpcode.return)
-            code.end()
-        }
-        emitLiteralString(&code, ctx: ctx, "Map.\(propertyName) getter is unavailable")
-        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(0)
-        code.localGet(methodLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Map", methodSlot: methodSlot,
+            fallbackTypeNames: [
+                "kotlin.collections.Map", "kotlin.collections.MutableMap",
+                "kotlin.collections.HashMap", "kotlin.collections.LinkedHashMap",
+            ],
+            fallbackHelper: fallbackHelper, missingMessage: "Map.\(propertyName) getter is unavailable"
+        )
     }
 
     static func emitTypeEdges(
@@ -1767,19 +1767,9 @@ extension WasmRuntimeHelpers {
         // call_indirect args first (the receiver), then the funcref index.
         // A lookup miss yields table index 0 — trap rather than invoke an
         // unrelated funcref (native's kk_dispatch_error equivalent).
-        code.localGet(0)
-        code.localGet(0)
-        code.i64Const(stableNominalTypeID("kotlin.collections.Iterator"))
-        code.i64Const(methodSlot)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
-        code.localTee(1)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(1)
-        code.op(WasmOpcode.i32WrapI64)
-        code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(1)))
+        emitUnaryInterfaceCall(
+            &code, ctx: ctx, interfaceName: "kotlin.collections.Iterator", methodSlot: methodSlot, methodLocal: 1
+        )
     }
 
     /// function-value box. An already-object value (another box or a Kotlin
