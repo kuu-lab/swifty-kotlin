@@ -2479,6 +2479,12 @@ enum WasmRuntimeHelpers {
             code.localGet(1)
             code.i64Const(L.dataStart)
             code.op(WasmOpcode.i64LtS)
+            // Erased scalar words beyond the allocated heap are not Result
+            // references. Check the full i64 before any wasm32 address wrap.
+            code.localGet(1)
+            code.globalGet(ctx.heapGlobal)
+            code.op(WasmOpcode.i64GeU)
+            code.op(WasmOpcode.i32Or)
             code.openIf(result: .i64)
             code.i64Const(0)
             code.elseBranch()
