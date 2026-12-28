@@ -1697,9 +1697,9 @@ extension CallLowerer {
         let link: String
         switch member {
         case "start", "first":
-            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(kind: kind, wantLast: false)
+            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: false)
         case "end", "endInclusive", "last":
-            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(kind: kind, wantLast: true)
+            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: true)
         case "endExclusive":
             return (interner.intern("__kk_range_endExclusive"), true)
         case "step":
