@@ -6,6 +6,68 @@ import Testing
 @Suite
 struct CoroutineAPIShapeTests {
     @Test
+    func syntheticCoroutineRegistrationKeepsParameterIdentityAndOrder() throws {
+        let phase = DataFlowSemaPhase()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let ownerName = interner.intern("Owner")
+        let owner = symbols.define(
+            kind: .class, name: ownerName, fqName: [ownerName],
+            declSite: nil, visibility: .public, flags: [.synthetic]
+        )
+        let ownerType = types.make(.classType(ClassType(
+            classSymbol: owner, args: [], nullability: .nonNull
+        )))
+        let parameters = [(name: "first", type: types.intType), (name: "second", type: types.booleanType)]
+        let memberPath = [ownerName, interner.intern("member")]
+        let packageName = interner.intern("testPackage")
+        _ = symbols.define(
+            kind: .package, name: packageName, fqName: [packageName],
+            declSite: nil, visibility: .public, flags: [.synthetic]
+        )
+        let extensionPath = [packageName, interner.intern("extensionMember")]
+        let constructorPath = [ownerName, interner.intern("<init>")]
+        for _ in 0 ..< 2 {
+            phase.registerSyntheticCoroutineMember(
+                ownerSymbol: owner, ownerType: ownerType, name: "member",
+                returnType: types.unitType, parameters: parameters,
+                symbols: symbols, interner: interner
+            )
+            phase.registerSyntheticCoroutineExtensionFunction(
+                named: "extensionMember", packageFQName: [packageName], receiverType: ownerType,
+                externalLinkName: "testExtension", returnType: types.unitType,
+                parameters: parameters, symbols: symbols, interner: interner
+            )
+            phase.registerSyntheticCoroutineConstructor(
+                ownerSymbol: owner, ownerType: ownerType, externalLinkName: "testConstructor",
+                parameters: parameters, symbols: symbols, interner: interner
+            )
+            for path in [memberPath, extensionPath, constructorPath] {
+                let candidates = symbols.lookupAll(fqName: path)
+                try #require(candidates.count == 1)
+                let function = try #require(candidates.first)
+                let signature = try #require(symbols.functionSignature(for: function))
+                #expect(signature.parameterTypes == parameters.map(\.type))
+                #expect(signature.valueParameterHasDefaultValues == [false, false])
+                #expect(signature.valueParameterIsVararg == [false, false])
+                try #require(signature.valueParameterSymbols.count == parameters.count)
+                for (parameter, symbolID) in zip(parameters, signature.valueParameterSymbols) {
+                    let symbol = try #require(symbols.symbol(symbolID))
+                    let name = interner.intern(parameter.name)
+                    #expect(symbol.kind == .valueParameter)
+                    #expect(symbol.visibility == .private)
+                    #expect(symbol.flags == [.synthetic])
+                    #expect(symbol.name == name)
+                    #expect(symbol.fqName == path + [name])
+                    #expect(symbols.parentSymbol(for: symbolID) == function)
+                    #expect(symbols.lookupAll(fqName: path + [name]) == [symbolID])
+                }
+            }
+        }
+    }
+
+    @Test
     func coroutineContextCompositionClassifierRequiresDeclaredFQNames() {
         let interner = StringInterner()
         let names = KnownCompilerNames(interner: interner)

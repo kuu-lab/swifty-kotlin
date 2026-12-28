@@ -183,6 +183,28 @@ extension DataFlowSemaPhase {
         SyntheticCoroutineMemberRows(phase: self, ownerSymbol: ownerSymbol, ownerType: ownerType, symbols: symbols, interner: interner)
     }
 
+    private func defineCoroutineValueParameters(
+        _ parameters: [(name: String, type: TypeID)],
+        owner: SymbolID,
+        fqName: [InternedString],
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> [SymbolID] {
+        parameters.map { parameter in
+            let parameterName = interner.intern(parameter.name)
+            let paramSymbol = symbols.define(
+                kind: .valueParameter,
+                name: parameterName,
+                fqName: fqName + [parameterName],
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(owner, for: paramSymbol)
+            return paramSymbol
+        }
+    }
+
     func registerSyntheticCoroutineMember(
         ownerSymbol: SymbolID,
         ownerType: TypeID,
@@ -239,20 +261,9 @@ extension DataFlowSemaPhase {
         if let externalLinkName {
             symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
         }
-        var valueParameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: memberFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(memberSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
+        let valueParameterSymbols = defineCoroutineValueParameters(
+            parameters, owner: memberSymbol, fqName: memberFQName, symbols: symbols, interner: interner
+        )
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: ownerType,
@@ -329,20 +340,9 @@ extension DataFlowSemaPhase {
         for parameter in typeParameterSymbols {
             symbols.setParentSymbol(functionSymbol, for: parameter)
         }
-        var valueParameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let paramNameID = interner.intern(parameter.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: paramNameID,
-                fqName: functionFQName + [paramNameID],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
+        let valueParameterSymbols = defineCoroutineValueParameters(
+            parameters, owner: functionSymbol, fqName: functionFQName, symbols: symbols, interner: interner
+        )
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: receiverType,
@@ -385,20 +385,9 @@ extension DataFlowSemaPhase {
         symbols.setParentSymbol(ownerSymbol, for: ctorSymbol)
         symbols.setExternalLinkName(externalLinkName, for: ctorSymbol)
 
-        var valueParameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: ctorFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(ctorSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
+        let valueParameterSymbols = defineCoroutineValueParameters(
+            parameters, owner: ctorSymbol, fqName: ctorFQName, symbols: symbols, interner: interner
+        )
 
         symbols.setFunctionSignature(
             FunctionSignature(
