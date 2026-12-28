@@ -79,6 +79,8 @@ struct MacOSLinkerPlanTests {
         #expect(MacOSLinkerPlan.parse(job + "\n/usr/bin/dsymutil output", cacheKey: "key") == nil)
         #expect(MacOSLinkerPlan.parse(job + " @args", cacheKey: "key") == nil)
         #expect(MacOSLinkerPlan.parse(job.replacingOccurrences(of: "clang", with: "other"), cacheKey: "key") == nil)
+        #expect(MacOSLinkerPlan.parse(job + " /__kswiftk_link_output__", cacheKey: "key") == nil)
+        #expect(MacOSLinkerPlan.parse("/usr/bin/clang -o earlier /dev/null -o /__kswiftk_link_output__", cacheKey: "key") == nil)
     }
 
     @Test
@@ -106,6 +108,16 @@ struct MacOSLinkerPlanTests {
         #expect(plan([]).forceLoadedPaths == [])
         #expect(plan(["-force_load", "relative.a"]).forceLoadedPaths == nil)
         #expect(plan(["-force_load"]).forceLoadedPaths == nil)
+
+        let path = "/e\u{0301} archive.a"
+        let unicode = plan(["", "-force_load", path, "tail"])
+        #expect(unicode.forceLoadedPaths?.map { Array($0.utf8) } == [Array(path.utf8)])
+        #expect(unicode.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["", "tail"])
+        let invalidPairAndTrailing = plan(["-force_load", "relative.a", "tail", "-force_load"])
+        #expect(invalidPairAndTrailing.forceLoadedPaths == nil)
+        #expect(invalidPairAndTrailing.linkArguments(inputs: [], output: "out", libraryPaths: [], libraries: [], droppingForceLoads: true) ==
+            ["tail", "-force_load"])
     }
 
     @Test
