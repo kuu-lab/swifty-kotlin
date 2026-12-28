@@ -6,6 +6,37 @@ import Testing
 
 @Suite
 struct CompilerPluginLombokTests {
+    @Test
+    func pluginValueParametersPreserveReceiverOrderAndMissingSymbolFallback() {
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 7), type: TypeID(rawValue: 9))
+        let types = (0 ..< 4).map { TypeID(rawValue: Int32(100 + $0)) }
+        let symbols = (0 ..< 5).map { SymbolID(rawValue: Int32(200 + $0)) }
+        // Exercise both caller fallback identities, with and without a
+        // receiver and with shorter/excess imported parameter-symbol lists.
+        for fallback in [SymbolID(rawValue: 300), SymbolID(rawValue: 301)] {
+            for prefix in [[], [receiver]] {
+                for typeCount in 0 ... types.count {
+                    for symbolCount in 0 ... symbols.count {
+                        let parameterTypes = Array(types.prefix(typeCount))
+                        let parameterSymbols = Array(symbols.prefix(symbolCount))
+                        let signature = FunctionSignature(
+                            parameterTypes: parameterTypes, returnType: TypeID(rawValue: 10),
+                            valueParameterSymbols: parameterSymbols
+                        )
+                        var params = prefix
+                        appendPluginValueParameters(of: signature, fallback: fallback, to: &params)
+                        let pairedCount = min(typeCount, symbolCount)
+                        let expectedSymbols = prefix.map(\.symbol)
+                            + Array(parameterSymbols.prefix(pairedCount))
+                            + Array(repeating: fallback, count: typeCount - pairedCount)
+                        #expect(params.map(\.symbol) == expectedSymbols)
+                        #expect(params.map(\.type) == prefix.map(\.type) + parameterTypes)
+                    }
+                }
+            }
+        }
+    }
+
     private let lombokStubs = """
     package lombok
 
