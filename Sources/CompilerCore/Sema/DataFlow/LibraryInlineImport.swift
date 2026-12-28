@@ -266,6 +266,17 @@ extension DataFlowSemaPhase {
         raw.flatMap { Int32($0) }.map(KIRExprID.init(rawValue:))
     }
 
+    private static func parseImportedArgumentIDs(_ raw: String?) -> [KIRExprID]? {
+        let values = parseInlineIntList(raw ?? "[]")
+        var arguments: [KIRExprID] = []
+        arguments.reserveCapacity(values.count)
+        for value in values {
+            guard let id = Int32(exactly: value) else { return nil }
+            arguments.append(KIRExprID(rawValue: id))
+        }
+        return arguments
+    }
+
     private static func parseImportedLabelID(_ raw: String?) -> Int32? {
         guard let raw, let id = Int32(raw), id >= 0, id <= InlineLabelAllocator.maxSupportedLabel else {
             return nil
@@ -463,9 +474,7 @@ extension DataFlowSemaPhase {
             else {
                 return nil
             }
-            let args = parseInlineIntList(pairs["args"] ?? "[]").map { value in
-                KIRExprID(rawValue: Int32(truncatingIfNeeded: value))
-            }
+            guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
             let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
                 Int32(resultRaw).map(KIRExprID.init(rawValue:))
             } else {
@@ -525,9 +534,7 @@ extension DataFlowSemaPhase {
             else {
                 return nil
             }
-            let args = parseInlineIntList(pairs["args"] ?? "[]").map { value in
-                KIRExprID(rawValue: Int32(truncatingIfNeeded: value))
-            }
+            guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
             let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
                 Int32(resultRaw).map(KIRExprID.init(rawValue:))
             } else {
