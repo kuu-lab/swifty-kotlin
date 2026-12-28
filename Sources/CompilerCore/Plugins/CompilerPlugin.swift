@@ -1,7 +1,28 @@
 import Foundation
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 protocol CompilerPlugin: Sendable {
     var id: String { get }
+
+    /// Declarative JVM classpath capability probes; existing plugins opt out by default.
+    var jvmClasspathCapabilities: [JVMClasspathCapability] { get }
+
+    /// Exclusions contributed by JVM framework plugins; default is no exclusions.
+    var jvmClasspathExposureRules: [JVMClasspathExposureRule] { get }
+
+    /// Exact classpath superclass rewrites; default is no rewrite.
+    var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
+
+    /// Synthetic JVM declarations from a stateless classpath hook; default is no-op.
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
+
+    /// Lower one already-bound JVM call. Nil leaves the next route eligible.
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult?
 
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
@@ -20,6 +41,11 @@ protocol CompilerPlugin: Sendable {
 }
 
 extension CompilerPlugin {
+    var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
+    var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
+    var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }
@@ -33,6 +59,7 @@ struct CompilerPluginSemaContext {
     let diagnostics: DiagnosticEngine
     let interner: StringInterner
     let pluginConfig: CompilerPluginConfig
+    var lombokConfigSnapshot: LombokConfigSnapshot? = nil
     let sema: SemaModule
 }
 
@@ -103,6 +130,99 @@ struct CompilerPluginConfig {
     }
 }
 
+/// Identity of a regular JAR at lookup time. This is a cache key, not a
+/// signature, sandbox or promise that a trusted local caller will not mutate
+/// the file again while a compilation is in progress.
+private struct DynamicJvmPluginJarIdentity: Hashable {
+    let flag: String
+    let resolvedPath: String
+    let sha256: String
+
+    static func read(flag: String) -> Self? {
+        let path = String(flag.dropFirst("-Xplugin=".count))
+        // POSIX open receives a C string: reject embedded NUL before URL
+        // normalization or a shorter path could be inspected accidentally.
+        guard !path.isEmpty, !path.utf8.contains(0) else { return nil }
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+        // Inspect and read the same opened regular file. Nonblocking open
+        // prevents a FIFO from stalling discovery; reject it before reading.
+        let descriptor = open(resolved, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        defer { _ = close(descriptor) }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0,
+              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+        guard let digest = FileFingerprint.sha256Hex(fileDescriptor: descriptor) else { return nil }
+        return Self(flag: flag, resolvedPath: resolved, sha256: digest)
+    }
+}
+
+final class DynamicJvmPluginCache: @unchecked Sendable {
+    private struct Key: Hashable {
+        let flags: [String]
+        let jars: [DynamicJvmPluginJarIdentity]
+    }
+
+    private struct Descriptor {
+        let jar: DynamicJvmPluginJarIdentity
+        let inspection: JvmPluginInspectionResult
+    }
+
+    private let lock = NSLock()
+    // Only immutable inspection data crosses compilation boundaries.
+    private var entries: [Key: [Descriptor]] = [:]
+
+    func plugins(
+        for options: CompilerOptions, inspect: (String) throws -> JvmPluginInspectionResult,
+        makePlugin: (String, JvmPluginInspectionResult, String) -> JvmCompilerPlugin = {
+            JvmCompilerPlugin(jarPath: $0, descriptor: $1, fallbackIDPath: $2)
+        }
+    ) -> [any CompilerPlugin] {
+        let builtins = CompilerPluginRegistry.builtins
+        // A request flag is not authority to read or execute a JVM plugin.
+        guard options.requestsDynamicJVMPlugins, options.allowDynamicJVMPlugins else { return builtins }
+        let flags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
+        let descriptors = cachedDescriptors(flags: flags, inspect: inspect)
+        return builtins + descriptors.map { descriptor -> any CompilerPlugin in
+            let jar = descriptor.jar
+            let originalPath = String(jar.flag.dropFirst("-Xplugin=".count))
+            return makePlugin(jar.resolvedPath, descriptor.inspection, originalPath)
+        }
+    }
+
+    private func cachedDescriptors(
+        flags: [String], inspect: (String) throws -> JvmPluginInspectionResult
+    ) -> [Descriptor] {
+        lock.lock()
+        defer { lock.unlock() }
+        let jars = flags.filter { $0.hasPrefix("-Xplugin=") }.compactMap(DynamicJvmPluginJarIdentity.read(flag:))
+        let key = Key(flags: flags, jars: jars)
+        if let cached = entries[key] { return cached }
+
+        // Keep only the latest content identity per flag sequence.
+        entries = entries.filter { $0.key.flags != flags }
+        var result: [Descriptor] = []
+        for jar in jars {
+            if let descriptor = try? inspect(jar.resolvedPath) {
+                result.append(Descriptor(jar: jar, inspection: descriptor))
+            }
+        }
+        // A trusted file can still change during inspection. Do not cache or
+        // use a descriptor under an identity that no longer matches.
+        guard flags.filter({ $0.hasPrefix("-Xplugin=") })
+            .compactMap(DynamicJvmPluginJarIdentity.read(flag:)) == jars
+        else { return [] }
+        entries[key] = result
+        return result
+    }
+
+    func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll()
+    }
+}
+
 enum CompilerPluginRegistry {
     static let builtins: [any CompilerPlugin] = [
         AllOpenPlugin(),
@@ -116,36 +236,16 @@ enum CompilerPluginRegistry {
         ComposePlugin(),
     ]
 
-    private static let cacheLock = NSLock()
-    private nonisolated(unsafe) static var dynamicPluginsCache: [String: [any CompilerPlugin]] = [:]
+    private static let dynamicPluginsCache = DynamicJvmPluginCache()
 
     static func plugins(for options: CompilerOptions) -> [any CompilerPlugin] {
-        let pluginFlags = options.frontendFlags.filter { $0.hasPrefix("-Xplugin=") || $0.hasPrefix("plugin:") }
-        guard !pluginFlags.isEmpty else {
-            return builtins
-        }
-        let cacheKey = pluginFlags.joined(separator: "\n")
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        if let cached = dynamicPluginsCache[cacheKey] {
-            return cached
-        }
-
-        var result = builtins
-        for flag in options.frontendFlags where flag.hasPrefix("-Xplugin=") {
-            let jarPath = String(flag.dropFirst("-Xplugin=".count))
-            if let descriptor = try? JvmPluginHostClient.shared.inspectPlugin(pluginJarPath: jarPath) {
-                result.append(JvmCompilerPlugin(jarPath: jarPath, descriptor: descriptor))
-            }
-        }
-        dynamicPluginsCache[cacheKey] = result
-        return result
+        dynamicPluginsCache.plugins(for: options, inspect: {
+            try JvmPluginHostClient.shared.inspectPlugin(pluginJarPath: $0)
+        })
     }
 
     static func clearDynamicPluginsCache() {
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        dynamicPluginsCache.removeAll()
+        dynamicPluginsCache.clear()
     }
 
     static func semaContext(
@@ -166,6 +266,7 @@ enum CompilerPluginRegistry {
             diagnostics: diagnostics,
             interner: interner,
             pluginConfig: CompilerPluginConfig.parse(frontendFlags: options.frontendFlags),
+            lombokConfigSnapshot: options.lombokConfigSnapshot,
             sema: sema
         )
     }
@@ -194,7 +295,7 @@ extension DataFlowSemaPhase {
             options: ctx.options,
             sema: sema
         )
-        for plugin in CompilerPluginRegistry.plugins(for: ctx.options) {
+        for plugin in ctx.compilerPlugins() {
             plugin.applySemaTransform(pluginCtx)
         }
     }
@@ -221,7 +322,7 @@ extension DataFlowSemaPhase {
             options: ctx.options,
             sema: sema
         )
-        for plugin in CompilerPluginRegistry.plugins(for: ctx.options) {
+        for plugin in ctx.compilerPlugins() {
             plugin.applyPostInheritanceSemaTransform(pluginCtx)
         }
     }

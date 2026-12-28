@@ -326,31 +326,10 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let lhsExpr = driver.lowerExpr(
-            args[0].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        let rhsExpr = driver.lowerExpr(
-            args[1].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-
-        let thirdExpr: KIRExprID?
-        if args.count == 2 {
-            thirdExpr = nil
-        } else {
-            thirdExpr = driver.lowerExpr(
-                args[2].expr,
+        func lowerOperand(_ index: Int, into instructions: inout [KIRInstruction]) -> KIRExprID {
+            let operand = args[index].expr
+            let raw = driver.lowerExpr(
+                operand,
                 ast: ast,
                 sema: sema,
                 arena: arena,
@@ -358,6 +337,32 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
+            // The fixed comparison evaluates all operands before selecting a
+            // value. Preserve an earlier mutable primitive local across later
+            // argument effects, just as ordinary call argument lowering does.
+            guard index + 1 < args.count,
+                  !sema.symbols.isRecordingOverloadReads,
+                  needsEvaluationOrderFreeze(operand, ast: ast, sema: sema),
+                  anyExpressionMayMutateState(args.dropFirst(index + 1).lazy.map(\.expr), ast: ast),
+                  let argumentType = sema.bindings.exprTypes[operand],
+                  arena.exprType(raw) == argumentType,
+                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                  driver.ctx.callableValueInfo(for: raw) == nil,
+                  arena.callableValueInfo(for: raw) == nil,
+                  arena.platformNullAssertMessages[raw] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            else { return raw }
+            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
+        }
+
+        let lhsExpr = lowerOperand(0, into: &instructions)
+        let rhsExpr = lowerOperand(1, into: &instructions)
+
+        let thirdExpr: KIRExprID?
+        if args.count == 2 {
+            thirdExpr = nil
+        } else {
+            thirdExpr = lowerOperand(2, into: &instructions)
         }
 
         if let floatingPointRuntimeCallee {

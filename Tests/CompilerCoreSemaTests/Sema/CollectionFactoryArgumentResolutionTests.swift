@@ -36,11 +36,15 @@ struct CollectionFactoryExpectedArgumentTests {
         fun h(): HashMap<Int,String> = hashMapOf(2 to "h")
         fun i(): LinkedHashMap<Int,String> = linkedMapOf(3 to "i")
         fun j(): Set<Int> = setOf(*arrayOf(4, 5))
+        fun k(): MutableList<Long> = mutableListOf(6, 7)
+        fun l(): ArrayList<Long> = arrayListOf(8, 9)
+        fun m(): List<Long> = emptyList()
         """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let names = Set(["setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf",
-                         "listOfNotNull", "mutableMapOf", "hashMapOf", "linkedMapOf"].map(ctx.interner.intern))
+                         "listOfNotNull", "mutableMapOf", "hashMapOf", "linkedMapOf",
+                         "mutableListOf", "arrayListOf", "emptyList"].map(ctx.interner.intern))
         let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
             guard case let .call(callee, _, _, range) = ast.arena.exprs[index],
                   case let .nameRef(name, _) = ast.arena.expr(callee),
@@ -49,11 +53,25 @@ struct CollectionFactoryExpectedArgumentTests {
             else { return nil }
             return ExprID(rawValue: Int32(index))
         }
-        #expect(calls.count == 10)
+        #expect(calls.count == 13)
         for call in calls {
-            let selected = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            let symbol = try #require(sema.symbols.symbol(selected))
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(symbol.fqName.starts(with: ["kotlin", "collections"].map(ctx.interner.intern)))
+            guard case let .call(callee, _, args, _) = ast.arena.expr(call),
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { continue }
+            let rawName = ctx.interner.resolve(name)
+            if ["listOfNotNull", "mutableListOf", "arrayListOf", "emptyList"].contains(rawName)
+                || (rawName == "setOf" && !args.contains(where: \.isSpread))
+            {
+                #expect(binding.substitutedTypeArguments == [sema.types.longType])
+                for argument in args {
+                    if case .intLiteral = ast.arena.expr(argument.expr) {
+                        #expect(sema.bindings.exprType(for: argument.expr) == sema.types.longType)
+                    }
+                }
+            }
         }
     }
 }
@@ -123,6 +141,8 @@ struct CollectionFactoryExplicitTypeResolutionTests {
         fun o() = mutableMapOf<String, String>()
         fun p() = hashMapOf<String, String>()
         fun q() = linkedMapOf<String, String>()
+        fun r() = hashSetOf<Long>(1)
+        fun s() = linkedSetOf<Long>(2)
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -139,9 +159,25 @@ struct CollectionFactoryExplicitTypeResolutionTests {
             #expect(symbol.fqName == ["kotlin", "collections", ctx.interner.resolve(name)]
                 .map { ctx.interner.intern($0) })
             #expect(binding.substitutedTypeArguments.count == refs.count)
+            let rawName = ctx.interner.resolve(name)
+            let expectedArguments: [TypeID]
+            if ["hashMapOf", "linkedMapOf", "mutableMapOf", "emptyMap", "mapOf"].contains(rawName) {
+                expectedArguments = [sema.types.stringType, sema.types.stringType]
+            } else if ["listOfNotNull", "setOfNotNull", "emptyList"].contains(rawName) {
+                expectedArguments = [sema.types.stringType]
+            } else {
+                expectedArguments = [sema.types.longType]
+            }
+            #expect(binding.substitutedTypeArguments == expectedArguments)
+            let result = try #require(sema.bindings.exprType(for: id))
+            if case let .classType(collection) = sema.types.kind(of: result) {
+                #expect(collection.args.compactMap { $0.projectionComponents.type } == expectedArguments)
+            } else {
+                Issue.record("Expected a collection result for \(rawName)")
+            }
             calls += 1
         }
-        #expect(calls == 17)
+        #expect(calls == 19)
     }
 }
 
@@ -222,6 +258,9 @@ struct CollectionFactorySpreadResolutionTests {
         fun one(): Int = setOf(*arrayOf(1, 2)).first()
         fun two(): Int = mutableSetOf(*arrayOf(1, 2)).first()
         fun three(): String = setOfNotNull(*arrayOf("a", null)).first()
+        fun four(): String = listOfNotNull(*arrayOf("a", null)).first()
+        fun five(): Long = setOf<Long>(1, 2L).first()
+        fun six(): Long = listOfNotNull<Long>(1, null, 2L).first()
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }

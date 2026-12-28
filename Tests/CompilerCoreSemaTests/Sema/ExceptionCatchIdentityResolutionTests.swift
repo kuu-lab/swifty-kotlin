@@ -127,5 +127,28 @@ struct CancellationExceptionConstructorSourceTests {
             "__kk_cancellation_exception_new_cause",
             "__kk_cancellation_exception_new_message_cause",
         ])
+        if mode == .none {
+            // The bootstrap's constructor order is observable in symbol IDs and metadata.
+            // Check relative order, not absolute IDs or additional runtime-link pins.
+            let signatures = try selected.sorted { $0.rawValue < $1.rawValue }.map {
+                try #require(sema.symbols.functionSignature(for: $0))
+            }
+            let names = try signatures.map { signature in
+                try signature.valueParameterSymbols.map { parameter in
+                    let symbol = try #require(sema.symbols.symbol(parameter))
+                    return ctx.interner.resolve(symbol.name)
+                }
+            }
+            #expect(names == [[], ["message"], ["message", "cause"], ["cause"]])
+            let throwable = try #require(sema.symbols.lookupNominal(
+                fqName: ["kotlin", "Throwable"].map(ctx.interner.intern)
+            ))
+            let cause = sema.types.make(.classType(ClassType(
+                classSymbol: throwable, args: [], nullability: .nullable
+            )))
+            #expect(signatures.map(\.parameterTypes) == [
+                [], [sema.types.stringType], [sema.types.stringType, cause], [cause],
+            ])
+        }
     }
 }

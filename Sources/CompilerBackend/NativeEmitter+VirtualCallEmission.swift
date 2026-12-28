@@ -1,8 +1,11 @@
 import CompilerCore
 
+private func virtualCallOwnerProperty(for accessor: SymbolID, symbols: SymbolTable?) -> SymbolID? {
+    symbols?.propertySymbol(forAccessor: accessor) ?? symbols?.accessorOwnerProperty(for: accessor)
+}
+
 private func virtualCallNominalOwner(for member: SymbolID, symbols: SymbolTable) -> SymbolID? {
-    let property = symbols.propertySymbol(forAccessor: member)
-        ?? symbols.accessorOwnerProperty(for: member)
+    let property = virtualCallOwnerProperty(for: member, symbols: symbols)
     var current = symbols.parentSymbol(for: property ?? member)
     var visited: Set<SymbolID> = []
     while let currentSymbol = current, visited.insert(currentSymbol).inserted {
@@ -100,8 +103,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         hasRecoverableABI: false
                     )
                 }
-                let candidateProperty = symbols.propertySymbol(forAccessor: candidate)
-                    ?? symbols.accessorOwnerProperty(for: candidate)
+                let candidateProperty = virtualCallOwnerProperty(for: candidate, symbols: symbols)
                     ?? (symbols.symbol(candidate)?.kind == .property ? candidate : nil)
                 // A runtime-builtin root such as `kotlin.Any.toString` has
                 // no emitted Kotlin ABI to recover, so anchoring on it would
@@ -137,8 +139,7 @@ extension NativeEmitter.FunctionEmissionContext {
         let declaredPropertyAggregateResult: Bool? = {
             guard getterArityOne,
                   let signatureSymbol,
-                  let property = symbols?.propertySymbol(forAccessor: signatureSymbol)
-                      ?? symbols?.accessorOwnerProperty(for: signatureSymbol)
+                  let property = virtualCallOwnerProperty(for: signatureSymbol, symbols: symbols)
             else {
                 return nil
             }
@@ -167,8 +168,7 @@ extension NativeEmitter.FunctionEmissionContext {
             guard let slot = vtableSlot,
                   let symbol,
                   let symbols,
-                  let property = symbols.propertySymbol(forAccessor: symbol)
-                      ?? symbols.accessorOwnerProperty(for: symbol),
+                  let property = virtualCallOwnerProperty(for: symbol, symbols: symbols),
                   symbols.symbol(property)?.name == interner.intern("message"),
                   let owner = symbols.parentSymbol(for: property)
             else {
@@ -285,8 +285,7 @@ extension NativeEmitter.FunctionEmissionContext {
             resolveUnnamedInternalFunction(
                 named: calleeName,
                 argumentCount: argumentValues.count,
-                argumentTypes: argumentTypes,
-                appendThrownChannel: usesThrownChannel
+                argumentTypes: argumentTypes
             )
         } else {
             nil
@@ -298,8 +297,7 @@ extension NativeEmitter.FunctionEmissionContext {
             guard !isDynamicITableCall, let effectiveABISymbol else {
                 return nil
             }
-            let accessorProperty = symbols?.propertySymbol(forAccessor: effectiveABISymbol)
-                ?? symbols?.accessorOwnerProperty(for: effectiveABISymbol)
+            let accessorProperty = virtualCallOwnerProperty(for: effectiveABISymbol, symbols: symbols)
             let isAbstractDeclaration = symbols?.symbol(effectiveABISymbol)?.flags.contains(.abstractType) == true
                 || accessorProperty.flatMap { symbols?.symbol($0)?.flags.contains(.abstractType) } == true
             guard !isAbstractDeclaration else {
@@ -329,15 +327,9 @@ extension NativeEmitter.FunctionEmissionContext {
             let linkName = symbols.externalLinkName(for: effectiveABISymbol)
             let isExternalKotlinFunction = linkName?.hasPrefix("kk_fn_") == true
             let isSameModuleInterfaceMethod: Bool = {
-                let targetSymbol = symbols.propertySymbol(forAccessor: effectiveABISymbol)
-                    ?? symbols.accessorOwnerProperty(for: effectiveABISymbol)
+                let targetSymbol = virtualCallOwnerProperty(for: effectiveABISymbol, symbols: symbols)
                     ?? effectiveABISymbol
-                let isVirtualUnlinkedCall: Bool = switch dispatch {
-                case .itableDynamic, .itable, .vtable:
-                    true
-                }
-                guard isVirtualUnlinkedCall,
-                      linkName == nil || linkName?.isEmpty == true,
+                guard linkName == nil || linkName?.isEmpty == true,
                       let symInfo = symbols.symbol(targetSymbol),
                       !symInfo.flags.contains(.importedLibrary),
                       !symInfo.flags.contains(.synthetic)
@@ -384,9 +376,8 @@ extension NativeEmitter.FunctionEmissionContext {
             || isInternalCall
             || sourceExternalCallSignature != nil
             || virtualSourceCallSignature != nil
-        let sourceExternalFunction: NativeEmitter.LLVMFunction? = if let sourceCallSignature =
-            virtualSourceCallSignature ?? sourceExternalCallSignature
-        {
+        let sourceCallSignature = virtualSourceCallSignature ?? sourceExternalCallSignature
+        let sourceExternalFunction: NativeEmitter.LLVMFunction? = if let sourceCallSignature {
             {
                 let parameterTypes = externalParameterTypes(
                     for: sourceCallSignature,
@@ -448,7 +439,7 @@ extension NativeEmitter.FunctionEmissionContext {
         // above; treating those as flat would miscall Kotlin overrides
         // (KUU-3230).
         let sourceExternalFunctionConflictsWithDeclaredABI = virtualCallReturnsAggregate
-            && (virtualSourceCallSignature ?? sourceExternalCallSignature)
+            && sourceCallSignature
                 .map { !stringAggregateBridge.isStringAggregateType($0.returnType) }
                 ?? false
 
@@ -500,11 +491,7 @@ extension NativeEmitter.FunctionEmissionContext {
                     repeating: int64Type, count: argumentValues.count
                 ) + (shouldAppendThrownChannel ? [outThrownPointerType] : []),
                 returnType: virtualCallReturnsAggregate || virtualItableFlatAggregateResult
-                    ? loweredLLVMType(
-                        for: result.flatMap { module.arena.exprType($0) },
-                        lowering: typeLowering,
-                        defaultType: int64Type
-                    )
+                    ? loweredLLVMType(for: result.flatMap { module.arena.exprType($0) })
                     : int64Type
             )
         }
@@ -538,7 +525,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
         var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
-        if usesThrownChannel, shouldAppendThrownChannel {
+        if usesThrownChannel {
             thrownSlotPointer = stringAggregateBridge.buildEntrySlot(name: "vthrown_slot_\(instructionIndex)")
             if let thrownSlotPointer {
                 _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlotPointer)
@@ -558,7 +545,8 @@ extension NativeEmitter.FunctionEmissionContext {
             && (virtualSourceCallSignature == nil || isThrowableToStringVirtualCall)
             && !virtualItableFlatAggregateResult
         var virtualCallArguments = argumentValues
-        if isRuntimeCallbackRawABIVirtualCall {
+        if isRuntimeCallbackRawABIVirtualCall || shouldBridgeVirtualExternalStringABI {
+            let label = isRuntimeCallbackRawABIVirtualCall ? "virtual_callback_arg" : "virtual_arg"
             virtualCallArguments = zip(argumentValues, argumentTypes).enumerated().map { index, pair in
                 let (argumentValue, argumentType) = pair
                 guard stringAggregateBridge.isStringAggregateType(argumentType) else {
@@ -566,18 +554,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
                     argumentValue,
-                    suffix: "\(instructionIndex)_virtual_callback_arg\(index)"
-                ) ?? argumentValue
-            }
-        } else if shouldBridgeVirtualExternalStringABI {
-            virtualCallArguments = zip(argumentValues, argumentTypes).enumerated().map { index, pair in
-                let (argumentValue, argumentType) = pair
-                guard stringAggregateBridge.isStringAggregateType(argumentType) else {
-                    return argumentValue
-                }
-                return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                    argumentValue,
-                    suffix: "\(instructionIndex)_virtual_arg\(index)"
+                    suffix: "\(instructionIndex)_\(label)\(index)"
                 ) ?? argumentValue
             }
         } else if isInternalCall,
@@ -595,7 +572,7 @@ extension NativeEmitter.FunctionEmissionContext {
                     suffix: "\(instructionIndex)_virtual_internal_arg\(index)"
                 )
             }
-        } else if let sourceCallSignature = virtualSourceCallSignature ?? sourceExternalCallSignature {
+        } else if let sourceCallSignature {
             virtualCallArguments = zip(argumentValues, sourceCallSignature.parameters).enumerated().map { index, pair in
                 let (argumentValue, parameterType) = pair
                 let argumentType = argumentTypes.indices.contains(index) ? argumentTypes[index] : nil
@@ -631,6 +608,88 @@ extension NativeEmitter.FunctionEmissionContext {
         // object address and report a missing itable entry.
         var lookupReceiver = virtualCallArguments.first ?? resolveValue(receiver)
 
+        typealias ErasedCastInputs = (
+            slot: LLVMCAPIBindings.LLVMValueRef,
+            function: NativeEmitter.LLVMFunction,
+            token: LLVMCAPIBindings.LLVMValueRef,
+            thrownBlock: LLVMCAPIBindings.LLVMBasicBlockRef,
+            continuationBlock: LLVMCAPIBindings.LLVMBasicBlockRef
+        )
+
+        func prepareErasedCast(nominalTypeID: Int64, prefix: String, continuation: String) -> ErasedCastInputs? {
+            guard let checkSlot = stringAggregateBridge.buildEntrySlot(name: "\(prefix)_thrown_\(instructionIndex)"),
+                  let castFunction = declareExternalFunction(
+                      named: "kk_op_cast",
+                      argumentCount: 2,
+                      appendThrownChannel: true
+                  ),
+                  let tokenValue = bindings.constInt(
+                      int64Type,
+                      value: UInt64(bitPattern: erasedBoundaryCheckcastToken(nominalTypeID: nominalTypeID))
+                  ),
+                  let thrownBlock = bindings.appendBasicBlock(
+                      context: context,
+                      function: llvmFunction.value,
+                      name: "\(prefix)_throw_\(instructionIndex)"
+                  ),
+                  let continuationBlock = bindings.appendBasicBlock(
+                      context: context,
+                      function: llvmFunction.value,
+                      name: "\(continuation)_\(instructionIndex)"
+                  )
+            else {
+                return nil
+            }
+            return (checkSlot, castFunction, tokenValue, thrownBlock, continuationBlock)
+        }
+
+        func emitErasedCastCall(
+            _ inputs: ErasedCastInputs, receiver: LLVMCAPIBindings.LLVMValueRef, name: String
+        ) -> LLVMCAPIBindings.LLVMValueRef? {
+            _ = bindings.buildStore(builder, value: zeroValue, pointer: inputs.slot)
+            return bindings.buildCall(
+                builder,
+                functionType: inputs.function.type,
+                callee: inputs.function.value,
+                arguments: [receiver, inputs.token, inputs.slot],
+                name: "\(name)_\(instructionIndex)"
+            )
+        }
+
+        func emitErasedCastThrownBranch(_ inputs: ErasedCastInputs, prefix: String) -> Bool {
+            guard let thrownValue = bindings.buildLoad(
+                builder,
+                type: int64Type,
+                pointer: inputs.slot,
+                name: "\(prefix)_thrown_val_\(instructionIndex)"
+            ),
+                let isThrown = buildThrownSlotCondition(
+                    from: thrownValue,
+                    name: "\(prefix)_is_thrown_\(instructionIndex)"
+                )
+            else {
+                return false
+            }
+            _ = bindings.buildCondBr(
+                builder,
+                condition: isThrown,
+                thenBlock: inputs.thrownBlock,
+                elseBlock: inputs.continuationBlock
+            )
+            bindings.positionBuilder(builder, at: inputs.thrownBlock)
+            currentBlock = inputs.thrownBlock
+            emitVirtualDispatchThrownEdge(
+                thrownValue,
+                thrownSlotPointer: thrownSlotPointer,
+                thrownResult: thrownResult,
+                mergeBlock: mergeBlock,
+                suffix: "\(prefix)_\(instructionIndex)"
+            )
+            bindings.positionBuilder(builder, at: inputs.continuationBlock)
+            currentBlock = inputs.continuationBlock
+            return true
+        }
+
         // KUU-3786: a member invoked on a non-reified type-parameter
         // receiver goes through the parameter's erasure. When that erasure
         // does not already cover the member's declaring class (e.g.
@@ -644,67 +703,47 @@ extension NativeEmitter.FunctionEmissionContext {
                memberSymbol: normalizedSymbol,
                receiverExpr: receiver
            ),
-           let checkSlot = stringAggregateBridge.buildEntrySlot(name: "vcast_thrown_\(instructionIndex)"),
-           let castFunction = declareExternalFunction(
-               named: "kk_op_cast",
-               argumentCount: 2,
-               appendThrownChannel: true
-           ),
-           let tokenValue = bindings.constInt(
-               int64Type,
-               value: UInt64(bitPattern: erasedBoundaryCheckcastToken(nominalTypeID: boundaryTypeID))
-           ),
-           let thrownBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "vcast_throw_\(instructionIndex)"
-           ),
-           let checkedBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "vcast_ok_\(instructionIndex)"
-           )
+           let inputs = prepareErasedCast(nominalTypeID: boundaryTypeID, prefix: "vcast", continuation: "vcast_ok")
         {
-            _ = bindings.buildStore(builder, value: zeroValue, pointer: checkSlot)
-            guard let checkedReceiver = bindings.buildCall(
-                builder,
-                functionType: castFunction.type,
-                callee: castFunction.value,
-                arguments: [lookupReceiver, tokenValue, checkSlot],
-                name: "vcast_receiver_\(instructionIndex)"
-            ),
-                let thrownValue = bindings.buildLoad(
-                    builder,
-                    type: int64Type,
-                    pointer: checkSlot,
-                    name: "vcast_thrown_val_\(instructionIndex)"
-                ),
-                let isThrown = buildThrownSlotCondition(
-                    from: thrownValue,
-                    name: "vcast_is_thrown_\(instructionIndex)"
-                )
+            guard let checkedReceiver = emitErasedCastCall(inputs, receiver: lookupReceiver, name: "vcast_receiver"),
+                  emitErasedCastThrownBranch(inputs, prefix: "vcast")
             else {
                 return
             }
-            _ = bindings.buildCondBr(
-                builder,
-                condition: isThrown,
-                thenBlock: thrownBlock,
-                elseBlock: checkedBlock
-            )
-            bindings.positionBuilder(builder, at: thrownBlock)
-            currentBlock = thrownBlock
-            emitVirtualDispatchThrownEdge(
-                thrownValue,
-                thrownSlotPointer: thrownSlotPointer,
-                thrownResult: thrownResult,
-                mergeBlock: mergeBlock,
-                suffix: "vcast_\(instructionIndex)"
-            )
-            bindings.positionBuilder(builder, at: checkedBlock)
-            currentBlock = checkedBlock
             lookupReceiver = checkedReceiver
             virtualCallArguments[0] = checkedReceiver
+        }
+
+        func defaultImplementationPointer(for symbol: SymbolID, label: String) -> LLVMCAPIBindings.LLVMValueRef? {
+            guard let defaultFunction = sourceDefaultImplementationFunction(
+                for: symbol,
+                fallbackExternalName: effectiveExternalName,
+                argumentCount: argumentValues.count,
+                appendThrownChannel: shouldAppendThrownChannel
+            ) else {
+                return nil
+            }
+            return bindings.buildPtrToInt(
+                builder, value: defaultFunction.value, type: int64Type,
+                name: "\(label)_default_\(instructionIndex)"
+            )
+        }
+
+        func defaultSelection(
+            for symbol: SymbolID, current: LLVMCAPIBindings.LLVMValueRef, label: String
+        ) -> LLVMCAPIBindings.LLVMValueRef? {
+            guard let defaultPointer = defaultImplementationPointer(for: symbol, label: label),
+                  let hasOverride = bindings.buildICmpNotEqual(
+                      builder, lhs: current, rhs: zeroValue,
+                      name: "\(label)_override_\(instructionIndex)"
+                  )
+            else {
+                return nil
+            }
+            return bindings.buildSelect(
+                builder, condition: hasOverride, thenValue: current, elseValue: defaultPointer,
+                name: "\(label)_dispatch_\(instructionIndex)"
+            )
         }
 
         switch physicalPlan.dispatch {
@@ -724,16 +763,7 @@ extension NativeEmitter.FunctionEmissionContext {
                symbols.symbol(owner)?.fqName == knownNames.kotlinxCoroutinesCoroutineDispatcherFQName,
                !member.flags.contains(.abstractType),
                symbols.isSourceBackedSymbol(effectiveSymbol),
-               let defaultFunction = sourceDefaultImplementationFunction(
-                   for: effectiveSymbol,
-                   fallbackExternalName: effectiveExternalName,
-                   argumentCount: argumentValues.count,
-                   appendThrownChannel: shouldAppendThrownChannel
-               ),
-               let defaultPointer = bindings.buildPtrToInt(
-                   builder, value: defaultFunction.value, type: int64Type,
-                   name: "dispatcher_needed_default_\(instructionIndex)"
-               )
+               let defaultPointer = defaultImplementationPointer(for: effectiveSymbol, label: "dispatcher_needed")
             {
                 lookupFunction = declareExternalFunction(
                     named: "kk_vtable_lookup_or_default", argumentCount: 3, appendThrownChannel: false
@@ -783,24 +813,7 @@ extension NativeEmitter.FunctionEmissionContext {
            symbols.symbol(owner)?.fqName == knownNames.kotlinCollectionsListFQName,
            !member.flags.contains(.abstractType),
            symbols.isSourceBackedSymbol(effectiveSymbol),
-           let defaultFunction = sourceDefaultImplementationFunction(
-               for: effectiveSymbol,
-               fallbackExternalName: effectiveExternalName,
-               argumentCount: argumentValues.count,
-               appendThrownChannel: shouldAppendThrownChannel
-           ),
-           let defaultPointer = bindings.buildPtrToInt(
-               builder, value: defaultFunction.value, type: int64Type,
-               name: "list_search_default_\(instructionIndex)"
-           ),
-           let hasOverride = bindings.buildICmpNotEqual(
-               builder, lhs: fptrRaw, rhs: zeroValue,
-               name: "list_search_override_\(instructionIndex)"
-           ),
-           let searchPointer = bindings.buildSelect(
-               builder, condition: hasOverride, thenValue: fptrRaw, elseValue: defaultPointer,
-               name: "list_search_dispatch_\(instructionIndex)"
-           )
+           let searchPointer = defaultSelection(for: effectiveSymbol, current: fptrRaw, label: "list_search")
         {
             fptrRaw = searchPointer
         }
@@ -813,16 +826,7 @@ extension NativeEmitter.FunctionEmissionContext {
            symbols.symbol(owner)?.fqName == knownNames.kotlinCoroutinesContinuationInterceptorFQName,
            !member.flags.contains(.abstractType),
            symbols.isSourceBackedSymbol(effectiveSymbol),
-           let defaultFunction = sourceDefaultImplementationFunction(
-               for: effectiveSymbol,
-               fallbackExternalName: effectiveExternalName,
-               argumentCount: argumentValues.count,
-               appendThrownChannel: shouldAppendThrownChannel
-           ),
-           let defaultPointer = bindings.buildPtrToInt(
-               builder, value: defaultFunction.value, type: int64Type,
-               name: "dispatcher_default_\(instructionIndex)"
-           ),
+           let defaultPointer = defaultImplementationPointer(for: effectiveSymbol, label: "dispatcher"),
            let selectMethod = declareExternalFunction(
                named: "__kk_dispatcher_default_method", argumentCount: 3, appendThrownChannel: false
            ),
@@ -845,25 +849,9 @@ extension NativeEmitter.FunctionEmissionContext {
            (ownerFQName == knownNames.kotlinCollectionsMutableMapFQName && interner.resolve(member.name) == "asJsMapView"
             || ownerFQName == knownNames.kotlinCollectionsMutableSetFQName && interner.resolve(member.name) == "asJsSetView")
         {
-            if let defaultFunction = sourceDefaultImplementationFunction(
-                for: effectiveSymbol,
-                fallbackExternalName: effectiveExternalName,
-                argumentCount: argumentValues.count,
-                appendThrownChannel: shouldAppendThrownChannel
-            ),
-               let defaultPointer = bindings.buildPtrToInt(
-                   builder, value: defaultFunction.value, type: int64Type,
-                   name: "collection_view_default_\(instructionIndex)"
-               ),
-               let hasOverride = bindings.buildICmpNotEqual(
-                   builder, lhs: fptrRaw, rhs: zeroValue,
-                   name: "collection_view_override_\(instructionIndex)"
-               ),
-               let collectionViewPointer = bindings.buildSelect(
-                   builder, condition: hasOverride, thenValue: fptrRaw, elseValue: defaultPointer,
-                   name: "collection_view_dispatch_\(instructionIndex)"
-               )
-            {
+            if let collectionViewPointer = defaultSelection(
+                for: effectiveSymbol, current: fptrRaw, label: "collection_view"
+            ) {
                 fptrRaw = collectionViewPointer
             }
         }
@@ -877,25 +865,9 @@ extension NativeEmitter.FunctionEmissionContext {
            !member.flags.contains(.abstractType),
            symbols.isSourceBackedSymbol(effectiveSymbol)
         {
-            if let defaultFunction = sourceDefaultImplementationFunction(
-                for: effectiveSymbol,
-                fallbackExternalName: effectiveExternalName,
-                argumentCount: argumentValues.count,
-                appendThrownChannel: shouldAppendThrownChannel
-            ),
-               let defaultPointer = bindings.buildPtrToInt(
-                   builder, value: defaultFunction.value, type: int64Type,
-                   name: "list_view_default_\(instructionIndex)"
-               ),
-               let hasOverride = bindings.buildICmpNotEqual(
-                   builder, lhs: fptrRaw, rhs: zeroValue,
-                   name: "list_view_override_\(instructionIndex)"
-               ),
-               let arrayViewPointer = bindings.buildSelect(
-                   builder, condition: hasOverride, thenValue: fptrRaw, elseValue: defaultPointer,
-                   name: "list_view_dispatch_\(instructionIndex)"
-               )
-            {
+            if let arrayViewPointer = defaultSelection(
+                for: effectiveSymbol, current: fptrRaw, label: "list_view"
+            ) {
                 fptrRaw = arrayViewPointer
             }
         }
@@ -950,24 +922,15 @@ extension NativeEmitter.FunctionEmissionContext {
         // inside this block. `storeResult` writes the result's copy-slot
         // alloca, keeping downstream `resolveValue` loads path-safe.
         let mergedValue: LLVMCAPIBindings.LLVMValueRef
-        if isThrowableMessageVirtualGetter,
+        if isThrowableMessageVirtualGetter || isAnyToStringRawABISlot,
            let result,
            let vCallValue
         {
+            let label = isThrowableMessageVirtualGetter ? "virtual_throwable_message" : "virtual_any_toString"
             mergedValue = isStringAggregateExpr(result)
                 ? stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
                     vCallValue,
-                    suffix: "\(instructionIndex)_virtual_throwable_message"
-                ) ?? vCallValue
-                : vCallValue
-        } else if isAnyToStringRawABISlot,
-           let result,
-           let vCallValue
-        {
-            mergedValue = isStringAggregateExpr(result)
-                ? stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                    vCallValue,
-                    suffix: "\(instructionIndex)_virtual_any_toString"
+                    suffix: "\(instructionIndex)_\(label)"
                 ) ?? vCallValue
                 : vCallValue
         } else if isRuntimeCallbackRawABIVirtualCall,
@@ -1026,64 +989,10 @@ extension NativeEmitter.FunctionEmissionContext {
         // when the object *does* implement the interface, the miss is a
         // genuine registration gap and keeps the original dispatch trap.
         if case let .itableDynamic(interfaceTypeID, _) = dispatch,
-           let checkSlot = stringAggregateBridge.buildEntrySlot(name: "imiss_thrown_\(instructionIndex)"),
-           let castFunction = declareExternalFunction(
-               named: "kk_op_cast",
-               argumentCount: 2,
-               appendThrownChannel: true
-           ),
-           let tokenValue = bindings.constInt(
-               int64Type,
-               value: UInt64(bitPattern: erasedBoundaryCheckcastToken(nominalTypeID: interfaceTypeID))
-           ),
-           let thrownBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "imiss_throw_\(instructionIndex)"
-           ),
-           let trapBlock = bindings.appendBasicBlock(
-               context: context,
-               function: llvmFunction.value,
-               name: "imiss_trap_\(instructionIndex)"
-           )
+           let inputs = prepareErasedCast(nominalTypeID: interfaceTypeID, prefix: "imiss", continuation: "imiss_trap")
         {
-            _ = bindings.buildStore(builder, value: zeroValue, pointer: checkSlot)
-            _ = bindings.buildCall(
-                builder,
-                functionType: castFunction.type,
-                callee: castFunction.value,
-                arguments: [lookupReceiver, tokenValue, checkSlot],
-                name: "imiss_cast_\(instructionIndex)"
-            )
-            if let thrownValue = bindings.buildLoad(
-                builder,
-                type: int64Type,
-                pointer: checkSlot,
-                name: "imiss_thrown_val_\(instructionIndex)"
-            ),
-               let isThrown = buildThrownSlotCondition(
-                   from: thrownValue,
-                   name: "imiss_is_thrown_\(instructionIndex)"
-               )
-            {
-                _ = bindings.buildCondBr(
-                    builder,
-                    condition: isThrown,
-                    thenBlock: thrownBlock,
-                    elseBlock: trapBlock
-                )
-                bindings.positionBuilder(builder, at: thrownBlock)
-                currentBlock = thrownBlock
-                emitVirtualDispatchThrownEdge(
-                    thrownValue,
-                    thrownSlotPointer: thrownSlotPointer,
-                    thrownResult: thrownResult,
-                    mergeBlock: mergeBlock,
-                    suffix: "imiss_\(instructionIndex)"
-                )
-                bindings.positionBuilder(builder, at: trapBlock)
-                currentBlock = trapBlock
-            }
+            _ = emitErasedCastCall(inputs, receiver: lookupReceiver, name: "imiss_cast")
+            _ = emitErasedCastThrownBranch(inputs, prefix: "imiss")
         }
         if let trapFn = declareExternalFunction(named: "kk_dispatch_error", argumentCount: 0, appendThrownChannel: false) {
             _ = bindings.buildCall(builder, functionType: trapFn.type, callee: trapFn.value, arguments: [], name: "trap_\(instructionIndex)")
@@ -1142,18 +1051,11 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
         if let thrownResult {
-            if let alloca = copyTargetAllocas[thrownResult.rawValue] {
-                _ = bindings.buildStore(builder, value: thrownValue, pointer: alloca)
-                emitGCShadowSet(thrownResult, value: thrownValue)
-                storeGCRoot(for: thrownResult, value: thrownValue)
-            } else {
-                storeResult(thrownResult, thrownValue)
-            }
+            storeAssignment(thrownResult, thrownValue)
             _ = bindings.buildBr(builder, destination: mergeBlock)
             return
         }
-        storeOutThrownIfNonNull(thrownValue, suffix: suffix)
-        emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
+        emitThrowingReturn(thrownValue, suffix: suffix)
     }
 
     private func sourceDefaultImplementationFunction(

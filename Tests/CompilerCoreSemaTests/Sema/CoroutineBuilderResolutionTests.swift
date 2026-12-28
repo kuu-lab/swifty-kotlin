@@ -230,6 +230,14 @@ struct FlowBuilderInferenceTests {
         #expect(symbol.fqName.map(ctx.interner.resolve) == [
             "kotlinx", "coroutines", "flow", "FlowCollector", "emit",
         ])
+        #expect(sema.bindings.exprType(for: emit) == sema.types.unitType)
+        guard case let .call(_, _, args, _) = ast.arena.expr(emit),
+              let emitted = args.first?.expr
+        else {
+            Issue.record("Expected the finalized emit argument")
+            return
+        }
+        #expect(sema.bindings.exprType(for: emitted) == sema.types.intType)
     }
 
     @Test

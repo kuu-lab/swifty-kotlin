@@ -8,7 +8,8 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/repo/Scripts" "$tmp/bin" "$tmp/jar/META-INF" "$tmp/artifacts"
 cp "$scripts/diff_kotlinc.sh" "$tmp/repo/Scripts/"
 printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$tmp/jar/META-INF/MANIFEST.MF"
-(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF)
+printf 'mock' > "$tmp/jar/HelloKt.class" # Java execution is mocked below.
+(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
 export MOCK_JAR="$tmp/mock.jar" TRACE="$tmp/trace" PATH="$tmp/bin:$PATH"
 cat > "$tmp/bin/kotlinc" <<'MOCK'
 #!/usr/bin/env bash
@@ -92,6 +93,34 @@ create("empty", metadata=False, inline=False, index=False)
 create("malformed").joinpath("manifest.json").write_text("{")
 create("array", [])
 create("wrong-target", dict(manifest, target="wasm32-unknown-js"))
+# Conflicting decoded names must not silently let the final identity win.
+canonical = json.dumps(manifest)
+# Explicit NaN/Infinity tokens are a Python JSON extension, not valid JSON.
+# Record nested cases, another structural error, duplicate/syntax precedence,
+# and valid JSON strings and number tokens which do not use parse_constant.
+for name, token in (("nonstandard-nan", "NaN"), ("nonstandard-positive", "Infinity"),
+                    ("nonstandard-negative", "-Infinity")):
+    create(name).joinpath("manifest.json").write_text(
+        '{"extension":{"value":' + token + '},' + canonical[1:])
+create("nonstandard-duplicate").joinpath("manifest.json").write_text(
+    '{"extension":NaN,"target":"wasm32-unknown-js",' + canonical[1:])
+create("nonstandard-malformed").joinpath("manifest.json").write_text(
+    '{"extension":NaN,' + canonical[1:-1])
+create("nonstandard-wrong-target").joinpath("manifest.json").write_text(
+    '{"extension":NaN,' + json.dumps(dict(manifest, target="wasm32-unknown-js"))[1:])
+create("standard-numbers").joinpath("manifest.json").write_text(
+    '{"extension":{"quoted":"NaN","positive":"Infinity","negative":"-Infinity","finite":1.5,"huge":1e309},'
+    + canonical[1:])
+for name, prefix in (
+    ("duplicate-target", r'{"target":"wasm32-unknown-js",'),
+    ("duplicate-target-escaped", r'{"t\u0061rget":"wasm32-unknown-js",'),
+    ("duplicate-metadata", r'{"metadata":"../outside/metadata.bin",'),
+    ("duplicate-format", r'{"formatVersion":99,'),
+    ("duplicate-nested", r'{"extension":{"a":1,"\u0061":2},'),
+):
+    create(name).joinpath("manifest.json").write_text(prefix + canonical[1:])
+create("unique-escaped-target").joinpath("manifest.json").write_text(
+    canonical.replace('"target"', r'"t\u0061rget"'))
 create("wrong-kind", dict(manifest, libraryKind="library"))
 create("bad-format", dict(manifest, formatVersion=3))
 create("missing-module", dict(manifest, moduleName=""))
@@ -137,10 +166,34 @@ for name in empty malformed array wrong-target wrong-kind bad-format missing-mod
     [[ ! -s "$TRACE" ]]
     printf 'PASS rejected %s before provisioning or compile\n' "$name"
 done
+for name in duplicate-target duplicate-target-escaped duplicate-metadata duplicate-format duplicate-nested; do
+    run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
+    [[ ! -s "$TRACE" ]]
+    printf 'PASS rejected %s before provisioning or compile\n' "$name"
+done
+for name in nonstandard-nan nonstandard-positive nonstandard-negative; do
+    run_check 1 'non-standard JSON constant in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
+    [[ ! -s "$TRACE" ]]
+    printf 'PASS rejected %s before provisioning or compile\n' "$name"
+done
+run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/nonstandard-duplicate"
+[[ ! -s "$TRACE" ]]
+run_check 1 'Invalid WASM stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/nonstandard-malformed"
+[[ ! -s "$TRACE" ]]
+if grep -Fq 'non-standard JSON constant in WASM manifest' "$tmp/out"; then
+    echo "Unexpected precedence over malformed JSON syntax" >&2; exit 1
+fi
+run_check 1 'expected target wasm32-unknown-wasi' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/nonstandard-wrong-target"
+[[ ! -s "$TRACE" ]]
+run_check 1 'non-standard JSON constant in WASM manifest' "$tmp/coroutines.kt" DIFF_WASM_STDLIB="$tmp/artifacts/nonstandard-nan"
+[[ ! -s "$TRACE" ]]
+printf 'PASS invalid JSON tokens rejected with previous diagnostic precedence\n'
+run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/coroutines.kt" DIFF_WASM_STDLIB="$tmp/artifacts/duplicate-target-escaped"
+[[ ! -s "$TRACE" ]]
 run_check 1 'Invalid WASM stdlib artifact' "$tmp/coroutines.kt" DIFF_WASM_STDLIB="$tmp/artifacts/empty"
 [[ ! -s "$TRACE" ]]
 printf 'PASS invalid explicit artifact prevents coroutine dependency fetch\n'
-for name in valid legacy minimal contained-symlink; do
+for name in valid legacy minimal contained-symlink unique-escaped-target standard-numbers; do
     run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB="$tmp/artifacts/$name"
     [[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]
     printf 'PASS accepted %s\n' "$name"
@@ -152,6 +205,12 @@ printf 'PASS excluded case does not validate artifact or provision anything\n'
 run_check 1 'Invalid WASM stdlib artifact' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=0
 [[ "$(cat "$TRACE")" == producer ]]
 printf 'PASS invalid generated artifact stops before candidate and stock compile\n'
+run_check 1 'duplicate JSON object name in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1 VALID_ARTIFACT="$tmp/artifacts/duplicate-target-escaped"
+[[ "$(cat "$TRACE")" == producer ]]
+printf 'PASS duplicate generated manifest stops before candidate and stock compile\n'
+run_check 1 'non-standard JSON constant in WASM manifest' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1 VALID_ARTIFACT="$tmp/artifacts/nonstandard-positive"
+[[ "$(cat "$TRACE")" == producer ]]
+printf 'PASS non-standard generated manifest stops before candidate and stock compile\n'
 run_check 0 'Summary: total=1 failed=0 passed=1' "$tmp/case.kt" DIFF_WASM_STDLIB= MOCK_PRODUCER_VALID=1
 [[ "$(cat "$TRACE")" == $'producer\nstock\nreference-run\ncandidate\ncandidate-run' ]]
 printf 'PASS validated generated artifact runs ordinary parity\n'

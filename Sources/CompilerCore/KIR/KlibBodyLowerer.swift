@@ -417,8 +417,7 @@ final class KlibBodyLowerer {
         var forwarded: [KIRExprID] = []
         let receiverCount = signature.receiverType == nil ? 0 : 1
         for (index, parameter) in params.enumerated() {
-            let provided = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: provided, value: .symbolRef(parameter.symbol)))
+            let provided = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             if index < receiverCount {
                 thisExpr = provided
                 for receiver in [base.dispatchReceiver, base.extensionReceiver].compactMap({ $0 }) {
@@ -436,8 +435,7 @@ final class KlibBodyLowerer {
             var resolved = provided
             if let defaultIndex = serialized.defaultValueIndex {
                 let selected = defaultMaskBit(regularIndex, masks: maskExprs, into: &body)
-                let zero = arena.appendExpr(.intLiteral(0), type: types.longType)
-                body.append(.constValue(result: zero, value: .intLiteral(0)))
+                let zero = emitConstant(.intLiteral(0), type: types.longType, arena: arena, into: &body)
                 resolved = arena.appendTemporary(type: parameter.type)
                 body.append(.copy(from: provided, to: resolved))
                 let after = driver.ctx.makeLoopLabel()
@@ -474,13 +472,9 @@ final class KlibBodyLowerer {
         body.append(.endBlock)
         let stubSymbol = driver.callSupportLowerer.defaultStubSymbol(for: symbol)
         let stubParams = params + maskSymbols.map { KIRParameter(symbol: $0, type: types.longType) }
-        func erased(_ type: TypeID) -> TypeID {
-            if case .typeParam = types.kind(of: type) { return types.anyType }
-            return type
-        }
         symbols.setFunctionSignature(FunctionSignature(
-            parameterTypes: stubParams.map { erased($0.type) },
-            returnType: erased(signature.returnType),
+            parameterTypes: stubParams.map { erasedKlibSignatureType($0.type) },
+            returnType: erasedKlibSignatureType(signature.returnType),
             isSuspend: signature.isSuspend,
             canThrow: true
         ), for: stubSymbol)
@@ -495,14 +489,18 @@ final class KlibBodyLowerer {
         )))
     }
 
+    private func erasedKlibSignatureType(_ type: TypeID) -> TypeID {
+        if case .typeParam = types.kind(of: type) { return types.anyType }
+        return type
+    }
+
     private func defaultMaskBit(
         _ index: Int,
         masks: [KIRExprID],
         into body: inout KIRLoweringEmitContext
     ) -> KIRExprID {
         let bit = Int64(1) << (index % DefaultArgumentMask.bitsPerWord)
-        let bitMask = arena.appendExpr(.intLiteral(bit), type: types.longType)
-        body.append(.constValue(result: bitMask, value: .intLiteral(bit)))
+        let bitMask = emitConstant(.intLiteral(bit), type: types.longType, arena: arena, into: &body)
         let selected = arena.appendTemporary(type: types.longType)
         body.append(.call(
             callee: interner.intern("kk_bitwise_and"),
@@ -540,8 +538,7 @@ final class KlibBodyLowerer {
         var body: KIRLoweringEmitContext = [.beginBlock]
         for capture in captures {
             let parameter = capture.parameter
-            let value = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: value, value: .symbolRef(parameter.symbol)))
+            let value = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             valueExprs[capture.signatureIndex] = value
             if capture.isCell { mutableCells[capture.signatureIndex] = value }
         }
@@ -552,8 +549,7 @@ final class KlibBodyLowerer {
            isConstructor || base.dispatchReceiver != nil || base.extensionReceiver != nil
         {
             let receiverParam = params[paramIndex]
-            let receiverExpr = arena.appendExpr(.symbolRef(receiverParam.symbol), type: receiverParam.type)
-            body.append(.constValue(result: receiverExpr, value: .symbolRef(receiverParam.symbol)))
+            let receiverExpr = emitConstant(.symbolRef(receiverParam.symbol), type: receiverParam.type, arena: arena, into: &body)
             for parameter in [base.dispatchReceiver, base.extensionReceiver].compactMap({ $0 }) {
                 valueExprs[parameter.base.symbol.signatureIndex] = receiverExpr
             }
@@ -563,8 +559,7 @@ final class KlibBodyLowerer {
         for parameter in base.contextParameters + base.regularParameters {
             guard paramIndex < params.count else { break }
             let param = params[paramIndex]
-            let expr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: expr, value: .symbolRef(param.symbol)))
+            let expr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             valueExprs[parameter.base.symbol.signatureIndex] = expr
             paramIndex += 1
         }
@@ -664,12 +659,8 @@ final class KlibBodyLowerer {
                 kind: .function, name: name, fqName: [name], declSite: nil,
                 visibility: .private, flags: [.synthetic]
             )
-            func erased(_ type: TypeID) -> TypeID {
-                if case .typeParam = types.kind(of: type) { return types.anyType }
-                return type
-            }
             symbols.setFunctionSignature(FunctionSignature(
-                parameterTypes: parameters.map { erased($0.type) }, returnType: erased(returnType), canThrow: true
+                parameterTypes: parameters.map { erasedKlibSignatureType($0.type) }, returnType: erasedKlibSignatureType(returnType), canThrow: true
             ), for: symbol)
             lifted = LiftedLambda(symbol: symbol, name: name, returnType: returnType, captures: captures)
             liftedLambdas[key] = lifted
@@ -721,11 +712,16 @@ final class KlibBodyLowerer {
     private func ensureMutableCell(_ index: Int, into body: inout KIRLoweringEmitContext) -> KIRExprID? {
         if let cell = mutableCells[index] { return cell }
         guard let value = valueExprs[index] else { return nil }
+        let cell = newCell(holding: value, into: &body)
+        mutableCells[index] = cell
+        return cell
+    }
+
+    private func newCell(holding value: KIRExprID, into body: inout KIRLoweringEmitContext) -> KIRExprID {
         let count = appendIntegerConstant(1, into: &body)
         let cell = arena.appendTemporary(type: types.anyType)
         body.append(.call(callee: interner.intern("kk_array_new"), arguments: [count], result: cell, canThrow: false))
         storeCell(value, cell: cell, into: &body)
-        mutableCells[index] = cell
         return cell
     }
 
@@ -849,9 +845,8 @@ final class KlibBodyLowerer {
     private func emitGlobal(for ref: KlibSymbolRef, typeIndex: Int32?) {
         let key = KlibSignatureKey(fileIndex: fileIndex, signatureIndex: ref.signatureIndex)
         guard let globalSymbol = loaded.symbolBySignature[key],
-              !emittedGlobals.contains(globalSymbol)
+              emittedGlobals.insert(globalSymbol).inserted
         else { return }
-        emittedGlobals.insert(globalSymbol)
         let type = typeIndex.flatMap { decodeType($0) }
             ?? symbols.propertyType(for: globalSymbol)
             ?? types.anyType
@@ -913,8 +908,7 @@ final class KlibBodyLowerer {
         let handle = arena.appendTemporary(type: objectType)
         lazy.append(.loadGlobal(result: handle, symbol: objectSymbol))
         let boolType = types.booleanType
-        let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-        lazy.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
+        let trueExpr = emitConstant(.boolLiteral(true), type: boolType, arena: arena, into: &lazy)
         let flagLoad = arena.appendTemporary(type: boolType)
         lazy.append(.loadGlobal(result: flagLoad, symbol: flagSymbol))
         let done = driver.ctx.makeLoopLabel()
@@ -1027,9 +1021,7 @@ final class KlibBodyLowerer {
             guard let value = literalValue(expression) else {
                 preconditionFailure("missing KLIB literal mapping")
             }
-            let expr = arena.appendExpr(value, type: resultType)
-            body.append(.constValue(result: expr, value: value))
-            return expr
+            return emitConstant(value, type: resultType, arena: arena, into: &body)
         case .constString(let index):
             let text: String
             do {
@@ -1039,9 +1031,7 @@ final class KlibBodyLowerer {
                 return errorExpr(type: resultType, into: &body)
             }
             let interned = interner.intern(text)
-            let expr = arena.appendExpr(.stringLiteral(interned), type: resultType)
-            body.append(.constValue(result: expr, value: .stringLiteral(interned)))
-            return expr
+            return emitConstant(.stringLiteral(interned), type: resultType, arena: arena, into: &body)
 
         case .getValue(let ref, _):
             if let cell = mutableCells[ref.signatureIndex] {
@@ -1054,8 +1044,7 @@ final class KlibBodyLowerer {
                 return thisExpr
             }
             if let symbol = symbol(for: ref) {
-                let expr = arena.appendExpr(.symbolRef(symbol), type: resultType)
-                body.append(.constValue(result: expr, value: .symbolRef(symbol)))
+                let expr = emitConstant(.symbolRef(symbol), type: resultType, arena: arena, into: &body)
                 valueExprs[ref.signatureIndex] = expr
                 return expr
             }
@@ -1177,9 +1166,7 @@ final class KlibBodyLowerer {
                 reportUnsupported("unresolvable enum entry \(debugName(of: ref))")
                 return errorExpr(type: resultType, into: &body)
             }
-            let expr = arena.appendExpr(.symbolRef(entrySymbol), type: resultType)
-            body.append(.constValue(result: expr, value: .symbolRef(entrySymbol)))
-            return expr
+            return emitConstant(.symbolRef(entrySymbol), type: resultType, arena: arena, into: &body)
 
         case .stringConcat(let arguments):
             return translateStringConcat(arguments, into: &body)
@@ -1370,8 +1357,7 @@ final class KlibBodyLowerer {
             case .useDefault:
                 let parameterType = requireLeanResult(signature).parameterTypes[index]
                 mask.insert(index)
-                let placeholder = arena.appendExpr(.intLiteral(0), type: parameterType)
-                body.append(.constValue(result: placeholder, value: .intLiteral(0)))
+                let placeholder = emitConstant(.intLiteral(0), type: parameterType, arena: arena, into: &body)
                 values.append(placeholder)
             case .emptyVararg:
                 let parameterType = requireLeanResult(signature).parameterTypes[index]
@@ -1389,16 +1375,12 @@ final class KlibBodyLowerer {
     }
 
     private func appendIntegerConstant(_ mask: Int64, into body: inout KIRLoweringEmitContext) -> KIRExprID {
-        let expression = arena.appendExpr(.intLiteral(mask), type: types.intType)
-        body.append(.constValue(result: expression, value: .intLiteral(mask)))
-        return expression
+        return emitConstant(.intLiteral(mask), type: types.intType, arena: arena, into: &body)
     }
 
     private func appendDefaultMaskConstants(_ masks: [Int64], into body: inout KIRLoweringEmitContext) -> [KIRExprID] {
         masks.map { value in
-            let expression = arena.appendExpr(.intLiteral(value), type: types.longType)
-            body.append(.constValue(result: expression, value: .intLiteral(value)))
-            return expression
+            return emitConstant(.intLiteral(value), type: types.longType, arena: arena, into: &body)
         }
     }
 
@@ -1422,10 +1404,7 @@ final class KlibBodyLowerer {
         let signature = symbols.functionSignature(for: calleeSymbol)
         let split = LeanKlibCallArgumentPlan.plan(memberAccess, signature: signature)
 
-        var loweredReceivers: [KIRExprID] = []
-        for receiver in split.receivers {
-            loweredReceivers.append(translateExpression(receiver, into: &body))
-        }
+        let loweredReceivers = split.receivers.map { translateExpression($0, into: &body) }
         let lowered = lowerArguments(split.regular, signature: signature, into: &body)
         let loweredArguments = lowered.values
 
@@ -1481,11 +1460,7 @@ final class KlibBodyLowerer {
                 reportUnsupported("shared-variable box constructor arguments")
                 return errorExpr(type: resultType, into: &body)
             }
-            let count = appendIntegerConstant(1, into: &body)
-            let cell = arena.appendTemporary(type: types.anyType)
-            body.append(.call(callee: interner.intern("kk_array_new"), arguments: [count], result: cell, canThrow: false))
-            storeCell(values[0], cell: cell, into: &body)
-            return cell
+            return newCell(holding: values[0], into: &body)
         }
         guard let ctorSymbol = symbol(for: ref, constructorAccess: memberAccess),
               let classSymbol = symbols.parentSymbol(for: ctorSymbol)
@@ -1508,17 +1483,7 @@ final class KlibBodyLowerer {
         let allocated = emitObjectAllocation(
             classSymbol: classSymbol, objectType: objectType, into: &body
         )
-        let lowered = lowerArguments(split.regular, signature: signature, into: &body)
-        var arguments: [KIRExprID] = [allocated] + lowered.values
-        let hasOmittedDefaults = lowered.masks.contains(where: { $0 != 0 })
-        if hasOmittedDefaults { arguments.append(contentsOf: appendDefaultMaskConstants(lowered.masks, into: &body)) }
-        let initResult = arena.appendTemporary(type: types.unitType)
-        body.append(.call(
-            symbol: hasOmittedDefaults ? driver.callSupportLowerer.defaultStubSymbol(for: ctorSymbol) : ctorSymbol,
-            callee: interner.intern(hasOmittedDefaults ? "<init>$default" : "<init>"),
-            arguments: arguments, result: initResult,
-            canThrow: true
-        ))
+        emitConstructorCall(ctorSymbol, receiver: allocated, plannedArguments: split.regular, signature: signature, into: &body)
         return allocated
     }
 
@@ -1543,15 +1508,25 @@ final class KlibBodyLowerer {
         }
         let signature = symbols.functionSignature(for: ctorSymbol)
         let split = LeanKlibCallArgumentPlan.plan(memberAccess, signature: signature)
-        let lowered = lowerArguments(split.regular, signature: signature, into: &body)
-        var arguments: [KIRExprID] = [thisExpr] + lowered.values
+        emitConstructorCall(ctorSymbol, receiver: thisExpr, plannedArguments: split.regular, signature: signature, into: &body)
+    }
+
+    private func emitConstructorCall(
+        _ ctorSymbol: SymbolID,
+        receiver: KIRExprID,
+        plannedArguments: [LeanKlibCallArgumentPlan.Value],
+        signature: FunctionSignature?,
+        into body: inout KIRLoweringEmitContext
+    ) {
+        let lowered = lowerArguments(plannedArguments, signature: signature, into: &body)
+        var arguments: [KIRExprID] = [receiver] + lowered.values
         let hasOmittedDefaults = lowered.masks.contains(where: { $0 != 0 })
         if hasOmittedDefaults { arguments.append(contentsOf: appendDefaultMaskConstants(lowered.masks, into: &body)) }
-        let result = arena.appendTemporary(type: types.unitType)
+        let initResult = arena.appendTemporary(type: types.unitType)
         body.append(.call(
             symbol: hasOmittedDefaults ? driver.callSupportLowerer.defaultStubSymbol(for: ctorSymbol) : ctorSymbol,
             callee: interner.intern(hasOmittedDefaults ? "<init>$default" : "<init>"),
-            arguments: arguments, result: result,
+            arguments: arguments, result: initResult,
             canThrow: true
         ))
     }
@@ -1579,8 +1554,7 @@ final class KlibBodyLowerer {
             else {
                 continue
             }
-            let nullValue = arena.appendExpr(.null, type: fieldType)
-            body.append(.constValue(result: nullValue, value: .null))
+            let nullValue = emitConstant(.null, type: fieldType, arena: arena, into: &body)
             let result = arena.appendTemporary(type: types.anyType)
             body.append(.call(callee: interner.intern("kk_array_set"), arguments: [receiver, offset, nullValue], result: result, canThrow: true))
         }
@@ -1594,13 +1568,11 @@ final class KlibBodyLowerer {
         let intType = types.intType
         let layout = symbols.nominalLayout(for: classSymbol)
         let slotCount = Int64(max(layout?.instanceSizeWords ?? 1, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        body.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &body)
         let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: classSymbol, sema: sema, interner: interner
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        body.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+        let classIDExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &body)
         let allocated = arena.appendTemporary(type: objectType)
         body.append(.call(callee: interner.intern("kk_object_new"), arguments: [slotCountExpr, classIDExpr], result: allocated, canThrow: false))
 
@@ -1775,8 +1747,7 @@ final class KlibBodyLowerer {
             }
             let cond = translateExpression(condition, into: &body)
             let nextLabel = driver.ctx.makeLoopLabel()
-            let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-            body.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
+            let falseExpr = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &body)
             body.append(.jumpIfEqual(lhs: cond, rhs: falseExpr, target: nextLabel))
             let value = translateExpression(branchResult, into: &body)
             if let result { body.append(.copy(from: value, to: result)) }
@@ -1802,21 +1773,18 @@ final class KlibBodyLowerer {
         body.append(.label(headLabel))
         if !isDoWhile {
             let cond = translateExpression(loop.condition, into: &body)
-            let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-            body.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
+            let falseExpr = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &body)
             body.append(.jumpIfEqual(lhs: cond, rhs: falseExpr, target: breakLabel))
         }
         if let loopBody = loop.body {
             _ = translateExpression(loopBody, into: &body)
         }
+        body.append(.label(continueLabel))
         if isDoWhile {
-            body.append(.label(continueLabel))
             let cond = translateExpression(loop.condition, into: &body)
-            let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-            body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
+            let trueExpr = emitConstant(.boolLiteral(true), type: boolType, arena: arena, into: &body)
             body.append(.jumpIfEqual(lhs: cond, rhs: trueExpr, target: headLabel))
         } else {
-            body.append(.label(continueLabel))
             body.append(.jump(headLabel))
         }
         body.append(.label(breakLabel))
@@ -1832,9 +1800,7 @@ final class KlibBodyLowerer {
               let layout = symbols.nominalLayout(for: owner),
               let offset = layout.fieldOffsets[fieldSymbol]
         else { return nil }
-        let expr = arena.appendExpr(.intLiteral(Int64(offset)), type: types.intType)
-        body.append(.constValue(result: expr, value: .intLiteral(Int64(offset))))
-        return expr
+        return emitConstant(.intLiteral(Int64(offset)), type: types.intType, arena: arena, into: &body)
     }
 
     private func translateGetField(
@@ -1926,9 +1892,7 @@ final class KlibBodyLowerer {
         }
         if partIDs.isEmpty {
             let empty = interner.intern("")
-            let expr = arena.appendExpr(.stringLiteral(empty), type: stringType)
-            body.append(.constValue(result: expr, value: .stringLiteral(empty)))
-            return expr
+            return emitConstant(.stringLiteral(empty), type: stringType, arena: arena, into: &body)
         }
         var accumulated = partIDs[0]
         for part in partIDs.dropFirst() {
@@ -2006,9 +1970,7 @@ final class KlibBodyLowerer {
                 arena: arena, instructions: &body.instructions
             )
         }
-        let expr = arena.appendExpr(.intLiteral(0), type: types.intType)
-        body.append(.constValue(result: expr, value: .intLiteral(0)))
-        return expr
+        return emitConstant(.intLiteral(0), type: types.intType, arena: arena, into: &body)
     }
 
 
@@ -2105,7 +2067,7 @@ final class KlibBodyLowerer {
             }
         }
 
-        if parts.count == 3, parts[0] == "kotlin", member == "size",
+        if parts.count == 3, member == "size",
            KnownCompilerNames(interner: interner).isArrayLikeName(interner.intern(parts[1])),
            let bridge = symbols.lookup(fqName: [
                interner.intern("kotlin"), interner.intern("__kk\(parts[1])Size"),
@@ -2210,8 +2172,7 @@ final class KlibBodyLowerer {
             case "f": .floatLiteral(1)
             default: .intLiteral(1)
             }
-            let oneExpr = arena.appendExpr(one, type: resultType)
-            body.append(.constValue(result: oneExpr, value: one))
+            let oneExpr = emitConstant(one, type: resultType, arena: arena, into: &body)
             let opName = (member == "inc" ? "add" : "sub")
             let result = arena.appendTemporary(type: resultType)
             body.append(.call(
@@ -2401,9 +2362,7 @@ final class KlibBodyLowerer {
     }
 
     private func unitExpr(into body: inout KIRLoweringEmitContext) -> KIRExprID {
-        let expr = arena.appendExpr(.unit, type: types.unitType)
-        body.append(.constValue(result: expr, value: .unit))
-        return expr
+        return emitConstant(.unit, type: types.unitType, arena: arena, into: &body)
     }
 
     /// Result temp for unsupported constructs — emits `kk_abort_unreachable`

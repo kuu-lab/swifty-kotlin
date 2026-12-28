@@ -152,10 +152,6 @@ struct NativeEmitter {
         self.maxInstructionsPerObjectPartition = maxInstructionsPerObjectPartition
     }
 
-    private func collectRuntimeCallbackRawABISymbols() -> Set<SymbolID> {
-        Self.collectRuntimeCallbackRawABISymbols(module: module, interner: interner, symbols: symbols)
-    }
-
     static func collectRuntimeCallbackRawStringReturnSymbols(
         module: KIRModule,
         interner: StringInterner,
@@ -238,26 +234,13 @@ struct NativeEmitter {
                 notNullCallee: notNullCallee,
                 callableTagCallees: callableTagCallees
             )
-            func collectSymbolRefs(reaching root: KIRExprID, lambdaOnly: Bool) {
+            func collectSymbolRefs(reaching root: KIRExprID, where isIncluded: (SymbolID) -> Bool) {
                 var visited: Set<KIRExprID> = []
                 var pending = [root]
                 while let exprID = pending.popLast() {
                     guard visited.insert(exprID).inserted else { continue }
                     if case let .symbolRef(symbol)? = module.arena.expr(exprID),
-                       !lambdaOnly || lambdaSymbols.contains(symbol)
-                    {
-                        rawSymbols.insert(symbol)
-                    }
-                    pending.append(contentsOf: aliasSources[exprID] ?? [])
-                }
-            }
-            func collectTopLevelStringCallableRefThunks(reaching root: KIRExprID) {
-                var visited: Set<KIRExprID> = []
-                var pending = [root]
-                while let exprID = pending.popLast() {
-                    guard visited.insert(exprID).inserted else { continue }
-                    if case let .symbolRef(symbol)? = module.arena.expr(exprID),
-                       topLevelStringCallableRefThunkSymbols.contains(symbol)
+                       isIncluded(symbol)
                     {
                         rawSymbols.insert(symbol)
                     }
@@ -270,27 +253,27 @@ struct NativeEmitter {
                     if case let .symbolRef(globalSymbol)? = module.arena.expr(to),
                        globalSymbols.contains(globalSymbol)
                     {
-                        collectTopLevelStringCallableRefThunks(reaching: from)
+                        collectSymbolRefs(reaching: from, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .storeGlobal(value, globalSymbol):
                     if globalSymbols.contains(globalSymbol) {
-                        collectTopLevelStringCallableRefThunks(reaching: value)
+                        collectSymbolRefs(reaching: value, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .call(_, callee, arguments, _, _, _, _, _):
                     if packedValueCallees.contains(callee), arguments.count == 3 {
-                        collectSymbolRefs(reaching: arguments[2], lambdaOnly: true)
+                        collectSymbolRefs(reaching: arguments[2], where: lambdaSymbols.contains)
                     }
                     guard let callbackPositions = callbackArgumentPositionsByCallee[callee] else {
                         continue
                     }
                     for position in callbackPositions where arguments.indices.contains(position) {
-                        collectSymbolRefs(reaching: arguments[position], lambdaOnly: false)
+                        collectSymbolRefs(reaching: arguments[position], where: { _ in true })
                     }
 
                 case let .returnValue(value):
-                    collectSymbolRefs(reaching: value, lambdaOnly: true)
+                    collectSymbolRefs(reaching: value, where: lambdaSymbols.contains)
 
                 default:
                     continue
@@ -489,15 +472,7 @@ struct NativeEmitter {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
             try buildModule()
         }
-        defer {
-            bindings.disposeModule(built.module)
-            for partitionContext in built.partitionContexts {
-                bindings.disposeContext(partitionContext)
-            }
-            if built.ownsContext {
-                bindings.disposeContext(built.context)
-            }
-        }
+        defer { disposeBuiltModule(built) }
 
         let triple = targetTripleString()
         try CodegenCriticalSection.withLinuxLLVMProcessLock(target: target) {
@@ -555,15 +530,7 @@ struct NativeEmitter {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
             try buildModule()
         }
-        defer {
-            bindings.disposeModule(built.module)
-            for partitionContext in built.partitionContexts {
-                bindings.disposeContext(partitionContext)
-            }
-            if built.ownsContext {
-                bindings.disposeContext(built.context)
-            }
-        }
+        defer { disposeBuiltModule(built) }
 
         let lockProfile = makeLinuxLLVMProcessLockProfile()
         defer {
@@ -702,6 +669,12 @@ struct NativeEmitter {
         return symbols.objectInitializerSymbol(for: symbol) == nil
     }
 
+    func hasNativeThreadLocalAnnotation(_ symbol: SymbolID) -> Bool {
+        symbols?.annotations(for: symbol).contains {
+            KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
+        } == true
+    }
+
     static func collectImportedGlobalReferenceCandidates(module: KIRModule) -> Set<SymbolID> {
         var referencedSymbols: Set<SymbolID> = []
         for declaration in module.arena.declarations {
@@ -743,6 +716,20 @@ struct NativeEmitter {
         )
     }
 
+    private func setImportedGlobalLinkage(
+        _ llvmGlobal: LLVMCAPIBindings.LLVMValueRef,
+        for symbol: SymbolID, int64Type: LLVMCAPIBindings.LLVMTypeRef
+    ) {
+        if shouldUseWeakImportedGlobalReference(for: symbol) {
+            bindings.setWeakAnyLinkage(llvmGlobal)
+            if let zero = bindings.constInt(int64Type, value: 0) {
+                bindings.setInitializer(llvmGlobal, value: zero)
+            }
+        } else {
+            bindings.setExternalLinkage(llvmGlobal)
+        }
+    }
+
     private func sortedImportedGlobalReferences() -> [(slotName: String, symbol: SymbolID)] {
         importedGlobalReferenceCandidates
             .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
@@ -776,32 +763,35 @@ struct NativeEmitter {
                 continue
             }
             if let llvmGlobal = bindings.addGlobal(module: llvmModule, type: int64Type, name: slotName) {
-                if symbols?.annotations(for: symbol).contains(where: {
-                    KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-                }) == true {
+                if hasNativeThreadLocalAnnotation(symbol) {
                     bindings.setThreadLocal(llvmGlobal)
                 }
                 if emitDefinitions {
-                    if shouldUseWeakImportedGlobalReference(for: symbol) {
-                        bindings.setWeakAnyLinkage(llvmGlobal)
-                        if let zero = bindings.constInt(int64Type, value: 0) {
-                            bindings.setInitializer(llvmGlobal, value: zero)
-                        }
-                    } else {
-                        bindings.setExternalLinkage(llvmGlobal)
-                    }
+                    setImportedGlobalLinkage(llvmGlobal, for: symbol, int64Type: int64Type)
                 }
                 globalVariables[symbol] = llvmGlobal
             }
         }
     }
 
-    func buildModule() throws -> (
+    typealias BuiltModule = (
         context: LLVMCAPIBindings.LLVMContextRef,
         module: LLVMCAPIBindings.LLVMModuleRef,
         partitionContexts: [LLVMCAPIBindings.LLVMContextRef],
         ownsContext: Bool
-    ) {
+    )
+
+    private func disposeBuiltModule(_ built: BuiltModule) {
+        bindings.disposeModule(built.module)
+        for partitionContext in built.partitionContexts {
+            bindings.disposeContext(partitionContext)
+        }
+        if built.ownsContext {
+            bindings.disposeContext(built.context)
+        }
+    }
+
+    func buildModule() throws -> BuiltModule {
         let usesReusableContext = reusableContext != nil
         guard let context = reusableContext ?? bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -822,7 +812,9 @@ struct NativeEmitter {
             throw LLVMBackendError.nativeEmissionFailed("LLVMPointerType returned null")
         }
         let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
-        let runtimeCallbackRawABISymbols = collectRuntimeCallbackRawABISymbols()
+        let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
+            module: module, interner: interner, symbols: symbols
+        )
         var partitionContexts: [LLVMCAPIBindings.LLVMContextRef] = []
 
         do {
@@ -873,7 +865,8 @@ struct NativeEmitter {
                                 typeSystem: typeSystem,
                                 hasStringLowering: typeLowering != nil
                             )
-                        try emitFunctionBody(
+                        try FunctionEmissionContext(
+                            emitter: self,
                             function: function,
                             llvmFunction: llvmFunction,
                             llvmModule: llvmModule,
@@ -890,7 +883,7 @@ struct NativeEmitter {
                             returnsRawStringRuntimeCallback: returnsRawStringRuntimeCallback,
                             nameCounter: nameCounter,
                             diContext: diContext
-                        )
+                        ).emitBody()
                     }
                 }
             } catch {
@@ -908,11 +901,12 @@ struct NativeEmitter {
                 )
             }
         } catch {
-            bindings.disposeModule(llvmModule)
-            for partitionContext in partitionContexts {
-                bindings.disposeContext(partitionContext)
-            }
-            if !usesReusableContext { bindings.disposeContext(context) }
+            disposeBuiltModule((
+                context: context,
+                module: llvmModule,
+                partitionContexts: partitionContexts,
+                ownsContext: !usesReusableContext
+            ))
             throw error
         }
 
@@ -975,14 +969,7 @@ struct NativeEmitter {
                 }
                 if emitDefinitions {
                     if isImported {
-                        if shouldUseWeakImportedGlobalReference(for: global.symbol) {
-                            bindings.setWeakAnyLinkage(llvmGlobal)
-                            if let zero = bindings.constInt(int64Type, value: 0) {
-                                bindings.setInitializer(llvmGlobal, value: zero)
-                            }
-                        } else {
-                            bindings.setExternalLinkage(llvmGlobal)
-                        }
+                        setImportedGlobalLinkage(llvmGlobal, for: global.symbol, int64Type: int64Type)
                     } else {
                         if definitionsUsedOnlyByOtherObjects {
                             bindings.setWeakODRLinkage(llvmGlobal)
@@ -1292,19 +1279,17 @@ struct NativeEmitter {
         bindings.finalizeDIBuilder(diContext.diBuilder)
         bindings.disposeDIBuilder(diContext.diBuilder)
 
-        if let int32Type = bindings.int32Type(context: context),
-           let debugVersionConst = bindings.constInt(int32Type, value: 3),
-           let debugVersionMD = bindings.valueAsMetadata(debugVersionConst)
-        {
-            bindings.addModuleFlag(llvmModule, behavior: 1, key: "Debug Info Version", value: debugVersionMD)
+        func addVersionFlag(_ key: String, version: UInt64) {
+            if let int32Type = bindings.int32Type(context: context),
+               let flagConst = bindings.constInt(int32Type, value: version),
+               let flagMD = bindings.valueAsMetadata(flagConst)
+            {
+                bindings.addModuleFlag(llvmModule, behavior: 1, key: key, value: flagMD)
+            }
         }
 
-        if let int32Type = bindings.int32Type(context: context),
-           let dwarfVersionConst = bindings.constInt(int32Type, value: 5),
-           let dwarfVersionMD = bindings.valueAsMetadata(dwarfVersionConst)
-        {
-            bindings.addModuleFlag(llvmModule, behavior: 1, key: "Dwarf Version", value: dwarfVersionMD)
-        }
+        addVersionFlag("Debug Info Version", version: 3)
+        addVersionFlag("Dwarf Version", version: 5)
     }
 
     func targetTripleString() -> String {

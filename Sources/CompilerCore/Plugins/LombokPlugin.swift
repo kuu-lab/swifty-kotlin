@@ -1,4 +1,41 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+// The incremental key and Sema must consume the exact same ordered input
+// snapshot. Never fingerprint one open of a mutable file and evaluate another.
+struct LombokConfigSnapshot: Equatable, Sendable {
+    let paths: [String]
+    let contents: [String?]
+    let fingerprintParts: [String]
+
+    static func capture(paths: [String], maximumBytes: Int = 8 * 1024 * 1024) -> LombokConfigSnapshot? {
+        guard maximumBytes >= 0 else { return nil }
+        var contents: [String?] = []
+        var parts = ["lombok-config-snapshot-v1"]
+        var totalBytes = 0
+        for (index, path) in paths.enumerated() {
+            let content = LombokPlugin.readLombokConfig(path)
+            let pathHash = FileFingerprint.sha256Hex(Data(path.utf8))
+            let prefix = "lombok-config:\(index):\(pathHash):"
+            if let content {
+                let bytes = Data(content.utf8)
+                guard bytes.count <= maximumBytes - totalBytes else { return nil }
+                totalBytes += bytes.count
+                parts.append(prefix + "accepted:" + FileFingerprint.sha256Hex(bytes))
+            } else {
+                // Missing, invalid and rejected files are all ignored by
+                // Lombok evaluation; an accepted empty file is distinct.
+                parts.append(prefix + "ignored")
+            }
+            contents.append(content)
+        }
+        return LombokConfigSnapshot(paths: paths, contents: contents, fingerprintParts: parts)
+    }
+}
 
 struct LombokPlugin: CompilerPlugin {
     let id = "org.jetbrains.kotlin.lombok"
@@ -41,7 +78,7 @@ struct LombokPlugin: CompilerPlugin {
         configPaths: [String],
         context: CompilerPluginSemaContext
     ) {
-        let config = loadLombokConfig(paths: configPaths)
+        let config = loadLombokConfig(paths: configPaths, snapshot: context.lombokConfigSnapshot)
         let symbols = context.symbols
 
         for symbol in symbols.allSymbols() {
@@ -976,13 +1013,51 @@ struct LombokPlugin: CompilerPlugin {
         var logFieldIsStatic = true
     }
 
-    private static func loadLombokConfig(paths: [String]) -> LombokConfigFile {
+    // Read through the same descriptor that was checked, and bound the
+    // actual byte stream as well as the initial size (the file may grow).
+    static func readLombokConfig(_ path: String) -> String? {
+        let limit = 1024 * 1024
+        guard !path.isEmpty, !path.utf8.contains(0) else { return nil }
+        var info = stat()
+        // Avoid opening known devices/FIFOs. The descriptor check below is
+        // authoritative; NONBLOCK also prevents a substituted FIFO blocking.
+        guard lstat(path, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG)
+        else { return nil }
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        defer { _ = close(fd) }
+        guard fstat(fd, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size >= 0, Int64(info.st_size) <= Int64(limit)
+        else { return nil }
+
+        var bytes = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let requested = min(buffer.count, limit - bytes.count + 1)
+            let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, requested) }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            if count == 0 { return String(data: bytes, encoding: .utf8) }
+            guard count <= limit - bytes.count else { return nil }
+            bytes.append(contentsOf: buffer.prefix(count))
+        }
+    }
+
+    private static func loadLombokConfig(
+        paths: [String], snapshot: LombokConfigSnapshot?
+    ) -> LombokConfigFile {
         var loadedFiles: [[String]] = []
-        for rawPath in paths {
-            guard !rawPath.isEmpty,
-                  let content = try? String(contentsOfFile: rawPath, encoding: .utf8)
-            else { continue }
-            loadedFiles.append(content.components(separatedBy: .newlines))
+        if let snapshot, snapshot.paths == paths {
+            loadedFiles = snapshot.contents.compactMap { $0?.components(separatedBy: .newlines) }
+        } else {
+            for rawPath in paths {
+                guard let content = readLombokConfig(rawPath) else { continue }
+                loadedFiles.append(content.components(separatedBy: .newlines))
+            }
         }
 
         let evaluated = requireLeanResult(LeanParser.lombokConfig(files: loadedFiles))

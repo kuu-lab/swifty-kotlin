@@ -68,12 +68,9 @@ extension CodegenRuntimeSupport {
         let scratchRoot = try prepareTrustedRuntimeDirectory(runtimeSharedScratchRoot())
         let cacheKey = try runtimeBuildCacheKey(target: target, configuration: configuration, packageRoot: packageRoot)
         let buildRoot = scratchRoot.appendingPathComponent(cacheKey, isDirectory: true)
-        let buildDirectory = buildRoot
-            .appendingPathComponent(runtimeBuildCacheDirectoryComponent(target: target), isDirectory: true)
-            .appendingPathComponent(configuration.rawValue, isDirectory: true)
-            .appendingPathComponent("Runtime.build", isDirectory: true)
+        let buildDirectory = runtimeProductsDirectory(in: buildRoot, target: target, configuration: configuration)
         let objects = try withRuntimeBuildLock(cacheKey: cacheKey, scratchRoot: scratchRoot) {
-            let manifestURL = buildRoot.appendingPathComponent("objects-\(configuration.rawValue).manifest")
+            let manifestURL = runtimeObjectsManifestURL(in: buildRoot, configuration: configuration)
             if FileManager.default.fileExists(atPath: buildRoot.path) {
                 guard try prepareTrustedRuntimeDirectory(buildRoot).path == buildRoot.path else {
                     throw CodegenRuntimeSupportError.runtimeBuildFailed("unexpected Runtime cache directory")
@@ -269,7 +266,7 @@ extension CodegenRuntimeSupport {
         let packageBuildRoot = packageRoot
             .appendingPathComponent(".build", isDirectory: true)
         let targetBuildRoot = packageBuildRoot
-            .appendingPathComponent(runtimeBuildCacheDirectoryComponent(target: target), isDirectory: true)
+            .appendingPathComponent(targetTripleString(target), isDirectory: true)
         let searchRoots = [
             targetBuildRoot.appendingPathComponent(configuration.rawValue, isDirectory: true),
             packageBuildRoot.appendingPathComponent(configuration.rawValue, isDirectory: true),
@@ -421,25 +418,25 @@ extension CodegenRuntimeSupport {
         target: TargetTriple,
         configuration: RuntimeBuildConfiguration
     ) throws -> URL {
-        try runtimeBuildScratchDirectory(target: target, configuration: configuration)
-            .appendingPathComponent(runtimeBuildCacheDirectoryComponent(target: target), isDirectory: true)
+        try runtimeProductsDirectory(
+            in: runtimeBuildScratchDirectory(target: target, configuration: configuration),
+            target: target, configuration: configuration
+        )
+    }
+
+    static func runtimeProductsDirectory(
+        in buildRoot: URL, target: TargetTriple, configuration: RuntimeBuildConfiguration
+    ) -> URL {
+        buildRoot
+            .appendingPathComponent(targetTripleString(target), isDirectory: true)
             .appendingPathComponent(configuration.rawValue, isDirectory: true)
             .appendingPathComponent("Runtime.build", isDirectory: true)
     }
 
-    private static func runtimeBuildRootDirectory(
-        target: TargetTriple,
-        configuration: RuntimeBuildConfiguration
-    ) throws -> URL {
-        try runtimeScratchRootDirectory()
-            .appendingPathComponent(
-                runtimeBuildCacheKey(target: target, configuration: configuration),
-                isDirectory: true
-            )
-    }
-
-    private static func runtimeBuildCacheDirectoryComponent(target: TargetTriple) -> String {
-        targetTripleString(target)
+    static func runtimeObjectsManifestURL(
+        in buildRoot: URL, configuration: RuntimeBuildConfiguration
+    ) -> URL {
+        buildRoot.appendingPathComponent("objects-\(configuration.rawValue).manifest")
     }
 
     static func swiftBuildArguments(
@@ -471,10 +468,6 @@ extension CodegenRuntimeSupport {
             arguments.append(contentsOf: ["--triple", targetTripleString(target)])
         }
         return arguments
-    }
-
-    private static func runtimeScratchRootDirectory() throws -> URL {
-        runtimeSharedScratchRoot()
     }
 
     static func runtimeSharedScratchRoot(
@@ -816,7 +809,11 @@ extension CodegenRuntimeSupport {
         target: TargetTriple,
         configuration: RuntimeBuildConfiguration
     ) throws -> URL {
-        try runtimeBuildRootDirectory(target: target, configuration: configuration)
+        try runtimeSharedScratchRoot()
+            .appendingPathComponent(
+                runtimeBuildCacheKey(target: target, configuration: configuration),
+                isDirectory: true
+            )
     }
 
     static func runtimeBuildCacheKey(

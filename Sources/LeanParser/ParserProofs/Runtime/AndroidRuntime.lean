@@ -348,33 +348,42 @@ def readBytes (bytes : List UInt8) : Option (List UInt8 × List UInt8) := do
   let (length, rest) ← readU64LE bytes
   if rest.length < length then none else some (rest.take length, rest.drop length)
 
-def readAttributes : Nat → List UInt8 → List XMLAttribute → Option (List XMLAttribute × List UInt8)
-  | 0, bytes, acc => some (acc.reverse, bytes)
-  | count + 1, bytes, acc => do
-    let (key, afterKey) ← readBytes bytes
-    let (value, afterValue) ← readBytes afterKey
-    readAttributes count afterValue ((key, value) :: acc)
+@[specialize] private def readAttributeWith
+    (readValue : σ → Option (List UInt8 × σ)) (state : σ) : Option (XMLAttribute × σ) := do
+  let (key, afterKey) ← readValue state
+  let (value, afterValue) ← readValue afterKey
+  some ((key, value), afterValue)
 
-def readEvent (bytes : List UInt8) : Option (XMLEvent × List UInt8) := do
-  let (kind, afterKind) ← readU64LE bytes
-  let (depth, afterDepth) ← readU64LE afterKind
-  let (name, afterName) ← readBytes afterDepth
+@[specialize] private def readEventWith
+    (readWord : σ → Option (Nat × σ)) (readValue : σ → Option (List UInt8 × σ))
+    (state : σ) : Option (XMLEvent × σ) := do
+  let (kind, afterKind) ← readWord state
+  let (depth, afterDepth) ← readWord afterKind
+  let (name, afterName) ← readValue afterDepth
   if kind == 1 then do
-    let (attributeCount, afterAttributeCount) ← readU64LE afterName
-    let (attributes, afterAttributes) ← readAttributes attributeCount afterAttributeCount []
-    let (text, afterText) ← readBytes afterAttributes
-    let (childCount, rest) ← readU64LE afterText
+    let (attributeCount, afterAttributeCount) ← readWord afterName
+    let (attributes, afterAttributes) ← DescriptionTransport.readMany
+      (readAttributeWith readValue) attributeCount afterAttributeCount
+    let (text, afterText) ← readValue afterAttributes
+    let (childCount, rest) ← readWord afterText
     some (.start depth name attributes text childCount, rest)
   else if kind == 0 then
     some (.end depth name, afterName)
   else
     none
 
-def readEvents : Nat → List UInt8 → List XMLEvent → Option (List XMLEvent × List UInt8)
-  | 0, bytes, acc => some (acc.reverse, bytes)
-  | count + 1, bytes, acc => do
-    let (event, rest) ← readEvent bytes
-    readEvents count rest (event :: acc)
+def readAttributes (count : Nat) (bytes : List UInt8) (acc : List XMLAttribute) :
+    Option (List XMLAttribute × List UInt8) := do
+  let (attributes, rest) ← DescriptionTransport.readMany (readAttributeWith readBytes) count bytes
+  some (acc.foldl (fun out value => value :: out) attributes, rest)
+
+def readEvent (bytes : List UInt8) : Option (XMLEvent × List UInt8) :=
+  readEventWith readU64LE readBytes bytes
+
+def readEvents (count : Nat) (bytes : List UInt8) (acc : List XMLEvent) :
+    Option (List XMLEvent × List UInt8) := do
+  let (events, rest) ← DescriptionTransport.readMany readEvent count bytes
+  some (acc.foldl (fun out value => value :: out) events, rest)
 
 def parseEvents (bytes : List UInt8) : Option (List XMLEvent) := do
   let (count, rest) ← readU64LE bytes
@@ -382,9 +391,22 @@ def parseEvents (bytes : List UInt8) : Option (List XMLEvent) := do
   | some (events, []) => some events
   | _ => none
 
+private def readBytesAt (bytes : ByteArray) (pos : Nat) : Option (List UInt8 × Nat) := do
+  let (length, start) ← DescriptionTransport.readU64 bytes pos
+  let finish := start + length
+  guard (finish ≤ bytes.size)
+  some ((bytes.extract start finish).toList, finish)
+
+private def parseEventsAt (bytes : ByteArray) : Option (List XMLEvent) := do
+  let (count, start) ← DescriptionTransport.readU64 bytes 0
+  let (events, finish) ← DescriptionTransport.readMany
+    (readEventWith (DescriptionTransport.readU64 bytes) (readBytesAt bytes)) count start
+  guard (finish == bytes.size)
+  some events
+
 -- @describe word ParserProofs.Runtime.AndroidXMLSerialization.run
 def run (input : ScanInput) : ScanResult :=
-  match parseEvents input.bytes.toList with
+  match parseEventsAt input.bytes with
   | some events => ⟨DescriptionTransport.packByteArray (serializeEvents events).toByteArray⟩
   | none => ⟨#[0]⟩
 

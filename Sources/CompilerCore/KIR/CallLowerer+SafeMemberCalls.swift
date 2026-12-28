@@ -17,6 +17,21 @@ extension CallLowerer {
         }
     }
 
+    /// Complete the null arm for an already allocated result and labels.
+    /// The caller retains its original check and placeholder allocation order.
+    private func emitSafeNullArm(
+        _ nullValue: KIRExprID,
+        result: KIRExprID,
+        call callLabel: Int32,
+        end endLabel: Int32,
+        emit instructions: inout KIRLoweringEmitContext
+    ) {
+        instructions.append(.constValue(result: nullValue, value: .null))
+        instructions.append(.copy(from: nullValue, to: result))
+        instructions.append(.jump(endLabel))
+        instructions.append(.label(callLabel))
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     func lowerSafeMemberCallExpr(
         _ exprID: ExprID,
@@ -83,10 +98,7 @@ extension CallLowerer {
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfNotNull(value: loweredReceiver, target: nonNullLabel))
             let nullVal = arena.appendExpr(.unit, type: nullableResultType)
-            instructions.append(.constValue(result: nullVal, value: .null))
-            instructions.append(.copy(from: nullVal, to: result))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(nonNullLabel))
+            emitSafeNullArm(nullVal, result: result, call: nonNullLabel, end: endLabel, emit: &instructions)
             if let scopeResult = tryScopeFunctionLowering(
                 exprID,
                 receiverExpr: receiverExpr,
@@ -121,7 +133,7 @@ extension CallLowerer {
             return id
         }
 
-        let loweredReceiverID = precomputedReceiverID ?? driver.lowerExpr(
+        var loweredReceiverID = precomputedReceiverID ?? driver.lowerExpr(
             receiverExpr,
             shared: shared, emit: &instructions
         )
@@ -136,10 +148,7 @@ extension CallLowerer {
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
             let nullValue = arena.appendExpr(.unit, type: resultType)
-            instructions.append(.constValue(result: nullValue, value: .null))
-            instructions.append(.copy(from: nullValue, to: result))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(nonNullLabel))
+            emitSafeNullArm(nullValue, result: result, call: nonNullLabel, end: endLabel, emit: &instructions)
             let componentToken = runtimeArrayComponentTypeExpr(
                 for: binding.substitutedTypeArguments.first ?? sema.types.anyType,
                 useReifiedToken: false,
@@ -240,10 +249,7 @@ extension CallLowerer {
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
             let nullValue = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
-            instructions.append(.constValue(result: nullValue, value: .null))
-            instructions.append(.copy(from: nullValue, to: result))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(callLabel))
+            emitSafeNullArm(nullValue, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let valueArgs: [KIRExprID] = calleeStr == "isInstance"
                 ? args.map { driver.lowerExpr($0.expr, shared: shared, emit: &instructions) }
                 : []
@@ -522,10 +528,7 @@ extension CallLowerer {
             let endLabel = driver.ctx.makeLoopLabel()
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-            instructions.append(.constValue(result: nullExpr, value: .null))
-            instructions.append(.copy(from: nullExpr, to: result))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(callLabel))
+            emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
             instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
             instructions.append(.call(
@@ -544,10 +547,7 @@ extension CallLowerer {
             let endLabel = driver.ctx.makeLoopLabel()
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-            instructions.append(.constValue(result: nullExpr, value: .null))
-            instructions.append(.copy(from: nullExpr, to: result))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(callLabel))
+            emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let hashReceiverID = boxSentinelProneValueForAnyDispatch(
                 loweredReceiverID,
                 sourceType: anyFallbackReceiverType,
@@ -575,10 +575,7 @@ extension CallLowerer {
             let endLabel = driver.ctx.makeLoopLabel()
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-            instructions.append(.constValue(result: nullExpr, value: .null))
-            instructions.append(.copy(from: nullExpr, to: result))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(callLabel))
+            emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let loweredEqualsArg = driver.lowerExpr(
                 args[0].expr,
                 shared: shared, emit: &instructions
@@ -634,10 +631,7 @@ extension CallLowerer {
                 let endLabel = driver.ctx.makeLoopLabel()
                 instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
                 let nullValue = arena.appendExpr(.unit, type: resultType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                instructions.append(.copy(from: nullValue, to: result))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
+                emitSafeNullArm(nullValue, result: result, call: nonNullLabel, end: endLabel, emit: &instructions)
                 // For a cross-type copy, the old nullable box has the
                 // receiver's type. Unbox its payload and let the result copy
                 // box it again using the conversion's result type.
@@ -693,10 +687,7 @@ extension CallLowerer {
             // evaluates the argument expressions.
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-            instructions.append(.constValue(result: nullExpr, value: .null))
-            instructions.append(.copy(from: nullExpr, to: result))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(callLabel))
+            emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
         }
 
         func finishSafeMemberCall(
@@ -976,6 +967,36 @@ extension CallLowerer {
             return finishSafeMemberCall(storedRead, emit: &instructions)
         }
 
+        // The null guard has already selected the non-null path. Snapshot
+        // an ordinary mutable class receiver before its arguments can
+        // reassign the slot; specialized and metadata-bearing paths stay put.
+        if callLabel != nil,
+           precomputedReceiverID == nil,
+           let chosen,
+           sema.bindings.callBindings[exprID]?.chosenCallee == chosen,
+           sema.bindings.callableValueCalls[exprID] == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast),
+           sema.symbols.symbol(chosen)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosen),
+           !sema.symbols.isSyntheticStubSymbol(chosen),
+           let receiverType = arena.exprType(loweredReceiverID),
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+           let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+           receiverSymbol.kind == .class,
+           !receiverSymbol.flags.contains(.valueType),
+           driver.ctx.callableValueInfo(for: loweredReceiverID) == nil,
+           arena.callableValueInfo(for: loweredReceiverID) == nil,
+           arena.platformNullAssertMessages[loweredReceiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredReceiverID)
+        {
+            let snapshot = arena.appendTemporary(type: arena.exprType(loweredReceiverID))
+            instructions.append(.copy(from: loweredReceiverID, to: snapshot))
+            loweredReceiverID = snapshot
+        }
+
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -1159,24 +1180,20 @@ extension CallLowerer {
             }
         }
 
-        let safeDefaultStubOwner = chosen.map {
-            driver.callSupportLowerer.defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding)
-        }
-        if safeNormalized.hasOmittedDefaultArguments,
-           let chosen,
-           let stubOwner = safeDefaultStubOwner,
-           (sema.symbols.externalLinkName(for: chosen)?.isEmpty ?? true ||
-            sema.symbols.externalLinkName(for: driver.callSupportLowerer.defaultStubSymbol(for: stubOwner)) != nil)
-        {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions.instructions,
-                arguments: &finalArguments
-            )
+        let safeDefaultStubOwner = driver.callSupportLowerer.selectedDefaultStubOwnerSymbol(
+            for: chosen, hasOmittedDefaultArguments: safeNormalized.hasOmittedDefaultArguments,
+            sema: sema, callBinding: callBinding
+        )
+        appendReifiedTypeTokens(
+            chosenCallee: chosen,
+            callBinding: callBinding,
+            sema: sema,
+            interner: interner,
+            arena: arena,
+            instructions: &instructions.instructions,
+            arguments: &finalArguments
+        )
+        if let stubOwner = safeDefaultStubOwner {
             var effectiveMasks = safeNormalized.defaultMaskWords
             if isSuperCall, !effectiveMasks.isEmpty {
                 if effectiveMasks.count > 1 {
@@ -1203,15 +1220,6 @@ extension CallLowerer {
                 isSuperCall: isSuperCall
             ))
         } else {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions.instructions,
-                arguments: &finalArguments
-            )
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
             // is a narrow Sema-set flag for collection HOFs, not a general "is this

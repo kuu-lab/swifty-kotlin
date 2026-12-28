@@ -119,12 +119,14 @@ struct RangeDefaultImportOverloadResolutionTests {
         class IntRange
         fun IntRange.toList(): Int = 1
         fun IntRange.randomOrNull(): Int? = null
+        fun defaultImportProbe(): Int = 1
         """
         let user = """
         private fun IntRange.toList(marker: String = "list"): String = marker
         private fun IntRange.randomOrNull(marker: String = "random"): String = marker
         fun list(range: IntRange): String = range.toList()
         fun random(range: IntRange?): String? = range?.randomOrNull()
+        fun defaultValue(): Int = defaultImportProbe()
         """
         try withTemporaryFile(contents: user) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
@@ -153,6 +155,8 @@ struct RangeDefaultImportOverloadResolutionTests {
                 calls += 1
             }
             #expect(calls == 2)
+            let defaultProbe = try #require(ctx.symbol("kotlin.ranges.defaultImportProbe"))
+            #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == defaultProbe })
         }
     }
 }

@@ -268,21 +268,8 @@ extension BuildASTPhase {
     }
 
     private func isAccessorModifierSuffix(_ tokens: [Token], interner: StringInterner) -> Bool {
-        var index = 0
-        while index < tokens.count {
-            switch tokens[index].kind {
-            case .keyword(.inline), .keyword(.public), .keyword(.private), .keyword(.protected), .keyword(.internal):
-                index += 1
-            case .symbol(.at):
-                guard let annotation = AnnotationParsingSupport.parseAnnotation(
-                    from: tokens, start: index, interner: interner, allowUseSiteTarget: true
-                ) else { return false }
-                index = annotation.nextIndex
-            default:
-                return false
-            }
-        }
-        return !tokens.isEmpty
+        scanAccessorModifierSuffix(in: tokens, from: 0, interner: interner, onAnnotation: { _ in }) != nil
+            && !tokens.isEmpty
     }
 
     func applyWhereClauses(

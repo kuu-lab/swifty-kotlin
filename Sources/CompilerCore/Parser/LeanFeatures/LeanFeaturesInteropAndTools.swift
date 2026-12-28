@@ -3,36 +3,20 @@ import Foundation
 // MARK: - PlatformInteropSupport
 
 extension LeanParser {
-    private static func appendAllOpenU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    private static func appendAllOpenString(_ bytes: inout [UInt8], _ string: String) {
-        let stringBytes = [UInt8](string.utf8)
-        appendAllOpenU64(&bytes, UInt64(stringBytes.count))
-        bytes.append(contentsOf: stringBytes)
-    }
-
     /// Selects class/member entity indexes that all-open must mark open.
     static func allOpenSelection(
         triggers: [String],
         entities: [(kind: UInt64, parentPlusOne: UInt64, isPrivate: Bool, flags: UInt64, annotations: [String])]
     ) -> [Int]? {
-        var input: [UInt8] = []
-        appendAllOpenU64(&input, UInt64(triggers.count))
-        for trigger in triggers { appendAllOpenString(&input, trigger) }
-        appendAllOpenU64(&input, UInt64(entities.count))
+        var input = PluginSelectionInput(triggers: triggers, entityCount: entities.count)
         for entity in entities {
-            appendAllOpenU64(&input, entity.kind)
-            appendAllOpenU64(&input, entity.parentPlusOne)
-            appendAllOpenU64(&input, entity.isPrivate ? 1 : 0)
-            appendAllOpenU64(&input, entity.flags)
-            appendAllOpenU64(&input, UInt64(entity.annotations.count))
-            for annotation in entity.annotations { appendAllOpenString(&input, annotation) }
+            input.appendWord(entity.kind)
+            input.appendWord(entity.parentPlusOne)
+            input.appendWord(entity.isPrivate ? 1 : 0)
+            input.appendWord(entity.flags)
+            input.appendAnnotations(entity.annotations)
         }
-        guard let result = runScan(AllOpenSelectionInput(bytes: input), capacityBoost: entities.count + 2),
+        guard let result = runScan(AllOpenSelectionInput(bytes: input.bytes), capacityBoost: entities.count + 2),
               let count = result.words.first,
               count <= UInt64(entities.count),
               result.words.count == Int(count) + 1
@@ -196,12 +180,8 @@ extension LeanParser {
 typealias JVMVarargElementAction = LeanBindings.JVMVarargElement.ElementAction
 
 extension LeanParser {
-    private static let jvmVarargElementSelectionScalarBinding: JVMVarargElementSelectionScalar? = {
-        JVMVarargElementSelectionScalar(resolve: resolveFeatureSymbol)
-    }()
-    private static let jvmVarargSpreadPlanScalarBinding: JVMVarargSpreadPlanScalar? = {
-        JVMVarargSpreadPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmVarargElementSelectionScalarBinding: JVMVarargElementSelectionScalar? = JVMVarargElementSelectionScalar(resolve: resolveFeatureSymbol)
+    private static let jvmVarargSpreadPlanScalarBinding: JVMVarargSpreadPlanScalar? = JVMVarargSpreadPlanScalar(resolve: resolveFeatureSymbol)
 
     static func jvmVarargElementAction(_ input: JVMVarargElementSelectionInput) -> JVMVarargElementAction? {
         jvmVarargElementSelectionScalarBinding?.call(input)?.action
@@ -303,21 +283,31 @@ extension LeanParser {
 }
 
 extension LeanParser {
+    // A JVM method descriptor permits at most 255 parameter slots. This
+    // value-parameter bound is necessary, not a replacement for slot checks.
+    static let maxJvmOverloadsParameterCount = 255
+
     /// Decodes the generated Lean `@JvmOverloads` plan. The word stream is
     /// `[planCount]`, followed by `[keptCount, omittedCount] + kept + omitted`
     /// for each wrapper in production order.
     static func jvmOverloadsPlans(defaults: [Bool]) -> [(kept: [Int], omitted: [Int])]? {
-        var bytes = defaults.map { $0 ? UInt8(1) : UInt8(0) }
-        let parameterCount = bytes.count
-        // Quadratic wrapper streams are deliberately larger than the logical
-        // boolean input. The input format carries ignored zero padding after
-        // `parameterCount` bytes so the generated scan transport allocates
-        // enough output words while Lean still reads only the logical prefix.
-        let paddedCount = max(parameterCount, 8 * parameterCount * (parameterCount + 2))
-        if paddedCount > bytes.count {
-            bytes.append(contentsOf: repeatElement(0, count: paddedCount - bytes.count))
+        let parameterCount = defaults.count
+        guard parameterCount <= maxJvmOverloadsParameterCount else { return nil }
+
+        // Lean emits one wrapper per default parameter, with two count
+        // words and exactly parameterCount positions in each wrapper.
+        let defaultCount = defaults.reduce(into: 0) { count, hasDefault in
+            if hasDefault { count += 1 }
         }
-        guard let result = runScan(JvmOverloadsPlanInput(bytes: bytes, parameterCount: UInt64(parameterCount))),
+        let (wordsPerPlan, sizeOverflow) = parameterCount.addingReportingOverflow(2)
+        let (planWords, productOverflow) = defaultCount.multipliedReportingOverflow(by: wordsPerPlan)
+        let (capacityBoost, totalOverflow) = planWords.addingReportingOverflow(1)
+        guard !sizeOverflow, !productOverflow, !totalOverflow else { return nil }
+        let bytes = defaults.map { $0 ? UInt8(1) : UInt8(0) }
+        guard let result = runScan(
+            JvmOverloadsPlanInput(bytes: bytes, parameterCount: UInt64(parameterCount)),
+            capacityBoost: capacityBoost
+        ),
               let planCountWord = result.words.first,
               planCountWord <= UInt64(Int.max)
         else { return nil }
@@ -431,15 +421,15 @@ extension LeanParser {
         case invalid(Int)
     }
 
-    private static func appendMetroEntryU64(_ bytes: inout [UInt8], _ value: UInt64) {
+    private static func appendPluginFrameU64(_ bytes: inout [UInt8], _ value: UInt64) {
         for shift in stride(from: 0, through: 56, by: 8) {
             bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
         }
     }
 
-    private static func appendMetroEntryString(_ bytes: inout [UInt8], _ string: String) {
+    private static func appendPluginFrameString(_ bytes: inout [UInt8], _ string: String) {
         let stringBytes = [UInt8](string.utf8)
-        appendMetroEntryU64(&bytes, UInt64(stringBytes.count))
+        appendPluginFrameU64(&bytes, UInt64(stringBytes.count))
         bytes.append(contentsOf: stringBytes)
     }
 
@@ -448,22 +438,22 @@ extension LeanParser {
         owners: [(interfaces: [UInt64], methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)])]
     ) -> MetroEntrySelectionOutcome? {
         var input: [UInt8] = []
-        appendMetroEntryU64(&input, UInt64(owners.count))
+        appendPluginFrameU64(&input, UInt64(owners.count))
         var methodTotal = 0
         for owner in owners {
-            appendMetroEntryU64(&input, UInt64(owner.interfaces.count))
-            for interface in owner.interfaces { appendMetroEntryU64(&input, interface) }
-            appendMetroEntryU64(&input, UInt64(owner.methods.count))
+            appendPluginFrameU64(&input, UInt64(owner.interfaces.count))
+            for interface in owner.interfaces { appendPluginFrameU64(&input, interface) }
+            appendPluginFrameU64(&input, UInt64(owner.methods.count))
             methodTotal += owner.methods.count
             for method in owner.methods {
-                appendMetroEntryU64(&input, method.id)
-                appendMetroEntryString(&input, method.key)
+                appendPluginFrameU64(&input, method.id)
+                appendPluginFrameString(&input, method.key)
                 var flags: UInt64 = 0
                 if method.isAbstract { flags |= 1 }
                 if method.isSuspend { flags |= 2 }
                 if method.isUnit { flags |= 4 }
-                appendMetroEntryU64(&input, flags)
-                appendMetroEntryU64(&input, method.parameterCount)
+                appendPluginFrameU64(&input, flags)
+                appendPluginFrameU64(&input, method.parameterCount)
             }
         }
         guard let result = runScan(MetroEntrySelectionInput(bytes: input), capacityBoost: methodTotal + 4),
@@ -504,19 +494,13 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static func appendParcelSelectionU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
     /// Selects a Parcel read/write method. Input and output use the numeric
     /// type/method tags proved in `ParserProofs.ParcelMethodSelection`.
     static func parcelMethodSelection(typeTag: UInt64, isRead: Bool, availabilityBits: UInt64) -> UInt64? {
         var input: [UInt8] = []
-        appendParcelSelectionU64(&input, typeTag)
-        appendParcelSelectionU64(&input, isRead ? 1 : 0)
-        appendParcelSelectionU64(&input, availabilityBits)
+        appendPluginFrameU64(&input, typeTag)
+        appendPluginFrameU64(&input, isRead ? 1 : 0)
+        appendPluginFrameU64(&input, availabilityBits)
         guard let result = runScan(ParcelMethodSelectionInput(bytes: input), capacityBoost: 2),
               result.words.count == 1
         else { return nil }
@@ -525,18 +509,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static func appendParcelizeEligibilityU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
-    private static func appendParcelizeEligibilityString(_ bytes: inout [UInt8], _ string: String) {
-        let stringBytes = [UInt8](string.utf8)
-        appendParcelizeEligibilityU64(&bytes, UInt64(stringBytes.count))
-        bytes.append(contentsOf: stringBytes)
-    }
-
     /// Evaluates Parcelize eligibility from a direct-supertype graph.
     /// Nodes contain dot-separated fully qualified names, simple names, and edge target indices.
     static func parcelizeEligibility(
@@ -546,16 +518,16 @@ extension LeanParser {
         nodes: [(fqName: String, simpleName: String, edges: [UInt64])]
     ) -> UInt64? {
         var input: [UInt8] = []
-        appendParcelizeEligibilityU64(&input, isClass ? 1 : 0)
-        appendParcelizeEligibilityU64(&input, isInner ? 1 : 0)
-        appendParcelizeEligibilityU64(&input, originBits)
-        appendParcelizeEligibilityU64(&input, UInt64(nodes.count))
+        appendPluginFrameU64(&input, isClass ? 1 : 0)
+        appendPluginFrameU64(&input, isInner ? 1 : 0)
+        appendPluginFrameU64(&input, originBits)
+        appendPluginFrameU64(&input, UInt64(nodes.count))
         for node in nodes {
-            appendParcelizeEligibilityString(&input, node.fqName)
-            appendParcelizeEligibilityString(&input, node.simpleName)
-            appendParcelizeEligibilityU64(&input, UInt64(node.edges.count))
+            appendPluginFrameString(&input, node.fqName)
+            appendPluginFrameString(&input, node.simpleName)
+            appendPluginFrameU64(&input, UInt64(node.edges.count))
             for edge in node.edges {
-                appendParcelizeEligibilityU64(&input, edge)
+                appendPluginFrameU64(&input, edge)
             }
         }
         guard let result = runScan(ParcelizeEligibilityInput(bytes: input), capacityBoost: 2),
@@ -785,15 +757,7 @@ extension LeanParser {
             return count
         }
         func readString() -> String? {
-            guard let length = readCount(), length <= writtenCount - offset else { return nil }
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(length)
-            for word in outputWords[offset ..< offset + length] {
-                guard word <= 255 else { return nil }
-                bytes.append(UInt8(word))
-            }
-            offset += length
-            return String(decoding: bytes, as: UTF8.self)
+            readCountedUTF8(outputWords, at: &offset)
         }
         func readEntry() -> LeanMavenManagedVersionEntry? {
             guard let group = readString(), let artifact = readString(), let version = readString() else { return nil }
@@ -995,7 +959,7 @@ extension LeanParser {
         bytes.append(contentsOf: stringBytes)
     }
 
-    private static func readLombokAccessorU64(_ bytes: [UInt8], at index: Int) -> UInt64? {
+    private static func readLombokFrameU64(_ bytes: [UInt8], at index: Int) -> UInt64? {
         guard index + 8 <= bytes.count else { return nil }
         var value: UInt64 = 0
         for offset in 0 ..< 8 {
@@ -1004,8 +968,8 @@ extension LeanParser {
         return value
     }
 
-    private static func readLombokAccessorString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
-        guard let count = readLombokAccessorU64(bytes, at: index), count <= UInt64(Int.max) else { return nil }
+    private static func readLombokFrameString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
+        guard let count = readLombokFrameU64(bytes, at: index), count <= UInt64(Int.max) else { return nil }
         let end = index + 8 + Int(count)
         guard end <= bytes.count else { return nil }
         return (String(decoding: bytes[(index + 8) ..< end], as: UTF8.self), end)
@@ -1045,9 +1009,9 @@ extension LeanParser {
             bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
         }
         guard bytes[0] == 1,
-              let base = readLombokAccessorString(bytes, at: 1),
-              let getter = readLombokAccessorString(bytes, at: base.1),
-              let setter = readLombokAccessorString(bytes, at: getter.1),
+              let base = readLombokFrameString(bytes, at: 1),
+              let getter = readLombokFrameString(bytes, at: base.1),
+              let setter = readLombokFrameString(bytes, at: getter.1),
               setter.1 == bytes.count
         else { return nil }
         return (base.0, getter.0, setter.0)
@@ -1065,22 +1029,6 @@ extension LeanParser {
         let stringBytes = [UInt8](string.utf8)
         appendLombokConfigU64(&bytes, UInt64(stringBytes.count))
         bytes.append(contentsOf: stringBytes)
-    }
-
-    private static func readLombokConfigU64(_ bytes: [UInt8], at index: Int) -> UInt64? {
-        guard index + 8 <= bytes.count else { return nil }
-        var value: UInt64 = 0
-        for offset in 0 ..< 8 {
-            value |= UInt64(bytes[index + offset]) << UInt64(offset * 8)
-        }
-        return value
-    }
-
-    private static func readLombokConfigString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
-        guard let count = readLombokConfigU64(bytes, at: index), count <= UInt64(Int.max) else { return nil }
-        let end = index + 8 + Int(count)
-        guard end <= bytes.count else { return nil }
-        return (String(decoding: bytes[(index + 8) ..< end], as: UTF8.self), end)
     }
 
     /// Evaluates already-loaded lombok.config lines in file order through Lean.
@@ -1122,17 +1070,17 @@ extension LeanParser {
         guard bytes[0] == 1 else { return nil }
         func boolAt(_ index: Int) -> Bool { bytes[index] != 0 }
         var position = 8
-        guard let prefixCountWord = readLombokConfigU64(bytes, at: position), prefixCountWord <= UInt64(Int.max) else { return nil }
+        guard let prefixCountWord = readLombokFrameU64(bytes, at: position), prefixCountWord <= UInt64(Int.max) else { return nil }
         position += 8
         var prefixes: [String] = []
         prefixes.reserveCapacity(Int(prefixCountWord))
         for _ in 0 ..< Int(prefixCountWord) {
-            guard let prefix = readLombokConfigString(bytes, at: position) else { return nil }
+            guard let prefix = readLombokFrameString(bytes, at: position) else { return nil }
             prefixes.append(prefix.0)
             position = prefix.1
         }
-        guard let builder = readLombokConfigString(bytes, at: position),
-              let logField = readLombokConfigString(bytes, at: builder.1),
+        guard let builder = readLombokFrameString(bytes, at: position),
+              let logField = readLombokFrameString(bytes, at: builder.1),
               logField.1 == bytes.count
         else { return nil }
         return (
@@ -1632,8 +1580,7 @@ extension LeanParser {
         var input: [UInt64] = [requested == nil ? 0 : 1, candidateCount]
         for version in versions {
             let bytes = version.utf8
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.lazy.map(UInt64.init))
+            appendByteWords(bytes, to: &input)
         }
         if let requested {
             input.append(contentsOf: requested.utf8.lazy.map(UInt64.init))
@@ -1674,8 +1621,7 @@ extension LeanParser {
             let bytes = version.utf8
             // Swift String equality includes canonically equivalent Unicode spellings.
             input.append(version == requested ? 1 : 0)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.lazy.map(UInt64.init))
+            appendByteWords(bytes, to: &input)
         }
 
         guard let result = runScan(

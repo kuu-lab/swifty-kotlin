@@ -402,19 +402,10 @@ extension CallTypeChecker {
            !(request.ast.arena.isExplicitCall(request.id)
                && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
         {
-            if let memberSymbol = request.sema.symbols.symbol(staticMember.symbol),
-               !request.ctx.visibilityChecker.isAccessible(
-                   memberSymbol,
-                   fromFile: request.ctx.currentFileID,
-                   enclosingClass: request.ctx.enclosingClassSymbol
-               )
-            {
-                driver.helpers.emitVisibilityError(for: memberSymbol, name: request.calleeStr, range: request.range, diagnostics: request.ctx.sema.diagnostics)
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-            request.sema.bindings.bindIdentifier(request.id, symbol: staticMember.symbol)
-            request.sema.bindings.bindExprType(request.id, type: staticMember.type)
-            return staticMember.type
+            return bindResolvedClassNameStaticMemberValue(
+                request, symbol: staticMember.symbol, type: staticMember.type,
+                diagnosticName: request.calleeStr
+            )
         }
         if request.args.isEmpty,
            !request.ast.arena.isExplicitCall(request.id),
@@ -577,7 +568,10 @@ extension CallTypeChecker {
            owner.kind == .object
         {
             let nestedOwnerFQName = owner.fqName + [request.calleeName]
-            var nestedOwnerSymbols = request.sema.symbols.lookupAll(fqName: nestedOwnerFQName).filter { candidate in
+            let nestedOwnerSymbols = lookupQualifiedOrUniqueNestedClassifierCandidates(
+                qualifiedName: nestedOwnerFQName, shortName: request.calleeName,
+                symbols: request.sema.symbols
+            ) { candidate in
                 guard request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol,
                       let symbol = request.sema.symbols.symbol(candidate)
                 else {
@@ -588,24 +582,6 @@ extension CallTypeChecker {
                     return true
                 default:
                     return false
-                }
-            }
-            if nestedOwnerSymbols.isEmpty {
-                let shortNameNestedOwners = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                    guard request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol,
-                          let symbol = request.sema.symbols.symbol(candidate)
-                    else {
-                        return false
-                    }
-                    switch symbol.kind {
-                    case .enumClass, .object, .annotationClass:
-                        return true
-                    default:
-                        return false
-                    }
-                }
-                if shortNameNestedOwners.count == 1 {
-                    nestedOwnerSymbols = shortNameNestedOwners
                 }
             }
             if let nestedOwner = nestedOwnerSymbols.first,
@@ -692,34 +668,10 @@ extension CallTypeChecker {
             return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
         }
 
-        switch probeDefinitelyNullReceiverDeclaredMember(
-            request,
-            argumentTypes: argTypes,
-            lookupReceiverType: lookupReceiverType,
-            locals: locals
-        ) {
-        case .unsafeCall:
-            request.ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0026",
-                "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                range: request.range
-            )
-            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-        case .inaccessiblePrivate(let symbolID):
-            if let symbol = request.sema.symbols.symbol(symbolID) {
-                driver.helpers.emitVisibilityError(
-                    for: symbol,
-                    name: request.calleeStr,
-                    range: request.range,
-                    diagnostics: request.ctx.sema.diagnostics
-                )
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-        case .none:
-            break
-        }
-        request.ctx.sema.diagnostics.error("KSWIFTK-SEMA-0024", "Unresolved member function '\(request.calleeStr)'.", range: request.range)
-        return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+        return reportUnresolvedMemberCallAfterNullProbe(
+            request, argTypes: argTypes, lookupReceiverType: lookupReceiverType,
+            locals: locals, unresolvedName: request.calleeStr
+        )
     }
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length

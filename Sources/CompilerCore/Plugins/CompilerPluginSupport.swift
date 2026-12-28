@@ -16,19 +16,18 @@ struct AllOpenPlugin: CompilerPlugin {
         let allSymbols = symbols.allSymbols()
         let classIDs = allSymbols.filter { $0.kind == .class }.map(\.id)
         var orderedIDs = classIDs
-        var included = Set(classIDs)
+        var indexes: [SymbolID: Int] = [:]
+        for (index, id) in classIDs.enumerated() { indexes[id] = index }
         var parents: [SymbolID: SymbolID] = [:]
         for classID in classIDs {
             for childID in symbols.declaredChildren(of: classID) {
                 parents[childID] = classID
-                if !included.contains(childID) {
-                    included.insert(childID)
+                if indexes[childID] == nil {
+                    indexes[childID] = orderedIDs.count
                     orderedIDs.append(childID)
                 }
             }
         }
-        var indexes: [SymbolID: Int] = [:]
-        for (index, id) in orderedIDs.enumerated() { indexes[id] = index }
 
         let entities: [(kind: UInt64, parentPlusOne: UInt64, isPrivate: Bool, flags: UInt64, annotations: [String])] = orderedIDs.map { id in
             guard let symbol = symbols.symbol(id) else {

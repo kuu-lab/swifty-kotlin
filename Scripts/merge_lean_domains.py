@@ -92,8 +92,8 @@ def strip_comments(text: str) -> str:
     """Mask Lean comments/literals before scanning declaration and scope syntax."""
     out: list[str] = []
     pos = 0
+    copied = 0
     while match := LEAN_TOKEN.search(text, pos):
-        out.append(text[pos:match.start()])
         end = match.end()
         if match[0] == "--":
             newline = text.find("\n", end)
@@ -118,14 +118,18 @@ def strip_comments(text: str) -> str:
                 raise ScanError("unterminated Lean string")
             end = close.end()
         elif not match["char"]:
-            out.append(match[0])
+            # Leave ordinary spans in one contiguous copy until a mask
+            # actually needs to replace characters.
             pos = end
             continue
         # Preserve token separation and newlines, including a comment with no
         # adjacent whitespace (Lean treats it as a separator).
-        out.append("".join("\n" if char == "\n" else " " for char in text[match.start():end]))
-        pos = end
-    out.append(text[pos:])
+        # Replace each LF-separated run by spaces of the same code-point
+        # length. Keep all LF positions without a per-character join list.
+        out.append(text[copied:match.start()])
+        out.append("\n".join(" " * len(line) for line in text[match.start():end].split("\n")))
+        copied = pos = end
+    out.append(text[copied:])
     return "".join(out)
 
 
@@ -358,9 +362,16 @@ def load_sources() -> list[Source]:
         for pkg, rel in RuntimeModules.resolve_runtime_modules(SOURCE, "ParserRuntime", True)
         if not pkg
     }
+    def fail_walk(error):
+        raise error
+
     sources = []
     for source_root in ("ParserProofs", "TestSources/ParserProofs/Tests"):
-        for dirpath, dirnames, filenames in os.walk(os.path.join(SOURCE, source_root)):
+        directory = os.path.join(SOURCE, source_root)
+        if not os.path.isdir(directory):
+            continue
+        # A partial discovery would make plan coverage checks vacuously pass.
+        for dirpath, dirnames, filenames in os.walk(directory, onerror=fail_walk):
             dirnames[:] = [name for name in dirnames if name != ".lake"]
             for filename in filenames:
                 if not filename.endswith(".lean"):
@@ -674,8 +685,16 @@ def module_map_for(bins: list[Bin]) -> dict[str, str]:
 def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str], rendered: dict[str, str]) -> None:
     before: Counter[str] = Counter()
     after: Counter[str] = Counter()
+    # Unmerged bins have the same source text, stem and runtime payload
+    # mode. Keep only those counters until the corresponding output check.
+    singleton_sources = {bin.files[0] for bin in bins if not bin.merged}
+    singleton_payloads = {}
     for source in sources:
-        before.update(payload(source.text, source.stem, source.layer == "runtime"))
+        runtime = source.layer == "runtime"
+        counts = payload(source.text, source.stem, runtime)
+        before.update(counts)
+        if source in singleton_sources:
+            singleton_payloads[source, runtime] = counts
     extra_wrappers = 0
     for bin in bins:
         if bin.merged:
@@ -691,7 +710,12 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
                 ):
                     raise SystemExit(f"describe rewrite drifted in {source.rel}")
         else:
-            after.update(payload(bin.files[0].text, bin.files[0].stem, bin.layer == "runtime"))
+            source = bin.files[0]
+            runtime = bin.layer == "runtime"
+            counts = singleton_payloads.pop((source, runtime), None)
+            if counts is None:
+                counts = payload(source.text, source.stem, runtime)
+            after.update(counts)
     after["section"] -= extra_wrappers
     after["end"] -= extra_wrappers
     if before != after:
@@ -706,22 +730,33 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
 
     live = {bin.module for bin in bins}
     for bin in bins:
-        text = rendered[bin.rel] if bin.merged else bin.files[0].text
-        for mod in import_mods(text):
+        # Singleton sources already parsed these exact imports at inventory time.
+        # Merged output must still be scanned because its imports were rewritten.
+        imports = import_mods(rendered[bin.rel]) if bin.merged else bin.files[0].imports
+        for mod in imports:
             mapped = module_map.get(mod, mod)
             if mapped.startswith("ParserProofs") and mapped not in live and not generated_module(mapped):
                 raise SystemExit(f"{bin.rel} imports missing module {mapped}")
 
     before_desc = []
     after_desc = []
+    source_describes = {}
     for source in sources:
         if source.layer == "runtime":
-            before_desc.extend(describe_names(source.text, source.stem))
+            names = describe_names(source.text, source.stem)
+            source_describes[source] = names
+            before_desc.extend(names)
     for bin in bins:
         if bin.layer != "runtime":
             continue
-        text = rendered[bin.rel] if bin.merged else bin.files[0].text
-        after_desc.extend(describe_names(text, bin.name))
+        # An unchanged singleton has exactly the same text and implicit
+        # directive stem. Rendered or renamed output needs a fresh scan.
+        if not bin.merged and bin.name == bin.files[0].stem and bin.files[0] in source_describes:
+            names = source_describes[bin.files[0]]
+        else:
+            text = rendered[bin.rel] if bin.merged else bin.files[0].text
+            names = describe_names(text, bin.name)
+        after_desc.extend(names)
     if sorted(before_desc) != sorted(after_desc):
         lost = sorted(set(before_desc) - set(after_desc))[:12]
         gained = sorted(set(after_desc) - set(before_desc))[:12]
