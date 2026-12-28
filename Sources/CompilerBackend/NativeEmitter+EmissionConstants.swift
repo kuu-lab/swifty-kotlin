@@ -164,6 +164,18 @@ extension NativeEmitter {
             return inverted
         }
 
+        func emitComparison(
+            _ predicate: LLVMCAPIBindings.ICmpPredicate,
+            name: String
+        ) -> LLVMCAPIBindings.LLVMValueRef? {
+            guard let compared = bindings.buildICmp(
+                state.builder, predicate, lhs: lhs, rhs: rhs, name: "\(name)_\(instructionIndex)"
+            ) else { return nil }
+            return bindings.buildZExt(
+                state.builder, value: compared, type: state.int64Type, name: "\(name)64_\(instructionIndex)"
+            )
+        }
+
         let lowered: LLVMCAPIBindings.LLVMValueRef?
         switch calleeName {
         case "__kk_string_struct_get_length", "kk_string_struct_get_length", "length":
@@ -235,10 +247,8 @@ extension NativeEmitter {
                 invert: false
             ) {
                 lowered = stringEq
-            } else if let compared = bindings.buildICmpEqual(state.builder, lhs: lhs, rhs: rhs, name: "eq_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "eq64_\(instructionIndex)")
             } else {
-                lowered = nil
+                lowered = emitComparison(.equal, name: "eq")
             }
         case "kk_op_ne":
             if let stringNe = emitStringAggregateEquality(
@@ -247,65 +257,27 @@ extension NativeEmitter {
                 invert: true
             ) {
                 lowered = stringNe
-            } else if let compared = bindings.buildICmpNotEqual(state.builder, lhs: lhs, rhs: rhs, name: "ne_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ne64_\(instructionIndex)")
             } else {
-                lowered = nil
+                lowered = emitComparison(.notEqual, name: "ne")
             }
         case "kk_op_lt":
-            if let compared = bindings.buildICmpSignedLessThan(state.builder, lhs: lhs, rhs: rhs, name: "lt_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "lt64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedLessThan, name: "lt")
         case "kk_op_le":
-            if let compared = bindings.buildICmpSignedLessOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "le_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "le64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedLessOrEqual, name: "le")
         case "__kk_int_range_induction_le":
-            if let compared = bindings.buildICmpSignedLessOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "range_induction_le_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "range_induction_le64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedLessOrEqual, name: "range_induction_le")
         case "kk_op_gt":
-            if let compared = bindings.buildICmpSignedGreaterThan(state.builder, lhs: lhs, rhs: rhs, name: "gt_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "gt64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedGreaterThan, name: "gt")
         case "kk_op_ge":
-            if let compared = bindings.buildICmpSignedGreaterOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "ge_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ge64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.signedGreaterOrEqual, name: "ge")
         case "kk_op_ult":
-            if let compared = bindings.buildICmpUnsignedLessThan(state.builder, lhs: lhs, rhs: rhs, name: "ult_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ult64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedLessThan, name: "ult")
         case "kk_op_ule":
-            if let compared = bindings.buildICmpUnsignedLessOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "ule_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ule64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedLessOrEqual, name: "ule")
         case "kk_op_ugt":
-            if let compared = bindings.buildICmpUnsignedGreaterThan(state.builder, lhs: lhs, rhs: rhs, name: "ugt_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "ugt64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedGreaterThan, name: "ugt")
         case "kk_op_uge":
-            if let compared = bindings.buildICmpUnsignedGreaterOrEqual(state.builder, lhs: lhs, rhs: rhs, name: "uge_\(instructionIndex)") {
-                lowered = bindings.buildZExt(state.builder, value: compared, type: state.int64Type, name: "uge64_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
+            lowered = emitComparison(.unsignedGreaterOrEqual, name: "uge")
         case "kk_op_and":
             if let lhsBool = boolCondition(from: lhs, name: "and_lhs_\(instructionIndex)"),
                let rhsBool = boolCondition(from: rhs, name: "and_rhs_\(instructionIndex)"),
