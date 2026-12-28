@@ -108,4 +108,60 @@ extension LoweringABIAndPropertyRegressionTests {
         #expect(arena.expr(classIDArgument) == .intLiteral(classID))
         #expect(module.isRawValueClassPayload(result) == expected.rawPayload)
     }
+    @Test(arguments: [0, 1, 2, 3], [0, 1, 2])
+    func erasedSmartcastRetainsValueClassRepresentation(payload: Int, storedShape: Int) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let types = fixture.types
+        let symbols = fixture.symbols
+        let reference = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["SmartcastPayload"])
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["SmartcastValue"], flags: [.valueType])
+        let target = types.make(.classType(ClassType(classSymbol: owner)))
+        let underlying: TypeID = switch payload {
+        case 0: types.makeNullable(types.intType)
+        case 1: types.make(.classType(ClassType(classSymbol: reference)))
+        case 2: types.intType
+        default: types.unitType
+        }
+        symbols.setValueClassUnderlyingType(underlying, for: owner)
+        let storedType: TypeID = switch storedShape {
+        case 0: types.intType
+        case 1: types.anyType
+        default: types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: -123))))
+        }
+        let erased = storedShape != 0
+        let value = fixture.kirArena.appendTemporary(type: storedType)
+        let before = fixture.kirArena.expressions.count
+        var body: [KIRInstruction] = []
+        let converted = fixture.driver.callLowerer.materializeSmartcastedValueClassValue(
+            value, boundType: target, sema: fixture.sema, arena: fixture.kirArena,
+            interner: fixture.interner, instructions: &body
+        )
+        if !erased || payload == 3 {
+            #expect(converted == nil)
+            #expect(body.isEmpty)
+            #expect(fixture.kirArena.expressions.count == before + (erased ? 1 : 0))
+            return
+        }
+        let result = try #require(converted)
+        #expect(fixture.kirArena.exprType(result) == target)
+        let abi = if payload == 2 {
+            try loweringBoxingABI(.unbox, for: .int, nonNull: true, staticPrimitive: true)
+        } else {
+            try loweringRuntimeABI("value_class_unbox")
+        }
+        let call = try requireLoweringRuntimeCall(abi, in: body, interner: fixture.interner)
+        #expect(call.result == result)
+        #expect(call.arguments.first == value)
+        #expect(call.arguments.count == (payload == 2 ? 1 : 2))
+        #expect(!call.canThrow)
+        if payload != 2 {
+            let classID = RuntimeTypeCheckToken.stableNominalTypeID(
+                symbol: owner, sema: fixture.sema, interner: fixture.interner
+            )
+            let token = try #require(call.arguments.last)
+            #expect(fixture.kirArena.expr(token) == .intLiteral(classID))
+            #expect(fixture.kirArena.exprType(token) == types.intType)
+        }
+    }
+
 }
