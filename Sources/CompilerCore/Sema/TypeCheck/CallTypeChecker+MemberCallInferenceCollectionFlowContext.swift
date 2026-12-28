@@ -209,15 +209,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         )
     }
 
-    func bindCallAndResolveReturnType(
-        _ id: ExprID,
-        chosen: SymbolID,
-        resolved: ResolvedCall,
-        sema: SemaModule
-    ) -> TypeID {
-        checker.bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
-    }
-
     func isCollectionLikeType(
         _ receiverType: TypeID,
         sema: SemaModule,
