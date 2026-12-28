@@ -755,6 +755,16 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
     instructions.append(.call(callee: tagCallee, arguments: [boxedTemp, classIDExpr], result: result, canThrow: false))
 }
 
+func enumOrdinalNameHelperSymbol(
+    for owner: SemanticSymbol,
+    name: InternedString,
+    symbols: SymbolTable
+) -> SymbolID? {
+    symbols.lookupAll(fqName: owner.fqName + [name]).first { id in
+        symbols.symbol(id).map { $0.kind == .function } ?? false
+    }
+}
+
 func enumBoxingHasOrdinalNameHelper(
     _ sym: SemanticSymbol,
     symbols: SymbolTable,
@@ -763,9 +773,7 @@ func enumBoxingHasOrdinalNameHelper(
     guard sym.kind == .enumClass else { return false }
     guard sym.flags.contains(.synthetic) else { return true }
     let probeName = NameMangler.enumOrdinalToNameHelperName(for: sym, interner: interner)
-    return symbols.lookupAll(fqName: sym.fqName + [probeName]).contains { id in
-        symbols.symbol(id).map { $0.kind == .function } ?? false
-    }
+    return enumOrdinalNameHelperSymbol(for: sym, name: probeName, symbols: symbols) != nil
 }
 
 func emitEnumOrdinalBoxCall<C: RangeReplaceableCollection>(
@@ -791,9 +799,7 @@ func emitEnumOrdinalBoxCall<C: RangeReplaceableCollection>(
         // theirs in the artifact, so only those with a resolvable helper
         // may proceed (KUU-1364).
         let probeName = NameMangler.enumOrdinalToNameHelperName(for: classSym, interner: interner)
-        let helperExists = symbols.lookupAll(fqName: classSym.fqName + [probeName]).contains { id in
-            symbols.symbol(id).map { $0.kind == .function } ?? false
-        }
+        let helperExists = enumOrdinalNameHelperSymbol(for: classSym, name: probeName, symbols: symbols) != nil
         precondition(helperExists,
                      "emitEnumOrdinalBoxCall requires a non-synthetic enum class symbol or an imported enum with a serialized helper")
     }
@@ -806,9 +812,7 @@ func emitEnumOrdinalBoxCall<C: RangeReplaceableCollection>(
     instructions.append(.call(callee: interner.intern("kk_unbox_int"), arguments: [ordinal], result: normalizedOrdinal, canThrow: false))
 
     let nameHelperCallee = NameMangler.enumOrdinalToNameHelperName(for: classSym, interner: interner)
-    let helperSymbol = symbols.lookupAll(fqName: classSym.fqName + [nameHelperCallee]).first { id in
-        symbols.symbol(id).map { $0.kind == .function } ?? false
-    }
+    let helperSymbol = enumOrdinalNameHelperSymbol(for: classSym, name: nameHelperCallee, symbols: symbols)
     let nameResult = arena.appendTemporary(type: types.stringType)
     instructions.append(.call(symbol: helperSymbol, callee: nameHelperCallee, arguments: [normalizedOrdinal], result: nameResult, canThrow: false))
 
