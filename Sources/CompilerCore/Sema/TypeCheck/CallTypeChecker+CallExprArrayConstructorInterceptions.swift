@@ -139,6 +139,21 @@ extension CallTypeChecker {
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
             }
+            func contextualArrayElementType(
+                arraySymbol: SymbolID,
+                expectedType: TypeID
+            ) -> TypeID? {
+                guard case let .classType(expectedClassType) = sema.types.kind(of: expectedType),
+                      expectedClassType.classSymbol == arraySymbol,
+                      let firstArg = expectedClassType.args.first
+                else { return nil }
+                switch firstArg {
+                case let .invariant(type), let .in(type), let .out(type):
+                    return type
+                case .star:
+                    return sema.types.anyType
+                }
+            }
             if args.count == 1 {
                 return bindArrayConstructorResult {
                     if let explicitTypeArg = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
@@ -146,16 +161,12 @@ extension CallTypeChecker {
                     } else if let kotlinArraySymbol = sema.symbols.lookup(
                         fqName: [interner.intern("kotlin"), interner.intern("Array")]
                     ), let expectedType,
-                              case let .classType(expectedClassType) = sema.types.kind(of: expectedType),
-                              expectedClassType.classSymbol == kotlinArraySymbol,
-                              let firstArg = expectedClassType.args.first
+                              let contextualElement = contextualArrayElementType(
+                                  arraySymbol: kotlinArraySymbol,
+                                  expectedType: expectedType
+                              )
                     {
-                        switch firstArg {
-                        case let .invariant(type), let .in(type), let .out(type):
-                            type
-                        case .star:
-                            sema.types.anyType
-                        }
+                        contextualElement
                     } else {
                         sema.types.anyType
                     }
@@ -178,16 +189,12 @@ extension CallTypeChecker {
             } else if isKotlinArray,
                let kotlinArraySymbol,
                let expectedType, expectedType != sema.types.errorType,
-               case let .classType(expectedClassType) = sema.types.kind(of: expectedType),
-               expectedClassType.classSymbol == kotlinArraySymbol,
-               let firstArg = expectedClassType.args.first
+               let contextualElement = contextualArrayElementType(
+                   arraySymbol: kotlinArraySymbol,
+                   expectedType: expectedType
+               )
             {
-                switch firstArg {
-                case let .invariant(type), let .in(type), let .out(type):
-                    elementReturnType = type
-                case .star:
-                    elementReturnType = sema.types.anyType
-                }
+                elementReturnType = contextualElement
             } else if isKotlinArray {
                 let lambdaExpected = sema.types.make(.functionType(FunctionType(
                     params: [intType],
