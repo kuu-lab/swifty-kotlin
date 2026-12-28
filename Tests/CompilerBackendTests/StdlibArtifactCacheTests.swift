@@ -266,6 +266,73 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
+    func boundedManifestReaderAcceptsExactLimitAndRejectsOversize() throws {
+        let fm = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let manifest = root.appendingPathComponent("manifest.json")
+        let bytes = Data("{\"formatVersion\":2}".utf8)
+        try bytes.write(to: manifest)
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: bytes.count) == .data(bytes))
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: bytes.count - 1) == .tooLarge)
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: 0) == .tooLarge)
+        #expect(StdlibArtifactCache.readManifest(at: root, limit: bytes.count) == .unavailable)
+        #expect(StdlibArtifactCache.readManifest(at: root.appendingPathComponent("missing"), limit: bytes.count) == .unavailable)
+        try Data().write(to: manifest)
+        #expect(StdlibArtifactCache.readManifest(at: manifest, limit: 0) == .data(Data()))
+    }
+
+    @Test
+    func oversizedManifestRejectsExplicitArtifactAndRebuildsCache() throws {
+        let fm = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        defer { try? fm.removeItem(at: root) }
+        let target = TargetTriple.hostDefault()
+        var builds = 0
+        func resolve() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
+                target: target, cacheDirectory: root, compilerFingerprint: "manifest-bound"
+            ) { base in
+                builds += 1
+                return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
+            }
+        }
+        let artifact = try resolve()
+        let manifest = URL(fileURLWithPath: artifact + "/manifest.json")
+        #expect(try resolve() == artifact)
+        #expect(builds == 1)
+
+        func explicitReason() throws -> String? {
+            do {
+                _ = try StdlibArtifactCache.resolveOrBuild(
+                    target: target, profile: .full, environment: ["KSWIFTK_STDLIB_LIBRARY": artifact]
+                )
+                return nil
+            } catch let error as StdlibArtifactCache.Error {
+                if case let .explicitArtifactInvalid(_, reason) = error { return reason }
+                throw error
+            }
+        }
+        #expect(try explicitReason() == nil)
+
+        // Sparse extension exercises the production size cap without allocating
+        // or constructing a large JSON payload in the test process.
+        let handle = try FileHandle(forWritingTo: manifest)
+        try handle.truncate(atOffset: UInt64(StdlibArtifactCache.maximumManifestBytes) + 1)
+        try handle.close()
+        #expect(try explicitReason() == "manifest.json exceeds \(StdlibArtifactCache.maximumManifestBytes) bytes")
+        #expect(try resolve() == artifact)
+        #expect(builds == 2)
+        #expect(try explicitReason() == nil)
+
+        try Data([0xff]).write(to: manifest)
+        #expect(try explicitReason() == "manifest.json is not valid JSON")
+        #expect(try resolve() == artifact)
+        #expect(builds == 3)
+    }
+
+    @Test
     func explicitArtifactCompatibilityUsesLeanOrderAndPreservesProfileFallbacks() throws {
         let target = TargetTriple.hostDefault()
         let artifactPath = try Self.writeFakeArtifact(at: makeTemporaryCacheDirectory().path, target: target, inlineMangledNames: [])

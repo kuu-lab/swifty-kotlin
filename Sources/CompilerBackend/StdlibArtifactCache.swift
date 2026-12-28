@@ -367,6 +367,46 @@ public enum StdlibArtifactCache {
         return "unknown validation failure"
     }
 
+    // Codegen's stdlib manifest contains fixed compatibility fields and
+    // relative object paths (not metadata bodies). Keep generous headroom for
+    // partitioned Native artifacts while bounding the JSON input itself.
+    static let maximumManifestBytes = 16 * 1024 * 1024
+
+    enum ManifestRead: Equatable {
+        case data(Data)
+        case unavailable
+        case tooLarge
+    }
+
+    static func readManifest(at url: URL, limit: Int = maximumManifestBytes) -> ManifestRead {
+        guard limit >= 0, limit < Int.max else { return .unavailable }
+        // The caller already resolves and checks containment. Use one
+        // descriptor for the size/type check and bounded reads.
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { return .unavailable }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size >= 0
+        else { return .unavailable }
+        guard Int64(info.st_size) <= Int64(limit) else { return .tooLarge }
+
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let requested = min(buffer.count, limit - data.count + 1)
+            let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, requested) }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return .unavailable
+            }
+            if count == 0 { return .data(data) }
+            guard count <= limit - data.count else { return .tooLarge }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+    }
+
     private static func validateArtifact(
         at path: String,
         target: TargetTriple,
@@ -384,8 +424,14 @@ public enum StdlibArtifactCache {
         else {
             return .invalid("manifest.json is missing, not a regular file, or escapes the artifact")
         }
-        guard let data = try? Data(contentsOf: manifestURL) else {
+        let data: Data
+        switch readManifest(at: manifestURL) {
+        case let .data(bytes):
+            data = bytes
+        case .unavailable:
             return .invalid("manifest.json is missing")
+        case .tooLarge:
+            return .invalid("manifest.json exceeds \(maximumManifestBytes) bytes")
         }
         guard let object = try? JSONSerialization.jsonObject(with: data),
               let manifest = object as? [String: Any]
