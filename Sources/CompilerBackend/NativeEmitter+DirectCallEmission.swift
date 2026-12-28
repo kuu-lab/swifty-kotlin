@@ -89,8 +89,7 @@ extension NativeEmitter.FunctionEmissionContext {
             storeResult(thrownResult, exceptionHandle)
             _ = bindings.buildBr(builder, destination: continueBlock)
         } else {
-            storeOutThrownIfNonNull(exceptionHandle, suffix: "len_npe_\(instructionIndex)")
-            emitGCFrameExit(handoff: exceptionHandle, thrown: exceptionHandle, returnValue: zeroReturnValue)
+            emitThrowingReturn(exceptionHandle, suffix: "len_npe_\(instructionIndex)")
         }
 
         currentBlock = okBlock
@@ -125,7 +124,7 @@ extension NativeEmitter.FunctionEmissionContext {
         let flatStringReturnCallSpecs = NativeEmitter.flatStringReturnCallSpecs
         let flatScalarReturnCallSpecs = NativeEmitter.flatScalarReturnCallSpecs
 
-        func emitFlatStringReturnCall(_ spec: NativeEmitter.FlatStringReturnCallSpec) -> Bool {
+        func emitFlatStringReturnCall(_ spec: NativeEmitter.FlatRuntimeCallSpec) -> Bool {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
             guard let result,
                   argumentValues.count >= requiredArgumentCount,
@@ -236,7 +235,7 @@ extension NativeEmitter.FunctionEmissionContext {
             return true
         }
 
-        func emitFlatScalarReturnCall(_ spec: NativeEmitter.FlatScalarReturnCallSpec) -> Bool {
+        func emitFlatScalarReturnCall(_ spec: NativeEmitter.FlatRuntimeCallSpec) -> Bool {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
             guard argumentValues.count >= requiredArgumentCount,
                   let flattened = flattenedRuntimeArguments(
@@ -322,7 +321,7 @@ extension NativeEmitter.FunctionEmissionContext {
         result: KIRExprID?,
         instructionIndex: Int
     ) -> Bool {
-        let builtinResult = lowerBuiltinCall(
+        let builtinResult = emitter.lowerBuiltinCall(
             calleeName: calleeName,
             argumentValues: argumentValues,
             argumentTypes: argumentTypes,
@@ -344,11 +343,8 @@ extension NativeEmitter.FunctionEmissionContext {
         result: KIRExprID?,
         usesThrownChannel: Bool,
         thrownResult: KIRExprID?,
-        isSuperCall: Bool,
-        qualifiedSuperType: SymbolID?,
         instructionIndex: Int
     ) {
-        _ = (isSuperCall, qualifiedSuperType)
         guard !bindings.hasTerminator(currentBlock) else {
             return
         }
@@ -430,18 +426,12 @@ extension NativeEmitter.FunctionEmissionContext {
             }
             var outValueSlot: LLVMCAPIBindings.LLVMValueRef?
             if receivePlan.contains(.appendOutValueSlot) {
-                outValueSlot = stringAggregateBridge.buildEntrySlot(name: "channel_out_value_\(instructionIndex)")
-                if let outValueSlot {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: outValueSlot)
-                }
+                outValueSlot = allocateI64Slot(name: "channel_out_value_\(instructionIndex)")
                 receiveArgs.append(outValueSlot ?? nullThrownPointer)
             }
             var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
             if receivePlan.contains(.allocateOutThrownSlot) {
-                if let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "thrown_slot_\(instructionIndex)") {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
-                    thrownSlotPointer = thrownSlot
-                }
+                thrownSlotPointer = allocateI64Slot(name: "thrown_slot_\(instructionIndex)")
             }
             if receivePlan.contains(.appendOutThrownArgument) {
                 receiveArgs.append(thrownSlotPointer ?? nullThrownPointer)
@@ -538,8 +528,7 @@ extension NativeEmitter.FunctionEmissionContext {
             resolveUnnamedInternalFunction(
                 named: calleeName,
                 argumentCount: argumentValues.count,
-                argumentTypes: argumentTypes,
-                appendThrownChannel: usesThrownChannel
+                argumentTypes: argumentTypes
             )
         } else {
             nil
@@ -680,59 +669,51 @@ extension NativeEmitter.FunctionEmissionContext {
                     return argumentValue
                 }
                 if isRuntimeCallbackRawABIInternalCall {
-                    guard stringAggregateBridge.isStringAggregateType(argumentType) else {
-                        return argumentValue
-                    }
-                    return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
+                    return coerceStringValueForType(
                         argumentValue,
+                        from: argumentType,
+                        to: nil,
                         suffix: "\(instructionIndex)_runtime_callback_arg\(index)"
-                    ) ?? argumentValue
+                    )
                 }
-                if stringAggregateBridge.isStringAggregateType(argumentType), !stringAggregateBridge.isStringAggregateType(parameterType) {
-                    return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                        argumentValue,
-                        suffix: "\(instructionIndex)_internal_arg\(index)"
-                    ) ?? argumentValue
+                if !stringAggregateBridge.isStringAggregateType(argumentType),
+                   stringAggregateBridge.isStringAggregateType(parameterType),
+                   arguments.indices.contains(index),
+                   isZeroConstant(arguments[index]),
+                   let typeLowering,
+                   let nullString = buildNullStringAggregate(
+                       builder: builder,
+                       lowering: typeLowering,
+                       name: "string_null_internal_arg\(instructionIndex)_\(index)"
+                   )
+                {
+                    return nullString
                 }
-                if !stringAggregateBridge.isStringAggregateType(argumentType), stringAggregateBridge.isStringAggregateType(parameterType) {
-                    if arguments.indices.contains(index),
-                       isZeroConstant(arguments[index]),
-                       let typeLowering,
-                       let nullString = buildNullStringAggregate(
-                           builder: builder,
-                           lowering: typeLowering,
-                           name: "string_null_internal_arg\(instructionIndex)_\(index)"
-                       )
-                    {
-                        return nullString
-                    }
-                    return stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                        argumentValue,
-                        suffix: "\(instructionIndex)_internal_arg\(index)"
-                    ) ?? argumentValue
-                }
-                return argumentValue
+                return coerceStringValueForType(
+                    argumentValue,
+                    from: argumentType,
+                    to: parameterType,
+                    suffix: "\(instructionIndex)_internal_arg\(index)"
+                )
             }
         }
         let shouldBridgeExternalStringABI = !isInternalCall && sourceExternalCallSignature == nil && typeLowering != nil
         if shouldBridgeExternalStringABI {
             callArguments = zip(argumentValues, argumentTypes).enumerated().map { index, pair in
                 let (argumentValue, argumentType) = pair
-                guard stringAggregateBridge.isStringAggregateType(argumentType) else {
-                    return argumentValue
-                }
-                return stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
+                return coerceStringValueForType(
                     argumentValue,
+                    from: argumentType,
+                    to: nil,
                     suffix: "\(instructionIndex)_arg\(index)"
-                ) ?? argumentValue
+                )
             }
         }
         var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
         if shouldAppendThrownChannel {
             if usesThrownChannel {
-                let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "thrown_slot_\(instructionIndex)")
+                let thrownSlot = allocateI64Slot(name: "thrown_slot_\(instructionIndex)")
                 if let thrownSlot {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
                     callArguments.append(thrownSlot)
                     thrownSlotPointer = thrownSlot
                 } else {
@@ -753,78 +734,27 @@ extension NativeEmitter.FunctionEmissionContext {
         if let result, let callValue {
             rawResultValues[result.rawValue] = callValue
         }
-        let storedCallValue: LLVMCAPIBindings.LLVMValueRef?
-        if isInternalCall,
-           let effectiveSymbol,
-           runtimeCallbackRawReturnSymbols.contains(effectiveSymbol),
-           let result,
-           isStringAggregateExpr(result),
-           let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_runtime_callback_result"
-            ) ?? callValue
-        } else if isInternalCall,
-                  let effectiveSymbol,
-                  runtimeCallbackRawReturnSymbols.contains(effectiveSymbol)
-        {
-            storedCallValue = callValue
-        } else if isInternalCall,
-           let result,
-           let returnType = internalSignature?.returnType,
-           stringAggregateBridge.isStringAggregateType(returnType),
-           !isStringAggregateExpr(result),
-           let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                callValue,
-                suffix: "\(instructionIndex)_internal_result"
-            ) ?? callValue
-        } else if isInternalCall,
-                  let result,
-                  let returnType = internalSignature?.returnType,
-                  !stringAggregateBridge.isStringAggregateType(returnType),
-                  isStringAggregateExpr(result),
-                  let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_internal_result"
-            ) ?? callValue
-        } else if sourceExternalCallSignature != nil,
-                  let result,
-                  let returnType = sourceExternalCallSignature?.returnType,
-                  stringAggregateBridge.isStringAggregateType(returnType),
-                  !isStringAggregateExpr(result),
-                  let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                callValue,
-                suffix: "\(instructionIndex)_source_external_result"
-            ) ?? callValue
-        } else if sourceExternalCallSignature != nil,
-                  let result,
-                  let returnType = sourceExternalCallSignature?.returnType,
-                  !stringAggregateBridge.isStringAggregateType(returnType),
-                  isStringAggregateExpr(result),
-                  let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_source_external_result"
-            ) ?? callValue
-        } else if shouldBridgeExternalStringABI,
-           let result,
-           isStringAggregateExpr(result),
-           let callValue
-        {
-            storedCallValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                callValue,
-                suffix: "\(instructionIndex)_result"
-            ) ?? callValue
-        } else {
-            storedCallValue = callValue
+        var storedCallValue = callValue
+        if let result, let callValue {
+            func coerceResult(from type: TypeID?, suffix: String) -> LLVMCAPIBindings.LLVMValueRef {
+                coerceStringValueForType(
+                    callValue,
+                    from: type,
+                    to: module.arena.exprType(result),
+                    suffix: "\(instructionIndex)_\(suffix)"
+                )
+            }
+            if isRuntimeCallbackRawABIInternalCall {
+                storedCallValue = coerceResult(from: nil, suffix: "runtime_callback_result")
+            } else if isInternalCall {
+                if let internalSignature {
+                    storedCallValue = coerceResult(from: internalSignature.returnType, suffix: "internal_result")
+                }
+            } else if let sourceExternalCallSignature {
+                storedCallValue = coerceResult(from: sourceExternalCallSignature.returnType, suffix: "source_external_result")
+            } else if shouldBridgeExternalStringABI {
+                storedCallValue = coerceResult(from: nil, suffix: "result")
+            }
         }
         storeResult(result, storedCallValue)
         if !hasGCRootSlot(for: result) {

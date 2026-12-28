@@ -1,4 +1,32 @@
 extension DeclTypeChecker {
+    private func delegationConstructorCandidates(
+        qualifiedName: [InternedString], owner: SymbolID?,
+        excluding current: SymbolID?, sema: SemaModule
+    ) -> [SymbolID] {
+        sema.symbols.lookupAll(fqName: qualifiedName).filter { candidate in
+            guard let symbol = sema.symbols.symbol(candidate) else { return false }
+            return symbol.kind == .constructor
+                && sema.symbols.parentSymbol(for: candidate) == owner
+                && candidate != current
+        }
+    }
+
+    private func bindResolvedConstructorDelegation(
+        _ constructor: SymbolID, chosenCallee: SymbolID,
+        resolved: ResolvedCall, sema: SemaModule
+    ) {
+        sema.bindings.bindConstructorDelegationCall(
+            constructor,
+            binding: CallBinding(
+                chosenCallee: chosenCallee,
+                substitutedTypeArguments: resolved.substitutedTypeArguments
+                    .sorted(by: { $0.key.rawValue < $1.key.rawValue })
+                    .map(\.value),
+                parameterMapping: resolved.parameterMapping
+            )
+        )
+    }
+
     func localTypeForParameter(
         at index: Int,
         signature: FunctionSignature,
@@ -206,14 +234,10 @@ extension DeclTypeChecker {
         delegationCtx = delegation.ctx
         locals = delegation.locals
 
-        let candidates = sema.symbols
-            .lookupAll(fqName: superclassInfo.fqName + [ctx.interner.intern("<init>")])
-            .filter { candidate in
-                guard let candidateInfo = sema.symbols.symbol(candidate) else { return false }
-                return candidateInfo.kind == .constructor
-                    && sema.symbols.parentSymbol(for: candidate) == superclassSymbol
-                    && candidate != primaryCtorSymbol.id
-            }
+        let candidates = delegationConstructorCandidates(
+            qualifiedName: superclassInfo.fqName + [ctx.interner.intern("<init>")],
+            owner: superclassSymbol, excluding: primaryCtorSymbol.id, sema: sema
+        )
         guard !candidates.isEmpty else { return }
 
         let resolved = inferConstructorDelegationArguments(
@@ -227,15 +251,8 @@ extension DeclTypeChecker {
             locals: &locals
         )
         if let chosenCallee = resolved.chosenCallee {
-            sema.bindings.bindConstructorDelegationCall(
-                primaryCtorSymbol.id,
-                binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: resolved.substitutedTypeArguments
-                        .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                        .map(\.value),
-                    parameterMapping: resolved.parameterMapping
-                )
+            bindResolvedConstructorDelegation(
+                primaryCtorSymbol.id, chosenCallee: chosenCallee, resolved: resolved, sema: sema
             )
         }
     }
@@ -443,25 +460,40 @@ extension DeclTypeChecker {
         for (index, param) in classDecl.primaryConstructorParams.enumerated() {
             guard !param.isProperty, index < signature.valueParameterSymbols.count else { continue }
             let paramSymbol = signature.valueParameterSymbols[index]
-            let type = localTypeForParameter(
-                at: index, signature: signature, sema: sema, interner: ctx.interner
+            bindParameterLocal(
+                param.name, symbol: paramSymbol, at: index, signature: signature,
+                sema: sema, interner: ctx.interner, locals: &locals
             )
-            locals[param.name] = (type, paramSymbol, false, true)
-            if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: ctx.interner) {
-                sema.bindings.markRangeSymbol(paramSymbol)
-            }
-            if index < signature.valueParameterIsVararg.count,
-               signature.valueParameterIsVararg[index],
-               primitiveVarargArrayType(
-                   elementType: signature.parameterTypes[index],
-                   sema: sema,
-                   interner: ctx.interner
-               ) == nil
-            {
-                sema.bindings.markCollectionSymbol(paramSymbol)
-            }
         }
         return locals
+    }
+
+    private func bindParameterLocal(
+        _ name: InternedString,
+        symbol: SymbolID,
+        at index: Int,
+        signature: FunctionSignature,
+        sema: SemaModule,
+        interner: StringInterner,
+        locals: inout LocalBindings
+    ) {
+        let type = localTypeForParameter(
+            at: index, signature: signature, sema: sema, interner: interner
+        )
+        locals[name] = (type, symbol, false, true)
+        if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: interner) {
+            sema.bindings.markRangeSymbol(symbol)
+        }
+        if index < signature.valueParameterIsVararg.count,
+           signature.valueParameterIsVararg[index],
+           primitiveVarargArrayType(
+               elementType: signature.parameterTypes[index],
+               sema: sema,
+               interner: interner
+           ) == nil
+        {
+            sema.bindings.markCollectionSymbol(symbol)
+        }
     }
 
     func typeCheckInitBlocks(
@@ -522,26 +554,10 @@ extension DeclTypeChecker {
                     }
                     for (index, paramSymbol) in signature.valueParameterSymbols.enumerated() {
                         guard let param = sema.symbols.symbol(paramSymbol) else { continue }
-                        let type = localTypeForParameter(
-                            at: index,
-                            signature: signature,
-                            sema: sema,
-                            interner: ctx.interner
+                        bindParameterLocal(
+                            param.name, symbol: paramSymbol, at: index, signature: signature,
+                            sema: sema, interner: ctx.interner, locals: &locals
                         )
-                        locals[param.name] = (type, paramSymbol, false, true)
-                        if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: ctx.interner) {
-                            sema.bindings.markRangeSymbol(paramSymbol)
-                        }
-                        if index < signature.valueParameterIsVararg.count,
-                           signature.valueParameterIsVararg[index],
-                           primitiveVarargArrayType(
-                               elementType: signature.parameterTypes[index],
-                               sema: sema,
-                               interner: ctx.interner
-                           ) == nil
-                        {
-                            sema.bindings.markCollectionSymbol(paramSymbol)
-                        }
                     }
                     constructorCtx = ctx.copying(scope: constructorScope)
                     typeCheckParameterDefaultValues(
@@ -645,13 +661,10 @@ extension DeclTypeChecker {
         )
 
         if !delegationTargetFQName.isEmpty {
-            let candidates = sema.symbols.lookupAll(fqName: delegationTargetFQName)
-                .filter { candidate in
-                    guard let symbol = sema.symbols.symbol(candidate) else { return false }
-                    return symbol.kind == .constructor
-                        && sema.symbols.parentSymbol(for: candidate) == targetOwner
-                        && candidate != currentCtorSymbolID
-                }
+            let candidates = delegationConstructorCandidates(
+                qualifiedName: delegationTargetFQName, owner: targetOwner,
+                excluding: currentCtorSymbolID, sema: sema
+            )
 
             if candidates.isEmpty {
                 emitUnresolvedDelegation(delegation: delegation, sema: sema)
@@ -696,15 +709,8 @@ extension DeclTypeChecker {
                     locals: &delegationLocals
                 )
                 if let chosenCallee = resolved.chosenCallee, let currentCtorSymbolID {
-                    sema.bindings.bindConstructorDelegationCall(
-                        currentCtorSymbolID,
-                        binding: CallBinding(
-                            chosenCallee: chosenCallee,
-                            substitutedTypeArguments: resolved.substitutedTypeArguments
-                                .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                                .map(\.value),
-                            parameterMapping: resolved.parameterMapping
-                        )
+                    bindResolvedConstructorDelegation(
+                        currentCtorSymbolID, chosenCallee: chosenCallee, resolved: resolved, sema: sema
                     )
                 }
             }
@@ -724,19 +730,9 @@ extension DeclTypeChecker {
         guard let targetType,
               case let .classType(ownerType) = sema.types.kind(of: targetType)
         else { return [:] }
-        let ownerParameters = sema.types.allTypeParameterSymbols(for: ownerType.classSymbol)
-        let ownerArguments = sema.types.allTypeArguments(for: ownerType)
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerParameters)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (parameter, argument) in zip(ownerParameters, ownerArguments) {
-            guard let variable = typeVarBySymbol[parameter] else { continue }
-            switch argument {
-            case let .invariant(type), let .in(type), let .out(type):
-                substitution[variable] = type
-            case .star:
-                continue
-            }
-        }
+        let (typeVarBySymbol, substitution) = constructorDelegationOwnerSubstitution(
+            for: ownerType, sema: sema
+        )
         let mockCallArgs = args.map { CallArg.source($0, type: sema.types.anyType, callRange: range, ast: ctx.ast) }
         let candidateMappings = candidates.compactMap { candidate -> [Int: TypeID]? in
             guard let signature = sema.symbols.functionSignature(for: candidate),
@@ -774,18 +770,10 @@ extension DeclTypeChecker {
         return uniformTypes
     }
 
-    private func reinferConstructorDelegationArguments(
-        args: [CallArgument],
-        candidates: [SymbolID],
-        expectedType: TypeID?,
-        argTypes: inout [CallArg],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> Bool {
-        let sema = ctx.sema
-        guard let expectedType,
-              case let .classType(ownerType) = sema.types.kind(of: expectedType)
-        else { return false }
+    private func constructorDelegationOwnerSubstitution(
+        for ownerType: ClassType,
+        sema: SemaModule
+    ) -> ([SymbolID: TypeVarID], [TypeVarID: TypeID]) {
         let ownerParameters = sema.types.allTypeParameterSymbols(for: ownerType.classSymbol)
         let ownerArguments = sema.types.allTypeArguments(for: ownerType)
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerParameters)
@@ -799,6 +787,24 @@ extension DeclTypeChecker {
                 continue
             }
         }
+        return (typeVarBySymbol, substitution)
+    }
+
+    private func reinferConstructorDelegationArguments(
+        args: [CallArgument],
+        candidates: [SymbolID],
+        expectedType: TypeID?,
+        argTypes: inout [CallArg],
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> Bool {
+        let sema = ctx.sema
+        guard let expectedType,
+              case let .classType(ownerType) = sema.types.kind(of: expectedType)
+        else { return false }
+        let (typeVarBySymbol, substitution) = constructorDelegationOwnerSubstitution(
+            for: ownerType, sema: sema
+        )
         let candidateParameterTypes = candidates.compactMap { candidate -> [Int: TypeID]? in
             guard let signature = sema.symbols.functionSignature(for: candidate),
                   let mapping = ctx.resolver.buildParameterMapping(
@@ -995,26 +1001,10 @@ extension DeclTypeChecker {
             guard let param = sema.symbols.symbol(paramSymbol) else {
                 continue
             }
-            let type = localTypeForParameter(
-                at: index,
-                signature: signature,
-                sema: sema,
-                interner: ctx.interner
+            bindParameterLocal(
+                param.name, symbol: paramSymbol, at: index, signature: signature,
+                sema: sema, interner: ctx.interner, locals: &locals
             )
-            locals[param.name] = (type, paramSymbol, false, true)
-            if driver.helpers.isOpenEndRangeType(type, sema: sema, interner: ctx.interner) {
-                sema.bindings.markRangeSymbol(paramSymbol)
-            }
-            if index < signature.valueParameterIsVararg.count,
-               signature.valueParameterIsVararg[index],
-               primitiveVarargArrayType(
-                   elementType: signature.parameterTypes[index],
-                   sema: sema,
-                   interner: ctx.interner
-               ) == nil
-            {
-                sema.bindings.markCollectionSymbol(paramSymbol)
-            }
         }
         let effectiveReceiverType = signature.receiverType ?? ctx.implicitReceiverType
         if let receiverType = effectiveReceiverType {
@@ -1186,40 +1176,7 @@ extension DeclTypeChecker {
         // falls back to the generic contains path that treats `0.0..-0.0` as
         // empty).
         if case let .expr(bodyExprID, _) = function.body {
-            if sema.bindings.isRangeExpr(bodyExprID) {
-                sema.bindings.markRangeSymbol(symbol)
-                if sema.bindings.isCharRangeExpr(bodyExprID) {
-                    sema.bindings.markCharRangeSymbol(symbol)
-                }
-                if sema.bindings.isUIntRangeExpr(bodyExprID) {
-                    sema.bindings.markUIntRangeSymbol(symbol)
-                }
-                if sema.bindings.isULongRangeExpr(bodyExprID) {
-                    sema.bindings.markULongRangeSymbol(symbol)
-                }
-                if sema.bindings.isFloatingPointRangeExpr(bodyExprID) {
-                    sema.bindings.markFloatingPointRangeSymbol(symbol)
-                    if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: bodyExprID) {
-                        sema.bindings.bindFloatingPointRangeElementType(
-                            elementType,
-                            forSymbol: symbol,
-                            endExclusive: sema.bindings.isOpenFloatingPointRangeExpr(bodyExprID)
-                        )
-                    }
-                }
-            }
-            if sema.bindings.isCollectionExpr(bodyExprID) {
-                sema.bindings.markCollectionSymbol(symbol)
-            }
-            if sema.bindings.isFlowExpr(bodyExprID) {
-                sema.bindings.markFlowSymbol(symbol)
-                if let flowElementType = sema.bindings.flowElementType(forExpr: bodyExprID) {
-                    sema.bindings.bindFlowElementType(flowElementType, forSymbol: symbol)
-                }
-            }
-            if let deferredElementType = sema.bindings.deferredElementType(forExpr: bodyExprID) {
-                sema.bindings.bindDeferredElementType(deferredElementType, forSymbol: symbol)
-            }
+            sema.bindings.propagateValueMarks(from: bodyExprID, to: symbol)
         }
         // Expression bodies that are range expressions infer as the scalar element
         // type (the isRangeExpr duck-typing convention), so `fun f(): IntRange = a..b`

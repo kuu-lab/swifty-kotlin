@@ -549,13 +549,7 @@ func extractStringBox(from ptr: UnsafeMutableRawPointer?) -> RuntimeStringBox? {
     guard let ptr = normalizeNullableRuntimePointer(ptr) else {
         return nil
     }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
-        return nil
-    }
-    return tryCast(ptr, to: RuntimeStringBox.self)
+    return resolveRuntimeHandle(Int(bitPattern: ptr), as: RuntimeStringBox.self)
 }
 
 func extractString(from ptr: UnsafeMutableRawPointer?) -> String? {
@@ -585,20 +579,7 @@ private typealias RuntimeCharSequenceLength = @convention(c) (Int, UnsafeMutable
 
 
 func runtimeStringOrBuilderUTF16Units(from raw: Int) -> [UInt16]? {
-    guard let ptr = normalizeNullableRuntimePointer(UnsafeMutableRawPointer(bitPattern: raw)) else {
-        return nil
-    }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
-        return nil
-    }
-    let object = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
-    if let stringBox = object as? RuntimeStringBox {
-        return stringBox.utf16CodeUnits
-    }
-    return nil
+    extractStringBox(from: UnsafeMutableRawPointer(bitPattern: raw))?.utf16CodeUnits
 }
 
 func runtimeCharSequenceUTF16Units(from raw: Int) -> [UInt16]? {

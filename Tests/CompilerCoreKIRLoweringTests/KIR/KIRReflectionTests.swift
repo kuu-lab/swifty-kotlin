@@ -68,24 +68,24 @@ struct KClassBooleanIntrospectionTests {
         })
     }
 
-    @Test func constructorPropertyDoesNotReplaceSameNamedFunctionInBootstrap() throws {
+    @Test(arguments: ["constructors", "sealedSubclasses", "objectInstance"]) func nativeReflectionPropertyDoesNotReplaceSameNamedFunctionInBootstrap(member: String) throws {
         let ctx = try kirContext(from: """
         package sample
         import kotlin.reflect.KClass
-        import kotlin.reflect.KFunction
         class Box
-        fun KClass<*>.constructors(): String = "extension"
-        fun property(): Collection<KFunction<Box>> = Box::class.constructors
-        fun explicit(): String = Box::class.constructors()
+        fun KClass<*>.\(member)(): String = "extension"
+        fun property(): \(member == "objectInstance" ? "Box?" : (member == "constructors" ? "Collection<kotlin.reflect.KFunction<Box>>" : "List<KClass<out Box>>")) = Box::class.\(member)
+        fun explicit(): String = Box::class.\(member)()
+        fun typed(k: KClass<*>): String = k.\(member)()
+        fun safe(k: KClass<*>?): String? = k?.\(member)()
         """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let extensionSymbol = try #require(sema.symbols.lookup(
-            fqName: ["sample", "constructors"].map(ctx.interner.intern)
+            fqName: ["sample", member].map(ctx.interner.intern)
         ))
-        let explicit = try findKIRFunctionBody(named: "explicit", in: module, interner: ctx.interner)
-        #expect(kirCalls(in: explicit).contains { $0.symbol == extensionSymbol })
+        let explicit = try ["explicit", "typed", "safe"].map { try findKIRFunctionBody(named: $0, in: try #require(ctx.kir), interner: ctx.interner) }
+        #expect(explicit.allSatisfy { kirCalls(in: $0).contains { $0.symbol == extensionSymbol } })
     }
 
     @Test func instanceCheckUsesTheSelectedMemberRatherThanSameNamedExtensions() throws {
@@ -295,6 +295,79 @@ struct ReifiedKClassCaptureTests {
 
 @Suite
 struct ContextCallableReflectionTests {
+    @Test
+    func nominalReflectionReceiverClassifierKeepsFamilyAndPackageBoundaries() throws {
+        let cases: [(path: [String], callable: Bool, function: Bool)] = [
+            (["kotlin", "reflect", "KCallable"], true, true),
+            (["kotlin", "reflect", "KFunction"], true, true),
+            (["kotlin", "reflect", "KFunction2"], true, true),
+            (["kotlin", "reflect", "KSuspendFunction1"], true, true),
+            (["kotlin", "reflect", "KProperty"], true, false),
+            (["kotlin", "reflect", "KProperty0"], true, false),
+            (["kotlin", "reflect", "KProperty1"], true, false),
+            (["kotlin", "reflect", "KProperty2"], true, false),
+            (["kotlin", "reflect", "KMutableProperty"], true, false),
+            (["kotlin", "reflect", "KMutableProperty0"], true, false),
+            (["kotlin", "reflect", "KMutableProperty1"], true, false),
+            (["kotlin", "reflect", "KMutableProperty2"], true, false),
+            (["kotlin", "reflect", "KProperty3"], false, false),
+            (["kotlin", "reflect", "KFunctionX"], false, false),
+            (["kotlin", "reflect", "KSuspendFunction"], false, false),
+            (["local", "reflect", "KFunction"], false, false),
+            (["kotlin", "other", "KProperty"], false, false),
+            (["KCallable"], false, false),
+        ]
+        for entry in cases {
+            let fixture = makeKIRDirectLoweringFixture()
+            let owner = defineSemanticSymbol(in: fixture, kind: .interface, fqName: entry.path)
+            let receiverType = fixture.types.make(.classType(ClassType(
+                classSymbol: owner, args: [], nullability: .nullable
+            )))
+            let property = defineSemanticSymbol(
+                in: fixture, kind: .property, fqName: entry.path + ["name"], flags: [.synthetic]
+            )
+            let receiver = fixture.kirArena.appendTemporary(type: receiverType)
+            let result = fixture.kirArena.appendTemporary(type: fixture.types.stringType)
+            var instructions: [KIRInstruction] = []
+            let handled = fixture.driver.callLowerer.tryLowerKCallableNameAccess(
+                propertySymbol: property, receiverType: receiverType,
+                receiverID: receiver, result: result,
+                calleeName: fixture.interner.intern("name"),
+                sema: fixture.sema, interner: fixture.interner, instructions: &instructions
+            )
+            #expect(handled == entry.callable, "\(entry.path)")
+            if entry.callable {
+                let call = try #require(kirCalls(in: instructions).first)
+                #expect(call.arguments == [receiver])
+                #expect(call.result == result)
+                #expect(!call.canThrow)
+            } else {
+                #expect(instructions.isEmpty)
+            }
+
+            let range = makeRange()
+            let receiverExpr = appendTypedExpr(.nullLiteral(range), type: receiverType, fixture: fixture)
+            let memberName = fixture.interner.intern("isSuspend")
+            let member = appendTypedExpr(
+                .memberCall(receiver: receiverExpr, callee: memberName, typeArgs: [], args: [], range: range),
+                type: fixture.types.booleanType, fixture: fixture
+            )
+            var memberInstructions: [KIRInstruction] = []
+            let memberResult = fixture.driver.callLowerer.tryLowerKFunctionMemberAccess(
+                member, receiverExpr: receiverExpr, calleeName: memberName,
+                ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, propertyConstantInitializers: [:],
+                instructions: &memberInstructions
+            )
+            #expect((memberResult != nil) == entry.function, "\(entry.path)")
+            if entry.function {
+                #expect(kirCalls(in: memberInstructions).last?.result == memberResult)
+            } else {
+                #expect(memberInstructions.isEmpty)
+            }
+        }
+    }
+
     @Test func bootstrapCallableMetadataUsesTheCorrectGetter() throws {
         let ctx = try kirContext(from: """
         import kotlin.reflect.*

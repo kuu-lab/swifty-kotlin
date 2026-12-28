@@ -20,6 +20,7 @@ extension JVMBackendTests {
         package coil3
 
         typealias Bitmap = fixture.Target
+        typealias Dual<A, B> = Map<A, List<B?>>
         private typealias HiddenBitmap = fixture.Target
         internal typealias InternalBitmap = fixture.Target
 
@@ -68,6 +69,8 @@ extension JVMBackendTests {
             let facadeID = try #require(ctx.sourceManager.fileID(forPath: facadePath), "missing facade stub")
             let facade = String(decoding: ctx.sourceManager.contents(of: facadeID), as: UTF8.self)
             #expect(facade.contains("typealias `Bitmap`"), "\(facade)")
+            #expect(facade.contains("typealias `Dual`<"), "\(facade)")
+            #expect(facade.contains(" = `kotlin`.`collections`.`Map`<`A`, `kotlin`.`collections`.`List`<`B`?>>"), "\(facade)")
             let source = """
             import coil3.Bitmap
 

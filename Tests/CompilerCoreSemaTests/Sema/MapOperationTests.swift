@@ -75,7 +75,7 @@ struct MapMemberAvailabilityTests {
         import kotlin.collections.onEach
         import kotlin.collections.onEach as observeEntries
 
-        fun probe(m: Map<String, Int?>, mm: MutableMap<String, Int?>) {
+        fun probe(m: Map<String, Int?>, mm: MutableMap<String, Int?>, projected: Map<String, out Int?>, star: Map<String, *>) {
             val filtered: Map<String, Int?> = m.filter { it.value != null }
             val byKey = m.filterKeys { it.isNotEmpty() }
             val byValue = m.filterValues { it == null }
@@ -91,6 +91,8 @@ struct MapMemberAvailabilityTests {
             val hasValue: Boolean = m.containsValue(1)
             val got: Int? = m.get("a")
             val gotValue: Int? = m.getValue("a")
+            val projectedValue: Int? = projected.getValue(key = "a")
+            val starValue: Any? = star.getValue(key = "a")
             val gotDefault: Int? = m.getOrDefault("a", 0)
             val gotElse: Int? = m.getOrElse("a") { 0 }
             val iterated = m.iterator()
@@ -124,6 +126,21 @@ struct MapMemberAvailabilityTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        let valueCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile,
+                  ctx.interner.resolve(name) == "getValue"
+            else { return nil }
+            return id
+        }
+        #expect(valueCalls.count == 3)
+        for call in valueCalls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "getValue"])
+            #expect(binding.parameterMapping == [0: 0])
+        }
         let observers = ast.arena.exprs.indices.compactMap { index -> ExprID? in
             let id = ExprID(rawValue: Int32(index))
             guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),

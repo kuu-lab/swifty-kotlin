@@ -71,11 +71,11 @@ public enum LeanCoroutineResumePlanner {
     }
 
     public static func decision(_ input: Input) -> Decision? {
-        guard let encoded = LeanParser.coroutineResumeDecision(
+        guard let encoded = LeanParser.coroutineResumeDecision(.init(
             isFirstBlock: input.isFirstBlock, hasTransition: input.hasTransition,
             hasThrownResultSlot: input.hasThrownResultSlot, isMutexAcquisition: input.isMutexAcquisition,
             hasOverrideSlot: input.hasOverrideSlot, hasPlanSlot: input.hasPlanSlot
-        ) else { return nil }
+        )) else { return nil }
         let route: ExceptionRoute = switch encoded.exceptionRoute {
         case .copyIntoThrownSlot: .copyIntoThrownSlot
         case .exitContinuationAndRethrow: .exitContinuationAndRethrow
@@ -153,8 +153,7 @@ public enum LeanGCRootClearancePlanner {
               slots.allSatisfy({ $0.key >= 0 && $0.value >= 0 })
         else { return nil }
 
-        let ordinals = slots.values.sorted()
-        if Set(ordinals).count != ordinals.count {
+        if Set(slots.values).count != slots.count {
             return []
         }
         let maxIndex = ([-1] + candidates.map(Int.init) + live.map(Int.init) + slots.keys.map(Int.init)).max() ?? -1

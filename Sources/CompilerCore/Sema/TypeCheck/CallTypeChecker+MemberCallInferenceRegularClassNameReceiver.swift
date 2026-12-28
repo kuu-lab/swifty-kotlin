@@ -1,6 +1,18 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    /// Prefer the qualified nested candidates; only a unique filtered short
+    /// name match may replace an empty qualified result.
+    func lookupQualifiedOrUniqueNestedClassifierCandidates(
+        qualifiedName: [InternedString], shortName: InternedString,
+        symbols: SymbolTable, matching isNested: (SymbolID) -> Bool
+    ) -> [SymbolID] {
+        let qualified = symbols.lookupAll(fqName: qualifiedName).filter(isNested)
+        guard qualified.isEmpty else { return qualified }
+        let byShortName = symbols.lookupByShortName(shortName).filter(isNested)
+        return byShortName.count == 1 ? byShortName : []
+    }
+
     func tryInferRegularMemberCallClassNameReceiver(
         _ request: MemberCallInferenceRequest,
         isClassNameReceiver: Bool,
@@ -26,19 +38,10 @@ extension CallTypeChecker {
            !(request.ast.arena.isExplicitCall(request.id)
                && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
         {
-            if let memberSymbol = request.sema.symbols.symbol(staticMember.symbol),
-               !request.ctx.visibilityChecker.isAccessible(
-                   memberSymbol,
-                   fromFile: request.ctx.currentFileID,
-                   enclosingClass: request.ctx.enclosingClassSymbol
-               )
-            {
-                driver.helpers.emitVisibilityError(for: memberSymbol, name: request.interner.resolve(request.calleeName), range: request.range, diagnostics: request.ctx.sema.diagnostics)
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-            request.sema.bindings.bindIdentifier(request.id, symbol: staticMember.symbol)
-            request.sema.bindings.bindExprType(request.id, type: staticMember.type)
-            return staticMember.type
+            return bindResolvedClassNameStaticMemberValue(
+                request, symbol: staticMember.symbol, type: staticMember.type,
+                diagnosticName: request.interner.resolve(request.calleeName)
+            )
         }
 
         if isClassNameReceiver,
@@ -53,35 +56,23 @@ extension CallTypeChecker {
             // facts into the owner/signature/receiver predicate and tier plan.
             func hydrateStaticMethodFacts(_ candidates: [SymbolID]) -> [LeanStaticMethodCandidateFacts] {
                 candidates.map { candidate in
-                    var symbolPresent = false
-                    var isFunction = false
-                    var parentPresent = false
-                    var parentWord: UInt64 = 0
-                    var hasSignature = false
-                    var receiverTypeAbsent = false
-                    if let symbol = request.sema.symbols.symbol(candidate) {
-                        symbolPresent = true
-                        isFunction = symbol.kind == .function
-                        if symbol.kind == .function,
-                           let parent = request.sema.symbols.parentSymbol(for: candidate)
-                        {
-                            parentPresent = true
-                            parentWord = LeanParser.staticMethodSymbolWord(parent)
-                            if parent == ownerSymbol,
-                               let signature = request.sema.symbols.functionSignature(for: candidate)
-                            {
-                                hasSignature = true
-                                receiverTypeAbsent = signature.receiverType == nil
-                            }
-                        }
-                    }
+                    let symbol = request.sema.symbols.symbol(candidate)
+                    let isFunction = symbol?.kind == .function
+                    let parent = isFunction
+                        ? request.sema.symbols.parentSymbol(for: candidate)
+                        : nil
+                    // Preserve word encoding before the conditional signature read.
+                    let parentWord = parent.map(LeanParser.staticMethodSymbolWord) ?? 0
+                    let signature = parent == ownerSymbol
+                        ? request.sema.symbols.functionSignature(for: candidate)
+                        : nil
                     return LeanStaticMethodCandidateFacts(
-                        symbolPresent: symbolPresent,
+                        symbolPresent: symbol != nil,
                         isFunction: isFunction,
-                        parentPresent: parentPresent,
+                        parentPresent: parent != nil,
                         parent: parentWord,
-                        hasSignature: hasSignature,
-                        receiverTypeAbsent: receiverTypeAbsent
+                        hasSignature: signature != nil,
+                        receiverTypeAbsent: signature.map { $0.receiverType == nil } ?? false
                     )
                 }
             }
@@ -386,7 +377,10 @@ extension CallTypeChecker {
            let owner = request.sema.symbols.symbol(ownerSymbol)
         {
             let nestedOwnerFQName = owner.fqName + [request.calleeName]
-            var nestedOwnerSymbols = request.sema.symbols.lookupAll(fqName: nestedOwnerFQName).filter { candidate in
+            let nestedOwnerSymbols = lookupQualifiedOrUniqueNestedClassifierCandidates(
+                qualifiedName: nestedOwnerFQName, shortName: request.calleeName,
+                symbols: request.sema.symbols
+            ) { candidate in
                 guard let symbol = request.sema.symbols.symbol(candidate) else {
                     return false
                 }
@@ -398,25 +392,6 @@ extension CallTypeChecker {
                     return true
                 default:
                     return false
-                }
-            }
-            if nestedOwnerSymbols.isEmpty {
-                let shortNameNestedOwners = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                    guard let symbol = request.sema.symbols.symbol(candidate) else {
-                        return false
-                    }
-                    guard request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol else {
-                        return false
-                    }
-                    switch symbol.kind {
-                    case .class, .interface, .enumClass, .object, .annotationClass, .typeAlias:
-                        return true
-                    default:
-                        return false
-                    }
-                }
-                if shortNameNestedOwners.count == 1 {
-                    nestedOwnerSymbols = shortNameNestedOwners
                 }
             }
             var nestedAliasContext: TypeAliasConstructorContext?
@@ -846,6 +821,32 @@ extension CallTypeChecker {
         }
 
         return nil
+    }
+
+    func bindResolvedClassNameStaticMemberValue(
+        _ request: MemberCallInferenceRequest,
+        symbol: SymbolID,
+        type: TypeID,
+        diagnosticName: @autoclosure () -> String
+    ) -> TypeID {
+        if let memberSymbol = request.sema.symbols.symbol(symbol),
+           !request.ctx.visibilityChecker.isAccessible(
+               memberSymbol,
+               fromFile: request.ctx.currentFileID,
+               enclosingClass: request.ctx.enclosingClassSymbol
+           )
+        {
+            driver.helpers.emitVisibilityError(
+                for: memberSymbol,
+                name: diagnosticName(),
+                range: request.range,
+                diagnostics: request.ctx.sema.diagnostics
+            )
+            return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+        }
+        request.sema.bindings.bindIdentifier(request.id, symbol: symbol)
+        request.sema.bindings.bindExprType(request.id, type: type)
+        return type
     }
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length

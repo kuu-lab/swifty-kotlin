@@ -509,7 +509,8 @@ public func kk_arena_alloc_array(_ scope: Int, _ count: Int, _ typeToken: Int) -
         return 0
     }
     let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
-    let byteSize = kind.size * max(1, elementCount)
+    let (byteSize, overflow) = kind.size.multipliedReportingOverflow(by: max(1, elementCount))
+    guard !overflow else { return 0 }
     let owner: AnyObject
     let allocation: RuntimeCInteropAllocation
     if let arena = resolveCInteropArenaBox(from: scope) {
@@ -811,10 +812,10 @@ public func kk_cpointer_pointed(_ handle: Int) -> Int {
 public func kk_cpointer_get(_ handle: Int, _ index: Int) -> Int {
     guard let box = resolveCPointerBox(from: handle) else { return 0 }
     let kind = runtimeCInteropVarKind(forNominalTypeID: box.pointeeTypeID) ?? .aggregate
-    let offset = UInt(bitPattern: kk_unbox_int(index)) * UInt(kind.size)
+    let offset = kk_unbox_int(index) &* kind.size
     return registerRuntimeObject(
         RuntimeCInteropVarBox(
-            address: box.address + offset,
+            address: box.address &+ UInt(bitPattern: offset),
             pointeeTypeID: box.pointeeTypeID,
             owner: box.owner,
             allocation: box.allocation

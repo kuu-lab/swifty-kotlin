@@ -358,8 +358,14 @@ struct FlowSemaTests {
         fun main() = runBlocking {
             val source = flowOf(4, 5, 6)
             val v = "outer"
+            val it = "outer implicit"
             val ch = produce { source.collect { v -> send(v) } }
             val implicit = produce { source.collect { send(it) } }
+            val scoped = produce {
+                val v = 7
+                if (v > 0) send(v) else send(0)
+                for (i in 1..2) send(i)
+            }
         }
         """,
             includeStdlib: true
@@ -375,10 +381,16 @@ struct FlowSemaTests {
             else { return nil }
             return ExprID(rawValue: Int32(index))
         }
-        #expect(produceCalls.count == 2)
+        #expect(produceCalls.count == 3)
         for call in produceCalls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             #expect(binding.substitutedTypeArguments == [sema.types.intType])
+            let resultType = try #require(sema.bindings.exprType(for: call))
+            guard case let .classType(channelType) = sema.types.kind(of: resultType) else {
+                Issue.record("Expected the inferred produce result to be a channel")
+                continue
+            }
+            #expect(channelType.args == [.invariant(sema.types.intType)])
         }
     }
 

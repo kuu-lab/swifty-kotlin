@@ -229,25 +229,22 @@ internal fun executableDescriptor(method: Any, constructor: Boolean = false): St
     for (parameter in (method as java.lang.reflect.Executable).getParameterTypes()) descriptor += classDescriptor(parameter)
     return descriptor + ")" + if (constructor) "V" else classDescriptor((method as java.lang.reflect.Method).getReturnType())
 }
-internal fun hasMethod(owner: Any, signature: String): Boolean {
+private fun findMethodOrNull(owner: Any, signature: String): Any? {
     var current: Any? = owner
     while (current != null) {
         for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
-            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return true
+            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return method
         }
         current = (current!! as java.lang.Class<*>).getSuperclass()
     }
-    return false
+    return null
 }
+internal fun hasMethod(owner: Any, signature: String): Boolean = findMethodOrNull(owner, signature) != null
 internal fun findMethod(owner: Any, signature: String): Any {
-    var current: Any? = owner
-    while (current != null) {
-        for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
-            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
-        }
-        current = (current!! as java.lang.Class<*>).getSuperclass()
-    }
-    throw IllegalStateException("Missing reflected JVM method: $signature")
+    val method = findMethodOrNull(owner, signature)
+        ?: throw IllegalStateException("Missing reflected JVM method: $signature")
+    __jvmSetAccessible(method, true)
+    return method
 }
 internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation> {
     val result = mutableListOf<Annotation>()

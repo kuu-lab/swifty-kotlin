@@ -1,4 +1,5 @@
 import ParserProofs.Maven
+import ParserProofs.Runtime.WordReader
 
 set_option warningAsError true
 
@@ -85,6 +86,20 @@ def compute (context rootCount excludedCount : USize) : IO Unit := do
 
 end ParserProofs.Runtime.MavenDependencyTraversalFFI
 
+namespace ParserProofs.Runtime
+
+private def readMavenBytes (count : Nat) : WordReader.Reader (List UInt8) :=
+  WordReader.times count do
+    let value ← WordReader.word
+    guard (value ≤ 255)
+    return value.toUInt8
+
+private def readMavenString : WordReader.Reader (List UInt8) := do
+  let count ← WordReader.nat
+  readMavenBytes count
+
+end ParserProofs.Runtime
+
 /-
 Record-shaped Maven managed-version merge for the generated scan binding.
 Input is `[inheritedCount, entries..., explicitCount, entries..., bomCount,
@@ -111,87 +126,23 @@ private def encodeBytes (bytes : MVBytes) : List UInt64 :=
 private def encodeEntry (entry : MVEntry) : List UInt64 :=
   encodeBytes entry.1.1 ++ encodeBytes entry.1.2 ++ encodeBytes entry.2
 
-private def readBytes (vals : Array UInt64) (start length : Nat) : Option MVBytes :=
-  let inputCount := vals.size
-  if start > inputCount || length > inputCount - start then none
-  else
-    let words := (List.range length).map fun offset => vals.getD (start + offset) 0
-    if words.any fun word => word > 255 then none
-    else some (words.map fun word => word.toUInt8)
+private def readEntries : WordReader.Reader MVEntries :=
+  WordReader.counted do
+    let group ← readMavenString
+    let artifact ← readMavenString
+    let version ← readMavenString
+    return ((group, artifact), version)
 
-private def readEntry (vals : Array UInt64) (index : Nat) : Option (MVEntry × Nat) :=
-  let wordAt := fun i => (vals.getD i 0).toNat
-  let inputCount := vals.size
-  if index >= inputCount then none
-  else
-    let groupLength := wordAt index
-    match readBytes vals (index + 1) groupLength with
-    | none => none
-    | some group =>
-      let artifactIndex := index + 1 + groupLength
-      if artifactIndex >= inputCount then none
-      else
-        let artifactLength := wordAt artifactIndex
-        match readBytes vals (artifactIndex + 1) artifactLength with
-        | none => none
-        | some artifact =>
-          let versionIndex := artifactIndex + 1 + artifactLength
-          if versionIndex >= inputCount then none
-          else
-            let versionLength := wordAt versionIndex
-            match readBytes vals (versionIndex + 1) versionLength with
-            | none => none
-            | some version =>
-              some (((group, artifact), version), versionIndex + 1 + versionLength)
-
-private def readEntries (vals : Array UInt64) (index count : Nat) : Option (MVEntries × Nat) :=
-  let rec go (cursor : Nat) (remaining : Nat) (acc : MVEntries) : Option (MVEntries × Nat) :=
-    match remaining with
-    | 0 => some (acc.reverse, cursor)
-    | n + 1 => do
-      let (entry, next) ← readEntry vals cursor
-      go next n (entry :: acc)
-  termination_by remaining
-  go index count []
-
-private def readCount (vals : Array UInt64) (index : Nat) : Option Nat :=
-  if index >= vals.size then none
-  else some (vals.getD index 0).toNat
+private def readInput : WordReader.Reader (MVEntries × MVEntries × MVBoms) := do
+  return (← readEntries, ← readEntries, ← WordReader.counted readEntries)
 
 -- @describe word ParserProofs.Runtime.MavenManagedVersions.run
 def run (input : Input) : Result :=
-  let vals := input.words
-  let total := vals.size
-  match readCount vals 0 with
+  match WordReader.decodeAll readInput input.words with
   | none => ⟨0, #[]⟩
-  | some inheritedCount =>
-    match readEntries vals 1 inheritedCount with
-    | none => ⟨0, #[]⟩
-    | some (inherited, explicitIndex) =>
-      match readCount vals explicitIndex with
-      | none => ⟨0, #[]⟩
-      | some explicitCount =>
-        match readEntries vals (explicitIndex + 1) explicitCount with
-        | none => ⟨0, #[]⟩
-        | some (explicit, bomCountIndex) =>
-          match readCount vals bomCountIndex with
-          | none => ⟨0, #[]⟩
-          | some bomCount =>
-            let rec goBoms (index : Nat) (remaining : Nat) (acc : List MVEntries) : Option (List MVEntries × Nat) :=
-              match remaining with
-              | 0 => some (acc.reverse, index)
-              | n + 1 => do
-                let entryCount ← readCount vals index
-                let (entries, next) ← readEntries vals (index + 1) entryCount
-                goBoms next n (entries :: acc)
-            termination_by remaining
-            match goBoms (bomCountIndex + 1) bomCount [] with
-            | none => ⟨0, #[]⟩
-            | some (boms, finalIndex) =>
-              if finalIndex != total then ⟨0, #[]⟩
-              else
-                let merged := mvMerge inherited explicit boms
-                ⟨1, (([UInt64.ofNat merged.length] ++ merged.flatMap encodeEntry) : List UInt64).toArray⟩
+  | some (inherited, explicit, boms) =>
+    let merged := mvMerge inherited explicit boms
+    ⟨1, (([UInt64.ofNat merged.length] ++ merged.flatMap encodeEntry) : List UInt64).toArray⟩
 
 end ParserProofs.Runtime.MavenManagedVersions
 
@@ -216,36 +167,21 @@ structure Result where
 private def mpEncodeOutput (bytes : MPBytes) : List UInt64 :=
   UInt64.ofNat bytes.length :: bytes.map fun byte => UInt64.ofNat byte.toNat
 
-private def mpTakeBytes : Nat → List UInt64 → Option (MPBytes × List UInt64)
-  | 0, words => some ([], words)
-  | count + 1, word :: rest =>
-    if word.toNat <= 255 then do
-      let (bytes, tail) ← mpTakeBytes count rest
-      some ((word.toUInt8 :: bytes), tail)
-    else
-      none
-  | _ + 1, [] => none
-
-private def mpParseEntries : Nat → List UInt64 → List MPProperty → Option (List MPProperty)
-  | 0, words, reversed =>
-    if words.isEmpty then some reversed.reverse else none
-  | count + 1, keyCountWord :: valueCountWord :: rest, reversed => do
-    let (key, afterKey) ← mpTakeBytes keyCountWord.toNat rest
-    let (value, tail) ← mpTakeBytes valueCountWord.toNat afterKey
-    mpParseEntries count tail ((key, value) :: reversed)
-  | _ + 1, _, _ => none
-
-private def mpParseInput (words : List UInt64) : Option (MPBytes × List MPProperty) :=
-  match words with
-  | textCountWord :: propertyCountWord :: rest => do
-    let (text, entries) ← mpTakeBytes textCountWord.toNat rest
-    let properties ← mpParseEntries propertyCountWord.toNat entries []
-    some (text, properties)
-  | _ => none
+private def readInput : WordReader.Reader (MPBytes × List MPProperty) := do
+  let textCount ← WordReader.nat
+  let propertyCount ← WordReader.nat
+  let text ← readMavenBytes textCount
+  let properties ← WordReader.times propertyCount do
+    let keyCount ← WordReader.nat
+    let valueCount ← WordReader.nat
+    let key ← readMavenBytes keyCount
+    let value ← readMavenBytes valueCount
+    return (key, value)
+  return (text, properties)
 
 -- @describe word ParserProofs.Runtime.MavenPOMExpansion.run
 def run (input : Input) : Result :=
-  match mpParseInput input.words.toList with
+  match WordReader.decodeAll readInput input.words with
   | none => ⟨0, #[]⟩
   | some (text, properties) =>
     ⟨1, (mpEncodeOutput (mpExpand text properties)).toArray⟩

@@ -5,6 +5,48 @@ import Testing
 @Suite
 struct FlowCollectRoutingLoweringTests {
 
+    @Test(arguments: ["map", "filter", "take", "catch", "retry", "retryWhen"], [false, true], [false, true])
+    func flowAnalysisTracksOnlySupportedLambdaOperatorArities(
+        operation: String, isVirtual: Bool, extraArgument: Bool
+    ) throws {
+        let interner = StringInterner()
+        let names = FlowLoweringNames(interner: interner)
+        let arena = KIRArena()
+        let handle = arena.appendTemporary()
+        let output = arena.appendTemporary()
+        let payload = arena.appendExpr(.intLiteral(0))
+        let environment = arena.appendExpr(.intLiteral(0))
+        let args = extraArgument ? [payload, environment] : [payload]
+        let callee = interner.intern(operation)
+        let operatorCall: KIRInstruction = isVirtual
+            ? .virtualCall(callee: callee, receiver: handle, arguments: args, result: output,
+                           canThrow: false, dispatch: .vtable(slot: 0))
+            : .call(callee: callee, arguments: [handle] + args, result: output, canThrow: false)
+        let body: [KIRInstruction] = [
+            .call(callee: names.flow, arguments: [payload], result: handle, canThrow: false),
+            operatorCall,
+            .call(callee: names.toList, arguments: [output], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let functionID = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("test"), params: [],
+            returnType: TypeSystem().unitType, body: body, isSuspend: true, isInline: false
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [functionID])], arena: arena)
+        CoroutineLoweringPass().lowerFlowExpressions(module: module, ctx: makeKIRContext(interner: interner))
+        let function = try #require(arena.decl(functionID)?.function)
+        let callees = function.body.compactMap { instruction -> InternedString? in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return nil }
+            return callee
+        }
+        // The direct three-argument analysis subset is intentionally narrower
+        // than the two-argument subset, and virtual operators need one argument.
+        let tracked = !extraArgument || (!isVirtual && operation != "take" && operation != "retry")
+        #expect(callees.contains(names.kkFlowToList) == tracked)
+        #expect(callees.contains(names.toList) == !tracked)
+        #expect(function.body.count == function.instructionLocations.count)
+    }
+
     @Test
     func rewritesDirectMemberAndExplicitBridgeCallsInKIR() throws {
         let interner = StringInterner()

@@ -70,13 +70,7 @@ extension CallLowerer {
                     // CallLowerer+MemberCallEmission: without this, a thrown
                     // value only escapes when the call sits inside a try.
                     if let thrownResult {
-                        let continueLabel = driver.ctx.makeLoopLabel()
-                        let rethrowLabel = driver.ctx.makeLoopLabel()
-                        instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-                        instructions.append(.jump(continueLabel))
-                        instructions.append(.label(rethrowLabel))
-                        instructions.append(.rethrow(value: thrownResult))
-                        instructions.append(.label(continueLabel))
+                        driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
                     }
                     return result
                 }
@@ -140,8 +134,8 @@ extension CallLowerer {
                 }
 
                 switch calleeNameStr {
-                case "chunked" where hasHOFLambdaArg && normalizedArgIDs.count == 2,
-                     "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
+                case "chunked" where hasHOFLambdaArg && args.count == 2 && normalizedArgIDs.count == 2,
+                     "zip" where hasHOFLambdaArg && args.count == 2 && normalizedArgIDs.count == 2:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
                         normalizedArgIDs[1],
                         argExprID: args[1].expr,

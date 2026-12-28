@@ -33,19 +33,10 @@ extension CallLowerer {
             {
                 captureArguments.append(contentsOf: callableInfo.captureArguments)
             } else {
-                for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: callee) {
-                    guard let captureValue = driver.lambdaLowerer.captureValueExpr(
-                        for: capturedSymbol,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    ) else {
-                        assertionFailure("BuildKIRPhase: missing local operator capture '\(capturedSymbol)'")
-                        continue
-                    }
-                    captureArguments.append(captureValue)
-                }
+                captureArguments = driver.lambdaLowerer.localFunctionCaptureValues(
+                    for: callee, missingCaptureKind: "local operator", sema: sema,
+                    arena: arena, interner: interner, instructions: &instructions
+                )
             }
         }
         let dispatchReceiver = memberExtensionDispatchReceiver(

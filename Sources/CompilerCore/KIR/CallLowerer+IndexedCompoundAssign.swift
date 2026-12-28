@@ -21,7 +21,7 @@ extension CallLowerer {
             return unit
         }
 
-        let receiverID = driver.lowerExpr(
+        let rawReceiverID = driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -30,6 +30,12 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        // The receiver is evaluated once, before the indices and RHS. A
+        // reassignment of its local slot must not redirect either get or set.
+        let receiverID = needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
+            && anyExpressionMayMutateState(indices + [valueExpr], ast: ast)
+            ? freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
+            : rawReceiverID
 
         // KSWIFTK-BUG: when Sema resolved a custom (or source-backed member,
         // e.g. MutableList) get()/set() pair for this compound assign, both
@@ -70,19 +76,13 @@ extension CallLowerer {
         }
 
         assert(!indices.isEmpty, "indices must not be empty for indexed compound assign")
-        let rawIndexID = driver.lowerExpr(
-            indices[0],
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        let indexID = needsEvaluationOrderFreeze(indices[0], ast: ast, sema: sema)
-            && expressionMayMutateState(valueExpr, ast: ast)
-            ? freezeEvaluationOrderOperand(rawIndexID, arena: arena, instructions: &instructions)
-            : rawIndexID
+        let indexID = lowerIndexedOperand(
+            indices[0], ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        ) {
+            needsEvaluationOrderFreeze(indices[0], ast: ast, sema: sema)
+                && expressionMayMutateState(valueExpr, ast: ast)
+        }
         let receiverBoundType = sema.bindings.exprTypes[receiverExpr]
         // keep storing raw primitives directly. Without unbox-before-op and
         // box-before-store here, a[i] += v on Array<Double>/Array<Boolean>/... reads

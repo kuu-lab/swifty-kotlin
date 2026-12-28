@@ -127,6 +127,34 @@ struct GCRootClearanceCodegenTests {
     }
 
     @Test
+    func duplicateSlotRejectionDoesNotDependOnOrdinalOrder() {
+        let candidates: [Int32] = [3, 1, 0, 2]
+        for first in 0 ..< 4 {
+            for second in 0 ..< 4 {
+                for third in 0 ..< 4 {
+                    for fourth in 0 ..< 4 {
+                        let ordinals = [first, second, third, fourth]
+                        // Reversed insertion keeps the candidate order independent of the map.
+                        let slots = Dictionary(uniqueKeysWithValues: ordinals.enumerated().reversed().map {
+                            (Int32($0.offset), $0.element)
+                        })
+                        let unique = Set(ordinals).count == ordinals.count
+                        #expect(LeanGCRootClearancePlanner.plan(
+                            candidates: candidates, live: [1], slots: slots, rootCount: 4
+                        ) == (unique ? [3, 0, 2] : []))
+                    }
+                }
+            }
+        }
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [0], live: [], slots: [0: -1, 1: -1], rootCount: 2
+        ) == nil)
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [0], live: [], slots: [0: 1, 1: 1], rootCount: -1
+        ) == nil)
+    }
+
+    @Test
     func deadOnlyClearanceRetainsCandidateOrderAndSlotValidation() {
         let slots: [Int32: Int] = [0: 6, 1: 1, 2: 3, 3: 0]
         let candidates: [Int32] = [3, 1, 0, 2]

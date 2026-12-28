@@ -109,8 +109,21 @@ import Testing
     @Test func diamondAndNestedDeclarationsSynthesizeInheritedForwardersOnce() throws {
         let ctx = try Self.positiveContext.get()
         let sema = try #require(ctx.sema)
+        let child = try #require(ctx.symbol("Child"))
+        let left = try #require(ctx.symbol("Left"))
+        let right = try #require(ctx.symbol("Right"))
+        let parent = try #require(ctx.symbol("Parent"))
         for path in [["Delegated"], ["Outer", "Nested"], ["Outer", "NestedObject"], ["Outer", "Companion"]] {
             let symbol = try #require(sema.symbols.lookup(fqName: path.map { ctx.interner.intern($0) }))
+            let traversal = try #require(LeanAbstractMemberDelegationTraversal.plan(
+                for: symbol,
+                directDelegatedInterfaces: sema.symbols.delegatedInterfaces(forClass: symbol),
+                reachableNominals: Set([symbol, child, left, right, parent]),
+                symbols: sema.symbols
+            ))
+            #expect(traversal.pairs.map { $0.declaringClass } == [symbol])
+            #expect(traversal.pairs.map { $0.interface } == [child])
+            #expect(traversal.delegatedNominals == Set([child, left, right, parent]))
             let methods = sema.symbols.classDelegationForwardingMethodSymbols(forClass: symbol)
             let properties = sema.symbols.classDelegationForwardingPropertySymbols(forClass: symbol)
             #expect(methods.count == 1)
@@ -222,6 +235,21 @@ import Testing
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let a = try #require(ctx.symbol("A"))
+        let b = try #require(ctx.symbol("B"))
+        let mid = try #require(ctx.symbol("Mid"))
+        let root = try #require(ctx.symbol("InheritedZ"))
+        let traversal = try #require(LeanAbstractMemberDelegationTraversal.plan(
+            for: root,
+            directDelegatedInterfaces: symbols.delegatedInterfaces(forClass: root),
+            reachableNominals: Set([root, mid, a, b]),
+            symbols: symbols
+        ))
+        #expect(traversal.pairs.map { $0.declaringClass } == [mid])
+        #expect(traversal.pairs.map { $0.interface } == [a])
+        #expect(traversal.delegatedNominals == Set([a]))
     }
 
     @Test func delegationDoesNotSatisfySiblingWithIncompatibleSignature() throws {

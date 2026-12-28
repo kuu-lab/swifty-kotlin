@@ -8,6 +8,28 @@ import Testing
 struct NativeSymbolRefResolutionTests {
 
     @Test
+    func denseSymbolReferenceCachePreservesEveryPriorityAndFailureRoute() {
+        typealias Planner = LeanNativeSymbolRefResolutionPlanner
+        let expected: [Planner.Candidate] = [
+            .zero, .parameter, .internalFunction, .parameter,
+            .global, .parameter, .internalFunction, .parameter,
+            .externalFunction, .parameter, .internalFunction, .parameter,
+            .global, .parameter, .internalFunction, .parameter,
+        ]
+        // Exercise higher keys first as well as the normal ascending order.
+        for key in Array(expected.indices.reversed()) + Array(expected.indices) {
+            let plan = Planner.authoritativePlan(
+                hasParameter: key & 1 != 0,
+                hasInternalFunction: key & 2 != 0,
+                hasGlobal: key & 4 != 0,
+                hasExternalFunction: key & 8 != 0
+            )
+            #expect(plan.candidate == expected[key])
+            #expect(plan.failureAction == (expected[key] == .internalFunction ? .continueSearch : .returnZero))
+        }
+    }
+
+    @Test
     func productionNativeIRAndExecutionResolveParametersInternalFunctionsAndGlobals() throws {
         let source = """
             object Storage {

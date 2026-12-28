@@ -131,6 +131,23 @@ extension ParserPropertyDeclarationTests {
     }
 
     @Test
+    func directSemicolonFiltersRetainDistinctNestedGroups() throws {
+        let lexed = lex("prefix ; A ; ; ( B ; C ) ; { D ; E } ; F ;")
+        let tokens = lexed.tokens.dropFirst().dropLast()
+        let semicolons = tokens.filter { $0.kind == .symbol(.semicolon) }
+        try #require(semicolons.count == 8)
+        let delegate = try #require(LeanParser.filterDelegateExpressionSemicolons(tokens, diagnostics: lexed.diagnostics))
+        let topLevel = try #require(LeanParser.filterTopLevelSemicolons(tokens, diagnostics: lexed.diagnostics))
+        #expect(delegate.filter { $0.kind == .symbol(.semicolon) }.map(\.range) == [semicolons[3].range, semicolons[5].range])
+        #expect(topLevel.filter { $0.kind == .symbol(.semicolon) }.map(\.range) == [semicolons[5].range])
+        let otherKinds = tokens.filter { $0.kind != .symbol(.semicolon) }.map(\.kind)
+        #expect(delegate.filter { $0.kind != .symbol(.semicolon) }.map(\.kind) == otherKinds)
+        #expect(topLevel.filter { $0.kind != .symbol(.semicolon) }.map(\.kind) == otherKinds)
+        #expect(LeanParser.filterDelegateExpressionSemicolons(tokens.prefix(0), diagnostics: lexed.diagnostics)?.isEmpty == true)
+        #expect(LeanParser.filterTopLevelSemicolons(tokens.prefix(0), diagnostics: lexed.diagnostics)?.isEmpty == true)
+    }
+
+    @Test
     func delegateSemicolonLeavesFollowingClassSeparate() throws {
         let (ast, context) = try buildASTModule(
             from: "class Box(d: I) : I by d; class Next", includeStdlib: false

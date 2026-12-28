@@ -163,7 +163,7 @@ extension CoroutineLoweringPass {
                         .call(callee: getSpillCallee, arguments: [continuationExpr, slotExpr], result: exprID, canThrow: false)
                     )
                 }
-                if let callResultExpr = transition.callResultExpr {
+                if let callResultExpr = transition.suspendingInstructionCallInfo.result {
                     let completionTokenExpr = module.arena.appendTemporary(type: anyType
                     )
                     lowered.append(
@@ -195,13 +195,11 @@ extension CoroutineLoweringPass {
                 // surrounding try/catch blocks can observe it.
                 // Mutex owns prompt cancellation until acquisition is delivered.
                 // A later generic check would throw after ownership was accepted.
-                let isMutexAcquisition = transition.suspendingInstructionCallInfo.map {
-                    mutexLockCallees.contains($0.callee)
-                } ?? false
+                let isMutexAcquisition = mutexLockCallees.contains(transition.suspendingInstructionCallInfo.callee)
                 let resumeDecision = LeanCoroutineResumePlanner.authoritativeDecision(.init(
                     isFirstBlock: false,
                     hasTransition: true,
-                    hasThrownResultSlot: transition.suspendingInstructionCallInfo?.thrownResult != nil,
+                    hasThrownResultSlot: transition.suspendingInstructionCallInfo.thrownResult != nil,
                     isMutexAcquisition: isMutexAcquisition,
                     hasOverrideSlot: false,
                     hasPlanSlot: false
@@ -214,14 +212,14 @@ extension CoroutineLoweringPass {
                             arguments: [continuationExpr],
                             result: cancelCheckResult,
                             canThrow: true,
-                            thrownResult: transition.suspendingInstructionCallInfo?.thrownResult
+                            thrownResult: transition.suspendingInstructionCallInfo.thrownResult
                         )
                     )
                 }
                 lowered.append(.jump(continueLabel))
                 lowered.append(.label(throwLabel))
                 if resumeDecision.exceptionRoute == .copyIntoThrownSlot,
-                   let thrownResultSlot = transition.suspendingInstructionCallInfo?.thrownResult {
+                   let thrownResultSlot = transition.suspendingInstructionCallInfo.thrownResult {
                     // STDLIB-CORO-BUG-03: this suspend call sits inside a
                     // try/catch (or similar) region, which tracks in-flight
                     // exceptions via a value in thrownResultSlot rather than a
@@ -554,8 +552,7 @@ extension CoroutineLoweringPass {
 
     struct SuspendTransition {
         let sourceInstructionIndex: Int
-        let callResultExpr: KIRExprID?
-        let suspendingInstructionCallInfo: CallInfo?
+        let suspendingInstructionCallInfo: CallInfo
     }
 
     struct SpillPlan {
