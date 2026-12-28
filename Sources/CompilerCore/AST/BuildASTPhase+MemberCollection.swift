@@ -7,14 +7,7 @@ extension BuildASTPhase {
         astArena: ASTArena,
         diagnostics: DiagnosticEngine?
     ) -> [EnumEntryDecl] {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return []
         }
 
@@ -185,14 +178,7 @@ extension BuildASTPhase {
         interner: StringInterner,
         astArena: ASTArena
     ) -> [TypeAliasDecl] {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return []
         }
 
@@ -493,14 +479,7 @@ extension BuildASTPhase {
         astArena: ASTArena,
         enumEntrySite: Bool = false
     ) -> (functions: [DeclID], properties: [DeclID], nestedClasses: [DeclID], nestedObjects: [DeclID], companionObject: DeclID?, companionBlockObject: DeclID?) {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return ([], [], [], [], nil, nil)
         }
 
@@ -525,14 +504,7 @@ extension BuildASTPhase {
             if arena.node(childID).kind == .statement {
                 let tokens = collectTokens(from: childID, in: arena)
                 if tokens.first?.kind == .keyword(.companion),
-                   let blockNodeID = arena.children(of: childID).compactMap({ child -> NodeID? in
-                       guard case let .node(blockID) = child,
-                             arena.node(blockID).kind == .block
-                       else {
-                           return nil
-                       }
-                       return blockID
-                   }).first
+                   let blockNodeID = blockChildren(of: childID, in: arena).first
                 {
                     companionBlockRange = companionBlockRange ?? arena.node(blockNodeID).range
                     var blockAnnotations: [AnnotationNode] = []
@@ -794,14 +766,7 @@ extension BuildASTPhase {
         in arena: SyntaxArena,
         constructorPropertyCount: Int = 0
     ) -> [ClassBodyInitMember] {
-        guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
-            guard case let .node(childID) = child,
-                  arena.node(childID).kind == .block
-            else {
-                return nil
-            }
-            return childID
-        }).first else {
+        guard let bodyBlockID = blockChildren(of: nodeID, in: arena).first else {
             return []
         }
 
