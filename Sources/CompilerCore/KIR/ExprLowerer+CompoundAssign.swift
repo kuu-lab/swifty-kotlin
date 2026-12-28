@@ -300,6 +300,18 @@ extension ExprLowerer {
             )
             return callResult
         }
+        func compoundResultForStore(lhs: KIRExprID, lhsType: TypeID, rhs: KIRExprID) -> KIRExprID? {
+            if let callBinding = sema.bindings.callBindings[exprID],
+               let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
+                if signature.returnType == sema.types.unitType {
+                    _ = appendOperatorCompoundResult(lhs: lhs, rhs: rhs, resultType: signature.returnType)
+                    return nil
+                }
+                return appendOperatorCompoundResult(lhs: lhs, rhs: rhs, resultType: signature.returnType)
+            }
+            return appendBuiltinCompoundResult(lhs: lhs, lhsType: lhsType, rhs: rhs, rhsType: arena.exprType(rhs))
+        }
+
         if let symbol = sema.bindings.identifierSymbols[exprID] {
             // Top-level or object-member property compound assignment
             // needs a copy to global storage.
@@ -379,21 +391,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let callBinding = sema.bindings.callBindings[exprID],
-                   let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                    if signature.returnType == sema.types.unitType {
-                        _ = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType)
-                    } else if let resultID = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType) {
-                        storeViaSetter(resultID)
-                        rememberIncrementDecrementResult(resultID)
-                    }
-                } else {
-                    let resultID = appendBuiltinCompoundResult(
-                        lhs: loadedValue,
-                        lhsType: propType,
-                        rhs: rhsID,
-                        rhsType: arena.exprType(rhsID)
-                    )
+                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
                     storeViaSetter(resultID)
                     rememberIncrementDecrementResult(resultID)
                 }
@@ -448,21 +446,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let callBinding = sema.bindings.callBindings[exprID],
-                   let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                    if signature.returnType == sema.types.unitType {
-                        _ = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType)
-                    } else if let resultID = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType) {
-                        storeViaSetter(resultID)
-                        rememberIncrementDecrementResult(resultID)
-                    }
-                } else {
-                    let resultID = appendBuiltinCompoundResult(
-                        lhs: loadedValue,
-                        lhsType: propType,
-                        rhs: rhsID,
-                        rhsType: arena.exprType(rhsID)
-                    )
+                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
                     storeViaSetter(resultID)
                     rememberIncrementDecrementResult(resultID)
                 }
@@ -601,21 +585,7 @@ extension ExprLowerer {
                         instructions.append(.copy(from: value, to: globalRef))
                     }
                 }
-                if let callBinding = sema.bindings.callBindings[exprID],
-                   let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                    if signature.returnType == sema.types.unitType {
-                        _ = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType)
-                    } else if let resultID = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType) {
-                        storeGlobalResult(resultID)
-                        rememberIncrementDecrementResult(resultID)
-                    }
-                } else {
-                    let resultID = appendBuiltinCompoundResult(
-                        lhs: loadedValue,
-                        lhsType: propType,
-                        rhs: rhsID,
-                        rhsType: arena.exprType(rhsID)
-                    )
+                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
                     storeGlobalResult(resultID)
                     rememberIncrementDecrementResult(resultID)
                 }
@@ -730,21 +700,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let callBinding = sema.bindings.callBindings[exprID],
-                   let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                    if signature.returnType == sema.types.unitType {
-                        _ = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType)
-                    } else if let resultID = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType) {
-                        storeFieldResult(resultID)
-                        rememberIncrementDecrementResult(resultID)
-                    }
-                } else {
-                    let resultID = appendBuiltinCompoundResult(
-                        lhs: loadedValue,
-                        lhsType: propType,
-                        rhs: rhsID,
-                        rhsType: arena.exprType(rhsID)
-                    )
+                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: propType, rhs: rhsID) {
                     storeFieldResult(resultID)
                     rememberIncrementDecrementResult(resultID)
                 }
@@ -764,28 +720,7 @@ extension ExprLowerer {
                 let symbolType = driver.ctx.localDeclaredType(for: symbol)
                     ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
                 let rhsID = lowerRHS()
-                if let callBinding = sema.bindings.callBindings[exprID],
-                   let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                    if signature.returnType == sema.types.unitType {
-                        _ = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType)
-                    } else if let resultID = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType) {
-                        _ = storeMutableCaptureCellValue(
-                            resultID,
-                            for: symbol,
-                            sema: sema,
-                            arena: arena,
-                            interner: interner,
-                            instructions: &instructions
-                        )
-                        rememberIncrementDecrementResult(resultID)
-                    }
-                } else {
-                    let resultID = appendBuiltinCompoundResult(
-                        lhs: loadedValue,
-                        lhsType: symbolType,
-                        rhs: rhsID,
-                        rhsType: arena.exprType(rhsID)
-                    )
+                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: symbolType, rhs: rhsID) {
                     _ = storeMutableCaptureCellValue(
                         resultID,
                         for: symbol,
@@ -842,21 +777,7 @@ extension ExprLowerer {
                     ))
                 }
                 let rhsID = lowerRHS()
-                if let callBinding = sema.bindings.callBindings[exprID],
-                   let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                    if signature.returnType == sema.types.unitType {
-                        _ = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType)
-                    } else if let resultID = appendOperatorCompoundResult(lhs: loadedValue, rhs: rhsID, resultType: signature.returnType) {
-                        storeField(resultID)
-                        rememberIncrementDecrementResult(resultID)
-                    }
-                } else {
-                    let resultID = appendBuiltinCompoundResult(
-                        lhs: loadedValue,
-                        lhsType: fieldType,
-                        rhs: rhsID,
-                        rhsType: arena.exprType(rhsID)
-                    )
+                if let resultID = compoundResultForStore(lhs: loadedValue, lhsType: fieldType, rhs: rhsID) {
                     storeField(resultID)
                     rememberIncrementDecrementResult(resultID)
                 }
@@ -916,30 +837,7 @@ extension ExprLowerer {
                     let frozenLHS = arena.appendTemporary(type: lhsType)
                     instructions.append(.copy(from: operationValue, to: frozenLHS))
                     let rhsID = lowerRHS()
-                    if let callBinding = sema.bindings.callBindings[exprID],
-                       let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                        if signature.returnType == sema.types.unitType {
-                            _ = appendOperatorCompoundResult(lhs: frozenLHS, rhs: rhsID, resultType: signature.returnType)
-                        } else if let resultID = appendOperatorCompoundResult(lhs: frozenLHS, rhs: rhsID, resultType: signature.returnType) {
-                            let storedValue = ast.arena.isIncrementDecrement(exprID)
-                                ? normalizedValueForNullablePrimitiveSlot(
-                                    resultID,
-                                    slotType: symbolType,
-                                    types: sema.types,
-                                    arena: arena,
-                                    into: &instructions
-                                )
-                                : resultID
-                            instructions.append(.copy(from: storedValue, to: storageID))
-                            rememberIncrementDecrementResult(resultID)
-                        }
-                    } else {
-                        let resultID = appendBuiltinCompoundResult(
-                            lhs: frozenLHS,
-                            lhsType: lhsType,
-                            rhs: rhsID,
-                            rhsType: arena.exprType(rhsID)
-                        )
+                    if let resultID = compoundResultForStore(lhs: frozenLHS, lhsType: lhsType, rhs: rhsID) {
                         let storedValue = ast.arena.isIncrementDecrement(exprID)
                             ? normalizedValueForNullablePrimitiveSlot(
                                 resultID,
@@ -958,21 +856,7 @@ extension ExprLowerer {
                     let lhsID = arena.appendExpr(.symbolRef(symbol), type: symbolType)
                     instructions.append(.constValue(result: lhsID, value: .symbolRef(symbol)))
                     let rhsID = lowerRHS()
-                    if let callBinding = sema.bindings.callBindings[exprID],
-                       let signature = sema.symbols.functionSignature(for: callBinding.chosenCallee) {
-                        if signature.returnType == sema.types.unitType {
-                            _ = appendOperatorCompoundResult(lhs: lhsID, rhs: rhsID, resultType: signature.returnType)
-                        } else if let resultID = appendOperatorCompoundResult(lhs: lhsID, rhs: rhsID, resultType: signature.returnType) {
-                            driver.ctx.setLocalValue(resultID, for: symbol)
-                            rememberIncrementDecrementResult(resultID)
-                        }
-                    } else {
-                        let resultID = appendBuiltinCompoundResult(
-                            lhs: lhsID,
-                            lhsType: symbolType,
-                            rhs: rhsID,
-                            rhsType: arena.exprType(rhsID)
-                        )
+                    if let resultID = compoundResultForStore(lhs: lhsID, lhsType: symbolType, rhs: rhsID) {
                         driver.ctx.setLocalValue(resultID, for: symbol)
                         rememberIncrementDecrementResult(resultID)
                     }
