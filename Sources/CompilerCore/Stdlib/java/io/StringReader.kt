@@ -57,6 +57,6 @@ public class StringReader(private val source: String) : Reader {
     }
 
     private fun checkOpen(): Unit {
-        if (closed) throw IOException()
+        if (closed) throw IOException("Stream closed")
     }
 }
