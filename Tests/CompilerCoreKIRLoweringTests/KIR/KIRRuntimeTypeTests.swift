@@ -226,6 +226,29 @@ struct FunctionTypeIsCheckLoweringTests {
     }
 
     @Test
+    func nonNullableReifiedTokenUsesCapturedValueOrOneTypedSymbolRef() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let tokenSymbol = SymbolID(rawValue: 301)
+        let intType = fixture.types.make(.primitive(.int, .nonNull))
+        #expect(intType == fixture.types.intType)
+        var instructions: [KIRInstruction] = []
+        func lowerToken() -> KIRExprID {
+            fixture.driver.exprLowerer.lowerReifiedTypeCheckTokenExpr(
+                tokenSymbol: tokenSymbol, nullable: false, sema: fixture.sema,
+                interner: fixture.interner, arena: fixture.kirArena, instructions: &instructions
+            )
+        }
+        let raw = lowerToken()
+        #expect(fixture.kirArena.exprType(raw) == intType)
+        #expect(instructions == [.constValue(result: raw, value: .symbolRef(tokenSymbol))])
+        let captured = fixture.kirArena.appendTemporary(type: intType)
+        fixture.driver.ctx.setLocalValue(captured, for: tokenSymbol)
+        instructions.removeAll()
+        #expect(lowerToken() == captured)
+        #expect(instructions.isEmpty)
+    }
+
+    @Test
     func testUnknownFunctionSignatureRetainsItsRuntimeToken() {
         let fixture = makeKIRDirectLoweringFixture()
         let target = fixture.types.make(.functionType(FunctionType(
