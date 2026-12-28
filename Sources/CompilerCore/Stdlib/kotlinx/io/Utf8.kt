@@ -178,20 +178,10 @@ private fun Buffer.commonReadUtf8CodePoint(): Int {
 
     skip(byteCount.toLong())
 
-    return when {
-        codePoint > 0x10ffff -> {
-            REPLACEMENT_CODE_POINT
-        }
-
-        codePoint in 0xd800..0xdfff -> {
-            REPLACEMENT_CODE_POINT
-        }
-
-        codePoint < min -> {
-            REPLACEMENT_CODE_POINT
-        }
-
-        else -> codePoint
+    return if (codePoint > 0x10ffff || codePoint in 0xd800..0xdfff || codePoint < min) {
+        REPLACEMENT_CODE_POINT
+    } else {
+        codePoint
     }
 }
 
