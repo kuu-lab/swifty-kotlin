@@ -3458,6 +3458,56 @@ private fun caseSequenceFilter() {
     println(result)
 }
 
+private fun caseSequenceAverageDelegationContract() {
+    println(sequenceOf(Byte.MIN_VALUE, Byte.MAX_VALUE).average())
+    println(sequenceOf(Short.MIN_VALUE, Short.MAX_VALUE).average())
+    println(sequenceOf(Int.MIN_VALUE, Int.MAX_VALUE).average())
+    println(sequenceOf(Long.MIN_VALUE, Long.MAX_VALUE).average())
+    println(sequenceOf(16777216.0f, 1.0f, -16777216.0f).average())
+    println(sequenceOf(9007199254740992.0, 1.0, -9007199254740992.0).average())
+    println(emptySequence<Byte>().average().isNaN())
+    println(emptySequence<Short>().average().isNaN())
+    println(emptySequence<Int>().average().isNaN())
+    println(emptySequence<Long>().average().isNaN())
+    println(emptySequence<Float>().average().isNaN())
+    println(emptySequence<Double>().average().isNaN())
+    println(sequenceOf(Float.NaN, 1.0f).average().isNaN())
+    println(sequenceOf(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).average().isNaN())
+    println(sequenceOf(Float.POSITIVE_INFINITY).average())
+    println(1.0 / sequenceOf(-0.0f).average())
+    println(1.0 / sequenceOf(-0.0).average())
+
+    for (mode in listOf("normal", "acquire", "probe", "pull")) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int> {
+            override fun iterator(): Iterator<Int> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        if (mode == "probe" && index == 1) throw IllegalStateException("probe")
+                        return index < 3
+                    }
+                    override fun next(): Int {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 3) throw NoSuchElementException()
+                        return current + 1
+                    }
+                }
+            }
+        }.constrainOnce()
+        try { println(source.average()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        try { println(source.average()) }
+        catch (e: IllegalStateException) { println("once") }
+        println(trace.joinToString())
+    }
+}
+
 private fun caseSequenceFilterIndexed() {
     val result = sequenceOf(10, 20, 30, 40)
         .filterIndexed { index, value -> index % 2 == 0 || value > 30 }
@@ -4805,6 +4855,8 @@ fun main() {
     caseSequenceNaturalSortLocalExtensions()
     println("[edge_sequence_terminal_ops]")
     caseEdgeSequenceTerminalOps()
+    println("[sequence_average_delegation_contract]")
+    caseSequenceAverageDelegationContract()
     println("[edge_sequence_first_variants_unbounded]")
     caseEdgeSequenceFirstVariantsUnbounded()
     println("[chunked_transform_observed_cursor]")
