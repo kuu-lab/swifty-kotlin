@@ -1974,28 +1974,17 @@ extension DeclTypeChecker {
         {
             let lhsCount = lhs.signature.parameterTypes.count
             let rhsCount = rhs.signature.parameterTypes.count
-            if lhsCount < rhsCount {
-                let boundParameters = precheckBoundParameterIndices(
-                    for: rhs,
-                    argumentCount: lhs.argumentParameterTypes.count
-                )
-                var sawUnbound = false
-                var extrasOptional = true
-                for index in 0..<rhsCount {
-                    if boundParameters.contains(index) { continue }
-                    sawUnbound = true
-                    let isVararg = rhs.signature.valueParameterIsVararg.indices.contains(index)
-                        && rhs.signature.valueParameterIsVararg[index]
-                    let isDefaulted = rhs.signature.valueParameterHasDefaultValues.indices.contains(index)
-                        && rhs.signature.valueParameterHasDefaultValues[index]
-                    if !isVararg && !isDefaulted {
-                        extrasOptional = false
-                        break
-                    }
-                }
-                if sawUnbound && extrasOptional {
-                    return true
-                }
+            let boundCount = lhs.argumentParameterTypes.count
+            if lhsCount < rhsCount, boundCount < rhsCount,
+               (boundCount..<rhsCount).allSatisfy({ index in
+                   let isVararg = rhs.signature.valueParameterIsVararg.indices.contains(index)
+                       && rhs.signature.valueParameterIsVararg[index]
+                   let isDefaulted = rhs.signature.valueParameterHasDefaultValues.indices.contains(index)
+                       && rhs.signature.valueParameterHasDefaultValues[index]
+                   return isVararg || isDefaulted
+               })
+            {
+                return true
             }
         }
         if precheckDeclaredShapePreferred(lhs, over: rhs, in: ctx) {
@@ -2024,20 +2013,6 @@ extension DeclTypeChecker {
             return !lhs.usesVararg && rhs.usesVararg
         }
         return false
-    }
-
-    private func precheckBoundParameterIndices(
-        for candidate: PrecheckApplicableCallCandidate,
-        argumentCount: Int
-    ) -> Set<Int> {
-        let parameterCount = candidate.signature.parameterTypes.count
-        guard parameterCount > 0 else { return [] }
-        var indices: Set<Int> = []
-        indices.reserveCapacity(min(argumentCount, parameterCount))
-        for index in 0..<argumentCount {
-            indices.insert(min(index, parameterCount - 1))
-        }
-        return indices
     }
 
     private func precheckParameterListMoreSpecific(
