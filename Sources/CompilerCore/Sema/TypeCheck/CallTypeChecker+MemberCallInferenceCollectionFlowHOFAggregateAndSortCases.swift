@@ -443,7 +443,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    // Collection<T> inherits the Iterable comparator overloads. Ordinary
+    // Collection<T> and MutableCollection<T> inherit the Iterable comparator overloads. Ordinary
     // applicability owns unusual arities and non-contextual comparator values.
     private func hasDeclaredCollectionComparatorOverload(
         parameterCount: Int,
@@ -463,7 +463,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         guard let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
               receiver.args.count == 1,
-              ((!isSetReceiver && owner.fqName == knownNames.kotlinCollectionsCollectionFQName)
+              ((!isSetReceiver
+                  && (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+                      || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName))
                   || (allowsMutableSet && owner.fqName == knownNames.kotlinCollectionsMutableSetFQName))
         else { return false }
         return sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains { candidate in

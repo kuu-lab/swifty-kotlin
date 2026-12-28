@@ -189,6 +189,52 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
         }
         fun selectorOwnerControl(standardCollectionValues: Collection<Int>, comparator: Comparator<Int>, selector: (Int) -> Int): Int =
             standardCollectionValues.maxOfWith(intComparator(comparator), selector)
+        fun MutableCollection<Int>.minWith(marker: Int, action: (Int) -> String): String = action(marker)
+        fun MutableCollection<Int>.minWith(c: Comparator<String>): String = "own"
+        fun MutableCollection<Int>.minWithOrNull(marker: Int, action: (Int) -> String): String = action(marker)
+        fun MutableCollection<Int>.minWithOrNull(c: Comparator<String>): String = "own"
+        fun MutableCollection<Int>.minOfWith(marker: Int, extra: Int, action: (Int) -> String): String = action(marker + extra)
+        fun MutableCollection<Int>.minOfWith(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun MutableCollection<Int>.minOfWithOrNull(marker: Int, extra: Int, action: (Int) -> String): String = action(marker + extra)
+        fun MutableCollection<Int>.minOfWithOrNull(c: Comparator<String>, selector: (Int) -> String): String = selector(0)
+        fun ownMutableCollection(mutableCollectionValues: MutableCollection<Int>) {
+            val v0: String = mutableCollectionValues.minWith(1) { it.toString() }
+            val v1: String = mutableCollectionValues.minWithOrNull(2) { it.toString() }
+            val v2: String = mutableCollectionValues.minOfWith(3, 2) { it.toString() }
+            val v3: String = mutableCollectionValues.minOfWithOrNull(4, 2) { it.toString() }
+        }
+        fun standardMutableCollection(standardMutableCollectionValues: MutableCollection<Int>, comparator: Comparator<Int>, selector: (Int) -> Int) {
+            val v0: Int = standardMutableCollectionValues.minWith(intComparator(comparator))
+            val v1: Int? = standardMutableCollectionValues.minWithOrNull(intComparator(comparator))
+            val v2: Int = standardMutableCollectionValues.minOfWith(intComparator(comparator), selector)
+            val v3: Int? = standardMutableCollectionValues.minOfWithOrNull(intComparator(comparator), selector)
+            val max: Int = standardMutableCollectionValues.maxWith(intComparator(comparator))
+            val maxSelector: Int = standardMutableCollectionValues.maxOfWith(intComparator(comparator), selector)
+        }
+        fun typedMutableCollection(typedMutableCollectionValues: MutableCollection<Int>, comparator: Comparator<String>, selector: (Int) -> String) {
+            val v0: String = typedMutableCollectionValues.minWith(textComparator(comparator))
+            val v1: String = typedMutableCollectionValues.minWithOrNull(textComparator(comparator))
+            val v2: String = typedMutableCollectionValues.minOfWith(textComparator(comparator), selector)
+            val v3: String = typedMutableCollectionValues.minOfWithOrNull(textComparator(comparator), selector)
+        }
+        fun contextualMutableCollection(contextualMutableValues: MutableCollection<Int>, selector: (Int) -> Int) {
+            val v0: Int = contextualMutableValues.minWith { a, b -> a - b }
+            val v1: Int? = contextualMutableValues.minWithOrNull { a, b -> a - b }
+            val v2: Int = contextualMutableValues.minOfWith({ a: Int, b: Int -> a - b }, selector)
+            val v3: Int? = contextualMutableValues.minOfWithOrNull({ a: Int, b: Int -> a - b }, selector)
+        }
+        fun badMutableCollectionTypes(badMutableValues: MutableCollection<Int>, comparator: Comparator<Double>, selector: (Int) -> String) {
+            badMutableValues.minWith(doubleComparator(comparator))
+            badMutableValues.minWithOrNull(doubleComparator(comparator))
+            badMutableValues.minOfWith(doubleComparator(comparator), selector)
+            badMutableValues.minOfWithOrNull(doubleComparator(comparator), selector)
+        }
+        fun badMutableCollectionArity(badMutableValues: MutableCollection<Int>) {
+            badMutableValues.minWith()
+            badMutableValues.minWithOrNull(1, 2, 3)
+            badMutableValues.minOfWith()
+            badMutableValues.minOfWithOrNull(1, 2, 3, 4)
+        }
         fun badTypes(badValues: Collection<Int>, comparator: Comparator<Double>, selector: (Int) -> String) {
             badValues.minWith(doubleComparator(comparator))
             badValues.minWithOrNull(doubleComparator(comparator))
@@ -238,7 +284,7 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             #expect(binding.parameterMapping == Dictionary(uniqueKeysWithValues: arguments.indices.map { ($0, $0) }))
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ["standardValues", "standardMutableValues", "standardListValues",
-                "standardSetValues", "standardCollectionValues"].contains(ctx.interner.resolve(receiverName)) {
+                "standardSetValues", "standardCollectionValues", "standardMutableCollectionValues"].contains(ctx.interner.resolve(receiverName)) {
                 let returnType = ctx.interner.resolve(name).hasSuffix("OrNull")
                     ? sema.types.makeNullable(sema.types.intType)
                     : sema.types.intType
@@ -248,7 +294,8 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             } else {
                 #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
                 if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
-                   ["mutableValues", "typedMutableValues"].contains(ctx.interner.resolve(receiverName)) {
+                   ["mutableValues", "typedMutableValues", "mutableCollectionValues",
+                    "typedMutableCollectionValues"].contains(ctx.interner.resolve(receiverName)) {
                     let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
                     let receiverType = try #require(signature.receiverType)
                     guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
@@ -256,18 +303,23 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
                         continue
                     }
                     let owner = try #require(sema.symbols.symbol(classType.classSymbol))
-                    #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "MutableSet"])
+                    let ownerName = ["mutableValues", "typedMutableValues"].contains(ctx.interner.resolve(receiverName))
+                        ? "MutableSet" : "MutableCollection"
+                    #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
                 }
             }
         }
         #expect(targets.sorted() == [
             "kotlin.collections.maxOfWith", "kotlin.collections.maxOfWith",
-            "kotlin.collections.maxOfWithOrNull", "kotlin.collections.maxWith",
+            "kotlin.collections.maxOfWith", "kotlin.collections.maxOfWithOrNull",
+            "kotlin.collections.maxWith", "kotlin.collections.maxWith",
             "kotlin.collections.maxWith", "kotlin.collections.maxWith",
             "kotlin.collections.maxWith", "kotlin.collections.maxWithOrNull",
             "kotlin.collections.minOfWith", "kotlin.collections.minOfWith",
+            "kotlin.collections.minOfWith", "kotlin.collections.minOfWithOrNull",
             "kotlin.collections.minOfWithOrNull", "kotlin.collections.minOfWithOrNull",
             "kotlin.collections.minWith", "kotlin.collections.minWith",
+            "kotlin.collections.minWith", "kotlin.collections.minWithOrNull",
             "kotlin.collections.minWithOrNull", "kotlin.collections.minWithOrNull",
             "probe.maxOfWith", "probe.maxOfWith",
             "probe.maxOfWithOrNull", "probe.maxOfWithOrNull",
@@ -275,15 +327,19 @@ struct CollectionSelectorComparatorExtremaResolutionTests {
             "probe.maxWithOrNull", "probe.maxWithOrNull",
             "probe.minOfWith", "probe.minOfWith",
             "probe.minOfWith", "probe.minOfWith",
+            "probe.minOfWith", "probe.minOfWith",
+            "probe.minOfWithOrNull", "probe.minOfWithOrNull",
             "probe.minOfWithOrNull", "probe.minOfWithOrNull",
             "probe.minOfWithOrNull", "probe.minOfWithOrNull",
             "probe.minWith", "probe.minWith",
             "probe.minWith", "probe.minWith",
+            "probe.minWith", "probe.minWith",
+            "probe.minWithOrNull", "probe.minWithOrNull",
             "probe.minWithOrNull", "probe.minWithOrNull",
             "probe.minWithOrNull", "probe.minWithOrNull",
         ])
-        #expect(contextualMutableCalls == 8)
-        #expect(invalidRanges.count == 24)
+        #expect(contextualMutableCalls == 12)
+        #expect(invalidRanges.count == 32)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
