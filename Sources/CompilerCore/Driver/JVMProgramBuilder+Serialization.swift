@@ -679,16 +679,7 @@ extension JVMProgramBuilder {
             b.instructions.append(.binary(.bitwiseAnd, absent, optional, defaults))
             let marker = JVMValueType.reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)
             let parameters = primaryMethod.parameters + [.int, marker]
-            let target = JVMForeignMethod(
-                owner: plan.name,
-                name: "<init>",
-                descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
-                parameters: parameters,
-                result: classType,
-                isStatic: false,
-                isInterface: false,
-                isAbstract: false
-            )
+            let target = JVMForeignMethod.constructor(of: plan.name, parameters: parameters)
             let null = try b.constant(.null, marker)
             b.instructions.append(.foreignCall(target, receiver: object, arguments: variables + [defaults, null], result: nil))
         } else {
