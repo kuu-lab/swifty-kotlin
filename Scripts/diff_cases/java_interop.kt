@@ -959,6 +959,34 @@ private fun caseFilePathComponentHelpers() {
 }
 
 private fun caseReaderUseLinesContracts() {
+    val markerReader = java.io.StringReader("abc")
+    markerReader.mark(0)
+    markerReader.read()
+    try {
+        markerReader.mark(-1)
+        println("accepted")
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    markerReader.reset()
+    println(markerReader.read())
+    markerReader.mark(Int.MAX_VALUE)
+    println(markerReader.read())
+    markerReader.reset()
+    println(markerReader.read())
+    markerReader.close()
+    try {
+        markerReader.mark(Int.MIN_VALUE)
+        println("accepted")
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        markerReader.mark(0)
+        println("accepted")
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
     val success = TrackingReader()
     val raw: Reader = success
     val lines = raw.useLines { values: Sequence<String> -> values.toList().joinToString("|") }
