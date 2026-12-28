@@ -3496,6 +3496,18 @@ struct WasmCodegenTests {
         func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
             declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
         }
+        let ulongParam = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        let ulongRaw = arena.appendExpr(.symbolRef(ulongParam.symbol))
+        var ulongArrayBody: [KIRInstruction] = [.constValue(result: ulongRaw, value: .symbolRef(ulongParam.symbol))]
+        let ulongArray = call("kk_array_new", [ulongRaw], &ulongArrayBody)
+        let ulongTag = arena.appendExpr(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.ULongArray")))
+        let ulongTagged = call("kk_array_tag_type", [ulongArray, ulongTag], &ulongArrayBody)
+        ulongArrayBody.append(.returnValue(ulongTagged))
+        function(9, "newULongArray", [ulongParam], ulongArrayBody)
+        var ulongSumBody: [KIRInstruction] = [.constValue(result: ulongRaw, value: .symbolRef(ulongParam.symbol))]
+        let ulongSum = call("__kk_wasm_prim_array_sum_long", [ulongRaw], &ulongSumBody)
+        ulongSumBody.append(.returnValue(ulongSum))
+        function(10, "sumULongArray", [ulongParam], ulongSumBody)
         let names=["__kk_op_rangeTo","__kk_int_progression_fromClosedRange","__kk_long_rangeTo","__kk_long_progression_fromClosedRange","__kk_char_rangeTo","__kk_char_progression_fromClosedRange"]
         for (idx,name) in names.enumerated() {
             let params=(0..<(idx%2==0 ? 2:3)).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
@@ -3517,6 +3529,18 @@ struct WasmCodegenTests {
         import fs from 'node:fs';
         const cases = [[0, "1", "4", "1", "10"], [0, "4", "1", "1", "0"], [0, "2147483645", "2147483647", "1", "2147483642"], [0, "-2147483648", "-2147483646", "1", "-2147483645"], [0, "2147483646", "2147483647", "1", "-3"], [0, "-2147483648", "-2147483647", "1", "1"], [0, "-3", "3", "1", "0"], [0, "1073741824", "1073741825", "1", "-2147483647"], [1, "2147483643", "2147483647", "2", "2147483639"], [1, "2147483647", "2147483643", "-2", "2147483639"], [1, "-2147483648", "-2147483644", "2", "-2147483642"], [1, "-2147483644", "-2147483648", "-2", "-2147483642"], [1, "5", "1", "2", "0"], [1, "1", "5", "-2", "0"], [1, "1", "9", "2", "25"], [1, "-9", "-1", "2", "-25"], [1, "2147483647", "2147483647", "1", "2147483647"], [1, "-2147483648", "-2147483648", "-1", "-2147483648"], [2, "1", "4", "1", "10"], [2, "4", "1", "1", "0"], [2, "2147483645", "2147483647", "1", "6442450938"], [2, "-2147483648", "-2147483646", "1", "-6442450941"], [2, "9223372036854775802", "9223372036854775804", "1", "9223372036854775793"], [2, "-9223372036854775804", "-9223372036854775802", "1", "-9223372036854775793"], [3, "2147483643", "2147483647", "2", "6442450935"], [3, "2147483647", "2147483643", "-2", "6442450935"], [3, "1", "9", "2", "25"], [3, "-9", "-1", "2", "-25"], [3, "9223372036854775800", "9223372036854775804", "2", "9223372036854775790"], [3, "-9223372036854775802", "-9223372036854775804", "-2", "10"], [4, "0", "3", "1", "6"], [4, "65533", "65535", "1", "196602"], [4, "4", "1", "1", "0"], [5, "65531", "65535", "2", "196599"], [5, "65535", "65531", "-2", "196599"], [5, "1", "9", "2", "25"], [5, "4", "1", "2", "0"]];
         const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const hi = 1n << 63n, max = (1n << 64n) - 1n;
+        for (const values of [[], [0n], [1n, 2n], [hi - 1n, 1n], [hi],
+                              [max], [max, 1n], [max, max], [0n, hi, hi]]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const array = e.newULongArray(BigInt(values.length));
+            const at = Number(array), view = new DataView(e.memory.buffer);
+            values.forEach((value, index) => view.setBigUint64(at + 8 * index, value, true));
+            const expected = BigInt.asIntN(64, values.reduce((sum, value) => sum + value, 0n));
+            const before = Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length));
+            assert.equal(e.sumULongArray(array), expected);
+            assert.deepEqual(Array.from(new Uint8Array(e.memory.buffer, at - 16, 16 + 8 * values.length)), before);
+        }
         let failures=0, controls=0;
         for(const [kind,f,l,s,expected] of cases) {
             const e=(await WebAssembly.instantiate(module)).exports;
