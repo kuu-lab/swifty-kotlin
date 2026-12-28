@@ -8,6 +8,19 @@ private class Value(val number: Int) {
     override fun toString(): String = "value:$number"
 }
 
+private class HashProbe(
+    private val label: String,
+    private val value: Int,
+    private val trace: MutableList<String>,
+    private val fail: Boolean = false
+) {
+    override fun hashCode(): Int {
+        trace.add(label)
+        if (fail) error("hash stop")
+        return value
+    }
+}
+
 fun main() {
     println(Objects.equals(1, 1))
     println(Objects.equals(1, 1L))
@@ -19,6 +32,13 @@ fun main() {
     println(Objects.hash())
     println(Objects.hash(null))
     println(Objects.hash(Value(2)))
+    val trace = mutableListOf<String>()
+    println(Objects.hash(HashProbe("first", Int.MAX_VALUE, trace), null, HashProbe("last", Int.MIN_VALUE, trace)))
+    println(trace)
+    trace.clear()
+    try { println(Objects.hash(HashProbe("first", 7, trace), HashProbe("throw", 0, trace, true), HashProbe("never", 9, trace))) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 
     println(Objects.toString(1))
     println(Objects.toString(null))

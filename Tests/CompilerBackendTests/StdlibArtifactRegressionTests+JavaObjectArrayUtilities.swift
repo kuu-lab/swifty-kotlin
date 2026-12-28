@@ -9,7 +9,7 @@ extension StdlibArtifactRegressionTests {
     func testJavaObjectsCoreHelpersAcrossSourceAndFreshArtifact(useArtifact: Bool) throws {
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("java_util_objects_basic.kt", file: #filePath)
-        let expected = "true\nfalse\ntrue\nfalse\ntrue\n994\n1\n31\n51\n1\nnull\nfallback\n1\nvalue:2\n1\nrequireNonNull:null\nmissing\ntrue\nfalse\nfalse\ntrue\n0\n1\n20\n"
+        let expected = "true\nfalse\ntrue\nfalse\ntrue\n994\n1\n31\n51\n28830\n[first, last]\nhash stop\n[first, throw]\n1\nnull\nfallback\n1\nvalue:2\n1\nrequireNonNull:null\nmissing\ntrue\nfalse\nfalse\ntrue\n0\n1\n20\n"
         try withTemporaryFile(contents: source) { path in
             for level in [OptimizationLevel.O0, .O2] {
                 try assertKotlinExecutableOutput(

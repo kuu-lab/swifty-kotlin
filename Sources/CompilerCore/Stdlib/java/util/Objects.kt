@@ -17,13 +17,7 @@ public object Objects {
         return objectsEquals(a, b)
     }
 
-    public fun hash(vararg values: Any?): Int {
-        var result = 1
-        for (value in values) {
-            result = 31 * result + (value?.hashCode() ?: 0)
-        }
-        return result
-    }
+    public fun hash(vararg values: Any?): Int = values.contentHashCode<Any?>()
 
     public fun toString(value: Any?): String = value?.toString() ?: "null"
 
