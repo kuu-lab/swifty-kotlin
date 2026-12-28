@@ -452,18 +452,11 @@ extension CallTypeChecker {
             return nil
         }
 
-        // KUU-4330: Map key/value members bind synthetically below without
-        // consulting their real K/V-parameter signatures; decline arguments
-        // that provably cannot conform so regular overload resolution
-        // reports the mismatch like kotlinc.
-        if isMapReceiver, !collectionFallbackMapCallArgumentsAreAdmissible(
-            memberName: calleeName,
-            args: args,
-            receiverElementType: receiverElementType,
-            ctx: ctx,
-            locals: &locals
-        ) {
-            return nil
+        // The Map key/value fallback validator's three member names are declined
+        // by the supported-member guard above. Preserve its prior known-name
+        // initialization at this point for any surviving Map-like receiver.
+        if isMapReceiver {
+            _ = KnownCompilerNames(interner: ctx.interner)
         }
 
         // KUU-4435: shuffled(random:) binds synthetically below without
