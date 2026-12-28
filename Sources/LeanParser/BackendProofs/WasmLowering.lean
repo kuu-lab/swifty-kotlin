@@ -796,10 +796,8 @@ end ParserProofs.WasmMemberThunk
 namespace ParserProofs.WasmTableSlots
 
 /-- First zero-based occurrence of a function in the element table. -/
-def wtSlotOf? (function : Nat) : List Nat → Option Nat
-  | [] => none
-  | head :: tail =>
-    if head == function then some 0 else (wtSlotOf? function tail).map (· + 1)
+def wtSlotOf? (function : Nat) : List Nat → Option Nat :=
+  List.idxOf? function
 
 /-- Register one function reference. Existing entries keep their slot; fresh
     functions receive the first unused slot, which is the current table length. -/
@@ -810,10 +808,7 @@ def wtRegister (table : List Nat) (function : Nat) : Nat × List Nat :=
 
 /-- Plan a module table from the ordered stream of function references. -/
 def wtPlan (references : List Nat) : List Nat :=
-  (references.foldl (fun state function =>
-    let (table, _) := state
-    let (_, next) := wtRegister table function
-    (next, ())) ([], ())).1
+  references.foldl (fun table function => (wtRegister table function).2) []
 
 theorem wtRegister_reuses_existing_slot
     (table : List Nat) (function slot : Nat)
