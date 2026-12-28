@@ -767,26 +767,7 @@ extension JVMFunctionBuilder {
                 mark(end)
                 return JVMIntrinsicResult(value: try convert(destination, to: result))
             case "getOrElse", "getOrPut":
-                guard owner == "java/util/Map", values.count == 2,
-                      let signature = functionType(args[1].expr), signature.params.isEmpty
-                else { throw fail("JVM Map default accessors require a zero-argument fallback.", id) }
-                let stored = try jdkCall("java/util/Map", "get", [object], object, receiver: source, arguments: [values[0]], interface: true)!
-                let answer = try value(result), fallback = label(), end = label()
-                let null = try constant(.null, object), present = try value(.boolean)
-                instructions.append(.referenceCompare(.notEqual, stored, null, present))
-                instructions.append(.jumpIfFalse(present, fallback))
-                instructions.append(.copy(try convert(stored, to: result), answer))
-                jump(end)
-                mark(fallback)
-                let defaultValue = try invoke(values[1], signature: signature, arguments: [], resultType: result)
-                guard let defaultValue else { throw fail("JVM Map fallback must produce a value.", id) }
-                if member == "getOrPut" {
-                    try requireMutableCollection(receiverID, at: id)
-                    _ = try jdkCall("java/util/Map", "put", [object, object], object, receiver: source, arguments: [values[0], defaultValue], interface: true)
-                }
-                instructions.append(.copy(try convert(defaultValue, to: result), answer))
-                mark(end)
-                return JVMIntrinsicResult(value: answer)
+                throw fail("JVM Map default accessors require a zero-argument fallback.", id)
             case "containsAll": actual = member; parameters = [.reference("java/util/Collection", nullable: false)]; returns = .boolean
             case "isEmpty" where owner == "java/lang/Iterable":
                 let collectionOwners: Set<String> = [

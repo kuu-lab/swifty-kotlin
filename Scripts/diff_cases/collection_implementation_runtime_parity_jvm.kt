@@ -148,6 +148,23 @@ private fun caseAbstractSetContainsAllUsesInheritedAndOverriddenImplementations(
     observeAbstractSetContainsAllUsesInheritedAndOverriddenImplementations((overridden as ContainsAllParityRejectingSet).containsTwoViaImplicitReceiver())
 }
 
+private fun caseCollectionDefaultAccessorFallbackOrder() {
+    var calls = 0
+    val values = mutableMapOf<String, Int?>("hit" to 7, "null" to null)
+    println(values.getOrElse("hit") { println("unexpected"); calls++; 11 })
+    println(values.getOrElse("null") { println("null-fallback"); calls++; 12 })
+    println(values.getOrElse("missing") { println("missing-fallback"); calls++; 13 })
+    println(values.getOrPut("null") { println("put-null"); calls++; 14 })
+    println(values.getOrPut("null") { println("unexpected"); calls++; 15 })
+    println(values.getOrPut("absent") { println("put-absent"); calls++; 16 })
+    println(values["null"])
+    println(values["absent"])
+    println(calls)
+    val list = listOf("present")
+    println(list.getOrElse(0) { println("unexpected"); "fallback" })
+    println(list.getOrElse(2) { println("list-fallback:$it"); "fallback" })
+}
+
 private fun caseCollectionMemberDispatch() {
     collectionAccessorOutput = StringBuilder()
     observeAccessorLine(listOf(1, 2, 3).reduce { a, b -> a + b })
@@ -781,6 +798,8 @@ fun main() {
     ))
     println("[collection_member_dispatch]")
     caseCollectionMemberDispatch()
+    println("[collection_default_accessor_fallback_order]")
+    caseCollectionDefaultAccessorFallbackOrder()
     println("[casePrecompiledMutableListSort]")
     casePrecompiledMutableListSort()
 }
