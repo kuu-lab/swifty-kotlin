@@ -56,35 +56,28 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                     newBody.append(contentsOf: rewritten)
                     continue
                 }
-                let accessorAndReceiverAndResult: (InternedString, KIRExprID, KIRExprID?)? = switch instruction {
-                case let .call(_, callee, arguments, result, _, _, _, _):
+                let selectedAccess: (SymbolID?, InternedString, KIRExprID, KIRExprID?)? = switch instruction {
+                case let .call(symbol, callee, arguments, result, _, _, _, _):
                     if callee == nameCallee || callee == ordinalCallee, arguments.count == 1 {
-                        (callee, arguments[0], result)
+                        (symbol, callee, arguments[0], result)
                     } else {
                         nil
                     }
-                case let .virtualCall(_, callee, receiver, _, result, _, _, _):
+                case let .virtualCall(symbol, callee, receiver, _, result, _, _, _):
                     if callee == nameCallee || callee == ordinalCallee {
-                        (callee, receiver, result)
+                        (symbol, callee, receiver, result)
                     } else {
                         nil
                     }
                 default:
                     nil
                 }
-                guard let (accessorCallee, receiver, result) = accessorAndReceiverAndResult else {
+                guard let (selectedSymbol, accessorCallee, receiver, result) = selectedAccess else {
                     newBody.append(instruction)
                     continue
                 }
                 // A selected source function is not a property accessor,
                 // even when its name and enum receiver resemble one.
-                let selectedSymbol: SymbolID? = switch instruction {
-                case let .call(symbol, _, _, _, _, _, _, _),
-                     let .virtualCall(symbol, _, _, _, _, _, _, _):
-                    symbol
-                default:
-                    nil
-                }
                 if let selectedSymbol,
                    sema.symbols.symbol(selectedSymbol)?.kind == .function,
                    sema.symbols.isSourceBackedSymbol(selectedSymbol),
@@ -100,20 +93,7 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                     {
                         return classType.classSymbol
                     }
-                    if case let .call(sym, _, args, _, _, _, _, _) = instruction,
-                       let propSym = sym,
-                       args.count == 1,
-                       let propInfo = sema.symbols.symbol(propSym),
-                       propInfo.kind == .property || propInfo.kind == .field,
-                       propInfo.name == accessorCallee,
-                       let parent = sema.symbols.parentSymbol(for: propSym),
-                       let parentInfo = sema.symbols.symbol(parent),
-                       parentInfo.kind == .enumClass
-                    {
-                        return parent
-                    }
-                    if case let .virtualCall(sym, _, _, _, _, _, _, _) = instruction,
-                       let propSym = sym,
+                    if let propSym = selectedSymbol,
                        let propInfo = sema.symbols.symbol(propSym),
                        propInfo.kind == .property || propInfo.kind == .field,
                        propInfo.name == accessorCallee,
