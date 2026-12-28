@@ -150,15 +150,11 @@ extension LeanParser {
         implicitStackCount: Int,
         errorType: TypeID
     ) -> [Int]? {
-        func encode(_ type: TypeID?) -> UInt64 {
-            type.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? .max
-        }
-
         guard sources.count >= 2, (0 ... sources.count - 2).contains(implicitStackCount) else { return nil }
-        let types = sources.flatMap { [encode($0.type), encode($0.companionType)] }
+        let types = sources.flatMap { [idWord($0.type?.rawValue), idWord($0.companionType?.rawValue)] }
         guard let result = runScan(ConstructorThisReceiverTowerInput(
             types: types,
-            errorType: encode(errorType),
+            errorType: idWord(errorType.rawValue),
             implicitStackCount: UInt64(implicitStackCount)
         )), result.offsets.allSatisfy({ $0 < UInt64(types.count) && types[Int($0)] != .max })
         else { return nil }
