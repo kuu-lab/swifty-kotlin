@@ -289,7 +289,7 @@ private fun <T> retainAllCollection(
 ): Boolean = destination.retainAll(elements)
 
 private fun retainNothing(destination: MutableCollection<*>): Boolean {
-    val result = destination.size > 0
+    val result = !destination.isEmpty()
     destination.clear()
     return result
 }

@@ -1197,6 +1197,83 @@ private class SequenceCollectionTraceDestination(
     override fun retainAll(elements: Collection<Any?>): Boolean = values.retainAll(elements)
 }
 
+private class NativeRetainEmptyDestination(
+    initial: List<Int?>,
+    private val mode: Int,
+    private val trace: MutableList<String>
+) : MutableCollection<Int?> {
+    val values = initial.toMutableList()
+    override val size: Int get() {
+        trace.add("size")
+        if (mode == 4) throw IllegalStateException("size-stop")
+        return values.size
+    }
+    override fun isEmpty(): Boolean {
+        trace.add("empty")
+        if (mode == 1) return true
+        if (mode == 2) return false
+        if (mode == 3) throw IllegalStateException("empty-stop")
+        return values.isEmpty()
+    }
+    override fun clear() {
+        trace.add("clear")
+        if (mode == 5) {
+            if (values.isNotEmpty()) values.removeAt(0)
+            throw IllegalStateException("clear-stop")
+        }
+        values.clear()
+    }
+    override fun retainAll(elements: Collection<Int?>): Boolean {
+        trace.add("retain")
+        return values.retainAll(elements)
+    }
+    override fun contains(element: Int?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Int?>): Boolean = values.containsAll(elements)
+    override fun iterator(): MutableIterator<Int?> = values.iterator()
+    override fun add(element: Int?): Boolean = values.add(element)
+    override fun addAll(elements: Collection<Int?>): Boolean = values.addAll(elements)
+    override fun remove(element: Int?): Boolean = values.remove(element)
+    override fun removeAll(elements: Collection<Int?>): Boolean = values.removeAll(elements)
+}
+
+private fun caseNativeRetainEmptyDispatch() {
+    for (initial in listOf(emptyList<Int?>(), listOf(1, null))) {
+        for (mode in 0..5) {
+            for (data in listOf(emptyArray<Int?>(), arrayOf<Int?>(null))) {
+                for (sourceMode in 0..2) {
+                    val trace = mutableListOf<String>()
+                    val destination = NativeRetainEmptyDestination(initial, mode, trace)
+                    val receiver: MutableCollection<Int?> = destination
+                    val source = object : Sequence<Int?> {
+                        override fun iterator(): Iterator<Int?> {
+                            trace.add("iterator")
+                            return object : Iterator<Int?> {
+                                var index = 0
+                                override fun hasNext(): Boolean {
+                                    trace.add("has:$index")
+                                    if (sourceMode == 2) throw IllegalStateException("source-stop")
+                                    return index < data.size
+                                }
+                                override fun next(): Int? {
+                                    trace.add("next:$index")
+                                    return data[index++]
+                                }
+                            }
+                        }
+                    }
+                    try {
+                        println(if (sourceMode == 0) receiver.retainAll(data) else receiver.retainAll(source))
+                    } catch (e: IllegalStateException) {
+                        println(e.message)
+                    }
+                    println(trace)
+                    println(destination.values)
+                }
+            }
+        }
+    }
+}
+
 private fun caseSequenceSharedToCollection() {
     for (data in listOf(emptyArray<String?>(), arrayOf("a", "skip", null, "a"), arrayOf("a", "stop", "never"))) {
         val trace = mutableListOf<String>()
@@ -4155,6 +4232,8 @@ fun main() {
     caseEdgeSequenceToCollectionEdgeCases()
     println("[sequence_to_collection_interleaved]")
     caseSequenceSharedToCollection()
+    println("[native_retain_empty_dispatch]")
+    caseNativeRetainEmptyDispatch()
     println("[edge_sequence_flat_map_indexed_edge_cases]")
     caseEdgeSequenceFlatMapIndexedEdgeCases()
     println("[edge_sequence_zip_with_next_transform]")
