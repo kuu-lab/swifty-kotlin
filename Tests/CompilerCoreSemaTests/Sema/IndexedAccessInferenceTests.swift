@@ -375,6 +375,13 @@ struct IndexedMetadataFileTests {
         "class fq=demo.C",
         " \tclass _ fq=demo.C\t ",
         " \t\u{3000}class _ fq=demo.C\u{3000}\t ",
+        "function _first fq=demo.first arity=1\nfunction _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\r\nfunction _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\u{0085}function _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\u{2028}function _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\u{2029}function _second fq=demo.second arity=2",
+        "function _first fq=demo.first arity=1\r\n\t ",
+        "function _first fq=demo.caf\u{00E9} arity=1", // UTF-8 A9 is not a newline here
         "class _ fq=demo.C schema=v2",
         "unknown _ fq=demo.C",
         "class _ fq=",
@@ -391,6 +398,30 @@ struct IndexedMetadataFileTests {
             #expect(actual.mangledName == expected.mangledName)
             #expect(actual.visibility == expected.visibility)
         }
+    }
+
+    @Test(arguments: ["\n", "\r\n", "\u{2028}"])
+    func overlongIndexedBodyKeepsFirstOrdinaryRecord(newline: String) throws {
+        let first = "function _first fq=demo.first arity=1"
+        let second = "function _second fq=demo.second arity=2"
+        let body = first + newline + second + "\n"
+        let header = "kklib-metadata-v2\nrecords=1\nindex\n0\t\(body.utf8.count)\t\(first)\nbody\n"
+        let file = try #require(IndexedMetadataFile(data: Data((header + body).utf8)))
+        let record = try #require(file.record(for: file.entries[0]))
+        #expect(record.fqName == "demo.first")
+        #expect(record.mangledName == "_first")
+        #expect(record.arity == 1)
+
+        var invalid = Data((header + body).utf8)
+        invalid[invalid.count - 1] = 0xFF
+        let invalidFile = try #require(IndexedMetadataFile(data: invalid))
+        #expect(invalidFile.record(for: invalidFile.entries[0]) == nil)
+
+        let rejected = first + newline + second + " schema=v2"
+        let rejectedRecord = Data(rejected.utf8).withUnsafeBytes {
+            MetadataDecoder().decodeIndexRecordLine($0.bindMemory(to: UInt8.self))
+        }
+        #expect(rejectedRecord == nil)
     }
 
     @Test func readsCRLFAndUnicodeWithByteOffsetsAndSlicedData() throws {
