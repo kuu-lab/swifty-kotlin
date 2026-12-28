@@ -106,6 +106,15 @@ private fun caseMathStarImport() {
     println(copySign(3.0, -1.0) == -3.0 && IEEEremainder(5.0, 3.0) == -1.0)
     println(PI > 3.14 && E > 2.71 && TAU == PI * 2.0)
     println(max(1, 2) == 2 && min(3L, 1L) == 1L)
+
+    // BigInteger high bit index: sign extension without width overflow.
+    for (text in listOf("0", "1", "-1", "12", "-12", "18446744073709551616",
+        "-18446744073709551616")) {
+        val value = java.math.BigInteger(text)
+        println("${value.testBit(0)}:${value.testBit(3)}:${value.testBit(1024)}:${value.testBit(Int.MAX_VALUE - 1)}:${value.testBit(Int.MAX_VALUE)}")
+    }
+    try { println(java.math.BigInteger.ONE.testBit(-1)) }
+    catch (e: ArithmeticException) { println(e.message) }
 }
 
 fun main() {

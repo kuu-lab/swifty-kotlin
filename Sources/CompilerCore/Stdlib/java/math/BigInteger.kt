@@ -260,6 +260,12 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (n < 0) {
             throw ArithmeticException("Negative bit address")
         }
+        val negative = decimalValue[0] == '-'
+        val start = if (negative) 1 else 0
+        // All bits above the nonzero decimal magnitude bound are sign bits.
+        if (n.toLong() >= (decimalValue.length - start).toLong() * 4L) {
+            return negative
+        }
         val width = maxOf(bitLength(), n) + 2
         return twosComplementBits(width)[n] == 1
     }
