@@ -242,6 +242,26 @@ private fun caseGenericStreamTerminalTraversal() {
 
 private fun values(stream: IntStream): String = stream.toArray().joinToString(",")
 
+private fun caseDoubleStreamCompensatedSum() {
+    println(DoubleStream.of(1.0e16, 1.0, 1.0, -1.0e16).sum())
+    println(DoubleStream.of(7.5, 8.0, -1.5).sum())
+    println(DoubleStream.of(Double.MAX_VALUE, Double.MAX_VALUE).sum())
+    println(DoubleStream.of(Double.POSITIVE_INFINITY, 1.0).sum())
+    println(DoubleStream.of(Double.NEGATIVE_INFINITY, 1.0).sum())
+    println(DoubleStream.of(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).sum().isNaN())
+    println(DoubleStream.of(Double.NaN, 1.0).sum().isNaN())
+    println(DoubleStream.of(-0.0).sum().toBits())
+    println(DoubleStream.of(0.0, -0.0).sum().toBits())
+    println(DoubleStream.empty().sum().toBits())
+    val once = DoubleStream.of(2.5)
+    println(once.sum())
+    try {
+        println(once.sum())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 private class MutableSequence : CharSequence {
     private val contents = StringBuilder("A")
     override val length: Int get() = contents.length
@@ -397,6 +417,8 @@ fun main() {
     caseGenericStreamTerminalTraversal()
     println("[charsequence_streams_lazy]")
     caseCharSequenceStreamsRemainLazy()
+    println("[double_stream_compensated_sum]")
+    caseDoubleStreamCompensatedSum()
     println("[primitive_long_double_stream_single_use]")
     casePrimitiveStreamsAreSingleUse()
     println("[int_stream_terminal_traversal]")
