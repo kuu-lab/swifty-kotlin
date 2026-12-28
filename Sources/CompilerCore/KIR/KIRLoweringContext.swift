@@ -719,6 +719,10 @@ final class KIRLoweringContext {
         !powerAssertCaptureStack.isEmpty
     }
 
+    func isPowerAssertCaptureTarget(_ exprID: ExprID) -> Bool {
+        powerAssertCaptureStack.contains { $0.activeIDs.contains(exprID) }
+    }
+
     func pushPowerAssertCapture(_ targetIDs: Set<ExprID>) {
         powerAssertCaptureStack.append((targetIDs, [:]))
     }

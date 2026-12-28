@@ -25,6 +25,14 @@ struct CompilerPluginPowerAssertExecutionTests {
             } catch (e: Throwable) {
                 println(e.message)
             }
+            var n = 17
+            val replacement = 18
+            val flag = true
+            try {
+                require(n == (if (flag) { n = replacement; replacement } else replacement))
+            } catch (e: Throwable) {
+                println(e.message)
+            }
         }
         """
 
@@ -54,6 +62,11 @@ struct CompilerPluginPowerAssertExecutionTests {
         #expect(output.contains("3"), "Expected intermediate sum (1 + 2 = 3) in output: \(output)")
         #expect(output.contains("5"), "Expected RHS value (5) in output: \(output)")
         #expect(output.contains("false"), "Expected comparison result (false) in output: \(output)")
+        let captureLines = output.split(separator: "\n").map {
+            String($0).trimmingCharacters(in: CharacterSet(charactersIn: " |"))
+        }
+        #expect(output.contains("require(n == (if (flag)"), "Expected second failing comparison: \(output)")
+        #expect(captureLines.contains("17"), "Expected the earlier n capture, not the overwritten local: \(output)")
     }
 
     @Test

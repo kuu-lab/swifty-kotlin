@@ -139,7 +139,29 @@ extension ExprLowerer {
             return finalChecked
         }
         if driver.ctx.hasActivePowerAssertCapture {
-            driver.ctx.recordPowerAssertCapturedValue(exprID: exprID, value: value)
+            // The diagram is formatted after the condition finishes. A raw
+            // local register can be overwritten by a later subexpression.
+            let capturedValue: KIRExprID
+            if driver.ctx.isPowerAssertCaptureTarget(exprID),
+               !sema.symbols.isRecordingOverloadReads,
+               driver.callLowerer.needsEvaluationOrderFreeze(exprID, ast: ast, sema: sema),
+               let symbol = sema.bindings.identifierSymbol(for: exprID),
+               driver.ctx.localValue(for: symbol) == value,
+               driver.ctx.localDeclaredType(for: symbol) == sema.types.intType,
+               sourceType == sema.types.intType,
+               arena.exprType(value) == sema.types.intType,
+               driver.ctx.callableValueInfo(for: value) == nil,
+               arena.callableValueInfo(for: value) == nil,
+               arena.platformNullAssertMessages[value] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(value)
+            {
+                capturedValue = driver.callLowerer.freezeEvaluationOrderOperand(
+                    value, arena: arena, instructions: &instructions
+                )
+            } else {
+                capturedValue = value
+            }
+            driver.ctx.recordPowerAssertCapturedValue(exprID: exprID, value: capturedValue)
         }
         return value
     }
