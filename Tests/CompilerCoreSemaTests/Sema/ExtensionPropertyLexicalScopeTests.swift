@@ -73,6 +73,14 @@ struct ExtensionPropertyLexicalScopeTests {
             #expect(calls.count == (name == "chosen" ? 2 : 1))
             for call in calls {
                 #expect(sema.bindings.extensionPropertyGetterCalls[call]?.chosenCallee == getter)
+                #expect(sema.bindings.extensionPropertyGetterCalls[call]?.parameterMapping == [:])
+                let expectedType: TypeID
+                if case .safeMemberCall = ast.arena.expr(call) {
+                    expectedType = sema.types.makeNullable(sema.types.intType)
+                } else {
+                    expectedType = sema.types.intType
+                }
+                #expect(sema.bindings.exprType(for: call) == expectedType)
             }
         }
     }

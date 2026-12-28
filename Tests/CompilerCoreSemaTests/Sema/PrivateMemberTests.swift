@@ -247,6 +247,24 @@ struct PrivateMemberExtensionTests {
 
         let privateAccessErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0040")
         #expect(privateAccessErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
+        let errorRange = try #require(privateAccessErrors.first?.primaryRange)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("Owner.value"))
+        let setter = try #require(sema.symbols.extensionPropertySetterAccessor(for: property))
+        let assignments = ast.arena.exprs.enumerated().compactMap { index, expression -> (ExprID, String, SourceRange)? in
+            guard case let .memberAssign(_, name, value, range) = expression,
+                  ctx.interner.resolve(name) == "value",
+                  case let .stringLiteral(literal, _) = ast.arena.expr(value)
+            else { return nil }
+            return (ExprID(rawValue: Int32(index)), ctx.interner.resolve(literal), range)
+        }
+        #expect(assignments.count == 2)
+        let inside = try #require(assignments.first { $0.1 == "inside" })
+        let outside = try #require(assignments.first { $0.1 == "outside" })
+        #expect(sema.bindings.callBinding(for: inside.0)?.chosenCallee == setter)
+        #expect(sema.bindings.callBinding(for: inside.0)?.parameterMapping == [0: 0])
+        #expect(errorRange == outside.2)
     }
 }
 
