@@ -353,24 +353,12 @@ extension BuildASTPhase {
 
     private func accessorAnnotations(from tokens: [Token], interner: StringInterner) -> [AnnotationNode] {
         for start in tokens.indices where tokens[start].kind == .symbol(.at) {
-            var index = start
             var annotations: [AnnotationNode] = []
-            var reachesEnd = true
-            while index < tokens.count {
-                if tokens[index].kind == .symbol(.at),
-                   let parsed = AnnotationParsingSupport.parseAnnotation(
-                       from: tokens, start: index, interner: interner, allowUseSiteTarget: true
-                   ) {
-                    annotations.append(parsed.annotation)
-                    index = parsed.nextIndex
-                } else if isAccessorModifierKeyword(tokens[index].kind) {
-                    index += 1
-                } else {
-                    reachesEnd = false
-                    break
-                }
+            if let end = scanAccessorModifierSuffix(in: tokens, from: start, interner: interner, onAnnotation: {
+                annotations.append($0)
+            }), end == tokens.count, !annotations.isEmpty {
+                return annotations
             }
-            if reachesEnd, index == tokens.count, !annotations.isEmpty { return annotations }
         }
         return []
     }

@@ -715,25 +715,9 @@ extension BuildASTPhase {
                     break
                 }
             }
-            var cursor = start
-            var valid = true
-            while cursor < tokens.count {
-                let kind = tokens[cursor].kind
-                if kind == .symbol(.at),
-                   let parsed = AnnotationParsingSupport.parseAnnotation(
-                       from: tokens, start: cursor, interner: interner,
-                       allowUseSiteTarget: true
-                   )
-                {
-                    cursor = parsed.nextIndex
-                } else if isAccessorModifierKeyword(kind) {
-                    cursor += 1
-                } else {
-                    valid = false
-                    break
-                }
+            guard scanAccessorModifierSuffix(in: tokens, from: start, interner: interner, onAnnotation: { _ in }) != nil else {
+                continue
             }
-            guard valid else { continue }
             var segmentHasRealToken = false
             var segmentIndex = boundaryIndex + 1
             while segmentIndex < start {
@@ -754,6 +738,30 @@ extension BuildASTPhase {
             }
         }
         return nil
+    }
+
+    func scanAccessorModifierSuffix(
+        in tokens: [Token],
+        from start: Int,
+        interner: StringInterner,
+        onAnnotation: (AnnotationNode) -> Void
+    ) -> Int? {
+        var index = start
+        while index < tokens.count {
+            if tokens[index].kind == .symbol(.at),
+               let parsed = AnnotationParsingSupport.parseAnnotation(
+                   from: tokens, start: index, interner: interner, allowUseSiteTarget: true
+               )
+            {
+                onAnnotation(parsed.annotation)
+                index = parsed.nextIndex
+            } else if isAccessorModifierKeyword(tokens[index].kind) {
+                index += 1
+            } else {
+                return nil
+            }
+        }
+        return index
     }
 
     func isAccessorModifierKeyword(_ kind: TokenKind) -> Bool {
