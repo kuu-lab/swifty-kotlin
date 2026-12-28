@@ -6,6 +6,29 @@ import Testing
 @Suite("Callable invoke ABI Lean migration")
 struct CallableInvokeABILeanTests {
 
+    @Test
+    func scalarInputPreservesArityLimitsAndReceiverCounts() {
+        typealias Planner = LeanCallableInvokeABIPlanner
+        let cases: [(Int, Int, Bool, Bool, Planner.Selection?)] = [
+            (0, 0, false, false, .regular(arity: 0)),
+            (2, 3, true, false, .regular(arity: 6)),
+            (2, 19, true, false, .regular(arity: 22)),
+            (2, 20, true, false, .fallback),
+            (0, 0, false, true, .suspend(arity: 0)),
+            (2, 3, true, true, .suspend(arity: 6)),
+            (2, 4, true, true, .fallback),
+            (-1, 0, false, false, nil),
+            (0, -1, false, true, nil),
+            (Int.max, Int.max, true, false, .fallback),
+        ]
+        for (context, parameters, receiver, suspend, expected) in cases {
+            #expect(Planner.selection(
+                contextReceiverCount: context, valueParameterCount: parameters,
+                hasExtensionReceiver: receiver, isSuspend: suspend
+            ) == expected)
+        }
+    }
+
     private func constantDefinitions(in body: [KIRInstruction]) -> [KIRExprID: KIRExprKind] {
         body.reduce(into: [:]) { definitions, instruction in
             guard case let .constValue(result, value) = instruction else { return }

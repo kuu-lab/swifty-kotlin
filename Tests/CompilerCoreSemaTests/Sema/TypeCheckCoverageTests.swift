@@ -4,6 +4,41 @@ import Testing
 
 extension TypeCheckHelpersCoverageTests {
     @Test
+    func testStaticPropertyLookupUsesOnlyMatchingEnclosingAncestors() {
+        let fixture = makeTypeCheckFixture()
+        let helpers = TypeCheckHelpers()
+        let outerName = fixture.interner.intern("Outer")
+        let innerName = fixture.interner.intern("Inner")
+        let otherName = fixture.interner.intern("Other")
+        let name = fixture.interner.intern("value")
+        let outer = fixture.symbols.define(kind: .class, name: outerName, fqName: [outerName], declSite: nil, visibility: .public)
+        let inner = fixture.symbols.define(kind: .class, name: innerName, fqName: [outerName, innerName], declSite: nil, visibility: .public)
+        let other = fixture.symbols.define(kind: .class, name: otherName, fqName: [otherName], declSite: nil, visibility: .public)
+        fixture.symbols.setParentSymbol(outer, for: inner)
+        let outerProperty = fixture.symbols.define(kind: .property, name: name, fqName: [outerName, name], declSite: nil, visibility: .public, flags: [.static])
+        let innerProperty = fixture.symbols.define(kind: .property, name: name, fqName: [outerName, innerName, name], declSite: nil, visibility: .public, flags: [.static])
+        fixture.symbols.setParentSymbol(outer, for: outerProperty)
+        fixture.symbols.setParentSymbol(inner, for: innerProperty)
+        fixture.symbols.setPropertyType(fixture.types.intType, for: outerProperty)
+        fixture.symbols.setPropertyType(fixture.types.stringType, for: innerProperty)
+        func type(_ owner: SymbolID) -> TypeID {
+            fixture.types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        }
+        var ctx = fixture.makeInferenceContext()
+        ctx.enclosingClassSymbol = inner
+        let onOuter = helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(outer), ctx: ctx)
+        let onInner = helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(inner), ctx: ctx)
+        #expect(onOuter?.symbol == outerProperty)
+        #expect(onOuter?.type == fixture.types.intType)
+        #expect(onInner?.symbol == innerProperty)
+        #expect(onInner?.type == fixture.types.stringType)
+        #expect(helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(other), ctx: ctx) == nil)
+        #expect(helpers.lookupStaticPropertyInClassScope(named: fixture.interner.intern("missing"), receiverType: type(outer), ctx: ctx) == nil)
+        ctx.enclosingClassSymbol = nil
+        #expect(helpers.lookupStaticPropertyInClassScope(named: name, receiverType: type(outer), ctx: ctx) == nil)
+    }
+
+    @Test
     func testTypeAliasExpansionAndSubstitutionPaths() {
         let fixture = makeHelpersFixture()
         let helpers = TypeCheckHelpers()
@@ -175,6 +210,26 @@ extension TypeCheckHelpersCoverageTests {
             nullableKClass ==
             fixture.types.makeKClassType(argument: fixture.types.intType, nullability: .nullable)
         )
+
+        let nonNullableParameter = fixture.types.make(.typeParam(TypeParamType(symbol: tp)))
+        let nullableInt = fixture.types.make(.primitive(.int, .nullable))
+        for (parameter, resultType) in [(tpType, nullableInt), (nonNullableParameter, fixture.types.intType)] {
+            let replacements: [(TypeArg, TypeArg)] = [
+                (.invariant(fixture.types.intType), .invariant(resultType)),
+                (.out(fixture.types.intType), .out(resultType)),
+                (.in(fixture.types.intType), .in(resultType)),
+                (.star, .star),
+            ]
+            for (replacement, expectedInvariant) in replacements {
+                let substitution = [tp: replacement]
+                #expect(helpers.substituteAliasArg(.invariant(parameter), argSubstitution: substitution, sema: fixture.sema) == expectedInvariant)
+                let expectedOut: TypeArg = replacement == .star ? .star : .out(resultType)
+                let expectedIn: TypeArg = replacement == .star ? .star : .in(resultType)
+                #expect(helpers.substituteAliasArg(.out(parameter), argSubstitution: substitution, sema: fixture.sema) == expectedOut)
+                #expect(helpers.substituteAliasArg(.in(parameter), argSubstitution: substitution, sema: fixture.sema) == expectedIn)
+                #expect(helpers.substituteAliasArg(.star, argSubstitution: substitution, sema: fixture.sema) == .star)
+            }
+        }
 
         #expect(helpers.typeArgInnerTypeForCheck(.star) == TypeID.invalid)
         #expect(helpers.typeArgInnerTypeForCheck(.out(fixture.types.intType)) == fixture.types.intType)
@@ -458,6 +513,27 @@ extension TypeCheckHelpersCoverageTests {
             ) ==
             fixture.types.anyType
         )
+        // Expect/actual declarations can coexist at one qualified name.
+        // The synthetic fallback must keep selecting the smallest ID.
+        let jobName = fixture.interner.intern("Job")
+        let jobPath = ["kotlinx", "coroutines", "Job"].map(fixture.interner.intern)
+        let expectedJob = fixture.symbols.define(
+            kind: .interface, name: jobName, fqName: jobPath,
+            declSite: nil, visibility: .public, flags: [.expectDeclaration]
+        )
+        let actualJob = fixture.symbols.define(
+            kind: .interface, name: jobName, fqName: jobPath,
+            declSite: nil, visibility: .public, flags: [.actualDeclaration]
+        )
+        #expect(expectedJob.rawValue < actualJob.rawValue)
+        #expect(Set(fixture.symbols.lookupAll(fqName: jobPath)) == [expectedJob, actualJob])
+        let launchType = helpers.kxMiniCoroutineBuiltinReturnType(
+            calleeName: fixture.interner.intern("launch"), argumentCount: 1,
+            sema: fixture.sema, interner: fixture.interner
+        )
+        #expect(launchType == fixture.types.make(.classType(ClassType(
+            classSymbol: expectedJob, args: [], nullability: .nonNull
+        ))))
         #expect(
             helpers.kxMiniCoroutineBuiltinReturnType(
                 calleeName: fixture.interner.intern("kk_array_get"),
@@ -530,7 +606,7 @@ extension TypeCheckHelpersCoverageTests {
             .named(path: [fixture.interner.intern("Int")], args: [], nullable: true)
         )
         let fnRef = fixture.astArena.appendTypeRef(
-            .functionType(contextReceivers: [], receiver: nil, params: [intRef], returnType: nullableIntRef, isSuspend: true, nullable: false)
+            .functionType(contextReceivers: [nullableIntRef], receiver: intRef, params: [intRef, nullableIntRef], returnType: nullableIntRef, isSuspend: true, nullable: false)
         )
         let intersectionRef = fixture.astArena.appendTypeRef(.intersection(parts: [intRef, nullableIntRef]))
 
@@ -541,12 +617,24 @@ extension TypeCheckHelpersCoverageTests {
 
         let resolvedFn = helpers.resolveTypeRef(fnRef, ast: fixture.ast, sema: fixture.sema, interner: fixture.interner)
         if case let .functionType(ft) = fixture.types.kind(of: resolvedFn) {
-            #expect(ft.params == [fixture.types.intType])
-            #expect(ft.returnType == fixture.types.make(.primitive(.int, .nullable)))
+            let nullableInt = fixture.types.make(.primitive(.int, .nullable))
+            #expect(ft.contextReceivers == [nullableInt])
+            #expect(ft.receiver == fixture.types.intType)
+            #expect(ft.params == [fixture.types.intType, nullableInt])
+            #expect(ft.returnType == nullableInt)
             #expect(ft.isSuspend)
         } else {
             Issue.record("Expected functionType")
         }
+
+        let projections = helpers.resolveTypeArgRefsForTypeCheck(
+            [.invariant(intRef), .out(nullableIntRef), .in(intRef), .star],
+            ast: fixture.ast, sema: fixture.sema, interner: fixture.interner
+        )
+        #expect(projections == [
+            .invariant(fixture.types.intType), .out(fixture.types.make(.primitive(.int, .nullable))),
+            .in(fixture.types.intType), .star,
+        ])
 
         let resolvedIntersection = helpers.resolveTypeRef(
             intersectionRef,

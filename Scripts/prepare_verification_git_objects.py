@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -27,6 +28,15 @@ def nonnegative(value):
     return number
 
 
+def unique_manifest_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate manifest key: {key}")
+        result[key] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, type=Path, help="existing dedicated bare repository")
@@ -43,14 +53,19 @@ def main():
     pins = []
     if args.manifest:
         try:
-            manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+            manifest = json.loads(args.manifest.read_text(encoding="utf-8"),
+                                  object_pairs_hook=unique_manifest_keys)
             pins.append(manifest["master"])
-            for node in manifest["nodes"]:
+            nodes = manifest["nodes"]
+            if not isinstance(nodes, list) or not nodes:
+                raise ValueError("nodes must be a nonempty list")
+            for node in nodes:
                 pins.extend(node[key] for key in ("parent_head", "head", "merge_base"))
             if not all(isinstance(oid, str) and OID.fullmatch(oid) for oid in pins):
                 raise ValueError("manifest pins must be full lowercase object IDs")
         except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(f"invalid audit manifest: {error}")
+    manifest_pins = list(dict.fromkeys(pins))
     pins.extend(args.oid)
     if not pins:
         parser.error("provide --manifest or at least one --oid")
@@ -78,10 +93,32 @@ def main():
             # Fail closed on partial repositories even if Git is too old
             # to honor GIT_NO_LAZY_FETCH.
             command_env["GIT_ALLOW_PROTOCOL"] = ""
-        result = subprocess.run(
-            ["git", "-C", str(repo), "-c", "gc.auto=0", "-c", "maintenance.auto=false",
-             *command], env=command_env, input=input_text, text=True, capture_output=True,
-            timeout=args.timeout, check=False)
+        argv = ["git", "-C", str(repo), "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+                *command]
+        if fetch:
+            # Fetch may launch transport/upload-pack children. Own just this
+            # session so a timeout stops its group, not unrelated processes.
+            with subprocess.Popen(argv, env=command_env, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  start_new_session=True) as child:
+                try:
+                    stdout, stderr = child.communicate(timeout=args.timeout)
+                except subprocess.TimeoutExpired:
+                    # Do not poll/reap the leader before signalling: even an
+                    # exited but unreaped leader reserves the owned group ID.
+                    # If it was already reaped, never signal a recycled ID.
+                    if child.returncode is None:
+                        try:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    # The context closes the pipes and reaps the direct Git
+                    # process. No unbounded drain of inherited pipes.
+                    raise
+                result = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
+        else:
+            result = subprocess.run(argv, env=command_env, input=input_text, text=True,
+                                    capture_output=True, timeout=args.timeout, check=False)
         if result.returncode:
             raise RuntimeError(f"git {command[0]} failed ({result.returncode}): {result.stderr.strip()}")
         return result.stdout
@@ -106,6 +143,14 @@ def main():
             result[oid] = parts[1]
         return result
 
+    def check_manifest_commit_types(objects):
+        # The audit consumer expects commits for every manifest pin. Raw
+        # --oid requests still permit trees, blobs and tags.
+        for oid in manifest_pins:
+            kind = objects[oid]
+            if kind not in ("commit", "missing"):
+                raise RuntimeError(f"audit manifest pin {oid}: expected commit, found {kind}")
+
     try:
         if git("rev-parse", "--is-bare-repository").strip() != "true":
             raise RuntimeError("--repo must be an existing bare repository")
@@ -122,6 +167,7 @@ def main():
             before = inspect(requested)
             need = [oid for oid, kind in before.items() if kind == "missing"]
             report.update(objects=before, missing=need)
+            check_manifest_commit_types(before)
             if need and args.fetch_remote:
                 if args.fetch_remote not in git("remote").splitlines():
                     raise RuntimeError("--fetch-remote is not a configured remote name")
@@ -134,6 +180,7 @@ def main():
                 disk_guard()
                 after = inspect(requested)
                 report.update(objects=after, missing=[oid for oid, kind in after.items() if kind == "missing"])
+                check_manifest_commit_types(after)
         report["status"] = "missing" if report["missing"] else "ready"
         print(json.dumps(report, indent=2))
         return int(bool(report["missing"]))

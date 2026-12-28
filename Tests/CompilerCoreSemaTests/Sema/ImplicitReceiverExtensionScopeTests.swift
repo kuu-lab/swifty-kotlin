@@ -403,7 +403,10 @@ struct ImplicitReceiverInapplicableExtensionScopeTests {
         class TypeInfo(val kotlinType: KType)
         fun TypeInfo.serializer(type: KType): KType = type
         fun serializer(type: KType): Int = 0
+        fun TypeInfo.select(block: (KType) -> KType): KType = block(kotlinType)
+        fun select(block: (Int) -> Int): Int = block(0)
         fun TypeInfo.probe(): KType = serializer(kotlinType)
+        fun TypeInfo.probeLambda(): KType = select { it }
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -413,6 +416,9 @@ struct ImplicitReceiverInapplicableExtensionScopeTests {
         let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         let extension_ = try callableSymbol(named: "serializer", receiver: true, in: ctx)
         #expect(chosen == extension_)
+        let lambdaCall = try #require(nameRefCallExprID(named: "select", in: ast, interner: ctx.interner))
+        let lambdaTarget = try callableSymbol(named: "select", receiver: true, in: ctx)
+        #expect(sema.bindings.callBinding(for: lambdaCall)?.chosenCallee == lambdaTarget)
     }
 
     /// KUU-4271: an unqualified `invoke(element)` inside an extension on a

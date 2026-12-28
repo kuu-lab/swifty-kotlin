@@ -16,10 +16,19 @@ unset KSWIFTK_STDLIB_LIBRARY
 printf '%s\n' 'fun main() { val result = 6 * 7 }' > "$work_dir/main.kt"
 
 expect_rejected() {
-    local diagnostic="$1"
+    local diagnostic="$1" status
     shift
     if "$kswiftc" "$@" >"$work_dir/rejected.log" 2>&1; then
         echo "Expected compiler to reject guarded invocation: $*" >&2
+        return 1
+    else
+        status=$?
+    fi
+    # These compiler guard diagnostics are ordinary failures (exit 1),
+    # not successful verification of a crash that happened to print one.
+    if [[ "$status" != 1 ]]; then
+        cat "$work_dir/rejected.log" >&2
+        echo "Expected compiler rejection exit 1, got $status: $*" >&2
         return 1
     fi
     if ! grep -F -- "$diagnostic" "$work_dir/rejected.log"; then

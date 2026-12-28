@@ -166,10 +166,10 @@ struct IntegerFloorDivMemberCallTests {
 
             try runSema(ctx)
 
-            _ = try #require(ctx.ast)
+            let ast = try #require(ctx.ast)
 
-            _ = try #require(ctx.sema)
-
+            let sema = try #require(ctx.sema)
+            let floorDivName = ctx.interner.intern("floorDiv")
 
             // === testSignedAndUnsignedFloorDivMemberCallsInferExpectedTypes ===
 

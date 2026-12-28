@@ -139,7 +139,7 @@ struct CompilerPluginSamWithReceiverTests {
                 inputs: paths,
                 emit: .kirDump,
                 frontendFlags: flags,
-                includeStdlib: true
+                includeStdlib: true, allowDynamicJVMPlugins: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }

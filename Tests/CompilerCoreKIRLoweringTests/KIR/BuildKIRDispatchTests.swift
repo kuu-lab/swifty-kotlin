@@ -67,7 +67,8 @@ extension BuildKIRRegressionTests {
         let sema = try #require(context.sema)
         let leaf = try #require(context.symbol("Leaf"))
         #expect(sema.symbols.directSubtypes(of: leaf).isEmpty)
-        let body = try findKIRFunctionBody(named: "probe", in: try #require(context.kir), interner: context.interner)
+        let module = try #require(context.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
         let constants = body.reduce(into: [KIRExprID: Int]()) { values, instruction in
             if case let .constValue(result, .intLiteral(value)) = instruction {
                 values[result] = Int(value)
@@ -77,6 +78,15 @@ extension BuildKIRRegressionTests {
             guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
                   context.interner.resolve(callee) == "kk_object_register_vtable_method",
                   arguments.count == 3 else { return nil }
+            if let slot = constants[arguments[1]] {
+                #expect(module.arena.expr(arguments[1]) == .intLiteral(Int64(slot)))
+            }
+            #expect(module.arena.exprType(arguments[2]) == sema.types.intType)
+            #expect(body.contains { definition in
+                guard case let .constValue(result, .symbolRef(symbol)) = definition,
+                      result == arguments[2] else { return false }
+                return module.arena.expr(result) == .symbolRef(symbol)
+            })
             return constants[arguments[1]]
         })
         let dispatched = Set(body.compactMap { instruction -> Int? in
@@ -451,6 +461,7 @@ extension BuildKIRRegressionTests {
         open class Base { open val tag: String get() = "base" }
         class Derived : Base() { override val tag: String get() = "derived" }
         fun tags(items: List<Base>): List<String> = items.map(Base::tag)
+        fun readTag(item: Base): String = item.tag
         """
         let ctx = try loweringContext(from: source, includeStdlib: true)
 
@@ -463,6 +474,18 @@ extension BuildKIRRegressionTests {
             },
             "Base::tag must dispatch its getter through the vtable, got: \(getterDispatches)"
         )
+        let readBody = try findKIRFunctionBody(named: "readTag", in: module, interner: ctx.interner)
+        let property = try #require(ctx.symbol("Base.tag"))
+        let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+        let sema = try #require(ctx.sema)
+        let slot = try #require(sema.symbols.nominalLayout(for: try #require(ctx.symbol("Base")))?.vtableSlots[getter])
+        #expect(readBody.contains { instruction in
+            guard case let .virtualCall(symbol, callee, _, arguments, result, canThrow, thrownResult, .vtable(actualSlot)) = instruction
+            else { return false }
+            return symbol == getter && callee == ctx.interner.intern("get")
+                && arguments.isEmpty && result != nil && !canThrow && thrownResult == nil
+                && actualSlot == slot
+        })
     }
 }
 #endif

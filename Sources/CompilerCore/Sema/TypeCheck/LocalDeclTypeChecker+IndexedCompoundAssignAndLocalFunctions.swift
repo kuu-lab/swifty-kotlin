@@ -51,10 +51,7 @@ extension LocalDeclTypeChecker {
         let getCall = CallExpr(
             range: range,
             calleeName: getName,
-            args: zip(indices, indexTypes).map { index, type in
-                let literal = driver.callChecker.integerLiteralValues(index, ast: ctx.ast)
-                return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
-            },
+            args: indexCallArguments(indices, types: indexTypes, ast: ctx.ast),
             dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type),
             isOperatorCall: true
         )
@@ -427,25 +424,9 @@ extension LocalDeclTypeChecker {
             }
         }
         guard !candidates.isEmpty else { return nil }
-        let hasUninferredReturn = candidates.contains { candidate in
-            driver.inferredReturnFunctions[candidate] != nil
-                && !driver.checkedInferredReturnFunctions.contains(candidate)
-                && !driver.checkingInferredReturnFunctions.contains(candidate)
-        }
-        if hasUninferredReturn {
-            let inputSelection = ctx.resolver.resolveCall(
-                candidates: candidates, call: call,
-                expectedType: nil, implicitReceiverType: elementType, ctx: ctx.sema
-            )
-            if inputSelection.diagnostic == nil,
-               let chosen = inputSelection.chosenCallee
-            {
-                driver.inferFunctionReturnTypesIfNeeded(for: [chosen])
-            }
-        }
-        let resolved = ctx.resolver.resolveCall(
-            candidates: candidates, call: call,
-            expectedType: nil, implicitReceiverType: elementType, ctx: ctx.sema
+        let resolved = resolveIndexedGet(
+            candidates: candidates, call: call, receiverType: elementType,
+            expectedType: nil, ctx: ctx
         )
         guard resolved.diagnostic == nil,
               let chosen = resolved.chosenCallee,
@@ -538,10 +519,7 @@ extension LocalDeclTypeChecker {
         ).filter {
             ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
         } : []
-        var callArgs = zip(indexExprs, indexTypes).map { expr, type in
-            let literal = driver.callChecker.integerLiteralValues(expr, ast: ctx.ast)
-            return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
-        }
+        var callArgs = indexCallArguments(indexExprs, types: indexTypes, ast: ctx.ast)
         callArgs.append(CallArg(type: valueType, bindsToLastParameter: true))
         let setCall = CallExpr(
             range: range,
@@ -823,7 +801,7 @@ extension LocalDeclTypeChecker {
         var functionTypeContext = ctx.copying(scope: localFunctionScope)
         functionTypeContext.inheritedOptInMarkers.formUnion(localFunOptInMarkers)
         for (typeParam, typeParamSymbol) in zip(typeParams, typeParameterSymbols) {
-            let upperBounds = typeParam.upperBounds.compactMap { boundRef in
+            let upperBounds = typeParam.upperBounds.map { boundRef in
                 driver.helpers.resolveTypeRef(
                     boundRef,
                     ast: ast,
@@ -856,7 +834,7 @@ extension LocalDeclTypeChecker {
                 diagnostics: ctx.sema.diagnostics, inferenceContext: functionTypeContext, usageRange: range
             )
         }
-        let contextReceiverTypes = contextReceivers.compactMap { contextReceiver in
+        let contextReceiverTypes = contextReceivers.map { contextReceiver in
             driver.helpers.resolveTypeRef(
                 contextReceiver.type,
                 ast: ast,
@@ -872,7 +850,7 @@ extension LocalDeclTypeChecker {
             (declaration: ContextReceiverDecl, symbol: SymbolID, type: TypeID)
         ] = contextReceivers.enumerated().compactMap { index, declaration
             -> (declaration: ContextReceiverDecl, symbol: SymbolID, type: TypeID)? in
-            guard declaration.isContextParameter, contextReceiverTypes.indices.contains(index) else {
+            guard declaration.isContextParameter else {
                 return nil
             }
             let symbol = sema.symbols.define(
@@ -925,7 +903,7 @@ extension LocalDeclTypeChecker {
                     inferenceContext: functionTypeContext,
                     usageRange: range
                 )
-            } else if let expectedParameterTypes, expectedParameterTypes.indices.contains(index) {
+            } else if let expectedParameterTypes {
                 expectedParameterTypes[index]
             } else {
                 sema.types.anyType
@@ -1211,40 +1189,7 @@ extension LocalDeclTypeChecker {
         }
 
         if case let .expr(bodyExprID, _) = body {
-            if sema.bindings.isRangeExpr(bodyExprID) {
-                sema.bindings.markRangeSymbol(funSymbol)
-                if sema.bindings.isCharRangeExpr(bodyExprID) {
-                    sema.bindings.markCharRangeSymbol(funSymbol)
-                }
-                if sema.bindings.isUIntRangeExpr(bodyExprID) {
-                    sema.bindings.markUIntRangeSymbol(funSymbol)
-                }
-                if sema.bindings.isULongRangeExpr(bodyExprID) {
-                    sema.bindings.markULongRangeSymbol(funSymbol)
-                }
-                if sema.bindings.isFloatingPointRangeExpr(bodyExprID) {
-                    sema.bindings.markFloatingPointRangeSymbol(funSymbol)
-                    if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: bodyExprID) {
-                        sema.bindings.bindFloatingPointRangeElementType(
-                            elementType,
-                            forSymbol: funSymbol,
-                            endExclusive: sema.bindings.isOpenFloatingPointRangeExpr(bodyExprID)
-                        )
-                    }
-                }
-            }
-            if sema.bindings.isCollectionExpr(bodyExprID) {
-                sema.bindings.markCollectionSymbol(funSymbol)
-            }
-            if sema.bindings.isFlowExpr(bodyExprID) {
-                sema.bindings.markFlowSymbol(funSymbol)
-                if let flowElementType = sema.bindings.flowElementType(forExpr: bodyExprID) {
-                    sema.bindings.bindFlowElementType(flowElementType, forSymbol: funSymbol)
-                }
-            }
-            if let deferredElementType = sema.bindings.deferredElementType(forExpr: bodyExprID) {
-                sema.bindings.bindDeferredElementType(deferredElementType, forSymbol: funSymbol)
-            }
+            sema.bindings.propagateValueMarks(from: bodyExprID, to: funSymbol)
         }
 
         driver.declChecker.diagnoseImplicitNothingReturnType(

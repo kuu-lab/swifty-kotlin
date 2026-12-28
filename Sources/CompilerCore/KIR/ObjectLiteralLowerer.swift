@@ -26,11 +26,10 @@ final class ObjectLiteralLowerer {
                 exprID,
                 objectDecl: objectDecl,
                 objectSymbol: classType.classSymbol,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
+                shared: KIRLoweringSharedContext(
+                    ast: ast, sema: sema, arena: arena, interner: interner,
+                    propertyConstantInitializers: propertyConstantInitializers
+                ),
                 instructions: &instructions
             )
         }
@@ -82,14 +81,13 @@ final class ObjectLiteralLowerer {
             // instance binding and any outer locals it captures survive.
             let nominalScopeSnapshot = driver.ctx.saveScope()
             let objectValue = lowerStoredObjectLiteralExpr(
-                    exprID,
-                    objectDecl: objectDecl,
-                    objectSymbol: ownerSymbol,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
+                exprID,
+                objectDecl: objectDecl,
+                objectSymbol: ownerSymbol,
+                shared: KIRLoweringSharedContext(
+                    ast: ast, sema: sema, arena: arena, interner: interner,
+                    propertyConstantInitializers: propertyConstantInitializers
+                ),
                 instructions: &instructions
             )
             driver.ctx.restoreScope(nominalScopeSnapshot)
@@ -156,13 +154,7 @@ final class ObjectLiteralLowerer {
                     ctorFQName: ctorFQName,
                     classDecl: classDecl,
                     ownerSymbol: ownerSymbol,
-                    shared: KIRLoweringSharedContext(
-                        ast: ast,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        propertyConstantInitializers: propertyConstantInitializers
-                    )
+                    shared: shared
                 )
                 for ctorDeclID in ctorDecls {
                     driver.ctx.appendGeneratedCallableDecl(ctorDeclID)
@@ -179,25 +171,19 @@ final class ObjectLiteralLowerer {
         _ exprID: ExprID,
         objectDecl: ObjectDecl,
         objectSymbol: SymbolID,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        shared: KIRLoweringSharedContext,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
+        let ast = shared.ast
+        let sema = shared.sema
+        let arena = shared.arena
+        let interner = shared.interner
+        let propertyConstantInitializers = shared.propertyConstantInitializers
         let objectValueType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
         let emittedNominal = ensureObjectLiteralNominalDecl(exprID: exprID, objectSymbol: objectSymbol, arena: arena)
         if emittedNominal {
             let scopeSnapshot = driver.ctx.saveScope()
             defer { driver.ctx.restoreScope(scopeSnapshot) }
-            let shared = KIRLoweringSharedContext(
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
             lowerObjectLiteralNestedMembers(objectDecl, shared: shared)
             lowerObjectLiteralMemberFunctions(objectDecl, shared: shared)
             lowerObjectLiteralPropertyAccessors(
@@ -292,13 +278,7 @@ final class ObjectLiteralLowerer {
         // the lateinit read path would take for a live value).
         let lateinitSentinelSymbols = driver.lateinitSentinelPropertySymbols(
             objectDecl.memberProperties,
-            shared: KIRLoweringSharedContext(
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
+            shared: shared
         )
         for propertySymbol in lateinitSentinelSymbols {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
@@ -336,11 +316,7 @@ final class ObjectLiteralLowerer {
             objectDecl,
             objectSymbol: objectSymbol,
             objectValue: objectValue,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
+            shared: shared,
             instructions: &instructions
         )
 
@@ -351,13 +327,7 @@ final class ObjectLiteralLowerer {
             ownerSymbol: objectSymbol,
             receiverID: objectValue,
             superTypeEntries: objectDecl.superTypeEntries,
-            shared: KIRLoweringSharedContext(
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            ),
+            shared: shared,
             body: &delegationBody
         )
         instructions = delegationBody.instructions
@@ -443,13 +413,7 @@ final class ObjectLiteralLowerer {
                     propSymbol: propertySymbol,
                     sema: sema,
                     arena: arena,
-                    shared: KIRLoweringSharedContext(
-                        ast: ast,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        propertyConstantInitializers: propertyConstantInitializers
-                    ),
+                    shared: shared,
                     body: &emitContext
                 )
                 instructions = emitContext.instructions
@@ -488,13 +452,14 @@ final class ObjectLiteralLowerer {
         _ objectDecl: ObjectDecl,
         objectSymbol: SymbolID,
         objectValue: KIRExprID,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        shared: KIRLoweringSharedContext,
         instructions: inout [KIRInstruction]
     ) {
+        let ast = shared.ast
+        let sema = shared.sema
+        let arena = shared.arena
+        let interner = shared.interner
+        let propertyConstantInitializers = shared.propertyConstantInitializers
         guard let superclassSymbol = sema.symbols.directSupertypes(for: objectSymbol).first(where: {
             let kind = sema.symbols.symbol($0)?.kind
             return kind == .class || kind == .enumClass
@@ -578,10 +543,7 @@ final class ObjectLiteralLowerer {
             callBinding: callBinding,
             sourceArgExprs: objectDecl.superTypeConstructorArgs.map(\.expr),
             result: resultID,
-            shared: KIRLoweringSharedContext(
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            ),
+            shared: shared,
             body: &body
         )
         instructions = body.instructions

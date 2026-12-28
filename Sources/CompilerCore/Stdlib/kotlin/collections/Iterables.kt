@@ -38,19 +38,49 @@ internal fun <T> Iterable<T>.collectionSizeOrDefault(default: Int): Int =
     if (this is Collection<*>) (this as Collection<*>).size else default
 
 public fun <T> Iterable<T>.toList(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) result.add(element)
+    if (this is Collection<*>) {
+        val count = this.size
+        if (count == 0) return emptyList<T>()
+        if (count == 1) {
+            val element = if (this is List<*>) this[0] as T else this.iterator().next()
+            return listOf(element)
+        }
+        return this.toMutableList()
+    }
+    val result = this.toMutableList()
+    if (result.size == 0) return emptyList<T>()
+    if (result.size == 1) return listOf(result[0])
     return result
 }
 
 public fun <T> Iterable<T>.drop(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return toList()
+    if (this is Collection<*>) {
+        val resultSize = size - n
+        if (resultSize <= 0) return emptyList()
+        if (resultSize == 1) return listOf(last())
+        if (this is List<*>) {
+            val list = this as List<T>
+            val result = ArrayList<T>(resultSize)
+            if (list is RandomAccess) {
+                for (index in n until list.size) result.add(list[index])
+            } else {
+                val cursor = list.listIterator(n)
+                while (cursor.hasNext()) result.add(cursor.next())
+            }
+            return result
+        }
+    }
 
     val result = mutableListOf<T>()
     var count = 0
     for (element in this) {
         if (count >= n) result.add(element) else count += 1
+    }
+    if (this !is Collection<*>) {
+        if (result.size == 0) return emptyList<T>()
+        if (result.size == 1) return listOf(result[0])
     }
     return result
 }
@@ -95,7 +125,7 @@ public fun <T> Iterable<T>.toMutableSet(): MutableSet<T> {
 }
 
 public fun <T> Iterable<T>.toHashSet(): HashSet<T> {
-    val result = HashSet<T>()
+    val result = HashSet<T>(mapCapacity(collectionSizeOrDefault(12)))
     for (element in this) result.add(element)
     return result
 }
@@ -260,8 +290,7 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
         val currentIndex = index
         if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
         index += 1
-        val nestedIterator = transform(currentIndex, element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
+        addAllIterable(destination, transform(currentIndex, element))
     }
     return destination
 }
@@ -308,6 +337,13 @@ public fun <K, V, M : MutableMap<in K, in V>> Iterable<Pair<K, V>>.toMap(destina
 public fun <T> Iterable<T>.toSet(): Set<T> {
     val result = mutableSetOf<T>()
     for (element in this) result.add(element)
+    if (this !is Collection<*>) {
+        return when (result.size) {
+            0 -> emptySet()
+            1 -> setOf(result.iterator().next())
+            else -> result as Set<T>
+        }
+    }
     return result as Set<T>
 }
 
@@ -415,10 +451,13 @@ public inline fun <T> Iterable<T>.last(predicate: (T) -> Boolean): T {
     return last as T
 }
 
+@Suppress("UNCHECKED_CAST")
 public fun <@kotlin.internal.OnlyInputTypes T> Iterable<T>.lastIndexOf(element: T): Int {
+    if (this is List<*>) return (this as List<T>).lastIndexOf(element)
     var lastIndex = -1
     var index = 0
     for (item in this) {
+        checkIndexOverflow(index)
         if (__valuesEqual(element, item)) lastIndex = index
         index++
     }
@@ -583,6 +622,10 @@ public fun <T> Iterable<T>.take(n: Int): List<T> {
         count += 1
         if (count == n) break
     }
+    if (this !is Collection<*>) {
+        if (result.size == 0) return emptyList<T>()
+        if (result.size == 1) return listOf(result[0])
+    }
     return result
 }
 
@@ -650,11 +693,12 @@ public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
 }
 
 public fun <T> Iterable<T>.any(): Boolean {
-    for (element in this) return true
-    return false
+    if (this is Collection<*>) return !(this as Collection<*>).isEmpty()
+    return iterator().hasNext()
 }
 
 public inline fun <T> Iterable<T>.any(predicate: (T) -> Boolean): Boolean {
+    if (this is Collection<*> && (this as Collection<*>).isEmpty()) return false
     for (element in this) {
         if (predicate(element)) return true
     }
@@ -662,6 +706,7 @@ public inline fun <T> Iterable<T>.any(predicate: (T) -> Boolean): Boolean {
 }
 
 public inline fun <T> Iterable<T>.all(predicate: (T) -> Boolean): Boolean {
+    if (this is Collection<*> && (this as Collection<*>).isEmpty()) return true
     for (element in this) {
         if (!predicate(element)) return false
     }
@@ -708,7 +753,9 @@ public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
 // KSP-979: The counter is checked after the previous increment wraps negative,
 // allowing the candidate at Int.MAX_VALUE to be evaluated before the next
 // iteration reports overflow, matching the Kotlin stdlib contract.
+@Suppress("UNCHECKED_CAST")
 public fun <@kotlin.internal.OnlyInputTypes T> Iterable<T>.indexOf(element: T): Int {
+    if (this is List<*>) return (this as List<T>).indexOf(element)
     var index = 0
     for (item in this) {
         if (index < 0) throw ArithmeticException("Index overflow has happened.")

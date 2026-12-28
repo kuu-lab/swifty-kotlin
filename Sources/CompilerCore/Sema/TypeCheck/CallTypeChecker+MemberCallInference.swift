@@ -386,10 +386,7 @@ extension CallTypeChecker {
         {
             return true
         }
-        if let declFileID = sema.symbols.sourceFileID(for: candidate) ?? symbol.declSite?.start.file,
-           let sourceManager = ctx.visibilityChecker.sourceManager,
-           sourceManager.origin(of: declFileID)?.isBundledStdlib == true
-        {
+        if isDeclaredInBundledStdlib(candidate, symbol: symbol, ctx: ctx) {
             return true
         }
         return allowsSyntheticStub && symbol.flags.contains(.synthetic)
@@ -466,7 +463,15 @@ extension CallTypeChecker {
         {
             return true
         }
-        if let declFileID = sema.symbols.sourceFileID(for: nominalID) ?? nominal.declSite?.start.file,
+        return isDeclaredInBundledStdlib(nominalID, symbol: nominal, ctx: ctx)
+    }
+
+    private func isDeclaredInBundledStdlib(
+        _ symbolID: SymbolID,
+        symbol: SemanticSymbol,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        if let declFileID = ctx.sema.symbols.sourceFileID(for: symbolID) ?? symbol.declSite?.start.file,
            let sourceManager = ctx.visibilityChecker.sourceManager,
            sourceManager.origin(of: declFileID)?.isBundledStdlib == true
         {
