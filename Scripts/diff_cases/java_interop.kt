@@ -563,6 +563,17 @@ private fun caseReaderUseLinesContracts() {
     val raw: Reader = success
     val lines = raw.useLines { values: Sequence<String> -> values.toList().joinToString("|") }
     println("$lines/${success.closed}")
+    val readiness = java.io.StringReader("x")
+    println(readiness.ready())
+    readiness.read()
+    println(readiness.ready())
+    println(java.io.StringReader("").ready())
+    readiness.close()
+    try {
+        println(readiness.ready())
+    } catch (e: java.io.IOException) {
+        println(e.javaClass.simpleName)
+    }
     val failure = TrackingReader()
     val buffered = BufferedReader(failure)
     try {
