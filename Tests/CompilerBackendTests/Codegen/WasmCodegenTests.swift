@@ -2943,6 +2943,17 @@ struct WasmCodegenTests {
         function(82, "numberErrorType", [], [
             .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.NumberFormatException"))),
         ])
+        function(83, "longType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.Long"))),
+        ])
+        let unboxValue = arena.appendExpr(.symbolRef(parameter.symbol))
+        let unboxed = arena.appendExpr(.unit)
+        function(84, "unboxLong", [parameter], [
+            .constValue(result: unboxValue, value: .symbolRef(parameter.symbol)),
+            .call(callee: interner.intern("__kk_wasm_unbox_long"), arguments: [unboxValue],
+                  result: unboxed, canThrow: false),
+            .returnValue(unboxed),
+        ])
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -2963,12 +2974,17 @@ struct WasmCodegenTests {
             for (let mode = 0; mode < 8; ++mode) {
                 const numeric = expected[i][mode >= 4 ? 1 : 0];
                 const nullable = mode % 4 >= 2;
-                // Long.MIN_VALUE collides with this backend's nullable raw ABI
-                // null sentinel; do not pin that separate representation bug.
-                if (mode >= 6 && numeric === "-9223372036854775808") continue;
                 const value = e["parse"+mode](input), error=e.lastError();
                 if (numeric !== null) {
-                    assert.equal(value,BigInt(numeric),"value "+i+" mode "+mode);
+                    if (mode >= 6 && numeric === "-9223372036854775808") {
+                        assert.notEqual(value,-9223372036854775808n,"valid minimum must not be null");
+                        const v=new DataView(e.memory.buffer);
+                        assert.equal(v.getBigInt64(Number(value)-16,true),e.longType());
+                        assert.equal(v.getBigInt64(Number(value)+16,true),BigInt(numeric));
+                        assert.equal(e.unboxLong(value),BigInt(numeric));
+                    } else {
+                        assert.equal(value,BigInt(numeric),"value "+i+" mode "+mode);
+                    }
                     assert.equal(error,0n);
                 } else if (nullable) {
                     assert.equal(value,-9223372036854775808n);
@@ -2986,7 +3002,7 @@ struct WasmCodegenTests {
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "276 decimal ABI cases\n")
+        #expect(output.stdout == "280 decimal ABI cases\n")
     }
 
     @Test
