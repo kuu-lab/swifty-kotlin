@@ -181,19 +181,9 @@ extension LeanParser {
     }()
 
     static func callableInvokeABISelection(
-        contextReceiverCount: UInt64,
-        valueParameterCount: UInt64,
-        hasExtensionReceiver: UInt8,
-        isSuspend: UInt8
+        _ input: CallableInvokeABIInput
     ) -> CallableInvokeABIResult? {
-        callableInvokeABIScalarBinding?.call(
-            CallableInvokeABIInput(
-                contextReceiverCount: contextReceiverCount,
-                valueParameterCount: valueParameterCount,
-                hasExtensionReceiver: hasExtensionReceiver,
-                isSuspend: isSuspend
-            )
-        )
+        callableInvokeABIScalarBinding?.call(input)
     }
 }
 
