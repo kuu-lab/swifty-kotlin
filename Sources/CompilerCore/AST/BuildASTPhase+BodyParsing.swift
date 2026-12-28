@@ -478,9 +478,7 @@ extension BuildASTPhase {
 
     static func canAcceptTrailingLambda<C: BidirectionalCollection>(on tokens: C) -> Bool where C.Element == Token {
         let words = tokens.map { trailingLambdaTokenWord($0.kind) }
-        var input: [UInt64] = [UInt64(words.count)]
-        input.append(contentsOf: words)
-        return requireLeanResult(LeanParser.trailingLambdaAcceptance(input))
+        return requireLeanResult(LeanParser.trailingLambdaAcceptance(words: words))
     }
 
     func parseStatementGroup(
