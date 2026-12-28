@@ -61,20 +61,53 @@ final class DispatchLSPDebounceScheduler: LSPDebounceScheduler, @unchecked Senda
         after delay: DispatchTimeInterval,
         operation: @escaping @Sendable () -> Void
     ) -> any LSPScheduledTask {
-        let workItem = DispatchWorkItem(block: operation)
+        let pending = DispatchLSPPendingOperation(operation)
+        let workItem = DispatchWorkItem { pending.run() }
         queue.asyncAfter(deadline: .now() + delay, execute: workItem)
-        return DispatchLSPScheduledTask(workItem: workItem)
+        return DispatchLSPScheduledTask(workItem: workItem, pending: pending)
+    }
+}
+
+// The dispatch queue may retain a canceled work item until its deadline. Keep
+// the captured document text in this one-shot slot, not in the queued closure.
+final class DispatchLSPPendingOperation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var operation: (@Sendable () -> Void)?
+
+    init(_ operation: @escaping @Sendable () -> Void) {
+        self.operation = operation
+    }
+
+    private func take() -> (@Sendable () -> Void)? {
+        lock.lock()
+        defer { lock.unlock() }
+        // Retain the returned closure until after unlocking so releasing its
+        // captures (which can run arbitrary deinits) never holds the mutex.
+        let result = operation
+        operation = nil
+        return result
+    }
+
+    func run() {
+        take()?()
+    }
+
+    func cancel() {
+        _ = take()
     }
 }
 
 private final class DispatchLSPScheduledTask: LSPScheduledTask, @unchecked Sendable {
     private let workItem: DispatchWorkItem
+    private let pending: DispatchLSPPendingOperation
 
-    init(workItem: DispatchWorkItem) {
+    init(workItem: DispatchWorkItem, pending: DispatchLSPPendingOperation) {
         self.workItem = workItem
+        self.pending = pending
     }
 
     func cancel() {
+        pending.cancel()
         workItem.cancel()
     }
 }
@@ -102,38 +135,73 @@ public final class DocumentStore {
         public var text: String
     }
 
-    private var documents: [String: Document] = [:]
+    enum Admission: Equatable {
+        case accepted
+        case rejected(removedExisting: Bool)
+    }
 
-    public init() {}
+    private struct Entry {
+        let document: Document
+        let textBytes: Int
+    }
+
+    private let maximumDocuments: Int
+    private let maximumTextBytes: Int
+    private var documents: [String: Entry] = [:]
+    private(set) var totalTextBytes = 0
+    var documentCount: Int { documents.count }
+
+    public convenience init() {
+        self.init(maximumDocuments: 256, maximumTextBytes: 128 * 1024 * 1024)
+    }
+
+    init(maximumDocuments: Int, maximumTextBytes: Int) {
+        self.maximumDocuments = max(0, maximumDocuments)
+        self.maximumTextBytes = max(0, maximumTextBytes)
+    }
 
     public func open(uri: String, version: Int?, text: String) {
-        documents[uri] = Document(version: version, text: text)
+        _ = admit(uri: uri, version: version, text: text)
     }
 
     public func update(uri: String, version: Int?, text: String) {
-        if var existing = documents[uri] {
-            existing.version = version
-            existing.text = text
-            documents[uri] = existing
-        } else {
-            documents[uri] = Document(version: version, text: text)
+        _ = admit(uri: uri, version: version, text: text)
+    }
+
+    // Do not evict an unrelated open document: clients may continue requesting
+    // its semantic state. A rejected replacement drops the now-stale snapshot
+    // and reports its removal so the Server can invalidate pending analysis.
+    func admit(uri: String, version: Int?, text: String) -> Admission {
+        let existing = documents[uri]
+        let remainingBytes = totalTextBytes - (existing?.textBytes ?? 0)
+        let textBytes = text.utf8.count
+        guard (existing != nil || documents.count < maximumDocuments),
+              textBytes <= maximumTextBytes - remainingBytes
+        else {
+            close(uri: uri)
+            return .rejected(removedExisting: existing != nil)
         }
+        documents[uri] = Entry(document: Document(version: version, text: text), textBytes: textBytes)
+        totalTextBytes = remainingBytes + textBytes
+        return .accepted
     }
 
     public func close(uri: String) {
-        documents.removeValue(forKey: uri)
+        if let existing = documents.removeValue(forKey: uri) {
+            totalTextBytes -= existing.textBytes
+        }
     }
 
     public func document(for uri: String) -> Document? {
-        documents[uri]
+        documents[uri]?.document
     }
 
     public func text(for uri: String) -> String? {
-        documents[uri]?.text
+        documents[uri]?.document.text
     }
 
     public func version(for uri: String) -> Int? {
-        documents[uri]?.version
+        documents[uri]?.document.version
     }
 
 }

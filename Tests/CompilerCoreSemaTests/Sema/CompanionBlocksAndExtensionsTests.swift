@@ -148,6 +148,33 @@ struct CompanionBlocksAndExtensionsTests {
         """
         let context = try semaContext(from: source, includeStdlib: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let extensionOwner = try #require(context.symbol("ExtensionTarget"))
+        var checked = Set<String>()
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .callableRef(receiver, member, _) = ast.arena.expr(id),
+                  let receiver,
+                  case let .nameRef(name, _) = ast.arena.expr(receiver),
+                  context.interner.resolve(name) == "ExtensionTarget"
+            else { continue }
+            let target = try #require(sema.bindings.identifierSymbol(for: id))
+            let targetName = context.interner.resolve(member)
+            #expect(!sema.bindings.isUnboundCallableRef(id))
+            #expect(sema.symbols.symbol(target)?.name == member)
+            let receiverType = try #require(targetName == "value"
+                ? sema.symbols.functionSignature(for: target)?.receiverType
+                : sema.symbols.extensionPropertyReceiverType(for: target))
+            guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                Issue.record("Expected the declared companion extension receiver")
+                continue
+            }
+            #expect(classType.classSymbol == extensionOwner)
+            checked.insert(targetName)
+        }
+        #expect(checked == ["value", "text"])
     }
 
     @Test

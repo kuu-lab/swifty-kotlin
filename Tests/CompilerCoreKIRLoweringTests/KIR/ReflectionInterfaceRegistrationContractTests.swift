@@ -54,6 +54,15 @@ struct PropertyReferenceInterfaceRegistrationLeanTests {
                       case .stringStruct = sema.types.kind(of: implementation.returnType),
                       let result = call.result
                 else { return false }
+                // The typed getter implementation must retain its synthetic receiver
+                // and return the selected (direct or dispatched) value.
+                guard let receiver = implementation.params.first,
+                      case .classType = sema.types.kind(of: receiver.type),
+                      implementation.body.contains(where: { instruction in
+                          if case .returnValue = instruction { return true }
+                          return false
+                      })
+                else { return false }
                 // ABI lowering may add a unary packing conversion before the return.
                 return bridge.body.contains(.returnValue(result)) || calls.contains { conversion in
                     guard conversion.index > call.index, conversion.arguments == [result],
@@ -183,6 +192,60 @@ struct KClassAncestorRegistrationTests {
     }
 
     @Test
+    func reflectionRegistrationConstantsKeepArenaTypesAndArgumentOrder() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let outer = defineFixtureClass("Outer", fixture: fixture)
+        let nested = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "Outer", "Nested"])
+        fixture.symbols.setParentSymbol(outer, for: nested)
+        let factory = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "makeAnnotation"])
+        let arena = fixture.kirArena
+        let token = arena.appendTemporary(type: fixture.types.intType)
+        var body: [KIRInstruction] = []
+        emitKClassDisplayNameRegistration(
+            symbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body
+        )
+        emitKClassCompanionAndNestedRegistration(
+            classSymbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body
+        )
+        emitKClassAnnotationRegistration(
+            objectSymbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body,
+            annotations: [MetadataAnnotationRecord(
+                annotationFQName: "pkg.Mark", arguments: ["one", "two"], retention: .runtime, factorySymbol: factory
+            )]
+        )
+        let calls = kirCalls(in: body)
+        try #require(calls.count == 3)
+        let nestedToken = RuntimeTypeCheckToken.encode(
+            type: classType(nested, fixture: fixture), sema: fixture.sema, interner: fixture.interner
+        )
+        let expectedValues: [[KIRExprKind]] = [
+            [.stringLiteral(fixture.interner.intern("pkg.Outer"))],
+            [.intLiteral(nestedToken), .stringLiteral(fixture.interner.intern("pkg.Outer.Nested"))],
+            [.stringLiteral(fixture.interner.intern("pkg.Mark")), .stringLiteral(fixture.interner.intern("one|two")),
+             .intLiteral(2), .symbolRef(factory)],
+        ]
+        let expectedTypes = [
+            [fixture.types.intType],
+            [fixture.types.intType, fixture.types.stringType],
+            [fixture.types.stringType, fixture.types.stringType, fixture.types.intType, fixture.types.anyType],
+        ]
+        for (index, call) in calls.enumerated() {
+            #expect(call.arguments.first == token && !call.canThrow)
+            let payload = Array(call.arguments.dropFirst())
+            #expect(payload.compactMap(arena.expr) == expectedValues[index])
+            #expect(payload.compactMap(arena.exprType) == expectedTypes[index])
+            let emitted = zip(payload, expectedValues[index]).map { id, value in
+                KIRInstruction.constValue(result: id, value: value)
+            }
+            try #require(call.index >= emitted.count)
+            #expect(Array(body[(call.index - emitted.count)..<call.index]) == emitted)
+        }
+    }
+
+    @Test
     func normalClassLiteralKIRRegistersChildThenNearestAncestorOnlyOnce() {
         let fixture = makeKIRDirectLoweringFixture()
         let base = defineFixtureClass("NormalBase", fixture: fixture)
@@ -242,6 +305,42 @@ struct KClassAncestorRegistrationTests {
             .metadata("CycleRoot"),
             .sealedEdge(parent: "CycleRoot", child: "CycleLeaf"),
         ])
+    }
+
+    @Test
+    func kTypeNullabilityKeepsPlatformAndIntersectionReflectionPolicy() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let types = fixture.types
+        let nullableInt = types.makeNullable(types.intType)
+        let nullableString = types.makeNullable(types.stringType)
+        let nullableIntersection = types.make(.intersection([nullableInt, nullableString]))
+        #expect(types.nullability(of: nullableIntersection) == .nullable)
+        let nominal = defineFixtureClass("NullableNominal", fixture: fixture)
+        let function = types.make(.functionType(FunctionType(params: [], returnType: types.unitType, nullability: .nullable)))
+        let kclass = types.make(.kClassType(KClassType(argument: types.intType, nullability: .nullable)))
+        let cases: [(TypeID, Int64)] = [
+            (types.make(.error), 0), (types.unitType, 0),
+            (types.make(.nullableUnit), 1), (types.make(.platformUnit), 0),
+            (types.make(.nothing(.nonNull)), 0), (types.make(.nothing(.nullable)), 1),
+            (types.intType, 0), (nullableInt, 1), (nullableString, 1),
+            (types.make(.stringStruct(.platformType)), 0),
+            (types.anyType, 0), (types.nullableAnyType, 1),
+            (types.makeNullable(classType(nominal, fixture: fixture)), 1),
+            (function, 1), (kclass, 1), (nullableIntersection, 0),
+        ]
+        for (type, expected) in cases {
+            var instructions: [KIRInstruction] = []
+            let result = fixture.driver.lowerKTypeExpr(
+                for: type, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, instructions: &instructions, registerClassMetadata: false
+            )
+            let call = try #require(kirCalls(in: instructions).last)
+            #expect(call.result == result && !call.canThrow)
+            let nullability = try #require(call.arguments.last)
+            #expect(fixture.kirArena.expr(nullability) == .intLiteral(expected))
+            #expect(fixture.kirArena.exprType(nullability) == types.intType)
+            #expect(instructions.contains(.constValue(result: nullability, value: .intLiteral(expected))))
+        }
     }
 }
 #endif

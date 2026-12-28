@@ -1936,21 +1936,24 @@ def tlaPendingBracedBodyHeader (words : List Nat) : Bool :=
 def tlaCallReceiverPrefix (w : Nat) : Bool :=
   tlaIdentifierLike w || tlaRParen w || tlaRBracket w || tlaRBrace w || tlaGreaterThan w
 
-/-- Input is reversed, so the token preceding a candidate opening paren is the
-    next list element. -/
-def tlaCallSuffixRev : List Nat → Nat → Bool
+@[specialize] private def tlaSuffixRev (opens closes receiver : Nat → Bool) : List Nat → Nat → Bool
   | [], _ => false
   | w :: rest, depth =>
     let nextDepth :=
-      if tlaRParen w then depth + 1
-      else if tlaLParen w then depth - 1
+      if closes w then depth + 1
+      else if opens w then depth - 1
       else depth
-    if tlaLParen w && nextDepth == 0 then
+    if opens w && nextDepth == 0 then
       match rest with
-      | previous :: _ => tlaCallReceiverPrefix previous
+      | previous :: _ => receiver previous
       | [] => false
     else
-      tlaCallSuffixRev rest nextDepth
+      tlaSuffixRev opens closes receiver rest nextDepth
+
+/-- Input is reversed, so the token preceding a candidate opening paren is the
+    next list element. -/
+def tlaCallSuffixRev : List Nat → Nat → Bool :=
+  tlaSuffixRev tlaLParen tlaRParen tlaCallReceiverPrefix
 
 def tlaEndsWithCallArgumentList (words : List Nat) : Bool :=
   tlaCallSuffixRev words.reverse 0
@@ -1959,19 +1962,8 @@ def tlaTypeArgumentReceiverPrefix (w : Nat) : Bool :=
   tlaIdentifierLike w || tlaGreaterThan w
 
 /-- Input is reversed, matching the backward Swift scan. -/
-def tlaTypeArgumentsRev : List Nat → Nat → Bool
-  | [], _ => false
-  | w :: rest, depth =>
-    let nextDepth :=
-      if tlaGreaterThan w then depth + 1
-      else if tlaLessThan w then depth - 1
-      else depth
-    if tlaLessThan w && nextDepth == 0 then
-      match rest with
-      | previous :: _ => tlaTypeArgumentReceiverPrefix previous
-      | [] => false
-    else
-      tlaTypeArgumentsRev rest nextDepth
+def tlaTypeArgumentsRev : List Nat → Nat → Bool :=
+  tlaSuffixRev tlaLessThan tlaGreaterThan tlaTypeArgumentReceiverPrefix
 
 def tlaEndsWithNameTypeArguments (words : List Nat) : Bool :=
   tlaTypeArgumentsRev words.reverse 0

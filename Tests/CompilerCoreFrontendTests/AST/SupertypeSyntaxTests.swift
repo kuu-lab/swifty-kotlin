@@ -272,6 +272,36 @@ struct SuperTypeParsingTests {
 
 @Suite
 struct SupertypeHeaderTests {
+    @Test(arguments: [
+        ("object : Base(1), I by impl {}", 2, 0),
+        ("object : A(1), B(2), C() {}", 3, 1),
+    ])
+    func anonymousObjectKeepsEntryTypesAndLastNonemptyConstructorArgs(
+        _ source: String, _ entryCount: Int, _ expectedConstructorEntry: Int
+    ) throws {
+        // Parser-only: retain the original representation even for multiple
+        // constructor entries that may be rejected by later semantic analysis.
+        let lexed = lex(source)
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: lexed.tokens.dropLast(), interner: lexed.interner,
+            astArena: arena, diagnostics: lexed.diagnostics
+        )
+        let expression = try #require(parser.parse())
+        guard case let .objectLiteral(types, declID?, _)? = arena.expr(expression),
+              case let .objectDecl(declaration)? = arena.decl(declID)
+        else {
+            Issue.record("Expected anonymous object declaration")
+            return
+        }
+        let entries = declaration.superTypeEntries
+        try #require(entries.count == entryCount)
+        #expect(types == entries.map(\.typeRef))
+        #expect(declaration.superTypes == types)
+        #expect(declaration.superTypeConstructorArgs == entries[expectedConstructorEntry].constructorArgs)
+        #expect(!declaration.superTypeConstructorArgs.isEmpty)
+    }
+
     @Test
     func nestedDelegateObjectCommasAndBracesStayInsideItsEntry() throws {
         let (ast, ctx) = try buildASTModule(from: """
@@ -380,6 +410,30 @@ struct SupertypeHeaderTests {
             }
             return ctx.interner.resolve(callee) == "by" && args.count == 1
         })
+    }
+
+    @Test
+    func explicitDelegateMarkersStopAtFirstCommaInNonzeroSlice() throws {
+        let lexed = lex("prefix A, B by impl, C {}")
+        let tokens = lexed.tokens.dropFirst().dropLast()
+        let first = try #require(LeanParser.scanSupertypeHeader(
+            in: tokens, from: 0, mode: .anonymousObject, diagnostics: lexed.diagnostics,
+            delegateMarker: .none
+        ))
+        #expect(first.entries.map(\.range) == [0 ..< 1])
+        #expect(first.boundaryIndex == 1)
+        let delegated = try #require(LeanParser.scanSupertypeHeader(
+            in: tokens, from: 2, mode: .anonymousObject, diagnostics: lexed.diagnostics,
+            delegateMarker: .at(3)
+        ))
+        #expect(delegated.entries.map(\.range) == [2 ..< 5])
+        #expect(delegated.entries.first?.delegateIndex == 3)
+        #expect(delegated.boundaryIndex == 5)
+        let automatic = try #require(LeanParser.scanSupertypeHeader(
+            in: tokens, from: 0, mode: .classDeclaration, diagnostics: lexed.diagnostics
+        ))
+        #expect(automatic.entries.map(\.range) == [0 ..< 1, 2 ..< 5, 6 ..< 7])
+        #expect(automatic.boundaryIndex == 7)
     }
 
     @Test

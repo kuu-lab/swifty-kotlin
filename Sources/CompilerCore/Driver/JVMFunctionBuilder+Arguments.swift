@@ -108,7 +108,10 @@ extension JVMFunctionBuilder {
         var varargValues: [(JVMValue, Bool)] = []
         for (i, arg) in args.enumerated() {
             let selection = mappingPlan[i]
-            if case let .context(contextIndex) = selection {
+            let index: Int
+            let isVararg: Bool
+            switch selection {
+            case let .context(contextIndex):
                 let evaluated = try expression(arg.expr)
                 if terminated { throw JVMTerminatedExpression() }
                 let source: JVMValue
@@ -120,10 +123,6 @@ extension JVMFunctionBuilder {
                 } else { throw fail("JVM context argument does not produce a value.", arg.expr) }
                 suppliedContext[contextIndex] = try convert(source, to: contextParameterTypes[contextIndex])
                 continue
-            }
-            let index: Int
-            let isVararg: Bool
-            switch selection {
             case let .value(target):
                 index = target
                 isVararg = false
@@ -134,16 +133,9 @@ extension JVMFunctionBuilder {
                 throw fail("Invalid JVM context argument mapping.", id)
             case .invalidValue:
                 throw fail("Invalid JVM argument mapping.", id)
-            case .context:
-                throw fail("Invalid JVM context argument mapping.", id)
             }
             let evaluated: JVMValue?
-            let isNullLiteral: Bool
-            if case .nullLiteral = arena.expr(arg.expr) {
-                isNullLiteral = true
-            } else {
-                isNullLiteral = false
-            }
+            let isNullLiteral = if case .nullLiteral = arena.expr(arg.expr) { true } else { false }
             let isComposableContent = composableParameters.contains(index)
                 || program.sema.composableLambdaExprs.contains(arg.expr)
                     && program.sema.bindings.identifierSymbol(for: arg.expr) == nil
@@ -217,8 +209,9 @@ extension JVMFunctionBuilder {
         let binding = program.sema.bindings.callBinding(for: id)
         guard let symbol = binding?.chosenCallee ?? program.sema.bindings.identifierSymbol(for: id) else { return nil }
         if let binding, let metro = try importedMetroCall(binding, id: id) { return metro }
-        if let binding, let action = try importedGlanceActivityAction(binding, args: args, id: id) { return action }
-        if let binding, let builder = try importedOneTimeWorkRequestBuilder(binding, id: id) { return builder }
+        if let binding, let lowered = try JVMFrameworkClasspathExposureRules.lowerCall(
+            JVMPluginCallLoweringContext(builder: self, binding: binding, arguments: args, expression: id)
+        ) { return lowered }
         if let binding, let service = try importedContextService(binding, receiver: receiver, receiverValue: receiverValue, id: id) {
             return service
         }

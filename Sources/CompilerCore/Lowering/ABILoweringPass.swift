@@ -324,7 +324,95 @@ final class ABILoweringPass: LoweringPass {
             }
             for key in mutableIntConstants { intLiteralConstants.removeValue(forKey: key) }
 
+            func boxEnumOperand(
+                _ operand: KIRExprID, classSymbol: SymbolID,
+                types: TypeSystem, symbols: SymbolTable, into body: inout KIRLoweringEmitContext
+            ) -> KIRExprID {
+                let boxedTemp = module.arena.appendTemporary(type: types.anyType)
+                emitEnumOrdinalBoxCall(
+                    ordinal: operand, classSymbol: classSymbol, result: boxedTemp,
+                    types: types, symbols: symbols, interner: ctx.interner,
+                    arena: module.arena, sema: ctx.sema, cache: ctx.nominalDispatchCache,
+                    into: &body
+                )
+                return boxedTemp
+            }
+
+            func boxValueClassOperandIfNeeded(
+                _ operand: KIRExprID, classType: ClassType, argType: TypeID,
+                callee: InternedString, types: TypeSystem, symbols: SymbolTable,
+                into body: inout KIRLoweringEmitContext
+            ) -> KIRExprID? {
+                guard classType.nullability == .nonNull,
+                      symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true,
+                      let boxCallee = boxingCallee(
+                          argType: argType, paramType: types.anyType, callee: callee,
+                          types: types, interner: ctx.interner, boxingCalleeTable: boxingCalleeTable,
+                          symbols: symbols, preferStaticPrimitive: true
+                      )
+                else { return nil }
+                let boxedValueClass = module.arena.appendTemporary(type: types.anyType)
+                emitBoxCallWithValueClassTag(
+                    boxCallee: boxCallee, value: operand, rawSourceKind: types.kind(of: argType),
+                    result: boxedValueClass, resultType: types.anyType,
+                    types: types, symbols: symbols, interner: ctx.interner,
+                    arena: module.arena, sema: ctx.sema, cache: ctx.nominalDispatchCache,
+                    into: &body
+                )
+                return boxedValueClass
+            }
+
             let functionReturnKind: TypeKind? = types.map { $0.kind(of: function.returnType) }
+
+            func appendCallWithResultConversion(
+                result: KIRExprID?,
+                thrownResult: KIRExprID?,
+                conversion: (classSymbol: SymbolID, boxing: Bool, returnType: TypeID)?,
+                unbox: (InternedString, TypeID)?,
+                at index: inout Int,
+                into body: inout KIRLoweringEmitContext,
+                makeCall: (KIRExprID?) -> KIRInstruction
+            ) {
+                func appendRawCall(
+                    type: TypeID,
+                    at index: inout Int,
+                    into body: inout KIRLoweringEmitContext
+                ) -> KIRExprID {
+                    let tempResult = module.arena.appendTemporary(type: type)
+                    body.append(makeCall(tempResult))
+                    if thrownResult != nil {
+                        let nextIdx = index + 1
+                        if nextIdx < function.body.count,
+                           case .jumpIfNotNull = function.body[nextIdx]
+                        {
+                            body.append(function.body[nextIdx])
+                            index += 1
+                        }
+                    }
+                    return tempResult
+                }
+
+                if let conversion, let result, let types, let symbols {
+                    let tempResult = appendRawCall(type: conversion.returnType, at: &index, into: &body)
+                    appendValueClassResultConversion(
+                        conversion: conversion,
+                        from: tempResult,
+                        to: result,
+                        module: module,
+                        types: types,
+                        symbols: symbols,
+                        interner: ctx.interner,
+                        into: &body
+                    )
+                } else if let (unboxCallee, returnType) = unbox, let result {
+                    let tempResult = appendRawCall(type: returnType, at: &index, into: &body)
+                    emitNonThrowingCall(
+                        callee: unboxCallee, arg: tempResult, result: result, into: &body
+                    )
+                } else {
+                    body.append(makeCall(result))
+                }
+            }
 
             var idx = 0
             while idx < function.body.count {
@@ -391,9 +479,7 @@ final class ABILoweringPass: LoweringPass {
                             checkCallee: listViewCheckCallee, newBody: &newBody
                         )
                     }
-                    let vcIsClosureRelated = module.nonThrowingClosureCallees.contains(vcCallee)
-                    let vcCanThrow = !vcIsClosureRelated
-                        && !nonThrowingCalleeSet.contains(vcCallee)
+                    let vcCanThrow = !nonThrowingCalleeSet.contains(vcCallee)
                     let vcBoxedArguments: [KIRExprID] = if let vcSignature, let types {
                         applyArgumentBoxing(
                             arguments: vcArguments,
@@ -440,78 +526,21 @@ final class ABILoweringPass: LoweringPass {
                         rawValueReturningCallees: typeCheckValueCallees,
                         boxedReturnCallees: unboxSkipCallees
                     )
-                    if let vcResultConversion, let vcResult, let types, let symbols {
-                        let tempResult = module.arena.appendTemporary(
-                            type: vcResultConversion.returnType
-                        )
-                        newBody.append(.virtualCall(
+                    appendCallWithResultConversion(
+                        result: vcResult, thrownResult: vcThrownResult,
+                        conversion: vcResultConversion, unbox: vcUnbox,
+                        at: &idx, into: &newBody
+                    ) { callResult in
+                        .virtualCall(
                             symbol: vcSymbol,
                             callee: vcCallee,
                             receiver: vcBoxedReceiver,
                             arguments: vcBoxedArguments,
-                            result: tempResult,
+                            result: callResult,
                             canThrow: vcCanThrow,
                             thrownResult: vcThrownResult,
                             dispatch: vcDispatch
-                        ))
-                        if vcThrownResult != nil {
-                            let nextIdx = idx + 1
-                            if nextIdx < function.body.count,
-                               case .jumpIfNotNull = function.body[nextIdx]
-                            {
-                                newBody.append(function.body[nextIdx])
-                                idx += 1
-                            }
-                        }
-                        appendValueClassResultConversion(
-                            conversion: vcResultConversion,
-                            from: tempResult,
-                            to: vcResult,
-                            module: module,
-                            types: types,
-                            symbols: symbols,
-                            interner: ctx.interner,
-                            into: &newBody
                         )
-                    } else if let (vcUnboxCallee, vcReturnType) = vcUnbox, let vcResult {
-                        let tempResult = module.arena.appendTemporary(type: vcReturnType
-                        )
-                        newBody.append(.virtualCall(
-                            symbol: vcSymbol,
-                            callee: vcCallee,
-                            receiver: vcBoxedReceiver,
-                            arguments: vcBoxedArguments,
-                            result: tempResult,
-                            canThrow: vcCanThrow,
-                            thrownResult: vcThrownResult,
-                            dispatch: vcDispatch
-                        ))
-                        if vcThrownResult != nil {
-                            let nextIdx = idx + 1
-                            if nextIdx < function.body.count,
-                               case .jumpIfNotNull = function.body[nextIdx]
-                            {
-                                newBody.append(function.body[nextIdx])
-                                idx += 1
-                            }
-                        }
-                        emitNonThrowingCall(
-                            callee: vcUnboxCallee,
-                            arg: tempResult,
-                            result: vcResult,
-                            into: &newBody
-                        )
-                    } else {
-                        newBody.append(.virtualCall(
-                            symbol: vcSymbol,
-                            callee: vcCallee,
-                            receiver: vcBoxedReceiver,
-                            arguments: vcBoxedArguments,
-                            result: vcResult,
-                            canThrow: vcCanThrow,
-                            thrownResult: vcThrownResult,
-                            dispatch: vcDispatch
-                        ))
                     }
                     idx += 1
                     continue
@@ -530,11 +559,6 @@ final class ABILoweringPass: LoweringPass {
                    )
                 {
                     newBody.append(contentsOf: rewritten)
-                    idx += 1
-                    continue
-                }
-                if case .returnValue = instruction {
-                    newBody.append(instruction)
                     idx += 1
                     continue
                 }
@@ -574,11 +598,6 @@ final class ABILoweringPass: LoweringPass {
                    )
                 {
                     newBody.append(contentsOf: rewritten)
-                    idx += 1
-                    continue
-                }
-                if case .copy = instruction {
-                    newBody.append(instruction)
                     idx += 1
                     continue
                 }
@@ -711,7 +730,6 @@ final class ABILoweringPass: LoweringPass {
                 // Only explicitly proven non-throwing callees may bypass the
                 // channel. Closure conversion does not prove source lambda bodies
                 // non-throwing before their calls have undergone ABI lowering.
-                let isClosureRelatedCallee = module.nonThrowingClosureCallees.contains(effectiveCallee)
                 let effectiveCalleeName = ctx.interner.resolve(effectiveCallee)
                 let isFunctionValueInvoke = effectiveCalleeName == "kk_function_invoke"
                     || effectiveCalleeName.hasPrefix("kk_function_invoke_")
@@ -721,10 +739,9 @@ final class ABILoweringPass: LoweringPass {
                     || isDelegatedAccessor
                     // FunctionN.invoke forwards exceptions from an arbitrary
                     // callback, even though its own Kotlin declaration has no
-                    // throws annotation and closure analysis may mark it pure.
+                    // throws annotation.
                     || isFunctionValueInvoke
                     || (!isSyntheticAccessor
-                        && !isClosureRelatedCallee
                         && !nonThrowingCalleeSet.contains(effectiveCallee)
                         && !isNonThrowingExternalLink)
 
@@ -1018,20 +1035,10 @@ final class ABILoweringPass: LoweringPass {
                                let enumSymbol = symbols.symbol(enumClass),
                                enumBoxingHasOrdinalNameHelper(enumSymbol, symbols: symbols, interner: ctx.interner)
                             {
-                                let boxedTemp = module.arena.appendTemporary(type: types.anyType)
-                                emitEnumOrdinalBoxCall(
-                                    ordinal: boxedArguments[i],
-                                    classSymbol: enumClass,
-                                    result: boxedTemp,
-                                    types: types,
-                                    symbols: symbols,
-                                    interner: ctx.interner,
-                                    arena: module.arena,
-                                    sema: ctx.sema,
-                                    cache: ctx.nominalDispatchCache,
-                                    into: &newBody
+                                boxedArguments[i] = boxEnumOperand(
+                                    boxedArguments[i], classSymbol: enumClass,
+                                    types: types, symbols: symbols, into: &newBody
                                 )
-                                boxedArguments[i] = boxedTemp
                                 continue
                             }
                             // A value class is its raw underlying payload
@@ -1045,34 +1052,11 @@ final class ABILoweringPass: LoweringPass {
                             // tag before any payload unwrapping (KUU-3616).
                             guard let symbols,
                                   case let .classType(classType) = types.kind(of: argType),
-                                  classType.nullability == .nonNull,
-                                  symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true,
-                                  let boxCallee = boxingCallee(
-                                      argType: argType,
-                                      paramType: types.anyType,
-                                      callee: effectiveCallee,
-                                      types: types,
-                                      interner: ctx.interner,
-                                      boxingCalleeTable: boxingCalleeTable,
-                                      symbols: symbols,
-                                      preferStaticPrimitive: true
+                                  let boxedValueClass = boxValueClassOperandIfNeeded(
+                                      boxedArguments[i], classType: classType, argType: argType,
+                                      callee: effectiveCallee, types: types, symbols: symbols, into: &newBody
                                   )
                             else { continue }
-                            let boxedValueClass = module.arena.appendTemporary(type: types.anyType)
-                            emitBoxCallWithValueClassTag(
-                                boxCallee: boxCallee,
-                                value: boxedArguments[i],
-                                rawSourceKind: types.kind(of: argType),
-                                result: boxedValueClass,
-                                resultType: types.anyType,
-                                types: types,
-                                symbols: symbols,
-                                interner: ctx.interner,
-                                arena: module.arena,
-                                sema: ctx.sema,
-                                cache: ctx.nominalDispatchCache,
-                                into: &newBody
-                            )
                             boxedArguments[i] = boxedValueClass
                         default:
                             continue
@@ -1114,51 +1098,18 @@ final class ABILoweringPass: LoweringPass {
                                    enumSymbol, symbols: symbols, interner: ctx.interner
                                )
                             {
-                                let boxedTemp = module.arena.appendTemporary(type: types.anyType)
-                                emitEnumOrdinalBoxCall(
-                                    ordinal: boxedArguments[i],
-                                    classSymbol: classType.classSymbol,
-                                    result: boxedTemp,
-                                    types: types,
-                                    symbols: symbols,
-                                    interner: ctx.interner,
-                                    arena: module.arena,
-                                    sema: ctx.sema,
-                                    cache: ctx.nominalDispatchCache,
-                                    into: &newBody
+                                boxedArguments[i] = boxEnumOperand(
+                                    boxedArguments[i], classSymbol: classType.classSymbol,
+                                    types: types, symbols: symbols, into: &newBody
                                 )
-                                boxedArguments[i] = boxedTemp
                                 continue
                             }
                             guard let symbols,
-                                  classType.nullability == .nonNull,
-                                  symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true,
-                                  let boxCallee = boxingCallee(
-                                      argType: argType,
-                                      paramType: types.anyType,
-                                      callee: effectiveCallee,
-                                      types: types,
-                                      interner: ctx.interner,
-                                      boxingCalleeTable: boxingCalleeTable,
-                                      symbols: symbols,
-                                      preferStaticPrimitive: true
+                                  let boxedValueClass = boxValueClassOperandIfNeeded(
+                                      boxedArguments[i], classType: classType, argType: argType,
+                                      callee: effectiveCallee, types: types, symbols: symbols, into: &newBody
                                   )
                             else { continue }
-                            let boxedValueClass = module.arena.appendTemporary(type: types.anyType)
-                            emitBoxCallWithValueClassTag(
-                                boxCallee: boxCallee,
-                                value: boxedArguments[i],
-                                rawSourceKind: types.kind(of: argType),
-                                result: boxedValueClass,
-                                resultType: types.anyType,
-                                types: types,
-                                symbols: symbols,
-                                interner: ctx.interner,
-                                arena: module.arena,
-                                sema: ctx.sema,
-                                cache: ctx.nominalDispatchCache,
-                                into: &newBody
-                            )
                             boxedArguments[i] = boxedValueClass
                         case .primitive(let primitive, .nonNull)
                             where primitive != .double && primitive != .float && !containerIsRange:
@@ -1174,22 +1125,12 @@ final class ABILoweringPass: LoweringPass {
                                       preferStaticPrimitive: true
                                   )
                             else { continue }
-                            let boxedTemp = module.arena.appendTemporary(type: types.anyType)
-                            emitBoxCallWithValueClassTag(
-                                boxCallee: boxCallee,
-                                value: boxedArguments[i],
-                                rawSourceKind: types.kind(of: argType),
-                                result: boxedTemp,
-                                resultType: types.anyType,
-                                types: types,
-                                symbols: symbols,
-                                interner: ctx.interner,
-                                arena: module.arena,
-                                sema: ctx.sema,
-                                cache: ctx.nominalDispatchCache,
-                                into: &newBody
+                            boxedArguments[i] = emitBoxedTemporary(
+                                boxCallee: boxCallee, value: boxedArguments[i],
+                                rawSourceKind: types.kind(of: argType), resultType: types.anyType,
+                                types: types, symbols: symbols, interner: ctx.interner, arena: module.arena,
+                                sema: ctx.sema, cache: ctx.nominalDispatchCache, into: &newBody
                             )
-                            boxedArguments[i] = boxedTemp
                         default:
                             continue
                         }
@@ -1244,22 +1185,12 @@ final class ABILoweringPass: LoweringPass {
                            preferStaticPrimitive: true
                        )
                     {
-                        let boxedResult = module.arena.appendTemporary(type: types.anyType)
-                        emitBoxCallWithValueClassTag(
-                            boxCallee: boxCallee,
-                            value: firstArg,
-                            rawSourceKind: rawArgKind ?? argKind,
-                            result: boxedResult,
-                            resultType: types.anyType,
-                            types: types,
-                            symbols: symbols,
-                            interner: ctx.interner,
-                            arena: module.arena,
-                            sema: ctx.sema,
-                            cache: ctx.nominalDispatchCache,
-                            into: &newBody
+                        boxedArguments[0] = emitBoxedTemporary(
+                            boxCallee: boxCallee, value: firstArg, rawSourceKind: rawArgKind ?? argKind,
+                            resultType: types.anyType, types: types, symbols: symbols,
+                            interner: ctx.interner, arena: module.arena, sema: ctx.sema,
+                            cache: ctx.nominalDispatchCache, into: &newBody
                         )
-                        boxedArguments[0] = boxedResult
                     } else if let rawArgKind,
                        case let .classType(argClass) = rawArgKind,
                        argClass.nullability == .nonNull,
@@ -1289,7 +1220,7 @@ final class ABILoweringPass: LoweringPass {
                     }
                 }
 
-                let resolvedUnbox = resolveUnboxForCall(
+                var effectiveUnbox: (InternedString, TypeID)? = resolveUnboxForCall(
                     callSymbol: effectiveCallSymbol,
                     callee: effectiveCallee,
                     arguments: arguments,
@@ -1304,7 +1235,6 @@ final class ABILoweringPass: LoweringPass {
                     boxedReturnCallees: unboxSkipCallees
                 )
 
-                var effectiveUnbox: (InternedString, TypeID)? = resolvedUnbox
                 let needsErasedResultUnbox =
                     erasedValueAccessorCallees.contains(effectiveCallee)
                     || (effectiveCallee == genericArrayGetCallee
@@ -1352,78 +1282,21 @@ final class ABILoweringPass: LoweringPass {
                     boxedReturnCallees: unboxSkipCallees
                 )
 
-                if let valueClassResultConversion, let result, let types, let symbols {
-                    let tempResult = module.arena.appendTemporary(
-                        type: valueClassResultConversion.returnType
-                    )
-                    newBody.append(.call(
+                appendCallWithResultConversion(
+                    result: result, thrownResult: thrownResult,
+                    conversion: valueClassResultConversion, unbox: effectiveUnbox,
+                    at: &idx, into: &newBody
+                ) { callResult in
+                    .call(
                         symbol: effectiveCallSymbol,
                         callee: effectiveCallee,
                         arguments: boxedArguments,
-                        result: tempResult,
+                        result: callResult,
                         canThrow: canThrow,
                         thrownResult: thrownResult,
                         isSuperCall: isSuperCall,
                         qualifiedSuperType: qualifiedSuperType
-                    ))
-                    if thrownResult != nil {
-                        let nextIdx = idx + 1
-                        if nextIdx < function.body.count,
-                           case .jumpIfNotNull = function.body[nextIdx]
-                        {
-                            newBody.append(function.body[nextIdx])
-                            idx += 1
-                        }
-                    }
-                    appendValueClassResultConversion(
-                        conversion: valueClassResultConversion,
-                        from: tempResult,
-                        to: result,
-                        module: module,
-                        types: types,
-                        symbols: symbols,
-                        interner: ctx.interner,
-                        into: &newBody
                     )
-                } else if let (resolvedUnboxCallee, resolvedReturnType) = effectiveUnbox, let result {
-                    let tempResult = module.arena.appendTemporary(type: resolvedReturnType
-                    )
-                    newBody.append(.call(
-                        symbol: effectiveCallSymbol,
-                        callee: effectiveCallee,
-                        arguments: boxedArguments,
-                        result: tempResult,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
-                    if thrownResult != nil {
-                        let nextIdx = idx + 1
-                        if nextIdx < function.body.count,
-                           case .jumpIfNotNull = function.body[nextIdx]
-                        {
-                            newBody.append(function.body[nextIdx])
-                            idx += 1
-                        }
-                    }
-                    emitNonThrowingCall(
-                        callee: resolvedUnboxCallee,
-                        arg: tempResult,
-                        result: result,
-                        into: &newBody
-                    )
-                } else {
-                    newBody.append(.call(
-                        symbol: effectiveCallSymbol,
-                        callee: effectiveCallee,
-                        arguments: boxedArguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
                 }
                 idx += 1
             }
@@ -1517,20 +1390,10 @@ final class ABILoweringPass: LoweringPass {
             return nil
         }
         var instructions: [KIRInstruction] = []
-        let boxedResult = module.arena.appendTemporary(type: returnType)
-        emitBoxCallWithValueClassTag(
-            boxCallee: boxCallee,
-            value: value,
-            rawSourceKind: rawValueKind,
-            result: boxedResult,
-            resultType: returnType,
-            types: types,
-            symbols: symbols,
-            interner: interner,
-            arena: module.arena,
-            sema: sema,
-            cache: cache,
-            into: &instructions
+        let boxedResult = emitBoxedTemporary(
+            boxCallee: boxCallee, value: value, rawSourceKind: rawValueKind,
+            resultType: returnType, types: types, symbols: symbols, interner: interner,
+            arena: module.arena, sema: sema, cache: cache, into: &instructions
         )
         instructions.append(.returnValue(boxedResult))
         return instructions
@@ -1591,14 +1454,14 @@ final class ABILoweringPass: LoweringPass {
             }
             return instructions
         }
-        if !isDirectNonNullEnumCopy,
-           isAnyOrNullableAny(toKind) || needsBoxingForCopy(sourceKind: fromKind, targetKind: toKind)
+        if isDirectNonNullEnumCopy { return nil }
+        if isAnyOrNullableAny(toKind) || needsBoxingForCopy(sourceKind: fromKind, targetKind: toKind)
             || isNonValueClassReference(rawToKind, symbols: symbols),
-            let boxCallee = boxCalleeForPrimitive(
-                fromKind,
-                boxingCalleeTable: boxingCalleeTable,
-                preferStaticPrimitive: true
-            )
+           let boxCallee = boxCalleeForPrimitive(
+               fromKind,
+               boxingCalleeTable: boxingCalleeTable,
+               preferStaticPrimitive: true
+           )
         {
             var instructions: [KIRInstruction] = []
             emitBoxCallWithValueClassTag(
@@ -1617,8 +1480,7 @@ final class ABILoweringPass: LoweringPass {
             )
             return instructions
         }
-        if !isDirectNonNullEnumCopy,
-           needsUnboxing(sourceKind: fromKind, targetKind: toKind, symbols: symbols),
+        if needsUnboxing(sourceKind: fromKind, targetKind: toKind, symbols: symbols),
            let unboxCallee = unboxingCallee(
                sourceKind: fromKind, targetKind: toKind,
                boxingCalleeTable: boxingCalleeTable,

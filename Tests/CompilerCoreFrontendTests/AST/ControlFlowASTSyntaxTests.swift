@@ -8,6 +8,27 @@ struct DoWhileScanLeanTests {
     // class encoding: while=1, <=2, >=3, (=4, )=5, [=6, ]=7, {=8, }=9, tmpls=10, tmple=11
 
     @Test
+    func typedDoWhileScanRetainsRelativeStartAndEncodedIndex() {
+        let cases: [([UInt64], UInt64, UInt64)] = [
+            ([], 0, 0),
+            ([0, 1], 0, 2),
+            ([1], 0, 0),
+            ([1, 0, 1], 0, 3),
+            ([0, 8, 1, 9, 1], 0, 5),
+            ([0, 8, 1], 0, 0),
+            ([0, 2, 1, 3, 1], 0, 5),
+            ([0, 3, 1], 0, 3),
+            ([0, 10, 1, 11, 1], 0, 5),
+            ([0, 0, 1], 1, 3),
+            ([0, 1], 1, 0),
+            ([0, 1], 2, 0),
+        ]
+        for (tokens, start, expected) in cases {
+            #expect(LeanParser.doWhileScan(tokens: tokens, startIndex: start) == expected)
+        }
+    }
+
+    @Test
     func doWhileLoopParses() throws {
         let (ast, _) = try buildASTModule(from: """
         fun demo() {
@@ -43,6 +64,24 @@ struct DoWhileScanLeanTests {
 @Suite
 struct ForHeaderBoundaryLeanTests {
     private func bit(_ bit: UInt64) -> UInt64 { UInt64(1) << bit }
+
+    @Test
+    func typedForHeaderBoundaryPreservesStopAndCommaOffsets() throws {
+        let cases: [([UInt64], ForHeaderBoundaryScan.Stop, Int, [Int])] = [
+            ([], .eof, 0, []),
+            ([bit(0)], .inKeyword, 0, []),
+            ([bit(1), bit(0), bit(2), bit(0)], .inKeyword, 3, []),
+            ([bit(8), 0, bit(0)], .inKeyword, 2, [0]),
+            ([bit(1), bit(8), bit(2), bit(2)], .rparen, 3, []),
+            ([bit(2), bit(0)], .rparen, 0, []),
+        ]
+        for (tokens, stop, offset, commas) in cases {
+            let result = try #require(LeanParser.forHeaderBoundary(tokens: tokens))
+            #expect(result.stop == stop)
+            #expect(result.stopOffset == offset)
+            #expect(result.commaOffsets == commas)
+        }
+    }
 
     @Test
     func validDestructuringAndTypedHeadersParseWithoutCommaDiagnostics() throws {
@@ -113,6 +152,34 @@ struct ControlFlowParenthesisRequirementTests {
     }
 
     @Test(arguments: [
+        ("if", false, "if"),
+        ("while", false, "while"),
+        ("do { } while", false, "while"),
+        ("if x", true, "if"),
+        ("while x", true, "while"),
+        ("do { } while x", true, "while"),
+    ])
+    func missingOpeningParenthesisPreservesDiagnosticRange(
+        _ source: String, _ hasCurrentToken: Bool, _ keyword: String
+    ) throws {
+        let lexed = lex(source)
+        let tokens = lexed.tokens.dropLast()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: tokens,
+            interner: lexed.interner,
+            astArena: ASTArena(),
+            diagnostics: lexed.diagnostics
+        )
+        _ = parser.parse()
+        let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
+            $0.code == "KSWIFTK-PARSE-0004"
+                && $0.message == "Expected parenthesized condition after '\(keyword)'."
+        })
+        let expectedToken = try #require(hasCurrentToken ? tokens.last : tokens.first)
+        #expect(diagnostic.range == expectedToken.range)
+    }
+
+    @Test(arguments: [
         ("do { }", "Expected 'while' after 'do' block."),
         ("for (x) { }", "Expected 'in' in 'for' loop header."),
         ("for (x in) { }", "Expected expression."),
@@ -127,6 +194,31 @@ struct ControlFlowParenthesisRequirementTests {
             $0.message == message
         })
         #expect(diagnostic.severity == .error)
+    }
+
+    @Test(arguments: [
+        ("for ((a, b", "KSWIFTK-PARSE-0004", "Expected 'in' in 'for' loop header.", false),
+        ("for ((a, b) xs) {}", "KSWIFTK-PARSE-0004", "Expected 'in' in 'for' loop header.", true),
+        ("for ((a, b) in) {}", "KSWIFTK-PARSE-0001", "Expected expression.", true),
+        ("for ((a, b) in xs)", "KSWIFTK-PARSE-0004", "Expected loop body after 'for' header.", false),
+    ])
+    func failedDestructuringAttemptKeepsFallbackDiagnosticRange(
+        _ source: String, _ code: String, _ message: String, _ atClosingParenthesis: Bool
+    ) throws {
+        let lexed = lex(source)
+        let tokens = lexed.tokens.dropLast()
+        let parser = BuildASTPhase.ExpressionParser(
+            tokens: tokens, interner: lexed.interner, astArena: ASTArena(),
+            diagnostics: lexed.diagnostics
+        )
+        _ = parser.parse()
+        let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
+            $0.code == code && $0.message == message
+        })
+        let expectedToken = try #require(atClosingParenthesis
+            ? tokens.last(where: { $0.kind == .symbol(.rParen) })
+            : tokens.first)
+        #expect(diagnostic.range == expectedToken.range)
     }
 
     @Test(arguments: [
@@ -244,6 +336,28 @@ struct LoopElseParsingTests {
 #if canImport(Testing)
 @Suite
 struct CatchParameterParsingTests {
+    @Test
+    func typedCatchParameterScanRetainsDiagnosticsAndConsumedWidth() throws {
+        let cases: [([UInt64], UInt64, UInt64, UInt64, [Bool], Int)] = [
+            ([1, 5, 4, 0, 2], 0, 1, 1, [true, true, true, false, false, false, false], 5),
+            ([5], 0, 0, 0, [false, false, false, true, false, false, false], 0),
+            ([1, 2], 0, 0, 0, [true, false, false, true, false, false, false], 2),
+            ([1, 5, 2], 0, 0, 0, [true, true, false, false, true, false, false], 3),
+            ([1, 5, 4, 2], 0, 0, 0, [true, true, true, false, false, true, false], 4),
+            ([1, 5, 4, 0, 1, 2, 2], 0, 1, 1, [true, true, true, false, false, false, true], 7),
+            ([1, 3, 0, 5, 4, 0, 2], 2, 1, 1, [true, true, true, false, false, false, false], 7),
+        ]
+        for (tokens, annotationWidth, typeWidth, typeSuccess, flags, consumed) in cases {
+            let outcome = try #require(LeanParser.catchParameterScan(
+                tokens: tokens, annotationWidth: annotationWidth, typeWidth: typeWidth, typeSuccess: typeSuccess
+            ))
+            #expect([outcome.hasOpenParen, outcome.namePresent, outcome.colonPresent,
+                     outcome.diagDeclare, outcome.diagExpectColon, outcome.diagExpectType,
+                     outcome.diagExpectClose] == flags)
+            #expect(outcome.consumed == consumed)
+        }
+    }
+
     @Test(arguments: [
         "try { } catch { }",
         "try { } catch () { }",

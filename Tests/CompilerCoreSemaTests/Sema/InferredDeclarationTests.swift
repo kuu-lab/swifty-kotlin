@@ -20,6 +20,8 @@ struct InferredTopLevelPropertyForwardReferenceTests {
     internal val getterInferred get() = Grammar()
     internal val initInferred = Grammar()
     internal val infixInferred = Grammar() or Grammar()
+    internal val copiedInferred = initInferred
+    internal val chainedGetter get() = infixInferred
     """
 
     private static let useGrammar = """
@@ -29,6 +31,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         getterInferred.member(host) && getterInferred.ext(host)
             && initInferred.member(host) && initInferred.ext(host)
             && infixInferred.member(host)
+            && copiedInferred.member(host) && chainedGetter.ext(host)
     """
 
     @Test(arguments: [true, false])
@@ -41,6 +44,17 @@ struct InferredTopLevelPropertyForwardReferenceTests {
             !ctx.diagnostics.hasError,
             "Expected the earlier-file reader to see the inferred Grammar type, got: \(ctx.diagnostics.diagnostics)"
         )
+        let sema = try #require(ctx.sema)
+        let grammar = try #require(ctx.symbol("lib.Grammar"))
+        for name in ["getterInferred", "initInferred", "infixInferred", "copiedInferred", "chainedGetter"] {
+            let property = try #require(ctx.symbol("lib.\(name)"))
+            let type = try #require(sema.symbols.propertyType(for: property))
+            guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                Issue.record("Expected nominal Grammar type for \(name)")
+                continue
+            }
+            #expect(nominal.classSymbol == grammar, "\(name)")
+        }
     }
 
     @Test
@@ -92,12 +106,15 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         let lib = """
         package lib
         internal val p = Pair("k", 1)
+        internal class LocalBox<T>(val entry: T)
+        internal val box = LocalBox(2)
         """
         let use = """
         package use
         import lib.*
         fun first(): String = p.first
         fun second(): Int = p.second
+        fun boxed(): Int = box.entry
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
         let ctx = try semaContext(from: sources, includeStdlib: true)
@@ -125,6 +142,16 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         }
         #expect(firstArg == sema.types.stringType)
         #expect(secondArg == sema.types.intType)
+
+        let boxSymbol = try #require(ctx.symbol("lib.LocalBox"))
+        let boxProperty = try #require(ctx.symbol("lib.box"))
+        let boxType = try #require(sema.symbols.propertyType(for: boxProperty))
+        guard case let .classType(boxClass) = sema.types.kind(of: boxType) else {
+            Issue.record("Expected the source-defined generic box type")
+            return
+        }
+        #expect(boxClass.classSymbol == boxSymbol)
+        #expect(boxClass.args == [.invariant(sema.types.intType)])
     }
 
     // KUU-4278 (kotlinx-datetime `LocalDateTimeFormat.kt:80` and sibling

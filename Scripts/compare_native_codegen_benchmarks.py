@@ -12,11 +12,14 @@ older Linux receipts without it. Affinity does not establish CPU quota or load.
 """
 
 import argparse
+import errno
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 
 
@@ -29,7 +32,16 @@ def digest(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
 
 
+def require_regular_input(path):
+    mode = path.stat().st_mode
+    if stat.S_ISDIR(mode):
+        # Preserve the diagnostic of the original open/read operation.
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
+    check(stat.S_ISREG(mode), f"Native benchmark input must be a regular file: {path}")
+
+
 def read_phases(path):
+    require_regular_input(path)
     text = path.read_text()
     marker = "===== Phase Timing Summary ====="
     # Match exactly the boundaries recognized by str.splitlines(), without
@@ -46,6 +58,10 @@ def read_phases(path):
     check(marker_count == 1, "expected exactly one phase summary")
     rows = {}
     for logical_line in re.compile(r"[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]+").finditer(text, marker_end):
+        # The nonempty logical line must end with the regex's literal %.
+        # Skip unrelated diagnostics before copying or matching their text.
+        if text[logical_line.end() - 1] != "%":
+            continue
         line = logical_line[0]
         # Keep top-level rows only: nested/accumulated measurements can overlap.
         match = re.fullmatch(r"(\S.*?)\s+(\d+\.\d+)\s+\d+\.\d+%", line)
@@ -67,10 +83,25 @@ def read_phases(path):
     return rows
 
 
+def _unique_receipt_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate Native producer receipt key: {key!r}")
+        result[key] = value
+    return result
+
+
+def decode_receipt(data):
+    return json.loads(data, object_pairs_hook=_unique_receipt_object)
+
+
 def load(path, parallel):
-    receipt = json.loads(path.read_text())
-    check(receipt["schema"] == 1 and receipt["mode"] == "stdlib-producer"
-          and receipt["success"] is True and receipt["exit_code"] == 0
+    require_regular_input(path)
+    receipt = decode_receipt(path.read_text())
+    check(type(receipt["schema"]) is int and receipt["schema"] == 1
+          and receipt["mode"] == "stdlib-producer"
+          and receipt["success"] is True and type(receipt["exit_code"]) is int and receipt["exit_code"] == 0
           and receipt["artifact_present"] is True and receipt["phase_summary_present"] is True
           and receipt["phase_timing"] is True, "not a successful timed Native producer")
     check(receipt["frontend_jobs_mode"] == "explicit" and receipt["incremental"] is False,
@@ -114,10 +145,12 @@ def load(path, parallel):
     check(receipt["codegen_parallel"] is parallel, "expected serial baseline then parallel candidate")
     if parallel:
         check(type(cap) is int and cap > 1
+              and type(receipt["codegen_jobs_effective"]) is int
               and receipt["codegen_jobs_effective"] == min(jobs, cap),
               "expected an explicit parallel worker cap greater than one")
     else:
-        check(cap is None and receipt.get("codegen_jobs_effective", 1) == 1,
+        check(cap is None and type(receipt.get("codegen_jobs_effective", 1)) is int
+              and receipt.get("codegen_jobs_effective", 1) == 1,
               "baseline must be uncapped serial Codegen")
     argv = [provenance["compiler"]["path"], "--no-incremental",
             "-" + receipt["opt"], "-Xfrontend", f"jobs={jobs}",
@@ -167,7 +200,7 @@ def compare(baseline_path, candidate_path):
             result[key] = {"serial": value, "capped": second[key], "change_percent": change}
         return result
 
-    return {
+    report = {
         "comparison": "one matched recorded observation; not a causal speedup",
         "frontend_jobs": baseline["jobs"],
         "codegen_jobs_requested": candidate["codegen_jobs_requested"],
@@ -176,6 +209,53 @@ def compare(baseline_path, candidate_path):
         "top_level_phase_seconds": rows(before_phases, after_phases),
         "product_equivalence_verified": False,
     }
+    # Apply the aggregate verifier's existing finalization/input contract
+    # to single-pair comparisons too. Check after all previous validations
+    # (including report arithmetic) to retain their error precedence.
+    # Older receipts may omit these fields, but explicit contradictions
+    # must not produce a matched measurement.
+    for receipt in (baseline, candidate):
+        check(receipt.get("receipt_stage", "finalized") == "finalized"
+              and receipt.get("input_identity_unchanged", True) is True,
+              "incomplete or changed-input producer receipt")
+    # Match the aggregate verifier's identity checks even for a single
+    # pair. Archived paths need not exist, but lexical/physical aliases
+    # of one fresh cache cannot represent two independent observations.
+    serial_cache = Path(baseline["runtime_cache"]["path"])
+    capped_cache = Path(candidate["runtime_cache"]["path"])
+    try:
+        aliased = (serial_cache.resolve() == capped_cache.resolve()
+                   or (serial_cache.exists() and capped_cache.exists()
+                       and serial_cache.samefile(capped_cache)))
+    except RuntimeError as error:
+        raise ValueError(f"unable to resolve fresh cache paths: {error}") from error
+    check(not aliased, "distinct fresh caches required (aliased paths)")
+    # These controls are fixed by the producer CLI, not arbitrary receipt
+    # values. Check after existing validations to keep their diagnostics.
+    for receipt in (baseline, candidate):
+        check(receipt["opt"] in ("O0", "O1", "O2", "O3"),
+              "invalid producer optimization level")
+        check(type(receipt["sema_serial"]) is bool,
+              "invalid producer sema_serial")
+    # The aggregate verifier already reserves each phase log by resolved
+    # path and inode. A single pair must not reuse one physical log either.
+    serial_log = baseline_path.parent / "stderr.log"
+    capped_log = candidate_path.parent / "stderr.log"
+    try:
+        resolved_serial, resolved_capped = serial_log.resolve(), capped_log.resolve()
+    except RuntimeError as error:
+        raise ValueError(f"unable to resolve phase log paths: {error}") from error
+    check(resolved_serial != resolved_capped, f"reused phase log path: {resolved_capped}")
+    check(not serial_log.samefile(capped_log),
+          f"reused phase log file/directory identity: {resolved_capped}")
+    # Match the recorder's explicit Native backend guard. Validate only after
+    # every previous check so malformed receipts retain their original errors.
+    for receipt in (baseline, candidate):
+        target = receipt["target"]
+        check(isinstance(target, str)
+              and not any(name in target.lower() for name in ("wasm", "jvm")),
+              "invalid producer Native target")
+    return report
 
 
 def main():

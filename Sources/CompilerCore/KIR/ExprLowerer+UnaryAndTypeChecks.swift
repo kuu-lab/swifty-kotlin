@@ -515,34 +515,27 @@ extension ExprLowerer {
         // that erase to Any (unbounded T, `T : Any`) or encode no classifier
         // carry no runtime contract beyond nullability, so those keep the
         // null-assertion-only path below.
-        if let targetType = sema.bindings.castTargetType(for: exprID),
+        let uncheckedTypes: (target: TypeID, parameter: TypeID)? = if let targetType = sema.bindings.castTargetType(for: exprID),
            case let .typeParam(typeParam) = sema.types.kind(of: targetType),
            let typeParamSymbol = sema.symbols.symbol(typeParam.symbol),
            !typeParamSymbol.flags.contains(.reifiedTypeParameter)
         {
-            return lowerUncheckedTypeParameterCast(
-                operandID: operandID,
-                targetType: targetType,
-                typeParameterType: targetType,
-                operandType: sema.bindings.exprType(for: exprToCast),
-                isSafe: isSafe,
-                resultType: boundType ?? sema.types.anyType,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions
-            )
-        }
-        if let targetType = sema.bindings.castTargetType(for: exprID),
-           let typeParameterType = kirDefinitelyNotNullTypeParameter(of: targetType, sema: sema),
-           case let .typeParam(typeParam) = sema.types.kind(of: typeParameterType),
-           let typeParamSymbol = sema.symbols.symbol(typeParam.symbol),
-           !typeParamSymbol.flags.contains(.reifiedTypeParameter)
+            (targetType, targetType)
+        } else if let targetType = sema.bindings.castTargetType(for: exprID),
+                  let typeParameterType = kirDefinitelyNotNullTypeParameter(of: targetType, sema: sema),
+                  case let .typeParam(typeParam) = sema.types.kind(of: typeParameterType),
+                  let typeParamSymbol = sema.symbols.symbol(typeParam.symbol),
+                  !typeParamSymbol.flags.contains(.reifiedTypeParameter)
         {
+            (targetType, typeParameterType)
+        } else {
+            nil
+        }
+        if let uncheckedTypes {
             return lowerUncheckedTypeParameterCast(
                 operandID: operandID,
-                targetType: targetType,
-                typeParameterType: typeParameterType,
+                targetType: uncheckedTypes.target,
+                typeParameterType: uncheckedTypes.parameter,
                 operandType: sema.bindings.exprType(for: exprToCast),
                 isSafe: isSafe,
                 resultType: boundType ?? sema.types.anyType,

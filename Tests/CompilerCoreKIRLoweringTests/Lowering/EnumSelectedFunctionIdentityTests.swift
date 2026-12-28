@@ -9,6 +9,10 @@ struct EnumSelectedFunctionIdentityTests {
         let ctx = try kirContext(from: """
         package sample
         enum class E { A, B }
+        class Holder {
+            enum class Nested { A, B }
+        }
+        fun nestedEntry(): Holder.Nested = Holder.Nested.B
         fun E.name(): String = "user-name"
         fun E.ordinal(): Int = 123
         fun directName(): String = E.A.name()
@@ -47,6 +51,18 @@ struct EnumSelectedFunctionIdentityTests {
         }
 
         try checkSelectedCalls()
+        let nestedEntry = try #require(sema.symbols.lookup(fqName: ["sample", "Holder", "Nested", "B"].map(ctx.interner.intern)))
+        let nestedFunction = try findKIRFunction(named: "nestedEntry", in: module, interner: ctx.interner)
+        let reference = try #require(nestedFunction.body.compactMap { instruction -> KIRExprID? in
+            guard case let .constValue(result, .symbolRef(symbol)) = instruction,
+                  symbol == nestedEntry else { return nil }
+            return result
+        }.first)
+        #expect(module.arena.expr(reference) == .symbolRef(nestedEntry))
+        #expect(nestedFunction.body.contains {
+            if case let .returnValue(value) = $0 { return value == reference }
+            return false
+        })
         let passContext = KIRContext(
             diagnostics: ctx.diagnostics, options: ctx.options, interner: ctx.interner, sema: sema
         )

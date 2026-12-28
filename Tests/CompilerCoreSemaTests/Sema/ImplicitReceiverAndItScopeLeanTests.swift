@@ -6,14 +6,21 @@ import Testing
 
 @Suite
 struct ImplicitReceiverMemberScopeFallbackProbeTests {
-    private func expectPicksTopLevel(_ source: String, callee: String = "pick") throws {
+    private func expectPicksTopLevel(_ source: String, callee: String = "pick", count: Int = 1) throws {
         let ctx = try semaContext(from: source, includeStdlib: false)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let call = try #require(nameRefCallExprID(named: callee, in: ast, interner: ctx.interner))
-        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-        #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == [callee])
-        #expect(sema.bindings.implicitReceiverMemberNames[call] == nil)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .call(target, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(target) else { return false }
+            return ctx.interner.resolve(name) == callee
+        }
+        #expect(calls.count == count)
+        for call in calls {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == [callee])
+            #expect(sema.bindings.implicitReceiverMemberNames[call] == nil)
+        }
     }
 
     @Test(arguments: ["-1", "+1"])
@@ -62,7 +69,9 @@ struct ImplicitReceiverMemberScopeFallbackProbeTests {
         interface S { fun pick(value: Int): String }
         fun pick(value: Boolean): String = "outer"
         fun S.read(n: Int): String = pick(n >= 0)
-        """)
+        fun S.readLiteral(): String = pick(true)
+        fun S.readName(flag: Boolean): String = pick(flag)
+        """, count: 3)
     }
 }
 
