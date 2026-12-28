@@ -596,6 +596,39 @@ private fun caseRuntimeExceptionConstructorOptions() {
     println(twoArgument.cause === cause)
 }
 
+// KUU-1040: constructor properties may override Throwable.message and cause
+// through IllegalArgumentException, including a non-null String message.
+class ParseException(
+    override val message: String,
+    override val cause: Throwable? = null
+) : IllegalArgumentException(message, cause)
+
+private fun caseKuu1040ThrowableConstructorPropertyOverrides() {
+    val root = IllegalStateException("root")
+    val parsed = ParseException("invalid input", root)
+    println(parsed.message)
+    println(parsed.cause === root)
+
+    val exception: Exception = parsed
+    println(exception.message)
+    println(exception.cause?.message)
+
+    val throwable: Throwable = parsed
+    println(throwable.message)
+    println(throwable.cause === root)
+
+    val withoutCause = ParseException("missing field")
+    println(withoutCause.message)
+    println(withoutCause.cause == null)
+
+    try {
+        throw parsed
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+        println(e.cause?.message)
+    }
+}
+
 private fun caseThrowableMessageAndCauseVirtualDispatch() {
     println("[throwable_message_and_cause_virtual_dispatch]")
     try {
@@ -1011,6 +1044,8 @@ fun main() {
     println("[captured_requirement_message]")
     caseCapturedRequirementMessage()
     caseKuu4545ErasedCreateFailureToString()
+    println("[throwable_constructor_property_override]")
+    caseKuu1040ThrowableConstructorPropertyOverrides()
     caseThrowableMessageAndCauseVirtualDispatch()
     println("[runtime_exception_constructor_options]")
     caseRuntimeExceptionConstructorOptions()
