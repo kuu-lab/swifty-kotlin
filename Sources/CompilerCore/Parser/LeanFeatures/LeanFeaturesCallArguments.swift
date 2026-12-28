@@ -31,24 +31,21 @@ extension LeanParser {
         let count = output.count
         let status = Int(output[0])
         let missingPlusOne = Int(output[1])
-        let ctxCount = Int(output[2])
-        var index = 3
-        var ctxMapping: [(arg: Int, param: Int)] = []
-        for _ in 0 ..< ctxCount {
-            guard index + 1 < Int(count) else { return nil }
-            ctxMapping.append((Int(output[index]), Int(output[index + 1])))
-            index += 2
+        var index = 2
+        func readPairs() -> [(arg: Int, param: Int)]? {
+            guard index < Int(count) else { return nil }
+            let pairCount = Int(output[index])
+            index += 1
+            var mapping: [(arg: Int, param: Int)] = []
+            for _ in 0 ..< pairCount {
+                guard index + 1 < Int(count) else { return nil }
+                mapping.append((Int(output[index]), Int(output[index + 1])))
+                index += 2
+            }
+            return mapping
         }
-        guard index < Int(count) else { return nil }
-        let valueCount = Int(output[index])
-        index += 1
-        var valueMapping: [(arg: Int, param: Int)] = []
-        for _ in 0 ..< valueCount {
-            guard index + 1 < Int(count) else { return nil }
-            valueMapping.append((Int(output[index]), Int(output[index + 1])))
-            index += 2
-        }
-        guard index == Int(count) else { return nil }
+        guard let ctxMapping = readPairs(), let valueMapping = readPairs(),
+              index == Int(count) else { return nil }
         return ArgumentMappingOutcome(status: status, missingPlusOne: missingPlusOne, contextMapping: ctxMapping, valueMapping: valueMapping)
     }
 

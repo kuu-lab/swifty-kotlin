@@ -260,6 +260,20 @@ struct ContextParameterDefaultArgumentTests {
 
 @Suite
 struct ContextParameterOverloadTests {
+    @Test func leanArgumentMappingReadsBothPairListsInOrder() throws {
+        let mixed = try #require(LeanParser.argumentMapping(
+            parameterCount: 2, argumentCount: 3, contextNames: [42],
+            body: [0, 0, 0, 0, 0, 0, 1, 2, 100, 1, 0, 42, 1, 1, 101]
+        ))
+        #expect(mixed.status == 2 && mixed.missingPlusOne == 0)
+        #expect(mixed.contextArgumentsByIndex == [1: 0])
+        #expect(mixed.valueMapping.map { $0.arg } == [0, 2] && mixed.valueMapping.map { $0.param } == [1, 0])
+        let context = try #require(LeanParser.argumentMapping(parameterCount: 0, argumentCount: 1, contextNames: [42], contextOnly: true, body: [1, 0, 42]))
+        #expect(context.status == 2 && context.contextArgumentsByIndex == [0: 0] && context.valueMapping.isEmpty)
+        let missing = try #require(LeanParser.argumentMapping(parameterCount: 1, argumentCount: 0, contextNames: [], body: [0, 0, 0]))
+        #expect(missing.status == 1 && missing.missingPlusOne == 1 && missing.contextMapping.isEmpty && missing.valueMapping.isEmpty)
+    }
+
     private func context(_ source: String, emit: EmitMode = .kirDump) -> CompilationContext {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
