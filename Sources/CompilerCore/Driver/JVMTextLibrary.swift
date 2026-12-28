@@ -308,34 +308,6 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if path == "<kswiftk-jvm>/kotlin-time-duration.kt" {
-                for id in file.topLevelDecls {
-                    guard case let .classDecl(duration) = ast.arena.decl(id),
-                          context.interner.resolve(duration.name) == "Duration" else { continue }
-                    let owner = "kotlin/time/Duration"
-                    for member in duration.memberFunctions {
-                        guard case let .funDecl(function) = ast.arena.decl(member),
-                              context.interner.resolve(function.name) == "isNegative",
-                              let symbol = sema.bindings.declSymbol(for: member) else { continue }
-                        try method(symbol, owner: owner, name: "isNegative-impl", declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
-                    }
-                    for member in duration.memberProperties {
-                        guard case let .propertyDecl(property) = ast.arena.decl(member),
-                              let symbol = sema.bindings.declSymbol(for: member) else { continue }
-                        let getter = "get" + context.interner.resolve(property.name).prefix(1).uppercased() + context.interner.resolve(property.name).dropFirst() + "-impl"
-                        textLibraryProperties[symbol] = JVMForeignMethod(
-                            owner: owner,
-                            name: getter,
-                            descriptor: "(J)J",
-                            parameters: [.long],
-                            result: .long,
-                            isStatic: true,
-                            isInterface: false,
-                            isAbstract: false
-                        )
-                    }
-                }
-            }
             if path == "<kswiftk-jvm>/duration.kt" {
                 try visit(file.topLevelDecls.filter { id in
                     if case .classDecl = ast.arena.decl(id) { return true }
