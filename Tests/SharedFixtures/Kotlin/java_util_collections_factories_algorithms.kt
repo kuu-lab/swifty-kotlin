@@ -19,6 +19,7 @@ fun main() {
     try { singletonList[0] = "two" } catch (_: UnsupportedOperationException) { println("single-list-readonly") }
     println("copies:${Collections.nCopies(3, "x").joinToString()}")
     try { Collections.nCopies(2, 1).clear() } catch (_: UnsupportedOperationException) { println("copies-readonly") }
+    println("copies-random-access:${(Collections.nCopies(0, "x") as Any) is RandomAccess}:${(Collections.nCopies(1, "x") as Any) is RandomAccess}:${(Collections.nCopies<String?>(3, null) as Any) is RandomAccess}")
 
     val reverse = Collections.reverseOrder<Int>()
     println("reverse-order:${reverse.compare(1, 2)}:${Collections.reverseOrder<Int>(null).compare(1, 2)}")

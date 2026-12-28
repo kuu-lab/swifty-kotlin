@@ -4,6 +4,7 @@ single:one:one:1
 single-list-readonly
 copies:x, x, x
 copies-readonly
+copies-random-access:true:true:true
 reverse-order:1:1
 sort:1, 2, 3, 4:2:-5
 sort-reverse:4, 3, 2, 1:2
