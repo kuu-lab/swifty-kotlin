@@ -2898,7 +2898,7 @@ final class JVMClasspathIndex {
             if let metadata = kotlinMetadata(info) {
                 for alias in metadata.typeAliases where alias.isPublic || alias.isProtected {
                     if let type = typeAliasExpandedSource(alias, metadata: metadata) {
-                        markSourceTypes([type.replacingOccurrences(of: "`", with: "")])
+                        markSourceTypes([type.source.replacingOccurrences(of: "`", with: "")])
                     }
                 }
             }
@@ -3243,25 +3243,23 @@ final class JVMClasspathIndex {
         return (generics, whereClause)
     }
 
-    private func typeAliasExpandedSource(_ alias: JVMKotlinTypeAliasInfo, metadata: JVMKotlinClassMetadata?) -> String? {
+    private func typeAliasExpandedSource(_ alias: JVMKotlinTypeAliasInfo, metadata: JVMKotlinClassMetadata?) -> (source: String, names: [Int: String])? {
         guard let expanded = alias.expandedType ?? alias.underlyingType else { return nil }
         let typeParameters = (metadata?.typeParameters ?? []) + alias.typeParameters
         let names = Dictionary(typeParameters.map { ($0.id, $0.name) }, uniquingKeysWith: { _, name in name })
-        return kotlinSourceType(expanded, parameters: names)
+        return (kotlinSourceType(expanded, parameters: names), names)
     }
 
     private func typeAliasDeclaration(_ alias: JVMKotlinTypeAliasInfo, metadata: JVMKotlinClassMetadata?) -> String? {
         guard alias.isPublic || (alias.isProtected && metadata?.isPackage == false),
               let expanded = typeAliasExpandedSource(alias, metadata: metadata) else { return nil }
         let parameters = alias.typeParameters.map { parameter in
-            let typeParameters = (metadata?.typeParameters ?? []) + alias.typeParameters
-            let names = Dictionary(typeParameters.map { ($0.id, $0.name) }, uniquingKeysWith: { _, name in name })
-            let bound = parameter.bounds.first.map { ": " + kotlinSourceType($0, parameters: names) } ?? ""
+            let bound = parameter.bounds.first.map { ": " + kotlinSourceType($0, parameters: expanded.names) } ?? ""
             return "`\(parameter.name)`" + bound
         }.joined(separator: ", ")
         let visibility = alias.isProtected && metadata?.isPackage == false ? "protected " : ""
         return visibility + "typealias `\(alias.name)`" + (parameters.isEmpty ? "" : "<\(parameters)>")
-            + " = " + expanded + "\n"
+            + " = " + expanded.source + "\n"
     }
 
     private func parameters(_ method: JVMForeignMethod, droppingReceiver: Bool = false, javaTypes: [String]? = nil, classTypeVariables: (parameters: [Int: String], result: String?)? = nil) -> String {
