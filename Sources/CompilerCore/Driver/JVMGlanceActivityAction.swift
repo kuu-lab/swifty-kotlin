@@ -1,19 +1,19 @@
 import Foundation
 
 extension JVMClasspathIndex {
-    private static let glanceFacade = "androidx/glance/action/StartActivityActionKt"
-
     func isReifiedGlanceAction(_ method: JVMForeignMethod) -> Bool {
         // The classfile access planner requires Kotlin metadata for this
         // reified signature. An ordinary Java method with these names is
         // not the Kotlin projection.
         classes[method.owner]?.hasKotlinMetadata == true
-            && method.owner == Self.glanceFacade && method.isStatic && method.name == "actionStartActivity"
-            && method.descriptor == "(Landroidx/glance/action/ActionParameters;)Landroidx/glance/action/Action;"
+            && Self.matchesClasspathCapabilityMethod(method, probe: GlanceJVMCapabilities.reifiedMethod)
     }
 
     var glanceActivityAction: (ordinary: JVMForeignMethod, defaults: JVMForeignMethod)? {
-        guard let facade = classes[Self.glanceFacade], facade.hasKotlinMetadata else { return nil }
+        guard let facade = classes[GlanceJVMCapabilities.facadeName],
+              GlanceJVMCapabilities.facade.isAvailable(using: {
+                  Self.matchesClasspathCapabilityClass(facade, name: GlanceJVMCapabilities.facadeName, probe: $0)
+              }) else { return nil }
         let scan = requireLeanResult(LeanParser.glanceActivityActionTargetScan(
             ordinaryMethods: facade.methods,
             defaultArgumentMethods: facade.defaultArgumentMethods
