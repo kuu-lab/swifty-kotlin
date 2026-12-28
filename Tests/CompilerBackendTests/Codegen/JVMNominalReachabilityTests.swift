@@ -28,6 +28,19 @@ struct JVMNominalReachabilityTests {
             ("package kotlin\nclass Result<out T> {}", ["kotlin", "Result"]),
             ("package kotlin.collections\ninterface Grouping<T, out K> {}", ["kotlin", "collections", "Grouping"]),
             ("package kotlin.text\nobject Charsets {}", ["kotlin", "text", "Charsets"]),
+            ("package java.util\nclass AbstractList<T> {}", ["java", "util", "AbstractList"]),
+            ("package java.util\nclass AbstractSet<T> {}", ["java", "util", "AbstractSet"]),
+            ("package java.util\nclass AbstractMap<K, V> {}", ["java", "util", "AbstractMap"]),
+            ("package java.util\nclass AbstractCollection<T> {}", ["java", "util", "AbstractCollection"]),
+            ("package kotlin.collections\nclass IndexedValue<out T> {}", ["kotlin", "collections", "IndexedValue"]),
+            ("package kotlin.coroutines\nclass AbstractCoroutineContextElement {}", ["kotlin", "coroutines", "AbstractCoroutineContextElement"]),
+            ("package kotlin.coroutines\nclass AbstractCoroutineContextKey<B, E> {}", ["kotlin", "coroutines", "AbstractCoroutineContextKey"]),
+            ("package java.util\ninterface ListIterator<T> {}", ["java", "util", "ListIterator"]),
+            ("package java.util\ninterface RandomAccess {}", ["java", "util", "RandomAccess"]),
+            ("package java.util\ninterface MapEntry<K, V> {}", ["java", "util", "MapEntry"]),
+            ("package kotlin.coroutines\ninterface CoroutineContext {}", ["kotlin", "coroutines", "CoroutineContext"]),
+            ("package kotlin.coroutines\ninterface ContinuationInterceptor {}", ["kotlin", "coroutines", "ContinuationInterceptor"]),
+            ("package kotlin.coroutines\nobject EmptyCoroutineContext {}", ["kotlin", "coroutines", "EmptyCoroutineContext"]),
         ]
         let sources = SourceManager()
         let paths = fixtures.indices.map { "RenamedCatalog\($0).kt" }

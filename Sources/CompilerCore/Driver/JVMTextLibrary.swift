@@ -427,12 +427,36 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if [
-                "<kswiftk-jvm>/javaCollections.kt",
-                "<kswiftk-jvm>/indexed-value.kt",
-                "<kswiftk-jvm>/coroutine-context.kt",
-            ].contains(path) {
-                try visit(file.topLevelDecls, path: path)
+            let collectionAndContextDecls = catalogDeclarations.filter { id in
+                switch ast.arena.decl(id) {
+                case .classDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["java", "util", "AbstractList"],
+                        ["java", "util", "AbstractSet"],
+                        ["java", "util", "AbstractMap"],
+                        ["java", "util", "AbstractCollection"],
+                        ["kotlin", "collections", "IndexedValue"],
+                        ["kotlin", "coroutines", "AbstractCoroutineContextElement"],
+                        ["kotlin", "coroutines", "AbstractCoroutineContextKey"],
+                    ])
+                case .interfaceDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["java", "util", "ListIterator"],
+                        ["java", "util", "RandomAccess"],
+                        ["java", "util", "MapEntry"],
+                        ["kotlin", "coroutines", "CoroutineContext"],
+                        ["kotlin", "coroutines", "ContinuationInterceptor"],
+                    ])
+                case .objectDecl:
+                    return catalogNominalMatches(id, fileID: file.fileID, names: [
+                        ["kotlin", "coroutines", "EmptyCoroutineContext"],
+                    ])
+                default:
+                    return false
+                }
+            }
+            if !collectionAndContextDecls.isEmpty {
+                try visit(collectionAndContextDecls, path: path)
             }
             if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 // Inline Grouping helpers (e.g. foldTo) call sourceIterator/keyOf
