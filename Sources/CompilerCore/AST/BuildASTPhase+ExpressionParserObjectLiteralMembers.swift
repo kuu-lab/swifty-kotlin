@@ -567,7 +567,10 @@ extension BuildASTPhase.ExpressionParser {
             let openParenIndex = accessorStart + 1
             guard openParenIndex < tokens.count,
                   tokens[openParenIndex].kind == .symbol(.lParen),
-                  let closeParenIndex = matchingParenIndex(in: tokens, openIndex: openParenIndex)
+                  let closeParenIndex = matchingDelimiterIndex(
+                      in: tokens, openIndex: openParenIndex,
+                      open: .symbol(.lParen), close: .symbol(.rParen)
+                  )
             else {
                 return nil
             }
@@ -650,7 +653,10 @@ extension BuildASTPhase.ExpressionParser {
             return (.expr(exprID, range), tokens.count)
 
         case .symbol(.lBrace):
-            guard let blockEndIndex = matchingBraceIndex(in: tokens, openIndex: startIndex),
+            guard let blockEndIndex = matchingDelimiterIndex(
+                in: tokens, openIndex: startIndex,
+                open: .symbol(.lBrace), close: .symbol(.rBrace)
+            ),
                   let blockBody = parseObjectLiteralBlockBody(from: Array(tokens[startIndex ... blockEndIndex]))
             else {
                 return nil
@@ -737,14 +743,13 @@ extension BuildASTPhase.ExpressionParser {
 
     private func topLevelAccessorStartIndex(
         in tokens: [Token],
-        from startIndex: Int,
-        allowIncompleteHeader: Bool = false
+        from startIndex: Int
     ) -> Int? {
         guard startIndex < tokens.count else {
             return nil
         }
         var input: [UInt64] = [
-            UInt64(tokens.count), UInt64(startIndex + 1), allowIncompleteHeader ? 1 : 0,
+            UInt64(tokens.count), UInt64(startIndex + 1), 0,
         ]
         input.reserveCapacity(3 + tokens.count)
         for token in tokens {
@@ -757,25 +762,14 @@ extension BuildASTPhase.ExpressionParser {
         return result == 0 ? nil : result - 1
     }
 
-    private func matchingParenIndex(in tokens: [Token], openIndex: Int) -> Int? {
+    private func matchingDelimiterIndex(
+        in tokens: [Token], openIndex: Int, open: TokenKind, close: TokenKind
+    ) -> Int? {
         guard let result = LeanParser.scanBalancedDelimiter(
             in: tokens,
             from: openIndex,
-            open: .symbol(.lParen),
-            close: .symbol(.rParen),
-            diagnostics: diagnostics
-        ), case let .matched(closeIndex) = result else {
-            return nil
-        }
-        return closeIndex
-    }
-
-    private func matchingBraceIndex(in tokens: [Token], openIndex: Int) -> Int? {
-        guard let result = LeanParser.scanBalancedDelimiter(
-            in: tokens,
-            from: openIndex,
-            open: .symbol(.lBrace),
-            close: .symbol(.rBrace),
+            open: open,
+            close: close,
             diagnostics: diagnostics
         ), case let .matched(closeIndex) = result else {
             return nil
