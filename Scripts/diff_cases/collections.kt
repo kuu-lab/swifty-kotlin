@@ -3406,6 +3406,31 @@ private fun caseCodegenListMapUsesRuntimeHelper() {
             }
         }
     }
+    fun nonlocalMapDestination(
+        source: List<Int>, dest: BulkAddSet, probe: ForwardFoldDispatchProbe, indexed: Boolean
+    ): String {
+        if (indexed) source.mapIndexedTo(dest) { index, value ->
+            probe.calls += "escape-index:$index:$value;"
+            if (value == 2) return "index:$index"
+            value * 10
+        } else source.mapTo(dest) { value ->
+            probe.calls += "escape:$value;"
+            if (value == 2) return "plain:$value"
+            value * 10
+        }
+        return "miss"
+    }
+    for (indexed in listOf(false, true)) {
+        for (count in listOf(0, 2)) {
+            val probe = ForwardFoldDispatchProbe(count, 0)
+            val dest = BulkAddSet()
+            dest.backing.add(7)
+            println(nonlocalMapDestination(probe, dest, probe, indexed))
+            println(dest.backing.toList())
+            println(dest.calls)
+            println(probe.calls)
+        }
+    }
 }
 
 private fun portableConsume(values: List<Int>) {
