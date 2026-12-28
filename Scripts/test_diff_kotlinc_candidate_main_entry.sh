@@ -58,6 +58,22 @@ for name, main, neighbor in (
 jar("nested","Probe",[("nested/Probe.class",good)])
 jar("directory","Probe",[("Probe.class/",b"")])
 jar("newline","Probe",[("prefix\nProbe.class",good)])
+# Both launchers must reject option-like manifest values, even if the
+# archive has an exact member under the declared class-name spelling.
+zero=classfile(b"\x03\xb8\x00\x0d\xb1")
+jar("zero","Probe",[("Probe.class",zero)])
+jar("option","-version",[("-version.class",b"mock")])
+jar("option-missing","-version",[])
+with zipfile.ZipFile(root/"option-folded.jar","w") as z:
+    z.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMain-Class: -ver\r\n sion\r\n\r\n")
+    z.writestr("-version.class",b"mock")
+# Only harmless Java version output would be requested if the launcher
+# expanded this owned argument file. No guest class would execute.
+argument_file=root/"args"
+argument_file.write_text("-version\n")
+arg_main="@"+str(argument_file)
+jar("argfile",arg_main,[(arg_main.replace(".","/")+".class",b"mock")])
+jar("escaped-arg","@@Probe",[("@@Probe.class",b"mock")])
 
 PY
 export TRACE="$repo/trace" REFERENCE_JAR="$repo/reference.jar"
@@ -86,7 +102,7 @@ cat > "$repo/bin/java" <<'TOOL'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ "$*" == *candidate.jar* ]]; then echo candidate-run >> "$TRACE"; else echo reference-run >> "$TRACE"; fi
-if [[ "${MOCK_JAVA:-0}" == 1 ]]; then exit 1; fi
+if [[ "${MOCK_JAVA:-0}" == 1 ]]; then exit "${MOCK_JAVA_EXIT:-1}"; fi
 exec "$REAL_JAVA" "$@"
 TOOL
 chmod +x "$repo/bin/java"
@@ -146,10 +162,43 @@ check missing 1
 check missing 1 external-runtime
 check duplicate 1
 check crc 1
+# Use the unmarked ordinary exit-zero contract. Java -version (including
+# an @argument-file containing it) previously returned zero with no stdout.
+export REFERENCE_JAR="$repo/zero.jar" MOCK_JAVA_EXIT=0
+printf '// DIFF_JVM\nfun main() {}\n' >"$repo/probe.kt"
+check zero 0
+reject_launcher_argument() {
+    local reference="$1" candidate="$2" message="$3" expected_trace="$4" rc=0
+    export REFERENCE_JAR="$repo/$reference.jar" CANDIDATE_JAR="$repo/$candidate.jar"
+    export DIFF_JVM_STDLIB_JAR="$repo/empty-runtime.jar"
+    : > "$TRACE"
+    bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt" >"$repo/out" 2>"$repo/err" || rc=$?
+    [[ "$rc" == 1 ]] || { cat "$repo/out" "$repo/err"; return 1; }
+    [[ "$(cat "$TRACE")" == "$expected_trace" ]]
+    grep -F "$message Main-Class is a Java launcher option or argument file" "$repo/out"
+}
+for name in option option-folded argfile escaped-arg; do
+    reject_launcher_argument zero "$name" 'candidate JVM jar' $'stock\nreference-run\ncandidate'
+    reject_launcher_argument "$name" zero 'kotlinc jar' stock
+done
+# Even if the option-like member is absent, report the launcher argument
+# before trying the candidate archive entry check.
+reject_launcher_argument zero option-missing 'candidate JVM jar' $'stock\nreference-run\ncandidate'
+echo 'PASS ordinary reference/candidate Main-Class launcher options and argument files rejected before Java'
+export REFERENCE_JAR="$repo/reference.jar"
+unset MOCK_JAVA_EXIT
+printf '// DIFF_JVM\n// DIFF_EXPECT_EXIT: 1\nfun main() {}\n' >"$repo/probe.kt"
 # Verify selection of literal members. Use fake Java because these archive
 # pathname controls are not claims about valid Java launcher binary names.
 export MOCK_JAVA=1 UNZIP=-C ZIPINFO=-C
-for name in star question bracket backslash dash case combined; do
+# A leading dash is no longer a launchable manifest argument. Retain
+# the independent literal Info-ZIP selection control without invoking Java.
+(
+    source <(sed -n '/^candidate_main_entry() {$/,/^}$/p' "$scripts/diff_kotlinc.sh")
+    candidate_main_entry "$repo/dash-exact.jar" -main
+    ! candidate_main_entry "$repo/dash-neighbor.jar" -main
+)
+for name in star question bracket backslash case combined; do
     check "$name-exact" 0
     check "$name-neighbor" 1
 done
