@@ -33,7 +33,10 @@ extension StdlibArtifactRegressionTests {
             val printer = PrintWriter(writer)
             printer.print("z")
             printer.println(42)
+            println(printer.checkError())
             printer.close()
+            println(printer.checkError())
+            println(printer.checkError())
             println(writer.toString())
             printer.print("ignored after close")
             println(printer.checkError())
@@ -56,6 +59,9 @@ extension StdlibArtifactRegressionTests {
         99
         -1
         x
+        false
+        false
+        false
         xy
         z42
 
