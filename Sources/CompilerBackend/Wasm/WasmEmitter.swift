@@ -743,16 +743,27 @@ final class WasmModuleContext {
                         else { return nil }
                         return interner.resolve(last)
                     }
-                    func intArrayNullableEndpoint(_ sig: FunctionSignature?, _ helper: String) -> String? {
+                    func signedArrayNullableEndpoint(
+                        _ sig: FunctionSignature?, intHelper: String, longHelper: String
+                    ) -> String? {
                         guard argumentCount == 1,
                               let sig, let receiver = sig.receiverType, let types,
-                              case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
                               case let .classType(ct) = types.kind(of: receiver),
                               ct.nullability == .nonNull,
-                              let receiverSymbol = symbols?.symbol(ct.classSymbol),
-                              receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "IntArray"]
+                              let receiverSymbol = symbols?.symbol(ct.classSymbol)
                         else { return nil }
-                        return helper
+                        let receiverName = receiverSymbol.fqName.map { interner.resolve($0) }
+                        if case .primitive(.int, .nullable) = types.kind(of: sig.returnType),
+                           receiverName == ["kotlin", "IntArray"]
+                        {
+                            return intHelper
+                        }
+                        if case .primitive(.long, .nullable) = types.kind(of: sig.returnType),
+                           receiverName == ["kotlin", "LongArray"]
+                        {
+                            return longHelper
+                        }
+                        return nil
                     }
                     let arrayToListHelpers: [String: String] = [
                         "IntArray": "__kk_intArray_toList",
@@ -795,7 +806,10 @@ final class WasmModuleContext {
                     case "first":
                         return argumentCount == 1 ? "__kk_wasm_iterable_first" : nil
                     case "firstOrNull":
-                        if let helper = intArrayNullableEndpoint(sig, "__kk_wasm_int_array_first_or_null") {
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_first_or_null",
+                            longHelper: "__kk_wasm_long_array_first_or_null"
+                        ) {
                             return helper
                         }
                         return argumentCount == 1
@@ -803,7 +817,10 @@ final class WasmModuleContext {
                     case "last":
                         return argumentCount == 1 ? "__kk_wasm_iterable_last" : nil
                     case "lastOrNull":
-                        if let helper = intArrayNullableEndpoint(sig, "__kk_wasm_int_array_last_or_null") {
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_last_or_null",
+                            longHelper: "__kk_wasm_long_array_last_or_null"
+                        ) {
                             return helper
                         }
                         return argumentCount == 1
@@ -811,7 +828,10 @@ final class WasmModuleContext {
                     case "single":
                         return argumentCount == 1 ? "__kk_wasm_iterable_single" : nil
                     case "singleOrNull":
-                        if let helper = intArrayNullableEndpoint(sig, "__kk_wasm_int_array_single_or_null") {
+                        if let helper = signedArrayNullableEndpoint(
+                            sig, intHelper: "__kk_wasm_int_array_single_or_null",
+                            longHelper: "__kk_wasm_long_array_single_or_null"
+                        ) {
                             return helper
                         }
                         return argumentCount == 1

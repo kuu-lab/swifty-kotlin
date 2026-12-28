@@ -702,6 +702,9 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_int_array_first_or_null": 1,
         "__kk_wasm_int_array_last_or_null": 1,
         "__kk_wasm_int_array_single_or_null": 1,
+        "__kk_wasm_long_array_first_or_null": 1,
+        "__kk_wasm_long_array_last_or_null": 1,
+        "__kk_wasm_long_array_single_or_null": 1,
         "__kk_singleton_list_of": 1,
         "__kk_assertions_enabled": 0,
         "kk_assertions_set_enabled": 1,
@@ -1023,10 +1026,18 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_int_array_first_or_null", "__kk_wasm_int_array_last_or_null",
              "__kk_wasm_int_array_single_or_null":
             extraLocals = 1
-            emitIntArrayNullableEndpointBody(
-                &code, argumentCount: argumentCount,
+            emitSignedArrayNullableEndpointBody(
+                &code, ctx: ctx, argumentCount: argumentCount, wide: false,
                 last: name == "__kk_wasm_int_array_last_or_null",
                 single: name == "__kk_wasm_int_array_single_or_null"
+            )
+        case "__kk_wasm_long_array_first_or_null", "__kk_wasm_long_array_last_or_null",
+             "__kk_wasm_long_array_single_or_null":
+            extraLocals = 1
+            emitSignedArrayNullableEndpointBody(
+                &code, ctx: ctx, argumentCount: argumentCount, wide: true,
+                last: name == "__kk_wasm_long_array_last_or_null",
+                single: name == "__kk_wasm_long_array_single_or_null"
             )
         case "kk_array_get_inbounds":
             extraLocals = 0
