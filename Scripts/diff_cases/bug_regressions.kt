@@ -1,3 +1,5 @@
+import java.math.MathContext
+import java.math.RoundingMode
 import java.util.Random as JavaRandom
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
@@ -15,6 +17,21 @@ import kotlin.time.Duration
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.milliseconds
+
+// KUU-3400: primitive numeric conversions to BigDecimal.
+private fun case_kuu3400_primitive_to_big_decimal() {
+    println(Int.MIN_VALUE.toBigDecimal())
+    println(Int.MAX_VALUE.toBigDecimal())
+    println(Long.MIN_VALUE.toBigDecimal())
+    println(Long.MAX_VALUE.toBigDecimal())
+    println(1.5.toBigDecimal())
+    println(0.1.toBigDecimal())
+    println(12345.toBigDecimal(MathContext(3, RoundingMode.HALF_UP)))
+    println(12345L.toBigDecimal(MathContext(3, RoundingMode.DOWN)))
+    println(1.235.toBigDecimal(MathContext(3, RoundingMode.HALF_EVEN)))
+    println(999.toBigDecimal(MathContext(2, RoundingMode.HALF_UP)))
+    println(0.1.toBigDecimal(MathContext.UNLIMITED))
+}
 
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
@@ -2786,6 +2803,8 @@ fun main() {
     caseRandomAsJavaRandom()
     println("[java_random_constructor_and_members]")
     caseJavaRandomConstructorAndMembers()
+    println("[kuu3400_primitive_to_big_decimal]")
+    case_kuu3400_primitive_to_big_decimal()
     println("[kuu4593_definitely_null_assertion_member]")
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
