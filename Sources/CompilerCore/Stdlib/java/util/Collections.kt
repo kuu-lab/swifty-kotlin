@@ -133,10 +133,9 @@ public object Collections {
     @Suppress("UNCHECKED_CAST")
     public fun swap(list: MutableList<*>?, first: Int, second: Int) {
         val target = list!! as MutableList<Any?>
-        if (first == second) return
-        val temporary = target[first]
-        target[first] = target[second]
-        target[second] = temporary
+        val firstValue = target[first]
+        val secondValue = target.set(second, firstValue)
+        target[first] = secondValue
     }
 
     @Suppress("UNCHECKED_CAST")
