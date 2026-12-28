@@ -160,12 +160,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            // Collection<T> inherits the one-selector Iterable sumOf overloads.
+            // Collection<T> and MutableSet<T> inherit the one-selector Iterable sumOf overloads.
             // Leave the contextual one-argument path unchanged.
-            if args.count != 1, isCollectionReceiver, !isListReceiver, !isSetReceiver,
+            if args.count != 1, isCollectionReceiver, !isListReceiver,
+               (!isSetReceiver || receiverClassification.isMutableSetReceiver),
                !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
                let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
-               receiver.args.count == 1, owner.fqName == knownNames.kotlinCollectionsCollectionFQName,
+               receiver.args.count == 1,
+               ((!isSetReceiver && owner.fqName == knownNames.kotlinCollectionsCollectionFQName)
+                   || (isSetReceiver && owner.fqName == knownNames.kotlinCollectionsMutableSetFQName)),
                sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
                    guard sema.symbols.isSourceBackedSymbol(candidate),
                          !sema.symbols.isSyntheticStubSymbol(candidate),

@@ -309,6 +309,11 @@ struct ListSumOfSelectorTypeTests {
         fun ownSumOf(values: Collection<Int>): String = values.sumOf(2) { it.toString() }
         fun badEmpty(badValues: Collection<Int>) = badValues.sumOf()
         fun badMany(badValues: Collection<Int>) = badValues.sumOf(1, 2, 3)
+        fun MutableSet<Int>.sumOf(marker: Int, action: (Int) -> String): String = action(marker)
+        fun ownMutableSumOf(mutableValues: MutableSet<Int>): String = mutableValues.sumOf(2) { it.toString() }
+        fun contextualMutableSumOf(contextualValues: MutableSet<Int>): Int = contextualValues.sumOf { it }
+        fun badMutableEmpty(badValues: MutableSet<Int>) = badValues.sumOf()
+        fun badMutableMany(badValues: MutableSet<Int>) = badValues.sumOf(1, 2, 3)
         fun main() {
             println(listOf(1, 2, 3).sumOf { it })
             println(listOf(1, 2, 3).sumOf { it.toUInt() })
@@ -340,6 +345,7 @@ struct ListSumOfSelectorTypeTests {
             #expect(signature.returnType == expectedReturn)
         }
         var lexicalCalls = 0
+        var contextualCalls = 0
         var invalidRanges: [SourceRange] = []
         for id in allCalls {
             guard case let .memberCall(receiver, _, _, _, range) = ast.arena.expr(id),
@@ -352,16 +358,33 @@ struct ListSumOfSelectorTypeTests {
                 })
                 continue
             }
-            #expect(ctx.interner.resolve(receiverName) == "values")
             let binding = try #require(sema.bindings.callBinding(for: id))
+            if ctx.interner.resolve(receiverName) == "contextualValues" {
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                contextualCalls += 1
+                continue
+            }
+            let receiverText = ctx.interner.resolve(receiverName)
+            #expect(["values", "mutableValues"].contains(receiverText))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(symbol.fqName.map(ctx.interner.resolve) == ["sumOf"])
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let declaredReceiver = try #require(signature.receiverType)
+            guard case let .classType(classType) = sema.types.kind(of: declaredReceiver) else {
+                Issue.record("Expected a nominal extension receiver")
+                continue
+            }
+            let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+            let expectedOwner = receiverText == "mutableValues" ? "MutableSet" : "Collection"
+            #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", expectedOwner])
             #expect(binding.parameterMapping == [0: 0, 1: 1])
             #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
             lexicalCalls += 1
         }
-        #expect(lexicalCalls == 1)
-        #expect(invalidRanges.count == 2)
+        #expect(lexicalCalls == 2)
+        #expect(contextualCalls == 1)
+        #expect(invalidRanges.count == 4)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }
