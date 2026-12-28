@@ -6661,6 +6661,66 @@ private fun caseCodegenCollectionRemoveLastMutatesMutableList() {
     println(typed)
 }
 
+private class IterableSetKey(val group: Int, val label: String) {
+    override fun equals(other: Any?): Boolean =
+        other is IterableSetKey && other.group == group
+    override fun hashCode(): Int = group
+}
+
+private fun caseNonCollectionToSetCanonicalSmallResults() {
+    val first = IterableSetKey(1, "first")
+    val duplicate = IterableSetKey(1, "duplicate")
+    val second = IterableSetKey(2, "second")
+    for (values in listOf(
+        emptyList<IterableSetKey?>(),
+        listOf<IterableSetKey?>(null, null),
+        listOf<IterableSetKey?>(first),
+        listOf<IterableSetKey?>(first, duplicate),
+        listOf<IterableSetKey?>(first, duplicate, second, null)
+    )) {
+        val trace = mutableListOf<String>()
+        val source: Iterable<IterableSetKey?> = object : Iterable<IterableSetKey?> {
+            override fun iterator(): Iterator<IterableSetKey?> {
+                trace.add("iterator")
+                val cursor = values.iterator()
+                return object : Iterator<IterableSetKey?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$index")
+                        return cursor.hasNext()
+                    }
+                    override fun next(): IterableSetKey? {
+                        trace.add("next:$index")
+                        index += 1
+                        return cursor.next()
+                    }
+                }
+            }
+        }
+        val result = source.toSet()
+        println(trace)
+        println(result.map { it?.label })
+        println(result === emptySet<IterableSetKey?>())
+        if (values.isNotEmpty()) println(result.first() === values[0])
+        try {
+            val cursor = result.iterator() as MutableIterator<IterableSetKey?>
+            if (cursor.hasNext()) {
+                cursor.next()
+                cursor.remove()
+                println("removed")
+            } else {
+                println("mutable empty iterator")
+            }
+        } catch (e: ClassCastException) {
+            println("ClassCastException")
+        } catch (e: UnsupportedOperationException) {
+            println("UnsupportedOperationException")
+        }
+        println(result.map { it?.label })
+        println(values.map { it?.label })
+    }
+}
+
 private fun case_stdlib_kotlin_collections_n_HashSet() {
     val source: HashSet<Int> = HashSet<Int>()
     source.add(1)
@@ -9152,6 +9212,8 @@ fun main() {
     caseCodegenCollectionRemoveLastMutatesMutableList()
     println("[stdlib_kotlin_collections_n_HashSet]")
     case_stdlib_kotlin_collections_n_HashSet()
+    println("[noncollection_to_set_canonical_small_results]")
+    caseNonCollectionToSetCanonicalSmallResults()
     println("[list_members_dispatch_to_kotlin_implementation]")
     caseListMembersDispatchToKotlinImplementation()
     println("[mutable_list_mutation_dispatch]")

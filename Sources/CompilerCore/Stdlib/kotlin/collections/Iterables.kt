@@ -334,6 +334,13 @@ public fun <K, V, M : MutableMap<in K, in V>> Iterable<Pair<K, V>>.toMap(destina
 public fun <T> Iterable<T>.toSet(): Set<T> {
     val result = mutableSetOf<T>()
     for (element in this) result.add(element)
+    if (this !is Collection<*>) {
+        return when (result.size) {
+            0 -> emptySet()
+            1 -> setOf(result.iterator().next())
+            else -> result as Set<T>
+        }
+    }
     return result as Set<T>
 }
 
