@@ -226,6 +226,25 @@ private fun caseCodegenListOfNotNullFiltersNullElements() {
     println(words.size)
 }
 
+private fun caseKsp958SetFactoryOverloads() {
+    val singleton: Set<Int> = setOf(1)
+    val nullableSingleton: Set<String?> = setOf(null as String?)
+    val nonNullSingleton: Set<String> = setOfNotNull("a")
+    val empty: Set<String> = setOfNotNull<String>()
+    val allNull: Set<String> = setOfNotNull<String>(null, null)
+    val mixed: Set<String> = setOfNotNull("a", null, "b", "a")
+    val source: Array<String?> = arrayOf("x", null, "y", "x")
+    val spread: Set<String> = setOfNotNull(*source)
+
+    println(singleton.contains(1))
+    println(nullableSingleton.contains(null))
+    println(nonNullSingleton)
+    println(empty.isEmpty())
+    println(allNull.isEmpty())
+    println(mixed)
+    println(spread)
+}
+
 private fun case_list_of_not_null_spread() {
     val values: Array<Int?> = arrayOf(null, 4, 5)
     println(listOfNotNull(*values))
@@ -279,6 +298,8 @@ fun main() {
     caseBuildFamilyFreezesReceiverLeakedFromBuilder()
     println("[list_of_not_null]")
     case_list_of_not_null()
+    println("[ksp958_set_factory_overloads]")
+    caseKsp958SetFactoryOverloads()
     println("[list_of_not_null_spread]")
     case_list_of_not_null_spread()
     println("[codegen_list_of_not_null_filters_null_elements]")
