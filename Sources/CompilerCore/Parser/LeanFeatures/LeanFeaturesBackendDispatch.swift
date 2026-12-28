@@ -1001,9 +1001,7 @@ extension LeanParser {
 // MARK: - VirtualCallABI
 
 extension LeanParser {
-    private static let virtualCallABIScalarBinding: VirtualCallABIScalar? = {
-        VirtualCallABIScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let virtualCallABIScalarBinding: VirtualCallABIScalar? = VirtualCallABIScalar(resolve: resolveFeatureSymbol)
 
     static func virtualCallABIDecision(
         _ evidence: LeanVirtualCallABIPlanner.Evidence
@@ -1600,9 +1598,7 @@ extension LeanParser {
 // MARK: - RuntimeBuiltinCallee
 
 extension LeanParser {
-    private static let runtimeBuiltinCalleeScalarBinding: RuntimeBuiltinCalleeScalar? = {
-        RuntimeBuiltinCalleeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let runtimeBuiltinCalleeScalarBinding: RuntimeBuiltinCalleeScalar? = RuntimeBuiltinCalleeScalar(resolve: resolveFeatureSymbol)
 
     static func runtimeBuiltinCalleeDecision(
         calleeKind: LeanBindings.RuntimeBuiltinKind,

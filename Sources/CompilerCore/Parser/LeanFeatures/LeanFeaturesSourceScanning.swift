@@ -882,9 +882,7 @@ extension LeanParser {
 
 extension LeanParser {
 
-    private static let expressionStartScalarBinding: ExpressionStartScalar? = {
-        ExpressionStartScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let expressionStartScalarBinding: ExpressionStartScalar? = ExpressionStartScalar(resolve: resolveFeatureSymbol)
 
     private static func expressionStartInputCode(_ kind: TokenKind) -> UInt8 {
         switch kind {
