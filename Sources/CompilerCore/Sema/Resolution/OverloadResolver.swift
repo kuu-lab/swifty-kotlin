@@ -31,31 +31,31 @@ public struct CallArg {
         self.bindsToLastParameter = bindsToLastParameter
     }
 
-    private static func trailingLambdaPosition(
-        _ argument: CallArgument, callRange: SourceRange, ast: ASTModule
-    ) -> Bool {
-        guard case .lambdaLiteral = ast.arena.expr(argument.expr) else { return false }
-        return ast.arena.exprRange(argument.expr)?.end == callRange.end
-    }
-
     package static func source(
         _ argument: CallArgument, type: TypeID, callRange: SourceRange, ast: ASTModule,
         signedIntegerLiteral: Int64? = nil, unsignedIntegerLiteral: UInt64? = nil
     ) -> CallArg {
-        CallArg(
+        let flags: (trailing: Bool, lambda: Bool, reference: Bool)
+        switch ast.arena.expr(argument.expr) {
+        case let .lambdaLiteral(_, _, _, range):
+            flags = (range.end == callRange.end, true, false)
+        case .callableRef:
+            flags = (false, false, true)
+        case nil:
+            // Existing rows never change, but an invalid positive ID could
+            // become valid on a concurrent append. Preserve the old secondary
+            // reads on this malformed path.
+            let isLambda = if case .lambdaLiteral = ast.arena.expr(argument.expr) { true } else { false }
+            let isReference = if case .callableRef = ast.arena.expr(argument.expr) { true } else { false }
+            flags = (false, isLambda, isReference)
+        default:
+            flags = (false, false, false)
+        }
+        return CallArg(
             label: argument.label, isSpread: argument.isSpread, type: type,
             signedIntegerLiteral: signedIntegerLiteral, unsignedIntegerLiteral: unsignedIntegerLiteral,
-            isTrailingLambda: trailingLambdaPosition(argument, callRange: callRange, ast: ast),
-            isLambdaLiteral: {
-                guard let expr = ast.arena.expr(argument.expr) else { return false }
-                if case .lambdaLiteral = expr { return true }
-                return false
-            }(),
-            isCallableReference: {
-                guard let expr = ast.arena.expr(argument.expr) else { return false }
-                if case .callableRef = expr { return true }
-                return false
-            }()
+            isTrailingLambda: flags.trailing, isLambdaLiteral: flags.lambda,
+            isCallableReference: flags.reference
         )
     }
 }

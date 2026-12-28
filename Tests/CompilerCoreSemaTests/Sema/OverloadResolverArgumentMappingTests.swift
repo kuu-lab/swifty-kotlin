@@ -5,6 +5,48 @@ import Testing
 
 extension OverloadResolverTests {
     @Test
+    func sourceCallArgumentRetainsLiteralAndTrailingLambdaFlags() {
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let arena = ASTArena()
+        let lambdaRange = makeRange(start: 4, end: 12)
+        let matchingCallRange = makeRange(start: 0, end: 12)
+        let longerCallRange = makeRange(start: 0, end: 13)
+        let body = arena.appendExpr(.intLiteral(1, makeRange(start: 7, end: 8)))
+        let lambda = arena.appendExpr(.lambdaLiteral(params: [], body: body, range: lambdaRange))
+        let member = interner.intern("member")
+        let reference = arena.appendExpr(.callableRef(receiver: nil, member: member, range: lambdaRange))
+        let ast = ASTModule(files: [], arena: arena, declarationCount: 0, tokenCount: 0)
+        let label = interner.intern("arg")
+
+        let matching = CallArg.source(
+            CallArgument(label: label, isSpread: true, expr: lambda),
+            type: types.intType, callRange: matchingCallRange, ast: ast,
+            signedIntegerLiteral: -1, unsignedIntegerLiteral: 2
+        )
+        #expect(matching.label == label && matching.isSpread)
+        #expect(matching.type == types.intType && matching.signedIntegerLiteral == -1 && matching.unsignedIntegerLiteral == 2)
+        #expect(matching.isTrailingLambda == true && matching.isLambdaLiteral && !matching.isCallableReference)
+        #expect(!matching.bindsToLastParameter)
+
+        let notTrailing = CallArg.source(
+            CallArgument(isTrailingLambda: true, expr: lambda),
+            type: types.intType, callRange: longerCallRange, ast: ast
+        )
+        #expect(notTrailing.isTrailingLambda == false && notTrailing.isLambdaLiteral && !notTrailing.isCallableReference)
+        let callable = CallArg.source(
+            CallArgument(expr: reference), type: types.intType, callRange: matchingCallRange, ast: ast
+        )
+        #expect(callable.isTrailingLambda == false && !callable.isLambdaLiteral && callable.isCallableReference)
+        for expr in [body, ExprID(rawValue: -1), ExprID(rawValue: Int32.max)] {
+            let ordinary = CallArg.source(
+                CallArgument(expr: expr), type: types.intType, callRange: matchingCallRange, ast: ast
+            )
+            #expect(ordinary.isTrailingLambda == false && !ordinary.isLambdaLiteral && !ordinary.isCallableReference)
+        }
+    }
+
+    @Test
     func explicitContextLabelsPreserveSlotsAndRejectDuplicateBindings() {
         let (resolver, types, symbols, interner, _) = makeEnv()
         let label = interner.intern("scope")
