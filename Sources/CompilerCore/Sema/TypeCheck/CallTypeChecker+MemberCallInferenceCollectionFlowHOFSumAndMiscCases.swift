@@ -116,7 +116,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 if explicitTypeArgs.isEmpty,
                    requiresDeclaredValueApplicability,
-                   hasDeclaredZipTransformOverload(allowNominalSet: true)
+                   hasDeclaredZipTransformOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
                 {
                     didReturnNil = true
                     return nil
@@ -365,8 +365,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                   case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
             guard transform.params.count == 2 else { return false }
-            if allowInheritedIterableReceiver && (isNominalSet || isNominalCollection) {
-                // The explicit transform is inherited from the declared Iterable.
+            if isNominalCollection || (allowInheritedIterableReceiver && isNominalSet && !allowNominalSet) {
+                // New inherited receiver paths require the actual Iterable declaration.
                 guard let declaredReceiver = signature.receiverType,
                       resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
                 else { return false }
