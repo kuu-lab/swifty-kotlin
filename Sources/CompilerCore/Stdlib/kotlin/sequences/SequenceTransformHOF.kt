@@ -442,41 +442,8 @@ public fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> {
 }
 
 public fun <T : Any> Sequence<T?>.filterNotNull(): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var nextState = -2
-            var nextItem: T? = null
-
-            fun compute() {
-                if (nextState == 0 || nextState == -1) return
-                while (sourceIterator.hasNext()) {
-                    val item = sourceIterator.next()
-                    if (item != null) {
-                        nextItem = item
-                        nextState = 0
-                        return
-                    }
-                }
-                nextState = -1
-            }
-
-            override fun hasNext(): Boolean {
-                compute()
-                return nextState == 0
-            }
-
-            override fun next(): T {
-                if (!hasNext()) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as T
-                nextItem = null
-                return result
-            }
-        }
-    }
+    @Suppress("UNCHECKED_CAST")
+    return filterWithSendWhen<T?>(false) { item -> item == null } as Sequence<T>
 }
 
 public fun <T : Any> Sequence<T?>.requireNoNulls(): Sequence<T> {
