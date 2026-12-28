@@ -861,12 +861,10 @@ enum WasmRuntimeHelpers {
                 code.i64Const(0)
                 code.op(WasmOpcode.return)
             }
-            // The common bump allocator does not report allocation failure.
-            // Verify this array's full range before it writes a header, and
-            // before the fill can wrap an element address in wasm32.
-            code.localGet(0)
-            code.i64Const((addressLimit - 16) / 8)
-            code.op(WasmOpcode.i64GtU) // Rejects negative lengths as well.
+            // Keep the full range/growth preflight: this helper must report
+            // failures through thrownGlobal instead of a raw allocation trap.
+            // Share the count bound with the raw array and object constructors.
+            emitAllocationWordCountOutOfBounds(&code)
             code.openIf()
             rejectAllocation()
             code.end()

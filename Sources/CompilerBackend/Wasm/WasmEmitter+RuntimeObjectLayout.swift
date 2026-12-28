@@ -138,12 +138,28 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
     }
 
-    /// `layoutWords, classID -> i64`: header {typeID@-16, layoutWords@-8} +
-    /// slots at 0... (slot 0 = iface map, slot 1 = vtable, fields at 2+).
-    static func emitObjectNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+    /// A word count must leave room for the 16-byte allocation header in
+    /// wasm32. Unsigned comparison rejects negative counts as well.
+    static func emitAllocationWordCountOutOfBounds(_ code: inout WasmCode) {
+        code.localGet(0)
+        code.i64Const(((1 << 32) - 16) / 8)
+        code.op(WasmOpcode.i64GtU)
+    }
+
+    private static func emitCheckedAllocationWordBytes(_ code: inout WasmCode) {
+        emitAllocationWordCountOutOfBounds(&code)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
         code.localGet(0)
         code.i64Const(8)
         code.op(WasmOpcode.i64Mul)
+    }
+
+    /// `layoutWords, classID -> i64`: header {typeID@-16, layoutWords@-8} +
+    /// slots at 0... (slot 0 = iface map, slot 1 = vtable, fields at 2+).
+    static func emitObjectNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitCheckedAllocationWordBytes(&code)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(2)
         emitStoreAt(&code, baseLocal: 2, byteOffset: L.typeIDOffset, valueLocal: 1)
@@ -152,9 +168,7 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitArrayNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        code.localGet(0)
-        code.i64Const(8)
-        code.op(WasmOpcode.i64Mul)
+        emitCheckedAllocationWordBytes(&code)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(2)
         emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.typeIDOffset, value: L.arrayTypeID)
