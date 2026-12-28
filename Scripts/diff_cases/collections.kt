@@ -7999,6 +7999,61 @@ private fun caseMaxOfFamilyResolvesThroughLambdaReturnTypeOverloads() {
     try { println(emptyList<Int>().maxOf { it }) } catch (e: NoSuchElementException) { println("NSEE") }
 }
 
+private class ObservedIterableEmptinessCollection(
+    private val values: List<Int>,
+    private val trace: MutableList<String>,
+    private val mode: Int = 0
+) : Collection<Int> {
+    override val size: Int get() {
+        trace.add("size")
+        return values.size
+    }
+    override fun isEmpty(): Boolean {
+        trace.add("isEmpty")
+        if (mode == 1) error("empty-stop")
+        return values.isEmpty()
+    }
+    override fun contains(element: Int): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = values.containsAll(elements)
+    override fun iterator(): Iterator<Int> {
+        trace.add("iterator")
+        if (mode == 2) error("iterator-stop")
+        val inner = values.iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                trace.add("next")
+                return inner.next()
+            }
+        }
+    }
+}
+
+private class ObservedPlainIterable(
+    private val values: List<Int>,
+    private val trace: MutableList<String>,
+    private val failNext: Boolean = false
+) : Iterable<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("iterator")
+        val inner = values.iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                trace.add("next")
+                if (failNext) error("next-stop")
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun caseCodegenCollectionNoneEdgeCases() {
     val values = listOf(1, 2, 3)
     println(values.none())
@@ -8019,6 +8074,52 @@ private fun caseCodegenCollectionNoneEdgeCases() {
     val set = setOf(1, 2, 3)
     println(set.none())
     println(set.none { it == 4 })
+
+    val trace = mutableListOf<String>()
+    val empty: Iterable<Int> = ObservedIterableEmptinessCollection(emptyList(), trace, 2)
+    val predicate: (Int) -> Boolean = {
+        trace.add("predicate:$it")
+        it > 1
+    }
+    println(empty.any())
+    println(empty.any(predicate))
+    println(empty.all(predicate))
+    println(trace)
+    trace.clear()
+    val nonEmpty: Iterable<Int> = ObservedIterableEmptinessCollection(listOf(1, 2, 3), trace)
+    println(nonEmpty.any())
+    println(nonEmpty.any(predicate))
+    println(trace)
+    trace.clear()
+    println(nonEmpty.all(predicate))
+    println(trace)
+    trace.clear()
+    val plain: Iterable<Int> = ObservedPlainIterable(listOf(1, 2, 3), trace)
+    println(plain.any())
+    println(plain.any(predicate))
+    println(trace)
+    trace.clear()
+    println(plain.all(predicate))
+    println(trace)
+    trace.clear()
+    val emptyPlain: Iterable<Int> = ObservedPlainIterable(emptyList(), trace)
+    println(emptyPlain.any())
+    println(trace)
+    trace.clear()
+    val failingNext: Iterable<Int> = ObservedPlainIterable(listOf(1), trace, true)
+    try { println(failingNext.any()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingEmpty: Iterable<Int> = ObservedIterableEmptinessCollection(listOf(1), trace, 1)
+    try { failingEmpty.any(predicate) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingIterator: Iterable<Int> = ObservedIterableEmptinessCollection(listOf(1), trace, 2)
+    try { failingIterator.all(predicate) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 }
 
 private fun consumeCollectionOnEachTrace(values: List<Int>) {
