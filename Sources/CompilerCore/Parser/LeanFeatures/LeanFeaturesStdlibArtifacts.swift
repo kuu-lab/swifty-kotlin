@@ -46,12 +46,10 @@ extension LeanParser {
             bytes: input, partCount: UInt64(parts.count)
         ), capacityBoost: parts.count * 3))
         guard result.valid, let count = Int(exactly: result.byteCount), count <= Int.max - 7,
-              result.packedBytes.count == (count + 7) / 8
+              let output = unpackBytes(result.packedBytes[...], count: count)
         else { preconditionFailure("Lean could not encode content-addressed key material") }
 
-        return Data((0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        })
+        return Data(output)
     }
 }
 

@@ -181,6 +181,16 @@ extension LeanScanRequest {
 }
 
 extension LeanParser {
+    /// Decodes exactly the declared byte count from low-to-high bytes of each word.
+    static func unpackBytes(_ words: ArraySlice<UInt64>, count: Int) -> [UInt8]? {
+        guard count >= 0,
+              words.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+        else { return nil }
+        return (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: words[words.startIndex + index / 8] >> (8 * (index % 8)))
+        }
+    }
+
     /// Runs one single-row scan operation through the generated typed
     /// dispatch. Returns nil when the binding or the operation is
     /// unavailable.

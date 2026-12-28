@@ -54,6 +54,26 @@ struct KlibBinaryEncodingTests {
     }
 
     @Test
+    func packedByteDecoderRequiresExactWordCountAndSliceBounds() {
+        let word: UInt64 = 0x0807_0605_0403_0201
+        let tail: UInt64 = 0xFFFF_FFFF_FFFF_FF09
+        let cases: [([UInt64], Int, [UInt8]?)] = [
+            ([], 0, []), ([], -1, nil), ([], 1, nil),
+            ([word], 0, nil), ([word], 1, [1]),
+            ([word], 7, [1, 2, 3, 4, 5, 6, 7]),
+            ([word], 8, [1, 2, 3, 4, 5, 6, 7, 8]),
+            ([word], 9, nil), ([word, tail], 8, nil),
+            ([word, tail], 9, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            ([word], Int.max, nil), ([], Int.min, nil),
+        ]
+        for (words, count, expected) in cases {
+            #expect(LeanParser.unpackBytes(words[...], count: count) == expected)
+            let slice = ([UInt64.max] + words + [UInt64.max]).dropFirst().dropLast()
+            #expect(LeanParser.unpackBytes(slice, count: count) == expected)
+        }
+    }
+
+    @Test
     func typeProjectionMatchesKnownVectors() {
         #expect(KlibBinaryEncoding.decodeTypeProjection(0) == .star)
     }

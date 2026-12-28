@@ -241,11 +241,8 @@ extension LeanParser {
         guard let result = runScan(DiagnosticJSONQuoteInput(bytes: bytes), capacityBoost: bytes.count),
               result.valid,
               let count = Int(exactly: result.byteCount),
-              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+              let output = unpackBytes(result.packedBytes[...], count: count)
         else { return nil }
-        let output = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: output, as: UTF8.self)
     }
 }
