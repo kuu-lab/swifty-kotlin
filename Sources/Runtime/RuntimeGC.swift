@@ -441,7 +441,10 @@ struct RuntimeGCInfoSnapshot {
 }
 
 struct GCState {
-    var heapObjects: [UInt: HeapObjectRecord] = [:]
+    private(set) var heapObjects: [UInt: HeapObjectRecord] = [:]
+    /// Exact bytes in registered raw heap allocations, including their headers.
+    /// ARC/managedObjectPointers do not have a byte-count record here.
+    private(set) var liveHeapBytes: UInt64 = 0
     var nextHeapGeneration: UInt64 = 0
     var managedObjectPointers: Set<UInt> = []
     var managedObjectGenerations: [UInt: UInt64] = [:]
@@ -501,6 +504,46 @@ struct GCState {
     var enumIdentityBoxCache: [RuntimeEnumBoxCacheKey: Int] = [:]
     var gcEpoch: Int64 = 0
     var lastGCInfo: RuntimeGCInfoSnapshot? = nil
+
+    // Callers hold gcLock for each registry mutation. UInt64 keeps the
+    // counter exact even above the range of the signed GCInfo ABI fields.
+    fileprivate mutating func registerHeapObject(_ pointer: UnsafeMutableRawPointer, byteCount: Int) {
+        let key = UInt(bitPattern: pointer)
+        precondition(heapObjects[key] == nil, "Managed heap address is already registered")
+        precondition(nextHeapGeneration < UInt64.max, "Managed heap generation exhausted")
+        precondition(byteCount >= 0, "Managed heap allocation size must be nonnegative")
+        let (total, overflow) = liveHeapBytes.addingReportingOverflow(UInt64(byteCount))
+        precondition(!overflow, "Managed heap byte count exhausted")
+        nextHeapGeneration += 1
+        runtimePointerSetWidenBounds(key)
+        heapObjects[key] = HeapObjectRecord(
+            pointer: pointer,
+            byteCount: byteCount,
+            generation: nextHeapGeneration
+        )
+        liveHeapBytes = total
+    }
+
+    // Removing a registration does not release the pointer; callers modeling
+    // storage reuse are responsible for its lifetime and any re-registration.
+    @discardableResult
+    mutating func removeHeapObjectRegistration(forKey key: UInt) -> HeapObjectRecord? {
+        guard let record = heapObjects.removeValue(forKey: key) else { return nil }
+        liveHeapBytes -= UInt64(record.byteCount)
+        return record
+    }
+
+    fileprivate mutating func clearHeapObjectRegistrations() {
+        heapObjects.removeAll(keepingCapacity: false)
+        liveHeapBytes = 0
+    }
+
+    fileprivate mutating func installHeapSweepSurvivors(
+        _ survivors: [UInt: HeapObjectRecord], sweptBytes: UInt64
+    ) {
+        heapObjects = survivors
+        liveHeapBytes -= sweptBytes
+    }
 }
 
 func runtimeAddPendingGCRootLocked(_ key: UInt, threadID: ObjectIdentifier, state: inout GCState) {
@@ -1011,16 +1054,7 @@ public func kk_alloc(_ size: UInt32, _ typeInfo: UnsafeRawPointer) -> UnsafeMuta
 
 func runtimeRegisterHeapAllocation(_ pointer: UnsafeMutableRawPointer, byteCount: Int) {
     runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: pointer)
-        precondition(state.heapObjects[key] == nil, "Managed heap address is already registered")
-        precondition(state.nextHeapGeneration < UInt64.max, "Managed heap generation exhausted")
-        state.nextHeapGeneration += 1
-        runtimePointerSetWidenBounds(key)
-        state.heapObjects[key] = HeapObjectRecord(
-            pointer: pointer,
-            byteCount: byteCount,
-            generation: state.nextHeapGeneration
-        )
+        state.registerHeapObject(pointer, byteCount: byteCount)
     }
 }
 
@@ -1792,7 +1826,7 @@ private func runtimeTryResetGC() -> Bool {
                 runtimeForgetFrozenObject(Int(bitPattern: key))
                 object.pointer.deallocate()
             }
-            state.heapObjects.removeAll(keepingCapacity: false)
+            state.clearHeapObjectRegistrations()
             let registered = state.objectPointers
             state.retainedObjectHeapFields = state.retainedObjectHeapFields.reduce(into: [:]) { retained, entry in
                 guard registered.contains(entry.key) else { return }
@@ -1993,7 +2027,7 @@ func kk_runtime_reset_delegate() {
 @discardableResult
 func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [ObjectIdentifier: Int]] = [:], callableRoots: [Int] = []) -> RuntimeGCMarkSweepStats {
     var stats = RuntimeGCMarkSweepStats()
-    stats.memoryUsageBeforeBytes = state.heapObjects.values.reduce(Int64(0)) { $0 &+ Int64($1.byteCount) }
+    stats.memoryUsageBeforeBytes = Int64(clamping: state.liveHeapBytes)
     state.retainedArrayHeapFields = state.retainedArrayHeapFields.filter { $0.value.storage != nil }
     state.retainedCoroutineHeapFields = state.retainedCoroutineHeapFields.filter { $0.value.storage != nil }
     state.retainedFutureHeapFields = state.retainedFutureHeapFields.filter { $0.value.storage != nil }
@@ -2089,22 +2123,24 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
 
     var survivors: [UInt: HeapObjectRecord] = [:]
     survivors.reserveCapacity(state.heapObjects.count)
+    var sweptBytes: UInt64 = 0
     for (key, object) in state.heapObjects {
         let header = object.pointer.assumingMemoryBound(to: KKObjHeader.self)
         if (header.pointee.flags & kkObjMarkFlag) != 0 {
             header.pointee.flags &= ~kkObjMarkFlag
             survivors[key] = object
             stats.keptCount += 1
-            stats.memoryUsageAfterBytes &+= Int64(object.byteCount)
         } else {
             state.retireForeignResources(ownedBy: key)
             removeRuntimeObjectMetadata(forObjectKey: key)
             runtimeForgetFrozenObject(Int(bitPattern: key))
             object.pointer.deallocate()
+            sweptBytes += UInt64(object.byteCount)
             stats.sweptCount += 1
         }
     }
-    state.heapObjects = survivors
+    state.installHeapSweepSurvivors(survivors, sweptBytes: sweptBytes)
+    stats.memoryUsageAfterBytes = Int64(clamping: state.liveHeapBytes)
     for key in Array(state.managedObjectPointers) where !markedManagedObjects.contains(key) {
         guard let pointer = UnsafeMutableRawPointer(bitPattern: key) else {
             continue

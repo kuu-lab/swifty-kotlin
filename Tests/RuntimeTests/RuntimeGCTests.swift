@@ -3991,6 +3991,48 @@ struct RuntimeGCTests {
         _ = kk_object_release(weak)
     }
 
+    @Test func liveHeapByteAccountingTracksRegistrationSweepReuseAndReset() {
+        withDummyTypeInfo { typeInfo in
+            kk_gc_collect()
+            let baseline = runtimeStorage.withGCLock { $0.liveHeapBytes }
+            let headerSize = MemoryLayout<KKObjHeader>.stride
+            let firstSize = headerSize + 8
+            let first = kk_alloc(UInt32(firstSize), typeInfo)
+            let second = kk_alloc(1, typeInfo) // grows to the header size
+            let root = ConcurrentFrameSlot(first)
+            kk_register_global_root(root.pointer)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize + headerSize))
+
+            // Simulate storage reuse without freeing it, as the existing weak
+            // reference generation tests do. The record and byte counter
+            // must be removed and restored together.
+            let removed = runtimeStorage.withGCLock { state in
+                state.removeHeapObjectRegistration(forKey: UInt(bitPattern: second))
+            }
+            #expect(removed?.byteCount == headerSize)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize))
+            #expect(runtimeStorage.withGCLock {
+                $0.removeHeapObjectRegistration(forKey: UInt(bitPattern: second)) == nil
+            })
+            runtimeRegisterHeapAllocation(second, byteCount: headerSize)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize + headerSize))
+
+            kk_gc_collect()
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize))
+            #expect(lastGCInfoSnapshot()?.memoryUsageBeforeBytes == Int64(clamping: baseline + UInt64(firstSize + headerSize)))
+            #expect(lastGCInfoSnapshot()?.memoryUsageAfterBytes == Int64(clamping: baseline + UInt64(firstSize)))
+
+            kk_unregister_global_root(root.pointer)
+            kk_gc_collect()
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline)
+
+            _ = kk_alloc(UInt32(firstSize), typeInfo)
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == baseline + UInt64(firstSize))
+            #expect(kk_runtime_reset_gc())
+            #expect(runtimeStorage.withGCLock { $0.liveHeapBytes } == 0)
+        }
+    }
+
     @Test func testAllocInitializesObjectHeader() {
         withTestTypeInfo(fieldOffsets: []) { typeInfoPtr in
             let object = kk_alloc(32, UnsafeRawPointer(typeInfoPtr))
