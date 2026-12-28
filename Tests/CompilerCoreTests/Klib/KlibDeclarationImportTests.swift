@@ -96,13 +96,29 @@ struct KlibExternalConstructorTests {
                     fqName: ["klibexternal", "calls", from].map(ctx.interner.intern)
                 ))
                 let body = try #require(kir.arena.function(for: function)).body
-                let targets = body.compactMap { instruction -> SymbolID? in
-                    guard case .call(let symbol, let callee, _, _, _, _, _, _) = instruction,
+                let targets = body.enumerated().compactMap { index, instruction
+                    -> (index: Int, symbol: SymbolID, arguments: [KIRExprID], result: KIRExprID?, canThrow: Bool, thrown: KIRExprID?)? in
+                    guard case let .call(symbol?, callee, arguments, result, canThrow, thrown, _, _) = instruction,
                           ctx.interner.resolve(callee) == "<init>" else { return nil }
-                    return symbol
+                    return (index, symbol, arguments, result, canThrow, thrown)
                 }
                 #expect(targets.count == 1, "Expected one constructor call in \(from)")
-                return try #require(targets.first)
+                let call = try #require(targets.first)
+                let receiver = try #require(call.arguments.first)
+                let signature = try #require(sema.symbols.functionSignature(for: call.symbol))
+                let result = try #require(call.result)
+                #expect(call.arguments.count == signature.parameterTypes.count + 1)
+                #expect(kir.arena.exprType(result) == sema.types.unitType)
+                #expect(call.canThrow && call.thrown == nil)
+                if let receiverType = signature.receiverType {
+                    #expect(kir.arena.exprType(receiver) == receiverType)
+                }
+                #expect(body[..<call.index].contains {
+                    guard case let .call(_, _, _, allocated, _, _, _, _) = $0 else { return false }
+                    return allocated == receiver
+                })
+                #expect(body[(call.index + 1)...].contains(.returnValue(receiver)))
+                return call.symbol
             }
 
             let unique = constructors("Unique")

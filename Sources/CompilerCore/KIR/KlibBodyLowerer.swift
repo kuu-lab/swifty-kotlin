@@ -715,11 +715,16 @@ final class KlibBodyLowerer {
     private func ensureMutableCell(_ index: Int, into body: inout KIRLoweringEmitContext) -> KIRExprID? {
         if let cell = mutableCells[index] { return cell }
         guard let value = valueExprs[index] else { return nil }
+        let cell = newCell(holding: value, into: &body)
+        mutableCells[index] = cell
+        return cell
+    }
+
+    private func newCell(holding value: KIRExprID, into body: inout KIRLoweringEmitContext) -> KIRExprID {
         let count = appendIntegerConstant(1, into: &body)
         let cell = arena.appendTemporary(type: types.anyType)
         body.append(.call(callee: interner.intern("kk_array_new"), arguments: [count], result: cell, canThrow: false))
         storeCell(value, cell: cell, into: &body)
-        mutableCells[index] = cell
         return cell
     }
 
@@ -1462,11 +1467,7 @@ final class KlibBodyLowerer {
                 reportUnsupported("shared-variable box constructor arguments")
                 return errorExpr(type: resultType, into: &body)
             }
-            let count = appendIntegerConstant(1, into: &body)
-            let cell = arena.appendTemporary(type: types.anyType)
-            body.append(.call(callee: interner.intern("kk_array_new"), arguments: [count], result: cell, canThrow: false))
-            storeCell(values[0], cell: cell, into: &body)
-            return cell
+            return newCell(holding: values[0], into: &body)
         }
         guard let ctorSymbol = symbol(for: ref, constructorAccess: memberAccess),
               let classSymbol = symbols.parentSymbol(for: ctorSymbol)
@@ -1489,17 +1490,7 @@ final class KlibBodyLowerer {
         let allocated = emitObjectAllocation(
             classSymbol: classSymbol, objectType: objectType, into: &body
         )
-        let lowered = lowerArguments(split.regular, signature: signature, into: &body)
-        var arguments: [KIRExprID] = [allocated] + lowered.values
-        let hasOmittedDefaults = lowered.masks.contains(where: { $0 != 0 })
-        if hasOmittedDefaults { arguments.append(contentsOf: appendDefaultMaskConstants(lowered.masks, into: &body)) }
-        let initResult = arena.appendTemporary(type: types.unitType)
-        body.append(.call(
-            symbol: hasOmittedDefaults ? driver.callSupportLowerer.defaultStubSymbol(for: ctorSymbol) : ctorSymbol,
-            callee: interner.intern(hasOmittedDefaults ? "<init>$default" : "<init>"),
-            arguments: arguments, result: initResult,
-            canThrow: true
-        ))
+        emitConstructorCall(ctorSymbol, receiver: allocated, plannedArguments: split.regular, signature: signature, into: &body)
         return allocated
     }
 
@@ -1524,15 +1515,25 @@ final class KlibBodyLowerer {
         }
         let signature = symbols.functionSignature(for: ctorSymbol)
         let split = LeanKlibCallArgumentPlan.plan(memberAccess, signature: signature)
-        let lowered = lowerArguments(split.regular, signature: signature, into: &body)
-        var arguments: [KIRExprID] = [thisExpr] + lowered.values
+        emitConstructorCall(ctorSymbol, receiver: thisExpr, plannedArguments: split.regular, signature: signature, into: &body)
+    }
+
+    private func emitConstructorCall(
+        _ ctorSymbol: SymbolID,
+        receiver: KIRExprID,
+        plannedArguments: [LeanKlibCallArgumentPlan.Value],
+        signature: FunctionSignature?,
+        into body: inout KIRLoweringEmitContext
+    ) {
+        let lowered = lowerArguments(plannedArguments, signature: signature, into: &body)
+        var arguments: [KIRExprID] = [receiver] + lowered.values
         let hasOmittedDefaults = lowered.masks.contains(where: { $0 != 0 })
         if hasOmittedDefaults { arguments.append(contentsOf: appendDefaultMaskConstants(lowered.masks, into: &body)) }
-        let result = arena.appendTemporary(type: types.unitType)
+        let initResult = arena.appendTemporary(type: types.unitType)
         body.append(.call(
             symbol: hasOmittedDefaults ? driver.callSupportLowerer.defaultStubSymbol(for: ctorSymbol) : ctorSymbol,
             callee: interner.intern(hasOmittedDefaults ? "<init>$default" : "<init>"),
-            arguments: arguments, result: result,
+            arguments: arguments, result: initResult,
             canThrow: true
         ))
     }
