@@ -859,19 +859,26 @@ final class JVMClasspathIndex {
 
     /// Java `ConcurrentMap` is Kotlin's mutable-map surface; its JDK classes
     /// still come from classfiles, but their stubs must satisfy `MutableMap`.
-    func isJavaConcurrentMapClass(_ name: String) -> Bool {
+    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap }
+
+    private static func reachesJavaHierarchy(_ name: String, in classes: [String: JVMClassInfo], target: JavaHierarchyTarget) -> Bool {
         var visited: Set<String> = []
         var pending = [name]
         while let current = pending.popLast() {
+            // Collection/Map names count even without loaded class info.
+            if target == .collectionOrMap, current == "java/util/Collection" || current == "java/util/Map" { return true }
             guard visited.insert(current).inserted, let info = classes[current] else { continue }
-            if current == "java/util/concurrent/ConcurrentMap"
-                || info.interfaces.contains("java/util/concurrent/ConcurrentMap") {
-                return true
-            }
+            // ConcurrentMap requires loaded info or a declared interface edge.
+            if target == .concurrentMap, current == "java/util/concurrent/ConcurrentMap"
+                || info.interfaces.contains("java/util/concurrent/ConcurrentMap") { return true }
             if let superclass = info.superclass { pending.append(superclass) }
             pending.append(contentsOf: info.interfaces)
         }
         return false
+    }
+
+    func isJavaConcurrentMapClass(_ name: String) -> Bool {
+        Self.reachesJavaHierarchy(name, in: classes, target: .concurrentMap)
     }
 
     private(set) var projectsCoroutineContextIsActive = false
@@ -1913,15 +1920,7 @@ final class JVMClasspathIndex {
     /// Whether the classfile hierarchy reaches `java.util.Collection` or
     /// `java.util.Map`, the contracts Kotlin exposes with a `size` property.
     func isJavaCollectionOrMapClass(_ name: String) -> Bool {
-        var visited: Set<String> = []
-        var stack = [name]
-        while let current = stack.popLast() {
-            if current == "java/util/Collection" || current == "java/util/Map" { return true }
-            guard visited.insert(current).inserted, let info = hierarchyClasses[current] else { continue }
-            if let superclass = info.superclass { stack.append(superclass) }
-            stack.append(contentsOf: info.interfaces)
-        }
-        return false
+        Self.reachesJavaHierarchy(name, in: hierarchyClasses, target: .collectionOrMap)
     }
 
     /// Member declarations shared by top-level stubs and nested-class shells:
