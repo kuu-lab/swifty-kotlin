@@ -209,41 +209,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
     @discardableResult
-    func bindBundledListBinarySearchSource() -> Bool {
-        guard calleeName == knownNames.binarySearch else { return false }
-        guard (!isSequenceReceiver || isListFactoryReceiver),
-              receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
-        else {
-            return false
-        }
-        let sourceFQName = [interner.intern("kotlin"), interner.intern("collections"), calleeName]
-        let candidates = sema.symbols.lookupAll(fqName: sourceFQName).filter { candidate in
-            guard let signature = sourceBackedFunctionSignature(candidate),
-                  let signatureReceiver = signature.receiverType
-            else {
-                return false
-            }
-            return receiverClassifier.isConcreteListLikeType(signatureReceiver)
-        }
-        guard !candidates.isEmpty else { return false }
-
-        let callArgs: [CallArg] = args.map { arg in
-            CallArg.source(arg, type: sema.bindings.exprTypes[arg.expr] ?? sema.types.anyType, callRange: range, ast: ctx.ast)
-        }
-        let callExpr = CallExpr(range: range, calleeName: calleeName, args: callArgs)
-        let resolved = OverloadResolver().resolveCall(
-            candidates: candidates,
-            call: callExpr,
-            expectedType: sema.types.intType,
-            implicitReceiverType: receiverType,
-            ctx: sema
-        )
-        guard let chosenCallee = resolved.chosenCallee else { return false }
-        _ = bindCallAndResolveReturnType(id, chosen: chosenCallee, resolved: resolved, sema: sema)
-        return true
-    }
-
-    @discardableResult
     func bindBundledIterableSourceFunction(
         typeArguments: [TypeID],
         matchingParameterTypes: [TypeID]? = nil,
