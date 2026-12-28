@@ -608,6 +608,37 @@ private fun caseCallbackFlowProducerIsActive() = runBlocking {
     println("done")
 }
 
+// KUU-1133: the Channel and SendChannel extensions must coexist without
+// shadowing ProducerScope's explicit or implicit receiver in bundled stdlib.
+fun caseKuu1133ProducerScopeClosedForSend() = runBlocking {
+    val channel = Channel<Int>()
+    println("channel open: ${channel.isClosedForSend}")
+    channel.close()
+    println("channel closed: ${channel.isClosedForSend}")
+
+    callbackFlow<Int> {
+        val sink: SendChannel<Int> = this
+        println("callbackFlow open: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+        this.close()
+        println("callbackFlow closed: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+    }.collect { }
+
+    channelFlow<Int> {
+        val sink: SendChannel<Int> = this
+        println("channelFlow open: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+        this.close()
+        println("channelFlow closed: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+    }.collect { }
+
+    val produced = produce<Int> {
+        val sink: SendChannel<Int> = this
+        println("produce open: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+        this.close()
+        println("produce closed: ${this.isClosedForSend},${isClosedForSend},${sink.isClosedForSend}")
+    }
+    for (value in produced) { }
+}
+
 private fun caseChannelFlowAndProduceProducerIsActive() = runBlocking {
     println("[channel_flow_and_produce_producer_is_active]")
     channelFlow<Int> {
@@ -1014,6 +1045,8 @@ fun main() {
     println("[coroutine_scope_receiver_function_values]")
     caseScopeBuilderReceiverFunctionValues()
     caseCallbackFlowProducerIsActive()
+    println("[kuu1133_producer_scope_closed_for_send]")
+    caseKuu1133ProducerScopeClosedForSend()
     caseChannelFlowAndProduceProducerIsActive()
     caseCallbackFlowAwaitCloseLaunch()
     caseProduceConsumeEachAndCasts()
