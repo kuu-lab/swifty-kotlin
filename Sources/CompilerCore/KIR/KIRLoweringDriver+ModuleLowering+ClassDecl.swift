@@ -582,60 +582,54 @@ extension KIRLoweringDriver {
                 canThrow: false,
                 isSuperCall: false
             ))
-        } else if let fallbackAccessorSymbol,
-                  let link = sema.symbols.externalLinkName(for: fallbackAccessorSymbol),
-                  RuntimeABISpec.byName[link] != nil
-        {
-            body.append(.call(
-                symbol: fallbackAccessorSymbol,
-                callee: accessorName,
-                arguments: callArgs,
-                result: resultExprID,
-                canThrow: false,
-                isSuperCall: false
-            ))
-        } else if accessorKind == .getter,
-                  let methodSlot = kirInterfacePropertyGetterSlot(
-                      interfaceProperty: info.interfacePropertySymbol,
-                      interfaceSymbol: info.interfaceSymbol,
-                      sema: sema,
-                      interner: interner
-                  )
-        {
-            // A delegate whose runtime type is not among the compile-time
-            // known subtypes (imported or externally-provided implementations)
-            // still reaches its getter through the itable slot. This must take
-            // precedence over calling an interface default getter directly:
-            // the downstream type may override that default.
-            let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
-                symbol: info.interfaceSymbol,
-                sema: sema,
-                interner: interner
-            )
-            body.append(.virtualCall(
-                symbol: sema.symbols.extensionPropertyGetterAccessor(for: info.interfacePropertySymbol)
-                    ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: info.interfacePropertySymbol),
-                callee: accessorName,
-                receiver: delegateResultID,
-                arguments: accessorArguments,
-                result: resultExprID,
-                canThrow: false,
-                dispatch: .itableDynamic(
-                    interfaceTypeID: interfaceTypeID,
-                    methodSlot: methodSlot
-                )
-            ))
-        } else if let fallbackAccessorSymbol {
-            body.append(.call(
-                symbol: fallbackAccessorSymbol,
-                callee: accessorName,
-                arguments: callArgs,
-                result: resultExprID,
-                canThrow: false,
-                isSuperCall: false
-            ))
         } else {
-            body.append(.call(callee: interner.intern("kk_abort_unreachable"), arguments: [], result: nil, canThrow: false, isSuperCall: false))
+            let fallbackIsRuntimeBridge = fallbackAccessorSymbol
+                .flatMap { sema.symbols.externalLinkName(for: $0) }
+                .map { RuntimeABISpec.byName[$0] != nil } ?? false
+            if !fallbackIsRuntimeBridge,
+               accessorKind == .getter,
+               let methodSlot = kirInterfacePropertyGetterSlot(
+                   interfaceProperty: info.interfacePropertySymbol,
+                   interfaceSymbol: info.interfaceSymbol,
+                   sema: sema,
+                   interner: interner
+               )
+            {
+                // A delegate whose runtime type is not among the compile-time
+                // known subtypes (imported or externally-provided implementations)
+                // still reaches its getter through the itable slot. This must take
+                // precedence over calling an interface default getter directly:
+                // the downstream type may override that default.
+                let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
+                    symbol: info.interfaceSymbol,
+                    sema: sema,
+                    interner: interner
+                )
+                body.append(.virtualCall(
+                    symbol: sema.symbols.extensionPropertyGetterAccessor(for: info.interfacePropertySymbol)
+                        ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: info.interfacePropertySymbol),
+                    callee: accessorName,
+                    receiver: delegateResultID,
+                    arguments: accessorArguments,
+                    result: resultExprID,
+                    canThrow: false,
+                    dispatch: .itableDynamic(
+                        interfaceTypeID: interfaceTypeID,
+                        methodSlot: methodSlot
+                    )
+                ))
+            } else if let fallbackAccessorSymbol {
+                body.append(.call(
+                    symbol: fallbackAccessorSymbol,
+                    callee: accessorName,
+                    arguments: callArgs,
+                    result: resultExprID,
+                    canThrow: false,
+                    isSuperCall: false
+                ))
+            } else {
+                body.append(.call(callee: interner.intern("kk_abort_unreachable"), arguments: [], result: nil, canThrow: false, isSuperCall: false))
+            }
         }
         finishClassDelegationBody(resultExprID: resultExprID, endLabel: endLabel, body: &body)
 

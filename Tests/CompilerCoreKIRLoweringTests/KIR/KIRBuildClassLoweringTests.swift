@@ -22,6 +22,12 @@ struct KIRBuildClassLoweringTests {
         let forwardingGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: forwardingProperty)
         let function = try #require(findAllKIRFunctions(in: module).first { $0.symbol == forwardingGetter })
         #expect(kirCalls(in: function.body).contains { $0.symbol == getter }, "\(function.body)")
+        let bridgeCall = try #require(kirCalls(in: function.body).last { $0.symbol == getter })
+        #expect(bridgeCall.result != nil)
+        #expect(!function.body.contains { instruction in
+            if case .virtualCall = instruction { return true }
+            return false
+        }, "A runtime accessor bridge must take precedence over the ordinary itable path")
     }
 
     @Test func testNestedGenericOverrideMatchingPreservesUnrelatedOverloads() throws {
