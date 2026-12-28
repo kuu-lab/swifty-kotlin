@@ -492,6 +492,18 @@ struct BundledStdlibTemplateTests {
         #expect(text.contains("internal fun <T> MutableList<T>.stableSortWith(comparator: Comparator<T>)"))
         #expect(text.components(separatedBy: "this[j].compareTo(element) < 0").count - 1 == 2)
         #expect(text.components(separatedBy: "this[j] < element").count - 1 == types.count - 2)
+
+        let sortingPath = "__bundled_kotlin/collections/ArraySortingHOF.kt"
+        #expect(sources.map(\.path).filter { $0.contains("ArraySortingHOF") } == [sortingPath])
+        let sorting = try #require(sources.first { $0.path == sortingPath })
+        let sortingText = String(decoding: sorting.contents, as: UTF8.self)
+        let rangeStarts = types.compactMap { sortingText.range(of: "private fun \($0)Array.sortRange(")?.lowerBound }
+        #expect(rangeStarts.count == types.count && rangeStarts == rangeStarts.sorted())
+        #expect(sortingText.components(separatedBy: "val cmp = this[mid].compareTo(element)").count - 1 == 2)
+        #expect(sortingText.components(separatedBy: "val midVal = this[mid]").count - 1 == types.count - 2)
+        let trailerTypes = ["Int", "Long", "Short", "Byte", "Char", "Double", "Float", "UByte", "UShort", "UInt", "ULong"]
+        let trailerStarts = trailerTypes.compactMap { sortingText.range(of: "public fun \($0)Array.sortedDescending(): List<\($0)>")?.lowerBound }
+        #expect(trailerStarts.count == trailerTypes.count && trailerStarts == trailerStarts.sorted())
     }
 
     @Test
