@@ -2560,6 +2560,24 @@ private fun caseCodegenCollectionRandomReadsCollectionReceivers() {
     println(setOf("solo").random())
     val values: Collection<Int> = setOf(7)
     println(values.random())
+    val probe = SharedNullableEndsList(listOf("only"))
+    val custom: Collection<String?> = probe
+    println(custom.random())
+    println(probe.trace.toString())
+
+    val explicit = SharedNullableEndsList(listOf("first", "last"))
+    val explicitValues: Collection<String?> = explicit
+    val random = object : kotlin.random.Random() {
+        override fun nextBits(bitCount: Int): Int = error("unexpected bits")
+        override fun nextInt(until: Int): Int {
+            explicit.trace.append("D$until;")
+            return until - 1
+        }
+    }
+    println(explicitValues.random(random))
+    println(explicit.trace.toString())
+    val nonList: Collection<String> = linkedSetOf("first", "last")
+    println(nonList.random(random))
 }
 
 private fun caseCodegenCollectionRandomOrNullReadsCollectionReceivers() {
@@ -2567,6 +2585,24 @@ private fun caseCodegenCollectionRandomOrNullReadsCollectionReceivers() {
     println(emptySet<Int>().randomOrNull() == null)
     val values: Collection<Int> = setOf(7)
     println(values.randomOrNull())
+    val singleton = SharedNullableEndsList(listOf<String?>(null))
+    val custom: Collection<String?> = singleton
+    println(custom.randomOrNull())
+    println(singleton.trace.toString())
+
+    for (elements in listOf(emptyList<String?>(), listOf("first", null))) {
+        val probe = SharedNullableEndsList(elements)
+        val explicitValues: Collection<String?> = probe
+        val random = object : kotlin.random.Random() {
+            override fun nextBits(bitCount: Int): Int = error("unexpected bits")
+            override fun nextInt(until: Int): Int {
+                probe.trace.append("D$until;")
+                return until - 1
+            }
+        }
+        println(explicitValues.randomOrNull(random))
+        println(probe.trace.toString())
+    }
 }
 
 private class FoldRightDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
