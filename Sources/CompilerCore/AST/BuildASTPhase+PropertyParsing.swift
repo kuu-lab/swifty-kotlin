@@ -112,8 +112,13 @@ extension BuildASTPhase {
             }
             if !foundSiblingBlockAccessor, !hasInitializerOrDelegate {
                 for child in arena.children(of: accessorBlockID) {
-                    processAccessorChild(
-                        child,
+                    guard case let .node(statementID) = child,
+                          isStatementLikeKind(arena.node(statementID).kind)
+                    else {
+                        continue
+                    }
+                    processPropertyAccessorWithBlock(
+                        statementID,
                         in: arena,
                         interner: interner,
                         astArena: astArena,
@@ -674,70 +679,6 @@ extension BuildASTPhase {
         )
         let accessor = PropertyAccessorDecl(
             range: arena.node(accessorNodeID).range,
-            kind: kind,
-            annotations: annotations,
-            visibility: accessorVisibility(in: Array(rawHeaderTokens[..<accessorStart])),
-            isInline: accessorIsInline(in: Array(rawHeaderTokens[..<accessorStart])),
-            parameterName: parameterName,
-            returnType: accessorReturnType(
-                from: headerTokens,
-                kind: kind,
-                interner: interner,
-                astArena: astArena
-            ),
-            body: body
-        )
-        switch kind {
-        case .getter: if getter == nil { getter = accessor }
-        case .setter: if setter == nil { setter = accessor }
-        }
-    }
-
-    private func processAccessorChild(
-        _ child: SyntaxChild,
-        in arena: SyntaxArena,
-        interner: StringInterner,
-        astArena: ASTArena,
-        getter: inout PropertyAccessorDecl?,
-        setter: inout PropertyAccessorDecl?
-    ) {
-        guard case let .node(statementID) = child,
-              isStatementLikeKind(arena.node(statementID).kind)
-        else {
-            return
-        }
-
-        let rawHeaderTokens = collectDirectTokens(from: statementID, in: arena).filter { token in
-            token.kind != .symbol(.semicolon)
-        }
-        guard let accessorStart = inlineAccessorStartIndex(in: rawHeaderTokens, bodyIsSiblingBlock: true) else { return }
-        let annotations = annotationsFromTokens(Array(rawHeaderTokens[..<accessorStart]), interner: interner)
-        let headerTokens = Array(rawHeaderTokens[accessorStart...])
-        guard let firstToken = headerTokens.first else {
-            return
-        }
-
-        let kind: PropertyAccessorKind
-        switch firstToken.kind {
-        case .softKeyword(.get): kind = .getter
-        case .softKeyword(.set): kind = .setter
-        default: return
-        }
-        diagnoseUnexpectedGetterParameters(kind: kind, headerTokens: headerTokens)
-
-        let parameterName: InternedString? = kind == .setter
-            ? setterParameterName(from: headerTokens, interner: interner)
-            : nil
-
-        let body = accessorBody(
-            statementID: statementID,
-            headerTokens: headerTokens,
-            in: arena,
-            interner: interner,
-            astArena: astArena
-        )
-        let accessor = PropertyAccessorDecl(
-            range: arena.node(statementID).range,
             kind: kind,
             annotations: annotations,
             visibility: accessorVisibility(in: Array(rawHeaderTokens[..<accessorStart])),
