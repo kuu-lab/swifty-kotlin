@@ -226,13 +226,12 @@ public object Arrays {
         val length = checkCopyRange(nonNullArray.size, fromIndex, toIndex)
         val result = nonNullArray.copyOf(length)
         var index = 0
-        while (index < length) {
-            result[index] = null
-            index++
-        }
-        index = 0
         while (index < length && fromIndex + index < nonNullArray.size) {
             result[index] = nonNullArray[fromIndex + index]
+            index++
+        }
+        while (index < length) {
+            result[index] = null
             index++
         }
         return result

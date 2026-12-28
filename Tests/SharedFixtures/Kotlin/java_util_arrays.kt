@@ -21,6 +21,12 @@ fun main() {
     println(Arrays.binarySearch(arrayOf("a", "b", "c"), "b"))
     println(Arrays.toString(Arrays.copyOfRange(names, 1, 4)))
 
+    val marker = Any()
+    val refs = arrayOf<Any?>(Any(), marker, null, Long.MIN_VALUE)
+    val range = Arrays.copyOfRange(refs, 1, 6)
+    println("range-ref:${range.size}:${range[0] === marker}:${range[1]}:${range[2]}:${range[3]}:${range[4]}")
+    println("range-empty:${Arrays.copyOfRange(refs, 4, 4).size}:${Arrays.copyOfRange(refs, 0, 4) !== refs}")
+
     val words = arrayOf("c", "a", "b")
     Arrays.sort(words)
     println(Arrays.toString(words))
