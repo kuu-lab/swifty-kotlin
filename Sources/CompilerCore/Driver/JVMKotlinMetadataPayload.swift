@@ -290,35 +290,14 @@ struct JVMKotlinMetadataPayload {
             // carrier, which has no Kotlin declaration (KUU-4612).
             types.parameterNames = table.ownerTypeParameters.isEmpty ? classTypes.parameterNames : table.ownerTypeParameters
             let typeParameterMessages = try function.messages(4)
-            let typeParameterIDs = try typeParameterMessages.compactMap { parameter -> Int32? in
-                guard parameter.bool(3) != true, let id = parameter.int32(1),
-                      let name = try names.resolve(parameter.int32(2)), JVMProgramBuilder.isIdentifier(name)
-                else { return nil }
-                types.parameterNames[id] = name
-                return id
-            }
-            // Register every name before resolving bounds: a bound can
-            // reference a later type parameter (e.g. `<T : Comparable<R>, R>`).
-            guard typeParameterIDs.count == typeParameterMessages.count else { continue }
-            var typeParameters: [JVMKotlinFunction.TypeParameter] = []
-            for (id, parameter) in zip(typeParameterIDs, typeParameterMessages) {
-                let inlineBounds = try parameter.messages(5).map { (type: $0, nullable: $0.bool(3) == true) }
-                let boundIDs = try parameter.int32List(6)
-                let indexedBounds = boundIDs.compactMap { types.resolve(index: $0) }
-                let allBounds = inlineBounds + indexedBounds
-                let bounds = try allBounds.compactMap {
-                    try Self.sourceType($0, types: types, names: names)
-                }
-                guard indexedBounds.count == boundIDs.count, bounds.count == allBounds.count,
-                      let parameterName = types.parameterNames[id] else { break }
-                typeParameters.append(.init(name: parameterName, bounds: bounds))
-            }
-            guard typeParameters.count == typeParameterIDs.count else { continue }
+            guard let typeParameters = try Self.sourceTypeParameters(
+                typeParameterMessages, types: &types, names: names
+            ) else { continue }
             guard let returnType = try types.resolve(function, inline: 3, indexed: 7) else { continue }
             let carrier: JVMValueType
             if let concrete = try Self.resultType(returnType, types: types, names: names) {
                 carrier = concrete
-            } else if try function.messages(4).contains(where: { parameter in
+            } else if typeParameterMessages.contains(where: { parameter in
                 returnType.type.int32(7).map { $0 == parameter.int32(1) } == true
                     || returnType.type.int32(9).map { $0 == parameter.int32(2) } == true
             }) {
@@ -676,6 +655,8 @@ struct JVMKotlinMetadataPayload {
             types.parameterNames[id] = name
             return id
         }
+        // Register every name before resolving bounds: a bound can
+        // reference a later type parameter (e.g. `<T : Comparable<R>, R>`).
         guard ids.count == parameters.count else { return nil }
         var result: [JVMKotlinFunction.TypeParameter] = []
         for (id, parameter) in zip(ids, parameters) {
