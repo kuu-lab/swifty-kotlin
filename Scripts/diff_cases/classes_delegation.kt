@@ -342,6 +342,34 @@ private fun case_enum_interface_dispatch_collections_vararg() {
     println(direct.area(1))
 }
 
+// BUG-225: retain concrete enum/interface type checks and direct/nullable casts.
+interface Labeled
+
+enum class Medal : Labeled { BRONZE, SILVER, GOLD }
+
+fun classifyMedal(medal: Medal): String =
+    if (medal is Medal) "enum-yes" else "enum-no"
+
+fun classifyLabel(medal: Medal): String =
+    if (medal is Labeled) "label-yes" else "label-no"
+
+private fun caseBug225StaticallyTypedEnumChecks() {
+    println(Medal.BRONZE is Medal)
+    println(Medal.BRONZE is Labeled)
+
+    val medal: Medal = Medal.SILVER
+    println(medal is Medal)
+    println(medal is Labeled)
+
+    println(classifyMedal(Medal.GOLD))
+    println(classifyLabel(Medal.GOLD))
+
+    println(Medal.BRONZE as Medal)
+    println(Medal.SILVER as? Medal)
+    println(Medal.GOLD as Labeled)
+    println(Medal.BRONZE as? Labeled)
+}
+
 // KUU-3812: `KFunctionN.returnType` on a callable reference to a *generic*
 // function needs an ABI-only adapter (erased parameter inputs), but the
 // value still exposes KCallable reflection metadata. Previously the adapter
@@ -3621,6 +3649,8 @@ fun main() {
     case_builtin_enum_ordinal_through_interface()
     println("[enum_interface_dispatch_collections_vararg]")
     case_enum_interface_dispatch_collections_vararg()
+    println("[bug225_statically_typed_enum_checks]")
+    caseBug225StaticallyTypedEnumChecks()
     println("[generic_delegate_return_dispatch]")
     caseGenericDelegatePreservesReturnDispatch()
     println("[context_member_extension_interface_dispatch]")
