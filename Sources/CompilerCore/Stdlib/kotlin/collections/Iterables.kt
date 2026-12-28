@@ -78,6 +78,10 @@ public fun <T> Iterable<T>.drop(n: Int): List<T> {
     for (element in this) {
         if (count >= n) result.add(element) else count += 1
     }
+    if (this !is Collection<*>) {
+        if (result.size == 0) return emptyList<T>()
+        if (result.size == 1) return listOf(result[0])
+    }
     return result
 }
 
@@ -615,6 +619,10 @@ public fun <T> Iterable<T>.take(n: Int): List<T> {
         result.add(element)
         count += 1
         if (count == n) break
+    }
+    if (this !is Collection<*>) {
+        if (result.size == 0) return emptyList<T>()
+        if (result.size == 1) return listOf(result[0])
     }
     return result
 }

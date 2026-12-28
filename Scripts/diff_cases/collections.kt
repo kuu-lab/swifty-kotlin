@@ -8130,6 +8130,53 @@ private fun case_codegen_list_slice_take_drop_family() {
 }
 
 
+private fun caseIterableSliceNonCollectionResultShape() {
+    for (take in listOf(true, false)) {
+        for (count in listOf(-1, 1, 2, 4)) {
+            for (backing in listOf(mutableListOf<String?>(), mutableListOf<String?>(null), mutableListOf<String?>("a", null, "b"))) {
+                val trace = mutableListOf<String>()
+                var used = false
+                val source = Iterable {
+                    if (used) error("second iterator")
+                    used = true
+                    trace.add("iterator")
+                    val cursor = backing.iterator()
+                    object : Iterator<String?> {
+                        override fun hasNext(): Boolean {
+                            trace.add("hasNext")
+                            return cursor.hasNext()
+                        }
+                        override fun next(): String? {
+                            trace.add("next")
+                            return cursor.next()
+                        }
+                    }
+                }
+                try {
+                    val result = if (take) source.take(count) else source.drop(count)
+                    backing.clear()
+                    println(result)
+                    if (result.isEmpty()) println(result === emptyList<String?>())
+                    if (result.size == 1) {
+                        try {
+                            val mutable = result as MutableList<String?>
+                            mutable.removeAt(0)
+                            println("removed")
+                        } catch (failure: UnsupportedOperationException) {
+                            println("read-only")
+                        } catch (failure: ClassCastException) {
+                            println("not mutable")
+                        }
+                    }
+                } catch (failure: IllegalArgumentException) {
+                    println(failure.message)
+                }
+                println(trace)
+            }
+        }
+    }
+}
+
 private class ZipParityFixedItems<Marker>(private val pulls: IntArray) : Iterable<String?> {
     override fun iterator(): Iterator<String?> = object : Iterator<String?> {
         private var index = 0
@@ -8558,6 +8605,8 @@ fun main() {
     case_iterable_minus_sequence_array()
     println("[list_slice_take_drop_family]")
     case_codegen_list_slice_take_drop_family()
+    println("[iterable_slice_non_collection_result_shape]")
+    caseIterableSliceNonCollectionResultShape()
 
     println("[generic_collection_hof] ${caseGenericCollectionHof()}")
     println("[user_comparable_sorting] ${caseUserComparableSorting()}")
