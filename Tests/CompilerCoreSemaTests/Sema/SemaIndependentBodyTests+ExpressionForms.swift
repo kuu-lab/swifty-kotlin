@@ -71,6 +71,34 @@ extension SemaIndependentBodyTests {
     }
 
     @Test(arguments: [2, 4])
+    func branchingScalarGraphPreservesSerialBindingOrder(jobs: Int) throws {
+        let sources = [
+            """
+            fun branch(x: Int, y: Int): Int {
+                var total = x + y
+                if (x > y) {
+                    total = -total
+                } else {
+                    total = total + 1
+                }
+                return total * 2
+            }
+            """,
+            """
+            fun choose(x: Int, y: Int): Int = if (x > y) x - y else y - x
+            """,
+        ]
+        let serial = try analyzeFixtureBodies(sources, jobs: 1)
+        let parallel = try analyzeFixtureBodies(sources, jobs: jobs)
+        #expect(!serial.diagnostics.hasError, "\(serial.diagnostics.diagnostics)")
+        #expect(!parallel.diagnostics.hasError, "\(parallel.diagnostics.diagnostics)")
+        #expect(serial.sema?.independentBodyCount == 0)
+        #expect(parallel.sema?.independentBodyCount == 2)
+        #expect(parallel.diagnostics.diagnostics == serial.diagnostics.diagnostics)
+        #expect(try fixtureBindingRecords(parallel) == fixtureBindingRecords(serial))
+    }
+
+    @Test(arguments: [2, 4])
     func fallbackDeclarationsPreserveSequentialTypesAndDiagnostics(jobs: Int) throws {
         let sources = [
             """
