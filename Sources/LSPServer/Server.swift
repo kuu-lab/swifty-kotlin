@@ -71,6 +71,20 @@ public final class Server: @unchecked Sendable {
             method: method, hasID: id != nil, shuttingDown: shuttingDown
         ) else { return nil }
 
+        // Bound document keys before decoding full document parameters,
+        // retaining state, scheduling callbacks or echoing a URI in diagnostics.
+        switch action {
+        case .didOpen, .didChange, .didSave, .didClose:
+            guard !Self.hasOversizedDocumentURI(params) else { return nil }
+        case .hover, .definition, .documentSymbol, .codeAction:
+            if Self.hasOversizedDocumentURI(params) {
+                respondError(id: id, code: -32602, message: "Document URI exceeds the byte limit")
+                return nil
+            }
+        default:
+            break
+        }
+
         switch action {
         case .ignore:
             break
@@ -105,6 +119,18 @@ public final class Server: @unchecked Sendable {
             }
         }
         return nil
+    }
+
+    // 16 KiB leaves room for a 4 KiB path even if every byte is percent
+    // encoded, plus the scheme/authority. Bound UTF-8 rather than graphemes.
+    static let maximumDocumentURIBytes = 16 * 1024
+
+    static func hasOversizedDocumentURI(_ params: Any?, limit: Int = maximumDocumentURIBytes) -> Bool {
+        guard let object = params as? [String: Any],
+              let document = object["textDocument"] as? [String: Any],
+              let uri = document["uri"] as? String
+        else { return false } // Existing parameter decoding handles malformed inputs.
+        return uri.utf8.count > limit
     }
 
     private func handleInitialize(id: Any?) {

@@ -402,6 +402,87 @@ extension ServerFlowTests {
     }
 
     @Test
+    func documentURILimitCountsUTF8AndLeavesOtherParametersAlone() {
+        func params(_ uri: String) -> [String: Any] { ["textDocument": ["uri": uri]] }
+        #expect(!Server.hasOversizedDocumentURI(params("é"), limit: 2))
+        #expect(Server.hasOversizedDocumentURI(params("é"), limit: 1))
+        #expect(!Server.hasOversizedDocumentURI(params("😀"), limit: 4))
+        #expect(Server.hasOversizedDocumentURI(params("😀"), limit: 3))
+        #expect(!Server.hasOversizedDocumentURI(params("file:///a.kt")))
+        #expect(!Server.hasOversizedDocumentURI(params("custom://document/é")))
+        let exact = String(repeating: "a", count: Server.maximumDocumentURIBytes)
+        #expect(!Server.hasOversizedDocumentURI(params(exact)))
+        #expect(Server.hasOversizedDocumentURI(params(exact + "a")))
+        #expect(!Server.hasOversizedDocumentURI(["uri": "ignored"], limit: 0))
+        #expect(!Server.hasOversizedDocumentURI(["textDocument": ["uri": 42]], limit: 0))
+    }
+
+    @Test
+    func oversizedDocumentURIsNeverAnalyzeOrEchoAndNormalRequestsStillWork() throws {
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let scheduler = ManualLSPDebounceScheduler()
+            let events = LSPAnalysisEventRecorder()
+            let analyzer = Analyzer(stdlibLibraryPath: artifactPath, analysisEvent: { events.record($0) })
+            let output = MemoryOutputStream()
+            let server = Server(
+                connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
+                analyzer: analyzer, scheduler: scheduler
+            )
+            let bad = "file:///" + String(repeating: "é", count: Server.maximumDocumentURIBytes / 2)
+            let source = "fun main() {}"
+            let params: [String: Any] = [
+                "textDocument": ["uri": bad, "version": 1, "languageId": "kotlin", "text": source] as [String: Any],
+                "contentChanges": [["text": source]],
+                "text": source,
+                "position": ["line": 0, "character": 0],
+                "range": ["start": ["line": 0, "character": 0], "end": ["line": 0, "character": 0]],
+                "context": ["diagnostics": []],
+            ]
+            for method in ["didOpen", "didChange", "didSave", "didClose"] {
+                _ = server.handle(LSPTestSupport.message(method: "textDocument/" + method, params: params))
+            }
+            scheduler.runAll()
+            #expect(events.startedTexts.isEmpty)
+            #expect(analyzer.analysis(for: bad) == nil)
+            #expect(LSPTestSupport.decodeMessages(from: output).isEmpty)
+
+            for (index, method) in ["hover", "definition", "documentSymbol", "codeAction"].enumerated() {
+                _ = server.handle(LSPTestSupport.message(id: index + 1, method: "textDocument/" + method, params: params))
+            }
+            // Unknown and non-document dispatch semantics are not replaced
+            // by the URI policy, even with an otherwise oversized URI field.
+            _ = server.handle(LSPTestSupport.message(id: 5, method: "textDocument/unknown", params: params))
+            _ = server.handle(LSPTestSupport.message(id: 6, method: "initialize", params: params))
+            let replies = LSPTestSupport.decodeMessages(from: output)
+            #expect(replies.count == 6)
+            #expect(!String(describing: replies).contains(bad))
+            for index in 1 ... 4 {
+                let reply = try #require(replies.first { ($0["id"] as? Int) == index })
+                let error = try #require(reply["error"] as? [String: Any])
+                #expect(error["code"] as? Int == -32602)
+                #expect(error["message"] as? String == "Document URI exceeds the byte limit")
+            }
+            let unknown = try #require(replies.first { ($0["id"] as? Int) == 5 })
+            #expect((unknown["error"] as? [String: Any])?["code"] as? Int == -32601)
+            #expect(replies.first { ($0["id"] as? Int) == 6 }?["result"] != nil)
+            #expect(events.startedTexts.isEmpty)
+
+            let normal = "file:///accepted.kt"
+            _ = server.handle(LSPTestSupport.message(
+                method: "textDocument/didOpen",
+                params: JSONCoding.toObject(DidOpenTextDocumentParams(
+                    textDocument: TextDocumentItem(uri: normal, languageId: "kotlin", version: 1, text: source)
+                ))!
+            ))
+            #expect(events.startedTexts == [source])
+            #expect(analyzer.analysis(for: normal) != nil)
+            let final = LSPTestSupport.decodeMessages(from: output)
+            let publish = try #require(final.last { ($0["method"] as? String) == "textDocument/publishDiagnostics" })
+            #expect((publish["params"] as? [String: Any])?["uri"] as? String == normal)
+        }
+    }
+
+    @Test
     func framedShutdownRepliesPrecedeExitAndKeepDispatchActive() throws {
         let messages: [[String: Any]] = [
             LSPTestSupport.message(method: "shutdown"),
