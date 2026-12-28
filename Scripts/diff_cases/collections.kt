@@ -7559,6 +7559,73 @@ private fun case_set_hof_filter_empty() {
 private fun case_set_hof_filter_not() {
     val s = setOf(1, 2, 3, 4)
     println(s.filterNot { it % 2 == 0 })
+
+    val seen = mutableListOf<String?>()
+    fun escape(mode: Int): String {
+        val input: Set<String?> = linkedSetOf("first", null, "tail")
+        when (mode) {
+            0 -> input.filter { value ->
+                seen.add(value)
+                if (value == null) return "set-filter-nonlocal"
+                true
+            }
+            1 -> input.filterNot { value ->
+                seen.add(value)
+                if (value == null) return "set-filterNot-nonlocal"
+                false
+            }
+            else -> input.mapNotNull { value ->
+                seen.add(value)
+                if (value == null) return "set-mapNotNull-nonlocal"
+                value
+            }
+        }
+        return "missed"
+    }
+    for (mode in 0..2) {
+        seen.clear()
+        println(escape(mode))
+        println(seen)
+    }
+    class FilterBox(var label: String)
+    for (mode in 0..2) {
+        val first = FilterBox("first")
+        val second = FilterBox("second")
+        val boxes: Set<FilterBox> = linkedSetOf(first, second)
+        val labels = mutableListOf<String>()
+        fun observe(value: FilterBox): String {
+            labels.add(value.label)
+            if (value === first) second.label = "changed"
+            return value.label
+        }
+        when (mode) {
+            0 -> println(boxes.filter { observe(it) == "changed" }.map { it.label })
+            1 -> println(boxes.filterNot { observe(it) == "first" }.map { it.label })
+            else -> println(boxes.mapNotNull { observe(it).takeIf { label -> label != "first" } })
+        }
+        println(labels)
+    }
+    for (mode in 0..2) {
+        val observed = mutableListOf<String?>()
+        val source: Set<String?> = linkedSetOf("first", null, "tail")
+        fun observe(value: String?): String? {
+            observed.add(value)
+            if (value == null) error("set-filter-stop")
+            return value
+        }
+        try {
+            when (mode) {
+                0 -> source.filter { observe(it) != null }
+                1 -> source.filterNot { observe(it) == null }
+                else -> source.mapNotNull { observe(it) }
+            }
+        } catch (e: IllegalStateException) { println(e.message) }
+        println(observed)
+    }
+    val empty: Set<String?> = emptySet()
+    println(empty.filter { error("empty callback") })
+    println(empty.filterNot { error("empty callback") })
+    println(empty.mapNotNull<String?, String> { error("empty callback") })
 }
 
 private fun case_set_hof_map() {
