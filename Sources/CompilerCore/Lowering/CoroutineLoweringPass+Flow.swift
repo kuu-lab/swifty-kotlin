@@ -231,29 +231,6 @@ extension CoroutineLoweringPass {
             ctx.interner.intern("kk_array_set"),
             ctx.interner.intern("kk_coroutine_launcher_arg_set"),
         ]
-        func inputExprs(of instruction: KIRInstruction) -> [KIRExprID] {
-            switch instruction {
-            case let .call(_, _, arguments, _, _, _, _, _):
-                return arguments
-            case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-                return [receiver] + arguments
-            case let .copy(from, _):
-                return [from]
-            case let .binary(_, lhs, rhs, _):
-                return [lhs, rhs]
-            case let .unary(_, operand, _), let .nullAssert(operand, _):
-                return [operand]
-            case let .jumpIfEqual(lhs, rhs, _):
-                return [lhs, rhs]
-            case let .jumpIfNotNull(value, _), let .rethrow(value),
-                 let .returnValue(value), let .storeGlobal(value, _):
-                return [value]
-            case let .nonLocalReturn(value, _):
-                return value.map { [$0] } ?? []
-            default:
-                return []
-            }
-        }
         for decl in module.arena.declarations {
             guard case let .function(function) = decl else {
                 continue
@@ -286,7 +263,7 @@ extension CoroutineLoweringPass {
             guard !seedArguments.isEmpty else { continue }
 
             var symbolByExprRaw: [Int32: SymbolID] = [:]
-            var producerByResultRaw: [Int32: KIRInstruction] = [:]
+            var producerByResultRaw: [Int32: (receiver: KIRExprID?, arguments: [KIRExprID])] = [:]
             var writtenValuesByTargetRaw: [Int32: [KIRExprID]] = [:]
             var copyEdges: [(from: KIRExprID, to: KIRExprID)] = []
             // The initial symbol seeds and producer/write facts are separate
@@ -301,15 +278,15 @@ extension CoroutineLoweringPass {
                     writtenValuesByTargetRaw[to.rawValue, default: []].append(from)
                 case let .call(_, callee, arguments, result, _, _, _, _):
                     if let result {
-                        producerByResultRaw[result.rawValue] = instruction
+                        producerByResultRaw[result.rawValue] = (nil, arguments)
                     }
                     if arguments.count == 3, containerWriteCallees.contains(callee) {
                         writtenValuesByTargetRaw[arguments[0].rawValue, default: []]
                             .append(arguments[2])
                     }
-                case let .virtualCall(_, _, _, _, result, _, _, _):
+                case let .virtualCall(_, _, receiver, arguments, result, _, _, _):
                     if let result {
-                        producerByResultRaw[result.rawValue] = instruction
+                        producerByResultRaw[result.rawValue] = (receiver, arguments)
                     }
                 default:
                     break
@@ -330,7 +307,8 @@ extension CoroutineLoweringPass {
             var exprRaws = Set(seedArguments.map(\.rawValue))
             for (resultRaw, producer) in producerByResultRaw {
                 exprRaws.insert(resultRaw)
-                for input in inputExprs(of: producer) {
+                if let receiver = producer.receiver { exprRaws.insert(receiver.rawValue) }
+                for input in producer.arguments {
                     exprRaws.insert(input.rawValue)
                 }
             }
@@ -348,10 +326,20 @@ extension CoroutineLoweringPass {
                 nodeIndexByRaw[raw] = index
             }
             let denseSeeds = seedArguments.compactMap { nodeIndexByRaw[$0.rawValue] }
-            let denseProducerInputs = orderedExprRaws.map { raw in
-                producerByResultRaw[raw].map { producer in
-                    inputExprs(of: producer).compactMap { nodeIndexByRaw[$0.rawValue] }
-                } ?? []
+            let denseProducerInputs = orderedExprRaws.map { raw -> [Int] in
+                guard let producer = producerByResultRaw[raw] else { return [] }
+                guard let receiver = producer.receiver else {
+                    return producer.arguments.compactMap { nodeIndexByRaw[$0.rawValue] }
+                }
+                var inputs: [Int] = []
+                inputs.reserveCapacity(producer.arguments.count + 1)
+                if let index = nodeIndexByRaw[receiver.rawValue] {
+                    inputs.append(index)
+                }
+                for argument in producer.arguments {
+                    if let index = nodeIndexByRaw[argument.rawValue] { inputs.append(index) }
+                }
+                return inputs
             }
             let denseContainerWrites = orderedExprRaws.map { raw in
                 writtenValuesByTargetRaw[raw]?.compactMap { nodeIndexByRaw[$0.rawValue] } ?? []
