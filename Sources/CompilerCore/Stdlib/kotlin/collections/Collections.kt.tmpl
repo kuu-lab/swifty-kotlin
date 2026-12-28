@@ -1,3 +1,5 @@
+//@ file Collections Boolean Byte Char Double Float Int Long Short UByte UShort UInt ULong
+//@ header
 package kotlin.collections
 
 import kotlin.contracts.contract
@@ -134,93 +136,13 @@ public fun <T> Collection<T>.toMutableList(): MutableList<T> {
     return result
 }
 
-public fun Collection<Boolean>.toBooleanArray(): BooleanArray {
-    val result = BooleanArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-public fun Collection<Byte>.toByteArray(): ByteArray {
-    val result = ByteArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-public fun Collection<Char>.toCharArray(): CharArray {
-    val result = CharArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-public fun Collection<Double>.toDoubleArray(): DoubleArray {
-    val result = DoubleArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-public fun Collection<Float>.toFloatArray(): FloatArray {
-    val result = FloatArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-public fun Collection<Int>.toIntArray(): IntArray {
-    val result = IntArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-public fun Collection<Long>.toLongArray(): LongArray {
-    val result = LongArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-public fun Collection<Short>.toShortArray(): ShortArray {
-    val result = ShortArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
+//@ body
+//@ only UByte UShort UInt ULong
 @SinceKotlin("1.3")
 @ExperimentalUnsignedTypes
-public fun Collection<UByte>.toUByteArray(): UByteArray {
-    val result = UByteArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-@SinceKotlin("1.3")
-@ExperimentalUnsignedTypes
-public fun Collection<UShort>.toUShortArray(): UShortArray {
-    val result = UShortArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-@SinceKotlin("1.3")
-@ExperimentalUnsignedTypes
-public fun Collection<UInt>.toUIntArray(): UIntArray {
-    val result = UIntArray(size)
-    var index = 0
-    for (element in this) result[index++] = element
-    return result
-}
-
-@SinceKotlin("1.3")
-@ExperimentalUnsignedTypes
-public fun Collection<ULong>.toULongArray(): ULongArray {
-    val result = ULongArray(size)
+//@ end
+public fun Collection<{{T}}>.to{{T}}Array(): {{T}}Array {
+    val result = {{T}}Array(size)
     var index = 0
     for (element in this) result[index++] = element
     return result
