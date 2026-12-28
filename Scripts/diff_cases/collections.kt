@@ -8570,6 +8570,8 @@ fun main() {
     caseFixtureCollectionsMapHof()
     println("[fixture_collections_set_hof]")
     caseFixtureCollectionsSetHof()
+    println("[iterable_set_algebra_membership_order]")
+    caseIterableSetAlgebraMembershipOrder()
     println("[fixture_stdlib_ksp781_lazy]")
     caseFixtureStdlibKsp781Lazy()
 
@@ -9709,6 +9711,59 @@ private fun caseFixtureCollectionsMapHof() {
     println(m.maxByOrNull { it.value.length })
     println(m.minByOrNull { it.key })
     println(m.mapNotNull { if (it.key > 1) it.value else null })
+}
+
+private fun caseIterableSetAlgebraMembershipOrder() {
+    for (intersection in listOf(false, true)) {
+        for (mode in listOf("one-shot", "empty-left", "rhs-throws", "lhs-throws", "custom-false", "custom-alternating", "custom-throws")) {
+            val trace = mutableListOf<String>()
+            val values = if (mode == "empty-left") emptyList<String?>() else listOf("b", null, "a", "b")
+            val rightValues = listOf<String?>(null, "b", "b")
+            fun observed(role: String, data: List<String?>): Iterable<String?> {
+                var used = false
+                return Iterable {
+                    trace.add("$role:iterator")
+                    if (used) error("$role:second")
+                    used = true
+                    val cursor = data.iterator()
+                    object : Iterator<String?> {
+                        var count = 0
+                        override fun hasNext(): Boolean {
+                            trace.add("$role:hasNext")
+                            return cursor.hasNext()
+                        }
+                        override fun next(): String? {
+                            trace.add("$role:next")
+                            if (((mode == "rhs-throws" && role == "rhs") || (mode == "lhs-throws" && role == "lhs")) && count++ == 1) {
+                                error("$role:failed")
+                            }
+                            return cursor.next()
+                        }
+                    }
+                }
+            }
+            val left = observed("lhs", values)
+            val right: Iterable<String?> = if (mode.startsWith("custom")) {
+                object : Collection<String?> by rightValues {
+                    var calls = 0
+                    override val size: Int get() = error("unexpected size")
+                    override fun iterator(): Iterator<String?> = error("unexpected rhs iterator")
+                    override fun contains(element: String?): Boolean {
+                        trace.add("contains:$element")
+                        calls++
+                        if (mode == "custom-throws" && calls == 2) error("contains failed")
+                        return mode != "custom-false" && calls % 2 == 1
+                    }
+                }
+            } else observed("rhs", rightValues)
+            try {
+                println(if (intersection) left.intersect(right) else left.subtract(right))
+            } catch (failure: IllegalStateException) {
+                println(failure.message)
+            }
+            println(trace)
+        }
+    }
 }
 
 private fun caseFixtureCollectionsSetHof() {
