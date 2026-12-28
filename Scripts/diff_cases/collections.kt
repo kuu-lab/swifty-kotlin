@@ -2625,6 +2625,35 @@ private fun caseCodegenListIndexOfLastUsesRuntimeHelper() {
 private class CollectionSearchBag(val items: List<String>) : Iterable<String> {
     override fun iterator(): Iterator<String> = items.iterator()
 }
+private class ObservedIterableListIndex(
+    private val values: List<Int?>,
+    private val trace: MutableList<String>,
+    private val mode: Int = 0
+) : AbstractList<Int?>() {
+    override val size: Int get() {
+        trace.add("size")
+        return values.size
+    }
+    override fun get(index: Int): Int? {
+        trace.add("get:$index")
+        return values[index]
+    }
+    override fun iterator(): Iterator<Int?> {
+        trace.add("iterator")
+        return values.iterator()
+    }
+    override fun indexOf(element: Int?): Int {
+        trace.add("indexOf:$element")
+        if (mode == 1) error("index-stop")
+        return values.indexOf(element)
+    }
+    override fun lastIndexOf(element: Int?): Int {
+        trace.add("lastIndexOf:$element")
+        if (mode == 2) error("last-index-stop")
+        return values.lastIndexOf(element)
+    }
+}
+
 private fun caseIndexSearchAndSetOperationsResolveThroughOverloads() {
     val limit = 4
     val set = setOf("x", "yy", "zzz")
@@ -2641,6 +2670,46 @@ private fun caseIndexSearchAndSetOperationsResolveThroughOverloads() {
     println(b.union(listOf(9)))
     println(CollectionSearchBag(listOf("p", "q")).subtract(listOf("q")))
     println((1..4).intersect(3..9))
+
+    val trace = mutableListOf<String>()
+    val listAsIterable: Iterable<Int?> = ObservedIterableListIndex(listOf(1, null, 2, 1), trace)
+    println(listAsIterable.indexOf(1))
+    println(listAsIterable.lastIndexOf(1))
+    println(listAsIterable.indexOf(null))
+    println(listAsIterable.lastIndexOf(99))
+    println(trace)
+    trace.clear()
+    val failingIndex: Iterable<Int?> = ObservedIterableListIndex(listOf(1), trace, 1)
+    try { println(failingIndex.indexOf(1)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val failingLast: Iterable<Int?> = ObservedIterableListIndex(listOf(1), trace, 2)
+    try { println(failingLast.lastIndexOf(1)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
+    trace.clear()
+    val plain: Iterable<Int?> = object : Iterable<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            trace.add("plain.iterator")
+            val inner = listOf<Int?>(1, null, 2, 1).iterator()
+            return object : Iterator<Int?> {
+                override fun hasNext(): Boolean {
+                    trace.add("hasNext")
+                    return inner.hasNext()
+                }
+                override fun next(): Int? {
+                    trace.add("next")
+                    return inner.next()
+                }
+            }
+        }
+    }
+    println(plain.indexOf(null))
+    println(trace)
+    trace.clear()
+    println(plain.lastIndexOf(1))
+    println(trace)
 }
 
 private fun case_list_indexed_helpers() {
