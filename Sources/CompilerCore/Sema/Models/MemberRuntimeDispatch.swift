@@ -85,7 +85,14 @@ enum MemberRuntimeDispatch {
         else {
             return nil
         }
-        switch interner.resolve(symbol.name) {
+        return rangeReceiverKind(forName: symbol.name, interner: interner)
+    }
+
+    static func rangeReceiverKind(
+        forName name: InternedString,
+        interner: StringInterner
+    ) -> MemberDispatchReceiverKind? {
+        switch interner.resolve(name) {
         case "IntProgression":
             return .intProgression
         case "LongProgression":
