@@ -11,6 +11,7 @@ extension CallExpr {
                 signedIntegerLiteral: arg.signedIntegerLiteral,
                 unsignedIntegerLiteral: arg.unsignedIntegerLiteral,
                 isTrailingLambda: arg.isTrailingLambda,
+                isLambdaLiteral: arg.isLambdaLiteral,
                 isCallableReference: arg.isCallableReference,
                 bindsToLastParameter: arg.bindsToLastParameter
             )

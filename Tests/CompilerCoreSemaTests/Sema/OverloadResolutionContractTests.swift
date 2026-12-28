@@ -300,6 +300,34 @@ struct SelectedCallResolutionContractTests {
     }
 
     @Test
+    func replacingArgumentTypesPreservesLambdaLiteralSyntax() {
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let lambdaType = types.make(.functionType(FunctionType(
+            params: [], returnType: types.stringType
+        )))
+        let updatedLambdaType = types.make(.functionType(FunctionType(
+            params: [], returnType: types.anyType
+        )))
+        let call = CallExpr(
+            range: makeRange(start: 0, end: 1),
+            calleeName: interner.intern("choose"),
+            args: [
+                CallArg(type: lambdaType, isLambdaLiteral: true),
+                CallArg(type: lambdaType, isLambdaLiteral: true),
+                CallArg(type: types.intType),
+            ]
+        )
+        let replaced = call.replacingArgumentTypes([0: updatedLambdaType, 2: types.longType])
+        #expect(replaced.args.map(\.type) == [updatedLambdaType, lambdaType, types.longType])
+        #expect(replaced.args.map(\.isLambdaLiteral) == [true, true, false])
+
+        let unchanged = call.replacingArgumentTypes([:])
+        #expect(unchanged.args.map(\.type) == [lambdaType, lambdaType, types.intType])
+        #expect(unchanged.args.map(\.isLambdaLiteral) == [true, true, false])
+    }
+
+    @Test
     func probingDoesNotCommitRejectedDiagnosticsOrCandidateState() throws {
         let ctx = makeContextFromSource(Self.declarations, includeStdlib: false)
         try runSema(ctx)
