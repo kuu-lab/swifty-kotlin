@@ -602,24 +602,15 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
 
-        var label: InternedString?
-        var end = returnToken.range.end
-        if let atToken = current(), atToken.kind == .symbol(.at),
-           let labelToken = peek(1),
-           let labelName = labelNameFromToken(labelToken)
-        {
-            _ = consume()
-            _ = consume()
-            label = labelName
-            end = labelToken.range.end
-        }
+        let label = consumeAtLabel()
+        var end = label?.end ?? returnToken.range.end
 
         let value = matches(.keyword(.else)) ? nil : parseExpression(minPrecedence: 0)
         if let value, let valueEnd = astArena.exprRange(value)?.end {
             end = valueEnd
         }
         let range = SourceRange(start: returnToken.range.start, end: end)
-        return astArena.appendExpr(.returnExpr(value: value, label: label, range: range))
+        return astArena.appendExpr(.returnExpr(value: value, label: label?.name, range: range))
     }
 
     func parseThrowExpression() -> ExprID? {
