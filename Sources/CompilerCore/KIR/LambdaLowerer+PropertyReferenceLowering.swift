@@ -9,6 +9,26 @@ extension LambdaLowerer {
         let ownerType: TypeID?
     }
 
+    /// Registers a synthesized implementation of exactly one interface.
+    /// Callers retain responsibility for identity caching, layout and methods.
+    func defineSyntheticImplementation(
+        named name: InternedString,
+        fqName: [InternedString],
+        interface: SymbolID,
+        args: [TypeArg],
+        sema: SemaModule
+    ) -> SymbolID {
+        let symbol = sema.symbols.define(
+            kind: .class, name: name, fqName: fqName, declSite: nil,
+            visibility: .private, flags: [.synthetic]
+        )
+        sema.symbols.setDirectSupertypes([interface], for: symbol)
+        sema.types.setNominalDirectSupertypes([interface], for: symbol)
+        sema.symbols.setSupertypeTypeArgs(args, for: symbol, supertype: interface)
+        sema.types.setNominalSupertypeTypeArgs(args, for: symbol, supertype: interface)
+        return symbol
+    }
+
     func lowerPropertyReferenceWrapperValue(
         _ exprID: ExprID,
         targetSymbol: SymbolID?,
@@ -74,18 +94,10 @@ extension LambdaLowerer {
 
         let wrapperName = interner.intern("kk_kproperty_wrapper_\(exprID.rawValue)")
         let wrapperFQName = [wrapperName]
-        let wrapperSymbol = sema.symbols.define(
-            kind: .class,
-            name: wrapperName,
-            fqName: wrapperFQName,
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
+        let wrapperSymbol = defineSyntheticImplementation(
+            named: wrapperName, fqName: wrapperFQName, interface: interfaceSymbol,
+            args: referenceType.args, sema: sema
         )
-        sema.symbols.setDirectSupertypes([interfaceSymbol], for: wrapperSymbol)
-        sema.types.setNominalDirectSupertypes([interfaceSymbol], for: wrapperSymbol)
-        sema.symbols.setSupertypeTypeArgs(referenceType.args, for: wrapperSymbol, supertype: interfaceSymbol)
-        sema.types.setNominalSupertypeTypeArgs(referenceType.args, for: wrapperSymbol, supertype: interfaceSymbol)
 
         let wrapperType = sema.types.make(.classType(ClassType(
             classSymbol: wrapperSymbol,
@@ -1761,14 +1773,10 @@ extension LambdaLowerer {
                 ? sema.symbols.lookup(fqName: wrapperFQName + [setName])
                 : nil
         } else {
-            wrapperSymbol = sema.symbols.define(
-                kind: .class, name: wrapperName, fqName: wrapperFQName,
-                declSite: nil, visibility: .private, flags: [.synthetic]
+            wrapperSymbol = defineSyntheticImplementation(
+                named: wrapperName, fqName: wrapperFQName, interface: interfaceSymbol,
+                args: referenceArgs, sema: sema
             )
-            sema.symbols.setDirectSupertypes([interfaceSymbol], for: wrapperSymbol)
-            sema.types.setNominalDirectSupertypes([interfaceSymbol], for: wrapperSymbol)
-            sema.symbols.setSupertypeTypeArgs(referenceArgs, for: wrapperSymbol, supertype: interfaceSymbol)
-            sema.types.setNominalSupertypeTypeArgs(referenceArgs, for: wrapperSymbol, supertype: interfaceSymbol)
             let itableSlots = Dictionary(
                 uniqueKeysWithValues: interfaceSymbols.enumerated().map { index, symbol in
                     (symbol, index)

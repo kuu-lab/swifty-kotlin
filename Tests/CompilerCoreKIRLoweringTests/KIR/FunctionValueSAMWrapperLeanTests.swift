@@ -7,6 +7,37 @@ import Testing
 struct FunctionValueSAMWrapperLeanTests {
 
     @Test
+    func syntheticImplementationRegistersSameInterfaceInBothTypeStores() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interface = defineSemanticSymbol(
+            in: fixture, kind: .interface, fqName: ["fixture", "GenericInterface"]
+        )
+        let prefix = fixture.interner.intern("fixture")
+        let name = fixture.interner.intern("SyntheticImplementation")
+        let fqName = [prefix, name]
+        let arguments: [TypeArg] = [
+            .invariant(fixture.types.intType), .out(fixture.types.stringType),
+            .in(fixture.types.anyType), .star,
+        ]
+        let symbol = fixture.driver.lambdaLowerer.defineSyntheticImplementation(
+            named: name, fqName: fqName, interface: interface,
+            args: arguments, sema: fixture.sema
+        )
+
+        let info = try #require(fixture.symbols.symbol(symbol))
+        #expect(info.kind == .class)
+        #expect(info.name == name)
+        #expect(info.fqName == fqName)
+        #expect(info.visibility == .private)
+        #expect(info.flags.contains(.synthetic))
+        #expect(info.declSite == nil)
+        #expect(fixture.symbols.directSupertypes(for: symbol) == [interface])
+        #expect(fixture.types.directNominalSupertypes(for: symbol) == [interface])
+        #expect(fixture.symbols.supertypeTypeArgs(for: symbol, supertype: interface) == arguments)
+        #expect(fixture.types.nominalSupertypeTypeArgs(for: symbol, supertype: interface) == arguments)
+    }
+
+    @Test
     func missingSuspendInvokeLeavesNoWrapperInstructions() throws {
         let context = try kirContext(from: """
         fun interface Action {
