@@ -876,9 +876,17 @@ extension BuildASTPhase {
         // modifiers; scanning the full token list would misfire when the parameter
         // is simply named one of these keywords (e.g. `val override: Int`).
         let modifierPrefixTokens = withoutDefault[..<nameIndex]
-        let isPropertyParameter = modifierPrefixTokens.contains { token in
-            token.kind == .keyword(.val) || token.kind == .keyword(.var)
+        var isValProperty = false
+        var isVarProperty = false
+        for token in modifierPrefixTokens {
+            switch token.kind {
+            case .keyword(.val): isValProperty = true
+            case .keyword(.var): isVarProperty = true
+            default: continue
+            }
+            if isValProperty && isVarProperty { break }
         }
+        let isPropertyParameter = isValProperty || isVarProperty
         let modifierEntries = Self.tokensOutsideAnnotationArguments(modifierPrefixTokens).compactMap {
             ModifierOccurrence($0)
         }
@@ -898,8 +906,6 @@ extension BuildASTPhase {
         let isNoinline = candidateModifiers.contains(.noinline)
         let isOverrideProperty = candidateModifiers.contains(.override)
         let isOpenProperty = candidateModifiers.contains(.open)
-        let isValProperty = modifierPrefixTokens.contains(where: { $0.kind == .keyword(.val) })
-        let isVarProperty = modifierPrefixTokens.contains(where: { $0.kind == .keyword(.var) })
         let defaultValueExpr: ExprID?
         if let defaultTokens = split.defaultTokens,
             !defaultTokens.isEmpty
@@ -915,7 +921,7 @@ extension BuildASTPhase {
         parameters.append(ValueParamDecl(
             name: name,
             type: typeRef,
-            isProperty: isValProperty || isVarProperty,
+            isProperty: isPropertyParameter,
             isMutableProperty: isVarProperty,
             isOverrideProperty: isOverrideProperty,
             isOpenProperty: isOpenProperty,
