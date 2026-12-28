@@ -173,6 +173,55 @@ struct CapturedUpperBoundApproximationTests {
         #expect(!types.canApproximateCapturedUpperBound(in: mixedIntersection, parameter: symbol))
     }
 
+    @Test func capturedTypeTraversalCoversEachExistingChildPosition() {
+        let types = TypeSystem()
+        let symbol = SymbolID(rawValue: 90)
+        let plainParameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        let captured = types.make(.typeParam(TypeParamType(
+            symbol: symbol, nullability: .nullable,
+            capture: CapturedTypeBounds(identity: 0, lower: types.nothingType, upper: types.stringType)
+        )))
+        let nullableString = types.makeNullable(types.stringType)
+        #expect(types.containsCapturedTypes(captured))
+        #expect(!types.containsCapturedTypes(plainParameter))
+        #expect(!types.containsCapturedTypes(types.stringType))
+        #expect(types.capturedReadableUpperBound(of: captured) == nullableString)
+        #expect(types.approximatingCapturedTypes(in: captured) == nullableString)
+        #expect(types.capturedReadableUpperBound(of: plainParameter) == plainParameter)
+        #expect(types.approximatingCapturedTypes(in: plainParameter) == plainParameter)
+        #expect(types.capturedReadableUpperBound(of: types.stringType) == types.stringType)
+
+        func nominal(own: [TypeArg] = [], enclosing: [TypeArg] = []) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: SymbolID(rawValue: 91), args: own, enclosingTypeArgs: enclosing)))
+        }
+        let projectedCaptures: [TypeArg] = [.invariant(captured), .in(captured), .out(captured)]
+        for projection in projectedCaptures {
+            #expect(types.containsCapturedTypes(nominal(own: [.star, projection])))
+            #expect(types.containsCapturedTypes(nominal(own: [.star], enclosing: [projection])))
+        }
+        #expect(!types.containsCapturedTypes(nominal(own: [.star], enclosing: [.invariant(plainParameter)])))
+        func function(
+            context: [TypeID] = [], receiver: TypeID? = nil, params: [TypeID] = [],
+            result: TypeID? = nil, thrown: [TypeID] = []
+        ) -> TypeID {
+            types.make(.functionType(FunctionType(
+                contextReceivers: context, receiver: receiver, params: params,
+                returnType: result ?? types.unitType, throws: thrown
+            )))
+        }
+        for type in [
+            function(context: [captured]), function(params: [types.intType, captured]),
+            function(receiver: captured), function(result: captured),
+            types.makeKClassType(argument: captured),
+            types.make(.intersection([types.intType, function(result: captured)])),
+        ] {
+            #expect(types.containsCapturedTypes(type))
+        }
+        #expect(!types.containsCapturedTypes(function(context: [plainParameter], params: [types.stringType])))
+        // Throws were never part of this walk; preserve that boundary.
+        #expect(!types.containsCapturedTypes(function(thrown: [captured])))
+    }
+
     @Test func invalidProjectionOnlyBlocksItsContainingType() {
         let types = TypeSystem()
         let symbol = SymbolID(rawValue: 0)
