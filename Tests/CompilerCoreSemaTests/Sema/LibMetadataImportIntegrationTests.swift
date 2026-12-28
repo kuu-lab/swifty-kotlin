@@ -654,7 +654,7 @@ struct LibMetadataImportIntegrationTests {
             body: "returnValue value=_",
             externalKIRURL: outsideKIR
         )
-        assertHasDiagnostic("KSWIFTK-LIB-0019", in: ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0019" && $0.severity == .error && $0.message == "Inline KIR path for 'InlineBody' escapes inline directory" })
     }
 
     private func base64(_ value: String) -> String {
