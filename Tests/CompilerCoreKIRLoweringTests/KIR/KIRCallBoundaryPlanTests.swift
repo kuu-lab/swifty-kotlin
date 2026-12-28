@@ -65,6 +65,52 @@ struct ExecutableEntryPointSignaturePlannerTests {
 
 #if canImport(Testing)
 @Suite
+struct DefaultStubOwnerDecisionKIRTests {
+    @Test(arguments: [0, 1, 2], [0, 1, 2])
+    func defaultOwnerDecisionKeepsLazyLinkLookupOrder(selectedLink: Int, stubLink: Int) throws {
+        for omitted in [false, true] {
+            let fixture = makeKIRDirectLoweringFixture()
+            let support = fixture.driver.callSupportLowerer
+            let chosen = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["selected"])
+            let explicitOwner = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["explicitOwner"])
+            let base = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["base"])
+            let laterOwner = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["laterOwner"])
+            fixture.symbols.setOverrideDefaultsBaseSymbol(base, for: explicitOwner)
+            let stub = support.defaultStubSymbol(for: base)
+            let binding = CallBinding(chosenCallee: chosen, substitutedTypeArguments: [],
+                                      parameterMapping: [:], defaultArgumentOwner: explicitOwner)
+            var loaded: [SymbolID] = []
+            fixture.symbols.setLazyImportedMetadataLoader { symbol in
+                loaded.append(symbol)
+                if symbol == chosen {
+                    // The decision must already have captured the old owner
+                    // before resolving the selected declaration's lazy link.
+                    fixture.symbols.setOverrideDefaultsBaseSymbol(laterOwner, for: explicitOwner)
+                    if selectedLink != 0 {
+                        fixture.symbols.setExternalLinkName(selectedLink == 1 ? "" : "fixture_selected", for: symbol)
+                    }
+                } else if symbol == stub, stubLink != 0 {
+                    fixture.symbols.setExternalLinkName(stubLink == 1 ? "" : "fixture_stub", for: symbol)
+                }
+            }
+            defer { fixture.symbols.setLazyImportedMetadataLoader(nil) }
+
+            let selected = support.selectedDefaultStubOwnerSymbol(
+                for: chosen, hasOmittedDefaultArguments: omitted, sema: fixture.sema, callBinding: binding
+            )
+            let expected: SymbolID? = omitted && (selectedLink != 2 || stubLink != 0) ? base : nil
+            #expect(selected == expected)
+            let expectedLoads = omitted ? [chosen] + (selectedLink == 2 ? [stub] : []) : []
+            #expect(loaded == expectedLoads)
+            #expect(support.selectedDefaultStubOwnerSymbol(
+                for: nil, hasOmittedDefaultArguments: true, sema: fixture.sema, callBinding: nil
+            ) == nil)
+            #expect(loaded == expectedLoads)
+        }
+    }
+}
+
+@Suite
 struct ReifiedCallTokenPlanKIRTests {
     @Test func sourceCallsForwardNullableAndDefinitelyNonNullReifiedTypesAndEraseUnreifiedTypes() throws {
         let source = """

@@ -206,6 +206,24 @@ final class CallSupportLowerer {
         return owner
     }
 
+    func selectedDefaultStubOwnerSymbol(
+        for chosenCallee: SymbolID?,
+        hasOmittedDefaultArguments: @autoclosure () -> Bool,
+        sema: SemaModule,
+        callBinding: CallBinding?
+    ) -> SymbolID? {
+        // Resolve the owner before checking omission or loading link metadata,
+        // as both call emission routes did before selecting their stub branch.
+        let owner = chosenCallee.map { defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding) }
+        guard hasOmittedDefaultArguments(),
+              let chosenCallee,
+              let owner,
+              (sema.symbols.externalLinkName(for: chosenCallee)?.isEmpty ?? true ||
+               sema.symbols.externalLinkName(for: defaultStubSymbol(for: owner)) != nil)
+        else { return nil }
+        return owner
+    }
+
     private func runtimeReferenceVarargListType(
         at index: Int, functionSymbol: SymbolID, signature: FunctionSignature,
         sema: SemaModule, interner: StringInterner
