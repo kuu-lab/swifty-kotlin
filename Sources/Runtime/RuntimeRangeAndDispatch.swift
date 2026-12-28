@@ -1537,111 +1537,81 @@ func runtimeUnsignedProgressionLast(start: Int, end: Int, step: Int) -> Int {
     return Int(bitPattern: endUnsigned &+ (distance % magnitude))
 }
 
-@_cdecl("__kk_int_progression_fromClosedRange")
-public func __kk_int_progression_fromClosedRange(_ receiverRaw: Int, _ rangeStart: Int, _ rangeEnd: Int, _ step: Int,
-                                               _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+private func runtimeMakeProgressionFromClosedRange(
+    _ receiverRaw: Int, _ rangeStart: Int, _ rangeEnd: Int, _ step: Int,
+    kind: RuntimeRangeKind, minimumStep: Int, minimumStepMessage: String,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
         _ = receiverRaw
         guard step != 0 else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be non-zero."))
         }
-        guard step != Int(Int32.min) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be greater than Int.MIN_VALUE to avoid overflow on negation."))
+        guard step != minimumStep else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: minimumStepMessage))
         }
-        let alignedLast = runtimeSignedProgressionLast(start: rangeStart, end: rangeEnd, step: step)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: rangeStart,
-            last: alignedLast,
-            step: step,
-            kind: .intProgression
-        ))
-        }
+        let start = kind == .charProgression ? kk_unbox_char(rangeStart) : rangeStart
+        let end = kind == .charProgression ? kk_unbox_char(rangeEnd) : rangeEnd
+        let alignedLast = kind.usesUnsignedValues
+            ? runtimeUnsignedProgressionLast(start: start, end: end, step: step)
+            : runtimeSignedProgressionLast(start: start, end: end, step: step)
+        return registerRuntimeObject(RuntimeRangeBox(first: start, last: alignedLast, step: step, kind: kind))
+    }
+}
+
+@_cdecl("__kk_int_progression_fromClosedRange")
+public func __kk_int_progression_fromClosedRange(_ receiverRaw: Int, _ rangeStart: Int, _ rangeEnd: Int, _ step: Int,
+                                               _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeMakeProgressionFromClosedRange(
+        receiverRaw, rangeStart, rangeEnd, step,
+        kind: .intProgression, minimumStep: Int(Int32.min),
+        minimumStepMessage: "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",
+        outThrown: outThrown
+    )
 }
 
 @_cdecl("__kk_long_progression_fromClosedRange")
 public func __kk_long_progression_fromClosedRange(_ receiverRaw: Int, _ rangeStart: Int, _ rangeEnd: Int, _ step: Int,
                                                 _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        _ = receiverRaw
-        guard step != 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be non-zero."))
-        }
-        guard step != Int.min else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be greater than Long.MIN_VALUE to avoid overflow on negation."))
-        }
-        let alignedLast = runtimeSignedProgressionLast(start: rangeStart, end: rangeEnd, step: step)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: rangeStart,
-            last: alignedLast,
-            step: step,
-            kind: .longProgression
-        ))
-        }
+    runtimeMakeProgressionFromClosedRange(
+        receiverRaw, rangeStart, rangeEnd, step,
+        kind: .longProgression, minimumStep: Int.min,
+        minimumStepMessage: "Step must be greater than Long.MIN_VALUE to avoid overflow on negation.",
+        outThrown: outThrown
+    )
 }
 
 @_cdecl("__kk_uint_progression_fromClosedRange")
 public func __kk_uint_progression_fromClosedRange(_ receiverRaw: Int, _ rangeStart: Int, _ rangeEnd: Int, _ step: Int,
                                                 _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        _ = receiverRaw
-        guard step != 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be non-zero."))
-        }
-        guard step != Int(Int32.min) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be greater than Int.MIN_VALUE to avoid overflow on negation."))
-        }
-        let alignedLast = runtimeUnsignedProgressionLast(start: rangeStart, end: rangeEnd, step: step)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: rangeStart,
-            last: alignedLast,
-            step: step,
-            kind: .uintProgression
-        ))
-        }
+    runtimeMakeProgressionFromClosedRange(
+        receiverRaw, rangeStart, rangeEnd, step,
+        kind: .uintProgression, minimumStep: Int(Int32.min),
+        minimumStepMessage: "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",
+        outThrown: outThrown
+    )
 }
 
 @_cdecl("__kk_ulong_progression_fromClosedRange")
 public func __kk_ulong_progression_fromClosedRange(_ receiverRaw: Int, _ rangeStart: Int, _ rangeEnd: Int, _ step: Int,
                                                  _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        _ = receiverRaw
-        guard step != 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be non-zero."))
-        }
-        guard step != Int.min else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be greater than Long.MIN_VALUE to avoid overflow on negation."))
-        }
-        let alignedLast = runtimeUnsignedProgressionLast(start: rangeStart, end: rangeEnd, step: step)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: rangeStart,
-            last: alignedLast,
-            step: step,
-            kind: .ulongProgression
-        ))
-        }
+    runtimeMakeProgressionFromClosedRange(
+        receiverRaw, rangeStart, rangeEnd, step,
+        kind: .ulongProgression, minimumStep: Int.min,
+        minimumStepMessage: "Step must be greater than Long.MIN_VALUE to avoid overflow on negation.",
+        outThrown: outThrown
+    )
 }
 
 @_cdecl("__kk_char_progression_fromClosedRange")
 public func __kk_char_progression_fromClosedRange(_ receiverRaw: Int, _ rangeStart: Int, _ rangeEnd: Int, _ step: Int,
                                                 _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        _ = receiverRaw
-        guard step != 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be non-zero."))
-        }
-        guard step != Int(Int32.min) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Step must be greater than Int.MIN_VALUE to avoid overflow on negation."))
-        }
-        let startChar = kk_unbox_char(rangeStart)
-        let endChar = kk_unbox_char(rangeEnd)
-        let alignedLast = runtimeSignedProgressionLast(start: startChar, end: endChar, step: step)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: startChar,
-            last: alignedLast,
-            step: step,
-            kind: .charProgression
-        ))
-        }
+    runtimeMakeProgressionFromClosedRange(
+        receiverRaw, rangeStart, rangeEnd, step,
+        kind: .charProgression, minimumStep: Int(Int32.min),
+        minimumStepMessage: "Step must be greater than Int.MIN_VALUE to avoid overflow on negation.",
+        outThrown: outThrown
+    )
 }
 
 

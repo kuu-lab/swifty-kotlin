@@ -255,6 +255,51 @@ struct RuntimeRangeProgressionEdgeCaseTests {
         #expect(kk_range_count(rev) == 0)
     }
 
+    @Test func allProgressionConstructorsKeepValidationAndAlignment() throws {
+        typealias Constructor = (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        let cases: [(Constructor, RuntimeRangeKind, Int, String)] = [
+            (__kk_int_progression_fromClosedRange, .intProgression, Int(Int32.min), "Int"),
+            (__kk_long_progression_fromClosedRange, .longProgression, Int.min, "Long"),
+            (__kk_uint_progression_fromClosedRange, .uintProgression, Int(Int32.min), "Int"),
+            (__kk_ulong_progression_fromClosedRange, .ulongProgression, Int.min, "Long"),
+            (__kk_char_progression_fromClosedRange, .charProgression, Int(Int32.min), "Int"),
+        ]
+        for (construct, kind, minimum, typeName) in cases {
+            let start = kind == .charProgression ? kk_box_char(65) : 65
+            let end = kind == .charProgression ? kk_box_char(72) : 72
+            var thrown = 123
+            let forward = try #require(runtimeRangeBox(from: construct(0, start, end, 3, &thrown)))
+            #expect(thrown == 0)
+            #expect(forward.kind == kind)
+            #expect(forward.first == 65)
+            #expect(forward.last == 71)
+            #expect(forward.step == 3)
+            let reverse = try #require(runtimeRangeBox(from: construct(0, end, start, -3, nil)))
+            #expect(reverse.kind == kind)
+            #expect(reverse.first == 72)
+            #expect(reverse.last == 66)
+            #expect(reverse.step == -3)
+
+            for (badStep, message) in [
+                (0, "Step must be non-zero."),
+                (minimum, "Step must be greater than \(typeName).MIN_VALUE to avoid overflow on negation."),
+            ] {
+                thrown = 123
+                #expect(construct(0, start, end, badStep, &thrown) == 0)
+                #expect(thrown != 0 && thrown != 123)
+                #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == message)
+                #expect(construct(0, start, end, badStep, nil) == 0)
+            }
+        }
+
+        let signed = try #require(runtimeRangeBox(from: __kk_long_progression_fromClosedRange(0, Int.min, Int.max, 2, nil)))
+        #expect(signed.first == Int.min)
+        #expect(signed.last == Int.max - 1)
+        let unsigned = try #require(runtimeRangeBox(from: __kk_ulong_progression_fromClosedRange(0, Int.max, Int.min + 3, 2, nil)))
+        #expect(unsigned.first == Int.max)
+        #expect(unsigned.last == Int.min + 3)
+    }
+
     // MARK: - IntProgression fromClosedRange
 
     @Test func intProgressionFromClosedRange_positiveStep() {
