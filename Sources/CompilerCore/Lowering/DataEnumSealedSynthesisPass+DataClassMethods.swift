@@ -572,61 +572,9 @@ extension DataEnumSealedSynthesisPass {
         guard owner.kind == .object, let functionSymbol = existingSymbol else {
             return
         }
-        if existingFunctionSymbols.contains(functionSymbol) {
-            return
-        }
-
-        let receiverType = nominalType(owner.id, types: sema.types)
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
-        let nullableAnyType = sema.types.nullableAnyType
-        let equalsName = interner.intern("equals")
-        let paramName = interner.intern("other")
-        let fqName = owner.fqName + [equalsName]
-        let paramSymbol = defineDataClassSyntheticParameter(
-            symbols: sema.symbols, name: paramName,
-            fqName: fqName + [paramName], owner: owner
-        )
-        let receiverParam = KIRParameter(
-            symbol: defineDataClassSyntheticParameter(
-                symbols: sema.symbols, name: interner.intern("$self"),
-                fqName: fqName + [interner.intern("$self")], owner: owner
-            ),
-            type: receiverType
-        )
-        let otherParam = KIRParameter(symbol: paramSymbol, type: nullableAnyType)
-        let receiverRef = module.arena.appendExpr(.symbolRef(receiverParam.symbol), type: receiverType)
-        let otherRef = module.arena.appendExpr(.symbolRef(paramSymbol), type: nullableAnyType)
-        let resultExpr = module.arena.appendTemporary(type: boolType
-        )
-        let body: [KIRInstruction] = [
-            .constValue(result: receiverRef, value: .symbolRef(receiverParam.symbol)),
-            .constValue(result: otherRef, value: .symbolRef(paramSymbol)),
-            .call(
-                callee: interner.intern("kk_op_eq"),
-                arguments: [receiverRef, otherRef],
-                result: resultExpr,
-                canThrow: false
-            ),
-            .returnValue(resultExpr),
-        ]
-        let signature = FunctionSignature(
-            receiverType: receiverType,
-            parameterTypes: [nullableAnyType],
-            returnType: boolType,
-            isSuspend: false,
-            valueParameterSymbols: [paramSymbol],
-            valueParameterHasDefaultValues: [false],
-            valueParameterIsVararg: [false],
-            typeParameterSymbols: []
-        )
-        appendSyntheticFunctionWithSymbol(
-            functionSymbol: functionSymbol,
-            name: equalsName,
-            module: module,
-            sema: sema,
-            signature: signature,
-            params: [receiverParam, otherParam],
-            body: body
+        appendSyntheticEqualsMember(
+            owner: owner, properties: [], functionSymbol: functionSymbol,
+            module: module, sema: sema, existingFunctionSymbols: existingFunctionSymbols, interner: interner
         )
     }
 
@@ -1383,6 +1331,21 @@ extension DataEnumSealedSynthesisPass {
         guard owner.kind == .class || owner.kind == .annotationClass, let functionSymbol = existingSymbol else {
             return
         }
+        appendSyntheticEqualsMember(
+            owner: owner, properties: properties, functionSymbol: functionSymbol,
+            module: module, sema: sema, existingFunctionSymbols: existingFunctionSymbols, interner: interner
+        )
+    }
+
+    private func appendSyntheticEqualsMember(
+        owner: SemanticSymbol,
+        properties: [SemanticSymbol],
+        functionSymbol: SymbolID,
+        module: KIRModule,
+        sema: SemaModule,
+        existingFunctionSymbols: Set<SymbolID>,
+        interner: StringInterner
+    ) {
         if existingFunctionSymbols.contains(functionSymbol) {
             return
         }
@@ -1390,7 +1353,8 @@ extension DataEnumSealedSynthesisPass {
         let receiverType = nominalType(owner.id, types: sema.types)
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
         let nullableAnyType = sema.types.nullableAnyType
-        let layout = sema.symbols.nominalLayout(for: owner.id)
+        // Object equality never reads a nominal layout; class and annotation equality retain that lookup.
+        let layout = owner.kind == .object ? nil : sema.symbols.nominalLayout(for: owner.id)
         let equalsName = interner.intern("equals")
         let paramName = interner.intern("other")
         let fqName = owner.fqName + [equalsName]
