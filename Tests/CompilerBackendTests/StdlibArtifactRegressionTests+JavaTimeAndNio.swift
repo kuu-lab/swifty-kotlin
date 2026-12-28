@@ -34,6 +34,9 @@ extension StdlibArtifactRegressionTests {
             val monthDay = MonthDay.of(2, 29)
             println(monthDay)
             println(monthDay.atYear(2023))
+            for (formatYear in listOf(-999999999, -10000, -1, 0, 1, 9999, 10000, 999999999)) {
+                println("year-format:${Year.of(formatYear)}:${YearMonth.of(formatYear, 2)}")
+            }
 
             val zoned = ZonedDateTime.of(2024, 2, 29, 12, 0, 0, 0, ZoneId.of("UTC"))
             println(zoned.zone.id)
@@ -93,6 +96,14 @@ extension StdlibArtifactRegressionTests {
         true
         --02-29
         2023-02-28
+        year-format:-999999999:-999999999-02
+        year-format:-10000:-10000-02
+        year-format:-1:-0001-02
+        year-format:0:0000-02
+        year-format:1:0001-02
+        year-format:9999:9999-02
+        year-format:10000:10000-02
+        year-format:999999999:999999999-02
         UTC
         UTC
         Z
