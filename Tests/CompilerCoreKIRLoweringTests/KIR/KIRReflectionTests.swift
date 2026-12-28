@@ -68,24 +68,24 @@ struct KClassBooleanIntrospectionTests {
         })
     }
 
-    @Test func constructorPropertyDoesNotReplaceSameNamedFunctionInBootstrap() throws {
+    @Test(arguments: ["constructors", "sealedSubclasses"]) func nativeReflectionPropertyDoesNotReplaceSameNamedFunctionInBootstrap(member: String) throws {
         let ctx = try kirContext(from: """
         package sample
         import kotlin.reflect.KClass
-        import kotlin.reflect.KFunction
         class Box
-        fun KClass<*>.constructors(): String = "extension"
-        fun property(): Collection<KFunction<Box>> = Box::class.constructors
-        fun explicit(): String = Box::class.constructors()
+        fun KClass<*>.\(member)(): String = "extension"
+        fun property(): \(member == "constructors" ? "Collection<kotlin.reflect.KFunction<Box>>" : "List<KClass<out Box>>") = Box::class.\(member)
+        fun explicit(): String = Box::class.\(member)()
+        fun typed(k: KClass<*>): String = k.\(member)()
+        fun safe(k: KClass<*>?): String? = k?.\(member)()
         """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let extensionSymbol = try #require(sema.symbols.lookup(
-            fqName: ["sample", "constructors"].map(ctx.interner.intern)
+            fqName: ["sample", member].map(ctx.interner.intern)
         ))
-        let explicit = try findKIRFunctionBody(named: "explicit", in: module, interner: ctx.interner)
-        #expect(kirCalls(in: explicit).contains { $0.symbol == extensionSymbol })
+        let explicit = try ["explicit", "typed", "safe"].map { try findKIRFunctionBody(named: $0, in: try #require(ctx.kir), interner: ctx.interner) }
+        #expect(explicit.allSatisfy { kirCalls(in: $0).contains { $0.symbol == extensionSymbol } })
     }
 
     @Test func instanceCheckUsesTheSelectedMemberRatherThanSameNamedExtensions() throws {
