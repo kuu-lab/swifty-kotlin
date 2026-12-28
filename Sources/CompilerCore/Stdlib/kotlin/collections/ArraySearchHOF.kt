@@ -6,7 +6,7 @@ public operator fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.contains(el
     var i = 0
     val sz = this.size
     while (i < sz) {
-        if (__valuesEqual(this[i], element)) return true
+        if (__valuesEqual(element, this[i])) return true
         i++
     }
     return false
@@ -76,7 +76,7 @@ public fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.indexOf(element: T):
     var i = 0
     val sz = this.size
     while (i < sz) {
-        if (__valuesEqual(this[i], element)) return i
+        if (__valuesEqual(element, this[i])) return i
         i++
     }
     return -1
@@ -85,7 +85,7 @@ public fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.indexOf(element: T):
 public fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.lastIndexOf(element: T): Int {
     var i = this.size - 1
     while (i >= 0) {
-        if (__valuesEqual(this[i], element)) return i
+        if (__valuesEqual(element, this[i])) return i
         i--
     }
     return -1

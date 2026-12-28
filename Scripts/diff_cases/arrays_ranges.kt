@@ -6209,6 +6209,15 @@ private fun caseEdgeLongRangeFirstLastOrNull() {
     println((10L..1L).lastOrNull())
 }
 
+private class ArrayLookupTraceValue(val id: Int, val label: String, val trace: StringBuilder) {
+    override fun equals(other: Any?): Boolean {
+        if (other !is ArrayLookupTraceValue) return false
+        trace.append("$label>${other.label};")
+        return id == other.id
+    }
+    override fun hashCode(): Int = id
+}
+
 private fun caseArrayIndexOfFirstShortCircuit() {
     val maze=arrayOf(charArrayOf('S','.'));println(maze.indexOfFirst { 'S' in it })
 
@@ -6239,6 +6248,27 @@ private fun caseArrayIndexOfFirstShortCircuit() {
 
     val covariant: Array<out String> = arrayOf("a", "b")
     println(covariant.indexOfFirst { it == "b" })
+
+    for (mode in 0..2) {
+        for (id in listOf(2, 9)) {
+            val trace = StringBuilder()
+            val values: Array<ArrayLookupTraceValue> = arrayOf(
+                ArrayLookupTraceValue(1, "a", trace), ArrayLookupTraceValue(2, "b", trace),
+                ArrayLookupTraceValue(2, "c", trace), ArrayLookupTraceValue(3, "d", trace)
+            )
+            val needle = ArrayLookupTraceValue(id, "needle", trace)
+            when (mode) {
+                0 -> println(values.contains(needle))
+                1 -> println(values.indexOf(needle))
+                else -> println(values.lastIndexOf(needle))
+            }
+            println(trace.toString())
+        }
+    }
+    val nullable = arrayOf<String?>(null, "a", null)
+    println(nullable.contains(null))
+    println(nullable.indexOf(null))
+    println(nullable.lastIndexOf(null))
 }
 
 private fun caseEdgeProgressionConstructorsPureKotlin() {
