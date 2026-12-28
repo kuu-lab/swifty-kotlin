@@ -188,10 +188,6 @@ extension CallTypeChecker {
             return sema.types.make(.primitive(.int, .nonNull))
         }
 
-        if memberName == knownNames.maxBy {
-            return receiverElementType
-        }
-
         let transformExpr: ExprID? = if memberName == knownNames.chunked, args.count == 2 {
             args[1].expr
         } else if memberName == knownNames.windowed, (2...4).contains(args.count),
@@ -363,37 +359,14 @@ extension CallTypeChecker {
             return sema.types.anyType
         }
 
-        if memberName == knownNames.minBy || memberName == knownNames.min {
+        if memberName == knownNames.min {
             return receiverElementType
         }
 
         if memberName == knownNames.maxOrNull
             || memberName == knownNames.minOrNull
-            || memberName == knownNames.maxByOrNull
-            || memberName == knownNames.minByOrNull
         {
             return sema.types.makeNullable(receiverElementType)
-        }
-
-        if memberName == knownNames.maxOfOrNull
-            || memberName == knownNames.minOfOrNull
-        {
-            // KUU-3862: the call's element type is the selector's inferred
-            // return type (R? / Double? / Float?). Binding `Any?` here let
-            // the wrong `(T) -> Double` overload pass unnoticed and made
-            // `val x: Int? = xs.maxOfOrNull { it }` fail constraint
-            // checking even though kotlinc accepts it.
-            if args.count == 1, let selectorArg = args.last {
-                let selectorReturnType = inferredLambdaReturnType(
-                    argExpr: selectorArg.expr,
-                    ast: ctx.ast,
-                    sema: sema
-                )
-                if selectorReturnType != sema.types.anyType {
-                    return sema.types.makeNullable(selectorReturnType)
-                }
-            }
-            return sema.types.nullableAnyType
         }
 
         if memberName == knownNames.toList,
@@ -807,30 +780,6 @@ extension CallTypeChecker {
                 ? sema.types.nullableAnyType
                 : sema.types.anyType
             return lambdaExpectation(at: 0, params: [receiverElementType], returns: lambdaReturnType)
-        }
-
-        if memberName == knownNames.maxWith
-            || memberName == knownNames.maxWithOrNull
-            || memberName == knownNames.minWith
-            || memberName == knownNames.minWithOrNull,
-           argCount == 1,
-           let comparatorSymbol = sema.symbols.lookup(fqName: knownNames.kotlinComparatorFQName)
-        {
-            let expectedType = sema.types.make(.classType(ClassType(
-                classSymbol: comparatorSymbol,
-                args: [.in(receiverElementType)],
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 0, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.maxOfWith
-            || memberName == knownNames.maxOfWithOrNull
-            || memberName == knownNames.minOfWith
-            || memberName == knownNames.minOfWithOrNull,
-           argCount == 2
-        {
-            return lambdaExpectation(at: 1, params: [receiverElementType], returns: sema.types.nullableAnyType)
         }
 
         if memberName == knownNames.zip, argCount == 2 {
