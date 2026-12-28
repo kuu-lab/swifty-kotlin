@@ -5,8 +5,7 @@ extension KIRLoweringDriver {
         arena: KIRArena, interner: StringInterner, body: inout KIRLoweringEmitContext
     ) {
         let ordinal = Int64(visibility.kCallableOrdinal)
-        let expr = arena.appendExpr(.intLiteral(ordinal), type: intType)
-        body.append(.constValue(result: expr, value: .intLiteral(ordinal)))
+        let expr = emitConstant(.intLiteral(ordinal), type: intType, arena: arena, into: &body)
         body.append(.call(
             callee: interner.intern("__kk_kcallable_set_visibility"),
             arguments: [handle, expr], result: nil, canThrow: false
@@ -264,8 +263,7 @@ extension KIRLoweringDriver {
                     guard let fieldOffset = layout.fieldOffsets[backingField] ?? layout.fieldOffsets[propSym] else {
                         continue
                     }
-                    let offsetExpr = shared.arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-                    body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                    let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: intType, arena: shared.arena, into: &body)
                     let unusedResult = shared.arena.appendTemporary(type: sema.types.anyType)
                     body.append(.call(
                         callee: shared.interner.intern("kk_array_set"),
@@ -525,8 +523,7 @@ extension KIRLoweringDriver {
         }
 
         guard callLowerer.isRuntimeFactoryConstructor(superCtorSymbol, sema: sema) else {
-            let messageID = arena.appendExpr(.null, type: nullableStringType)
-            body.append(.constValue(result: messageID, value: .null))
+            let messageID = emitConstant(.null, type: nullableStringType, arena: arena, into: &body)
             _ = emitHelperCall(
                 "__kkThrowableSetMessage", arguments: [receiver, messageID], resultType: sema.types.unitType
             )
@@ -628,20 +625,17 @@ extension KIRLoweringDriver {
             let storageType = constructorParameterStorageType(
                 at: index, signature: ctorSignature, sema: sema, interner: shared.interner
             )
-            let parameterExpr = arena.appendExpr(.symbolRef(parameterSymbol), type: storageType)
-            body.append(.constValue(result: parameterExpr, value: .symbolRef(parameterSymbol)))
+            let parameterExpr = emitConstant(.symbolRef(parameterSymbol), type: storageType, arena: arena, into: &body)
             let propertyValue = parameterExpr
 
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &body)
 
             var arguments = [receiverID, offsetExpr, propertyValue]
             let callee: InternedString
             let resultType: TypeID
             if isDataClass {
                 let tagValue = computeAnyFallbackTag(for: propertyType, sema: sema)
-                let tagExpr = arena.appendExpr(.intLiteral(tagValue), type: sema.types.intType)
-                body.append(.constValue(result: tagExpr, value: .intLiteral(tagValue)))
+                let tagExpr = emitConstant(.intLiteral(tagValue), type: sema.types.intType, arena: arena, into: &body)
                 arguments.append(tagExpr)
                 callee = shared.interner.intern("kk_array_set_typed")
                 resultType = sema.types.intType
@@ -783,8 +777,7 @@ extension KIRLoweringDriver {
             guard let fieldOffset = shared.sema.symbols.nominalLayout(for: ownerSymbol)?.fieldOffsets[fieldSymbol] else {
                 continue
             }
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: shared.sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: shared.sema.types.intType, arena: arena, into: &body)
 
             let unusedResult = arena.appendTemporary(type: shared.sema.types.anyType)
             body.append(.call(
@@ -941,8 +934,7 @@ extension KIRLoweringDriver {
         propSymbol: SymbolID, targetSymbol: SymbolID, valueType: TypeID,
         shared: KIRLoweringSharedContext, body: inout KIRLoweringEmitContext
     ) {
-        let nullExpr = shared.arena.appendExpr(.null, type: valueType)
-        body.append(.constValue(result: nullExpr, value: .null))
+        let nullExpr = emitConstant(.null, type: valueType, arena: shared.arena, into: &body)
         emitFieldStore(
             propSymbol: propSymbol, targetSymbol: targetSymbol,
             value: nullExpr, valueType: valueType,
@@ -991,8 +983,7 @@ extension KIRLoweringDriver {
         _ value: KIRExprID, to slotSymbol: SymbolID, type: TypeID,
         arena: KIRArena, body: inout KIRLoweringEmitContext
     ) {
-        let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: type)
-        body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
+        let slotRef = emitConstant(.symbolRef(slotSymbol), type: type, arena: arena, into: &body)
         body.append(.copy(from: value, to: slotRef))
     }
 
@@ -1017,8 +1008,7 @@ extension KIRLoweringDriver {
                || (ownerInfo.kind == .object && sema.bindings.isObjectLiteralPropertySymbol(propSymbol)),
            let fieldOffset = sema.symbols.nominalLayout(for: ownerSymbol)?.fieldOffsets[targetSymbol]
         {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &body)
             let storedValue = normalizedValueForNullablePrimitiveSlot(
                 value,
                 slotType: valueType,
@@ -1161,8 +1151,7 @@ extension KIRLoweringDriver {
         }
         let initialValueExpr = arena.appendExpr(.unit, type: sema.types.anyType)
         body.append(.constValue(result: initialValueExpr, value: .null))
-        let initialComputedExpr = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
-        body.append(.constValue(result: initialComputedExpr, value: .boolLiteral(false)))
+        let initialComputedExpr = emitConstant(.boolLiteral(false), type: sema.types.booleanType, arena: arena, into: &body)
         guard let ctorSymbol = stdlibDelegateSymbol(
             fqName: [interner.intern("kotlin"), interner.intern("LazyImpl"), interner.intern("<init>")],
             parameterCount: 5, sema: sema
@@ -1211,8 +1200,7 @@ extension KIRLoweringDriver {
         if let receiver = ctx.activeImplicitReceiverExprID() {
             thisRefExprID = receiver
         } else {
-            let nullExpr = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            body.append(.constValue(result: nullExpr, value: .null))
+            let nullExpr = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &body)
             thisRefExprID = nullExpr
         }
         let kPropertyExprID = emitKPropertyStubCreate(
@@ -1285,12 +1273,10 @@ extension KIRLoweringDriver {
             nullable: false,
             payload: typeToken
         )
-        let typeTokenExpr = arena.appendExpr(.intLiteral(encodedToken), type: intType)
-        body.append(.constValue(result: typeTokenExpr, value: .intLiteral(encodedToken)))
+        let typeTokenExpr = emitConstant(.intLiteral(encodedToken), type: intType, arena: arena, into: &body)
 
         let simpleNameInterned = interner.intern(interner.resolve(ownerName))
-        let simpleNameExpr = arena.appendExpr(.stringLiteral(simpleNameInterned), type: intType)
-        body.append(.constValue(result: simpleNameExpr, value: .stringLiteral(simpleNameInterned)))
+        let simpleNameExpr = emitConstant(.stringLiteral(simpleNameInterned), type: intType, arena: arena, into: &body)
 
         // The interned KClass box is shared with `T::class` literals and
         // `KType.classifier` results, so its name hint must be the qualified
@@ -1308,8 +1294,7 @@ extension KIRLoweringDriver {
             of: ownerInfo, sema: sema, interner: interner
         )
         let qualifiedInterned = interner.intern(qualifiedName)
-        let qualifiedExpr = arena.appendExpr(.stringLiteral(qualifiedInterned), type: intType)
-        body.append(.constValue(result: qualifiedExpr, value: .stringLiteral(qualifiedInterned)))
+        let qualifiedExpr = emitConstant(.stringLiteral(qualifiedInterned), type: intType, arena: arena, into: &body)
 
         let kclassExpr = arena.appendTemporary(type: sema.types.makeKClassType(argument: sema.types.anyType)
         )
@@ -1333,28 +1318,22 @@ extension KIRLoweringDriver {
         )
 
         let ctorNameInterned = interner.intern("<init>")
-        let ctorNameExpr = arena.appendExpr(.stringLiteral(ctorNameInterned), type: intType)
-        body.append(.constValue(result: ctorNameExpr, value: .stringLiteral(ctorNameInterned)))
+        let ctorNameExpr = emitConstant(.stringLiteral(ctorNameInterned), type: intType, arena: arena, into: &body)
 
-        let returnTypeExpr = arena.appendExpr(.stringLiteral(simpleNameInterned), type: intType)
-        body.append(.constValue(result: returnTypeExpr, value: .stringLiteral(simpleNameInterned)))
+        let returnTypeExpr = emitConstant(.stringLiteral(simpleNameInterned), type: intType, arena: arena, into: &body)
 
-        let visibilityExpr = arena.appendExpr(.intLiteral(0), type: intType)
-        body.append(.constValue(result: visibilityExpr, value: .intLiteral(0)))
+        let visibilityExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
 
         for ctorSymbol in ctorSymbols {
             guard let signature = sema.symbols.functionSignature(for: ctorSymbol) else {
                 continue
             }
-            let arityExpr = arena.appendExpr(.intLiteral(Int64(signature.parameterTypes.count)), type: intType)
-            body.append(.constValue(result: arityExpr, value: .intLiteral(Int64(signature.parameterTypes.count))))
+            let arityExpr = emitConstant(.intLiteral(Int64(signature.parameterTypes.count)), type: intType, arena: arena, into: &body)
 
-            let fnPtrExpr = arena.appendExpr(.symbolRef(ctorSymbol), type: intType)
-            body.append(.constValue(result: fnPtrExpr, value: .symbolRef(ctorSymbol)))
+            let fnPtrExpr = emitConstant(.symbolRef(ctorSymbol), type: intType, arena: arena, into: &body)
 
             let isPrimary = sema.symbols.symbol(ctorSymbol)?.declSite == ownerRange ? 1 : 0
-            let isPrimaryExpr = arena.appendExpr(.intLiteral(Int64(isPrimary)), type: intType)
-            body.append(.constValue(result: isPrimaryExpr, value: .intLiteral(Int64(isPrimary))))
+            let isPrimaryExpr = emitConstant(.intLiteral(Int64(isPrimary)), type: intType, arena: arena, into: &body)
 
             let constructorInfo = sema.symbols.symbol(ctorSymbol)
             let jvmVisibilityOrdinal: Int
@@ -1370,8 +1349,7 @@ extension KIRLoweringDriver {
                     jvmVisibilityOrdinal = 3
                 }
             }
-            let jvmVisibilityExpr = arena.appendExpr(.intLiteral(Int64(jvmVisibilityOrdinal)), type: intType)
-            body.append(.constValue(result: jvmVisibilityExpr, value: .intLiteral(Int64(jvmVisibilityOrdinal))))
+            let jvmVisibilityExpr = emitConstant(.intLiteral(Int64(jvmVisibilityOrdinal)), type: intType, arena: arena, into: &body)
 
             let registrationResult = arena.appendTemporary(type: intType)
             body.append(.call(
@@ -1406,21 +1384,13 @@ extension KIRLoweringDriver {
                 ? [sema.types.stringType, sema.types.intType]
                 : []) + signature.parameterTypes
             for (index, parameterType) in reflectedParameterTypes.enumerated() {
-                let parameterIndexExpr = arena.appendExpr(.intLiteral(Int64(index)), type: intType)
-                body.append(.constValue(
-                    result: parameterIndexExpr,
-                    value: .intLiteral(Int64(index))
-                ))
+                let parameterIndexExpr = emitConstant(.intLiteral(Int64(index)), type: intType, arena: arena, into: &body)
                 let parameterTypeToken = RuntimeTypeCheckToken.encode(
                     type: parameterType,
                     sema: sema,
                     interner: interner
                 )
-                let parameterTypeTokenExpr = arena.appendExpr(.intLiteral(parameterTypeToken), type: intType)
-                body.append(.constValue(
-                    result: parameterTypeTokenExpr,
-                    value: .intLiteral(parameterTypeToken)
-                ))
+                let parameterTypeTokenExpr = emitConstant(.intLiteral(parameterTypeToken), type: intType, arena: arena, into: &body)
                 let parameterTypeResult = arena.appendTemporary(type: intType)
                 body.append(.call(
                     callee: interner.intern("__kk_kconstructor_set_parameter_type"),
@@ -1463,9 +1433,7 @@ extension KIRLoweringDriver {
                     ctx.setCurrentFunctionSymbol(callableSymbol)
                     var instructions: KIRLoweringEmitContext = [.beginBlock]
                     let loweredArguments = callableParams.map { param -> KIRExprID in
-                        let argument = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-                        instructions.append(.constValue(result: argument, value: .symbolRef(param.symbol)))
-                        return argument
+                        return emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &instructions)
                     }
                     let constructedValue = callLowerer.lowerResolvedCallBody(
                         .invalid,
@@ -1619,17 +1587,14 @@ extension KIRLoweringDriver {
                 guard let signature = sema.symbols.functionSignature(for: childID) else { continue }
                 let fnName = interner.resolve(childSym.name)
                 let fnNameInterned = interner.intern(fnName)
-                let fnNameExpr = arena.appendExpr(.stringLiteral(fnNameInterned), type: intType)
-                body.append(.constValue(result: fnNameExpr, value: .stringLiteral(fnNameInterned)))
+                let fnNameExpr = emitConstant(.stringLiteral(fnNameInterned), type: intType, arena: arena, into: &body)
                 let arity = Int64(signature.parameterTypes.count)
-                let arityExpr = arena.appendExpr(.intLiteral(arity), type: intType)
-                body.append(.constValue(result: arityExpr, value: .intLiteral(arity)))
+                let arityExpr = emitConstant(.intLiteral(arity), type: intType, arena: arena, into: &body)
                 let returnTypeName = sema.types.displayName(
                     of: signature.returnType, symbols: sema.symbols, interner: interner
                 )
                 let retTypeInterned = interner.intern(returnTypeName)
-                let retTypeExpr = arena.appendExpr(.stringLiteral(retTypeInterned), type: intType)
-                body.append(.constValue(result: retTypeExpr, value: .stringLiteral(retTypeInterned)))
+                let retTypeExpr = emitConstant(.stringLiteral(retTypeInterned), type: intType, arena: arena, into: &body)
                 // Packed modifier flags — bit0=suspend, bit1=inline,
                 // bit2=operator, bit3=infix, bit4=external. Matches
                 // `RuntimeKFunctionFlags` in the runtime.
@@ -1639,12 +1604,9 @@ extension KIRLoweringDriver {
                 if childSym.flags.contains(.operatorFunction) { functionFlags |= 1 << 2 }
                 if childSym.flags.contains(.infixFunction) { functionFlags |= 1 << 3 }
                 if sema.symbols.externalLinkName(for: childID) != nil { functionFlags |= 1 << 4 }
-                let isSuspendExpr = arena.appendExpr(.intLiteral(functionFlags), type: intType)
-                body.append(.constValue(result: isSuspendExpr, value: .intLiteral(functionFlags)))
-                let fnPtrExpr = arena.appendExpr(.symbolRef(childID), type: intType)
-                body.append(.constValue(result: fnPtrExpr, value: .symbolRef(childID)))
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                let isSuspendExpr = emitConstant(.intLiteral(functionFlags), type: intType, arena: arena, into: &body)
+                let fnPtrExpr = emitConstant(.symbolRef(childID), type: intType, arena: arena, into: &body)
+                let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
                 let kfunctionResult = arena.appendTemporary(type: intType)
                 body.append(.call(
                     callee: interner.intern("__kk_kfunction_create"),
@@ -1715,8 +1677,7 @@ extension KIRLoweringDriver {
                             return [dispatchReceiverType] + callableParameters
                         }()
                         let memberArity = Int64(memberParameters.count)
-                        let memberArityExpr = arena.appendExpr(.intLiteral(memberArity), type: intType)
-                        body.append(.constValue(result: memberArityExpr, value: .intLiteral(memberArity)))
+                        let memberArityExpr = emitConstant(.intLiteral(memberArity), type: intType, arena: arena, into: &body)
                         body.append(.call(
                             callee: interner.intern("kk_callable_ref_tag_kfunction"),
                             arguments: [kfunctionResult, fnNameExpr, retTypeExpr, memberArityExpr, isSuspendExpr],
@@ -1776,10 +1737,8 @@ extension KIRLoweringDriver {
                         + signature.contextReceiverTypes.count
                         + signature.parameterTypes.count
                 )
-                let identityArityExpr = arena.appendExpr(.intLiteral(identityArity), type: intType)
-                body.append(.constValue(result: identityArityExpr, value: .intLiteral(identityArity)))
-                let functionKindExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                body.append(.constValue(result: functionKindExpr, value: .intLiteral(0)))
+                let identityArityExpr = emitConstant(.intLiteral(identityArity), type: intType, arena: arena, into: &body)
+                let functionKindExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
                 body.append(.call(
                     callee: interner.intern("__kk_reflection_member_set_identity"),
                     arguments: [
@@ -1792,8 +1751,7 @@ extension KIRLoweringDriver {
             case .property:
                 let propName = interner.resolve(childSym.name)
                 let propNameInterned = interner.intern(propName)
-                let propNameExpr = arena.appendExpr(.stringLiteral(propNameInterned), type: intType)
-                body.append(.constValue(result: propNameExpr, value: .stringLiteral(propNameInterned)))
+                let propNameExpr = emitConstant(.stringLiteral(propNameInterned), type: intType, arena: arena, into: &body)
                 let propTypeName: String
                 if let propTypeID = sema.symbols.propertyType(for: childID) {
                     propTypeName = sema.types.displayName(
@@ -1803,8 +1761,7 @@ extension KIRLoweringDriver {
                     propTypeName = "kotlin.Any"
                 }
                 let propTypeInterned = interner.intern(propTypeName)
-                let propTypeExpr = arena.appendExpr(.stringLiteral(propTypeInterned), type: intType)
-                body.append(.constValue(result: propTypeExpr, value: .stringLiteral(propTypeInterned)))
+                let propTypeExpr = emitConstant(.stringLiteral(propTypeInterned), type: intType, arena: arena, into: &body)
                 let memberPropertyGetterContextParameterCount: Int64 =
                     Int64(sema.symbols.extensionPropertyGetterAccessor(for: childID)
                         .flatMap { sema.symbols.functionSignature(for: $0) }?
@@ -1812,11 +1769,9 @@ extension KIRLoweringDriver {
                 let memberPropertyArity: Int64 =
                     (sema.symbols.extensionPropertyReceiverType(for: childID) != nil ? 2 : 1)
                         + memberPropertyGetterContextParameterCount
-                let propArityExpr = arena.appendExpr(.intLiteral(memberPropertyArity), type: intType)
-                body.append(.constValue(result: propArityExpr, value: .intLiteral(memberPropertyArity)))
+                let propArityExpr = emitConstant(.intLiteral(memberPropertyArity), type: intType, arena: arena, into: &body)
                 let memberIsMutable: Int64 = childSym.flags.contains(.mutable) ? 1 : 0
-                let propIsMutableExpr = arena.appendExpr(.intLiteral(memberIsMutable), type: intType)
-                body.append(.constValue(result: propIsMutableExpr, value: .intLiteral(memberIsMutable)))
+                let propIsMutableExpr = emitConstant(.intLiteral(memberIsMutable), type: intType, arena: arena, into: &body)
                 let kpropResult = arena.appendTemporary(type: intType)
                 body.append(.call(
                     callee: interner.intern("__kk_kproperty_stub_create_member"),
@@ -1921,12 +1876,9 @@ extension KIRLoweringDriver {
                     )
                 }
                 if let accessor = propertyReferenceAccessor {
-                    let getterExpr = arena.appendExpr(.symbolRef(accessor.getterSymbol), type: intType)
-                    body.append(.constValue(result: getterExpr, value: .symbolRef(accessor.getterSymbol)))
-                    let propertyKindExpr = arena.appendExpr(.intLiteral(1), type: intType)
-                    body.append(.constValue(result: propertyKindExpr, value: .intLiteral(1)))
-                    let noFlagsExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                    body.append(.constValue(result: noFlagsExpr, value: .intLiteral(0)))
+                    let getterExpr = emitConstant(.symbolRef(accessor.getterSymbol), type: intType, arena: arena, into: &body)
+                    let propertyKindExpr = emitConstant(.intLiteral(1), type: intType, arena: arena, into: &body)
+                    let noFlagsExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
                     body.append(.call(
                         callee: interner.intern("__kk_reflection_member_set_identity"),
                         arguments: [
