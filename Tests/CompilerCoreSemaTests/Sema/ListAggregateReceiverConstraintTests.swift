@@ -27,7 +27,8 @@ struct ListAggregateReceiverConstraintTests {
         let sema = try #require(ctx.sema)
         let average = ["kotlin", "collections", "average"].map(ctx.interner.intern)
         #expect(!sema.bindings.callBindings.contains { expr, binding in
-            ctx.sourceManager.origin(of: ast.arena.exprRange(expr).start.file) == .user
+            guard let range = ast.arena.exprRange(expr) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user
                 && sema.symbols.symbol(binding.chosenCallee)?.fqName == average
         })
     }
