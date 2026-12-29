@@ -75,14 +75,14 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        registerAtomicValueProperty(
+        registerRuntimeBackedValuePropertyUnlessOwned(
             ownerSymbol: booleanVarOfSymbol,
             valueType: types.booleanType,
             getterLinkName: "kk_cvar_bool_load",
             symbols: symbols,
             interner: interner
         )
-        registerAtomicValueProperty(
+        registerRuntimeBackedValuePropertyUnlessOwned(
             ownerSymbol: byteVarOfSymbol,
             valueType: types.byteType,
             getterLinkName: "kk_cvar_byte_load",
