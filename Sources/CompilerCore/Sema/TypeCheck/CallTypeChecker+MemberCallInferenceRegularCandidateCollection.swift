@@ -734,7 +734,7 @@ extension CallTypeChecker {
                     request.knownNames.kotlinRangesPackage,
                     request.knownNames.kotlinTextPackage,
                 ]
-                func isExtensionProbePseudoMember(_ candidate: SymbolID) -> Bool {
+                func isExtensionProbePseudoMember(_ candidate: SymbolID, includeRuntimeAliases: Bool) -> Bool {
                     guard let declaration = request.sema.symbols.symbol(candidate),
                           request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
                           request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
@@ -749,9 +749,12 @@ extension CallTypeChecker {
                     // lexical extension, not a receiver-declared member.
                     // Keep their bootstrap fallback when no scoped extension
                     // applies, but never give the alias a nominal-tier advantage.
-                    return declaration.flags.contains(.extensionMemberAlias)
+                    return (includeRuntimeAliases && declaration.flags.contains(.extensionMemberAlias))
                         || primitiveArraySourceCandidates.contains(candidate)
                         || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
+                }
+                func isExtensionProbePseudoMember(_ candidate: SymbolID) -> Bool {
+                    isExtensionProbePseudoMember(candidate, includeRuntimeAliases: true)
                 }
                 // A deprecated HIDDEN member cannot shadow a visible extension.
                 // Keep it when no extension applies so a standalone use still
@@ -811,7 +814,30 @@ extension CallTypeChecker {
                 guard allMembersHidden || allMembersPseudo || mixedPrimitiveMembersInapplicable else {
                     return memberCandidates
                 }
+                // Only the newly recognized runtime-link aliases require a
+                // genuinely lexical replacement. The existing primitive and
+                // hidden-member recovery paths retain their old behavior.
+                // collectExtensionCallCandidates also has importless recovery;
+                // using that here can rediscover an alias alongside its own
+                // source declaration and produce a false ambiguity.
+                // In the mixed primitive case the genuine members have
+                // already proved inapplicable; classify only its pseudo tier.
+                let recoveryMembers = if let nominalMembers = mixedPrimitiveNominalMembers {
+                    memberCandidates.filter { !nominalMembers.contains($0) }
+                } else {
+                    memberCandidates
+                }
+                let usesLegacyRecovery = allMembersHidden || recoveryMembers.allSatisfy {
+                    isExtensionProbePseudoMember($0, includeRuntimeAliases: false)
+                }
+                let lexicalCandidates = usesLegacyRecovery ? nil : Set(request.ctx.scope.lookupMergingChain(request.calleeName))
+                if lexicalCandidates?.isEmpty == true { return memberCandidates }
                 func isPotentialExtensionReplacement(_ candidate: SymbolID) -> Bool {
+                    if let lexicalCandidates {
+                        guard lexicalCandidates.contains(candidate),
+                              request.sema.symbols.symbol(candidate)?.flags.contains(.extensionMemberAlias) == false
+                        else { return false }
+                    }
                     if allMembersHidden || mixedPrimitiveMembersInapplicable {
                         let sema = request.sema
                         guard let declaration = sema.symbols.symbol(candidate),
