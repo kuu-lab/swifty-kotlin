@@ -1593,7 +1593,9 @@ extension LambdaLowerer {
             instructions.append(.call(callee: interner.intern("kk_object_register_itable_iface"), arguments: [wrapperValue, interfaceExpr, ifaceSlotExpr], result: registerIfaceResult, canThrow: false))
 
             guard let ifaceLayout = sema.symbols.nominalLayout(for: interfaceSymbol) else { continue }
-            for (methodSymbol, methodSlot) in ifaceLayout.vtableSlots {
+            for (methodSymbol, methodSlot) in ifaceLayout.vtableSlots.sorted(by: { lhs, rhs in
+                lhs.value == rhs.value ? lhs.key.rawValue < rhs.key.rawValue : lhs.value < rhs.value
+            }) {
                 guard let methodInfo = sema.symbols.symbol(methodSymbol) else { continue }
                 let getterFunction = arena.function(for: getterMethodSymbol)
                 let getterReturnsString: Bool
