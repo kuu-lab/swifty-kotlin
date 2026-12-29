@@ -31,14 +31,12 @@ enum IncrementalCacheTrust {
     private static let directoryMode: mode_t = 0o700
     private static let keyFileMode: mode_t = 0o600
     static let integrityIndexName = "integrity.json"
-    static let integrityKeyName = "incremental-cache.key"
+    static let integrityKeyName = "incremental-cache-v2.key"
+    static let managedDirectoryName = "incremental-v2"
 
-    private static let supportedIndexVersion = 1
-    // Resource policy, not a format change: oversized metadata is a cache
-    // miss. Normal keys are generated at 32 bytes; allow legacy keys up to
-    // 64 KiB (without truncation or replacement). The index budget applies
-    // to encoded JSON bytes, not decoder working memory.
-    static let maximumIntegrityKeyBytes = 64 * 1024
+    private static let supportedIndexVersion = 2
+    // The versioned namespace deliberately leaves legacy keys/caches alone.
+    static let integrityKeyBytes = 32
     static let maximumIntegrityIndexBytes = 16 * 1024 * 1024
 
     private struct IntegrityIndex: Codable {
@@ -175,7 +173,8 @@ enum IncrementalCacheTrust {
     // The explicit key also permits isolated, disposable authentication
     // fixtures without reading or altering the real user's integrity key.
     static func readIntegrityIndex(cachePath: String, key: Data) -> [String: String]? {
-        guard let data = readContainedRegularFile(
+        guard key.count == integrityKeyBytes,
+              let data = readContainedRegularFile(
                   cachePath: cachePath,
                   relativePath: integrityIndexName,
                   maximumBytes: maximumIntegrityIndexBytes
@@ -212,7 +211,8 @@ enum IncrementalCacheTrust {
         key: Data,
         maximumIndexBytes: Int = IncrementalCacheTrust.maximumIntegrityIndexBytes
     ) -> [String: String]? {
-        guard maximumIndexBytes >= 0, maximumIndexBytes <= maximumIntegrityIndexBytes,
+        guard key.count == integrityKeyBytes,
+              maximumIndexBytes >= 0, maximumIndexBytes <= maximumIntegrityIndexBytes,
               isPrivateCacheRoot(rootFD),
               var entries = collectIntegrityEntries(in: rootFD, maximumIndexBytes: maximumIndexBytes)
         else { return nil }
@@ -441,40 +441,35 @@ enum IncrementalCacheTrust {
 
 
     static func integrityKey(createIfMissing: Bool) -> Data? {
-        guard let keyPath = integrityKeyFilePath() else {
-            return nil
-        }
+        guard let keyPath = integrityKeyFilePath() else { return nil }
+        return integrityKey(at: keyPath, createIfMissing: createIfMissing)
+    }
+
+    // Injectable path keeps the migration/concurrent-creation tests isolated
+    // from the actual per-user key.
+    static func integrityKey(at keyPath: String, createIfMissing: Bool) -> Data? {
+        guard !keyPath.utf8.contains(0) else { return nil }
         if lstatInfo(keyPath) != nil {
             return readIntegrityKey(at: keyPath)
         }
-        guard createIfMissing else {
-            return nil
-        }
+        guard createIfMissing else { return nil }
         let root = parentPath(of: keyPath)
-        guard ensureSecureLocation(cachePath: root, managedAncestorBase: root) else {
-            return nil
-        }
+        guard ensureSecureLocation(cachePath: root, managedAncestorBase: root),
+              let rootFD = openPrivateCacheRoot(root)
+        else { return nil }
+        defer { close(rootFD) }
+
         var generator = SystemRandomNumberGenerator()
-        let key = Data((0 ..< 32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
-        // O_EXCL avoids clobbering a key created concurrently; the loser reads
-        // the winner's key so every cache shares one MAC key.
-        let descriptor = keyPath.withCString {
-            open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, keyFileMode)
-        }
-        if descriptor >= 0 {
-            defer { close(descriptor) }
-            let written = key.withUnsafeBytes { pointer in
-                pointer.baseAddress.map { write(descriptor, $0, pointer.count) } ?? -1
-            }
-            guard written == key.count else {
-                return nil
-            }
+        let key = Data((0 ..< integrityKeyBytes).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        // Publish a fully written temporary file without replacing the
+        // winner of a concurrent creation. Failed writes never publish a key.
+        if CacheSecurity.writeAtomicFile(
+            in: rootFD, filename: URL(fileURLWithPath: keyPath).lastPathComponent,
+            data: key, replaceExisting: false
+        ) {
             return key
         }
-        if errno == EEXIST {
-            return integrityKey(createIfMissing: false)
-        }
-        return nil
+        return readIntegrityKey(at: keyPath)
     }
 
     private static func isPrivateCacheRoot(_ descriptor: Int32) -> Bool {
@@ -526,7 +521,7 @@ enum IncrementalCacheTrust {
         guard fstat(descriptor, &secured) == 0,
               (secured.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
               secured.st_uid == geteuid(), secured.st_mode & 0o077 == 0,
-              let data = readDescriptor(descriptor, maximumBytes: maximumIntegrityKeyBytes), data.count >= 32
+              let data = readDescriptor(descriptor, maximumBytes: integrityKeyBytes), data.count == integrityKeyBytes
         else { return nil }
         return data
     }
@@ -581,16 +576,10 @@ enum IncrementalCacheTrust {
 
     private static func hmacSHA256Hex(key: Data, message: Data) -> String {
         let blockSize = 64
-        var keyBytes = [UInt8](key)
-        if keyBytes.count > blockSize {
-            keyBytes = FileFingerprint.sha256Bytes(Data(keyBytes))
-        }
-        if keyBytes.count < blockSize {
-            keyBytes.append(contentsOf: [UInt8](repeating: 0, count: blockSize - keyBytes.count))
-        }
+        let keyBytes = [UInt8](key)
         var inner = [UInt8](repeating: 0x36, count: blockSize)
         var outer = [UInt8](repeating: 0x5C, count: blockSize)
-        for i in 0 ..< blockSize {
+        for i in keyBytes.indices {
             inner[i] ^= keyBytes[i]
             outer[i] ^= keyBytes[i]
         }

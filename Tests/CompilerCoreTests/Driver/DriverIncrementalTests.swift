@@ -510,7 +510,7 @@ struct DriverIncrementalTests {
             includeStdlib: false
         )
         #expect(makeDriver().runForTesting(options: options).exitCode == 0)
-        #expect(!FileManager.default.fileExists(atPath: override + "/incremental"))
+        #expect(!FileManager.default.fileExists(atPath: override + "/incremental-v2"))
     }
 
     @Test
@@ -532,7 +532,7 @@ struct DriverIncrementalTests {
         )
         #expect(options.includeStdlib)
         #expect(makeDriver().runForTesting(options: options).exitCode == 0)
-        #expect(!FileManager.default.fileExists(atPath: override + "/incremental"))
+        #expect(!FileManager.default.fileExists(atPath: override + "/incremental-v2"))
     }
 
     @Test

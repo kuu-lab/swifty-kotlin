@@ -20,7 +20,7 @@ struct ManagedIncrementalCache {
 
     @discardableResult
     func withLock<Result>(repairPermissions: Bool = false, _ body: (Int32) -> Result) -> Result? {
-        let rootPath = basePath + "/incremental"
+        let rootPath = basePath + "/\(IncrementalCacheTrust.managedDirectoryName)"
         let location = IncrementalCacheTrust.validateLocation(cachePath: rootPath, managedAncestorBase: basePath)
         switch location {
         case .trusted:

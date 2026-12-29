@@ -87,7 +87,7 @@ public final class IncrementalCompilationCache {
     }
 
     public static func defaultCachePath(for options: CompilerOptions) -> String? {
-        userPrivateCacheBase().map { $0 + "/incremental/" + namespace(for: options) }
+        userPrivateCacheBase().map { $0 + "/\(IncrementalCacheTrust.managedDirectoryName)/" + namespace(for: options) }
     }
 
     public static func makeDefault(for options: CompilerOptions) -> IncrementalCompilationCache? {
@@ -95,7 +95,7 @@ public final class IncrementalCompilationCache {
             return nil
         }
         return IncrementalCompilationCache(
-            cachePath: base + "/incremental/" + namespace(for: options),
+            cachePath: base + "/\(IncrementalCacheTrust.managedDirectoryName)/" + namespace(for: options),
             managedAncestorBase: base
         )
     }
@@ -122,7 +122,7 @@ public final class IncrementalCompilationCache {
         let resolvedInputs = options.inputs.map {
             URL(fileURLWithPath: $0).standardized.resolvingSymlinksInPath().path
         }.sorted()
-        let material = (["kswiftk-incremental-namespace/v1", repositoryIdentity, CompilerBuildInfo.version] + resolvedInputs)
+        let material = (["kswiftk-incremental-namespace/v2", repositoryIdentity, CompilerBuildInfo.version] + resolvedInputs)
             .joined(separator: "\n")
         return FileFingerprint.sha256Hex(Data(material.utf8))
     }
@@ -885,7 +885,9 @@ enum CacheSecurity {
     }
 
 
-    static func writeAtomicFile(in parentFD: Int32, filename: String, data: Data) -> Bool {
+    static func writeAtomicFile(
+        in parentFD: Int32, filename: String, data: Data, replaceExisting: Bool = true
+    ) -> Bool {
         guard !filename.isEmpty, filename != ".", filename != "..", !filename.contains("/") else {
             return false
         }
@@ -893,13 +895,14 @@ enum CacheSecurity {
         let fd = openat(parentFD, tmpName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { return false }
 
-        var writtenAll = true
+        var writtenAll = replaceExisting || fchmod(fd, 0o600) == 0
         data.withUnsafeBytes { rawBuffer in
-            guard let baseAddress = rawBuffer.baseAddress else { return }
+            guard writtenAll, let baseAddress = rawBuffer.baseAddress else { return }
             var remaining = rawBuffer.count
             var offset = 0
             while remaining > 0 {
                 let count = write(fd, baseAddress.advanced(by: offset), remaining)
+                if !replaceExisting, count < 0, errno == EINTR { continue }
                 if count <= 0 {
                     writtenAll = false
                     break
@@ -908,13 +911,32 @@ enum CacheSecurity {
                 offset += count
             }
         }
-        close(fd)
+        if !replaceExisting, writtenAll {
+            // A short write, failed sync, or failed close must not publish a
+            // partially durable integrity key. Existing replacement callers
+            // retain their original behavior.
+            while fsync(fd) != 0 {
+                if errno == EINTR { continue }
+                writtenAll = false
+                break
+            }
+        }
+        let closeResult = close(fd)
+        if !replaceExisting, closeResult != 0 { writtenAll = false }
 
         guard writtenAll else {
             unlinkat(parentFD, tmpName, 0)
             return false
         }
 
+        if !replaceExisting {
+            // linkat fails if the destination already exists; unlike rename,
+            // this preserves a concurrently created key. The inode has been
+            // completely written before its public name is installed.
+            let published = linkat(parentFD, tmpName, parentFD, filename, 0) == 0
+            unlinkat(parentFD, tmpName, 0)
+            return published
+        }
         if renameat(parentFD, tmpName, parentFD, filename) != 0 {
             unlinkat(parentFD, tmpName, 0)
             return false
