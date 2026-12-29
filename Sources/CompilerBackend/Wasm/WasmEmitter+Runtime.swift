@@ -207,7 +207,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_elem_eq",
         "kk_any_member_hashCode",
         "kk_any_member_equals",
-        "kk_any_member_to_string",
+        "kk_any_member_to_string", "__kk_any_member_to_string_throwing",
         "__kk_wasm_identity_eq",
         "__kk_wasm_identity_hash",
         "__kk_wasm_obj_to_string",
@@ -1767,6 +1767,12 @@ enum WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
         case "kk_any_member_to_string":
             extraLocals = 0
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_obj_to_string", 1)
+        case "__kk_any_member_to_string_throwing":
+            extraLocals = 0
+            code.i64Const(0)
+            code.globalSet(ctx.thrownGlobal)
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_obj_to_string", 1)
         case "__kk_wasm_identity_eq":
