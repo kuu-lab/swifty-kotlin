@@ -33,6 +33,7 @@ final class JVMPreparationPhase: CompilerPhase {
             ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, optimization, debug info or unsupported feature flags.", range: nil)
             return
         }
+        let imports: JVMClasspathIndex
         do {
             var classpath = o.jvmClasspath
             var lazyPaths: Set<String> = []
@@ -90,7 +91,7 @@ final class JVMPreparationPhase: CompilerPhase {
             }
             let source = sourceDeclarations(in: ctx)
             let stdlibRequiredLazyClassNames = try JVMStdlibCatalog.manifest().requiredLazyClassNames ?? []
-            let imports = try JVMClasspathIndex.load(
+            imports = try JVMClasspathIndex.load(
                 classpath, lazilyInjecting: lazyPaths,
                 platformClassFiles: jdkClasspath?.classFiles ?? [],
                 fallbackClassFiles: ctx.androidResourceLink?.classFiles ?? [],
@@ -117,12 +118,12 @@ final class JVMPreparationPhase: CompilerPhase {
             try injectJVMStdlibSources(ctx)
             // The stdlib-only build has no JDK classpath, so the kotlin.io.path
             // helpers need synthetic java.nio.file contracts.
-            try ctx.jvmImports?.injectJDKPathPlatformDeclarations(into: ctx)
+            try imports.injectJDKPathPlatformDeclarations(into: ctx)
         }
         try JVMStdlibCatalog.injectDeclarations(into: ctx)
-        try ctx.jvmImports?.injectJDKPlatformDeclarations(into: ctx)
-        try ctx.jvmImports?.injectJDKStreamPlatformDeclarations(into: ctx)
-        try ctx.jvmImports?.inject(into: ctx)
+        try imports.injectJDKPlatformDeclarations(into: ctx)
+        try imports.injectJDKStreamPlatformDeclarations(into: ctx)
+        try imports.inject(into: ctx)
     }
 
     private func sourceDeclarations(in ctx: CompilationContext) -> (packages: Set<String>, classes: Set<String>) {
