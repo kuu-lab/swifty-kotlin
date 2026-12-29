@@ -73,6 +73,9 @@ package enum JVMStdlibCatalog {
         /// The legacy visitor records only the inline function body for these
         /// consumer declaration files; an explicit facade remains independent.
         let legacyInlineBodyOnly: Bool?
+        /// Binary JDK owners whose declaration contract is authored in this
+        /// catalog entry rather than generated from the platform classfile.
+        let jdkNominalBindings: [String]?
 
         var needsTextLibraryBinding: Bool {
             runtimeFacade != nil || legacyFunctionFacade != nil
@@ -219,6 +222,11 @@ package enum JVMStdlibCatalog {
                 ctx.jvmTextOperationFallbackFiles.insert(file)
             }
             ctx.jvmStdlibDeclarationFiles.insert(file)
+            for owner in declaration.jdkNominalBindings ?? [] {
+                guard ctx.jvmCatalogJDKNominalFiles.updateValue(file, forKey: owner) == nil else {
+                    throw JVMFrontendError(message: "Duplicate JVM catalog JDK nominal owner: " + owner)
+                }
+            }
             if declaration.needsTextLibraryBinding {
                 ctx.jvmTextLibraryBindings[file] = declaration
             }

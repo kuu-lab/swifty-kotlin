@@ -230,7 +230,6 @@ extension DataFlowSemaPhase {
             isValid: schema.isValid && pathsAreValid,
             topLevelInitializerLinkName: manifest.topLevelInitializerLinkName,
             sourceArrayComponentABI: manifest.sourceVarargStorageABI == "array-v1",
-            formatVersion: manifest.formatVersion,
             runtimeReflectionMetadataScope: isStdlibArtifact
                 && (manifest.objects?.isEmpty == false || currentTarget.isWasm)
                 ? manifest.runtimeReflectionMetadataScope
@@ -265,7 +264,7 @@ extension DataFlowSemaPhase {
             case .missingFormatVersion:
                 ("KSWIFTK-LIB-0010", "Missing or invalid 'formatVersion' in \(manifestPath)")
             case .unsupportedFormatVersion:
-                ("KSWIFTK-LIB-0010", "Unsupported formatVersion \(manifest.formatVersion.map(String.init) ?? "") in \(manifestPath) (expected 1 or 2)")
+                ("KSWIFTK-LIB-0010", "Unsupported formatVersion \(manifest.formatVersion.map(String.init) ?? "") in \(manifestPath) (expected 2; rebuild the library with a compatible compiler)")
             case .missingModuleName:
                 ("KSWIFTK-LIB-0011", "Missing 'moduleName' in \(manifestPath)")
             case .emptyModuleName:

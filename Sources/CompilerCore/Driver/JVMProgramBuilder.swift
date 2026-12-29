@@ -561,6 +561,21 @@ final class JVMProgramBuilder {
 }
 
 final class JVMFunctionBuilder {
+    /// Only the injected consumer declaration contract can use direct console
+    /// instructions. Producer implementations and user overloads use the
+    /// already resolved ordinary source/foreign-call paths.
+    static func catalogConsoleNewline(for symbol: SemanticSymbol, in context: CompilationContext) -> Bool? {
+        guard symbol.kind == .function, let file = symbol.declSite?.start.file,
+              context.jvmStdlibDeclarationFiles.contains(file),
+              context.jvmConsumerEmittedStdlibFiles.contains(file),
+              symbol.fqName.count == 3,
+              symbol.fqName[0] == context.interner.intern("kotlin"),
+              symbol.fqName[1] == context.interner.intern("io") else { return nil }
+        if symbol.fqName[2] == context.interner.intern("print") { return false }
+        if symbol.fqName[2] == context.interner.intern("println") { return true }
+        return nil
+    }
+
     struct Local { let value: JVMValue; let mutable: Bool; var cell: JVMValue? = nil; var functionType: FunctionType? = nil; var symbol: SymbolID? = nil; var delegateSymbol: SymbolID? = nil; var lateName: String? = nil; var deferredInitialization = false; var numericBoxingOrigin: JVMValue? = nil }
     struct LoopFrame {
         let label: InternedString?
@@ -1100,7 +1115,16 @@ final class JVMFunctionBuilder {
             guard (op == .not && source.type == .boolean) || (op != .not && source.type.isNumeric) else { throw fail("Unsupported JVM unary operand.", id) }
             let type = try program.expressionType(id), operand = try convert(source, to: type)
             let result = try value(type); instructions.append(.unary(op, operand, result)); return result
-        case let .call(callee, _, args, _):
+        case let .call(callee, _, args, _),
+             let .memberCall(callee, _, _, args, _)
+                 where program.sema.bindings.isFQNTopLevelCallExpr(id)
+                 && program.sema.bindings.callBinding(for: id).flatMap({
+                     program.sema.symbols.symbol($0.chosenCallee)
+                 })?.kind == .function:
+            // Sema has already resolved a package-qualified top-level
+            // function. Its qualifier is a namespace, not a runtime value.
+            let runtimeCallee: ExprID?
+            if case .call = expr { runtimeCallee = callee } else { runtimeCallee = nil }
             if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
                isStdlibLazyGetValue(symbol) || isImplicitLazyGetValue(symbol, id: id, argumentCount: args.count) {
                 guard let receiver = implicitExtensionReceiver(id) else { throw fail("Missing implicit JVM Lazy receiver.", id) }
@@ -1121,8 +1145,9 @@ final class JVMFunctionBuilder {
             if let result = try implicitEnumValues(id, args: args) { return result.value }
             if let value = try nominalCall(id, receiver: nil, name: nil, args: args) { return value.value }
             let invokeReceiver: ExprID?
-            if let binding = program.sema.bindings.callBinding(for: id), context.interner.resolve(program.sema.symbols.symbol(binding.chosenCallee)?.name ?? context.interner.intern("")) == "invoke", program.sema.bindings.identifierSymbol(for: callee).flatMap({ program.sema.symbols.symbol($0) })?.kind != .function {
-                invokeReceiver = callee
+            if let runtimeCallee,
+               let binding = program.sema.bindings.callBinding(for: id), context.interner.resolve(program.sema.symbols.symbol(binding.chosenCallee)?.name ?? context.interner.intern("")) == "invoke", program.sema.bindings.identifierSymbol(for: runtimeCallee).flatMap({ program.sema.symbols.symbol($0) })?.kind != .function {
+                invokeReceiver = runtimeCallee
             } else { invokeReceiver = nil }
             if let binding = program.sema.bindings.callBinding(for: id),
                let intrinsic = try stdlibBitIntrinsic(binding.chosenCallee, args: args), intrinsic.takesArgument {
@@ -1131,8 +1156,10 @@ final class JVMFunctionBuilder {
             if let result = try inlineCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try textLibraryCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try sourceCall(args, receiver: invokeReceiver, id: id) { return result.value }
-            if invokeReceiver == nil, let result = try implicitTextCall(callee, args: args, id: id) { return result.value }
-            if let function = try functionValueCall(callee, args: args, id: id) { return function.value }
+            if let runtimeCallee {
+                if invokeReceiver == nil, let result = try implicitTextCall(runtimeCallee, args: args, id: id) { return result.value }
+                if let function = try functionValueCall(runtimeCallee, args: args, id: id) { return function.value }
+            }
             guard args.allSatisfy({ !$0.isSpread }),
                   let binding = program.sema.bindings.callBinding(for: id) else { throw fail("Unsupported JVM call.", id) }
             if let result = try implicitExtensionCall(binding.chosenCallee, args: args, id: id) { return result.value }
@@ -1149,13 +1176,11 @@ final class JVMFunctionBuilder {
                 instructions.append(.call(function, values, result)); return try result.map { try convert($0, to: program.expressionType(id)) }
             }
             guard let symbol = program.sema.symbols.symbol(binding.chosenCallee),
-                  let site = symbol.declSite,
-                  context.sourceManager.path(of: site.start.file) == JVMPreparationPhase.consolePath else { throw fail("JVM M6 can call only source functions and print/println.", id) }
-            let name = context.interner.resolve(symbol.name)
-            guard ["print", "println"].contains(name), args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
+                  let newline = Self.catalogConsoleNewline(for: symbol, in: context) else { throw fail("JVM M6 can call only source functions and print/println.", id) }
+            guard args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
             // Print the logical Kotlin value, not the erased JVM carrier.
             let argument = try args.first.map { try logicalTextValue(requireValue($0.expr), expression: $0.expr) }
-            instructions.append(.print(argument, newline: name == "println")); return nil
+            instructions.append(.print(argument, newline: newline)); return nil
         case let .memberAssign(receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }
             let object = try property.getter.isStatic && property.getter.parameters.isEmpty

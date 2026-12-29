@@ -1166,7 +1166,7 @@ public func kk_mutable_collection_addAll_throwing(
         }
         if let set = runtimeSetBox(from: collectionRaw), runtimeCollectionValues(from: elementsRaw) == nil {
             var modified = false
-            _ = runtimeForEachArgumentValue(from: elementsRaw, outThrown: outThrown) { value in
+            let completed = runtimeForEachArgumentValue(from: elementsRaw, outThrown: outThrown) { value in
                 guard set.acceptsInsertion(rawValue: value.legacyRawValue) else {
                     runtimeSetThrown(outThrown, runtimeAllocateIllegalArgumentException(message: "Element outside range view"))
                     return false
@@ -1174,17 +1174,21 @@ public func kk_mutable_collection_addAll_throwing(
                 if set.insert(value: value) { modified = true }
                 return true
             }
+            guard completed else { return 0 }
             return kk_box_bool(modified ? 1 : 0)
         }
-        guard let values = runtimeArgumentValues(from: elementsRaw, outThrown: outThrown) else {
-            return 0
+        let values = if runtimeListBox(from: collectionRaw) != nil {
+            runtimeListArgumentValues(from: elementsRaw, outThrown: outThrown)
+        } else {
+            runtimeArgumentValues(from: elementsRaw, outThrown: outThrown)
         }
+        guard let values else { return 0 }
         if let list = runtimeListBox(from: collectionRaw) {
+            guard runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
             if values.isEmpty {
                 return kk_box_bool(0)
             }
-            guard !runtimeThrowIfFixedSizeList(list, outThrown),
-                  runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
+            guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
             list.withMutableValues { $0.append(contentsOf: values) }
             return kk_box_bool(1)
         }
@@ -1478,8 +1482,12 @@ public func kk_mutable_list_addAll_at(
         {
             return 0
         }
-        guard let newValues = runtimeArgumentValues(from: collectionRaw, outThrown: outThrown) else { return 0 }
+        let expectedModCount = list.modCount
+        guard let newValues = runtimeListArgumentValues(from: collectionRaw, outThrown: outThrown) else { return 0 }
         guard !newValues.isEmpty else { return kk_box_bool(0) }
+        guard list.modCount == expectedModCount else {
+            throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+        }
         guard !runtimeThrowIfFixedSizeList(list, outThrown),
               runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
         guard index <= list.count else {
