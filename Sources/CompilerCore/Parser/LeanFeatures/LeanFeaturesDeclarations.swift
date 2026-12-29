@@ -1274,17 +1274,11 @@ enum LeanDiamondOverride {
 // MARK: - ActualTypeAlias
 
 extension LeanParser {
-    private typealias AliasLookup = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> UInt64
-    private typealias AliasTarget = @convention(c) (UnsafeMutableRawPointer, AliasLookup, UInt32, UInt8) -> UInt64
-    private typealias AliasMember = @convention(c) (
-        UnsafeMutableRawPointer, AliasLookup, UInt32, UInt8, UInt32, UInt8
-    ) -> UInt64
-
-    private static let actualTypeAliasTargetEntry = featureSymbol(
-        "kswiftk_lean_parser_actual_typealias_target", as: AliasTarget.self
+    private static let actualTypeAliasTargetEntry = ActualTypeAliasTargetBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
-    private static let actualTypeAliasMemberEntry = featureSymbol(
-        "kswiftk_lean_parser_actual_typealias_member", as: AliasMember.self
+    private static let actualTypeAliasMemberEntry = ActualTypeAliasMemberBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private enum AliasLookupField: UInt8 {
@@ -1324,7 +1318,7 @@ extension LeanParser {
         }
     }
 
-    private static let readAliasFact: AliasLookup = { context, field, id in
+    private static let readAliasFact: ActualTypeAliasTargetBorrowedQueryScan.Query = { context, field, id in
         let lookup = Unmanaged<ActualTypeAliasLookup>.fromOpaque(context).takeUnretainedValue()
         return lookup.read(AliasLookupField(rawValue: field)!, SymbolID(rawValue: Int32(bitPattern: id)))
     }
@@ -1335,7 +1329,7 @@ extension LeanParser {
         context: UnsafeMutableRawPointer
     ) -> SymbolID? {
         let resolve = requireLeanResult(actualTypeAliasTargetEntry)
-        let result = resolve(context, readAliasFact, UInt32(bitPattern: start.rawValue), resolveMemberOwner ? 1 : 0)
+        let result = resolve.call(context, readAliasFact, UInt32(bitPattern: start.rawValue), resolveMemberOwner ? 1 : 0)
         precondition(result != UInt64.max, "Lean actual typealias resolution failed")
         return UInt32(exactly: result).map { SymbolID(rawValue: Int32(bitPattern: $0)) }
     }
@@ -1365,7 +1359,7 @@ extension LeanParser {
             let expectedKind = symbolKindTransportOrdinal(expectMember.kind)
             let name = actualOwner.fqName + [expectMember.name]
             return symbols.lookupAll(fqName: name).compactMap { symbols.symbol($0) }.filter { member in
-                let result = matches(
+                let result = matches.call(
                     context, readAliasFact, owner, expectedKind,
                     UInt32(bitPattern: member.id.rawValue), symbolKindTransportOrdinal(member.kind)
                 )

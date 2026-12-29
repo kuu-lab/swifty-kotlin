@@ -704,6 +704,32 @@ for invalid in (raw_byte_ops[:1], bad_raw, [raw_byte_ops[0],raw_byte_ops[0]]):
     else:
         raise AssertionError("accepted missing/duplicate/mismatched raw byte-event pair")
 
+alias_prefix = "ParserProofs.Runtime.ActualTypeAlias."
+alias_ops = [
+    {"module": "ParserProofs.Runtime.BorrowedTokenTests",
+     "signature": {"abi": "borrowedQueryScan", "function": alias_prefix + fn,
+                   "parameters": params, "result": "IO UInt64",
+                   "callback": {"function": alias_prefix + "readFact",
+                                "parameters": ["USize", "UInt8", "UInt32"], "result": "IO UInt64"}}}
+    for fn, params in (("target", ["USize", "UInt32", "UInt8"]),
+                       ("member", ["USize", "UInt32", "UInt8", "UInt32", "UInt8"]))
+]
+Generate.generate(alias_ops, out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("lean_object *kswiftk_lean_actual_typealias_lookup(") == 1
+assert dispatch.count("} kswiftk_ActualTypeAliasBorrowedQuery_context;") == 1
+assert dispatch.count("kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_actual_typealias_") == 2
+assert "struct ActualTypeAliasTargetBorrowedQueryScan: Sendable" in swift
+assert "struct ActualTypeAliasMemberBorrowedQueryScan: Sendable" in swift
+for invalid in (alias_ops[:1], [alias_ops[0],alias_ops[0]]):
+    try:
+        Generate.generate(invalid, out)
+    except ValueError as error:
+        assert "actual typealias borrowed query" in str(error)
+    else:
+        raise AssertionError("accepted incomplete shared lookup pair")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1208,6 +1234,21 @@ def codeScan (context start limit : USize) : IO UInt64 := do
     emitRow context 1 2 3 4
   return 1
 end ParserProofs.Runtime.JVMRawMethodCodeFFI
+
+namespace ParserProofs.Runtime.ActualTypeAlias
+@[extern "kswiftk_lean_actual_typealias_lookup"]
+opaque readFact (context : USize) (field : UInt8) (id : UInt32) : IO UInt64
+@[export kswiftk_lean_actual_typealias_target]
+def target (context : USize) (start : UInt32) (resolveMemberOwner : UInt8) : IO UInt64 := do
+  let fact ← readFact context resolveMemberOwner start
+  if fact == 0 then throw (IO.userError "fixture failure")
+  return fact
+@[export kswiftk_lean_actual_typealias_member]
+def member (context : USize) (owner : UInt32) (expectedKind : UInt8) (candidate : UInt32) (kind : UInt8) : IO UInt64 := do
+  let first ← readFact context expectedKind owner
+  let second ← readFact context kind candidate
+  return if first == second then 1 else 0
+end ParserProofs.Runtime.ActualTypeAlias
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1321,6 +1362,8 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedByteEventScan ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory ParserProofs.Runtime.ZipDirectoryFFI.readByte ParserProofs.Runtime.ZipDirectoryFFI.emitEntry ParserProofs.Runtime.ZipDirectoryFFI.setErrorName
 #describe borrowedByteEventScan ParserProofs.Runtime.JVMRawMethodCodeFFI.methodScan ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow
 #describe borrowedByteEventScan ParserProofs.Runtime.JVMRawMethodCodeFFI.codeScan ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow
+#describe borrowedQueryScan ParserProofs.Runtime.ActualTypeAlias.target ParserProofs.Runtime.ActualTypeAlias.readFact
+#describe borrowedQueryScan ParserProofs.Runtime.ActualTypeAlias.member ParserProofs.Runtime.ActualTypeAlias.readFact
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1410,6 +1453,8 @@ extern lean_object *kswiftk_lean_classifier_lookup_compute(size_t);
 extern lean_object *kswiftk_lean_zip_decode(size_t, uint64_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_jvm_raw_method_scan(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_jvm_raw_code_scan(size_t, size_t, size_t);
+extern lean_object *kswiftk_lean_actual_typealias_target(size_t, uint32_t, uint8_t);
+extern lean_object *kswiftk_lean_actual_typealias_member(size_t, uint32_t, uint8_t, uint32_t, uint8_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2124,6 +2169,36 @@ withUnsafeMutablePointer(to: &rawState) { state in
             precondition(rawCode.call(bytes.baseAddress,0,1,opaque,rawMatchName,rawEmitter,words.baseAddress!) == UInt64.max)
         }
         precondition(Array(words) == [0,-1,-1,-1,-1,2])
+    }
+}
+let aliasTarget = ActualTypeAliasTargetBorrowedQueryScan(resolve: LeanParser.resolve)!
+let aliasMember = ActualTypeAliasMemberBorrowedQueryScan(resolve: LeanParser.resolve)!
+struct AliasQueryState {
+    var answer: UInt64
+    var visited: [[UInt64]] = []
+}
+var aliasState = AliasQueryState(answer: UInt64.max - 1)
+let aliasCallback: ActualTypeAliasTargetBorrowedQueryScan.Query = { pointer,field,id in
+    let state = pointer.assumingMemoryBound(to: AliasQueryState.self)
+    state.pointee.visited.append([UInt64(field),UInt64(id)])
+    return state.pointee.answer
+}
+withUnsafeMutablePointer(to: &aliasState) { state in
+    let pointer = UnsafeMutableRawPointer(state)
+    failPreparation(1)
+    precondition(aliasTarget.call(pointer,aliasCallback,UInt32.max,255) == UInt64.max)
+    precondition(aliasMember.call(pointer,aliasCallback,UInt32.max,255,1,2) == UInt64.max)
+    precondition(state.pointee.visited.isEmpty)
+    failPreparation(0)
+    precondition(aliasTarget.call(pointer,aliasCallback,UInt32.max,255) == UInt64.max - 1)
+    precondition(state.pointee.visited == [[255,UInt64(UInt32.max)]])
+    state.pointee.visited.removeAll()
+    precondition(aliasMember.call(pointer,aliasCallback,UInt32.max,255,1,2) == 1)
+    precondition(state.pointee.visited == [[255,UInt64(UInt32.max)],[2,1]])
+    for _ in 0..<128 {
+        state.pointee = AliasQueryState(answer: 0)
+        precondition(aliasTarget.call(pointer,aliasCallback,1,2) == UInt64.max)
+        precondition(state.pointee.visited == [[2,1]])
     }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
