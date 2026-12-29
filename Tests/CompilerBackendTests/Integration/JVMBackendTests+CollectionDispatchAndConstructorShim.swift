@@ -6,6 +6,33 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func classfileConstructorDelegationUsesPhysicalVisibilityDespiteMetadata() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let source = root.appendingPathComponent("ConstructorAccess.java")
+            try """
+            @kotlin.Metadata class PackageCtor { PackageCtor() {} }
+            @kotlin.Metadata class PrivateCtor { private PrivateCtor() {} }
+            @kotlin.Metadata class ProtectedCtor { protected ProtectedCtor() {} }
+            @kotlin.Metadata class PublicCtor { public PublicCtor() {} }
+            """.write(to: source, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", runtime, "-d", root.path, source.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            for (name, expected) in [("PackageCtor", false), ("PrivateCtor", false),
+                                     ("ProtectedCtor", true), ("PublicCtor", true)] {
+                let bytes = try Data(contentsOf: root.appendingPathComponent(name + ".class"))
+                var reader = JVMClassReader(bytes: Array(bytes))
+                let info = try reader.read()
+                #expect(info.hasKotlinMetadata, "\(name)")
+                let ctor = info.methods.first { $0.isConstructor && $0.descriptor == "()V" }
+                #expect((ctor?.isSubclassAccessibleConstructor ?? false) == expected, "\(name)")
+                if name == "PackageCtor" { #expect(ctor != nil) }
+                if name == "PrivateCtor" { #expect(ctor == nil) }
+            }
+        }
+    }
+
+    @Test
     func coveredSuperclassConstructorUsesExactPhysicalDeclaration() throws {
         try withWorkspace { root in
             let runtime = try m11Runtime()

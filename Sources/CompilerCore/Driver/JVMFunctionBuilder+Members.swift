@@ -783,8 +783,8 @@ extension JVMProgramBuilder {
               let info = imports.hierarchyClassInfo(owner), !info.isInterface
         else { return nil }
         let candidates = info.methods.filter {
-            $0.owner == owner && $0.isConstructor && $0.descriptor == "()V"
-                && !$0.isStatic && !$0.isSynthetic && !$0.isPackagePrivate && !$0.isHiddenByDeprecation
+            $0.owner == owner && $0.isSubclassAccessibleConstructor && $0.descriptor == "()V"
+                && !$0.isStatic && !$0.isHiddenByDeprecation
         }
         return candidates.count == 1 ? candidates[0] : nil
     }
