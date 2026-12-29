@@ -64,11 +64,10 @@ struct LibraryMetadataManifestValidationTests {
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
 
         // Create metadata.bin but NO manifest.json
-        let metadata = """
-        symbols=1
-        function _ fq=nm.foo schema=v1 arity=0
-        """
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "nm.foo"),
+        ])
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -97,11 +96,10 @@ struct LibraryMetadataManifestValidationTests {
         let invalidJson = "this is not json {{{}"
         try invalidJson.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
-        let metadata = """
-        symbols=1
-        function _ fq=ij.bar schema=v1 arity=0
-        """
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "ij.bar"),
+        ])
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -131,16 +129,15 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "NoMetaField"
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=nmf.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "nmf.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -169,18 +166,17 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "EmptyCV",
           "compilerVersion": "",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=ecv.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "ecv.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -207,18 +203,17 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "BadCVType",
           "compilerVersion": 123,
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=bcvt.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "bcvt.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -244,7 +239,7 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "GoodCV",
           "kotlinLanguageVersion": "2.3.10",
           "compilerVersion": "0.1.0",
@@ -252,12 +247,11 @@ struct LibraryMetadataManifestValidationTests {
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=gcv.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "gcv.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -282,7 +276,7 @@ struct LibraryMetadataManifestValidationTests {
         try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         let outsideManifest = baseDir.appendingPathComponent("outside-manifest.json")
-        try #"{"formatVersion":1,"moduleName":"OutsideManifest"}"#.write(
+        try #"{"formatVersion":2,"moduleName":"OutsideManifest"}"#.write(
             to: outsideManifest,
             atomically: true,
             encoding: .utf8
@@ -310,7 +304,7 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "Traversal",
           "metadata": "../../etc/passwd"
         }
@@ -338,13 +332,13 @@ struct LibraryMetadataManifestValidationTests {
         try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         let outsideMetadata = baseDir.appendingPathComponent("outside-metadata.bin")
-        try "symbols=0\n".write(to: outsideMetadata, atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed([]).write(to: outsideMetadata, options: .atomic)
         try fm.createSymbolicLink(
             at: libDir.appendingPathComponent("metadata.bin"),
             withDestinationURL: outsideMetadata
         )
         let manifest = """
-        {"formatVersion":1,"moduleName":"MetadataSymlink","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"MetadataSymlink","metadata":"metadata.bin"}
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
@@ -366,18 +360,17 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ObjTraversal",
           "metadata": "metadata.bin",
           "objects": ["../../secret.o"]
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=ot.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "ot.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -406,9 +399,9 @@ struct LibraryMetadataManifestValidationTests {
             at: objectsDir.appendingPathComponent("external.o"),
             withDestinationURL: outsideObject
         )
-        try "symbols=0\n".write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed([]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         let manifest = """
-        {"formatVersion":1,"moduleName":"ObjectSymlink","metadata":"metadata.bin","objects":["objects/external.o"]}
+        {"formatVersion":2,"moduleName":"ObjectSymlink","metadata":"metadata.bin","objects":["objects/external.o"]}
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
@@ -428,14 +421,14 @@ struct LibraryMetadataManifestValidationTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let objectsDir = libDir.appendingPathComponent("objects")
         try fm.createDirectory(at: objectsDir, withIntermediateDirectories: true)
-        try "symbols=0\n".write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed([]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         let fifoPath = objectsDir.appendingPathComponent("blocked.o").path
         let fifoResult = fifoPath.withCString { mkfifo($0, mode_t(S_IRUSR | S_IWUSR)) }
         guard fifoResult == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
         let manifest = """
-        {"formatVersion":1,"moduleName":"ObjectFIFO","metadata":"metadata.bin","objects":["objects/blocked.o"]}
+        {"formatVersion":2,"moduleName":"ObjectFIFO","metadata":"metadata.bin","objects":["objects/blocked.o"]}
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
@@ -457,18 +450,17 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "InlineTraversal",
           "metadata": "metadata.bin",
           "inlineKIRDir": "../../../tmp"
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=it.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "it.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -494,18 +486,17 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "BadObjects",
           "metadata": "metadata.bin",
           "objects": "not-an-array"
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=bo.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "bo.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -536,7 +527,7 @@ struct LibraryMetadataManifestValidationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "FullValid",
           "kotlinLanguageVersion": "2.4.20",
           "compilerVersion": "0.1.0",
@@ -546,12 +537,11 @@ struct LibraryMetadataManifestValidationTests {
           "inlineKIRDir": "inline-kir"
         }
         """
-        let metadata = """
-        symbols=1
-        function _ fq=fv.fn schema=v1 arity=0
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "fv.fn"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         // Create a dummy object file so path check passes
         try "".write(to: objectsDir.appendingPathComponent("FullValid_0.o"), atomically: true, encoding: .utf8)
 

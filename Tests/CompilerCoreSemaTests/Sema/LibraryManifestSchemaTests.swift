@@ -19,9 +19,9 @@ struct LibraryManifestSchemaTests {
     }
 
     @Test
-    func warningOnlyLegacyLibraryImports() throws {
+    func warningOnlyCurrentLibraryImports() throws {
         let result = try load([
-            "formatVersion": 1,
+            "formatVersion": 2,
             "moduleName": "ManifestExample",
             "kotlinLanguageVersion": 24,
             "target": "",
@@ -71,7 +71,7 @@ struct LibraryManifestSchemaTests {
     @Test
     func missingStdlibTargetAndHashReject() throws {
         let result = try load([
-            "formatVersion": 1,
+            "formatVersion": 2,
             "moduleName": "ManifestExample",
             "kotlinLanguageVersion": "2.3.10",
             "target": "",
@@ -229,7 +229,7 @@ struct LibraryMetadataLayoutValidationTests {
         }
     }
 
-    @Test(arguments: ["legacy", "v2", "compact"])
+    @Test(arguments: ["legacy", "v2"])
     func restoresVtableSlotsFromKklibSearchPath(format: String) throws {
         let libDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
@@ -238,7 +238,7 @@ struct LibraryMetadataLayoutValidationTests {
         let target = defaultTargetTriple()
         try """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "LayoutFixture",
           "metadata": "metadata.bin",
           "kotlinLanguageVersion": "2.4.20",
@@ -256,9 +256,7 @@ struct LibraryMetadataLayoutValidationTests {
             MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.C.second", typeSignature: "F0<I>"),
         ]
         let encoder = MetadataEncoder()
-        let metadata = format == "compact"
-            ? encoder.serializeCompactIndexed(records)
-            : Data(encoder.serialize(records).utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"))
 
         try withTemporaryFile(contents: "import fixture.C\nfun take(value: C): C = value") { path in
