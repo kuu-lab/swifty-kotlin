@@ -381,15 +381,6 @@ jobs:
       - name: Install Kotlin for JVM interoperability tests
         id: backend-test-setup
         uses: ./.github/actions/setup-kotlinc
-      # JVMBackendTests is one very large suite, so static suite-level sharding
-      # leaves all its methods on one runner. Discover and partition exact IDs.
-      - name: Run CompilerBackendTests shard with strict concurrency warnings
-        run: |
-          bash Scripts/shard_swift_tests.sh \
-            --mode dynamic --require-matches --continue-on-failure \
-            --list-filter '^CompilerBackendTests\.' --target-prefix CompilerBackendTests \
-            --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
-            -- $SWIFT_XSWIFTC_FLAGS
       - name: Run RuntimeTests (serialized, chunked) with strict concurrency warnings
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
@@ -408,6 +399,18 @@ jobs:
       - name: Run LSPServerTests with strict concurrency warnings
         if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\.' $SWIFT_XSWIFTC_FLAGS
+      # The backend shard runs last: its runner runs out of memory, which would
+      # also lose every step after it.
+      # JVMBackendTests is one very large suite, so static suite-level sharding
+      # leaves all its methods on one runner. Discover and partition exact IDs.
+      - name: Run CompilerBackendTests shard with strict concurrency warnings
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' }}
+        run: |
+          bash Scripts/shard_swift_tests.sh \
+            --mode dynamic --require-matches --continue-on-failure \
+            --list-filter '^CompilerBackendTests\.' --target-prefix CompilerBackendTests \
+            --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
+            -- $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
         run: |
