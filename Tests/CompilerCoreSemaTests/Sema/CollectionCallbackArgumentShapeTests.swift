@@ -279,7 +279,11 @@ struct CollectionCallbackArgumentShapeTests {
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                        && error.primaryRange.map {
+                            $0.start.file == range.start.file
+                                && range.start.offset <= $0.start.offset
+                                && $0.start.offset < range.end.offset
+                        } == true
                 })
             case "standardMutableValues", "lexicalMutableValues":
                 let binding = try #require(sema.bindings.callBinding(for: id))
@@ -361,7 +365,11 @@ struct CollectionCallbackArgumentShapeTests {
         #expect(invalidRanges.count == 13)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains {
+                $0.start.file == range.start.file
+                    && $0.start.offset <= range.start.offset
+                    && range.start.offset < $0.end.offset
+            }
         })
     }
 }
