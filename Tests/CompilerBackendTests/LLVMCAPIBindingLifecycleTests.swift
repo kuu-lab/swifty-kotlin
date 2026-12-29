@@ -134,16 +134,42 @@ struct LLVMCAPIBindingsLoadingTests {
             dlclose(handle)
             throw error
         }
+        let arena = KIRArena()
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let loc = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        for index in 0 ..< 2 {
+            let name = interner.intern("fallback\(index)")
+            _ = arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: Int32(index)), name: name, params: [], returnType: types.unitType,
+                body: [.returnUnit], isSuspend: false, isInline: false,
+                sourceRange: SourceRange(start: loc, end: loc)
+            )))
+        }
+        let timer = PhaseTimer()
         let emitter = NativeEmitter(
             target: .hostDefault(), optLevel: .O2, debugInfo: false, bindings: filtered,
-            module: KIRModule(files: [], arena: KIRArena()), interner: StringInterner(),
-            parallelJobs: 2
+            module: KIRModule(files: [], arena: arena), interner: interner,
+            typeSystem: types, parallelJobs: 2, phaseTimer: timer
         )
         #expect(!filtered.supportsBitcodeContextRemapping)
         #expect(!emitter.canEmitMergedFunctionBodiesInParallel(emittableCount: 2))
         // Object partitions do not merge contexts and therefore keep their
         // existing eligibility independent of the missing bitcode API.
         #expect(emitter.canEmitFunctionBodiesInParallel(emittableCount: 2) == (filtered.linkModules2Fn != nil))
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ll")
+        defer { try? FileManager.default.removeItem(at: output) }
+        timer.beginPhase("Codegen")
+        try emitter.emitLLVMIR(outputPath: output.path)
+        timer.endPhase()
+        let phase = try #require(timer.phaseRecords.first)
+        func names(_ rows: [PhaseTimer.PhaseRecord]) -> [String] {
+            rows.flatMap { [$0.name] + names($0.subRecords) }
+        }
+        #expect(!names(phase.subRecords).contains("IR/partition merge"))
+        let ir = try String(contentsOf: output, encoding: .utf8)
+        #expect(ir.contains("fallback0"))
+        #expect(ir.contains("fallback1"))
     }
 
     @Test
