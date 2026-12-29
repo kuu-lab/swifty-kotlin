@@ -156,10 +156,30 @@ extension CallTypeChecker {
 
     func deferredAwaitResultType(
         receiverID: ExprID,
+        chosen: SymbolID,
+        resolved: ResolvedCall,
         fallback: TypeID,
         ast: ASTModule,
         sema: SemaModule
     ) -> TypeID {
+        // A genuine Deferred<T>.await declaration has already resolved T
+        // through the receiver's declared type. Initializer-side element
+        // information must not narrow a widened or projected receiver.
+        // Keep that information only for incomplete legacy/bootstrap shapes.
+        if sema.symbols.isSourceBackedSymbol(chosen),
+           !sema.symbols.isSyntheticStubSymbol(chosen),
+           let signature = sema.symbols.functionSignature(for: chosen),
+           signature.classTypeParameterCount == 1,
+           signature.typeParameterSymbols.count == 1,
+           let receiver = signature.receiverType,
+           case let .classType(receiverClass) = sema.types.kind(of: receiver),
+           sema.symbols.parentSymbol(for: chosen) == receiverClass.classSymbol,
+           case let .typeParam(result) = sema.types.kind(of: signature.returnType),
+           let variable = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)[result.symbol],
+           resolved.substitutedTypeArguments[variable] == fallback
+        {
+            return fallback
+        }
         if let elementType = sema.bindings.deferredElementType(forExpr: receiverID) {
             return elementType
         }
