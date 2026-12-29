@@ -458,3 +458,4 @@ sema	^CompilerCoreSemaTests\.TypeVariableContainmentTests/(findsVariablesInProje
 sema	^CompilerCoreSemaTests\.UnsafeVarianceSymbolsTests/(recordsUnsafeVarianceSymbolsInFunctionSignature)
 sema	^CompilerCoreSemaTests\.VarianceCheckTests/(typeAliasVariance)
 sema	^CompilerCoreSemaTests\.WhenDataFlowExhaustivenessTests/testCoverageInputSelectionRespectsAliasesAndGuards
+sema	^CompilerCoreSemaTests\.(ScopedBundledStdlibFixtureTests|KTypeArgumentsSourceOwnershipTests)/	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
