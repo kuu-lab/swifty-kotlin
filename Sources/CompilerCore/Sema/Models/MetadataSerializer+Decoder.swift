@@ -1,6 +1,11 @@
 import Foundation
 
 final class MetadataDecoder {
+    enum UnsupportedBodyFormat {
+        case schema
+        case annotationLiterals
+    }
+
     init() {}
 
     func decode(_ data: Data) -> [MetadataRecord] {
@@ -12,7 +17,7 @@ final class MetadataDecoder {
         return decode(content)
     }
 
-    func decode(_ content: String, onUnsupportedAnnotationLiterals: (() -> Void)? = nil) -> [MetadataRecord] {
+    func decode(_ content: String, onUnsupportedBodyFormat: ((UnsupportedBodyFormat) -> Void)? = nil) -> [MetadataRecord] {
         let firstLine = content.split(
             maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline
         ).first?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,18 +50,16 @@ final class MetadataDecoder {
                 applyKeyValuePart(key: key, value: value, into: &rec)
             }
 
-            // Backward-compatible schema gate:
-            // - records without schema are treated as legacy v1
-            // - only explicitly non-v1 schema versions are rejected
             guard !rec.fqName.isEmpty else {
                 continue
             }
-            if let schemaVersion = rec.schemaVersion, schemaVersion != "v1" {
+            // Every supported compact writer emits this explicit inner schema.
+            guard rec.schemaVersion == "v1" else {
+                onUnsupportedBodyFormat?(.schema)
                 continue
             }
-
             guard !rec.hasUnsupportedAnnotationLiterals else {
-                onUnsupportedAnnotationLiterals?()
+                onUnsupportedBodyFormat?(.annotationLiterals)
                 continue
             }
             records.append(makeRecord(kind: kind, mangledName: mangledName, rec: rec))
@@ -66,7 +69,7 @@ final class MetadataDecoder {
 
     func decodeIndexRecordLine(
         _ bytes: UnsafeBufferPointer<UInt8>, validateBody: ((String) -> Bool)? = nil,
-        onUnsupportedAnnotationLiterals: (() -> Void)? = nil
+        onUnsupportedBodyFormat: ((UnsupportedBodyFormat) -> Void)? = nil
     ) -> MetadataRecord? {
         guard let validated = String(bytes: bytes, encoding: .utf8),
               validateBody?(validated) != false else { return nil }
@@ -78,13 +81,13 @@ final class MetadataDecoder {
         while cursor < end, isWhitespace(bytes[cursor]) { cursor += 1 }
         while end > cursor, isWhitespace(bytes[end - 1]) { end -= 1 }
         if cursor < end, bytes[cursor] >= 0x80 || bytes[end - 1] >= 0x80 {
-            var unsupportedLiterals = false
+            var unsupportedFormat: UnsupportedBodyFormat?
             let record = decode(
                 String(decoding: UnsafeBufferPointer(rebasing: bytes[cursor ..< end]), as: UTF8.self),
-                onUnsupportedAnnotationLiterals: { unsupportedLiterals = true }
+                onUnsupportedBodyFormat: { if unsupportedFormat == nil { unsupportedFormat = $0 } }
             ).first
-            if unsupportedLiterals {
-                onUnsupportedAnnotationLiterals?()
+            if let unsupportedFormat {
+                onUnsupportedBodyFormat?(unsupportedFormat)
                 return nil
             }
             return record
@@ -128,7 +131,9 @@ final class MetadataDecoder {
                 into: &rec
             )
         }
-        guard !rec.fqName.isEmpty, rec.schemaVersion == nil || rec.schemaVersion == "v1" else {
+        guard !rec.fqName.isEmpty else { return nil }
+        guard rec.schemaVersion == "v1" else {
+            onUnsupportedBodyFormat?(.schema)
             return nil
         }
         if mayContainNewline {
@@ -140,10 +145,10 @@ final class MetadataDecoder {
                 // a successful byte parse. Never interpret nested v2 headers.
                 if let token = first.split(separator: " ", maxSplits: 1).first,
                    symbolKindFromMetadata(String(token)) != nil {
-                    var unsupportedLiterals = false
-                    let firstRecord = decode(first, onUnsupportedAnnotationLiterals: { unsupportedLiterals = true }).first
-                    if unsupportedLiterals {
-                        onUnsupportedAnnotationLiterals?()
+                    var unsupportedFormat: UnsupportedBodyFormat?
+                    let firstRecord = decode(first, onUnsupportedBodyFormat: { unsupportedFormat = $0 }).first
+                    if let unsupportedFormat {
+                        onUnsupportedBodyFormat?(unsupportedFormat)
                         return nil
                     }
                     if let firstRecord { return firstRecord }
@@ -151,7 +156,7 @@ final class MetadataDecoder {
             }
         }
         guard !rec.hasUnsupportedAnnotationLiterals else {
-            onUnsupportedAnnotationLiterals?()
+            onUnsupportedBodyFormat?(.annotationLiterals)
             return nil
         }
         return makeRecord(kind: kind, mangledName: mangledName, rec: rec)

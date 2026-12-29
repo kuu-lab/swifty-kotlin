@@ -60,7 +60,7 @@ struct CompactMetadataIndexTests {
     @Test(arguments: [false, true])
     func indexedRecordCacheDistinguishesLengthsAtSameOffset(reverse: Bool) throws {
         let incomplete = "function _same"
-        let short = incomplete + " fq=demo.same arity=1"
+        let short = incomplete + " fq=demo.same schema=v1 arity=1"
         let long = short + " arity=2"
         let shell = MetadataRecord(kind: .function, mangledName: "_same", fqName: "demo.same")
         let data = MetadataEncoder().serializeCompactIndexedFixture([shell], recordBodies: [Data(long.utf8)])

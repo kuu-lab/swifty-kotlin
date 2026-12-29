@@ -415,7 +415,7 @@ final class IndexedMetadataFile {
     /// reader has populated the decoded record cache.
     func record(
         for entry: MetadataIndexEntry, validateBody: ((String) -> Bool)? = nil,
-        onUnsupportedAnnotationLiterals: (() -> Void)? = nil
+        onUnsupportedBodyFormat: ((MetadataDecoder.UnsupportedBodyFormat) -> Void)? = nil
     ) -> MetadataRecord? {
         guard entry.offset >= 0, entry.offset <= data.count - bodyStart,
               entry.length > 0, entry.length <= data.count - bodyStart - entry.offset
@@ -439,7 +439,7 @@ final class IndexedMetadataFile {
             let bytes = rawBytes.bindMemory(to: UInt8.self)
             let line = UnsafeBufferPointer(rebasing: bytes[start ..< end])
             return MetadataDecoder().decodeIndexRecordLine(
-                line, validateBody: validateBody, onUnsupportedAnnotationLiterals: onUnsupportedAnnotationLiterals
+                line, validateBody: validateBody, onUnsupportedBodyFormat: onUnsupportedBodyFormat
             )
         }
         if let record {
