@@ -339,6 +339,7 @@ private def readRow (context : USize) (operation : UInt8) (owner : UInt32) : IO 
     row := UInt32.ofNat value.toNat :: row
   return row.reverse
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.read ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.emit
 @[export kswiftk_lean_object_outer_compute]
 def compute (context : USize) (enclosing implicit : UInt64) : IO Unit := do
   let graph : ReadGraph IO := {

@@ -1670,6 +1670,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeMutableRawPointer",
     ),
+    "ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute": (
+        "ObjectLiteralOuterReceiversBorrowedMultiQueryScan", "kswiftk_lean_parser_object_literal_outer_receivers",
+        "kswiftk_lean_object_outer_compute", ["UInt64", "UInt64"], "IO Unit",
+        [
+            ("ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.read", "kswiftk_lean_object_outer_read", ["UInt8", "UInt32"], "IO UInt64"),
+            ("ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.emit", "kswiftk_lean_object_outer_emit", ["UInt8", "UInt32"], "IO Unit"),
+        ],
+        ["arg0", "arg1", "state", "query0", "query1"], "UnsafeMutableRawPointer",
+    ),
 }
 
 

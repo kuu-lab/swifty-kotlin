@@ -853,6 +853,33 @@ except ValueError as error:
 else:
     raise AssertionError("accepted non-Unit emit callback")
 
+outer_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute",
+                  "parameters": ["USize", "UInt64", "UInt64"], "result": "IO Unit",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.read",
+                       "parameters": ["USize", "UInt8", "UInt32"], "result": "IO UInt64"},
+                      {"function": "ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.emit",
+                       "parameters": ["USize", "UInt8", "UInt32"], "result": "IO Unit"}]},
+}
+Generate.generate([outer_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "int32_t kswiftk_lean_parser_object_literal_outer_receivers(uint64_t arg0, uint64_t arg1, void *state, uint64_t (*query0)(void *, uint8_t, uint32_t), void (*query1)(void *, uint8_t, uint32_t))" in dispatch
+assert "callbacks->query1(callbacks->state, input0, input1);" in dispatch
+assert "bool ok = lean_io_result_is_ok(result);" in dispatch and "lean_dec_ref(result);" in dispatch
+assert "-> Int32" in swift and "-> Void" in swift
+bad = json.loads(json.dumps(outer_op))
+bad["signature"]["callbacks"][1]["parameters"][1] = "Bool"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted Bool instead of capture kind")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1436,6 +1463,21 @@ def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO 
   emit context false anyType
 end ParserProofs.Runtime.RuntimeArrayComponentFFI
 
+namespace ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI
+@[extern "kswiftk_lean_object_outer_read"]
+opaque read (context : USize) (operation : UInt8) (id : UInt32) : IO UInt64
+@[extern "kswiftk_lean_object_outer_emit"]
+opaque emit (context : USize) (kind : UInt8) (id : UInt32) : IO Unit
+@[export kswiftk_lean_object_outer_compute]
+def compute (context : USize) (enclosing implicit : UInt64) : IO Unit := do
+  if enclosing == 0xFFFFFFFFFFFFFFFF then return
+  let value ← read context 255 enclosing.toUInt32
+  if value == 0xFFFFFFFFFFFFFFFF then throw (IO.userError "fixture failure")
+  emit context 2 value.toUInt32
+  emit context 1 implicit.toUInt32
+end ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI
+
+
 
 EOF
 
@@ -1568,6 +1610,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibExternalConstructorFFI.select ParserProofs.Runtime.KlibExternalConstructorFFI.readArity ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility
 #describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
 #describe borrowedMultiQueryScan ParserProofs.Runtime.RuntimeArrayComponentFFI.compute ParserProofs.Runtime.RuntimeArrayComponentFFI.query ParserProofs.Runtime.RuntimeArrayComponentFFI.emit
+#describe borrowedMultiQueryScan ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.read ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.emit
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1664,6 +1707,7 @@ extern uint64_t kswiftk_lean_klib_external_constructor_select(size_t, uint64_t, 
 extern uint8_t kswiftk_lean_function_callable_shape_argument_accepts(uint8_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_function_callable_shape_accepts(size_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint64_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_array_component_plan(size_t, uint32_t, uint32_t, uint8_t);
+extern lean_object *kswiftk_lean_object_outer_compute(size_t, uint64_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2537,6 +2581,21 @@ withUnsafeMutablePointer(to: &arrayState) { state in
     state.pointee = ArrayState(result: UInt64.max)
     precondition(arrayScan.call(state,UInt32.max,0,0,arrayQuery,arrayEmit) == 0)
     precondition(state.pointee.trace == [[0,255,UInt64(UInt32.max)]])
+}
+let outerScan = ObjectLiteralOuterReceiversBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+withUnsafeMutablePointer(to: &arrayState) { state in
+    state.pointee = ArrayState(result: UInt64(UInt32.max))
+    failPreparation(1)
+    precondition(outerScan.call(1,UInt64.max,state,arrayQuery,arrayEmit) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(outerScan.call(UInt64.max,UInt64.max,state,arrayQuery,arrayEmit) == 1)
+    precondition(state.pointee.trace.isEmpty)
+    precondition(outerScan.call(17,UInt64.max,state,arrayQuery,arrayEmit) == 1)
+    precondition(state.pointee.trace == [[0,255,17],[1,2,UInt64(UInt32.max)],[1,1,UInt64(UInt32.max)]])
+    state.pointee = ArrayState(result: UInt64.max)
+    precondition(outerScan.call(17,0,state,arrayQuery,arrayEmit) == 0)
+    precondition(state.pointee.trace == [[0,255,17]])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

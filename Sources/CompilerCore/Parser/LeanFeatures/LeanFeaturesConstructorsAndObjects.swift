@@ -619,14 +619,8 @@ struct ObjectLiteralOuterReceivers {
 }
 
 extension LeanParser {
-    private typealias ReadOuterReceiverGraph = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> UInt64
-    private typealias EmitOuterReceiverCapture = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> Void
-    private typealias ComputeOuterReceivers = @convention(c) (
-        UInt64, UInt64, UnsafeMutableRawPointer, ReadOuterReceiverGraph, EmitOuterReceiverCapture
-    ) -> Int32
-
-    private static let objectLiteralOuterReceiversEntry = featureSymbol(
-        "kswiftk_lean_parser_object_literal_outer_receivers", as: ComputeOuterReceivers.self
+    private static let objectLiteralOuterReceiversEntry = ObjectLiteralOuterReceiversBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class OuterReceiverGraph {
@@ -699,7 +693,7 @@ extension LeanParser {
         guard let compute = objectLiteralOuterReceiversEntry else { return nil }
         let graph = OuterReceiverGraph(symbols: symbols)
         let success = withExtendedLifetime(graph) {
-            compute(
+            compute.call(
                 OuterReceiverGraph.encode(enclosing), OuterReceiverGraph.encode(implicit),
                 Unmanaged.passUnretained(graph).toOpaque(),
                 { context, query, value in
