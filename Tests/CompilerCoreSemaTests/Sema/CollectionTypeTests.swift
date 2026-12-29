@@ -223,6 +223,36 @@ struct CollectionBulkRangeArgumentConformanceTests {
     }
 
     @Test
+    func boundFactoryBulkArgumentRetainsOrdinaryExtension() throws {
+        let ctx = try semaContext(from: """
+        fun MutableList<Int>.addAll(elements: Array<Int>): String = "own"
+        fun make(): Array<Int> = null!!
+        fun direct(xs: MutableList<Int>, input: Array<Int>): String = xs.addAll(input)
+        fun factory(xs: MutableList<Int>): String = xs.addAll(make())
+        fun named(xs: MutableList<Int>): String = xs.addAll(elements = make())
+        fun lexical(xs: MutableList<Int>): String {
+            fun MutableList<Int>.addAll(input: Array<Int>): String = "local"
+            return xs.addAll(input = make())
+        }
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = memberCallExprIDs(named: "addAll", in: ast, interner: ctx.interner)
+        #expect(calls.count == 4)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+        }
+        _ = try semaContext(from: """
+        fun MutableList<Int>.addAll(elements: Array<Int>): String = "own"
+        fun make(): Array<Int> = null!!
+        fun invalid(xs: MutableList<Int>) { xs.addAll(unknown = make()) }
+        """, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: false)
+    }
+
+    @Test
     func typedBulkAddSelectsDeclaredOverload() throws {
         let ctx = try semaContext(from: [
             """

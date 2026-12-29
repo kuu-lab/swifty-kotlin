@@ -416,7 +416,8 @@ extension CallTypeChecker {
             callID: id, named: calleeName, args: args, receiverType: receiverType,
             safeCall: safeCall, ctx: ctx, locals: locals,
             includesBundledDeclarations: isReceiverOnlyNarrowingFallback
-                || calleeName == knownNames.addAll
+                || calleeName == knownNames.addAll,
+            preinferredArgumentExpr: addAllFirstArgumentExpr
         ) {
             // The applicable declaration must go through ordinary resolution;
             // in particular, the declared addAll Array/Sequence/Iterable
@@ -772,7 +773,8 @@ extension CallTypeChecker {
         locals: LocalBindings,
         requiresUpperBoundReceiver: Bool = false,
         includesBundledDeclarations: Bool = false,
-        allowsTypedFunctionArguments: Bool = false
+        allowsTypedFunctionArguments: Bool = false,
+        preinferredArgumentExpr: ExprID? = nil
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -819,9 +821,21 @@ extension CallTypeChecker {
                     }
                     argumentType = local.type
                 default:
-                    // Interpolations, integer literal adaptation and contextual
-                    // argument inference still belong to the original path.
-                    return false
+                    // Only the caller's already inferred concrete argument may
+                    // enter this non-mutating applicability probe. Do not infer
+                    // an arbitrary expression here or guess contextual types.
+                    guard arg.expr == preinferredArgumentExpr,
+                          let bound = sema.bindings.exprTypes[arg.expr],
+                          bound != sema.types.anyType, bound != sema.types.nullableAnyType,
+                          !typeContainsErrorType(bound, sema: sema),
+                          !typeMentionsTypeParameter(bound, sema: sema)
+                    else { return false }
+                    if !allowsTypedFunctionArguments,
+                       case .functionType = sema.types.kind(of: sema.types.makeNonNullable(bound))
+                    {
+                        return false
+                    }
+                    argumentType = bound
                 }
                 inputs.append(CallArg.source(arg, type: argumentType, callRange: range, ast: ctx.ast))
             }
