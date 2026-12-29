@@ -802,11 +802,21 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
-        guard sema.bindings.exprTypes[expression] == nil,
-              case let .call(callee, typeArgs, args, range) = ctx.ast.arena.expr(expression),
+        guard case let .call(callee, typeArgs, args, range) = ctx.ast.arena.expr(expression),
               typeArgs.isEmpty, args.isEmpty,
               case let .nameRef(name, _) = ctx.ast.arena.expr(callee)
         else { return false }
+        // Regular member inference may already have attempted a provisional
+        // uncontextualized argument. Only retry that case when there is a
+        // diagnostic within the nested call, the same evidence used by
+        // candidateSpecificNestedCallArgumentTypes.
+        if sema.bindings.exprTypes[expression] != nil,
+           !sema.diagnostics.diagnostics.contains(where: { diagnostic in
+               diagnostic.severity == .error
+                   && diagnostic.primaryRange.map(range.contains) == true
+           }) {
+            return false
+        }
         let candidates = ctx.filterByVisibility(ctx.cachedScopeLookup(name)).visible.filter { candidate in
             guard sema.symbols.symbol(candidate)?.kind == .function,
                   !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
