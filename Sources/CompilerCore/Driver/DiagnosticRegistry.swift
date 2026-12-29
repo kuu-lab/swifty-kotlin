@@ -463,6 +463,12 @@ enum DiagnosticRegistry {
             summary: "Reserved external declaration used outside bundled stdlib."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-EXTERNAL-ACCESSOR",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Invalid linked external property accessor contract."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0009",
             pass: "SEMA",
             defaultSeverity: .error,
