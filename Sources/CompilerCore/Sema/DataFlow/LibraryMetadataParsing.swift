@@ -828,31 +828,6 @@ extension DataFlowSemaPhase {
         return decoded
     }
 
-    func importedValueClassUnderlyingType(
-        signature: String,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        diagnostics: DiagnosticEngine,
-        interner: StringInterner,
-        metadataPath: String,
-        ownerFQName: [InternedString],
-        allowPlaceholders: Bool = false
-    ) -> TypeID? {
-        guard let decoded = decodeImportedTypeSignature(
-            token: signature,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            diagnostics: diagnostics,
-            metadataPath: metadataPath,
-            ownerFQName: ownerFQName,
-            allowPlaceholders: allowPlaceholders
-        ) else {
-            return nil
-        }
-        return decoded
-    }
-
     package func decodeImportedTypeSignature(
         token: String,
         symbols: SymbolTable,
@@ -1283,40 +1258,16 @@ extension DataFlowSemaPhase {
 
         private func makeNullable(_ type: TypeID) -> TypeID {
             switch types.kind(of: type) {
-            case .any:
+            case .error, .intersection:
+                // Keep the metadata grammar's existing fallback, not the
+                // general type system's intersection/error nullability operation.
                 types.nullableAnyType
-            case let .primitive(primitive, _):
-                types.make(.primitive(primitive, .nullable))
-            case .unit, .nullableUnit, .platformUnit, .stringStruct:
-                types.makeNullable(type)
-            case let .classType(classType):
-                types.make(.classType(ClassType(
-                    classSymbol: classType.classSymbol,
-                    args: classType.args,
-                    enclosingTypeArgs: classType.enclosingTypeArgs,
-                    nullability: .nullable
-                )))
             case let .typeParam(typeParam):
+                // Imported signature IDs describe declared parameters, not
+                // captured types. Preserve the parser's un-captured form.
                 types.make(.typeParam(TypeParamType(symbol: typeParam.symbol, nullability: .nullable)))
-            case let .functionType(functionType):
-                types.make(.functionType(FunctionType(
-                    contextReceivers: functionType.contextReceivers,
-                    receiver: functionType.receiver,
-                    params: functionType.params,
-                    returnType: functionType.returnType,
-                    isSuspend: functionType.isSuspend,
-                    isCallableReference: functionType.isCallableReference,
-                    nullability: .nullable
-                )))
-            case let .kClassType(kClassType):
-                types.make(.kClassType(KClassType(
-                    argument: kClassType.argument,
-                    nullability: .nullable
-                )))
-            case .nothing:
-                types.nullableNothingType
             default:
-                types.nullableAnyType
+                types.makeNullable(type)
             }
         }
 
