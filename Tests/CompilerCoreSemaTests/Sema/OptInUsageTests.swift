@@ -457,7 +457,7 @@ struct ExperimentalPropertyTypeUsageTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let target = defaultTargetTriple()
         let manifest = """
-        {"formatVersion":2,"moduleName":"Producer","kotlinLanguageVersion":"2.4.20",
+        {"formatVersion":2,"moduleName":"Producer","kotlinLanguageVersion":"2.3.10",
          "target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
         """
         try manifest

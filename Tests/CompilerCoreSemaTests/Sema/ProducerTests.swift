@@ -14,7 +14,7 @@ import Testing
 @Suite
 struct ProducerSetterMetadataRoundTripTests {
     // Use the actual producer layout and MetadataEncoder, not fabricated
-    // public-property-key metadata. Both wire encodings must import it.
+    // public-property-key metadata. The current compact artifact must import it.
     @Test(arguments: [false, true])
     func actualProducerStorageSurvivesExportAndConsumerWrites(
         includeNonPublic: Bool
