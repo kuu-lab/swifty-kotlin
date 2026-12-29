@@ -22,6 +22,20 @@ import java.nio.CharBuffer
 import kotlin.reflect.KClass
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun caseBufferedWriterIdempotentFactory() {
+    val source: java.io.Writer = java.io.StringWriter()
+    val buffered = source.buffered(2)
+    println(buffered === source)
+    println(buffered.buffered(0) === buffered)
+    println(buffered.buffered(-1) === buffered)
+    println(buffered.buffered() === buffered)
+    try { source.buffered(0); println("accepted") }
+    catch (_: IllegalArgumentException) { println("invalid") }
+    buffered.write("abc")
+    buffered.flush()
+    println(source.toString())
+}
+
 private fun caseUuidParseDiagnostics() {
     val validHex = "550E8400E29B41D4A716446655440000"
     val validDash = "550E8400-E29B-41D4-A716-446655440000"
@@ -1208,6 +1222,8 @@ private fun caseJavaTimeCheckedArithmetic() {
 }
 
 fun main() {
+    println("[buffered_writer_idempotent_factory]")
+    caseBufferedWriterIdempotentFactory()
     println("[char_buffer_live_subsequence]")
     caseCharBufferLiveSubsequence()
     println("[checked_sorted_navigation]")
