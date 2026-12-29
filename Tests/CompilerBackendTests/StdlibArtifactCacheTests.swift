@@ -1196,7 +1196,10 @@ struct StdlibArtifactCacheTests {
             "metadata": "metadata.bin",
             "inlineKIRDir": "inline-kir",
         ]
-        if compact { manifest["bundledMemberIndex"] = "bundled-members.bin" }
+        if compact {
+            manifest["bundledMemberIndex"] = "bundled-members.bin"
+            manifest["sourceVarargStorageABI"] = "array-v1"
+        }
         for (key, value) in manifestOverrides {
             manifest[key] = value
         }

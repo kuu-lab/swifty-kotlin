@@ -350,12 +350,26 @@ func emitSequencePlusMinusRewrite<C: RangeReplaceableCollection>(
     }
 }
 
-/// All runtime integers live in uniform 64-bit slots, and Sema types `x++` on
-/// Byte / Short / UByte / UShort as a plain `.binary(add)`, so the result would otherwise
-/// escape the type's range (`Byte.MAX_VALUE++` -> 128). `IntegerNarrowingPass` deliberately
-/// does not narrow these result types generically: Sema types `UByte + UByte` as `UByte`
-/// (Kotlin: `UInt`), so a pass-level wrap would corrupt `200u.toUByte() + 200u.toUByte()`.
-/// Increment / decrement / compound-assign lowering therefore wraps at the source.
+/// Unsigned arrays share their elements' layout with the signed array each one
+/// wraps: slots are sign-extended, and `asUByteArray()` and friends alias them.
+/// Every lowered element store therefore sign-extends and every read narrows.
+enum UnsignedArrayElement {
+    case ubyte, ushort, uint
+
+    init?(arrayType: TypeID?, sema: SemaModule, interner: StringInterner) {
+        let knownNames = KnownCompilerNames(interner: interner)
+        let name = arrayType.flatMap {
+            resolveClassTypeSymbol(sema.types.makeNonNullable($0), sema: sema)?.symbol.name
+        }
+        switch name {
+        case knownNames.ubyteArray: self = .ubyte
+        case knownNames.ushortArray: self = .ushort
+        case knownNames.uintArray: self = .uint
+        default: return nil
+        }
+    }
+}
+
 enum UnsignedElementRead {
     static func append(
         callee: String,
@@ -367,23 +381,29 @@ enum UnsignedElementRead {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let knownNames = KnownCompilerNames(interner: interner)
-        let receiverName = receiverType.flatMap {
-            resolveClassTypeSymbol(sema.types.makeNonNullable($0), sema: sema)?.symbol.name
-        }
-        let mask: Int64? = switch receiverName {
-        case knownNames.ubyteArray: 0xFF
-        case knownNames.ushortArray: 0xFFFF
-        default: nil
-        }
-        let isUInt = receiverName == knownNames.uintArray
-        guard mask != nil || isUInt else {
+        guard let element = UnsignedArrayElement(arrayType: receiverType, sema: sema, interner: interner) else {
             instructions.append(.call(callee: interner.intern(callee), arguments: arguments, result: result, canThrow: false))
             return
         }
         let raw = arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(callee: interner.intern(callee), arguments: arguments, result: raw, canThrow: false))
-        guard let mask else {
+        narrow(raw, as: element, into: result, sema: sema, arena: arena, interner: interner, instructions: &instructions)
+    }
+
+    static func narrow(
+        _ raw: KIRExprID,
+        as element: UnsignedArrayElement,
+        into result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        let mask: Int64
+        switch element {
+        case .ubyte: mask = 0xFF
+        case .ushort: mask = 0xFFFF
+        case .uint:
             instructions.append(.call(callee: interner.intern("kk_uint_narrow"), arguments: [raw], result: result, canThrow: false))
             return
         }
@@ -393,6 +413,50 @@ enum UnsignedElementRead {
     }
 }
 
+enum UnsignedElementStore {
+    /// Returns `value` in the form an element slot of `arrayType` holds, or
+    /// `value` itself when `arrayType` is not an unsigned array.
+    static func convert<Instructions: RangeReplaceableCollection>(
+        _ value: KIRExprID,
+        arrayType: TypeID?,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout Instructions
+    ) -> KIRExprID where Instructions.Element == KIRInstruction {
+        guard let element = UnsignedArrayElement(arrayType: arrayType, sema: sema, interner: interner) else {
+            return value
+        }
+        func emit(_ callee: String, _ arguments: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendTemporary(type: sema.types.intType)
+            instructions.append(.call(callee: interner.intern(callee), arguments: arguments, result: result, canThrow: false))
+            return result
+        }
+        func literal(_ number: Int64) -> KIRExprID {
+            let id = arena.appendExpr(.intLiteral(number), type: sema.types.intType)
+            instructions.append(.constValue(result: id, value: .intLiteral(number)))
+            return id
+        }
+        // The mask makes the result independent of how `value` was extended.
+        func signExtend(mask: Int64, signBit: Int64) -> KIRExprID {
+            let low = emit("kk_bitwise_and", [value, literal(mask)])
+            let sign = literal(signBit)
+            return emit("kk_op_sub", [emit("kk_bitwise_xor", [low, sign]), sign])
+        }
+        switch element {
+        case .ubyte: return signExtend(mask: 0xFF, signBit: 0x80)
+        case .ushort: return signExtend(mask: 0xFFFF, signBit: 0x8000)
+        case .uint: return emit("kk_int_narrow", [value])
+        }
+    }
+}
+
+/// All runtime integers live in uniform 64-bit slots, and Sema types `x++` on
+/// Byte / Short / UByte / UShort as a plain `.binary(add)`, so the result would otherwise
+/// escape the type's range (`Byte.MAX_VALUE++` -> 128). `IntegerNarrowingPass` deliberately
+/// does not narrow these result types generically: Sema types `UByte + UByte` as `UByte`
+/// (Kotlin: `UInt`), so a pass-level wrap would corrupt `200u.toUByte() + 200u.toUByte()`.
+/// Increment / decrement / compound-assign lowering therefore wraps at the source.
 enum SmallIntegerWrap {
     static func append(
         _ value: KIRExprID,

@@ -146,17 +146,12 @@ namespace ParserProofs.BundledPredeclare
 
 abbrev Text := List UInt8
 
-structure BasenameNominal where
-  basename : Text
-  nominal : Text
-  deriving Repr, DecidableEq
-
 structure Row where
   packageFQName : List Text
   kind : Nat
   names : List Text
   paths : List Text
-  basenameNominals : List BasenameNominal
+  ownerNominals : List Text
   bundledStdlibOnly : Bool
   skipFileIfDefined : List Text
   skipSweepIfDefined : List Text
@@ -173,6 +168,7 @@ structure SourceFile where
   packageFQName : List Text
   path : Text
   isBundledStdlib : Bool
+  isBundledSource : Bool
   hasFileScope : Bool
   decls : List NominalDecl
   deriving Repr, DecidableEq
@@ -188,14 +184,8 @@ structure ShellAction where
   hasTypeParameter : Bool
   deriving Repr, DecidableEq
 
-structure BasenameNominalInternAction where
-  fileIndex : Nat
-  basenameNominalIndex : Nat
-  deriving Repr, DecidableEq
-
 structure RowPlan where
   hasSkipSweepQuery : Bool
-  basenameNominalInternActions : List BasenameNominalInternAction
   fileActions : List FileAction
   shellActions : List ShellAction
   deriving Repr, DecidableEq
@@ -212,23 +202,9 @@ def declKindTypeAlias := 3
 
 def ownerNone := 0
 def ownerSkipFile := 1
-def ownerBasenameNominal := 2
-
-def slashByte : UInt8 := 47
+def ownerNominal := 2
 
 def utf8 (text : String) : Text := text.toUTF8.data.toList
-
-def lastPathComponentLoop : Text → Text → Text → Text
-  | [], currentRev, bestRev =>
-      (if currentRev.isEmpty then bestRev else currentRev).reverse
-  | byte :: rest, currentRev, bestRev =>
-      if byte == slashByte then
-        lastPathComponentLoop rest [] (if currentRev.isEmpty then bestRev else currentRev)
-      else
-        lastPathComponentLoop rest (byte :: currentRev) bestRev
-
-def lastPathComponent (path : Text) : Text :=
-  lastPathComponentLoop path [] []
 
 private def Row.sweeps (row : Row) (file : SourceFile) : Bool :=
   (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
@@ -245,12 +221,6 @@ structure TargetSelection where
   ownerKind : Nat
   deriving Repr, DecidableEq
 
-def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
-  if !row.matchesPath file then none
-  else if row.basenameNominals.isEmpty then some ⟨row.names, baseOwnerKind row⟩
-  else (row.basenameNominals.find? (·.basename == lastPathComponent file.path)).map
-    fun entry => ⟨[entry.nominal], ownerBasenameNominal⟩
-
 def declKindSelected (rowKind declKind : Nat) : Bool :=
   if rowKind == rowKindClassOnly then
     declKind == declKindClass
@@ -266,67 +236,59 @@ def targetsCovered (row : Row) (file : SourceFile) (targets : List Text) : Bool 
   targets.isEmpty || file.decls.any fun decl =>
     declKindSelected row.kind decl.kind && targets.contains decl.name
 
+/-- Source-owned early headers select actual nominal identities and never file names.
+The shared Native/Wasm source loader and the JVM declaration catalog have distinct
+early-header scheduling; the latter is already swept by its own FileID registry. -/
+def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
+  if !row.matchesPath file then none
+  else if row.ownerNominals.isEmpty then
+    if targetsCovered row file row.names then some ⟨row.names, baseOwnerKind row⟩ else none
+  else if !file.isBundledSource then none
+  else
+    let targets := row.ownerNominals.filter (fun name => targetsCovered row file [name])
+    if targets.isEmpty then none else some ⟨targets, ownerNominal⟩
+
 def fileAction (row : Row) (file : SourceFile) (fileIndex : Nat) : Option FileAction :=
-  if row.sweeps file && file.hasFileScope then do
-      let selection ← selectTargets row file
-      if targetsCovered row file selection.targets then
-        some ⟨fileIndex, selection.ownerKind, selection.targets⟩
-      else
-        none
+  if row.sweeps file && file.hasFileScope then
+    (selectTargets row file).map (fun selection => ⟨fileIndex, selection.ownerKind, selection.targets⟩)
   else
     none
 
 def fileActions (row : Row) (files : List SourceFile) : List FileAction :=
   files.zipIdx.filterMap fun (file, index) => fileAction row file index
 
-def basenameNominalInternAction (row : Row) (file : SourceFile) (fileIndex : Nat) :
-    Option BasenameNominalInternAction :=
-  if row.sweeps file && row.matchesPath file then
-    (row.basenameNominals.findIdx? (·.basename == lastPathComponent file.path)).map (⟨fileIndex, ·⟩)
-  else none
-
-def basenameNominalInternActions (row : Row) (files : List SourceFile) : List BasenameNominalInternAction :=
-  files.zipIdx.filterMap fun (file, index) => basenameNominalInternAction row file index
-
 def shellActions (row : Row) : List ShellAction :=
   (List.range row.shells.length).map fun index =>
     ⟨index, row.firstShellTypeParameter.isSome && index == 0⟩
 
 def planRow (row : Row) (files : List SourceFile) : RowPlan :=
-  ⟨!row.skipSweepIfDefined.isEmpty, basenameNominalInternActions row files, fileActions row files, shellActions row⟩
+  ⟨!row.skipSweepIfDefined.isEmpty, fileActions row files, shellActions row⟩
 
 def plan (rows : List Row) (files : List SourceFile) : List RowPlan :=
   rows.map fun row => planRow row files
 
-def basenameNominalIndexPlusOne (row : Row) (action : FileAction) : Nat :=
-  if action.ownerKind == ownerBasenameNominal then
-    match action.targets with
-    | [nominal] => ((row.basenameNominals.findIdx? (·.nominal == nominal)).map (· + 1)).getD 0
-    | _ => 0
-  else
-    0
-
 def encodeFileAction (row : Row) (action : FileAction) : List Nat :=
-  [action.fileIndex, action.ownerKind, basenameNominalIndexPlusOne row action]
+  let indices := if action.ownerKind == ownerNominal then
+    action.targets.filterMap (fun nominal => row.ownerNominals.findIdx? (· == nominal))
+  else []
+  [action.fileIndex, action.ownerKind, indices.length] ++ indices
 
 def encodeShellAction (action : ShellAction) : List Nat :=
   [action.shellIndex, if action.hasTypeParameter then 1 else 0]
 
 def encodeRowPlan (row : Row) (rowPlan : RowPlan) : List Nat :=
-  [if rowPlan.hasSkipSweepQuery then 1 else 0, rowPlan.fileActions.length, rowPlan.shellActions.length,
-    rowPlan.basenameNominalInternActions.length] ++
-    (rowPlan.basenameNominalInternActions.flatMap fun action => [action.fileIndex, action.basenameNominalIndex + 1]) ++
+  [if rowPlan.hasSkipSweepQuery then 1 else 0, rowPlan.fileActions.length, rowPlan.shellActions.length] ++
     (rowPlan.fileActions.flatMap fun action => encodeFileAction row action) ++
     (rowPlan.shellActions.flatMap encodeShellAction)
 
 def encodePlan (rows : List Row) (plans : List RowPlan) : List Nat :=
-  [1, plans.length] ++ (rows.zip plans).flatMap fun (row, plan) => encodeRowPlan row plan
+  [2, plans.length] ++ (rows.zip plans).flatMap fun (row, plan) => encodeRowPlan row plan
 
 def baseRow : Row :=
   ⟨[], rowKindAny, [], [], [], false, [], [], [], none⟩
 
 def baseFile : SourceFile :=
-  ⟨[], [], false, true, []⟩
+  ⟨[], [], false, false, true, []⟩
 
 def classDecl (name : String) : NominalDecl := ⟨declKindClass, utf8 name⟩
 def interfaceDecl (name : String) : NominalDecl := ⟨declKindInterface, utf8 name⟩
@@ -341,11 +303,11 @@ theorem row_order_then_file_order_is_preserved_instance :
       { baseFile with decls := [classDecl "A"] },
       { baseFile with decls := [classDecl "B"] }
     ] = [
-      ⟨false, [], [
+      ⟨false, [
         ⟨0, ownerNone, [utf8 "A", utf8 "B"]⟩,
         ⟨1, ownerNone, [utf8 "A", utf8 "B"]⟩
       ], []⟩,
-      ⟨false, [], [⟨1, ownerNone, [utf8 "B"]⟩], []⟩
+      ⟨false, [⟨1, ownerNone, [utf8 "B"]⟩], []⟩
     ] := by
   decide
 
@@ -362,7 +324,7 @@ theorem package_and_declaration_kind_filter_instance :
       { baseFile with packageFQName := [utf8 "kotlin"], decls := [interfaceDecl "Type"] },
       { baseFile with packageFQName := [utf8 "kotlin"], decls := [typeAliasDecl "Type"] }
     ] = [
-      ⟨false, [], [
+      ⟨false, [
         ⟨0, ownerNone, [utf8 "Type"]⟩,
         ⟨3, ownerNone, [utf8 "Type"]⟩
       ], []⟩
@@ -376,50 +338,42 @@ theorem any_kind_includes_objects_and_typealiases_instance :
       { baseFile with decls := [objectDecl "Type"] },
       { baseFile with decls := [typeAliasDecl "Type"] }
     ] = [
-      ⟨false, [], [
+      ⟨false, [
         ⟨0, ownerNone, [utf8 "Type"]⟩,
         ⟨1, ownerNone, [utf8 "Type"]⟩
       ], []⟩
     ] := by
   decide
 
-theorem basename_nominal_uses_last_nonempty_path_component_instance :
-    lastPathComponent (utf8 "__bundled_kotlin/collections/Set.kt") = utf8 "Set.kt" ∧
-    lastPathComponent (utf8 "__bundled_kotlin/collections/Set.kt/") = utf8 "Set.kt" ∧
-    lastPathComponent (utf8 "__bundled_kotlin//Set.kt") = utf8 "Set.kt" := by
-  decide
-
-theorem path_basename_bundled_and_owner_override_instance :
+theorem nominal_ownership_uses_authored_declarations_not_paths_instance :
     plan [
       { baseRow with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
         kind := rowKindClassOrInterface
-        paths := [utf8 "__bundled_kotlin/collections/Set.kt"]
-        basenameNominals := [⟨utf8 "Set.kt", utf8 "Set"⟩]
+        ownerNominals := [utf8 "Set", utf8 "MutableSet"]
         bundledStdlibOnly := true }
     ] [
       { baseFile with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Set.kt"
+        path := utf8 "renamed.kt"
+        isBundledStdlib := true, isBundledSource := true
+        decls := [interfaceDecl "MutableSet", interfaceDecl "Set", interfaceDecl "Set"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "collections"]
+        path := utf8 "Set.kt"
         isBundledStdlib := true
         decls := [interfaceDecl "Set"] },
       { baseFile with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Set.kt"
-        isBundledStdlib := false
-        decls := [interfaceDecl "Set"] },
+        path := utf8 "Set.kt"
+        isBundledStdlib := true, isBundledSource := true
+        decls := [interfaceDecl "Other"] },
       { baseFile with
-        packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Map.kt"
-        isBundledStdlib := true
-        decls := [interfaceDecl "Set"] },
-      { baseFile with
-        packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "__bundled_kotlin/collections/Set.kt"
-        isBundledStdlib := true
-        decls := [interfaceDecl "Other"] }
+        packageFQName := [utf8 "other"]
+        isBundledStdlib := true, isBundledSource := true
+        decls := [interfaceDecl "Set"] }
     ] = [
-      ⟨false, [⟨0, 0⟩, ⟨3, 0⟩], [⟨0, ownerBasenameNominal, [utf8 "Set"]⟩], []⟩
+      ⟨false, [⟨0, ownerNominal, [utf8 "Set", utf8 "MutableSet"]⟩], []⟩
     ] := by
   decide
 
@@ -431,22 +385,19 @@ theorem empty_targets_match_path_rows_and_file_scope_is_required_instance :
       { baseFile with path := utf8 "__bundled_java/util/Locale.kt", hasFileScope := false },
       { baseFile with path := utf8 "user/Locale.kt" }
     ] = [
-      ⟨false, [], [⟨0, ownerNone, []⟩], []⟩
+      ⟨false, [⟨0, ownerNone, []⟩], []⟩
     ] := by
   decide
 
-theorem basename_intern_happens_after_path_match_before_scope_and_declaration_filters_instance :
+theorem owner_nominals_require_kind_and_scope_instance :
     plan [
-      { baseRow with
-        kind := rowKindInterfaceOnly
-        paths := [utf8 "stdlib/Set.kt"]
-        basenameNominals := [⟨utf8 "Set.kt", utf8 "Set"⟩] }
+      { baseRow with kind := rowKindInterfaceOnly, ownerNominals := [utf8 "Set"] }
     ] [
-      { baseFile with path := utf8 "stdlib/Set.kt", hasFileScope := false },
-      { baseFile with path := utf8 "stdlib/Set.kt", decls := [classDecl "Set"] },
-      { baseFile with path := utf8 "stdlib/Other.kt", decls := [interfaceDecl "Set"] }
+      { baseFile with isBundledSource := true, hasFileScope := false, decls := [interfaceDecl "Set"] },
+      { baseFile with isBundledSource := true, decls := [classDecl "Set"] },
+      { baseFile with isBundledSource := true, decls := [interfaceDecl "Set"] }
     ] = [
-      ⟨false, [⟨0, 0⟩, ⟨1, 0⟩], [], []⟩
+      ⟨false, [⟨2, ownerNominal, [utf8 "Set"]⟩], []⟩
     ] := by
   decide
 
@@ -456,14 +407,14 @@ theorem skip_queries_keep_their_distinct_positions_instance :
         names := [utf8 "Comparator"]
         skipFileIfDefined := [utf8 "kotlin", utf8 "Comparator"] },
       { baseRow with
-        basenameNominals := [⟨utf8 "Set.kt", utf8 "Set"⟩]
+        ownerNominals := [utf8 "Set"]
         skipSweepIfDefined := [utf8 "java", utf8 "util", utf8 "Locale"] }
     ] [
       { baseFile with decls := [classDecl "Comparator"] },
-      { baseFile with path := utf8 "any/Set.kt", decls := [classDecl "Set"] }
+      { baseFile with isBundledSource := true, decls := [classDecl "Set"] }
     ] = [
-      ⟨false, [], [⟨0, ownerSkipFile, [utf8 "Comparator"]⟩], []⟩,
-      ⟨true, [⟨1, 0⟩], [⟨1, ownerBasenameNominal, [utf8 "Set"]⟩], []⟩
+      ⟨false, [⟨0, ownerSkipFile, [utf8 "Comparator"]⟩], []⟩,
+      ⟨true, [⟨1, ownerNominal, [utf8 "Set"]⟩], []⟩
     ] := by
   decide
 
@@ -481,7 +432,7 @@ theorem shells_are_planned_even_when_sweep_has_a_skip_query_instance :
         skipSweepIfDefined := [utf8 "java", utf8 "util", utf8 "Locale"]
         shells := [utf8 "Locale"] }
     ] [] = [
-      ⟨true, [], [], [⟨0, false⟩]⟩
+      ⟨true, [], [⟨0, false⟩]⟩
     ] := by
   decide
 

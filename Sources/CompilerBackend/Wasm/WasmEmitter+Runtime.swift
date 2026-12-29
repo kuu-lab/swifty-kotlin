@@ -425,6 +425,7 @@ enum WasmRuntimeHelpers {
         "kk_function_value_fn_ptr", "kk_function_value_closure_raw",
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
+        "__kk_function_value_set_forwarded_identity",
         "__kk_function_set_enclosing_class",
         "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
@@ -2940,6 +2941,7 @@ enum WasmRuntimeHelpers {
             emitFunctionValueResolveBody(&code, ctx: ctx, wantClosure: true)
         case "kk_function_value_tag_arity",
              "__kk_function_copy_description",
+             "__kk_function_value_set_forwarded_identity",
              "__kk_function_set_enclosing_class":
             extraLocals = 0
             code.i64Const(0)

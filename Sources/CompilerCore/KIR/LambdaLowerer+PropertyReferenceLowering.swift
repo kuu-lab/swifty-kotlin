@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension LambdaLowerer {
     private typealias PropertyReferenceShape = LeanPropertyStubCreatePlanner.PropertyShape
 
@@ -58,7 +60,7 @@ extension LambdaLowerer {
     private func tagPropertyReferenceWrapper(
         wrapperValue: KIRExprID, boundType: TypeID,
         name: InternedString, reflectedType: TypeID, arity: Int, intType: TypeID,
-        targetSymbol: SymbolID, captures: [KIRExprID],
+        targetSymbol: SymbolID, identityTargetRaw: Int64? = nil, captures: [KIRExprID],
         sema: SemaModule, arena: KIRArena, interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
@@ -81,6 +83,7 @@ extension LambdaLowerer {
         emitCallableReferenceIdentity(
             callableExpr: taggedValue,
             targetSymbol: targetSymbol,
+            identityTargetRaw: identityTargetRaw,
             captures: captures,
             sema: sema,
             arena: arena,
@@ -88,6 +91,66 @@ extension LambdaLowerer {
             instructions: &instructions
         )
         return taggedValue
+    }
+
+    private struct TypedRuntimePropertyGetter {
+        let linkName: String
+        let token: Int64
+    }
+
+    private func runtimePropertyGetterDescriptor(
+        property: SymbolID, sema: SemaModule
+    ) -> (linkName: String, descriptor: RuntimePropertyResultTypeArgumentToken)? {
+        guard let linkName = sema.symbols.externalLinkName(for: property),
+              let descriptor = RuntimeABISpec.byName[linkName]?.propertyGetterResultTypeToken
+        else { return nil }
+        return (linkName, descriptor)
+    }
+
+    /// The same declaration identity is used for every concrete adapter.
+    /// The runtime getter address cannot distinguish two declarations using
+    /// one ABI link, and an erased executable getter cannot supply its token.
+    func typedPropertyReferenceIdentity(
+        property: SymbolID, sema: SemaModule, interner: StringInterner
+    ) -> Int64? {
+        guard runtimePropertyGetterDescriptor(property: property, sema: sema) != nil else { return nil }
+        return RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: property, sema: sema, interner: interner
+        )
+    }
+
+    func typedPropertyReferenceIdentityTargetRaw(
+        targetSymbol: SymbolID, refKind: CallableRefKind,
+        sema: SemaModule, interner: StringInterner
+    ) -> Int64? {
+        guard refKind == .propertyRef else { return nil }
+        let property = sema.symbols.symbol(targetSymbol)?.kind == .property
+            ? targetSymbol
+            : sema.symbols.accessorOwnerProperty(for: targetSymbol)
+        guard let property else { return nil }
+        return typedPropertyReferenceIdentity(property: property, sema: sema, interner: interner)
+    }
+
+    private func typedRuntimePropertyGetter(
+        property: SymbolID, resultType: TypeID?, receiverType: TypeID?,
+        usageRange: SourceRange?, sema: SemaModule, interner: StringInterner
+    ) -> TypedRuntimePropertyGetter? {
+        guard let entry = runtimePropertyGetterDescriptor(property: property, sema: sema)
+        else { return nil }
+        let declaredType = sema.symbols.propertyType(for: property) ?? sema.types.anyType
+        guard let token = resolvedRuntimePropertyGetterTypeToken(
+            descriptor: entry.descriptor, property: property, resultType: resultType ?? declaredType,
+            receiverType: receiverType, receiverDeclaration: nil, sema: sema, interner: interner
+        ), token & RuntimeTypeCheckToken.baseMask == RuntimeTypeCheckToken.nominalBase
+        else {
+            sema.diagnostics.error(
+                "KSWIFTK-KIR-PROPERTY-TOKEN",
+                "External property reference requires a concrete instantiated result type argument token.",
+                range: usageRange
+            )
+            return nil
+        }
+        return TypedRuntimePropertyGetter(linkName: entry.linkName, token: token)
     }
 
     struct PropertyReferenceAccessor {
@@ -140,17 +203,43 @@ extension LambdaLowerer {
                   interner: interner
               ),
               let targetSymbol,
-              let accessor = ensurePropertyReferenceAccessor(
-                  targetSymbol: targetSymbol,
-                  ast: ast,
-                  sema: sema,
-                  arena: arena,
-                  interner: interner,
-                  propertyConstantInitializers: propertyConstantInitializers
-              )
+              let property = propertySymbol(for: targetSymbol, sema: sema)
         else {
             return nil
         }
+
+        let linkedDescriptor = runtimePropertyGetterDescriptor(property: property, sema: sema)
+        let typedGetter: TypedRuntimePropertyGetter?
+        if linkedDescriptor != nil {
+            let concreteReceiver = captureArguments.first.flatMap { arena.exprType($0) }
+                ?? (shape.arity == 1 ? referenceType.args.first?.projectionComponents.type : nil)
+            guard captureArguments.count + shape.arity == 1,
+                  let getter = typedRuntimePropertyGetter(
+                      property: property, resultType: referenceType.args.last?.projectionComponents.type,
+                      receiverType: concreteReceiver, usageRange: ast.arena.exprRange(exprID),
+                      sema: sema, interner: interner
+                  )
+            else {
+                // An erased or unsupported reference is not an executable
+                // getter with a fabricated token. Abort the compilation.
+                if captureArguments.count + shape.arity != 1 {
+                    sema.diagnostics.error(
+                        "KSWIFTK-KIR-PROPERTY-TOKEN",
+                        "External property reference requires exactly one receiver.",
+                        range: ast.arena.exprRange(exprID)
+                    )
+                }
+                return emitConstant(.null, type: boundType, arena: arena, into: &instructions)
+            }
+            typedGetter = getter
+        } else {
+            typedGetter = nil
+        }
+        guard let accessor = ensurePropertyReferenceAccessor(
+            targetSymbol: targetSymbol, emitGetter: typedGetter == nil,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers
+        ) else { return nil }
 
         let interfaceSymbol = referenceType.classSymbol
         let interfaceSymbols = propertyReferenceInterfaceClosure(
@@ -268,6 +357,7 @@ extension LambdaLowerer {
             methodSymbol: getterMethodSymbol,
             wrapperType: wrapperType,
             accessor: accessor,
+            typedGetter: typedGetter,
             captureFields: captureFields,
             fieldOffsets: fieldOffsets,
             sema: sema,
@@ -335,7 +425,9 @@ extension LambdaLowerer {
         let taggedValue = tagPropertyReferenceWrapper(
             wrapperValue: wrapperValue, boundType: boundType, name: memberName,
             reflectedType: reflectedPropertyType, arity: shape.arity, intType: intType,
-            targetSymbol: accessor.getterSymbol, captures: captureArguments,
+            targetSymbol: accessor.getterSymbol,
+            identityTargetRaw: typedPropertyReferenceIdentity(property: property, sema: sema, interner: interner),
+            captures: captureArguments,
             sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
         // KUU-3947: pin the JVM-style `val pkg.Owner.name: kotlin.T` text on
@@ -535,12 +627,36 @@ extension LambdaLowerer {
     /// after the property and the program fails to link.
     func propertyReferenceFunctionCallTarget(
         targetSymbol: SymbolID,
+        referenceExpr: ExprID,
+        receiverType: TypeID?,
+        resultType: TypeID?,
         ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         propertyConstantInitializers: [SymbolID: KIRExprKind]
     ) -> (symbol: SymbolID, name: InternedString)? {
+        if let property = propertySymbol(for: targetSymbol, sema: sema),
+           runtimePropertyGetterDescriptor(property: property, sema: sema) != nil
+        {
+            guard let receiverType, let resultType else {
+                sema.diagnostics.error(
+                    "KSWIFTK-KIR-PROPERTY-TOKEN",
+                    "External property reference requires a concrete receiver and result type.",
+                    range: ast.arena.exprRange(referenceExpr)
+                )
+                return nil
+            }
+            guard let getter = typedRuntimePropertyGetter(
+                property: property, resultType: resultType, receiverType: receiverType,
+                usageRange: ast.arena.exprRange(referenceExpr), sema: sema, interner: interner
+            ) else { return nil }
+            return propertyGetterThunk(
+                property: property, getterSymbol: property, getterName: interner.intern(getter.linkName),
+                receiverType: receiverType, resultType: resultType, typedGetter: getter,
+                referenceExpr: referenceExpr, sema: sema, arena: arena, interner: interner
+            )
+        }
         guard let accessor = ensurePropertyReferenceAccessor(
             targetSymbol: targetSymbol,
             ast: ast,
@@ -622,7 +738,23 @@ extension LambdaLowerer {
         arena: KIRArena,
         interner: StringInterner
     ) -> (symbol: SymbolID, name: InternedString) {
-        let name = interner.intern("kk_lambda_property_getter_\(accessor.propertySymbol.rawValue)")
+        propertyGetterThunk(
+            property: accessor.propertySymbol, getterSymbol: accessor.getterSymbol, getterName: getterName,
+            receiverType: sema.symbols.functionSignature(for: accessor.getterSymbol)?.receiverType,
+            resultType: accessor.propertyType, sema: sema, arena: arena, interner: interner
+        )
+    }
+
+    private func propertyGetterThunk(
+        property: SymbolID, getterSymbol: SymbolID, getterName: InternedString,
+        receiverType: TypeID?, resultType: TypeID,
+        typedGetter: TypedRuntimePropertyGetter? = nil, referenceExpr: ExprID? = nil,
+        sema: SemaModule, arena: KIRArena, interner: StringInterner
+    ) -> (symbol: SymbolID, name: InternedString) {
+        // Descriptor-bearing getters are specialized per reference expression,
+        // while ordinary property getters keep their canonical cached thunk.
+        let suffix = referenceExpr.map { "_\($0.rawValue)" } ?? ""
+        let name = interner.intern("kk_lambda_property_getter_\(property.rawValue)\(suffix)")
         if let existing = sema.symbols.lookup(fqName: [name]) {
             return (existing, name)
         }
@@ -634,7 +766,6 @@ extension LambdaLowerer {
             visibility: .private,
             flags: [.synthetic]
         )
-        let receiverType = sema.symbols.functionSignature(for: accessor.getterSymbol)?.receiverType
         let params = receiverType.map { type in
             [KIRParameter(
                 symbol: driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: symbol),
@@ -642,34 +773,36 @@ extension LambdaLowerer {
             )]
         } ?? []
         sema.symbols.setFunctionSignature(
-            FunctionSignature(receiverType: receiverType, parameterTypes: [], returnType: accessor.propertyType),
+            FunctionSignature(receiverType: receiverType, parameterTypes: [], returnType: resultType),
             for: symbol
         )
         var body: [KIRInstruction] = [.beginBlock]
-        let arguments = params.map { param in
-            let value = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
-            return value
+        var arguments = params.map { param in
+            emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
         }
-        let result = arena.appendTemporary(type: accessor.propertyType)
+        if let typedGetter {
+            arguments.append(emitConstant(.intLiteral(typedGetter.token), type: sema.types.intType, arena: arena, into: &body))
+        }
+        let result = arena.appendTemporary(type: resultType)
         // Adapt the thunk, not the getter, to the raw function-value ABI.
-        // Imported getters must retain their compiled aggregate/throwing ABI.
-        body.append(.call(symbol: accessor.getterSymbol, callee: getterName, arguments: arguments, result: result, canThrow: true))
+        // Imported getters retain their compiled aggregate/throwing ABI;
+        // the descriptor's explicit word getter is nonthrowing.
+        body.append(.call(
+            symbol: getterSymbol, callee: getterName, arguments: arguments,
+            result: result, canThrow: typedGetter == nil
+        ))
         body.append(.returnValue(result))
         body.append(.endBlock)
         driver.ctx.appendGeneratedCallableDecl(arena.appendDecl(.function(KIRFunction(
-            symbol: symbol,
-            name: name,
-            params: params,
-            returnType: accessor.propertyType,
-            body: body,
-            isSuspend: false,
-            isInline: false
+            symbol: symbol, name: name, params: params, returnType: resultType,
+            body: body, isSuspend: false, isInline: false
         ))))
         return (symbol, name)
     }
 
     func ensurePropertyReferenceAccessor(
         targetSymbol: SymbolID,
+        emitGetter: Bool = true,
         ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
@@ -734,7 +867,7 @@ extension LambdaLowerer {
         // links against a global slot that was never created
         // (`kk_global_root_slot_kotlin_length`, undefined at link time).
         let getterIsExternallyLinked = sema.symbols.externalLinkName(for: getterSymbol)?.isEmpty == false
-        if arena.function(for: getterSymbol) == nil, !getterIsExternallyLinked {
+        if emitGetter, arena.function(for: getterSymbol) == nil, !getterIsExternallyLinked {
             emitPropertyReferenceAccessor(
                 propertySymbol: propertySymbol,
                 accessorSymbol: getterSymbol,
@@ -1106,6 +1239,7 @@ extension LambdaLowerer {
         methodSymbol: SymbolID,
         wrapperType: TypeID,
         accessor: PropertyReferenceAccessor,
+        typedGetter: TypedRuntimePropertyGetter? = nil,
         captureFields: [SymbolID],
         fieldOffsets: [SymbolID: Int],
         sema: SemaModule,
@@ -1147,7 +1281,14 @@ extension LambdaLowerer {
         // calling the declaring accessor statically would run the abstract
         // stub (null) or the base getter instead of the implementer's.
         let result: KIRExprID
-        if accessor.ownerType != nil,
+        if let typedGetter {
+            callArgs.append(emitConstant(.intLiteral(typedGetter.token), type: sema.types.intType, arena: arena, into: &body))
+            result = arena.appendTemporary(type: accessor.propertyType)
+            body.append(.call(
+                symbol: accessor.propertySymbol, callee: interner.intern(typedGetter.linkName),
+                arguments: callArgs, result: result, canThrow: false
+            ))
+        } else if accessor.ownerType != nil,
            let dispatchReceiver = callArgs.first,
            let dispatched = emitVirtualPropertyReferenceGetterRead(
                accessor: accessor,

@@ -5,6 +5,73 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func importedExplicitJvmAccessorNamesRetainKotlinMemberProperties() throws {
+        try withWorkspace { root in
+            let provider = """
+            package fixture
+            class RenamedOnly {
+                @get:JvmName("readOnly") val only: String get() = "only"
+            }
+            class RenamedValues {
+                @get:JvmName("getDifferent") val actual: String get() = "actual"
+                @get:JvmName("readValue") @set:JvmName("writeValue") var value: String = "value"
+                @set:JvmName("writeOnly") var setterOnly: String = "setter"
+                @get:JvmName("readNullable") val nullable: String? get() = null
+                @get:JvmName("readGeneric") val generic: List<String> get() = listOf("generic")
+                @get:JvmName("readHidden") @Deprecated("removed", level = DeprecationLevel.HIDDEN) val hidden: String get() = "hidden"
+                @get:JvmName("readPrivate") private val secret: String get() = "private"
+                @get:JvmName("readExtension") val String.extension: String get() = this
+                var ordinary: String = "ordinary"
+                fun getUnannotated(): String = "bean"
+                @JvmName("physicalFunction") fun actualFunction(): String = "function"
+            }
+            """
+            try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let library = root.appendingPathComponent("provider.jar")
+            let result = try jvmTool("kotlinc", ["Provider.kt", "-d", library.path], root: root)
+            try #require(result.exitCode == 0, "\(result.stderr)")
+            let index = try JVMClasspathIndex.load([library.path], archiveJobs: 1)
+            let single = try #require(index.classes["fixture/RenamedOnly"])
+            let only = try #require(single.kotlinMemberProperties["only"])
+            #expect(only.getter.name == "readOnly" && only.getter.hasExplicitJvmNameAnnotation)
+            let info = try #require(index.classes["fixture/RenamedValues"])
+            let actual = try #require(info.kotlinMemberProperties["actual"])
+            #expect(actual.getter.name == "getDifferent" && actual.getter.descriptor == "()Ljava/lang/String;")
+            let value = try #require(info.kotlinMemberProperties["value"])
+            #expect(value.getter.name == "readValue" && value.setter?.name == "writeValue")
+            #expect(value.isVar && value.setter?.hasExplicitJvmNameAnnotation == true)
+            let setterOnly = try #require(info.kotlinMemberProperties["setterOnly"])
+            #expect(setterOnly.getter.name == "getSetterOnly" && setterOnly.setter?.name == "writeOnly")
+            #expect(info.kotlinMemberProperties["nullable"]?.sourceType == "kotlin.String?")
+            #expect(info.kotlinMemberProperties["generic"]?.sourceType == "kotlin.collections.List<kotlin.String>")
+            #expect(info.kotlinHiddenProperties.contains("hidden"))
+            #expect(info.kotlinMemberProperties["hidden"] == nil && info.kotlinMemberProperties["secret"] == nil)
+            #expect(info.kotlinMemberProperties["extension"] == nil && info.kotlinMemberProperties["ordinary"] == nil)
+            #expect(info.methods.contains { $0.name == "physicalFunction" && $0.hasExplicitJvmNameAnnotation })
+            #expect(info.methods.contains { $0.name == "getUnannotated" && !$0.hasExplicitJvmNameAnnotation })
+
+            let manager = SourceManager()
+            let context = CompilationContext(options: CompilerOptions(moduleName: "Fixture", inputs: [],
+                outputPath: "/unused", emit: .jvmClass, target: .hostDefault(), includeStdlib: false),
+                sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try index.inject(into: context)
+            let projected = index.declarationFiles.map { String(decoding: manager.contents(of: $0), as: UTF8.self) }.joined(separator: "\n")
+            for name in ["only", "actual", "nullable", "generic", "unannotated"] {
+                #expect(projected.contains("val `\(name)`:"))
+            }
+            for name in ["value", "setterOnly", "ordinary"] { #expect(projected.contains("var `\(name)`:")) }
+            for name in ["readOnly", "getDifferent", "readValue", "writeValue", "writeOnly", "readNullable", "readGeneric"] {
+                #expect(!projected.contains("fun `\(name)`("))
+            }
+            #expect(!projected.contains("val `different`:"))
+            #expect(projected.contains("fun `actualFunction`("))
+            #expect(projected.contains("fun `readExtension`("))
+            #expect(projected.contains("fun `getUnannotated`("))
+            #expect(!projected.contains("val `hidden`:") && !projected.contains("val `secret`:"))
+        }
+    }
+
+    @Test
     func importedKotlinCompanionsRetainTheirTypeAndValueProperties() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in

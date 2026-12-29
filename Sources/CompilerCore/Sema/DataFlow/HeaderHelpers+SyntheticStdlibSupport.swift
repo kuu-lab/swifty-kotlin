@@ -107,8 +107,17 @@ extension DataFlowSemaPhase {
         // have ordinary source-backed Native declarations and bootstrap
         // package adapters. Do not shadow them with nominal synthetic rows.
         let conversions: [(String, TypeID, [PrimitiveConversion])] = [
-            ("Byte", types.byteType, [("toByte", types.byteType, "kk_primitive_identity")]),
-            ("Short", types.shortType, [("toShort", types.shortType, "kk_primitive_identity")]),
+            ("Byte", types.byteType, [
+                ("toByte", types.byteType, "kk_primitive_identity"),
+                ("toShort", types.shortType, "kk_primitive_identity"),
+                ("toInt", types.intType, "kk_primitive_identity"),
+                ("toLong", types.longType, "kk_primitive_identity"),
+            ]),
+            ("Short", types.shortType, [
+                ("toShort", types.shortType, "kk_primitive_identity"),
+                ("toInt", types.intType, "kk_primitive_identity"),
+                ("toLong", types.longType, "kk_primitive_identity"),
+            ]),
             ("Char", types.charType, [("toChar", types.charType, "kk_primitive_identity")]),
             ("Int", types.intType, [("toInt", types.intType, "kk_primitive_identity")]),
             ("Long", types.longType, [("toLong", types.longType, "kk_primitive_identity")]),
