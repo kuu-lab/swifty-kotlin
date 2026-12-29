@@ -14,7 +14,6 @@ extension DataFlowSemaPhase {
         let coroutineScopeSymbol = context.coroutineScopeSymbol!
         let coroutineScopeType = context.coroutineScopeType!
         let deferredSymbol = context.deferredSymbol!
-        let deferredType = context.deferredType!
 
         // STDLIB-CORO-078: `ReceiveChannel<T>` is the read-only view of `Channel<T>`
         // that `produce { }` returns in real kotlinx.coroutines. Registered as a
@@ -163,9 +162,21 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        if !symbols.isSourceBackedSymbol(deferredSymbol) {
-            let deferredMembers = coroutineMemberRows(of: deferredSymbol, type: deferredType, symbols: symbols, interner: interner)
-            deferredMembers.fn("await", "kk_kxmini_async_await", ret: types.anyType)
+        let deferredParameters = types.nominalTypeParameterSymbols(for: deferredSymbol)
+        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Deferred")], name: interner.intern("await"), arity: 0),
+           !symbols.isSourceBackedSymbol(deferredSymbol),
+           !symbols.hasPendingImportedNominalMetadata(for: deferredSymbol),
+           deferredParameters.count == 1
+        {
+            let element = types.make(.typeParam(TypeParamType(symbol: deferredParameters[0], nullability: .nonNull)))
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: deferredSymbol, args: [.invariant(element)], nullability: .nonNull
+            )))
+            let deferredMembers = coroutineMemberRows(of: deferredSymbol, type: receiver, symbols: symbols, interner: interner)
+            deferredMembers.fn(
+                "await", "kk_kxmini_async_await", ret: element,
+                typeParameterSymbols: deferredParameters, classTypeParameterCount: 1, isSuspend: true
+            )
         }
         let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
         let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
