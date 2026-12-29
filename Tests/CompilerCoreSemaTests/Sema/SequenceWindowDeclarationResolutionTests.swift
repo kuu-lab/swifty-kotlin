@@ -31,7 +31,15 @@ struct SequenceWindowDeclarationResolutionTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         for member in ["windowed", "chunked"] {
-            let ids = memberCallExprIDs(named: member, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner)
+            let ids = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                switch ast.arena.expr(id) {
+                case let .memberCall(_, callee, _, _, _)?, let .safeMemberCall(_, callee, _, _, _)?:
+                    return ctx.interner.resolve(callee) == member ? id : nil
+                default:
+                    return nil
+                }
+            }
             #expect(ids.count == (member == "windowed" ? 2 : 1))
             for id in ids {
                 let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
