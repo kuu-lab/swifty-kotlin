@@ -117,6 +117,15 @@ extension JVMFunctionBuilder {
             let object = method.isStatic || method.isConstructor ? nil : try requireValue(receiver)
             return try foreign(method, receiver: object, args: args, id: id)
         }
+        // Ordinary virtual inherited mapped-interface dispatch; explicit super
+        // calls still require their concrete superclass implementation.
+        if !isSuper(receiver), let binding = program.sema.bindings.callBinding(for: id),
+           let method = program.inheritedCollectionInterfaceMethod(binding.chosenCallee) {
+            guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else {
+                throw fail("Unsupported JVM foreign arguments.", id)
+            }
+            return try foreign(method, receiver: requireValue(receiver), args: args, id: id)
+        }
         if member == "step", typeArgs.isEmpty, args.count == 1, !args[0].isSpread,
            let result = try rangeStepCall(receiver: receiver, step: args[0].expr) {
             return result

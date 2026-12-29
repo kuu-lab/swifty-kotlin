@@ -384,7 +384,7 @@ private func declaredMemberSatisfiesAbstractRequirement(
               (symbols.memberExtensionOwnerSymbol(for: childID) != nil) == abstractIsMemberExtension
         else { continue }
         if child.kind == .function {
-            if DataFlowSemaPhase().overrideFunctionSignatureMatches(
+            if DataFlowSemaPhase.overrideFunctionSignatureMatches(
                 childMember: childID,
                 parentMember: abstractMember,
                 childOwner: classSymbol,

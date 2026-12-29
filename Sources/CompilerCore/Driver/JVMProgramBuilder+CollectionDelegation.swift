@@ -157,6 +157,58 @@ extension JVMProgramBuilder {
         }
     }
 
+    /// A source-free override can model a concrete implementation inherited
+    /// from the Java collection base while its erased JVM declaration lives on
+    /// the mapped interface. Resolve that actual semantic override contract,
+    /// not the receiver's binary class spelling.
+    func inheritedCollectionInterfaceMethod(_ symbolID: SymbolID) -> JVMForeignMethod? {
+        let symbols = sema.symbols
+        guard !context.options.stdlibOnly,
+              let symbol = symbols.symbol(symbolID), symbol.kind == .function,
+              symbol.declSite == nil,
+              symbol.flags.contains([.synthetic, .overrideMember]),
+              !symbol.flags.contains(.memberExtension),
+              let owner = symbols.parentSymbol(for: symbolID),
+              methods[symbolID] == nil,
+              context.jvmImports?.method(for: symbolID) == nil,
+              textLibraryMethods[symbolID] == nil
+        else { return nil }
+
+        var visited: Set<SymbolID> = [owner]
+        var level = symbols.directSupertypes(for: owner)
+        while !level.isEmpty {
+            var next: [SymbolID] = []
+            var matches: [JVMForeignMethod] = []
+            for ancestor in level where visited.insert(ancestor).inserted {
+                guard let nominal = symbols.symbol(ancestor) else { continue }
+                if nominal.kind == .interface {
+                    for candidate in symbols.lookupAll(fqName: nominal.fqName + [symbol.name]) {
+                        guard symbols.parentSymbol(for: candidate) == ancestor,
+                              let method = collectionInterfaceMethods[candidate],
+                              method.isInterface, !method.isStatic,
+                              DataFlowSemaPhase.overrideFunctionSignatureMatches(
+                                  childMember: symbolID, parentMember: candidate, childOwner: owner,
+                                  symbols: symbols, types: sema.types
+                              )
+                        else { continue }
+                        matches.append(method)
+                    }
+                }
+                next.append(contentsOf: symbols.directSupertypes(for: ancestor))
+            }
+            // Equally near declarations are usable only when their physical
+            // owner and full descriptor agree; never choose an overload by
+            // name or arity alone.
+            if let first = matches.first {
+                return matches.allSatisfy {
+                    $0.owner == first.owner && $0.name == first.name && $0.descriptor == first.descriptor
+                } ? first : nil
+            }
+            level = next
+        }
+        return nil
+    }
+
     func prepareCollectionDelegationMarkers() throws {
         for plan in classes.values where !plan.delegateFields.isEmpty {
             var visited: Set<SymbolID> = []

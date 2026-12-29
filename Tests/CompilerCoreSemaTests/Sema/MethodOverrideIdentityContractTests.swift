@@ -86,11 +86,10 @@ struct MethodIdentityTests {
         let (_, parent) = member("Parent", result: types.intType, parameter: types.intType)
         let (owner, child) = member("Child", result: types.stringType, parameter: types.intType)
         let (otherOwner, other) = member("Other", result: types.stringType, parameter: types.stringType)
-        let phase = DataFlowSemaPhase()
-        #expect(phase.overrideFunctionSignatureMatches(
+        #expect(DataFlowSemaPhase.overrideFunctionSignatureMatches(
             childMember: child, parentMember: parent, childOwner: owner, symbols: symbols, types: types
         ))
-        #expect(!phase.overrideFunctionSignatureMatches(
+        #expect(!DataFlowSemaPhase.overrideFunctionSignatureMatches(
             childMember: other, parentMember: parent, childOwner: otherOwner, symbols: symbols, types: types
         ))
     }
