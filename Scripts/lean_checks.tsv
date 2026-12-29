@@ -137,6 +137,7 @@ sema	^CompilerCoreKIRLoweringTests\.InlineExpansionTargetTests/
 sema	^CompilerCoreKIRLoweringTests\.InlineNestedCaptureTests/
 sema	^CompilerCoreKIRLoweringTests\.InlineTypeSubstitutionTests/
 sema	^CompilerCoreKIRLoweringTests\.IteratorBridgePlanTests/
+sema	^CompilerCoreKIRLoweringTests\.LateinitKIRTests/(testLateinitRejectsByteAndShortProperties|testLateinitReadPropagatesThrowThroughCaller)	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
 sema	^CompilerCoreKIRLoweringTests\.ObjectSuperConstructorLeanTests/
 sema	^CompilerCoreKIRLoweringTests\.ReifiedCallTokenPlanKIRTests/
 sema	^CompilerCoreKIRLoweringTests\.(SequenceProvenanceFactsTests|CollectionRewriteStateTests)/

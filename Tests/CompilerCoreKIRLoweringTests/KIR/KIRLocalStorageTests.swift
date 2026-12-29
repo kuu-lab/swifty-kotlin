@@ -105,7 +105,11 @@ struct LateinitKIRTests {
             lateinit var s: Short
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)], includeStdlib: false)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let files = ctx.sourceManager.fileIDs()
+        #expect(files.count == 1)
+        #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
 
         let primitiveErrors = ctx.diagnostics.diagnostics.filter { diagnostic in
             diagnostic.code == "KSWIFTK-SEMA-LATEINIT"
@@ -143,7 +147,11 @@ struct LateinitKIRTests {
             fun read(): String = name
         }
         """
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let files = ctx.sourceManager.fileIDs()
+        #expect(files.count == 1)
+        #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
 
         #expect(!ctx.diagnostics.hasError,
                 "lateinit read should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
