@@ -51,7 +51,7 @@ extension JVMProgramBuilder {
                 }
             }
         }
-        guard let name = explicit, Self.isIdentifier(name) else { throw JVMFrontendError(message: "Invalid JVM method name.") }
+        guard let name = explicit, JVMPortableIdentifier.accepts(name) else { throw JVMFrontendError(message: "Invalid JVM method name.") }
         return name
     }
     func annotationRecords(for symbol: SymbolID) throws -> [MetadataAnnotationRecord] {

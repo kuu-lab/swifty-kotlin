@@ -1146,6 +1146,67 @@ private fun caseCharBufferLiveSubsequence() {
     }
 }
 
+private fun printJavaTimeResult(compute: () -> Any) {
+    try {
+        println(compute().toString())
+    } catch (e: java.time.DateTimeException) {
+        println("date-time: " + e.message)
+    } catch (e: ArithmeticException) {
+        println("arithmetic: " + e.message)
+    }
+}
+
+private fun caseJavaTimeCheckedArithmetic() {
+    val min = Long.MIN_VALUE
+    val max = Long.MAX_VALUE
+    val one = java.time.Duration.ofSeconds(1L)
+    printJavaTimeResult { java.time.Duration.ofSeconds(max).plus(one) }
+    printJavaTimeResult { java.time.Duration.ofSeconds(min).minus(one) }
+    printJavaTimeResult { java.time.Duration.ZERO.minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { java.time.Duration.ofSeconds(-1L).minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { java.time.Duration.ofSeconds(5L, 7L).minus(java.time.Duration.ofSeconds(6L, 9L)) }
+    printJavaTimeResult { one.minusMillis(min) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).plusSeconds(max) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(-1L).plusSeconds(min) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).minusSeconds(min) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).plus(java.time.Duration.ofSeconds(max)) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(1L).minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { java.time.Instant.ofEpochSecond(5L, 7L).minus(java.time.Duration.ofSeconds(6L, 9L)) }
+    printJavaTimeResult { java.time.Instant.EPOCH.minusMillis(min) }
+
+    val date = java.time.LocalDate.of(2024, 1, 31)
+    printJavaTimeResult { date.plusWeeks(max) }
+    printJavaTimeResult { date.minusWeeks(min) }
+    printJavaTimeResult { date.minusWeeks(2L) }
+    printJavaTimeResult { date.minusDays(min) }
+    printJavaTimeResult { date.minusYears(min) }
+    val september = java.time.LocalDate.of(2024, 9, 1)
+    printJavaTimeResult { september.minusMonths(min) }
+    printJavaTimeResult { java.time.LocalDateTime.of(september, java.time.LocalTime.MIN).minusMonths(min) }
+
+    val dateTime = java.time.LocalDateTime.of(2024, 1, 1, 0, 0)
+    val offsetDateTime = java.time.OffsetDateTime.of(dateTime, java.time.ZoneOffset.UTC)
+    printJavaTimeResult { dateTime.minusYears(min) }
+    printJavaTimeResult { dateTime.minusWeeks(min) }
+    printJavaTimeResult { dateTime.minusDays(min) }
+    printJavaTimeResult { dateTime.minusHours(min) }
+    printJavaTimeResult { dateTime.minusMinutes(min) }
+    printJavaTimeResult { dateTime.minusSeconds(min) }
+    printJavaTimeResult { dateTime.minus(java.time.Duration.ofSeconds(min)) }
+    printJavaTimeResult { offsetDateTime.minusYears(min) }
+    printJavaTimeResult { offsetDateTime.minusWeeks(min) }
+    printJavaTimeResult { offsetDateTime.minusDays(min) }
+    printJavaTimeResult { offsetDateTime.minusHours(min) }
+    printJavaTimeResult { offsetDateTime.minusMinutes(min) }
+    printJavaTimeResult { offsetDateTime.minusSeconds(min) }
+    for (amount in longArrayOf(-25L, -1L, 0L, 1L, 24L, 25L, 1_441L, 86_401L)) {
+        printJavaTimeResult { dateTime.minusHours(amount) }
+        printJavaTimeResult { dateTime.minusMinutes(amount) }
+        printJavaTimeResult { dateTime.minusSeconds(amount) }
+        printJavaTimeResult { offsetDateTime.minusHours(amount) }
+    }
+}
+
 fun main() {
     println("[char_buffer_live_subsequence]")
     caseCharBufferLiveSubsequence()
@@ -1241,6 +1302,8 @@ fun main() {
     caseReaderUseLinesContracts()
     println("[InstantEpochMillisBoundaries]")
     caseInstantEpochMillisBoundaries()
+    println("[JavaTimeCheckedArithmetic]")
+    caseJavaTimeCheckedArithmetic()
 }
 
 
