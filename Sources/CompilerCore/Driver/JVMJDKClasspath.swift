@@ -22,13 +22,7 @@ struct JVMJDKClasspath {
               FileManager.default.isExecutableFile(atPath: jimage.path)
         else { return empty }
 
-        let sources = ctx.sourceManager.fileIDs().lazy
-            .filter {
-                ctx.sourceManager.origin(of: $0) == .user
-                    && !ctx.sourceManager.path(of: $0).hasPrefix("<kswiftk-jvm>/")
-            }
-            .map { String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) }
-        let plan = extractionPlan(for: sources)
+        let plan = extractionPlan(for: ctx.sourceManager)
         let classFiles = try JVMJDKClasspathCache.load(image: image, jimage: jimage, patterns: plan.patterns) {
             if let classFiles = JVMJDKImageReader.read(image: image, jimage: jimage, patterns: plan.patterns) {
                 return classFiles
@@ -36,6 +30,13 @@ struct JVMJDKClasspath {
             return try extractClasses(image: image, jimage: jimage, patterns: plan.patterns)
         }
         return JVMJDKClasspath(classFiles: classFiles, requiredLazyClassNames: plan.requiredLazyClassNames)
+    }
+
+    static func extractionPlan(for sourceManager: SourceManager) -> ExtractionPlan {
+        let sources = sourceManager.fileIDs().lazy
+            .filter { sourceManager.origin(of: $0) == .user }
+            .map { String(decoding: sourceManager.contents(of: $0), as: UTF8.self) }
+        return extractionPlan(for: sources)
     }
 
     static func extractionPlan(for sources: some Sequence<String>) -> ExtractionPlan {

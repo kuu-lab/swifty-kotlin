@@ -57,6 +57,14 @@ public final class CompilationContext: @unchecked Sendable {
     public var jvmImportedClassFileNames: Set<String> {
         Set(jvmImports?.classes.keys.map { $0 + ".class" } ?? [])
     }
+    /// Bundled JVM and eager JDK declarations need early nominal headers,
+    /// as do the real classfile-backed coroutine imports. Keep the caller's
+    /// AST file order unchanged; no source path supplies this authority.
+    func needsEarlyJVMNominalHeaders(for file: FileID) -> Bool {
+        jvmStdlibDeclarationFiles.contains(file) || jvmJDKPlatformDeclarationFiles.contains(file)
+            || jvmImports?.sourceClasses[file]?.name.hasPrefix("kotlinx/coroutines/") == true
+    }
+
     public internal(set) var generatedObjectPath: String?
     public internal(set) var generatedObjectPaths: [String] = []
     public internal(set) var generatedLLVMIRPath: String?

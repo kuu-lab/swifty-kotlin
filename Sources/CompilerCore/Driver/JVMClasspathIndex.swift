@@ -2690,9 +2690,7 @@ final class JVMClasspathIndex {
 
         for file in ctx.sourceManager.fileIDs() {
             let origin = ctx.sourceManager.origin(of: file)
-            guard origin == .residualStdlib
-                || (origin == .user && !ctx.sourceManager.path(of: file).hasPrefix("<kswiftk-jvm>/"))
-            else { continue }
+            guard origin == .residualStdlib || origin == .user else { continue }
             let text = String(decoding: ctx.sourceManager.contents(of: file), as: UTF8.self)
             let range = NSRange(text.startIndex..., in: text)
             if origin == .residualStdlib {
@@ -3543,7 +3541,9 @@ final class JVMClasspathIndex {
         }
         // Keep the authored Kotlin types on the declaration of this JVM
         // stdlib base so imported methods can satisfy Kotlin List members.
-        if ctx.sourceManager.path(of: site.start.file) != "<kswiftk-jvm>/abstractList.kt" {
+        if !JVMStdlibCatalog.preservesAuthoredMemberSignature(
+            file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
+        ) {
             let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: signature.receiverType.map { platformType($0, array: array, types: sema.types) },

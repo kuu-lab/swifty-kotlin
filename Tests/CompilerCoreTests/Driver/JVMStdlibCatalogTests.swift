@@ -335,6 +335,53 @@ struct JVMStdlibCatalogTests {
         #expect(String(decoding: aliasSource, as: UTF8.self).contains("typealias Charset = java.nio.charset.Charset"))
     }
 
+    @Test(arguments: [false, true])
+    func catalogPathDemandUsesUserOriginNotVirtualFileName(authored: Bool) throws {
+        let sources = SourceManager()
+        let path = authored ? "<kswiftk-jvm>/AuthoredPath.kt" : "RenamedBundled.kt"
+        let options = CompilerOptions(moduleName: "CatalogPathDemand", inputs: [path], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false)
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        _ = sources.addFile(path: path, contents: Data("import kotlin.io.Path".utf8),
+            origin: authored ? .user : .residualStdlib)
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        #expect(sources.containsFile(path: "<kswiftk-jvm>/kotlin-io-path.kt") == authored)
+    }
+
+    @Test
+    func earlyNominalHeadersAndAuthoredMemberSignaturesUseActualOwnership() {
+        let sources = SourceManager()
+        let options = CompilerOptions(moduleName: "CatalogHeaders", inputs: [], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false)
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let catalog = sources.addFile(path: "RenamedCatalog.kt", contents: Data(), origin: .residualStdlib)
+        let platform = sources.addFile(path: "RenamedJDK.kt", contents: Data(), origin: .residualStdlib)
+        let imported = sources.addFile(path: "RenamedCoroutine.kt", contents: Data(), origin: .residualStdlib)
+        let ordinaryImport = sources.addFile(path: "OrdinaryImport.kt", contents: Data(), origin: .residualStdlib)
+        let fake = sources.addFile(path: "<kswiftk-jvm>/abstractList.kt", contents: Data())
+        let residualLookalike = sources.addFile(path: "<kswiftk-jvm>/platform/fake.kt", contents: Data(), origin: .residualStdlib)
+        context.jvmStdlibDeclarationFiles.insert(catalog)
+        context.jvmJDKPlatformDeclarationFiles.insert(platform)
+        let index = JVMClasspathIndex()
+        index.sourceClasses[imported] = JVMClassInfo(name: "kotlinx/coroutines/Job", flags: 1,
+            superclass: nil, interfaces: [], methods: [])
+        index.sourceClasses[ordinaryImport] = JVMClassInfo(name: "fixture/Job", flags: 1,
+            superclass: nil, interfaces: [], methods: [])
+        context.jvmImports = index
+        #expect(context.needsEarlyJVMNominalHeaders(for: catalog))
+        #expect(context.needsEarlyJVMNominalHeaders(for: platform))
+        #expect(context.needsEarlyJVMNominalHeaders(for: imported))
+        #expect(!context.needsEarlyJVMNominalHeaders(for: ordinaryImport))
+        #expect(!context.needsEarlyJVMNominalHeaders(for: fake))
+        #expect(!context.needsEarlyJVMNominalHeaders(for: residualLookalike))
+        let owner = ["kotlin", "collections", "AbstractList"].map(context.interner.intern)
+        #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog, ownerFQName: owner, in: context))
+        #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: fake, ownerFQName: owner, in: context))
+        #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog, ownerFQName: ["fake"].map(context.interner.intern), in: context))
+    }
+
     @Test
     func manifestDeclarationVirtualPathsAreUnique() throws {
         let manifestURL = try JVMStdlibCatalog.resourceRoot()
