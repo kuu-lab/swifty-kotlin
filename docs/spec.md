@@ -1255,6 +1255,9 @@ index は shell 登録に必要な shape 専用型を使い、全件の汎用 Me
 共有 string ID によって routing 用の文字列を再利用する。cache integrity check も本文を decode せず、
 index の inline flag / mangledName から必要な inline-KIR blob の存在を検証する。
 
+stdlib の補助 bundled-member index（KKMI）は version 2 を要求し、宣言が実際に持つ owner のみを記録する。
+List メンバーを Iterable メンバーとみなす旧 version 1 の index は受け付けないため、現在のコンパイラで stdlib artifact を再ビルドする。
+
 通常のライブラリを bundled stdlib ソースでコンパイルする場合、stdlib 本体も
 KIR・オブジェクトへ出力する。stdlib 宣言はライブラリの公開メタデータから除外し、
 bundled 関数には既存の `linkonce_odr` を適用する。プリコンパイル済み stdlib を

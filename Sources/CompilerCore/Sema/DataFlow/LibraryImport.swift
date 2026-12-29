@@ -619,7 +619,7 @@ extension DataFlowSemaPhase {
                 guard let decodedMemberIndex else {
                     diagnostics.error(
                         "KSWIFTK-LIB-0024",
-                        "Malformed bundled member index at \(memberIndexPath)",
+                        "Malformed or obsolete bundled member index at \(memberIndexPath); rebuild the library with a compatible compiler",
                         range: nil
                     )
                     if stdlibArtifact { stdlibArtifactLoaded = false }

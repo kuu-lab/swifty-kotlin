@@ -517,7 +517,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             var updatedIndex = bundledIndex
             updatedIndex.insertImportedStdlibSymbols(
                 keys: [],
-                interner: interner,
                 precomputedMemberIndex: precomputedMemberIndex
             )
             return updatedIndex
@@ -533,16 +532,14 @@ final class DataFlowSemaPhase: CompilerPhase {
         if let stdlibMemberKeys {
             var updatedIndex = bundledIndex
             updatedIndex.insertImportedStdlibSymbols(
-                keys: stdlibMemberKeys,
-                interner: interner
+                keys: stdlibMemberKeys
             )
             return updatedIndex
         }
         if let stdlibIndexSource {
             var updatedIndex = bundledIndex
             updatedIndex.insertImportedStdlibSymbols(
-                keys: stdlibIndexSource.memberKeys(),
-                interner: interner
+                keys: stdlibIndexSource.memberKeys()
             )
             return updatedIndex
         }
@@ -618,7 +615,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols.setParentSymbol(receiverSymbol, for: symbol.id)
         }
         var updatedIndex = bundledIndex
-        updatedIndex.insertImportedStdlibSymbols(keys: importedStdlibKeys, interner: interner)
+        updatedIndex.insertImportedStdlibSymbols(keys: importedStdlibKeys)
         return updatedIndex
     }
 
