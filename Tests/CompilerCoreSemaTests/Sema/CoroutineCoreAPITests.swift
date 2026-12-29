@@ -139,8 +139,47 @@ struct CoroutineAPIShapeTests {
         fun dispatchNeeded(context: CoroutineContext): Boolean = isDispatchNeeded(context)
         fun dispatcherMethod(dispatcher: CoroutineDispatcher, context: CoroutineContext): Boolean =
             dispatcher.isDispatchNeeded(context)
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        fun <T> direct(dispatcher: CoroutineDispatcher, continuation: Continuation<T>): Continuation<T> =
+            dispatcher.interceptContinuation(continuation)
+        fun <T> CoroutineDispatcher.implicit(continuation: Continuation<T>): Continuation<T> =
+            interceptContinuation(continuation)
+        fun <T> indirect(interceptor: ContinuationInterceptor, continuation: Continuation<T>): Continuation<T> =
+            interceptor.interceptContinuation(continuation)
+        class LocalDispatcher : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: java.lang.Runnable) = block.run()
+        }
+        fun <T> inherited(dispatcher: LocalDispatcher, continuation: Continuation<T>): Continuation<T> =
+            dispatcher.interceptContinuation(continuation)
+        """, frontendFlags: ["jobs=2"], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let path = ["kotlinx", "coroutines", "CoroutineDispatcher", "interceptContinuation"].map(ctx.interner.intern)
+        let members = sema.symbols.lookupAll(fqName: path)
+        try #require(members.count == 1)
+        let member = members[0]
+        let signature = try #require(sema.symbols.functionSignature(for: member))
+        let file = try #require(sema.symbols.sourceFileID(for: member))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlinx/coroutines/CoroutineDispatcher.kt")
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        #expect(sema.symbols.externalLinkName(for: member) == "kk_continuation_interceptor_intercept_continuation")
+        #expect(sema.symbols.symbol(member)?.flags.contains(.finalMember) == true)
+        #expect(sema.symbols.symbol(member)?.flags.contains(.overrideMember) == true)
+        try #require(signature.typeParameterSymbols.count == 1)
+        #expect(sema.symbols.symbol(signature.typeParameterSymbols[0])?.declSite?.start.file == file)
+        #expect(signature.classTypeParameterCount == 0)
+        #expect(signature.parameterTypes == [signature.returnType])
+        let bindings = sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == member
+        }
+        #expect(bindings.count == 3)
+        let inheritedContract = ["kotlin", "coroutines", "ContinuationInterceptor", "interceptContinuation"].map(ctx.interner.intern)
+        let contract = try #require(sema.symbols.lookupAll(fqName: inheritedContract).first)
+        #expect(sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == contract
+        }.count == 1)
     }
 
     @Test
@@ -605,6 +644,12 @@ extension CoroutineAPIShapeTests {
                     ids.append(candidate)
                 }
             }
+            let dispatcherPath = context.coroutinesPkg + [interner.intern("CoroutineDispatcher"), interner.intern("interceptContinuation")]
+            let dispatcherMethods = symbols.lookupAll(fqName: dispatcherPath)
+            try #require(dispatcherMethods.count == 1)
+            let dispatcherMethod = dispatcherMethods[0]
+            #expect(symbols.isSyntheticStubSymbol(dispatcherMethod))
+            #expect(symbols.externalLinkName(for: dispatcherMethod) == "kk_continuation_interceptor_intercept_continuation")
             #expect(ids.count == 7)
             #expect(Set(ids).count == 7)
             if !previousIDs.isEmpty {

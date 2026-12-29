@@ -1,5 +1,6 @@
 package kotlinx.coroutines
 
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.internal.KsSymbolName
@@ -28,6 +29,9 @@ public abstract class CoroutineDispatcher :
     @KsSymbolName("kk_coroutine_dispatcher_key")
     public companion object Key : CoroutineContext.Key<CoroutineDispatcher>
     public override val key: CoroutineContext.Key<*> get() = ContinuationInterceptor.Key
+
+    @KsSymbolName("kk_continuation_interceptor_intercept_continuation")
+    public final override external fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T>
 
     /** Dispatches a runnable. The default implementation uses the shared pool. */
     public open override fun dispatch(context: CoroutineContext, block: Runnable) {
