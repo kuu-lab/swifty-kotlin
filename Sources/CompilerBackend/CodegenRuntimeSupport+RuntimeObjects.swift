@@ -837,7 +837,7 @@ extension CodegenRuntimeSupport {
         guard !triple.contains("/"), !triple.utf8.contains(0), triple != ".", triple != ".." else {
             throw CodegenRuntimeSupportError.runtimeBuildFailed("invalid Runtime build target")
         }
-        let key = "runtime-nocov-v5-\(configuration.rawValue)-\(triple)-\(try runtimeSourceFingerprint(packageRoot: packageRoot))"
+        let key = "runtime-nocov-v6-\(configuration.rawValue)-\(triple)-\(try runtimeSourceFingerprint(packageRoot: packageRoot))"
         runtimeBuildCacheKeyMemo.store(key, for: memoKey)
         return key
     }
@@ -847,7 +847,12 @@ extension CodegenRuntimeSupport {
     ) -> [(module: String, modulePrefix: String, files: [URL]?)] {
         let sourcesURL = packageRoot.appendingPathComponent("Sources", isDirectory: true)
         var listing: [(module: String, modulePrefix: String, files: [URL]?)] = []
-        for module in ["Runtime", "RuntimeABI"] {
+        let modules: [(String, Set<String>)] = [
+            ("Runtime", ["swift"]),
+            ("RuntimeABI", ["swift"]),
+            ("RuntimeCAtomics", ["c", "h"]),
+        ]
+        for (module, extensions) in modules {
             let moduleURL = sourcesURL.appendingPathComponent(module, isDirectory: true)
             let modulePrefix = moduleURL.standardizedFileURL.path + "/"
             guard let enumerator = FileManager.default.enumerator(
@@ -859,7 +864,7 @@ extension CodegenRuntimeSupport {
                 continue
             }
             let files = (enumerator.allObjects as? [URL] ?? [])
-                .filter { $0.pathExtension == "swift" }
+                .filter { extensions.contains($0.pathExtension) }
                 .sorted { $0.path < $1.path }
             listing.append((module, modulePrefix, files))
         }
