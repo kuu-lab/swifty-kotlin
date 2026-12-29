@@ -212,6 +212,39 @@ struct RuntimeIoInteropStreamTests {
         #expect(message == "Range [-1, -1 + 0) out of bounds for length 4")
     }
 
+    @Test func byteArrayInputFactorySharesBackingAndKeepsIndependentCursors() throws {
+        let backing = array([1, 2, 3])
+        let bytes = try #require(runtimeArrayBox(from: backing))
+        var thrown = 0
+        let first = __kk_bytearray_inputStream(backing, &thrown)
+        try #require(first != 0 && thrown == 0)
+        let second = __kk_bytearray_inputStream(backing, &thrown)
+        try #require(second != 0 && thrown == 0 && second != first)
+        #expect(runtimeObjectTypeID(rawValue: first) == runtimeStableNominalTypeID(fqName: "java.io.ByteArrayInputStream"))
+        bytes[0] = 9
+        #expect(__kk_input_stream_read(first, &thrown) == 9 && thrown == 0)
+        #expect(__kk_input_stream_read(second, &thrown) == 9 && thrown == 0)
+        _ = __kk_input_stream_mark(first, 1)
+        #expect(__kk_input_stream_read(first, &thrown) == 2 && thrown == 0)
+        _ = __kk_input_stream_reset(first, &thrown)
+        #expect(thrown == 0)
+        bytes[1] = 8
+        #expect(__kk_input_stream_read(first, &thrown) == 8 && thrown == 0)
+        _ = __kk_input_stream_close_throwing(first, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(first, &thrown) == 3 && thrown == 0)
+        #expect(__kk_input_stream_read(first, &thrown) == -1 && thrown == 0)
+        let empty = __kk_bytearray_inputStream(array([]), &thrown)
+        #expect(__kk_input_stream_available_throwing(empty, &thrown) == 0 && thrown == 0)
+        #expect(__kk_input_stream_read(empty, &thrown) == -1 && thrown == 0)
+        // Preserve the separate existing checked range path, not JDK clamping.
+        let range = __kk_bytearray_inputStream_range(backing, 1, 2, &thrown)
+        #expect(__kk_input_stream_read(range, &thrown) == 8 && thrown == 0)
+        #expect(__kk_input_stream_read(range, &thrown) == 3 && thrown == 0)
+        #expect(__kk_input_stream_read(range, &thrown) == -1 && thrown == 0)
+        #expect(__kk_bytearray_inputStream_range(backing, 1, 99, &thrown) == 0 && thrown != 0)
+    }
+
     @Test func memoryInputSharesItsArrayAndOutputSnapshotsRemainIsolated() throws {
         let original = array([1, 2, 3])
         let source = try #require(runtimeArrayBox(from: original))

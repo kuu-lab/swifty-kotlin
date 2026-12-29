@@ -884,16 +884,11 @@ extension DataFlowSemaPhase {
                 classSymbol: byteArraySymbol, args: [], nullability: .nonNull
             )))
 
-            registerSyntheticStringExtensionFunction(
-                named: "inputStream",
-                externalLinkName: "__kk_bytearray_inputStream",
-                receiverType: byteArrayType,
-                parameters: [],
-                returnType: byteArrayInputStreamType,
-                packageFQName: kotlinIOPkg,
-                symbols: symbols,
-                interner: interner
-            )
+            if isJVMTarget {
+                registerByteArrayDefaultInputStreamFallback(
+                    symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
+                )
+            }
 
             registerSyntheticStringExtensionFunction(
                 named: "inputStream",
@@ -990,6 +985,40 @@ extension DataFlowSemaPhase {
             named: "mkdirs", externalLinkName: "java/io/File.mkdirs",
             ownerSymbol: owner, ownerType: fileType, parameters: [], returnType: types.booleanType,
             symbols: symbols, interner: interner
+        )
+    }
+
+    func registerByteArrayDefaultInputStreamFallback(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager? = nil
+    ) {
+        let arrayName = ["kotlin", "ByteArray"].map(interner.intern)
+        let streamName = ["java", "io", "ByteArrayInputStream"].map(interner.intern)
+        guard let array = symbols.lookupAll(fqName: arrayName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }), let stream = symbols.lookupAll(fqName: streamName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: array, args: [], nullability: .nonNull)))
+        let result = types.make(.classType(ClassType(classSymbol: stream, args: [], nullability: .nonNull)))
+        let package = ["kotlin", "io"].map(interner.intern)
+        let link = "__kk_bytearray_inputStream"
+        guard let sourceManager else {
+            registerSyntheticStringExtensionFunction(
+                named: "inputStream", externalLinkName: link, receiverType: receiver,
+                parameters: [], returnType: result, packageFQName: package,
+                symbols: symbols, interner: interner
+            )
+            return
+        }
+        registerLinkedConcreteExtensionFallback(
+            BundledLinkedConcreteExtensionSignature(
+                packageFQName: package, name: interner.intern("inputStream"),
+                receiver: BundledLinkedNominalType(arrayName),
+                result: BundledLinkedNominalType(streamName), link: link
+            ),
+            receiverType: receiver, resultType: result, bundledIndex: bundledIndex,
+            symbols: symbols, interner: interner, sourceManager: sourceManager
         )
     }
 

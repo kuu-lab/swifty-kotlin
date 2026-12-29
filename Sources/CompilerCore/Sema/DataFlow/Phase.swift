@@ -350,6 +350,12 @@ final class DataFlowSemaPhase: CompilerPhase {
             interner: ctx.interner,
             jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
+        if !ctx.options.emit.isJVM {
+            registerByteArrayDefaultInputStreamFallback(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
         ).first { symbols.symbol($0)?.kind == .interface }
