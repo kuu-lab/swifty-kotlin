@@ -937,6 +937,7 @@ extension JVMClasspathIndex {
                     method("java/util/AbstractCollection", "size", [], .int),
                     method("java/util/AbstractCollection", "isEmpty", [], .boolean),
                     method("java/util/AbstractCollection", "contains", [object], .boolean),
+                    method("java/util/AbstractCollection", "containsAll", [collection], .boolean),
                     method("java/util/AbstractCollection", "iterator", [], iterator),
                 ]),
                 ("java/util/AbstractSet", [
