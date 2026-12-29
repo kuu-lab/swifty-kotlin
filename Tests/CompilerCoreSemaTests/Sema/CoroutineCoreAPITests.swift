@@ -247,6 +247,10 @@ struct CoroutineAPIShapeTests {
         let local = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("LocalDispatcher")]))
         let custom = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("CustomPlusDispatcher")]))
         let customPlus = try #require(sema.symbols.lookupAll(fqName: ["CustomPlusDispatcher", "plus"].map(ctx.interner.intern)).first)
+        #expect(sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == customPlus
+        }.count == 1)
         for nominal in [local, custom] {
             let implementations = kirVtableImplementations(for: nominal, sema: sema)
             #expect(implementations.first { $0.slot == 0 }?.implementation == member)
@@ -318,6 +322,16 @@ struct CoroutineAPIShapeTests {
                 #expect(dispatch == .vtable(slot: slot))
             }
         }
+        let customFunction = try userFunction("plusCustom")
+        #expect(customFunction.body.contains { instruction in
+            switch instruction {
+            case let .call(symbol, callee, _, _, _, _, _, _):
+                return symbol == customPlus && ctx.interner.resolve(callee) != "kk_context_plus"
+            case let .virtualCall(symbol, _, _, _, _, _, _, dispatch):
+                return symbol == customPlus && dispatch == .vtable(slot: 1)
+            default: return false
+            }
+        })
         let indirect = try userFunction("indirect")
         let indirectCalls = indirect.body.filter {
             if case let .virtualCall(symbol, _, _, _, _, _, _, _) = $0 { return symbol == contract }
