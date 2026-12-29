@@ -1183,6 +1183,7 @@ public func kk_mutable_collection_addAll_throwing(
             return kk_box_bool(0)
         }
         if let list = runtimeListBox(from: collectionRaw) {
+            guard runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
             if values.isEmpty {
                 return kk_box_bool(0)
             }
@@ -1480,9 +1481,14 @@ public func kk_mutable_list_addAll_at(
         {
             return 0
         }
+        let expectedModCount = list.modCount
         guard let newValues = try runtimeCollectionOrArrayValues(from: collectionRaw) ?? runtimeSourceListBulkValues(from: collectionRaw), !newValues.isEmpty else {
             return kk_box_bool(0)
         }
+        guard list.modCount == expectedModCount else {
+            throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+        }
+        guard runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
         guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         list.withMutableValues { $0.insert(contentsOf: newValues, at: index) }
         return kk_box_bool(1)
@@ -1604,6 +1610,16 @@ private func runtimeMutableListFilter(
     return kk_box_bool(list.count != originalCount ? 1 : 0)
 }
 
+private func runtimeLegacyMutableListFilter(
+    _ list: RuntimeListBox, collectionRaw: Int, removeMatches: Bool
+) -> Int {
+    do {
+        return try runtimeMutableListFilter(list, collectionRaw: collectionRaw, removeMatches: removeMatches)
+    } catch {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Collection membership threw through a legacy nonthrowing ABI")
+    }
+}
+
 @_cdecl("__kk_mutable_list_removeAll")
 public func kk_mutable_list_removeAll(_ listRaw: Int, _ collectionRaw: Int) -> Int {
     guard let list = runtimeListBox(from: listRaw) else {
@@ -1614,9 +1630,7 @@ public func kk_mutable_list_removeAll(_ listRaw: Int, _ collectionRaw: Int) -> I
             context: "MutableList.removeAll dispatch"
         ) ?? kk_box_bool(0)
     }
-    return runtimeThrowingBridge(nil) {
-        try runtimeMutableListFilter(list, collectionRaw: collectionRaw, removeMatches: true)
-    }
+    return runtimeLegacyMutableListFilter(list, collectionRaw: collectionRaw, removeMatches: true)
 }
 
 @_cdecl("__kk_mutable_list_retainAll")
@@ -1629,9 +1643,7 @@ public func kk_mutable_list_retainAll(_ listRaw: Int, _ collectionRaw: Int) -> I
             context: "MutableList.retainAll dispatch"
         ) ?? kk_box_bool(0)
     }
-    return runtimeThrowingBridge(nil) {
-        try runtimeMutableListFilter(list, collectionRaw: collectionRaw, removeMatches: false)
-    }
+    return runtimeLegacyMutableListFilter(list, collectionRaw: collectionRaw, removeMatches: false)
 }
 // KSP-428: Keep asReversed lazy so mutations of a MutableList are visible
 // through the returned view.

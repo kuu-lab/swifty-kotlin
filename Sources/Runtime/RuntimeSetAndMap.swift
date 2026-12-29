@@ -429,9 +429,10 @@ private func runtimeMutableSetFilter(
 
         var thrown = 0
         if removeMatches {
+            let destinationSize = set.count
             guard let sourceSize = runtimeSourceCollectionSize(collectionRaw, outThrown: &thrown) else { return 0 }
             if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-            if set.count > sourceSize {
+            if destinationSize > sourceSize {
                 var modified = false
                 _ = try runtimeVisitSourceIterableValues(from: collectionRaw) { value in
                     if set.remove(rawValue: value.legacyRawValue) { modified = true }
