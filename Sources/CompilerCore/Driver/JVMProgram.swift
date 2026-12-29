@@ -3,11 +3,6 @@ public struct JVMValue {
     public let type: JVMValueType
 }
 
-public enum JVMConstant: Sendable {
-    case int(Int32), long(Int64), float(Float), double(Double), boolean(Bool), string(String)
-    case null
-}
-
 public struct JVMFunctionReference {
     public let name: String
     public let parameters: [JVMValueType]
@@ -352,43 +347,6 @@ public struct JVMExceptionHandler {
     public let type: String?
 }
 
-public indirect enum JVMKotlinType {
-    case named(String, [JVMKotlinTypeArgument], nullable: Bool)
-    case parameter(Int, nullable: Bool, definitelyNotNull: Bool)
-    case flexible(JVMKotlinType, JVMKotlinType)
-    case function([JVMKotlinType], JVMKotlinType, receiver: JVMKotlinType?, nullable: Bool, isSuspend: Bool = false, context: [JVMKotlinType] = [], isComposable: Bool = false)
-}
-public struct JVMKotlinTypeArgument {
-    public let type: JVMKotlinType?
-    public let variance: Int
-    public init(type: JVMKotlinType?, variance: Int) { self.type = type; self.variance = variance }
-}
-public struct JVMTypeParameter {
-    public let id: Int
-    public let name: String
-    public let variance: Int
-    public let bounds: [JVMKotlinType]
-    public let signature: String
-    public var annotations: [JVMAnnotation] = []
-    public var isReified = false
-}
-
-public struct JVMAnnotation: Sendable {
-    public let descriptor: String
-    public var values: [(String, JVMAnnotationValue)]
-    public var visible: Bool = true
-    public init(descriptor: String, values: [(String, JVMAnnotationValue)] = [], visible: Bool = true) {
-        self.descriptor = descriptor; self.values = values; self.visible = visible
-    }
-}
-public indirect enum JVMAnnotationValue: Sendable {
-    case constant(JVMConstant)
-    case integral(Int32, UInt8)
-    case enumEntry(String, String)
-    case classType(String)
-    case array([JVMAnnotationValue])
-    case annotation(JVMAnnotation)
-}
 public struct JVMTypeAlias {
     public let name: String
     public let modifiers: Modifiers
