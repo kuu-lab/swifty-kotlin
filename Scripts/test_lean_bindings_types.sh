@@ -1288,6 +1288,36 @@ except ValueError as error:
 else:
     raise AssertionError("accepted incompatible product layout")
 
+imported_method_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
+ 'signature': {'abi': 'borrowedMultiQueryScan',
+               'callbacks': [{'function': 'ParserProofs.Runtime.ImportedMethodResolutionFFI.readWord',
+                              'parameters': ['USize', 'USize'],
+                              'result': 'UInt64'},
+                             {'function': 'ParserProofs.Runtime.ImportedMethodResolutionFFI.readSignature',
+                              'parameters': ['USize', 'UInt8', 'USize'],
+                              'result': 'IO ByteArray'},
+                             {'function': 'ParserProofs.Runtime.ImportedMethodResolutionFFI.loadShape',
+                              'parameters': ['USize', 'USize'],
+                              'result': 'IO UInt64'}],
+               'function': 'ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve',
+               'parameters': ['USize', 'USize', 'UInt64', 'UInt8'],
+               'result': 'IO UInt64'}}
+Generate.generate([imported_method_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "arg0 > SIZE_MAX / 5" in dispatch
+assert "size_t word_count = 5 * arg0;" in dispatch
+assert "kswiftk_lean_bridge_copy_bytes(bytes, count)" in dispatch
+assert "UnsafeMutableRawPointer, UInt8, Int, UnsafeMutablePointer<Int>) -> UnsafeRawPointer?" in swift
+bad = json.loads(json.dumps(imported_method_op))
+bad["signature"]["callbacks"][1]["result"] = "IO UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted incompatible signature callback result")
+
 annotation_value_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
  'signature': {'abi': 'borrowedQueryScan',
                'callback': {'function': 'ParserProofs.Runtime.JVMAnnotationValue.byteAt',
@@ -2310,6 +2340,28 @@ def run (context : USize) (index : UInt64) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.KlibPublicSignatureFFI
 
+namespace ParserProofs.Runtime.ImportedMethodResolutionFFI
+@[extern "kswiftk_lean_imported_method_read_word"]
+opaque readWord (context index : USize) : UInt64
+@[extern "kswiftk_lean_imported_method_read_signature"]
+opaque readSignature (context : USize) (source : UInt8) (index : USize) : IO ByteArray
+@[extern "kswiftk_lean_imported_method_load_shape"]
+opaque loadShape (context : USize) (index : USize) : IO UInt64
+@[export kswiftk_lean_imported_method_resolve]
+def resolve (context count : USize) (arity : UInt64) (isSuspend : UInt8) : IO UInt64 := do
+  if count == 0 then return 0
+  let word := readWord context 0
+  if word == 0 then return 0
+  let signature ← readSignature context 0 0
+  let shape ← loadShape context count
+  let next ← readSignature context 1 (USize.ofNat arity.toNat)
+  if isSuspend != 0 then
+    let invalid := readWord context (count * 5)
+    if invalid != 0 then return 0
+  if signature.data == #[255,0] && next.data == #[1,0] && shape == 0xffffffffffffffff then return word
+  return 0
+end ParserProofs.Runtime.ImportedMethodResolutionFFI
+
 namespace ParserProofs.Runtime.JVMAnnotationValue
 @[extern "kswiftk_lean_jvm_annotation_byte_at"]
 opaque byteAt (context index : USize) : UInt8
@@ -2587,6 +2639,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
+#describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve ParserProofs.Runtime.ImportedMethodResolutionFFI.readWord ParserProofs.Runtime.ImportedMethodResolutionFFI.readSignature ParserProofs.Runtime.ImportedMethodResolutionFFI.loadShape
 #describe borrowedQueryScan ParserProofs.Runtime.JVMAnnotationValue.compute ParserProofs.Runtime.JVMAnnotationValue.byteAt
 #describe borrowedQueryScan ParserProofs.Runtime.JVMAnnotationValue.constantBits ParserProofs.Runtime.JVMAnnotationValue.byteAt
 #describe borrowedQueryScan ParserProofs.Runtime.InlineSnapshotSchedulingFFI.scheduleSnapshots ParserProofs.Runtime.InlineSnapshotSchedulingFFI.readDependencies
@@ -2705,6 +2758,7 @@ extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
+extern lean_object *kswiftk_lean_imported_method_resolve(size_t, size_t, uint64_t, uint8_t);
 extern lean_object *kswiftk_lean_jvm_annotation_value_compute(size_t, size_t, uint8_t);
 extern uint64_t kswiftk_lean_jvm_annotation_constant_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_inline_snapshot_schedule(size_t, lean_object *);
@@ -2718,8 +2772,10 @@ bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
     const uint64_t *input, size_t input_count, uint64_t *output, size_t capacity,
     kswiftk_lean_word_plan_compute compute);
-#endif
 EOF
+printf '#include <string.h>\n' >> "$lean_proj/BridgeSupport.h"
+sed -n '/^static inline lean_object \*kswiftk_lean_bridge_copy_bytes(/,/^}/p' "$REPO_ROOT/Sources/LeanParser/BridgeSupport.h" >> "$lean_proj/BridgeSupport.h"
+printf '#endif\n' >> "$lean_proj/BridgeSupport.h"
 
 cat > "$lean_proj/TestBridge.c" <<'EOF'
 #include "BridgeSupport.h"
@@ -4038,6 +4094,43 @@ withUnsafeMutablePointer(to:&klibPublicState) { state in
     state.pointee = KlibPublicState(tag:255,write:true)
     precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
     precondition(state.pointee.trace == [UInt64.max,8])
+}
+let importedMethod = ImportedMethodBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct ImportedMethodState { let bytes:UnsafeMutablePointer<UInt8>; var trace:[UInt64] = []; var bad:Bool = false }
+let importedRead: ImportedMethodBorrowedMultiQueryScan.Query1 = { p,source,index,count in
+    let state=p.assumingMemoryBound(to:ImportedMethodState.self)
+    precondition(count.pointee == 0)
+    state.pointee.trace += [0,UInt64(source),UInt64(bitPattern:Int64(index))]
+    count.pointee=2
+    return state.pointee.bad ? nil : UnsafeRawPointer(state.pointee.bytes)
+}
+let importedLoad: ImportedMethodBorrowedMultiQueryScan.Query2 = { p,index in
+    let state=p.assumingMemoryBound(to:ImportedMethodState.self)
+    state.pointee.trace += [1,UInt64(index)]
+    state.pointee.bytes[0]=1
+    return UInt64.max
+}
+let importedBytes=UnsafeMutablePointer<UInt8>.allocate(capacity:2)
+importedBytes.initialize(repeating:0,count:2)
+defer {importedBytes.deinitialize(count:2);importedBytes.deallocate()}
+var importedState=ImportedMethodState(bytes:importedBytes)
+withUnsafeMutablePointer(to:&importedState) { state in
+    failPreparation(1)
+    precondition(importedMethod.call(nil,0,0,0,state,importedRead,importedLoad) == UInt64.max)
+    failPreparation(0)
+    precondition(importedMethod.call(nil,0,0,0,state,importedRead,importedLoad) == 0)
+    precondition(importedMethod.call(nil,-1,0,0,state,importedRead,importedLoad) == UInt64.max)
+    precondition(state.pointee.trace.isEmpty)
+    [UInt64.max-1,0,0,0,0].withUnsafeBufferPointer { words in
+        for flag in [UInt8(0),1] {
+            importedBytes[0]=255
+            state.pointee.trace=[]
+            precondition(importedMethod.call(words.baseAddress,1,UInt64.max,flag,state,importedRead,importedLoad) == (flag == 0 ? UInt64.max-1 : UInt64.max))
+            precondition(state.pointee.trace == [0,0,0,1,1,0,1,UInt64.max])
+        }
+        state.pointee.bad=true
+        precondition(importedMethod.call(words.baseAddress,1,0,0,state,importedRead,importedLoad) == UInt64.max)
+    }
 }
 let annotationValue = JVMAnnotationValueBorrowedByteQuery(resolve: LeanParser.resolve)!
 let annotationConstant = JVMAnnotationConstantBorrowedByteQuery(resolve: LeanParser.resolve)!

@@ -90,6 +90,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
     if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
+    if io == ``IO && value == ``ByteArray then return (parameters, "IO ByteArray")
     unless io == ``IO && [``UInt64, ``UInt32, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
     return (parameters, "IO " ++ value.toString)
@@ -220,6 +221,9 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
           parameters == ["USize", "UInt8", "UInt64"] && result == "IO UInt64" &&
           shapes == #[(["USize", "UInt8", "UInt64", "UInt64"], "IO UInt64"),
             (["USize", "UInt64", "UInt64"], "IO Unit")] ||
+          parameters == ["USize", "USize", "UInt64", "UInt8"] && result == "IO UInt64" &&
+          shapes == #[(["USize", "USize"], "UInt64"), (["USize", "UInt8", "USize"], "IO ByteArray"),
+            (["USize", "USize"], "IO UInt64")] ||
           parameters == ["USize", "USize", "UInt32"] && result == "IO Bool" &&
           shapes == #[(["USize", "USize"], "UInt64"), (["USize", "USize"], "UInt32"),
             (["USize", "USize"], "UInt32"), (["USize", "UInt32", "UInt32"], "Bool"),
@@ -258,7 +262,8 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
   if env.getModuleIdxFor? thirdName != env.getModuleIdxFor? operationName then
     throwError "borrowedMultiQueryScan transform or callback must belong to the operation's imported module"
   let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo thirdName).type
-  if (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
+  if (inputs == ["USize", "USize"] && output == "IO UInt64") ||
+      (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
       (inputs == ["USize", "UInt64"] && output == "IO Unit") then
     describeBorrowedMultiQueries fn #[first, second, third] none
   else
