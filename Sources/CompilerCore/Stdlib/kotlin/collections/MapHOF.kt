@@ -353,31 +353,41 @@ public operator fun <K, V> Map<out K, V>.plus(pairs: Array<out Pair<K, V>>): Map
     return result as Map<K, V>
 }
 
+@PublishedApi
+internal fun <K, V> Map<K, V>.optimizeReadOnlyMap(): Map<K, V> {
+    if (size == 0) return emptyMap<K, V>()
+    if (size == 1) {
+        val entry = entries.iterator().next()
+        return mapOf(Pair(entry.key, entry.value))
+    }
+    return this
+}
+
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.minus(key: K): Map<K, V> {
     val typedSource = this as Map<K, V>
     val result = typedSource.toMutableMap()
     result.remove(key)
-    return result as Map<K, V>
+    return (result as Map<K, V>).optimizeReadOnlyMap()
 }
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.minus(keys: Iterable<K>): Map<K, V> {
     val result = (this as Map<K, V>).toMutableMap()
     result.keys.removeAll(keys)
-    return result as Map<K, V>
+    return (result as Map<K, V>).optimizeReadOnlyMap()
 }
 
 @Suppress("UNCHECKED_CAST")
 public operator fun <K, V> Map<out K, V>.minus(keys: Array<out K>): Map<K, V> {
-    val result = this.toMutableMap()
-    for (key in keys) result.remove(key)
-    return result as Map<K, V>
+    val result = (this as Map<K, V>).toMutableMap()
+    result.keys.removeAll(keys)
+    return (result as Map<K, V>).optimizeReadOnlyMap()
 }
 
 @Suppress("UNCHECKED_CAST")
 public operator fun <K, V> Map<out K, V>.minus(keys: Sequence<K>): Map<K, V> {
-    val result = this.toMutableMap()
-    for (key in keys) result.remove(key)
-    return result as Map<K, V>
+    val result = (this as Map<K, V>).toMutableMap()
+    result.keys.removeAll(keys)
+    return (result as Map<K, V>).optimizeReadOnlyMap()
 }

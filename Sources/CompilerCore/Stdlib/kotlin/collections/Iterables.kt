@@ -220,8 +220,7 @@ public inline fun <T, K, V> Iterable<T>.groupBy(
 public inline fun <T, R> Iterable<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) result.add(nestedIterator.next())
+        result.addAll(transform(element))
     }
     return result
 }
