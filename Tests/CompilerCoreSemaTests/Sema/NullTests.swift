@@ -202,14 +202,6 @@ struct NullAssertionExpectedTypeTests {
 
 @Suite
 struct NullComparisonSmartCastTests {
-    private func makeContextWithoutStdlib(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test func nullSmartCastOriginal() throws {
         let ctx = try semaContext(from: """
         fun String?.foo() = this ?: "OK"
@@ -263,7 +255,7 @@ struct NullComparisonSmartCastTests {
     }
 
     @Test func safeCallEqualityWithNonNullValueNarrowsReceiver() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class N(var color: Int)
         fun test(u: N?) {
             if (u?.color == 1) {
@@ -277,7 +269,7 @@ struct NullComparisonSmartCastTests {
     }
 
     @Test func safeCallNullComparisonNarrowsOnlyTheNonNullResultBranch() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class N(var color: Int)
         fun test(u: N?) {
             if (u?.color != null) {
@@ -293,7 +285,7 @@ struct NullComparisonSmartCastTests {
     }
 
     @Test func safeCallEqualityDoesNotNarrowForNullableOrUnequalComparands() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class N(val color: Int)
         fun test(u: N?, expected: Int?) {
             if (u?.color == expected) {
@@ -309,7 +301,7 @@ struct NullComparisonSmartCastTests {
     }
 
     @Test func notNullBranchDoesNotSmartCastToNothing() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         fun String?.foo() = this ?: "OK"
         fun fromInt(x: Int?): String {
             if (x != null) {

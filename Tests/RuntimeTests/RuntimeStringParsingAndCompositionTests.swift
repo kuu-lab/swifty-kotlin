@@ -264,22 +264,13 @@ struct RuntimeStringSplitJoinTests {
         runtimeSequenceSourceElements(from: sequenceRaw)?.map(runtimeStringFromRaw)
     }
 
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(value.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
-        }
-    }
-
     private func withFlatStrings<T>(
         _ value: String,
         _ other: String,
         _ body: (UnsafePointer<UInt8>?, Int, Int, Int, UnsafePointer<UInt8>?, Int, Int, Int) -> T
     ) -> T {
-        withFlatString(value) { data, length, byteCount, hash in
-            withFlatString(other) { otherData, otherLength, otherByteCount, otherHash in
+        withRuntimeTestScopedFlatString(value) { data, length, byteCount, hash in
+            withRuntimeTestScopedFlatString(other) { otherData, otherLength, otherByteCount, otherHash in
                 body(data, length, byteCount, hash, otherData, otherLength, otherByteCount, otherHash)
             }
         }

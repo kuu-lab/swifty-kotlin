@@ -12,8 +12,7 @@ struct BackendSubPhaseTimingTests {
         let emit: EmitMode = emitName == "llvm" ? .llvmIR : (emitName == "object" ? .object : .library)
         let optLevel = try #require(OptimizationLevel(rawValue: optValue))
         try withTemporaryFile(contents: "fun twice(x: Int): Int = x * 2\nfun main(): Int = twice(21)") { path in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
             let output = directory.appendingPathComponent(
                 emit == .library ? "output.kklib" : (emit == .llvmIR ? "output.ll" : "output.o")
@@ -57,8 +56,7 @@ struct BackendSubPhaseTimingTests {
     @Test
     func testExecutableRecordsLinkBreakdownAndRuns() throws {
         try withTemporaryFile(contents: "fun twice(x: Int): Int = x * 2\nfun main(): Int = twice(21)") { path in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
             let output = directory.appendingPathComponent("app").path
             let ctx = try makeContext(path: path, output: output, emit: .executable, optLevel: .O0)

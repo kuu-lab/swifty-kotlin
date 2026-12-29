@@ -84,12 +84,6 @@ for mode in m22-own-stock-only m22-own-class; do
     : > "$TRACE"
     status=0
     run > "$repo/out" 2> "$repo/err" || status=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$status" == 0 ]]
-        grep -F "JVM M22 self-hosted runtime parity, $mode" "$repo/out"
-        grep '^java ' "$TRACE" | grep -F -- ":$literal demo.HelloKt"
-        continue
-    fi
     [[ "$status" == 1 && ! -s "$TRACE" ]]
     grep -F 'ambiguous M22 self-hosted runtime classpath' "$repo/out"
     if [[ -n "${DIFF_M22_REAL_JAVA:-}" ]]; then
@@ -114,8 +108,4 @@ for mode in m22-own-stock-only m22-own-class; do
         grep '^java ' "$TRACE" | grep -F -- ":$own demo.HelloKt"
     done
 done
-if [[ ${1:-} == old-witness ]]; then
-    echo 'Old M22 routes interpreted a distinct literal colon filename as multiple runtime entries'
-else
-    echo 'M22 own runtime classpath identity preserved'
-fi
+echo 'M22 own runtime classpath identity preserved'

@@ -27,6 +27,18 @@ package enum JVMStdlibCatalog {
             return facades
         }
     }
+    /// Explicit ABI/member registration still needed for authored legacy
+    /// declarations. File naming does not select these binding contracts.
+    enum LegacyTextLibraryBinding: String, Decodable, Sendable {
+        case nominalMembers
+        case collections
+        case regex
+    }
+
+    enum ConsumerCapability: String, Decodable, Sendable {
+        case kotlinPath
+    }
+
     struct Declaration: Decodable, Sendable {
         let path: String
         let virtualPath: String
@@ -34,6 +46,10 @@ package enum JVMStdlibCatalog {
         /// Legacy function owner only; unlike runtimeFacade, this does not
         /// register the declaration's inline bodies or properties.
         let legacyFunctionFacade: String?
+        /// An exact source function's facade can differ from its declaration
+        /// group's ordinary facade (e.g. Sequence.toMap).
+        let legacyFunctionFacadeOverrides: [String: String]?
+        let legacyTextLibraryBinding: LegacyTextLibraryBinding?
         let commonSource: Bool?
         let runtimeFacade: String?
         /// This declaration may use the legacy text operation table when no facade applies.
@@ -44,9 +60,25 @@ package enum JVMStdlibCatalog {
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
+        /// Optional library availability is declared by the catalog, never
+        /// inferred from the declaration's physical or virtual filename.
+        let consumerCapability: ConsumerCapability?
+
+        func isAvailableToConsumer(usesKotlinPath: Bool) -> Bool {
+            switch consumerCapability {
+            case .kotlinPath: usesKotlinPath
+            case nil: true
+            }
+        }
         /// The legacy visitor records only the inline function body for these
         /// consumer declaration files; an explicit facade remains independent.
         let legacyInlineBodyOnly: Bool?
+
+        var needsTextLibraryBinding: Bool {
+            runtimeFacade != nil || legacyFunctionFacade != nil
+                || legacyTextLibraryBinding != nil
+                || (excludeFromStdlibBuild && legacyInlineBodyOnly == true)
+        }
     }
     static func resourceRoot() throws -> URL {
         do {
@@ -63,8 +95,12 @@ package enum JVMStdlibCatalog {
     // declaration injection and code emission, including callable references.
     private static let bundledManifest: Result<Manifest, Error> = Result {
         let root = try resourceRoot().appendingPathComponent("jvm")
-        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("manifest.json")))
-        guard manifest.schemaVersion == 1 else { throw JVMFrontendError(message: "Unsupported JVM stdlib source manifest version.") }
+        return try decodeManifest(Data(contentsOf: root.appendingPathComponent("manifest.json")))
+    }
+
+    static func decodeManifest(_ data: Data) throws -> Manifest {
+        let manifest = try JSONDecoder().decode(Manifest.self, from: data)
+        guard manifest.schemaVersion == 2 else { throw JVMFrontendError(message: "Unsupported JVM stdlib source manifest version.") }
         let paths = manifest.declarations.map(\.virtualPath)
         guard paths.count == Set(paths).count else { throw JVMFrontendError(message: "Duplicate JVM stdlib declaration path.") }
         return manifest
@@ -161,11 +197,13 @@ package enum JVMStdlibCatalog {
         let declarations = try manifest().declarations
         let optionalIdentifiers = Set(declarations.flatMap { $0.consumerIdentifiers ?? [] })
         let referencedIdentifiers = ctx.options.stdlibOnly ? [] : sourceReferences(to: optionalIdentifiers, in: ctx)
+        let usesKotlinPath = !ctx.options.stdlibOnly
+            && declarations.contains { $0.consumerCapability == .kotlinPath }
+            && userSourcesUseKotlinPath(in: ctx)
         for declaration in declarations {
             if ctx.options.stdlibOnly && declaration.excludeFromStdlibBuild { continue }
             if !ctx.options.stdlibOnly && declaration.onlyForStdlibBuild == true { continue }
-            if !ctx.options.stdlibOnly, Self.isKotlinPathDeclaration(declaration.path),
-               !userSourcesUseKotlinPath(in: ctx) {
+            if !ctx.options.stdlibOnly, !declaration.isAvailableToConsumer(usesKotlinPath: usesKotlinPath) {
                 continue
             }
             if let identifiers = declaration.consumerIdentifiers,
@@ -181,6 +219,9 @@ package enum JVMStdlibCatalog {
                 ctx.jvmTextOperationFallbackFiles.insert(file)
             }
             ctx.jvmStdlibDeclarationFiles.insert(file)
+            if declaration.needsTextLibraryBinding {
+                ctx.jvmTextLibraryBindings[file] = declaration
+            }
             if declaration.runtimeFacade != nil {
                 ctx.externalJVMFacadeFiles.insert(file)
             }
@@ -190,20 +231,22 @@ package enum JVMStdlibCatalog {
         }
     }
 
+    /// AbstractList is the authored Kotlin ABI surface, even when a matching
+    /// classfile member uses a platform signature. Require real catalog
+    /// ownership and the nominal identity rather than the virtual filename.
+    static func preservesAuthoredMemberSignature(file: FileID, ownerFQName: [InternedString],
+                                                  in ctx: CompilationContext) -> Bool {
+        ctx.jvmStdlibDeclarationFiles.contains(file)
+            && ownerFQName == ["kotlin", "collections", "AbstractList"].map(ctx.interner.intern)
+    }
+
     private static func userSourcesUseKotlinPath(in ctx: CompilationContext) -> Bool {
         for file in ctx.sourceManager.fileIDs()
-        where ctx.sourceManager.origin(of: file) == .user
-            && !ctx.sourceManager.path(of: file).hasPrefix("<kswiftk-jvm>/")
-        {
+        where ctx.sourceManager.origin(of: file) == .user {
             let source = String(decoding: ctx.sourceManager.contents(of: file), as: UTF8.self)
             if JVMJDKClasspath.usesKotlinPath(in: source) { return true }
         }
         return false
-    }
-
-    private static func isKotlinPathDeclaration(_ path: String) -> Bool {
-        path.hasPrefix("kotlin/io/path/")
-            || path == "declarations/KotlinIoPath.kt"
     }
 
     private static func sourceReferences(to identifiers: Set<String>, in ctx: CompilationContext) -> Set<String> {

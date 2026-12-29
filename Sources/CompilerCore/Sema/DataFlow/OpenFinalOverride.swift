@@ -66,7 +66,8 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func validateInferredOverrideReturnTypes(
+    func validateInferredOverrides(
+        kind: DeferredMemberKind,
         ast: ASTModule,
         symbols: SymbolTable,
         bindings: BindingTable,
@@ -81,10 +82,10 @@ extension DataFlowSemaPhase {
             compilationModuleName: compilationModuleName
         )
 
-        validateDeferredMembers(ctx: ctx, kind: .functions)
+        validateDeferredMembers(ctx: ctx, kind: kind)
     }
 
-    private enum DeferredMemberKind {
+    enum DeferredMemberKind {
         case functions
         case properties
     }
@@ -274,24 +275,6 @@ extension DataFlowSemaPhase {
             parentFilter: parentFilter,
             ctx: ctx
         )
-    }
-
-    func validateInferredPropertyTypeOverrides(
-        ast: ASTModule,
-        symbols: SymbolTable,
-        bindings: BindingTable,
-        types: TypeSystem,
-        diagnostics: DiagnosticEngine,
-        interner: StringInterner,
-        compilationModuleName: String
-    ) {
-        let ctx = OpenFinalOverrideContext(
-            ast: ast, symbols: symbols, bindings: bindings, types: types,
-            diagnostics: diagnostics, interner: interner,
-            compilationModuleName: compilationModuleName
-        )
-
-        validateDeferredMembers(ctx: ctx, kind: .properties)
     }
 
     private func validateExplicitPropertyTypeOverrideAgainstInferredParent(

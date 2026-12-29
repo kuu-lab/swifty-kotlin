@@ -239,7 +239,7 @@ extension CallTypeChecker {
         // admitted for a Map receiver — they previously bound a result type
         // with no callee and lowered to undefined symbols (LINK-0001).
         if isMapReceiver {
-            return knownNames.mapMembers.contains(memberName)
+            return false
         }
         return collectionMembers.contains(memberName)
     }
@@ -317,7 +317,7 @@ extension CallTypeChecker {
         if surfaceSpecs.contains(where: { $0.arity.accepts(argCount) }) {
             return true
         }
-        if isMapReceiver, !knownNames.mapMembers.contains(memberName) {
+        if isMapReceiver {
             return false
         }
         switch memberName {
@@ -431,8 +431,7 @@ extension CallTypeChecker {
             || memberName == knownNames.retainAll
         let isElementMember = !isMapReceiver
             && (memberName == knownNames.add
-                || memberName == knownNames.remove
-                || memberName == knownNames.contains)
+                || memberName == knownNames.remove)
         guard isContainsAll || isBulkMutation || isElementMember,
               args.count == 1,
               !args[0].isSpread

@@ -157,8 +157,12 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (exponent < 0) {
             throw ArithmeticException("Negative exponent")
         }
-        var result = ONE
-        var factor = this
+        return multiplyPower(ONE, this, exponent)
+    }
+
+    private fun multiplyPower(initial: BigInteger, base: BigInteger, exponent: Int): BigInteger {
+        var result = initial
+        var factor = base
         var remaining = exponent
         while (remaining > 0) {
             if (remaining % 2 != 0) {
@@ -233,19 +237,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
                 throw ArithmeticException("BigInteger would overflow supported range")
             }
         }
-        var result = this
-        var factor = valueOf(2L)
-        var remaining = n
-        while (remaining > 0) {
-            if (remaining % 2 != 0) {
-                result = result.multiply(factor)
-            }
-            remaining /= 2
-            if (remaining > 0) {
-                factor = factor.multiply(factor)
-            }
-        }
-        return result
+        return multiplyPower(this, valueOf(2L), n)
     }
 
     public fun shiftRight(n: Int): BigInteger = shiftLeft(-n)

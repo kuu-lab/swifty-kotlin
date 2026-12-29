@@ -7,8 +7,7 @@ import Testing
 struct AnnotationTargetMetadataFactoryTests {
     @Test(arguments: [false, true], [0, 2])
     func factoriesResolveEnumDependencies(fromSource: Bool, optimization: Int) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -51,8 +50,7 @@ struct CapturedCallbackExceptionTests {
     func sourceCapturedCallbacksPropagateExceptionsLikeJVM(optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let fixture = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/CapturedCallbackExceptions/captured_callback_exceptions.kt")
         let input = directory.appendingPathComponent("callbacks.kt").path

@@ -66,8 +66,8 @@ struct PropertyAccessorParsingTests {
         #expect(property.setter == nil)
     }
 
-    @Test(arguments: ["(Int) -> Int", "String.(Int) -> Int"])
-    func inlineExpressionGetterRetainsFunctionTypeBeforeLambda(_ type: String) throws {
+    @Test(arguments: [("(Int) -> Int", false), ("String.(Int) -> Int", true)])
+    func inlineExpressionGetterRetainsFunctionTypeBeforeLambda(_ type: String, expectsReceiver: Bool) throws {
         let (ast, ctx) = try buildASTModule(from: """
         class Holder {
             val callback: \(type) get() = { it }
@@ -80,7 +80,7 @@ struct PropertyAccessorParsingTests {
             return
         }
         #expect(parameters.count == 1)
-        #expect((receiver != nil) == type.hasPrefix("String"))
+        #expect((receiver != nil) == expectsReceiver)
         #expect(property.initializer == nil)
         guard case let .expr(expression, _) = property.getter?.body,
               case .lambdaLiteral = ast.arena.expr(expression) else {

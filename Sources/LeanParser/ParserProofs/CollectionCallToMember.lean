@@ -149,11 +149,9 @@ def rewriteCode (input : Input) : UInt8 :=
   if input.receiverIsTrackedList == 0 then rewriteNone else
   match input.operation.toNat, input.argumentCount.toNat with
   | 1, 2 => if input.otherIsGenericKotlinArray == 0 then rewriteZip else rewriteNone
-  | 1, 3 => if input.otherIsGenericKotlinArray == 0 then rewriteZipTransform else rewriteNone
-  | 1, 4 => if input.otherIsGenericKotlinArray == 0 then rewriteZipTransform else rewriteNone
+  | 1, 3 | 1, 4 => if input.otherIsGenericKotlinArray == 0 then rewriteZipTransform else rewriteNone
   | 2, 1 => rewriteZipWithNext
-  | 2, 2 => rewriteZipWithNextTransform
-  | 2, 3 => rewriteZipWithNextTransform
+  | 2, 2 | 2, 3 => rewriteZipWithNextTransform
   | _, _ => rewriteNone
 
 def isTransformRewrite (code : UInt8) : Bool :=

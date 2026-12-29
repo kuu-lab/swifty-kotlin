@@ -29,7 +29,7 @@ extension JVMBackendTests {
     }
     @Test
     func arrayConstructorsInlineAndPreserveReifiedComponents() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Scripts/diff_cases")
+        let fixtures = backendIntegrationRepositoryRoot(from: #filePath).appendingPathComponent("Scripts/diff_cases")
         let markedSource = try String(contentsOf: fixtures.appendingPathComponent("array_constructor_reified_contracts_jvm.kt"), encoding: .utf8)
         // Keep the exact original input for the official-runtime compiler contract.
         try #require(markedSource.hasPrefix("// DIFF_JVM\n"))

@@ -338,6 +338,7 @@ theorem annotationTypeArgumentIgnoresAnglesInExpressionGroups
   · simp [annotationTypeArgumentEnd, opening, nested, GroupDepth.step]
   · simp [annotationTypeArgumentEnd, closing, nested, GroupDepth.step]
 
+-- @describe borrowedTokenScan TypeArguments.FFI.annotationTypeArgumentEndFrom
 @[export kswiftk_lean_annotation_type_argument_end]
 def annotationTypeArgumentEndFrom (context count start : USize) : IO UInt64 :=
   let input := callbackInput context count

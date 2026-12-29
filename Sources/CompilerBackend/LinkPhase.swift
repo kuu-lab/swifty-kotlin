@@ -316,8 +316,7 @@ final class LinkPhase: CompilerPhase {
             return CodegenRuntimeSupport.targetTripleString(target)
         }
         if target.vendor == "apple", target.os == "macosx" {
-            let minimumVersion = target.arch == "arm64" ? "11.0" : "10.9"
-            return CodegenRuntimeSupport.targetTripleString(target) + minimumVersion
+            return CodegenRuntimeSupport.targetTripleString(target) + "26.0"
         }
         return CodegenRuntimeSupport.targetTripleString(target)
     }

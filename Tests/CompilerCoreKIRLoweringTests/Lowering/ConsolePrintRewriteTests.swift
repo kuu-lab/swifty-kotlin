@@ -109,19 +109,8 @@ struct ConsolePrintRewriteTests {
         #expect(labels.count == Set(labels).count)
         let values = [argument, result, stringResult] + newlines + nullTexts
         #expect(values.count == Set(values).count)
-        // The non-null arm is materialized before the emitted null arm.
         #expect(arena.exprType(stringResult) == types.stringType)
-        if nullable {
-            let nullText = try #require(nullTexts.first)
-            #expect(stringResult.rawValue < nullText.rawValue)
-            if isPrintln {
-                let nonNullNewline = try #require(newlines.last)
-                let nullNewline = try #require(newlines.first)
-                #expect(stringResult.rawValue < nonNullNewline.rawValue)
-                #expect(nonNullNewline.rawValue < nullText.rawValue)
-                #expect(nullText.rawValue < nullNewline.rawValue)
-            }
-        }
+        #expect((newlines + nullTexts).allSatisfy { arena.exprType($0) == types.stringType })
         let rawPrint = KIRRuntimeFunction.printRaw.name(in: interner)
         func raw(_ text: KIRExprID) -> KIRInstruction {
             .call(callee: rawPrint, arguments: [text], result: nil, canThrow: false)

@@ -160,8 +160,10 @@ extension LambdaLowerer {
         {
             var ownerQueue: [SymbolID] = [receiverSymbol]
             var visitedOwners: Set<SymbolID> = []
-            while let owner = ownerQueue.first {
-                ownerQueue.removeFirst()
+            var nextOwnerIndex = 0
+            while nextOwnerIndex < ownerQueue.count {
+                let owner = ownerQueue[nextOwnerIndex]
+                nextOwnerIndex += 1
                 guard visitedOwners.insert(owner).inserted,
                       let ownerSymbol = sema.symbols.symbol(owner)
                 else {

@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct SerializationJsonPrimitiveTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -16,8 +15,7 @@ struct SerializationJsonPrimitiveTests {
 
     @Test(arguments: [(false, 0), (false, 2), (true, 0)])
     func primitiveValuesMatchPublishedJVM(fromSource: Bool, optimization: Int) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("primitive.kt").path
         let output = directory.appendingPathComponent("primitive").path
@@ -34,8 +32,7 @@ struct SerializationJsonPrimitiveTests {
 
     @Test
     func publicPrimitiveValuesCrossSeparateKlib() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()

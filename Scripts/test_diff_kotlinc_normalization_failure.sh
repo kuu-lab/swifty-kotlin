@@ -8,9 +8,7 @@ trap 'rm -rf "$repo"' EXIT
 mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/stdlib.kklib"
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-printf 'mock' > "$repo/jar/HelloKt.class" # Java execution is mocked below.
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 printf 'fun main() {}\n' > "$repo/probe.kt"
 export REAL_TR="$(command -v tr)" PATH="$repo/bin:$PATH" MOCK_JAR="$repo/mock.jar"
 cat > "$repo/bin/tr" <<'TR'
@@ -65,14 +63,9 @@ run() { bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt"; }
 export FAIL_NORMALIZE=1 REFERENCE_OUTPUT='REFERENCE\n' CANDIDATE_OUTPUT='CANDIDATE\n'
 rc=0
 run > "$repo/out" 2> "$repo/err" || rc=$?
-if [[ ${1:-} == old-witness ]]; then
-    [[ "$rc" == 0 ]]
-    grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-else
-    [[ "$rc" == 1 ]]
-    grep -F 'could not normalize runtime stdout' "$repo/out"
-    grep -F 'Summary: total=1 failed=1 passed=0' "$repo/out"
-fi
+[[ "$rc" == 1 ]]
+grep -F 'could not normalize runtime stdout' "$repo/out"
+grep -F 'Summary: total=1 failed=1 passed=0' "$repo/out"
 export FAIL_NORMALIZE=0
 rc=0
 run > "$repo/out" 2> "$repo/err" || rc=$?
@@ -82,14 +75,9 @@ printf '// XFAIL: documented mismatch\nfun main() {}\n' > "$repo/probe.kt"
 export FAIL_NORMALIZE=2
 rc=0
 run > "$repo/out" 2> "$repo/err" || rc=$?
-if [[ ${1:-} == old-witness ]]; then
-    [[ "$rc" == 0 ]]
-    grep -F 'xfailed=1' "$repo/out"
-else
-    [[ "$rc" == 1 ]]
-    grep -F 'could not normalize runtime stdout' "$repo/out"
-    grep -F 'xfailed=0' "$repo/out"
-fi
+[[ "$rc" == 1 ]]
+grep -F 'could not normalize runtime stdout' "$repo/out"
+grep -F 'xfailed=0' "$repo/out"
 export FAIL_NORMALIZE=0
 run > "$repo/out"
 grep -F 'xfailed=1' "$repo/out"

@@ -1,3 +1,16 @@
+func functionValueCreationCallee(arity: Int, interner: StringInterner) -> InternedString? {
+    switch arity {
+    case 0: interner.intern("kk_function_create_0")
+    case 1: interner.intern("kk_function_create_1")
+    case 2: interner.intern("kk_function_create_2")
+    case 3: interner.intern("kk_function_create_3")
+    case 4: interner.intern("kk_function_create_4")
+    case 5: interner.intern("kk_function_create_5")
+    case 6: interner.intern("kk_function_create_6")
+    default: nil
+    }
+}
+
 extension LambdaLowerer {
     func emitFunctionValueTypeTag(
         _ callableExpr: KIRExprID,
@@ -58,23 +71,7 @@ extension LambdaLowerer {
         let invocationTypes = functionType.contextReceivers
             + (functionType.receiver.map { [$0] } ?? [])
             + functionType.params
-        let createCallee: InternedString
-        switch invocationTypes.count {
-        case 0:
-            createCallee = interner.intern("kk_function_create_0")
-        case 1:
-            createCallee = interner.intern("kk_function_create_1")
-        case 2:
-            createCallee = interner.intern("kk_function_create_2")
-        case 3:
-            createCallee = interner.intern("kk_function_create_3")
-        case 4:
-            createCallee = interner.intern("kk_function_create_4")
-        case 5:
-            createCallee = interner.intern("kk_function_create_5")
-        case 6:
-            createCallee = interner.intern("kk_function_create_6")
-        default:
+        guard let createCallee = functionValueCreationCallee(arity: invocationTypes.count, interner: interner) else {
             return nil
         }
 

@@ -2,8 +2,7 @@ extension DataFlowSemaPhase {
     func registerSyntheticInstantStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner,
-        bundledIndex: BundledDeclarationIndex = .empty
+        interner: StringInterner
     ) {
         let kotlinTimePkg = ensurePackage(
             path: ["kotlin", "time"],
@@ -18,29 +17,17 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        let instantType = types.make(.classType(ClassType(
+        _ = types.make(.classType(ClassType(
             classSymbol: instantSymbol,
             args: [],
             nullability: .nonNull
         )))
-
-        let longType = types.longType
-        let intType = types.intType
 
         _ = ensureSyntheticCompanionSymbol(
             ownerSymbol: instantSymbol,
             symbols: symbols,
             interner: interner
         )
-
-        let instantMethods = instantMethodRows(of: instantSymbol, type: instantType, symbols: symbols, interner: interner)
-        let instantFQName = kotlinTimePkg + [interner.intern("Instant")]
-        if !bundledIndex.contains(ownerFQName: instantFQName, name: interner.intern("__kk_instant_compare"), arity: 1) {
-            instantMethods.fn("__kk_instant_compare", "kk_instant_compare", [(name: "other", type: instantType)], ret: intType)
-        }
-        if !bundledIndex.contains(ownerFQName: instantFQName, name: interner.intern("__kk_instant_until"), arity: 1) {
-            instantMethods.fn("__kk_instant_until", "kk_instant_until", [(name: "other", type: instantType)], ret: longType)
-        }
     }
 
     func ensureSyntheticCompanionSymbol(
@@ -82,92 +69,5 @@ extension DataFlowSemaPhase {
         symbols.setParentSymbol(ownerSymbol, for: companionSymbol)
         symbols.setCompanionObjectSymbol(companionSymbol, for: ownerSymbol)
         return companionFQName
-    }
-
-    private func instantMethodRows(of ownerSymbol: SymbolID, type ownerType: TypeID, symbols: SymbolTable, interner: StringInterner) -> SyntheticMemberRows {
-        SyntheticMemberRows { name, externalLinkName, parameters, returnType in
-            self.registerInstantInstanceMethod(
-                named: name, externalLinkName: externalLinkName, returnType: returnType, parameters: parameters,
-                ownerSymbol: ownerSymbol, ownerType: ownerType, symbols: symbols, interner: interner
-            )
-        }
-    }
-
-    private func registerInstantInstanceMethod(
-        named name: String,
-        externalLinkName: String,
-        returnType: TypeID,
-        parameters: [(name: String, type: TypeID)],
-        ownerSymbol: SymbolID,
-        ownerType: TypeID,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        guard let ownerInfo = symbols.symbol(ownerSymbol) else {
-            return
-        }
-        let memberName = interner.intern(name)
-        let memberFQName = ownerInfo.fqName + [memberName]
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: memberFQName, work: { [self] in
-            registerInstantInstanceMethod(
-                named: name,
-                externalLinkName: externalLinkName,
-                returnType: returnType,
-                parameters: parameters,
-                ownerSymbol: ownerSymbol,
-                ownerType: ownerType,
-                symbols: symbols,
-                interner: interner
-            )
-        }) {
-            return
-        }
-        guard symbols.lookupAll(fqName: memberFQName).first(where: { symbolID in
-            guard let existingSignature = symbols.functionSignature(for: symbolID) else {
-                return false
-            }
-            return existingSignature.parameterTypes == parameters.map { $0.type } &&
-                existingSignature.returnType == returnType
-        }) == nil else {
-            return
-        }
-        let memberSymbol = symbols.define(
-            kind: .function,
-            name: memberName,
-            fqName: memberFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(ownerSymbol, for: memberSymbol)
-        symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
-
-        var valueParameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: memberFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(memberSymbol, for: paramSymbol)
-            valueParameterSymbols.append(paramSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: ownerType,
-                parameterTypes: parameters.map { $0.type },
-                returnType: returnType,
-                isSuspend: false,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: valueParameterSymbols.count),
-                valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count)
-            ),
-            for: memberSymbol
-        )
     }
 }

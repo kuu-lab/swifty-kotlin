@@ -145,12 +145,35 @@ extension BuildKIRRegressionTests {
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
+        let sema = try #require(ctx.sema)
+        let pointOwner = try #require(ctx.symbol("Point"))
+        let companion = try #require(sema.symbols.companionObjectSymbol(for: pointOwner))
+        let failing = try #require(ctx.symbol("Failing"))
+        func initializer(of owner: SymbolID, propertyName: String) throws -> SymbolID {
+            let property = try #require(sema.symbols.declaredChildren(of: owner).first { symbol in
+                guard let info = sema.symbols.symbol(symbol) else { return false }
+                return info.kind == .property && info.name == ctx.interner.intern(propertyName)
+            })
+            let storage = sema.symbols.backingFieldSymbol(for: property) ?? property
+            let candidates = functions.filter { function in
+                function.body.contains {
+                    if case let .storeGlobal(_, symbol) = $0 { return symbol == storage }
+                    return false
+                } && function.body.contains {
+                    if case let .loadGlobal(_, symbol) = $0 { return symbol == owner }
+                    return false
+                }
+            }
+            try #require(candidates.count == 1)
+            return try #require(candidates.first?.symbol)
+        }
+        let companionInit = try initializer(of: companion, propertyName: "NORTH")
+        let failingInit = try initializer(of: failing, propertyName: "value")
         let valueSymbol = try sourceSymbol(named: "value", in: ctx)
         let value = try #require(functions.first { $0.symbol == valueSymbol })
         let guardIndex = try #require(value.body.firstIndex {
-            if case let .call(symbol?, callee, _, _, _, _, _, _) = $0 {
-                return ctx.interner.resolve(callee).hasPrefix("__companion_lazy_init_")
-                    && functions.contains { $0.symbol == symbol }
+            if case let .call(symbol, _, _, _, _, _, _, _) = $0 {
+                return symbol == companionInit
             }
             return false
         })
@@ -162,9 +185,8 @@ extension BuildKIRRegressionTests {
         let constantSymbol = try sourceSymbol(named: "constant", in: ctx)
         let constant = try #require(functions.first { $0.symbol == constantSymbol })
         #expect(!constant.body.contains {
-            if case let .call(_, callee, _, _, _, _, _, _) = $0 {
-                return ctx.interner.resolve(callee).contains("lazy_init")
-            }
+            if case .call = $0 { return true }
+            if case .virtualCall = $0 { return true }
             return false
         })
         let collisionSymbol = try sourceSymbol(named: "collisionControl", in: ctx)
@@ -177,8 +199,8 @@ extension BuildKIRRegressionTests {
         let catchSymbol = try sourceSymbol(named: "catchControl", in: ctx)
         let catching = try #require(functions.first { $0.symbol == catchSymbol })
         let thrownSlot = try #require(catching.body.compactMap { instruction -> KIRExprID? in
-            if case let .call(_, callee, _, _, canThrow, thrownResult, _, _) = instruction,
-               ctx.interner.resolve(callee).hasPrefix("__object_lazy_init_") {
+            if case let .call(symbol, _, _, _, canThrow, thrownResult, _, _) = instruction,
+               symbol == failingInit {
                 #expect(canThrow)
                 return thrownResult
             }

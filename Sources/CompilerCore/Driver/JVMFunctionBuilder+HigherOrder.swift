@@ -181,10 +181,7 @@ extension JVMFunctionBuilder {
             let matches = try invoke(callback, signature: signature, arguments: [item], resultType: .boolean)!
             instructions.append(.jumpIfFalse(matches, advance))
             _ = try jdkCall("java/util/ArrayList", "add", [object], .boolean, receiver: list, arguments: [item])
-        case "fold":
-            let next = try invoke(callback, signature: signature, arguments: [accumulator!, item], resultType: accumulator!.type)!
-            instructions.append(.copy(next, accumulator!))
-        case "reduce":
+        case "fold", "reduce":
             let next = try invoke(callback, signature: signature, arguments: [accumulator!, item], resultType: accumulator!.type)!
             instructions.append(.copy(next, accumulator!))
         default: throw fail("Unsupported JVM higher-order operation.", id)
