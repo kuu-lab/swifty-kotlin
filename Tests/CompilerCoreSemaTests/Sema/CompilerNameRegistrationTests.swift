@@ -26,6 +26,49 @@ struct BundledPredeclarationTests {
     }
 
     @Test
+    func bundledFilenamePredeclarationRequiresAuthoredSourceAuthority() throws {
+        let inputs: [(String, String)] = [
+            ("__bundled_java/nio/charset/Charset.kt", "package java.nio.charset\nclass Charset"),
+            ("__bundled_kotlin/text/StringEncoding.kt", "package kotlin.text\ntypealias Charset = java.nio.charset.Charset\nobject Charsets"),
+            ("__bundled_java/util/Locale.kt", "package java.util\nclass Locale"),
+            ("__bundled_kotlin/collections/Set.kt", "package kotlin.collections\ninterface Set"),
+            ("ordinary-name-row.kt", "package kotlin.random\nclass Random"),
+        ]
+        for (origin, provenance, authorized): (SourceOrigin, JVMSourceProvenance?, Bool) in [
+            (.bundledStdlib, nil, true), (.residualStdlib, nil, true),
+            (.residualStdlib, .jdkPlatform, true), (.residualStdlib, .jdkStreamPlatform, true),
+            (.user, nil, false), (.residualStdlib, .importedClassfile, false),
+            (.residualStdlib, .importedProjection, false), (.residualStdlib, .pluginGenerated, false),
+        ] {
+            let context = makeCompilationContext(inputs: inputs.map(\.0), includeStdlib: false)
+            for (path, source) in inputs {
+                _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8),
+                                                  origin: origin, jvmProvenance: provenance)
+            }
+            try runFrontend(context)
+            let ast = try #require(context.ast)
+            let phase = DataFlowSemaPhase()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            types.symbolTable = symbols
+            let scopes = phase.buildFileScopes(ast: ast, symbols: symbols, interner: context.interner)
+            var predeclared: [DeclID: SymbolID] = [:]
+            phase.predeclareBundledEarlyHeaders(ast: ast, fileScopes: scopes, symbols: symbols, types: types,
+                                                sourceManager: context.sourceManager, diagnostics: context.diagnostics,
+                                                interner: context.interner, into: &predeclared)
+            let scheduled = predeclared.values.sorted { $0.rawValue < $1.rawValue }.compactMap { id in
+                symbols.symbol(id)?.fqName.map(context.interner.resolve).joined(separator: ".")
+            }
+            let expected = [
+                "kotlin.collections.Set", "java.nio.charset.Charset", "kotlin.text.Charset",
+                "kotlin.text.Charsets", "java.util.Locale", "kotlin.random.Random",
+            ]
+            #expect(scheduled == (authorized ? expected : ["kotlin.random.Random"]),
+                    "\(origin), \(String(describing: provenance)): \(scheduled)")
+        }
+    }
+
+    @Test
     func bundledHeaderCollectionPredeclaresSiblingAndInternsPartialBasenameCandidate() throws {
         let comparatorPath = "__bundled_kotlin/Comparator.kt"
         let partialSetPath = "__bundled_kotlin/collections/Set.kt"

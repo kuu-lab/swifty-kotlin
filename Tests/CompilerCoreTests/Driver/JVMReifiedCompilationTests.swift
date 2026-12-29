@@ -15,7 +15,7 @@ struct JVMReifiedClonesTests {
         #expect(!code.stackMapHasNull)
         #expect(analyzed.sites.isEmpty)
 
-        let clone = CompilerCore.JVMReifiedClone(
+        let clone = CompilerJVMABI.JVMReifiedClone(
             name: "clone", descriptor: "()V", body: body,
             patches: [.init(start: 0, end: 1, operation: .ldcClass("java/lang/String"))]
         )
