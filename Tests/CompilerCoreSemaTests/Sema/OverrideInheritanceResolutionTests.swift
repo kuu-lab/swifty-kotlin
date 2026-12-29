@@ -5,6 +5,55 @@ import Testing
 
 @Suite
 struct OverrideModifierInheritanceTests {
+    @Test
+    func kindRecordSnapshotPreservesValueOrderAndUnobservedReads() throws {
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        let types = TypeSystem()
+        func define(_ name: String, kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+            let id = interner.intern(name)
+            return symbols.define(kind: kind, name: id, fqName: [id], declSite: nil,
+                                  visibility: .public, flags: flags)
+        }
+        let first = define("first", kind: .function, flags: [.overrideMember])
+        _ = define("decoy", kind: .property, flags: [.overrideMember])
+        let imported = define("imported", kind: .function, flags: [.importedLibrary])
+        let last = define("last", kind: .function)
+        var loaded: [SymbolID] = []
+        var late: SymbolID?
+        symbols.setLazyImportedMetadataLoader { id in
+            loaded.append(id)
+            if id == imported {
+                symbols.insertFlags(.infixFunction, for: first)
+                symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.unitType), for: id)
+                late = define("late", kind: .function)
+            }
+        }
+        defer { symbols.setLazyImportedMetadataLoader(nil) }
+        let (snapshot, reads) = symbols.collectOverloadReads { symbols.symbolRecords(ofKind: .function) }
+        let expected = symbols.allSymbols().filter { $0.kind == .function }
+        #expect(snapshot.map(\.id) == [first, imported, last])
+        #expect(snapshot.map(\.id) == expected.map(\.id))
+        #expect(snapshot.map(\.flags) == expected.map(\.flags))
+        #expect(snapshot.map(\.name) == expected.map(\.name))
+        #expect(snapshot.map(\.fqName) == expected.map(\.fqName))
+        #expect(snapshot.map(\.visibility) == expected.map(\.visibility))
+        #expect(reads.symbolVersions.isEmpty)
+        #expect(loaded.isEmpty)
+        #expect(symbols.symbolRecords(ofKind: .enumClass).isEmpty)
+        let worker = symbols.makeSemaWorkerSymbols()
+        #expect(worker.symbolRecords(ofKind: .function).map(\.id) == snapshot.map(\.id))
+        _ = symbols.functionSignature(for: imported)
+        let lateID = try #require(late)
+        #expect(loaded == [imported])
+        #expect(snapshot.map(\.id) == [first, imported, last])
+        #expect(snapshot.first?.flags == [.overrideMember])
+        let updated = symbols.symbolRecords(ofKind: .function)
+        #expect(updated.map(\.id) == [first, imported, last, lateID])
+        #expect(updated.first?.flags.contains(.infixFunction) == true)
+        #expect(worker.symbolRecords(ofKind: .function).map(\.id) == snapshot.map(\.id))
+    }
+
     @Test(arguments: [false, true], [false, true])
     func diamondInheritsBothModifiers(reverseDeclarations: Bool, reverseSupertypes: Bool) throws {
         let supertypes = reverseSupertypes ? "Right, Left" : "Left, Right"

@@ -1208,6 +1208,13 @@ public final class SymbolTable {
         symbolsStorage
     }
 
+    /// Same value snapshot as `allSymbols().filter { $0.kind == kind }`,
+    /// using the insertion-ordered kind index. Access storage directly, like
+    /// allSymbols, so this traversal does not record overload-cache reads.
+    func symbolRecords(ofKind kind: SymbolKind) -> [SemanticSymbol] {
+        (byKind[kind] ?? []).map { symbolsStorage[Int($0.rawValue)] }
+    }
+
     public func symbol(_ id: SymbolID) -> SemanticSymbol? {
         let index = Int(id.rawValue)
         let result: SemanticSymbol?
