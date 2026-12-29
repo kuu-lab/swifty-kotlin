@@ -370,6 +370,7 @@ struct InputStreamCopyToSourceOwnershipTests {
                 let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
                 let publicRecords = decoded.filter { $0.fqName == "kotlin.io.copyTo" }
                 #expect(publicRecords.count == 1)
+                #expect(publicRecords.first?.receiverOwnerFQName == "java.io.InputStream")
                 #expect(publicRecords.first?.valueParameterHasDefaultValues == [false, true])
             }
         }
