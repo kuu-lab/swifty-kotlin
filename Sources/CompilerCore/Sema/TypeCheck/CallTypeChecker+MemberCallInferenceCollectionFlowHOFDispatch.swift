@@ -30,10 +30,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema: sema,
                 interner: interner,
                 ctx: ctx)
-            // Set numeric aggregates declare zero value parameters. Do not
-            // reinterpret arguments as generic HOF callbacks or manufacture a
-            // numeric result for a known nonnumeric element. Ordinary source
-            // declarations resolve the call, including lexical overloads.
+            // Set numeric aggregates inherit actual zero-argument Iterable
+            // declarations. Ordinary applicability selects numeric and lexical
+            // overloads, or rejects erased/nonnumeric receivers.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
                let receiverClass = resolveClassType(sema.types.makeNonNullable(receiverType), sema: sema),
                let receiverOwner = sema.symbols.symbol(receiverClass.classSymbol)?.fqName,
@@ -41,26 +40,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                    || receiverOwner == knownNames.kotlinCollectionsMutableSetFQName),
                receiverClass.args.count == 1
             {
-                if receiverOwner == knownNames.kotlinCollectionsMutableSetFQName {
-                    // MutableSet inherits the source-backed zero-argument Iterable aggregates.
-                    // Nonempty calls and known nonnumeric elements need ordinary applicability.
-                    if (!args.isEmpty || hasKnownNonnumericCollectionElement()),
-                    hasSourceBackedZeroArgumentIterableAggregate() {
-                        didReturnNil = true
-                        return nil
-                    }
-                } else if sema.symbols.lookupAll(fqName: [
-                    interner.intern("kotlin"), interner.intern("collections"), calleeName,
-                ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) }) {
-                    let knownNonnumericAggregate = (calleeName == knownNames.sum || args.isEmpty)
-                        && hasKnownNonnumericCollectionElement()
-                    if !args.isEmpty || (knownNonnumericAggregate && (
-                        calleeName == knownNames.sum
-                            || hasSourceBackedZeroArgumentIterableAggregate()
-                    )) {
-                        didReturnNil = true
-                        return nil
-                    }
+                if hasSourceBackedZeroArgumentIterableAggregate() {
+                    didReturnNil = true
+                    return nil
+                }
+                // Preserve the older partial-library Set compatibility route
+                // when an inherited zero-argument declaration is absent.
+                if receiverOwner == knownNames.kotlinCollectionsSetFQName,
+                   sema.symbols.lookupAll(fqName: [
+                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                   ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) }),
+                   !args.isEmpty || (calleeName == knownNames.sum && hasKnownNonnumericCollectionElement())
+                {
+                    didReturnNil = true
+                    return nil
                 }
             }
             listResultType = if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {

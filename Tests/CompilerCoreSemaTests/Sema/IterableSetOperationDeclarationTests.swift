@@ -111,7 +111,7 @@ struct IterableSetOperationDeclarationTests {
             if receiverText == "badValues" {
                 #expect(ctx.errorDiagnostics.contains {
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code)
-                        && $0.primaryRange.map { range.contains($0.start.offset) } == true
+                        && $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
                 invalidRanges.append(range)
                 continue
@@ -148,7 +148,7 @@ struct IterableSetOperationDeclarationTests {
         }
         #expect(originalRanges.count == 3)
         #expect(ctx.errorDiagnostics.filter { diagnostic in
-            diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(site.start.offset) } } == true
+            diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(SourceRange(start: site.start, end: site.start)) } } == true
         }.count == 3)
         #expect(lexicalOwners.sorted() == [
             "Collection", "Collection", "List", "List", "MutableCollection", "MutableCollection",
@@ -158,7 +158,7 @@ struct IterableSetOperationDeclarationTests {
         #expect(invalidRanges.count == 12)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
             diagnostic.primaryRange.map { site in
-                (originalRanges + invalidRanges).contains { $0.contains(site.start.offset) }
+                (originalRanges + invalidRanges).contains { $0.contains(SourceRange(start: site.start, end: site.start)) }
             } == true
         })
     }
@@ -218,7 +218,7 @@ struct IterableSetOperationDeclarationTests {
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
             } else if ["words", "flags"].contains(ctx.interner.resolve(receiverName)) {
                 let binding = try #require(sema.bindings.callBinding(for: id))
@@ -252,7 +252,7 @@ struct IterableSetOperationDeclarationTests {
         #expect(invalidRanges.count == 5)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
     }
 
@@ -265,6 +265,104 @@ struct IterableSetOperationDeclarationTests {
     ])
     func setNumericAggregatesRejectInapplicableCalls(source: String) throws {
         _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func zeroArgumentSetAggregatesSelectInheritedNumericDeclarations() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun byteAverage(xs: Set<Byte>): Double = xs.average()
+            fun shortAverage(xs: MutableSet<Short>): Double = xs.average()
+            fun intAverage(xs: Set<Int>): Double = xs.average()
+            fun longAverage(xs: MutableSet<Long>): Double = xs.average()
+            fun floatAverage(xs: Set<Float>): Double = xs.average()
+            fun doubleAverage(xs: MutableSet<Double>): Double = xs.average()
+            fun intSum(xs: Set<Int>): Int = xs.sum()
+            fun longSum(xs: MutableSet<Long>): Long = xs.sum()
+            fun floatSum(xs: Set<Float>): Float = xs.sum()
+            fun doubleSum(xs: MutableSet<Double>): Double = xs.sum()
+            fun unsignedSum(xs: Set<UInt>): UInt = xs.sum()
+            fun unsignedLongSum(xs: MutableSet<ULong>): ULong = xs.sum()
+            fun nullableAverage(xs: MutableSet<Long>?): Double? = xs?.average()
+            fun ownSum(lexical: Set<Any>): String {
+                fun Set<Any>.sum(): String = "erased lexical"
+                return lexical.sum()
+            }
+            fun ownAverage(lexical: MutableSet<Float>?): String? {
+                fun MutableSet<Float>.average(): String = "float lexical"
+                return lexical?.average()
+            }
+            fun badSetAnyAverage(bad: Set<Any>) = bad.average()
+            fun badSetNullableAnyAverage(bad: Set<Any?>) = bad.average()
+            fun badSetUnsignedAverage(bad: Set<UInt>) = bad.average()
+            fun badMutableAnyAverage(bad: MutableSet<Any>) = bad.average()
+            fun badMutableUnsignedAverage(bad: MutableSet<UInt>) = bad.average()
+            fun badSetAnySum(bad: Set<Any>) = bad.sum()
+            fun badMutableNullableAnySum(bad: MutableSet<Any?>) = bad.sum()
+            """, expecting: [.error("KSWIFTK-SEMA-0024", count: 7)], includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var declared: [String] = []
+        var lexical: [String] = []
+        var invalid = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let receiver: ExprID
+            let name: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(r, n, _, _, sr), let .safeMemberCall(r, n, _, _, sr):
+                (receiver, name, range) = (r, n, sr)
+            default:
+                continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ["sum", "average"].contains(ctx.interner.resolve(name)),
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            if ctx.interner.resolve(receiverName) == "bad" {
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                #expect(ctx.errorDiagnostics.contains { error in
+                    error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
+                })
+                invalid += 1
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(binding.parameterMapping.isEmpty)
+            let target = symbol.fqName.map(ctx.interner.resolve)
+            let expected = if case .safeMemberCall = ast.arena.expr(id) {
+                sema.types.makeNullable(signature.returnType)
+            } else {
+                signature.returnType
+            }
+            #expect(sema.bindings.exprType(for: id) == expected)
+            if ctx.interner.resolve(receiverName) == "lexical" {
+                #expect(!sema.symbols.isSourceBackedSymbol(symbol.id) || target.first == "probe")
+                lexical.append(ctx.interner.resolve(symbol.name))
+                continue
+            }
+            #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
+            #expect(target == ["kotlin", "collections", ctx.interner.resolve(name)])
+            let receiverType = try #require(signature.receiverType)
+            guard case let .classType(classType) = sema.types.kind(of: receiverType),
+                  let owner = sema.symbols.symbol(classType.classSymbol),
+                  case let .invariant(element)? = classType.args.first
+            else {
+                Issue.record("Expected concrete inherited numeric receiver")
+                continue
+            }
+            #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Iterable"])
+            declared.append(ctx.interner.resolve(name) + ":" + sema.types.renderType(element))
+        }
+        #expect(declared.sorted() == [
+            "average:Byte", "average:Double", "average:Float", "average:Int",
+            "average:Long", "average:Long", "average:Short",
+            "sum:Double", "sum:Float", "sum:Int", "sum:Long", "sum:UInt", "sum:ULong",
+        ])
+        #expect(lexical.sorted() == ["average", "sum"])
+        #expect(invalid == 7)
     }
 
     @Test func setNumericAggregatesPreserveDeclaredOverloads() throws {
@@ -324,7 +422,7 @@ struct IterableSetOperationDeclarationTests {
                     invalidRanges.append(range)
                     #expect(ctx.errorDiagnostics.contains { error in
                         ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                            && error.primaryRange.map { range.contains($0.start.offset) } == true
+                            && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                     })
                     continue
                 }
@@ -376,7 +474,7 @@ struct IterableSetOperationDeclarationTests {
         #expect(invalidRanges.count == 8)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
     }
 }
