@@ -404,7 +404,8 @@ struct ExpectActualCompatibilityTests {
                 actual object Formats { actual val ISO: Int = 1 }
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
+        assertBareLinkedActualContext(ctx)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
