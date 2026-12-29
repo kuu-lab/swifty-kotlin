@@ -639,6 +639,7 @@ public extension RuntimeABISpec {
         stringABI.nt("kk_any_member_hashCode", "raw"),
         stringABI.nt("kk_any_member_equals", "lhs rhs"),
         collectionsABI.nt("kk_structural_eq", "lhs rhs"),
+        collectionsABI.th("__kk_structural_eq_throwing", "lhs rhs outThrown"),
         stringABI.nt("__kk_string_split", "strRaw delimRaw"),
         stringABI.nt("__kk_string_split_limit", "strRaw delimRaw ignoreCaseRaw limitRaw"),
         stringABI.nt("__kk_string_toIntOrNull", "strRaw"),

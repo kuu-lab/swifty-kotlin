@@ -129,6 +129,7 @@ enum WasmRuntimeHelpers {
         "kk_op_floor_mod", "kk_op_lfloor_mod",
         "kk_structural_eq",
         "kk_structural_ne",
+        "__kk_structural_eq_throwing",
         "kk_nullable_primitive_eq",
         "kk_nullable_primitive_ne",
         "kk_tag_value_class_box",
@@ -1329,8 +1330,17 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 1
             emitCheckedAnyToStringBody(&code, ctx: ctx)
-        case "kk_structural_eq", "kk_structural_ne":
+        case "kk_structural_eq", "kk_structural_ne",
+             "__kk_structural_eq_throwing":
             extraLocals = 0
+            if name.hasSuffix("_throwing") {
+                guard argumentCount == 2 else {
+                    failureReason = .invalidArity
+                    return nil
+                }
+                code.i64Const(0)
+                code.globalSet(ctx.thrownGlobal)
+            }
             emitStructuralEqBody(
                 &code, ctx: ctx,
                 negate: name == "kk_structural_ne")

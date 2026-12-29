@@ -3295,7 +3295,55 @@ private fun caseInheritedToStringVtableSlot() {
     println(c.toString())
 }
 
+private class ErasedThrowingEquality(val failure: IllegalStateException) {
+    var calls = 0
+    override fun equals(other: Any?): Boolean {
+        calls++
+        throw failure
+    }
+    override fun hashCode(): Int = 0
+}
+
+private fun <T> erasedGenericEqual(a: T, b: T): Boolean = a == b
+private fun <T> erasedGenericUnequal(a: T, b: T): Boolean = a != b
+private fun erasedAnyEqual(a: Any?, b: Any?): Boolean = a == b
+private fun erasedAnyUnequal(a: Any?, b: Any?): Boolean = a != b
+
+private fun caseErasedStructuralEqualityThrows() {
+    val failure = IllegalStateException("original equals")
+    val a = ErasedThrowingEquality(failure)
+    val b = ErasedThrowingEquality(failure)
+    try { println(erasedGenericEqual(a, b)) }
+    catch (caught: IllegalStateException) { println("generic-eq:${caught === failure}:${a.calls}") }
+    try { println(erasedGenericUnequal(a, b)) }
+    catch (caught: IllegalStateException) { println("generic-ne:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyEqual(a, b)) }
+    catch (caught: IllegalStateException) { println("erased-eq:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyUnequal(a, b)) }
+    catch (caught: IllegalStateException) { println("erased-ne:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyEqual(a, a)) }
+    catch (caught: IllegalStateException) { println("same-object:${caught === failure}:${a.calls}") }
+    try { println(erasedAnyEqual(a, null)) }
+    catch (caught: IllegalStateException) { println("variable-null:${caught === failure}:${a.calls}") }
+    val erasedA: Any? = a
+    val erasedB: Any? = b
+    try { println(erasedA == erasedB) }
+    catch (caught: IllegalStateException) { println("local-eq:${caught === failure}:${a.calls}") }
+    try { println(erasedA != erasedB) }
+    catch (caught: IllegalStateException) { println("local-ne:${caught === failure}:${a.calls}") }
+    println(erasedA == null)
+    println(erasedA === erasedB)
+    println(erasedAnyEqual(null, a))
+    println(erasedAnyEqual(null, null))
+    println(erasedGenericEqual("a", "a"))
+    println(erasedGenericUnequal("a", "a"))
+    println(erasedAnyUnequal(1, 2))
+    println(b.calls)
+}
+
 fun main() {
+    println("[erased_structural_equality_throws]")
+    caseErasedStructuralEqualityThrows()
     println("[inherited_to_string_virtual_call]")
     caseInheritedToStringVirtualCall()
     println("[inherited_to_string_vtable_slot]")
