@@ -107,6 +107,13 @@ extension LeanBundledPredeclareRowInput {
             packageFQName: ["java", "io"], kind: .classOnly, names: ["File"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "File"]
         ),
+        // The actual Flow interface (including a vendored source declaration)
+        // must own its header before the coroutine bootstrap supplies an absent
+        // nominal and legacy collect member. No source-origin privileges change.
+        .init(
+            packageFQName: ["kotlinx", "coroutines", "flow"], kind: .interfaceOnly,
+            names: ["Flow"]
+        ),
     ]
 }
 
