@@ -191,15 +191,95 @@ struct CollectionBulkRangeArgumentConformanceTests {
             println(doubles.retainAll(1.5..2.5))
             println(ints.removeAll("x"))
             println(ints.addAll(42))
+            println(ints.addAll(unknown = arrayOf(1)))
             println(ints.retainAll(1.5..2.5))
             println(ints.contains(2..4))
             println(ints.add(2..4))
             println(ints.contains("x"))
         }
-        """, expecting: [.error(count: 18)], includeStdlib: true)
+        """, expecting: [.error(count: 19)], includeStdlib: true)
 
         let errors = ctx.errorDiagnostics
-        #expect(errors.count == 18, "\(ctx.diagnostics.diagnostics)")
+        #expect(errors.count == 19, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func bootstrapBulkAddHonorsDeclaredParameterLabels() throws {
+        _ = try semaContext(from: """
+        fun valid(c: MutableCollection<Int>, array: Array<Int>, list: List<Int>) {
+            val a: Boolean = c.addAll(elements = array)
+            val b: Boolean = c.addAll(elements = list)
+        }
+        fun lexical(c: MutableCollection<Int>, array: Array<Int>) {
+            fun MutableCollection<Int>.addAll(custom: Array<Int>): String = "own"
+            val a: String = c.addAll(custom = array)
+        }
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        fun invalid(c: MutableCollection<Int>, array: Array<Int>) {
+            c.addAll(unknown = array)
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: false)
+    }
+
+    @Test
+    func typedBulkAddSelectsDeclaredOverload() throws {
+        let ctx = try semaContext(from: [
+            """
+            fun typed(c: MutableCollection<Int>, array: Array<Int>, sequence: Sequence<Int>, iterable: Iterable<Int>, list: List<Int>) {
+                val a: Boolean = c.addAll(elements = array)
+                val b: Boolean = c.addAll(sequence)
+                val d: Boolean = c.addAll(iterable)
+                val e: Boolean = c.addAll(list)
+            }
+            fun lexical(c: MutableCollection<Int>, ownArray: Array<Int>) {
+                fun MutableCollection<Int>.addAll(custom: Array<Int>): String = "own"
+                val result: String = c.addAll(custom = ownArray)
+            }
+            """,
+            """
+            import kotlin.collections.addAll as appendAll
+            fun projected(c: MutableCollection<in Int>, array: Array<Int>, list: List<Int>) {
+                val a: Boolean = c.appendAll(array)
+                val b: Boolean = c.addAll(list)
+            }
+            """,
+        ], includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var checked = 0
+        let names = ["addAll", "appendAll"]
+        let calls = names.flatMap { memberCallExprIDs(named: $0, in: ast, interner: ctx.interner) }
+            .filter { isUserSourceExpr($0, in: ctx) }
+        for id in calls {
+            guard case let .memberCall(_, _, _, arguments, _) = ast.arena.expr(id),
+                  let argument = arguments.first,
+                  case let .nameRef(name, _) = ast.arena.expr(argument.expr)
+            else { continue }
+            let expectedOwner: String = switch ctx.interner.resolve(name) {
+            case "array", "ownArray": "Array"
+            case "sequence": "Sequence"
+            case "iterable": "Iterable"
+            case "list": "Collection"
+            default: ""
+            }
+            guard !expectedOwner.isEmpty else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let actual = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            let parameter = try #require(actual.parameterTypes.first)
+            guard case let .classType(nominal) = sema.types.kind(of: parameter) else {
+                Issue.record("Expected a declared nominal bulk parameter")
+                continue
+            }
+            let owner = try #require(sema.symbols.symbol(nominal.classSymbol))
+            #expect(ctx.interner.resolve(owner.name) == expectedOwner)
+            let expectedResult = ctx.interner.resolve(name) == "ownArray" ? sema.types.stringType : sema.types.booleanType
+            #expect(sema.bindings.exprType(for: id) == expectedResult)
+            checked += 1
+        }
+        #expect(checked == 7)
     }
 
     @Test
