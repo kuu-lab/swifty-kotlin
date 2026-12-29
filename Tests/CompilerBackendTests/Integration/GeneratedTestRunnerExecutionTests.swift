@@ -5,8 +5,7 @@ import Testing
 @Suite(.serialized)
 struct GeneratedTestRunnerExecutionTests {
     private func compileAndRun(_ sources: [(String, String)], fromSource: Bool) throws -> CommandResult {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let inputs = try sources.map { name, source in
             let path = directory.appendingPathComponent(name)

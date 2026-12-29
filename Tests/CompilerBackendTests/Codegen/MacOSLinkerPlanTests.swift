@@ -9,6 +9,13 @@ import Glibc
 #endif
 
 struct MacOSLinkerPlanTests {
+    @Test(arguments: ["arm64", "x86_64"])
+    func unversionedMacOSLinkTargetsTheRuntimeDeploymentFloor(arch: String) {
+        let target = TargetTriple(arch: arch, vendor: "apple", os: "macosx", osVersion: nil)
+
+        #expect(LinkPhase().linkerTargetTriple(target) == "\(arch)-apple-macosx26.0")
+    }
+
     @Test
     func sharedFileSignatureRetainsLegacyCacheIdentityBytes() throws {
         let fm = FileManager.default

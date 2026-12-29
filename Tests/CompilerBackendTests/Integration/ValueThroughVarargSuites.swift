@@ -62,8 +62,7 @@ struct VarargTrailingReceiverLambdaTests {
     func sourceReceiverLambdaAfterVarargMatchesJVM(optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let fixture = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/VarargTrailingReceiverLambda/vararg_trailing_receiver_lambda.kt")
         let input = directory.appendingPathComponent("receiver.kt").path

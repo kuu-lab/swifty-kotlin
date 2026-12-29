@@ -4,7 +4,7 @@ import Testing
 
 @Suite(.serialized)
 struct AtomicLongArrayArithmeticOwnershipTests {
-    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
     func canonicalMembersAndCompatibilityAliasesUseOrdinaryDeclarations(mode: NativeStdlibOwnershipMode) throws {
         let ctx = try mode.context(for: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, kotlin.ExperimentalStdlibApi::class)
@@ -53,7 +53,7 @@ struct AtomicLongArrayArithmeticOwnershipTests {
         }
     }
 
-    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact], ["kotlin.concurrent", "kotlin.concurrent.atomics"])
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases, ["kotlin.concurrent", "kotlin.concurrent.atomics"])
     func primitiveArrayIncrementOwnersAndCompatibilityImportsRemainOrdinary(mode: NativeStdlibOwnershipMode, package: String) throws {
         let legacyImports = package == "kotlin.concurrent" ? "import kotlin.concurrent.*" : ""
         let higherOrderImports = package == "kotlin.concurrent.atomics" ? """

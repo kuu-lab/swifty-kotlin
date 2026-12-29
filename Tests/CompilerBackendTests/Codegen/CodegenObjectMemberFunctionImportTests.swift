@@ -56,8 +56,7 @@ struct CodegenObjectMemberFunctionImportTests {
             }
             """,
         ]) { paths in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
             let output = directory.appendingPathComponent("consumer").path
             let options = CompilerOptions(
@@ -73,8 +72,7 @@ struct CodegenObjectMemberFunctionImportTests {
             )
             #expect(!options.includeStdlib)
             #expect(options.stdlibLibraryPath != nil)
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-            let result = try CommandRunner.run(executable: output, arguments: [])
+            let result = try compileAndRunBackendExecutable(options: options, executable: output)
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "[a, b]\n[a, b]\n[a, b]\n[a, b]\n11\n13\n14\n15\n4\nok!\n5\nok?\n12\n")
             #expect(result.stderr.isEmpty)

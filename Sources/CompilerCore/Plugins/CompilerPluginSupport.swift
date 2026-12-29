@@ -6,7 +6,7 @@ struct AllOpenPlugin: CompilerPlugin {
         guard !triggers.isEmpty else { return }
         let symbols = context.symbols
         let selection = leanSelection(triggers: triggers, symbols: symbols)
-        for index in selection.selected where index >= 0 && index < selection.ids.count {
+        for index in selection.selected {
             symbols.insertFlags(.openType, for: selection.ids[index])
         }
     }
@@ -16,8 +16,7 @@ struct AllOpenPlugin: CompilerPlugin {
         let allSymbols = symbols.allSymbols()
         let classIDs = allSymbols.filter { $0.kind == .class }.map(\.id)
         var orderedIDs = classIDs
-        var indexes: [SymbolID: Int] = [:]
-        for (index, id) in classIDs.enumerated() { indexes[id] = index }
+        var indexes = Dictionary(uniqueKeysWithValues: zip(classIDs, classIDs.indices))
         var parents: [SymbolID: SymbolID] = [:]
         for classID in classIDs {
             for childID in symbols.declaredChildren(of: classID) {

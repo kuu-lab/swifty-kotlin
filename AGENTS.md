@@ -67,7 +67,7 @@ DIFF_BACKEND=jvm bash Scripts/diff_kotlinc.sh Scripts/diff_cases/foo.kt   # JVM 
 
 CI で diff が落ちたとき: nightly の kotlinc diff は `FAIL <file>` と最終 `Summary` をジョブログへ出す。ケース用の TSV / failure artifact は作らない。`gh run view RUN_ID --log-failed` で該当 step を確認する。
 
-CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 の全 domain suite）と JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付き suite のみ）。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する。
+CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド + 同梱 native stdlib の型チェック、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。stdlib の型チェックは `Scripts/check_bundled_stdlib.sh`（ビルド済み `kswiftc` でコード生成・リンク手前まで）で、JVM / Wasm 用ソース・codegen・link の失敗は検出しない。変更が `Tests/`・`docs/`・`Sources/Runtime/`・LSP などに限られる PR では実行しない（`resolve_ci_test_sources.py` の `BUNDLED_STDLIB_UNAFFECTED_PREFIXES`）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 の全 domain suite）と JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付き suite のみ）。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する。
 
 ### リファクタ PR のゲート
 
@@ -137,14 +137,14 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - `Runtime` — GC・coroutine・boxing / `RuntimeABI` — ABI 契約の共有境界 / `RuntimeCAtomics`・`CSQLite` — atomic shim と SQLite C API
 - `GoldenHarnessSupport` — ゴールデンテストハーネス
 - `Sources/CompilerCore/Stdlib/kotlin/`（`kotlinx/` も同階層） — Kotlin ソース化された stdlib。`Bundle.module` リソースとして同梱。docs では `Stdlib/kotlin/...` と短縮表記する（[`docs/stdlib-pipeline.md`](docs/stdlib-pipeline.md)）
-- `CompilerTestSupport` / `TestStdlibCache` — テスト共有ヘルパーと、bundled stdlib を一度だけ `.kklib` にプリコンパイルして全テストで再利用するキャッシュ
+- `CompilerTestSupport` / `TestStdlibCache` — テスト共有ヘルパーと、bundled stdlib を一度だけ `.kklib` にプリコンパイルして全テストで再利用するキャッシュ。macOS ではキャッシュキーをテストバイナリにリンクされたコンパイラの object から作るため、テストだけの編集では stdlib を再ビルドしない（判定できない場合は従来どおりバイナリ全体でキー付けし、理由を `[TestStdlibCache]` ログに出す）
 - `Tests/RuntimeTests/Parallel/` — 同じ Runtime テストターゲット内で CI が別途並列実行するテスト（それ以外は直列実行）
 
 詳細なディレクトリマップ・フェーズ仕様・タスク別ナビゲーションは → [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ## コーディング規約
 
-- `swift-tools-version: 6.2` / Swift language mode 6（CI ツールチェーンは Swift 6.3）, macOS 12+, 4スペースインデント
+- `swift-tools-version: 6.2` / Swift language mode 6（CI ツールチェーンは Swift 6.3）, macOS 26+, 4スペースインデント
 - 型/enum/プロトコル: `UpperCamelCase`、関数/変数: `lowerCamelCase`
 - フォーマッタ未設定 — 既存ファイルのスタイルに従う
 - コミットメッセージ: 短く命令形（例: "Add ...", "Fix ..."）

@@ -49,11 +49,11 @@ struct RuntimeReaderTextEncodingTests {
 struct RuntimeStringBuilderTests {
     @Test
     func testFlatConstructorAndFlatAppendUseFlattenedStringFields() {
-        let builder = withFlatString("ab") { data, length, byteCount, hash in
+        let builder = withRuntimeTestScopedFlatString("ab") { data, length, byteCount, hash in
             __kk_string_builder_new_from_string_flat(data, length, byteCount, hash)
         }
 
-        let returned = withFlatString("cd") { data, length, byteCount, hash in
+        let returned = withRuntimeTestScopedFlatString("cd") { data, length, byteCount, hash in
             __kk_string_builder_append_obj_flat(builder, data, length, byteCount, hash)
         }
 
@@ -151,19 +151,11 @@ struct RuntimeStringBuilderTests {
     }
 
     private func makeBuffer(_ value: String) -> Int {
-        withFlatString(value) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(value) { data, length, byteCount, hash in
             __kk_string_builder_new_from_string_flat(data, length, byteCount, hash)
         }
     }
 
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(value.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
-        }
-    }
 }
 #endif
 

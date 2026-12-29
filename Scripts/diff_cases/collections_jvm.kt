@@ -7131,6 +7131,13 @@ fun case_collection_random() {
     println(selection.calls)
     try { empty.random(); println("unexpected") }
     catch (e: NoSuchElementException) { println(e.message) }
+    println(singleton.randomOrNull())
+    println(values.randomOrNull(random = selection)); println(selection.calls)
+    println(set.randomOrNull(selection)); println(selection.calls)
+    val nullable: Collection<String?> = listOf("a", null)
+    println(nullable.randomOrNull(selection)); println(selection.calls)
+    println(empty.randomOrNull(selection)); println(selection.calls)
+    println(empty.randomOrNull())
 }
 
 private fun escapeComparatorSelector(values: Iterable<String>, cmp: Comparator<Int>, which: Int): String {

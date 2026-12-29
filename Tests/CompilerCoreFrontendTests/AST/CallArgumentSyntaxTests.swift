@@ -71,12 +71,7 @@ struct CallArgumentParsingTests {
     ])
     func rejectsMissingArgumentSeparator(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
         _ = parser.parse()
 
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
@@ -94,12 +89,7 @@ struct CallArgumentParsingTests {
     ])
     func rejectsEmptyArgumentElement(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
         _ = parser.parse()
 
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
@@ -142,12 +132,7 @@ struct CallArgumentParsingTests {
     @Test
     func emptyArgumentElementDiagnosticPointsToComma() throws {
         let lexed = lex("f(,1)")
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
         _ = parser.parse()
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
             $0.code == "KSWIFTK-PARSE-0022"
@@ -165,23 +150,23 @@ struct CallArgumentParsingTests {
     ])
     func acceptsValidArguments(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
         #expect(parser.current() == nil)
     }
 
     @Test(arguments: [
-        "f(1) { 2 }", "f<Int>(1) { 2 }", "f { 2 }", "f<Int> { 2 }",
-        "f(1) done@ { 2 }", "f<Int>(1) done@ { 2 }",
-        "f done@ { 2 }", "f<Int> done@ { 2 }",
+        ("f(1) { 2 }", 0, 2, "f"),
+        ("f<Int>(1) { 2 }", 1, 2, "f"),
+        ("f { 2 }", 0, 1, "f"),
+        ("f<Int> { 2 }", 1, 1, "f"),
+        ("f(1) done@ { 2 }", 0, 2, "done"),
+        ("f<Int>(1) done@ { 2 }", 1, 2, "done"),
+        ("f done@ { 2 }", 0, 1, "done"),
+        ("f<Int> done@ { 2 }", 1, 1, "done"),
     ])
-    func typedAndUntypedTrailingCallsPreserveShapeAndRange(_ source: String) throws {
+    func typedAndUntypedTrailingCallsPreserveShapeAndRange(_ source: String, expectedTypeArgs: Int, expectedArgs: Int, expectedLabel: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
         let parser = BuildASTPhase.ExpressionParser(
@@ -200,10 +185,10 @@ struct CallArgumentParsingTests {
             return
         }
         #expect(name == lexed.interner.intern("f"))
-        #expect(typeArgs.count == (source.contains("<Int>") ? 1 : 0))
-        #expect(args.count == (source.contains("(1)") ? 2 : 1))
+        #expect(typeArgs.count == expectedTypeArgs)
+        #expect(args.count == expectedArgs)
         #expect(trailing.isTrailingLambda)
-        #expect(label == lexed.interner.intern(source.contains("done@") ? "done" : "f"))
+        #expect(label == lexed.interner.intern(expectedLabel))
         #expect(range.start.offset == 0)
         #expect(range.end.offset == source.utf8.count)
     }
@@ -244,12 +229,7 @@ struct CallArgumentParsingTests {
     @Test
     func diagnosticPointsToUnexpectedToken() throws {
         let lexed = lex("f(1 2)")
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
         _ = parser.parse()
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first)
         #expect(diagnostic.primaryRange?.start.offset == 4)
@@ -259,12 +239,7 @@ struct CallArgumentParsingTests {
     @Test
     func rejectsFloatingLiteralFollowedByIdentifier() throws {
         let lexed = lex("1e5e5")
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first {

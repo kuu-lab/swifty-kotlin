@@ -20,8 +20,7 @@ struct ErasedVirtualReceiverCodegenTests {
         fun main() {}
         """
         try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            let output = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: output) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,

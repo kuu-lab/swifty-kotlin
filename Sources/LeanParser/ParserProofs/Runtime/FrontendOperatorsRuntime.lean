@@ -90,6 +90,7 @@ theorem balancedDelimiterConsumesThroughClose
     | succ rest =>
       simp [scanBalancedDelimiter, openToken, balancedDelimiterTail, closeToken, different, countEq]
 
+-- @describe borrowedTokenScan TypeArguments.FFI.scanBalancedDelimiterFrom
 @[export kswiftk_lean_balanced_delimiter]
 def scanBalancedDelimiterFrom (context count start : USize) (opening closing : UInt8) : IO UInt64 := do
   let input := callbackInput context count
@@ -245,6 +246,7 @@ theorem braceBodyPlanConsumesThroughClose
 /-- Scan a brace body starting at the opening brace `start`. Result + 1 encodes
 `bodyEnd * 4 + action` where action 1 = balanced close, 2 = rewound to the
 opening because the body never closed, 0 = exhausted without rewind. -/
+-- @describe borrowedTokenScan TypeArguments.FFI.braceBodyFFI
 @[export kswiftk_lean_brace_body]
 def braceBodyFFI (context count start rewind : USize) : IO UInt64 :=
   let input := callbackInput context count
@@ -267,6 +269,7 @@ private def encodeOperator : Operator → UInt64
   | .div => 4
   | .mod => 5
 
+-- @describe borrowedTokenScan ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI
 @[export kswiftk_lean_compound_assignment_scan]
 def scanFFI (context count : USize) : IO UInt64 :=
   let input := callbackInput context count

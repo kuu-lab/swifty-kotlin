@@ -188,13 +188,21 @@ extension CallTypeChecker {
         )
     }
 
-    func applyReceiverBoundFunctionTypeArgs(
-        to parameterType: TypeID,
+    func applyContextualReceiverTypeArgs(
+        to declaredParameterType: TypeID,
         signature: FunctionSignature,
         candidate: SymbolID,
         receiverType: TypeID?,
         sema: SemaModule
     ) -> TypeID {
+        let parameterType = applyReceiverClassTypeArgs(
+            to: declaredParameterType,
+            signature: signature,
+            candidate: candidate,
+            receiverType: receiverType,
+            classTypeParametersOnly: true,
+            sema: sema
+        )
         guard sema.symbols.symbol(candidate)?.kind != .constructor,
               signature.classTypeParameterCount < signature.typeParameterSymbols.count,
               let callSiteReceiverType = receiverType,

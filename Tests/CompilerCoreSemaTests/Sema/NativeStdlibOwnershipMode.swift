@@ -11,6 +11,22 @@ enum NativeStdlibOwnershipMode: CaseIterable {
     case source
     case artifact
 
+    /// Ownership routes for APIs whose synthetic declarations have been retired.
+    static var sourceBackedCases: [Self] { [.source, .artifact] }
+
+    /// Keep the no-stdlib failure contract separate from source/artifact ownership.
+    static func expectUnresolvedWithoutStdlib(
+        source: String,
+        expectedCode: String = "KSWIFTK-SEMA-0024",
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        _ = try semaContext(
+            from: source, expecting: [.error(expectedCode)],
+            includeStdlib: false, stdlibLibraryPath: nil,
+            allowDefaultStdlibLibrary: false, sourceLocation: sourceLocation
+        )
+    }
+
     func context(for source: String) throws -> CompilationContext {
         let archive: String?
         if self == .artifact {

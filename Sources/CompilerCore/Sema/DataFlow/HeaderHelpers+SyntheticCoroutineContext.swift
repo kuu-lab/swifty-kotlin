@@ -5,7 +5,6 @@ extension DataFlowSemaPhase {
         let interner = context.interner
         let bundledIndex = context.bundledIndex
         let kotlinCoroutinesPkg = context.kotlinCoroutinesPkg
-        let coroutinesPkg = context.coroutinesPkg
         let jobSymbol = context.jobSymbol!
         let deferredSymbol = context.deferredSymbol!
 
@@ -92,23 +91,26 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(coroutineContextKeyType, for: coroutineContextKeySymbol)
         }
 
-        let coroutineContextKeyTypeParamBound = coroutineContextElementType
+        func defineMissingContextMember(_ spelling: String, arity: Int) -> (SymbolID, [InternedString])? {
+            let functionName = interner.intern(spelling)
+            let functionFQName = coroutineContextFQName + [functionName]
+            guard symbols.lookup(fqName: functionFQName) == nil,
+                  !bundledIndex.contains(ownerFQName: coroutineContextFQName, name: functionName, arity: arity)
+            else { return nil }
+            let functionSymbol = symbols.define(
+                kind: .function,
+                name: functionName,
+                fqName: functionFQName,
+                declSite: nil,
+                visibility: .public,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(coroutineContextSymbol, for: functionSymbol)
+            return (functionSymbol, functionFQName)
+        }
 
         do {
-            let functionName = interner.intern("get")
-            let functionFQName = coroutineContextFQName + [functionName]
-            if symbols.lookup(fqName: functionFQName) == nil,
-               !bundledIndex.contains(ownerFQName: coroutineContextFQName, name: functionName, arity: 1)
-            {
-                let functionSymbol = symbols.define(
-                    kind: .function,
-                    name: functionName,
-                    fqName: functionFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(coroutineContextSymbol, for: functionSymbol)
+            if let (functionSymbol, functionFQName) = defineMissingContextMember("get", arity: 1) {
                 let functionTypeParamName = interner.intern("E")
                 let functionTypeParamSymbol = symbols.define(
                     kind: .typeParameter,
@@ -122,7 +124,7 @@ extension DataFlowSemaPhase {
                     symbol: functionTypeParamSymbol,
                     nullability: .nonNull
                 )))
-                symbols.setTypeParameterUpperBounds([coroutineContextKeyTypeParamBound], for: functionTypeParamSymbol)
+                symbols.setTypeParameterUpperBounds([coroutineContextElementType], for: functionTypeParamSymbol)
 
                 let keyType = types.make(.classType(ClassType(
                     classSymbol: coroutineContextKeySymbol,
@@ -147,7 +149,7 @@ extension DataFlowSemaPhase {
                         valueParameterHasDefaultValues: [false],
                         valueParameterIsVararg: [false],
                         typeParameterSymbols: [functionTypeParamSymbol],
-                        typeParameterUpperBoundsList: [[coroutineContextKeyTypeParamBound]]
+                        typeParameterUpperBoundsList: [[coroutineContextElementType]]
                     ),
                     for: functionSymbol
                 )
@@ -156,20 +158,7 @@ extension DataFlowSemaPhase {
         }
 
         do {
-            let functionName = interner.intern("fold")
-            let functionFQName = coroutineContextFQName + [functionName]
-            if symbols.lookup(fqName: functionFQName) == nil,
-               !bundledIndex.contains(ownerFQName: coroutineContextFQName, name: functionName, arity: 2)
-            {
-                let functionSymbol = symbols.define(
-                    kind: .function,
-                    name: functionName,
-                    fqName: functionFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(coroutineContextSymbol, for: functionSymbol)
+            if let (functionSymbol, functionFQName) = defineMissingContextMember("fold", arity: 2) {
                 let rTypeParamName = interner.intern("R")
                 let rTypeParamSymbol = symbols.define(
                     kind: .typeParameter,
@@ -225,20 +214,7 @@ extension DataFlowSemaPhase {
         }
 
         do {
-            let functionName = interner.intern("minusKey")
-            let functionFQName = coroutineContextFQName + [functionName]
-            if symbols.lookup(fqName: functionFQName) == nil,
-               !bundledIndex.contains(ownerFQName: coroutineContextFQName, name: functionName, arity: 1)
-            {
-                let functionSymbol = symbols.define(
-                    kind: .function,
-                    name: functionName,
-                    fqName: functionFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(coroutineContextSymbol, for: functionSymbol)
+            if let (functionSymbol, functionFQName) = defineMissingContextMember("minusKey", arity: 1) {
                 let keyType = types.make(.classType(ClassType(
                     classSymbol: coroutineContextKeySymbol,
                     args: [.star],

@@ -46,23 +46,6 @@ typealias RuntimeFlatStringReturnWithLeadingIntAndIntEntry = (
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeStringArrayTests {
 
-    func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        var length = 0
-        var byteCount = 0
-        var hash = 0
-        let data = runtimeRegisterFlatString(
-            value,
-            outLength: &length,
-            outByteCount: &byteCount,
-            outHash: &hash
-        )
-        let constData = data.map { UnsafePointer($0) }
-        return body(constData, length, byteCount, hash)
-    }
-
     private func withOptionalFlatString<T>(
         _ value: String?,
         _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
@@ -70,7 +53,7 @@ struct RuntimeStringArrayTests {
         guard let value else {
             return body(nil, 0, 0, 0)
         }
-        return withFlatString(value, body)
+        return withRuntimeTestRegisteredFlatString(value, body)
     }
 
     private func concatFlatValue(_ lhs: String?, _ rhs: String?) -> String {
@@ -115,7 +98,7 @@ struct RuntimeStringArrayTests {
         _ value: String,
         using call: RuntimeFlatStringReturnEntry
     ) -> String {
-        withFlatString(value) { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString(value) { data, length, byteCount, hash in
             var outLength = 0
             var outByteCount = 0
             var outHash = 0
@@ -135,7 +118,7 @@ struct RuntimeStringArrayTests {
         using call: RuntimeFlatStringReturnWithIntEntry,
         outThrown: UnsafeMutablePointer<Int>? = nil
     ) -> String {
-        withFlatString(value) { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString(value) { data, length, byteCount, hash in
             var outLength = 0
             var outByteCount = 0
             var outHash = 0
@@ -156,7 +139,7 @@ struct RuntimeStringArrayTests {
         using call: RuntimeFlatStringReturnWithLeadingIntAndIntEntry,
         outThrown: UnsafeMutablePointer<Int>? = nil
     ) -> String {
-        withFlatString(value) { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString(value) { data, length, byteCount, hash in
             var outLength = 0
             var outByteCount = 0
             var outHash = 0
@@ -244,8 +227,8 @@ struct RuntimeStringArrayTests {
 
     @Test
     func testStringCompareToFlatEqual() {
-        withFlatString("abc") { lhsData, lhsLength, lhsByteCount, lhsHash in
-            withFlatString("abc") { rhsData, rhsLength, rhsByteCount, rhsHash in
+        withRuntimeTestRegisteredFlatString("abc") { lhsData, lhsLength, lhsByteCount, lhsHash in
+            withRuntimeTestRegisteredFlatString("abc") { rhsData, rhsLength, rhsByteCount, rhsHash in
                 #expect(kk_string_compareTo_flat(
                         lhsData,
                         lhsLength,
@@ -262,8 +245,8 @@ struct RuntimeStringArrayTests {
 
     @Test
     func testStringCompareToFlatLessThan() {
-        withFlatString("abc") { lhsData, lhsLength, lhsByteCount, lhsHash in
-            withFlatString("xyz") { rhsData, rhsLength, rhsByteCount, rhsHash in
+        withRuntimeTestRegisteredFlatString("abc") { lhsData, lhsLength, lhsByteCount, lhsHash in
+            withRuntimeTestRegisteredFlatString("xyz") { rhsData, rhsLength, rhsByteCount, rhsHash in
                 #expect(kk_string_compareTo_flat(
                         lhsData,
                         lhsLength,
@@ -280,8 +263,8 @@ struct RuntimeStringArrayTests {
 
     @Test
     func testStringCompareToFlatGreaterThan() {
-        withFlatString("xyz") { lhsData, lhsLength, lhsByteCount, lhsHash in
-            withFlatString("abc") { rhsData, rhsLength, rhsByteCount, rhsHash in
+        withRuntimeTestRegisteredFlatString("xyz") { lhsData, lhsLength, lhsByteCount, lhsHash in
+            withRuntimeTestRegisteredFlatString("abc") { rhsData, rhsLength, rhsByteCount, rhsHash in
                 #expect(kk_string_compareTo_flat(
                         lhsData,
                         lhsLength,

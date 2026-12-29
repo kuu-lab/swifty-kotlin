@@ -50,7 +50,7 @@ extension DataFlowSemaPhase {
         let env = VarianceCheckEnv(ast: ast, symbols: symbols, bindings: bindings,
                                    types: types, diagnostics: diagnostics, interner: interner)
         for file in ast.sortedFiles {
-            if let sourceManager, sourceManager.path(of: file.fileID).hasPrefix("<kswiftk-jvm-import>/") { continue }
+            if sourceManager?.jvmProvenance(of: file.fileID)?.usesImportedDeclarationRules == true { continue }
             for declID in file.topLevelDecls {
                 validateVarianceForDecl(declID: declID, env: env, phase: phase)
             }

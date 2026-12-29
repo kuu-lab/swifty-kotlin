@@ -344,7 +344,10 @@ extension BuildKIRRegressionTests {
                 symbolConstants[result] = symbol
             }
         }
-        for registerCallee in ["kk_object_register_equals_override", "kk_object_register_hashcode_override"] {
+        for (registerCallee, interfaceName, methodName) in [
+            ("kk_object_register_equals_override", "E", "equals"),
+            ("kk_object_register_hashcode_override", "H", "hashCode"),
+        ] {
             let registration = try #require(mainBody.first { instruction in
                 guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
                 return ctx.interner.resolve(callee) == registerCallee
@@ -358,10 +361,11 @@ extension BuildKIRRegressionTests {
                 Issue.record("\(registerCallee) must take the wrapper method symbol")
                 continue
             }
-            #expect(
-                ctx.interner.resolve(ownerInfo.name).hasPrefix("kk_sam_wrapper_"),
-                "the registered \(registerCallee) argument must be the synthesized SAM wrapper method, got owner \(ctx.interner.resolve(ownerInfo.name))"
-            )
+            let interface = try #require(ctx.symbol(interfaceName))
+            #expect(ownerInfo.kind == .class && ownerInfo.flags.contains(.synthetic))
+            #expect(sema.symbols.directSupertypes(for: owner) == [interface])
+            #expect(sema.symbols.symbol(methodSymbol)?.name == ctx.interner.intern(methodName))
+            #expect(module.arena.function(for: methodSymbol) != nil)
         }
     }
 
@@ -425,12 +429,14 @@ extension BuildKIRRegressionTests {
             module.arena.function(for: bridgeSymbol),
             "the registered toString argument must be a generated bridge function"
         )
-        #expect(ctx.interner.resolve(bridge.name).hasPrefix("kk_any_to_string_bridge_"))
+        try #require(bridge.params.count == 1)
+        let receiver = try #require(bridge.params.first)
+        #expect(bridge.returnType == sema.types.intType)
         let implCall = try #require(bridge.body.first { instruction in
             guard case .call = instruction else { return false }
             return true
         }, "the bridge must forward to the SAM wrapper toString implementation")
-        guard case let .call(implSymbol, _, _, _, _, _, _, _) = implCall,
+        guard case let .call(implSymbol, _, forwarded, result?, _, _, _, _) = implCall,
               let implSymbol,
               let owner = sema.symbols.parentSymbol(for: implSymbol),
               let ownerInfo = sema.symbols.symbol(owner)
@@ -438,10 +444,15 @@ extension BuildKIRRegressionTests {
             Issue.record("the bridge call must carry the wrapper toString symbol")
             return
         }
-        #expect(
-            ctx.interner.resolve(ownerInfo.name).hasPrefix("kk_sam_wrapper_"),
-            "the bridge must call the synthesized SAM wrapper toString, got owner \(ctx.interner.resolve(ownerInfo.name))"
-        )
+        let interface = try #require(ctx.symbol("SomeFun"))
+        #expect(ownerInfo.kind == .class && ownerInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.directSupertypes(for: owner) == [interface])
+        #expect(sema.symbols.symbol(implSymbol)?.name == ctx.interner.intern("toString"))
+        #expect(bridge.symbol != implSymbol)
+        #expect(module.arena.function(for: implSymbol) != nil)
+        try #require(forwarded.count == 1)
+        #expect(module.arena.expr(forwarded[0]) == .symbolRef(receiver.symbol))
+        #expect(bridge.body.contains(.returnValue(result)))
     }
 
     @Test func memberExtensionToStringDoesNotRegisterAnyErasedBridge() throws {

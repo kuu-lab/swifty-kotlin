@@ -7,9 +7,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-wasm-artifact.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/repo/Scripts" "$tmp/bin" "$tmp/jar/META-INF" "$tmp/artifacts"
 cp "$scripts/diff_kotlinc.sh" "$tmp/repo/Scripts/"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$tmp/jar/META-INF/MANIFEST.MF"
-printf 'mock' > "$tmp/jar/HelloKt.class" # Java execution is mocked below.
-(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$tmp"
 export MOCK_JAR="$tmp/mock.jar" TRACE="$tmp/trace" PATH="$tmp/bin:$PATH"
 cat > "$tmp/bin/kotlinc" <<'MOCK'
 #!/usr/bin/env bash

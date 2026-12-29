@@ -37,8 +37,8 @@ public class Duration private constructor(
         if (isZero() || multiplicand == 0L) return ZERO
         if (multiplicand == 1L) return this
         if (multiplicand == -1L) return negated()
-        val secondsProduct = durationMultiplyExact(seconds, multiplicand)
-        val nanosProduct = durationMultiplyExact(nano.toLong(), multiplicand)
+        val secondsProduct = java.lang.Math.multiplyExact(seconds, multiplicand)
+        val nanosProduct = java.lang.Math.multiplyExact(nano.toLong(), multiplicand)
         return ofSeconds(secondsProduct, nanosProduct)
     }
 
@@ -163,15 +163,4 @@ public class Duration private constructor(
                 endExclusive.nano.toLong() - startInclusive.nano
             )
     }
-}
-
-private fun durationMultiplyExact(left: Long, right: Long): Long {
-    if (left == 0L || right == 0L) return 0L
-    val minValue = -9_223_372_036_854_775_807L - 1L
-    if ((left == minValue && right == -1L) || (right == minValue && left == -1L)) {
-        throw ArithmeticException("long overflow")
-    }
-    val product = left * right
-    if (product / right != left) throw ArithmeticException("long overflow")
-    return product
 }

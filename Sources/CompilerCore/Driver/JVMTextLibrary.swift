@@ -55,11 +55,6 @@ extension JVMProgramBuilder {
     }
 
     func prepareTextLibrary() throws {
-        // Preserve the legacy inline-only route from explicit catalog ownership.
-        // Mapped facade registration and other inline functions are unchanged.
-        let legacyInlineBodyOnlyPaths = Set(try JVMStdlibCatalog.manifest().declarations
-            .filter { $0.excludeFromStdlibBuild && $0.legacyInlineBodyOnly == true }
-            .map(\.virtualPath))
         func externalJvmName(for symbol: SymbolID) -> String? {
             guard let raw = sema.symbols.annotations(for: symbol)
                 .first(where: { $0.annotationFQName == KnownCompilerAnnotation.jvmName.qualifiedName })?.arguments.first,
@@ -70,12 +65,6 @@ extension JVMProgramBuilder {
             else { return nil }
             return name
         }
-
-        // These facades select only the legacy function binding. In particular,
-        // they do not register declaration-only inline stubs as inline bodies.
-        let legacyFunctionFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in
-            declaration.legacyFunctionFacade.map { (declaration.virtualPath, $0) }
-        })
 
         func method(_ symbol: SymbolID, owner: String, name: String, declarations: [ValueParamDecl], interface: Bool = false, extensionReceiver: JVMValueType? = nil, adaptation: String? = nil, staticMember: Bool = false, physicalResult: JVMValueType? = nil) throws {
             guard let signature = sema.symbols.functionSignature(for: symbol) else { return }
@@ -200,7 +189,6 @@ extension JVMProgramBuilder {
                 textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: jvmName, descriptor: "()" + result.descriptor, parameters: [], result: result, isStatic: false, isInterface: interface, isAbstract: false)
             }
         }
-        let runtimeFacades = Dictionary(uniqueKeysWithValues: try JVMStdlibCatalog.manifest().declarations.compactMap { declaration in declaration.runtimeFacade.map { (declaration.virtualPath, $0) } })
         // These declarations use the Java overload for signed and reference
         // arrays. Unsigned arrays still bind through the Kotlin facade/mangling.
         func usesJavaArrayToString(facade: String?, name: String, receiver: JVMValueType?) -> Bool {
@@ -208,38 +196,26 @@ extension JVMProgramBuilder {
                 && name == "contentToString" && receiver != nil && receiver?.unsignedName == nil
         }
 
-        func visit(_ ids: [DeclID], path: String) throws {
+        func visit(_ ids: [DeclID], catalog: JVMStdlibCatalog.Declaration? = nil) throws {
             for id in ids {
                 switch ast.arena.decl(id) {
                 case let .funDecl(f):
-                    guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
-                    if f.isInline, legacyInlineBodyOnlyPaths.contains(path) { inlineDeclarations[symbol] = f; continue }
-                    guard let signature = sema.symbols.functionSignature(for: symbol) else { continue }
+                    guard let catalog, let symbol = sema.bindings.declSymbol(for: id) else { continue }
+                    if f.isInline, catalog.excludeFromStdlibBuild, catalog.legacyInlineBodyOnly == true {
+                        inlineDeclarations[symbol] = f
+                        continue
+                    }
+                    // Runtime facades are registered separately, once. Only
+                    // explicitly catalogued legacy owners use this visitor.
+                    guard catalog.runtimeFacade == nil,
+                          let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                     let source = context.interner.resolve(f.name)
-                    var receiverType = try signature.receiverType.map(type)
-                    let legacyFacade = legacyFunctionFacades[path]
-                    var owner = legacyFacade ?? (source == "get" ? "kotlin/text/jdk8/RegexExtensionsJDK8Kt" : "kotlin/text/StringsKt")
-                    let declaredFacade = runtimeFacades[path]
-                    // The manifest registration above already bound this facade,
-                    // including its typed Java contentToString substitution.
-                    if declaredFacade == "kotlin/collections/ArraysKt", textLibraryMethods[symbol] != nil { continue }
-                    if path.contains("m20-") {
-                        if let legacyFacade { owner = legacyFacade }
-                        else if let declaredFacade { owner = declaredFacade }
-                        else if path.contains("arrays-") { owner = "kotlin/collections/ArraysKt" }
-                        else { owner = "kotlin/collections/CollectionsKt" }
-                        if case .unsignedArray? = receiverType, declaredFacade == nil {
-                            receiverType = .reference("java/lang/Iterable", nullable: false)
-                            owner = "kotlin/collections/CollectionsKt"
-                        }
-                    }
-                    let arrayContentToString = usesJavaArrayToString(facade: declaredFacade, name: source, receiver: receiverType)
-                    if arrayContentToString {
-                        owner = "java/util/Arrays"
-                    }
-                    if path.contains("m20-"), source == "toMap" { owner = "kotlin/collections/MapsKt" }
-                    let adaptation = source == "toRegex" ? "toRegex" : path.hasSuffix("m19-regex.kt") && source != "get" ? "regexExtension" : nil
-                    try method(symbol, owner: owner, name: arrayContentToString ? "toString" : source, declarations: f.valueParams, extensionReceiver: receiverType, adaptation: adaptation, staticMember: true)
+                    guard let owner = catalog.legacyFunctionFacadeOverrides?[source] ?? catalog.legacyFunctionFacade else { continue }
+                    let receiverType = try signature.receiverType.map(type)
+                    let adaptation = catalog.legacyTextLibraryBinding == .regex
+                        ? (source == "toRegex" ? "toRegex" : source != "get" ? "regexExtension" : nil)
+                        : nil
+                    try method(symbol, owner: owner, name: source, declarations: f.valueParams, extensionReceiver: receiverType, adaptation: adaptation, staticMember: true)
                 case let .classDecl(c):
                     guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
                     let source = try className(symbol), owner = JVMClasspathIndex.builtinName(source) ?? source
@@ -252,13 +228,13 @@ extension JVMProgramBuilder {
                             try method(constructor, owner: owner, name: "<init>", declarations: params)
                         }
                     }
-                    try visit(c.nestedClasses + c.nestedObjects, path: path)
-                    if let companion = c.companionObject { try visit([companion], path: path) }
+                    try visit(c.nestedClasses + c.nestedObjects)
+                    if let companion = c.companionObject { try visit([companion]) }
                 case let .interfaceDecl(c):
                     guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
                     let source = try className(symbol), owner = JVMClasspathIndex.builtinName(source) ?? source
                     try members(c.memberFunctions, c.memberProperties, owner: owner, interface: true)
-                    try visit(c.nestedClasses + c.nestedObjects, path: path)
+                    try visit(c.nestedClasses + c.nestedObjects)
                 case let .objectDecl(c):
                     guard let symbol = sema.bindings.declSymbol(for: id) else { continue }
                     try members(c.memberFunctions, c.memberProperties, owner: className(symbol), interface: false)
@@ -308,14 +284,14 @@ extension JVMProgramBuilder {
         }
 
         for file in ast.files {
-            let path = context.sourceManager.path(of: file.fileID)
+            let catalog = context.jvmTextLibraryBindings[file.fileID]
             let catalogDeclarations = context.jvmStdlibDeclarationFiles.contains(file.fileID) ? file.topLevelDecls : []
             let safeContinuationDecls = catalogDeclarations.filter { id in
                 guard case .classDecl = ast.arena.decl(id) else { return false }
                 return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "coroutines", "SafeContinuation"]])
             }
             if !safeContinuationDecls.isEmpty {
-                try visit(safeContinuationDecls, path: path)
+                try visit(safeContinuationDecls)
                 for id in safeContinuationDecls {
                     guard case .classDecl = ast.arena.decl(id),
                           let symbol = sema.bindings.declSymbol(for: id),
@@ -329,14 +305,14 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if path == "<kswiftk-jvm>/duration.kt" {
-                try visit(file.topLevelDecls.filter { id in
-                    if case .classDecl = ast.arena.decl(id) { return true }
-                    return false
-                }, path: path)
-                for id in file.topLevelDecls {
-                    guard case let .classDecl(duration) = ast.arena.decl(id),
-                          context.interner.resolve(duration.name) == "Duration" else { continue }
+            let durationDecls = catalogDeclarations.filter { id in
+                guard case .classDecl = ast.arena.decl(id) else { return false }
+                return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "time", "Duration"]])
+            }
+            if !durationDecls.isEmpty {
+                try visit(durationDecls)
+                for id in durationDecls {
+                    guard case let .classDecl(duration) = ast.arena.decl(id) else { continue }
                     let owner = "kotlin/time/Duration"
                     for member in duration.memberFunctions {
                         guard case let .funDecl(function) = ast.arena.decl(member),
@@ -362,13 +338,15 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if let owner = runtimeFacades[path] {
+            if let owner = catalog?.runtimeFacade {
                 for id in file.topLevelDecls {
                     switch ast.arena.decl(id) {
                     case let .funDecl(function):
                         guard let symbol = sema.bindings.declSymbol(for: id), let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                         let source = context.interner.resolve(function.name)
-                        if path == "<kswiftk-jvm>/delegates.kt", source == "getValue" { continue }
+                        if owner == "kotlin/LazyKt",
+                           context.jvmStdlibDeclarationFiles.contains(file.fileID),
+                           sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve) == ["kotlin", "getValue"] { continue }
                         let receiver = try signature.receiverType.map(type)
                         let javaArrayToString = usesJavaArrayToString(facade: owner, name: source, receiver: receiver)
                         try method(symbol, owner: javaArrayToString ? "java/util/Arrays" : owner,
@@ -430,7 +408,7 @@ extension JVMProgramBuilder {
                     ])
                 }
                 if !timeAndRandomDecls.isEmpty {
-                    try visit(timeAndRandomDecls, path: path)
+                    try visit(timeAndRandomDecls)
                 }
             }
             if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
@@ -476,7 +454,7 @@ extension JVMProgramBuilder {
                 }
             }
             if !collectionAndContextDecls.isEmpty {
-                try visit(collectionAndContextDecls, path: path)
+                try visit(collectionAndContextDecls)
             }
             if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 // Inline Grouping helpers (e.g. foldTo) call sourceIterator/keyOf
@@ -486,12 +464,12 @@ extension JVMProgramBuilder {
                     return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "collections", "Grouping"]])
                 }
                 if !groupingDecls.isEmpty {
-                    try visit(groupingDecls, path: path)
+                    try visit(groupingDecls)
                 }
             }
             // The inline UTF-8 overloads share kotlin.String's function name
             // but belong to an explicit Kotlin facade, not Java constructors.
-            if runtimeFacades[path] == nil {
+            if catalog?.runtimeFacade == nil {
                 for id in catalogDeclarations {
                     guard case let .funDecl(declaration) = ast.arena.decl(id),
                           !declaration.isInline,
@@ -522,11 +500,13 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if path == "<kswiftk-jvm>/collections.kt" {
-                try visit(file.topLevelDecls.filter { id in
-                    if case let .interfaceDecl(declaration) = ast.arena.decl(id) { return ["Iterator", "Iterable", "Collection", "MutableIterator", "MutableIterable", "MutableCollection", "List", "MutableList", "Set", "MutableSet", "Map", "MutableMap"].contains(context.interner.resolve(declaration.name)) }
-                    return false
-                }, path: path)
+            if catalog?.legacyTextLibraryBinding == .collections {
+                let collectionNames = ["Iterator", "Iterable", "Collection", "MutableIterator", "MutableIterable", "MutableCollection", "List", "MutableList", "Set", "MutableSet", "Map", "MutableMap"]
+                    .map { ["kotlin", "collections", $0] }
+                try visit(catalogDeclarations.filter { id in
+                    guard case .interfaceDecl = ast.arena.decl(id) else { return false }
+                    return catalogNominalMatches(id, fileID: file.fileID, names: collectionNames)
+                })
                 for id in file.topLevelDecls {
                     guard case let .funDecl(declaration) = ast.arena.decl(id) else { continue }
                     if ["component1", "component2"].contains(context.interner.resolve(declaration.name)) {
@@ -543,26 +523,31 @@ extension JVMProgramBuilder {
                     try registerCollectionFactory(id)
                 }
             }
-            if path == "<kswiftk-jvm>/rangeFunctions.kt" {
-                try visit(file.topLevelDecls.filter { id in
-                    guard case let .interfaceDecl(declaration) = ast.arena.decl(id) else { return false }
-                    return ["ClosedRange", "OpenEndRange"].contains(context.interner.resolve(declaration.name))
-                }, path: path)
-            } else if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
-                if runtimeFacades[path] == nil {
-                    try visit(file.topLevelDecls, path: path)
-                } else {
-                    // The manifest already registered top-level functions and properties.
-                    // Only visit nominal declarations that still need member bindings.
-                    let nominalDecls = file.topLevelDecls.filter { id in
+            let rangeInterfaces = catalogDeclarations.filter { id in
+                guard case .interfaceDecl = ast.arena.decl(id) else { return false }
+                return catalogNominalMatches(id, fileID: file.fileID, names: [
+                    ["kotlin", "ranges", "ClosedRange"],
+                    ["kotlin", "ranges", "OpenEndRange"],
+                ])
+            }
+            if !rangeInterfaces.isEmpty {
+                try visit(rangeInterfaces)
+            }
+            if let catalog {
+                let hasLegacyMembers = catalog.legacyTextLibraryBinding == .nominalMembers
+                    || catalog.legacyTextLibraryBinding == .regex
+                let hasLegacyFunctions = catalog.runtimeFacade == nil
+                    && (catalog.legacyFunctionFacade != nil
+                        || (catalog.excludeFromStdlibBuild && catalog.legacyInlineBodyOnly == true))
+                if hasLegacyMembers || hasLegacyFunctions {
+                    let declarations = catalogDeclarations.filter { id in
                         switch ast.arena.decl(id) {
-                        case .classDecl, .interfaceDecl, .objectDecl: return true
+                        case .classDecl, .interfaceDecl, .objectDecl: return hasLegacyMembers
+                        case .funDecl: return hasLegacyFunctions
                         default: return false
                         }
                     }
-                    if !nominalDecls.isEmpty {
-                        try visit(nominalDecls, path: path)
-                    }
+                    try visit(declarations, catalog: catalog)
                 }
             }
             let lazyNominals = catalogDeclarations.filter { id in
@@ -576,7 +561,7 @@ extension JVMProgramBuilder {
                 }
             }
             if !lazyNominals.isEmpty {
-                try visit(lazyNominals, path: path)
+                try visit(lazyNominals)
             }
         }
 
@@ -820,13 +805,13 @@ extension JVMFunctionBuilder {
         if let declaration = program.sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
            case let .propertyDecl(property) = arena.decl(declaration), property.modifiers.contains(.const),
            let site = program.sema.symbols.symbol(symbol)?.declSite,
-           context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm-import>/"),
+           context.jvmImports?.declarationFiles.contains(site.start.file) == true,
            let initializer = property.initializer,
            case let .constant(literal) = try program.annotationConstant(initializer) {
             return try constant(literal, program.expressionType(id))
         }
         guard let method = program.textLibraryProperties[symbol] ?? context.jvmImports?.importedTopLevelGetters[symbol] else { return nil }
-        if method.annotations.contains(where: { $0.descriptor == "Landroidx/compose/runtime/Composable;" }) {
+        if ComposePlugin.hasJVMComposableAnnotation(method.annotations) {
             guard let composer = activeComposer else { throw fail("JVM @Composable property getters require an active Composer.", id) }
             guard activeRegions.isEmpty else { throw fail("JVM @Composable calls are unsupported inside a try expression.", id) }
             let maskCount = method.parameters.reversed().prefix(while: { $0 == .int }).count
