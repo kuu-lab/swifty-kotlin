@@ -1,7 +1,7 @@
 @testable import Runtime
 import Testing
 
-@Suite
+@Suite(.serialized, .runtimeIsolation(.all))
 struct RuntimeCValuesTransferredStrideTests {
     enum Width: String, CaseIterable, Sendable {
         case byte, ubyte, uint, ulong
@@ -25,7 +25,10 @@ struct RuntimeCValuesTransferredStrideTests {
         let values = row.convert(arrayHandle)
         array[0] = 0
         let scope = kk_arena_new()
-        defer { _ = kk_arena_clear(scope, nil) }
+        var scopeCleared = false
+        defer {
+            if !scopeCleared { _ = kk_arena_clear(scope, nil) }
+        }
         let pointer = kk_cvalues_get_pointer(values, scope)
         let nominalName: String
         switch width {
@@ -57,6 +60,7 @@ struct RuntimeCValuesTransferredStrideTests {
         #expect(row.load(freshFirst) == row.first, "A scoped pointer mutation cannot change the CValues snapshot")
         #expect(kk_cpointer_address(freshPointer) != kk_cpointer_address(pointer))
         _ = kk_arena_clear(scope, nil)
+        scopeCleared = true
         #expect(row.load(freshFirst) == row.first, "Releasing the original scope cannot invalidate a fresh copy")
 
         let heap = kk_native_heap_get()
