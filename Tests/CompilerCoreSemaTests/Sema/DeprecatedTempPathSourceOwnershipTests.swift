@@ -5,6 +5,34 @@ import Testing
 
 @Suite
 struct DeprecatedTempDirectorySourceOwnershipTests {
+    @Test
+    func userTemporaryPathFunctionsRemainOrdinaryDeclarations() throws {
+        let ctx = makeContextFromSource("""
+        package kotlin.io
+        fun createTempDir(): Int = 42
+        fun createTempFile(): String = "local"
+        fun directory(): Int = createTempDir()
+        fun file(): String = createTempFile()
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        for (name, caller) in [("createTempDir", "directory"), ("createTempFile", "file")] {
+            let fqName = ["kotlin", "io", name].map(ctx.interner.intern)
+            let overloads = sema.symbols.lookupAll(fqName: fqName)
+            try #require(overloads.count == 1)
+            let symbol = try #require(overloads.first)
+            #expect(!sema.symbols.isSyntheticStubSymbol(symbol))
+            #expect(sema.symbols.externalLinkName(for: symbol) == nil)
+            let function = try findKIRFunction(named: caller, in: kir, interner: ctx.interner)
+            #expect(function.body.contains { instruction in
+                guard case let .call(target, _, _, _, _, _, _, _) = instruction else { return false }
+                return target == symbol
+            })
+        }
+    }
+
     @Test(arguments: StdlibProfile.allCases)
     func bundledDirectoryOverloadsPreserveBootstrapAndDeprecation(profile: StdlibProfile) throws {
         let source = """
@@ -36,12 +64,26 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
                 target: target,
                 library: bundled ? library : nil
             )
+            if !bundled && !target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let fqName = ["kotlin", "io", "createTempDir"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+                continue
+            }
             try runToLowering(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
             let kir = try #require(ctx.kir)
             let fqName = ["kotlin", "io", "createTempDir"].map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: fqName).count == expected.count)
+            for overload in sema.symbols.lookupAll(fqName: fqName) {
+                #expect(sema.symbols.annotations(for: overload).contains { annotation in
+                    annotation.annotationFQName == "kotlin.Deprecated" &&
+                        annotation.arguments.contains { $0.contains("kotlin.io.path.createTempDirectory(prefix)") }
+                })
+            }
             if !bundled {
                 try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
             }
@@ -66,7 +108,7 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
             let errors = deprecated.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.count == expected.count)
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
-            if bundled || target.isWasm {
+            if target.isWasm {
                 #expect(errors.map(\.message) == baselineDeprecations)
             } else {
                 baselineDeprecations = errors.map(\.message)
@@ -137,6 +179,14 @@ struct DeprecatedTempFileSourceOwnershipTests {
                 target: target,
                 library: bundled ? library : nil
             )
+            if !bundled && !target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let fqName = ["kotlin", "io", "createTempFile"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+                continue
+            }
             try runToLowering(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -144,6 +194,12 @@ struct DeprecatedTempFileSourceOwnershipTests {
             let kir = try #require(ctx.kir)
             let fqName = ["kotlin", "io", "createTempFile"].map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: fqName).count == expected.count)
+            for overload in sema.symbols.lookupAll(fqName: fqName) {
+                #expect(sema.symbols.annotations(for: overload).contains { annotation in
+                    annotation.annotationFQName == "kotlin.Deprecated" &&
+                        annotation.arguments.contains { $0.contains("kotlin.io.path.createTempFile(prefix, suffix)") }
+                })
+            }
             if !bundled {
                 try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
             }
@@ -168,7 +224,7 @@ struct DeprecatedTempFileSourceOwnershipTests {
             let errors = deprecated.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.count == expected.count)
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
-            if bundled || target.isWasm {
+            if target.isWasm {
                 #expect(errors.map(\.message) == baselineDeprecations)
             } else {
                 baselineDeprecations = errors.map(\.message)
@@ -206,7 +262,7 @@ struct DeprecatedTempFileSourceOwnershipTests {
     }
 }
 
-/// Check the actual bare registration rows, not just their later runtime calls.
+/// Check the retained non-Native registration rows, not just their later runtime calls.
 /// Both ownership fixtures already compile these contexts.
 private func assertSyntheticTempRegistration(
     sema: SemaModule, fqName: [InternedString], interner: StringInterner

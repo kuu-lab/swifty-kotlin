@@ -71,6 +71,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         isJVMTarget: Bool,
+        isWasmTarget: Bool,
         bundledIndex: BundledDeclarationIndex
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
@@ -171,76 +172,81 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
-            fqName: [interner.intern("kotlin"), interner.intern("io")],
-            symbols: symbols
-        )
-        let deprecatedCreateTempDirAnnotations = [
-            MetadataAnnotationRecord(
-                annotationFQName: "kotlin.Deprecated",
-                arguments: [
-                    "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
-                    "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
-                    "level = DeprecationLevel.ERROR",
-                ]
-            ),
-        ]
-        let deprecatedCreateTempFileAnnotations = [
-            MetadataAnnotationRecord(
-                annotationFQName: "kotlin.Deprecated",
-                arguments: [
-                    "message = \"Avoid creating temporary files in the default temp location with this function due to too wide permissions on the newly created file. Use kotlin.io.path.createTempFile instead or resort to java.io.File.createTempFile.\"",
-                    "replaceWith = ReplaceWith(\"kotlin.io.path.createTempFile(prefix, suffix)\")",
-                    "level = DeprecationLevel.ERROR",
-                ]
-            ),
-        ]
-        func registerTempOverloads(
-            named name: String, annotations: [MetadataAnnotationRecord], links: [String]
-        ) {
-            for (arity, link) in links.enumerated() {
-                var parameters: [(name: String, type: TypeID)] = []
-                if arity >= 1 {
-                    parameters.append((name: "prefix", type: types.stringType))
+        // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
+        // Keep the existing JVM/Wasm compatibility declarations until their
+        // target-specific source ownership is available.
+        if isJVMTarget || isWasmTarget {
+            let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
+                fqName: [interner.intern("kotlin"), interner.intern("io")],
+                symbols: symbols
+            )
+            let deprecatedCreateTempDirAnnotations = [
+                MetadataAnnotationRecord(
+                    annotationFQName: "kotlin.Deprecated",
+                    arguments: [
+                        "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
+                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
+                        "level = DeprecationLevel.ERROR",
+                    ]
+                ),
+            ]
+            let deprecatedCreateTempFileAnnotations = [
+                MetadataAnnotationRecord(
+                    annotationFQName: "kotlin.Deprecated",
+                    arguments: [
+                        "message = \"Avoid creating temporary files in the default temp location with this function due to too wide permissions on the newly created file. Use kotlin.io.path.createTempFile instead or resort to java.io.File.createTempFile.\"",
+                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempFile(prefix, suffix)\")",
+                        "level = DeprecationLevel.ERROR",
+                    ]
+                ),
+            ]
+            func registerTempOverloads(
+                named name: String, annotations: [MetadataAnnotationRecord], links: [String]
+            ) {
+                for (arity, link) in links.enumerated() {
+                    var parameters: [(name: String, type: TypeID)] = []
+                    if arity >= 1 {
+                        parameters.append((name: "prefix", type: types.stringType))
+                    }
+                    if arity >= 2 {
+                        parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
+                    }
+                    if arity >= 3 {
+                        parameters.append((name: "directory", type: types.makeNullable(fileType)))
+                    }
+                    registerSyntheticTopLevelFunction(
+                        named: name,
+                        packageFQName: createTempKotlinIOPkg,
+                        parameters: parameters,
+                        returnType: fileType,
+                        externalLinkName: link,
+                        annotations: annotations,
+                        symbols: symbols,
+                        interner: interner
+                    )
                 }
-                if arity >= 2 {
-                    parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
-                }
-                if arity >= 3 {
-                    parameters.append((name: "directory", type: types.makeNullable(fileType)))
-                }
-                registerSyntheticTopLevelFunction(
-                    named: name,
-                    packageFQName: createTempKotlinIOPkg,
-                    parameters: parameters,
-                    returnType: fileType,
-                    externalLinkName: link,
-                    annotations: annotations,
-                    symbols: symbols,
-                    interner: interner
-                )
             }
+            registerTempOverloads(
+                named: "createTempDir",
+                annotations: deprecatedCreateTempDirAnnotations,
+                links: [
+                    "__kk_io_createTempDir_default",
+                    "__kk_io_createTempDir_prefix",
+                    "__kk_io_createTempDir_prefix_suffix",
+                    "__kk_io_createTempDir",
+                ]
+            )
+            registerTempOverloads(
+                named: "createTempFile",
+                annotations: deprecatedCreateTempFileAnnotations,
+                links: [
+                    "__kk_io_createTempFile_default",
+                    "__kk_io_createTempFile_prefix",
+                    "__kk_io_createTempFile_prefix_suffix",
+                    "__kk_io_createTempFile",
+                ]
+            )
         }
-        registerTempOverloads(
-            named: "createTempDir",
-            annotations: deprecatedCreateTempDirAnnotations,
-            links: [
-                "__kk_io_createTempDir_default",
-                "__kk_io_createTempDir_prefix",
-                "__kk_io_createTempDir_prefix_suffix",
-                "__kk_io_createTempDir",
-            ]
-        )
-        registerTempOverloads(
-            named: "createTempFile",
-            annotations: deprecatedCreateTempFileAnnotations,
-            links: [
-                "__kk_io_createTempFile_default",
-                "__kk_io_createTempFile_prefix",
-                "__kk_io_createTempFile_prefix_suffix",
-                "__kk_io_createTempFile",
-            ]
-        )
 
         let nullableStringType = types.makeNullable(types.stringType)
         let intType = types.intType
