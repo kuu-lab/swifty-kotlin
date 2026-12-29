@@ -4,6 +4,8 @@
 
 import kotlin.text.Charsets
 import java.math.BigDecimal
+import java.io.SequenceInputStream
+import java.io.StringBufferInputStream
 import kotlin.text.toBigDecimal as parseDecimal
 
 fun String.toBigDecimal(): BigDecimal = BigDecimal("7")
@@ -165,7 +167,18 @@ private fun caseAutoCloseableUse() {
     }
 }
 
+@Suppress("DEPRECATION")
+private fun caseSequenceInputStreamFromJDK() {
+    val chained = SequenceInputStream(StringBufferInputStream("a"), StringBufferInputStream("b"))
+    println(chained.read())
+    println(chained.read())
+    println(chained.read())
+    chained.close()
+}
+
 fun main() {
+    println("[sequence_input_stream_from_jdk]")
+    caseSequenceInputStreamFromJDK()
     println("[jvm_auto_closeable_use]")
     caseAutoCloseableUse()
     println("[java_closeable_inherits_auto_closeable]")
