@@ -221,10 +221,10 @@ extension DataFlowSemaPhase {
               read.parameters.map(\.type) == [.intptr],
               write.parameters.map(\.type) == [.intptr, .intptr],
               read.returnType == .intptr,
-              write.returnType == .intptr || write.returnType == .void
+              write.returnType == .intptr
         else {
             diagnostics.error(
-                "KSWIFTK-SEMA-0007",
+                "KSWIFTK-SEMA-EXTERNAL-ACCESSOR",
                 "An ordinary linked external var requires explicit @get and @set RuntimeABI links, a final non-generic class and no backing storage or accessor bodies.",
                 range: property.range
             )
