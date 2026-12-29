@@ -51,7 +51,8 @@ struct CoroutineClasspathProjectionTests {
         #expect(colliding.jvmProvenance(of: fake) == nil)
         #expect(!classpath.projectsCoroutineContextIsActive)
 
-        let registered = try #require(rule.register(in: classpath, sourceManager: sourceManager))
+        let registration = try rule.register(in: classpath, sourceManager: sourceManager)
+        let registered = try #require(registration)
         #expect(registered.getter.owner == selected.owner)
         #expect(classpath.projectsCoroutineContextIsActive)
         #expect(classpath.pluginFile(for: rule.key) == registered.file)
