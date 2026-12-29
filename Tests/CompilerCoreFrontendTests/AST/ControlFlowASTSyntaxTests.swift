@@ -469,34 +469,57 @@ struct EmptyDoWhileBodyTests {
         "do { n++ } while (n < 3)\n // c\n /* b */\n\n second@ while (n < 5) { n++ }",
     ])
     func emptyDoWhileBodyKeepsTheFollowingLoop(body: String) throws {
-        let (ast, _) = try buildASTModule(from: "fun demo() { var n = 0\n \(body) }", includeStdlib: false)
-        let doWhileCount = ast.arena.exprs.count { if case .doWhileExpr = $0 { true } else { false } }
-        let whileCount = ast.arena.exprs.count { if case .whileExpr = $0 { true } else { false } }
-        #expect(doWhileCount == 1)
-        #expect(whileCount == 1)
+        let (ast, context) = try buildASTModule(from: "fun demo() { var n = 0\n \(body) }", includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let counts = loopCounts(in: ast)
+        #expect(counts.doWhiles == 1)
+        #expect(counts.whiles == 1)
     }
 
     @Test(arguments: [
-        ("do if (n < 9) while (n < 2) n++\n while (++m < 3)", 1, 1),
-        ("do for (i in 0 until 2) while (n < 2) n++\n while (++m < 3)", 1, 1),
-        ("do if (n > 9) n++ else while (n < 2) n++\n while (++m < 3)", 1, 1),
-        ("do inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
-        ("do if (n < 9) inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
-        ("do @Suppress(\"UNUSED\") while (n < 2) n++\n while (++m < 3)", 1, 1),
-        ("do do n++ while (n < 2)\n while (++m < 3)", 2, 0),
-        ("do for (i in 0 until 2) do n++ while (n < 2)\n while (++m < 3)", 2, 0),
+        ("do { if (n < 9) while (n < 2) n++ } while (++m < 3)", 1, 1),
+        ("do { for (i in 0 until 2) while (n < 2) n++ }\n while (++m < 3)", 1, 1),
+        ("do { if (n > 9) n++ else while (n < 2) n++ } while (++m < 3)", 1, 1),
+        ("do { inner@ while (n < 2) n++ } while (++m < 3)", 1, 1),
+        ("do { do n++ while (n < 2) }\n while (++m < 3)", 2, 0),
     ])
-    func nestedDoWhileBodyKeepsBothConditionsAndTheFollowingLoop(
-        statement: String, doWhiles: Int, whiles: Int
-    ) throws {
+    func bracedNestedDoWhileBodyKeepsTheFollowingLoop(statement: String, doWhiles: Int, whiles: Int) throws {
         let code = "var n = 0\n var m = 0\n \(statement)\n while (n < 6) n++"
         for body in [code, "run {\n \(code)\n }"] {
-            let (ast, _) = try buildASTModule(from: "fun demo() { \(body) }", includeStdlib: false)
-            let doWhileCount = ast.arena.exprs.count { if case .doWhileExpr = $0 { true } else { false } }
-            let whileCount = ast.arena.exprs.count { if case .whileExpr = $0 { true } else { false } }
-            #expect(doWhileCount == doWhiles, "\(body)")
-            #expect(whileCount == whiles + 1, "\(body)")
+            let (ast, context) = try buildASTModule(from: "fun demo() { \(body) }", includeStdlib: false)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let counts = loopCounts(in: ast)
+            #expect(counts.doWhiles == doWhiles, "\(body)")
+            #expect(counts.whiles == whiles + 1, "\(body)")
         }
+    }
+
+    @Test(arguments: [
+        "do if (n < 9) while (n < 2) n++\n while (++m < 3)",
+        "do for (i in 0 until 2) while (n < 2) n++\n while (++m < 3)",
+        "do if (n > 9) n++ else while (n < 2) n++\n while (++m < 3)",
+        "do inner@ while (n < 2) n++\n while (++m < 3)",
+        "do if (n < 9) inner@ while (n < 2) n++\n while (++m < 3)",
+        "do @Suppress(\"UNUSED\") while (n < 2) n++\n while (++m < 3)",
+        "do do n++ while (n < 2)\n while (++m < 3)",
+        "do for (i in 0 until 2) do n++ while (n < 2)\n while (++m < 3)",
+    ])
+    func unbracedLoopInDoBodyIsDiagnosed(statement: String) throws {
+        let code = "var n = 0\n var m = 0\n \(statement)\n while (n < 6) n++"
+        for body in [code, "run {\n \(code)\n }"] {
+            let (_, context) = try buildASTModule(from: "fun demo() { \(body) }", includeStdlib: false)
+            #expect(context.diagnostics.hasError, "\(body)")
+        }
+    }
+
+    private func loopCounts(in ast: ASTModule) -> (doWhiles: Int, whiles: Int) {
+        var doWhiles: Set<String> = []
+        var whiles: Set<String> = []
+        for expr in ast.arena.exprs {
+            if case let .doWhileExpr(_, _, _, range) = expr { doWhiles.insert("\(range.start)") }
+            if case let .whileExpr(_, _, _, range) = expr { whiles.insert("\(range.start)") }
+        }
+        return (doWhiles.count, whiles.count)
     }
 
     @Test(arguments: [

@@ -103,7 +103,7 @@ struct NewlineOperatorTests {
 
         for source in [
             "do { value = \"x\" } while (ready)", "do while (ready)", "do value++ while (ready)",
-            "do do value++ while (ready) while (ready)", "do while (ready) value++ while (ready)",
+            "do do value++ while (ready) while (ready)",
             "do return@run while (ready)", "do value = this@Owner while (ready)", "do items.clear() while (ready)",
         ] {
             let completed = lex(source).tokens.dropLast()

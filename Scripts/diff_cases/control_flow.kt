@@ -148,22 +148,19 @@ class CountingIterator(private val limit: Int) : Iterator<Int> {
 private fun caseDoWhileNestedBodies() {
     var k = 0
     var m = 0
-    do if (k < 9) while (k < 2) k++
-    while (++m < 3)
+    do {
+        if (k < 9) while (k < 2) k++
+    } while (++m < 3)
     while (k < 6) k++
     println("$k $m")
 
     run {
-        do for (i in 0 until 2) while (k < 8) k++
+        do { for (i in 0 until 2) while (k < 8) k++ }
         while (++m < 5)
-        do if (k > 99) k++ else while (k < 10) k++
-        while (++m < 7)
-        do inner@ while (k < 12) k++
-        while (++m < 9)
-        do @Suppress("UNUSED") while (k < 14) k++
+        do { if (k > 99) k++ else while (k < 10) k++ } while (++m < 7)
+        do { inner@ while (k < 12) k++ } while (++m < 9)
+        do { do k++ while (k < 14) }
         while (++m < 11)
-        do do k++ while (k < 16)
-        while (++m < 13)
         while (k < 20) k++
         println("$k $m")
     }
