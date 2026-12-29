@@ -273,3 +273,93 @@ struct NativeSequenceInputStreamSourceOwnershipTests {
         }
     }
 }
+
+@Suite
+struct InputStreamCopyToSourceOwnershipTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func sourceOwnsCopyWithRealDefaultAndCheckedABI(profile: StdlibProfile) throws {
+        let sourcePath = "__bundled_native/kotlin/io/InputStreamCopyTo.kt"
+        let constantPath = "__bundled_kotlin/io/Buffer.kt"
+        let native = try BundledStdlib.collectBundledStdlibSources(profile: profile)
+        let sources = native.filter { $0.path == sourcePath || $0.path == constantPath }
+        try #require(sources.count == 2)
+        let wasm = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+        #expect(!wasm.contains { $0.path == sourcePath })
+        for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
+            let path = "copy-consumer.kt"
+            let manager = SourceManager()
+            _ = manager.addFile(path: path, contents: Data("""
+            import java.io.InputStream
+            import java.io.OutputStream
+            import kotlin.io.copyTo
+            fun omitted(input: InputStream, output: OutputStream): Long = input.copyTo(output)
+            fun named(input: InputStream, output: OutputStream): Long = input.copyTo(out = output, bufferSize = 3)
+            fun explicit(input: InputStream, output: OutputStream): Long = input.copyTo(output, 2)
+            """.utf8))
+            if bundled {
+                for source in sources {
+                    _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+                }
+            }
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "InputStreamCopyToOwnership", inputs: [path], outputPath: "unused.kir",
+                emit: .kirDump, target: target, includeStdlib: false, allowDefaultStdlibLibrary: false, stdlibProfile: profile
+            ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let ast = try #require(ctx.ast)
+            let input = try #require(sema.symbols.lookup(fqName: ["java", "io", "InputStream"].map(ctx.interner.intern)))
+            let output = try #require(sema.symbols.lookup(fqName: ["java", "io", "OutputStream"].map(ctx.interner.intern)))
+            let inputType = try #require(sema.symbols.propertyType(for: input))
+            let outputType = try #require(sema.symbols.propertyType(for: output))
+            let overloads = sema.symbols.lookupAll(fqName: ["kotlin", "io", "copyTo"].map(ctx.interner.intern)).filter {
+                sema.symbols.functionSignature(for: $0)?.receiverType == inputType
+            }
+            try #require(overloads.count == 1)
+            let owner = try #require(overloads.first)
+            let declaration = try #require(sema.symbols.symbol(owner))
+            let signature = try #require(sema.symbols.functionSignature(for: owner))
+            #expect(signature.parameterTypes == [outputType, sema.types.intType])
+            #expect(signature.returnType == sema.types.longType)
+            #expect(signature.valueParameterHasDefaultValues == [false, true])
+            #expect(declaration.declSite.map { manager.path(of: $0.start.file) } == (bundled ? sourcePath : nil))
+            let calls = memberCallExprIDs(named: "copyTo", in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 3)
+            for call in calls {
+                #expect(sema.bindings.callBinding(for: call)?.chosenCallee == owner)
+            }
+            try LoweringPhase().run(ctx)
+            let module = try #require(ctx.kir)
+            let functions = module.arena.declarations.compactMap { declaration -> KIRFunction? in
+                guard case let .function(function) = declaration else { return nil }
+                return function
+            }
+            let linkedCalls = functions.flatMap(\.body).compactMap { instruction -> (arguments: [KIRExprID], thrown: Bool)? in
+                guard case let .call(_, name, arguments, _, canThrow, _, _, _) = instruction,
+                      ctx.interner.resolve(name) == "__kk_input_stream_copyTo" else { return nil }
+                return (arguments, canThrow)
+            }
+            #expect(linkedCalls.count == (bundled ? 1 : 3))
+            #expect(linkedCalls.allSatisfy { $0.arguments.count == 3 && $0.thrown })
+            if bundled {
+                let constant = try #require(sema.symbols.lookup(fqName: ["kotlin", "io", "DEFAULT_BUFFER_SIZE"].map(ctx.interner.intern)))
+                #expect(sema.symbols.constValueExprKind(for: constant) == .intLiteral(8192))
+                let defaultStub = SyntheticSymbolScheme.defaultStubSymbol(for: owner)
+                let defaults = functions.filter { $0.symbol == defaultStub || ctx.interner.resolve($0.name) == "omitted" }.flatMap(\.body)
+                #expect(defaults.contains { instruction in
+                    if case .constValue(_, .intLiteral(8192)) = instruction { return true }
+                    if case let .loadGlobal(_, symbol) = instruction { return symbol == constant }
+                    return false
+                })
+                let encoder = MetadataEncoder()
+                let records = encoder.buildRecords(symbols: sema.symbols, types: sema.types, moduleName: ctx.options.moduleName,
+                    interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false)
+                let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
+                let publicRecords = decoded.filter { $0.fqName == "kotlin.io.copyTo" }
+                #expect(publicRecords.count == 1)
+                #expect(publicRecords.first?.valueParameterHasDefaultValues == [false, true])
+            }
+        }
+    }
+}
