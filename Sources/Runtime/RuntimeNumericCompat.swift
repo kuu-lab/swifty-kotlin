@@ -658,26 +658,38 @@ public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) 
     return kk_box_bool(equal ? 1 : 0)
 }
 
-@_cdecl("kk_any_member_to_string")
-public func kk_any_member_to_string(_ raw: Int) -> UnsafeMutableRawPointer {
+private func runtimeThrowableToStringOverride(_ raw: Int, outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer? {
     // Source-backed Throwable subclasses live in RuntimeObjectBox and keep the
     // flat String ABI in their vtable toString slot. Calling that slot through
     // the raw throwable dispatcher reads the aggregate as a handle (KUU-4545);
     // erased Any stringification must use the registered raw-string bridge.
-    if runtimeThrowableBox(from: raw) != nil,
-       let throwableMethod = runtimeThrowableVtableMethodRaw(
-           raw,
-           slot: RuntimeThrowableVtableSlot.toString
-       ) {
-        let method = unsafeBitCast(
-            throwableMethod,
-            to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
-        )
-        if let rendered = UnsafeMutableRawPointer(bitPattern: method(raw, nil)) {
-            return rendered
-        }
+    guard runtimeThrowableBox(from: raw) != nil,
+          let throwableMethod = runtimeThrowableVtableMethodRaw(
+              raw,
+              slot: RuntimeThrowableVtableSlot.toString
+          )
+    else {
+        return nil
     }
-    return kk_any_to_string(raw, 1)
+    let method = unsafeBitCast(
+        throwableMethod,
+        to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
+    )
+    return UnsafeMutableRawPointer(bitPattern: method(raw, outThrown))
+}
+
+@_cdecl("kk_any_member_to_string")
+public func kk_any_member_to_string(_ raw: Int) -> UnsafeMutableRawPointer {
+    runtimeThrowableToStringOverride(raw, outThrown: nil) ?? kk_any_to_string(raw, 1)
+}
+
+@_cdecl("__kk_any_member_to_string_throwing")
+public func __kk_any_member_to_string_throwing(_ raw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer {
+    var thrown = 0
+    let rendered = runtimeThrowableToStringOverride(raw, outThrown: &thrown)
+    outThrown?.pointee = thrown
+    if thrown != 0 { return runtimeMakeStringPointer("") }
+    return rendered ?? __kk_any_to_string_throwing(raw, 1, outThrown)
 }
 
 @_cdecl("kk_any_member_hashCode")

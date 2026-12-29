@@ -192,9 +192,26 @@ public fun CharSequence.splitToSequence(
     ignoreCase: Boolean = false,
     limit: Int = 0
 ): Sequence<String> {
-    val delimiterList = mutableListOf<String>()
-    for (delimiter in delimiters) delimiterList.add(delimiter)
-    return splitByDelimiters(delimiterList, ignoreCase, limit).asSequence()
+    requireStringSplitLimit(limit)
+    val input = this
+    if (input is String) {
+        val delimiterList = mutableListOf<String>()
+        for (delimiter in delimiters) delimiterList.add(delimiter)
+        return StringSplitSequence(input, delimiterList, ignoreCase, limit)
+    }
+    return DelimitedFieldsSequence(input, limit) { startIndex ->
+        input.findStringDelimiter(delimiters, startIndex, ignoreCase)
+    }
+}
+
+private class StringSplitSequence(
+    private val input: String,
+    private val delimiters: List<String>,
+    private val ignoreCase: Boolean,
+    private val limit: Int
+) : Sequence<String> {
+    override fun iterator(): Iterator<String> =
+        input.splitByDelimiters(delimiters, ignoreCase, limit).iterator()
 }
 
 public fun CharSequence.splitToSequence(
@@ -202,9 +219,99 @@ public fun CharSequence.splitToSequence(
     ignoreCase: Boolean = false,
     limit: Int = 0
 ): Sequence<String> {
-    val delimiterList = mutableListOf<String>()
-    for (delimiter in delimiters) delimiterList.add(delimiter.toString())
-    return splitByDelimiters(delimiterList, ignoreCase, limit).asSequence()
+    requireStringSplitLimit(limit)
+    val input = this
+    return DelimitedFieldsSequence(input, limit) { startIndex ->
+        input.findCharDelimiter(delimiters, startIndex, ignoreCase)
+    }
+}
+
+private fun CharSequence.findStringDelimiter(
+    delimiters: Array<out String>,
+    startIndex: Int,
+    ignoreCase: Boolean
+): Pair<Int, Int>? {
+    var end = length
+    if (!ignoreCase && delimiters.size == 1) end = end.coerceAtMost(length)
+    var index = startIndex
+    while (index <= end) {
+        for (delimiter in delimiters) {
+            if ((delimiter as CharSequence).regionMatches(0, this, index, delimiter.length, ignoreCase)) {
+                return Pair(index, delimiter.length)
+            }
+        }
+        index++
+    }
+    return null
+}
+
+private fun CharSequence.findCharDelimiter(
+    delimiters: CharArray,
+    startIndex: Int,
+    ignoreCase: Boolean
+): Pair<Int, Int>? {
+    val end = length
+    var index = startIndex
+    while (index < end) {
+        val char = this[index]
+        for (delimiter in delimiters) {
+            if (delimiter.equals(char, ignoreCase)) return Pair(index, 1)
+        }
+        index++
+    }
+    return null
+}
+
+private class DelimitedFieldsSequence(
+    private val input: CharSequence,
+    private val limit: Int,
+    private val findDelimiter: (Int) -> Pair<Int, Int>?
+) : Sequence<String> {
+    override fun iterator(): Iterator<String> = DelimitedFieldsIterator(input, limit, findDelimiter)
+}
+
+private class DelimitedFieldsIterator(
+    private val input: CharSequence,
+    private val limit: Int,
+    private val findDelimiter: (Int) -> Pair<Int, Int>?
+) : Iterator<String> {
+    private var nextState = -1
+    private var currentStartIndex = 0.coerceIn(0, input.length)
+    private var nextSearchIndex = currentStartIndex
+    private var fieldStart = 0
+    private var fieldEnd = 0
+    private var fieldCount = 0
+
+    private fun calculateNext() {
+        if (nextSearchIndex < 0) {
+            nextState = 0
+            return
+        }
+        if (limit > 0) fieldCount++
+        fieldStart = currentStartIndex
+        val isLast = (limit > 0 && fieldCount >= limit) || nextSearchIndex > input.length
+        val match = if (isLast) null else findDelimiter(nextSearchIndex)
+        if (match == null) {
+            fieldEnd = input.length
+            nextSearchIndex = -1
+        } else {
+            fieldEnd = match.first
+            currentStartIndex = match.first + match.second
+            nextSearchIndex = currentStartIndex + if (match.second == 0) 1 else 0
+        }
+        nextState = 1
+    }
+
+    override fun hasNext(): Boolean {
+        if (nextState == -1) calculateNext()
+        return nextState == 1
+    }
+
+    override fun next(): String {
+        if (!hasNext()) throw NoSuchElementException()
+        nextState = -1
+        return input.substring(fieldStart, fieldEnd)
+    }
 }
 
 public fun CharSequence.splitToSequence(regex: Regex, limit: Int = 0): Sequence<String> =

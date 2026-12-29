@@ -140,7 +140,7 @@ struct JVMClassReader {
         guard let signature, signature.first == "<", let colon = signature.firstIndex(of: ":"),
               method.result.referenceName != nil, !method.isConstructor else { return nil }
         let name = String(signature[signature.index(after: signature.startIndex)..<colon])
-        guard JVMProgramBuilder.isIdentifier(name) else { return nil }
+        guard JVMPortableIdentifier.accepts(name) else { return nil }
         let bound = method.result.descriptor
         let classType = "Ljava/lang/Class<T\(name);>;"
         for separator in [":", "::"] {
@@ -980,57 +980,27 @@ final class JVMDescriptorCache {
     private static let maximumEntries = 2_048
     private var entries: [String: ([JVMValueType], JVMValueType)] = [:]
 
+    private func decode(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
+        do {
+            return try JVMDescriptor.parse(descriptor)
+        } catch JVMDescriptorDecoder.Failure.malformed {
+            throw JVMClassReader.Invalid()
+        }
+    }
+
     func parse(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
         // Swift string equality can equate Unicode spellings with ASCII ones.
         // The descriptor reader must still validate non-ASCII bytes itself.
         guard descriptor.utf8.allSatisfy({ $0 < 0x80 }) else {
-            return try JVMDescriptor.parse(descriptor)
+            return try decode(descriptor)
         }
         if let signature = entries[descriptor] { return signature }
 
-        let signature = try JVMDescriptor.parse(descriptor)
+        let signature = try decode(descriptor)
         entries[descriptor] = signature
         if entries.count == Self.maximumEntries {
             entries.removeAll(keepingCapacity: true)
         }
         return signature
-    }
-}
-
-enum JVMDescriptor {
-    static func parse(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
-        var descriptor = descriptor
-        return try descriptor.withUTF8 { bytes in
-            guard let ends = LeanParser.methodDescriptorEnds(bytes) else { throw JVMFrontendError(message: "Unable to run the bundled Lean method descriptor parser.") }
-            guard let resultEnd = ends.last, resultEnd == bytes.count else { throw JVMClassReader.Invalid() }
-            var start = 1
-            var parameters: [JVMValueType] = []
-            for end in ends.dropLast() {
-                guard start < end, end < resultEnd else { throw JVMClassReader.Invalid() }
-                parameters.append(try valueType(bytes[start..<end]))
-                start = end
-            }
-            // Parameter ends exclude the closing parenthesis.
-            let resultStart = start + 1
-            guard resultStart < resultEnd else { throw JVMClassReader.Invalid() }
-            return (parameters, try valueType(bytes[resultStart..<resultEnd]))
-        }
-    }
-
-    private static func valueType(_ slice: Slice<UnsafeBufferPointer<UInt8>>) throws -> JVMValueType {
-        switch slice.first {
-        case 66: return .byte
-        case 83: return .short
-        case 67: return .char
-        case 73: return .int
-        case 74: return .long
-        case 70: return .float
-        case 68: return .double
-        case 90: return .boolean
-        case 86: return .unit
-        case 91: return .reference(String(decoding: slice, as: UTF8.self), nullable: true)
-        case 76: return .reference(String(decoding: slice.dropFirst().dropLast(), as: UTF8.self), nullable: true)
-        default: throw JVMClassReader.Invalid()
-        }
     }
 }

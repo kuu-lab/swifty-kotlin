@@ -2,6 +2,7 @@
 
 package kotlin.ranges
 
+import kotlin.collections.throwCountOverflow
 import kotlin.internal.KsSymbolName
 import kotlin.native.NoInline
 import kotlin.random.Random
@@ -122,20 +123,25 @@ public fun LongRange.average(): Double {
     return if (count > 0) sum / count else 0.0 / 0.0
 }
 
-@KsSymbolName("__kk_range_count")
 public fun LongRange.count(): Int {
     val first = first.toLong()
     val last = last.toLong()
     val step = step.toLong()
-    // The signed bounds may span more than Long.MAX_VALUE.
-    val count = if (step > 0L) {
-        if (first > last) 0UL else (last.toULong() - first.toULong()) / step.toULong() + 1UL
-    } else if (step < 0L) {
-        if (first < last) 0UL else (first.toULong() - last.toULong()) / (-step).toULong() + 1UL
+    if (step > 0) {
+        if (first > last) return 0
+    } else if (step < 0) {
+        if (first < last) return 0
     } else {
-        0UL
+        return 0
     }
-    return count.toInt()
+    // The signed bounds may span more than Long.MAX_VALUE.
+    val lastIndex = if (step > 0) {
+        (last.toULong() - first.toULong()) / step.toULong()
+    } else {
+        (first.toULong() - last.toULong()) / (-step).toULong()
+    }
+    if (lastIndex >= Int.MAX_VALUE.toULong()) throwCountOverflow()
+    return lastIndex.toInt() + 1
 }
 
 @KsSymbolName("__kk_range_sum")

@@ -914,8 +914,7 @@ extension JVMClasspathIndex {
         // The generic Kotlin declaration provides the Java collection shape;
         // associate its implicit constructor with the real JDK owner so a
         // fully qualified `java.util.ArrayList()` call is emitted as `new`.
-        let arrayListPath = "<kswiftk-jvm>/javaArrayList.kt"
-        if let file = ctx.sourceManager.fileIDs().first(where: { ctx.sourceManager.path(of: $0) == arrayListPath }) {
+        if let file = ctx.jvmCatalogJDKNominalFiles["java/util/ArrayList"] {
             let info = classes["java/util/ArrayList"] ?? JVMClassInfo(
                 name: "java/util/ArrayList",
                 flags: 0x0001,
@@ -932,8 +931,7 @@ extension JVMClasspathIndex {
         // extend. Consumer builds resolve them from the real classpath; the
         // stdlib-only build has no classpath, so register the same erased
         // signatures when the file was injected and nothing provided them.
-        let javaCollectionsPath = "<kswiftk-jvm>/javaCollections.kt"
-        if ctx.sourceManager.fileIDs().contains(where: { ctx.sourceManager.path(of: $0) == javaCollectionsPath }) {
+        if ctx.options.stdlibOnly {
             let collection: JVMValueType = .reference("java/util/Collection", nullable: false)
             let set: JVMValueType = .reference("java/util/Set", nullable: false)
             let iterator: JVMValueType = .reference("java/util/Iterator", nullable: false)
@@ -987,7 +985,8 @@ extension JVMClasspathIndex {
                 ]),
                 ("java/util/RandomAccess", []),
             ]
-            for (name, members) in collectionBases where classes[name] == nil {
+            for (name, members) in collectionBases
+            where ctx.jvmCatalogJDKNominalFiles[name] != nil && classes[name] == nil {
                 let isInterface = name == "java/util/ListIterator" || name == "java/util/RandomAccess"
                 classes[name] = JVMClassInfo(
                     name: name,

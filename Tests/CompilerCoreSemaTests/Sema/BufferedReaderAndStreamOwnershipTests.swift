@@ -299,3 +299,82 @@ struct BufferedStreamSourceOwnershipTests {
         }
     }
 }
+
+@Suite
+struct ReaderSourceOwnershipTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func readerRangeDispatchAndFullBufferOverloadKeepABI(profile: StdlibProfile) throws {
+        let sourcePath = "__bundled_native/Reader.kt"
+        let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first { $0.path == sourcePath })
+        let wasmSources = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+        #expect(!wasmSources.contains { $0.path == sourcePath })
+        for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
+            let path = "reader-consumer.kt"
+            let manager = SourceManager()
+            _ = manager.addFile(path: path, contents: Data("""
+            import java.io.Reader
+            class CustomReader : Reader() {
+                override fun read(buffer: CharArray, offset: Int, length: Int): Int = -1
+                override fun close() {}
+            }
+            fun range(reader: Reader, buffer: CharArray): Int = reader.read(buffer, 0, 1)
+            fun full(reader: Reader, buffer: CharArray): Int = reader.read(buffer)
+            fun inherited(reader: CustomReader, buffer: CharArray): Int = reader.read(buffer)
+            """.utf8))
+            if bundled {
+                _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "ReaderSourceOwnership", inputs: [path], outputPath: "unused.kir", emit: .kirDump,
+                target: target, includeStdlib: false, allowDefaultStdlibLibrary: false, stdlibProfile: profile
+            ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let ownerFQName = ["java", "io", "Reader"].map(ctx.interner.intern)
+            let owners = sema.symbols.lookupAll(fqName: ownerFQName)
+            #expect(owners.count == 1)
+            let owner = try #require(owners.first)
+            let overloads = sema.symbols.lookupAll(fqName: ownerFQName + [ctx.interner.intern("read")])
+            #expect(overloads.count == 2)
+            let range = try #require(overloads.first { sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 3 })
+            let full = try #require(overloads.first { sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 1 })
+            for member in [range, full] {
+                #expect(sema.symbols.symbol(member)?.declSite.map { manager.path(of: $0.start.file) } == (bundled ? sourcePath : nil))
+            }
+            #expect(sema.symbols.externalLinkName(for: range) == "__kk_reader_read_range")
+            #expect(sema.symbols.externalLinkName(for: full) == "__kk_reader_read")
+            #expect(sema.symbols.symbol(range)?.flags.contains(.abstractType) == true)
+            #expect(sema.symbols.symbol(full)?.flags.contains(.abstractType) == false)
+            let layout = try #require(sema.symbols.nominalLayout(for: owner))
+            #expect(layout.vtableSlots[range] == 0)
+            #expect(layout.vtableSlots[full] == 1)
+            let custom = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("CustomReader")]))
+            let customRead = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("CustomReader"), ctx.interner.intern("read")]))
+            #expect(sema.symbols.nominalLayout(for: custom)?.vtableSlots[customRead] == 0)
+            let kir = try #require(ctx.kir)
+            var calls: [String: String] = [:]
+            for declaration in kir.arena.declarations {
+                guard case let .function(function) = declaration else { continue }
+                for instruction in function.body {
+                    let caller = ctx.interner.resolve(function.name)
+                    if case let .virtualCall(symbol, name, _, arguments, _, _, _, _) = instruction,
+                       caller == "inherited", ctx.interner.resolve(name) == "__kk_reader_read" {
+                        #expect(symbol == full)
+                        #expect(arguments.count == 1)
+                        calls[caller] = "__kk_reader_read"
+                    }
+                    if case let .call(_, name, arguments, _, _, _, _, _) = instruction {
+                        let link = ctx.interner.resolve(name)
+                        guard link == "__kk_reader_read_range" || link == "__kk_reader_read" else { continue }
+                        #expect(arguments.count == (link == "__kk_reader_read_range" ? 4 : 2))
+                        calls[caller] = link
+                    }
+                }
+            }
+            #expect(calls["range"] == "__kk_reader_read_range")
+            #expect(calls["full"] == "__kk_reader_read")
+            #expect(calls["inherited"] == "__kk_reader_read")
+        }
+    }
+}

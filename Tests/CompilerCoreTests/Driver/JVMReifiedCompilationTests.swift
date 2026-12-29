@@ -1,9 +1,29 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import CompilerJVMABI
 import Foundation
 import Testing
 
 struct JVMReifiedClonesTests {
+    @Test func sharedReifiedCarriersKeepCoreTypeIdentityAndAnalysis() throws {
+        let body: CompilerJVMABI.JVMReifiedBody = Self.body([0xb1])
+        let coreBody: CompilerCore.JVMReifiedBody = body
+        let analyzed: CompilerCore.JVMReifiedBody.Analysis = try coreBody.analyze()
+        let code: CompilerJVMABI.JVMRawCode = analyzed.code
+        #expect(code.maxStack == 4)
+        #expect(code.code == [0xb1])
+        #expect(!code.stackMapHasNull)
+        #expect(analyzed.sites.isEmpty)
+
+        let clone = CompilerCore.JVMReifiedClone(
+            name: "clone", descriptor: "()V", body: body,
+            patches: [.init(start: 0, end: 1, operation: .ldcClass("java/lang/String"))]
+        )
+        let coreClone: CompilerCore.JVMReifiedClone = clone
+        #expect(coreClone.body.classBytes == body.classBytes)
+        #expect(coreClone.patches.first?.start == 0)
+    }
+
     private static func body(_ instructions: [UInt8]) -> JVMReifiedBody {
         func utf8(_ text: String) -> [UInt8] {
             [1, 0, UInt8(text.utf8.count)] + Array(text.utf8)
@@ -299,4 +319,45 @@ struct JVMTypeCheckSelectionTests {
         #expect(reifiedOpcodes.contains(3))
     }
 
+}
+
+extension JVMReifiedClonesTests {
+    @Test func fingerprintUsesFramedVersionedSemanticData() throws {
+        let body = JVMReifiedBody(classBytes: [1, 2, 3], codeOffset: 1, codeSize: 2)
+        func fingerprint(_ patches: [JVMReifiedClone.Patch], owner: String = "Owner", body override: JVMReifiedBody? = nil, helpers: [JVMFunction] = []) throws -> String {
+            try JVMReifiedFingerprint.digest(owner: owner, name: "method", descriptor: "()V", body: override ?? body, patches: patches, helpers: helpers)
+        }
+        let operations: [JVMReifiedClone.Operation] = [
+            .anewarray("T"), .checkcast("T"), .checkcastNotNull("T", message: ""),
+            .instanceOf("T"), .ldcClass("T"),
+            .helperCall(name: "a", descriptor: "()V", checkcast: nil),
+            .helperCall(name: "a", descriptor: "()V", checkcast: ""),
+            .helperCall(name: "a", descriptor: "()I", checkcast: nil),
+        ]
+        let patches = operations.map { JVMReifiedClone.Patch(start: 1, end: 2, operation: $0) }
+        let digests = try patches.map { try fingerprint([$0]) }
+        #expect(Set(digests).count == operations.count)
+        #expect(try fingerprint(patches) == fingerprint(patches))
+        #expect(try fingerprint(patches) != fingerprint(Array(patches.reversed())))
+        #expect(try fingerprint([]) == "793c1b9e31a4fc1a")
+        #expect(try fingerprint([]) != fingerprint(patches))
+        #expect(try fingerprint(patches, owner: "Owner\u{1}") != fingerprint(patches))
+        let shifted = JVMReifiedBody(classBytes: body.classBytes, codeOffset: 0, codeSize: 2)
+        #expect(try fingerprint(patches) != fingerprint(patches, body: shifted))
+        let resized = JVMReifiedBody(classBytes: body.classBytes, codeOffset: 1, codeSize: 1)
+        #expect(try fingerprint(patches) != fingerprint(patches, body: resized))
+
+        let value = JVMValue(slot: 0, type: .boolean)
+        let reference = JVMFunctionReference(name: "helper", parameters: [], result: .boolean)
+        func helper(_ instructions: [JVMInstruction]) -> JVMFunction {
+            JVMFunction(reference: reference, isPrivate: false, locals: [value], parameterCount: 0,
+                        instructions: instructions, parameterNames: [], isInternal: false)
+        }
+        let first = helper([.constant(.boolean(true), value), .returnValue(value)])
+        let second = helper([.constant(.boolean(false), value), .returnValue(value)])
+        #expect(try fingerprint(patches, helpers: [first]) != fingerprint(patches, helpers: [second]))
+        #expect(throws: ReifiedUnsupported.self) {
+            try fingerprint(patches, helpers: [helper([.print(value, newline: true)])])
+        }
+    }
 }
