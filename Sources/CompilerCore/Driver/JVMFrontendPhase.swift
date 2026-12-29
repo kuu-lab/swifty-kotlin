@@ -72,9 +72,10 @@ final class JVMPreparationPhase: CompilerPhase {
                     sdkPath: o.android.sdkPath, buildToolsVersion: o.android.buildToolsVersion,
                     compileSdk: o.android.compileSdk
                 )
-                ctx.androidResourceLink = try AndroidResourceLink.prepare(
+                let resources = try AndroidResourceLink.prepare(
                     options: o.android, toolchain: toolchain, libraries: libraries, phaseTimer: ctx.phaseTimer
                 )
+                ctx.androidPreparation = AndroidPreparationAttachment(resources: resources)
             }
             if o.emit == .dex || o.emit == .apk {
                 // The Android framework resolves like any other classpath
@@ -84,7 +85,7 @@ final class JVMPreparationPhase: CompilerPhase {
                 // from user sources gets a Kotlin stub, since eagerly
                 // importing thousands of framework classes exhausts the
                 // symbol table.
-                let androidJar = try ctx.androidResourceLink?.androidJarPath ?? AndroidSDKLocator.androidJarPath(
+                let androidJar = try ctx.androidPreparation?.resources?.androidJarPath ?? AndroidSDKLocator.androidJarPath(
                     sdkPath: o.android.sdkPath,
                     compileSdk: o.android.compileSdk
                 )
@@ -100,10 +101,12 @@ final class JVMPreparationPhase: CompilerPhase {
                 // what its sources reference.
                 let inputs = try AndroidBuildInputs.prepare(
                     options: o, androidJarPath: androidJar, libraries: libraries,
-                    resourceClassFiles: ctx.androidResourceLink?.classFiles ?? [],
+                    resourceClassFiles: ctx.androidPreparation?.resources?.classFiles ?? [],
                     phaseTimer: ctx.phaseTimer
                 )
-                ctx.androidBuildInputs = inputs
+                ctx.androidPreparation = AndroidPreparationAttachment(
+                    resources: ctx.androidPreparation?.resources, inputs: inputs
+                )
                 for jar in inputs.dexJars {
                     lazyPaths.insert(URL(fileURLWithPath: jar).standardizedFileURL.path)
                     classpath.append(jar)
@@ -114,7 +117,7 @@ final class JVMPreparationPhase: CompilerPhase {
             let imports = try JVMClasspathIndex.load(
                 classpath, lazilyInjecting: lazyPaths,
                 platformClassFiles: jdkClasspath?.classFiles ?? [],
-                fallbackClassFiles: ctx.androidResourceLink?.classFiles ?? [],
+                fallbackClassFiles: ctx.androidPreparation?.resources?.classFiles ?? [],
                 sourcePackages: source.packages, sourceClassNames: source.classes,
                 requiredLazyClassNames: (jdkClasspath?.requiredLazyClassNames ?? []).union(stdlibRequiredLazyClassNames),
                 archiveCache: ctx.jvmClasspathArchiveCache

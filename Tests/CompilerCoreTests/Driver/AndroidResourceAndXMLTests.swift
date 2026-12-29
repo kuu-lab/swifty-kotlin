@@ -68,6 +68,80 @@ struct AndroidLibrarySetTests {
         }
     }
 
+    @Test
+    func preparationAttachmentRetainsInputLibraryOwnershipAndDexOrder() throws {
+        var jar = ZipArchiveTests.ZipBuilder()
+        jar.addStored("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\n\r\n")
+        var aar = ZipArchiveTests.ZipBuilder()
+        aar.addStored("AndroidManifest.xml", "<manifest package=\"lib.widget\"/>")
+        aar.addStored("classes.jar", jar.build())
+        aar.addStored("libs/extra.jar", jar.build())
+        aar.addStored("jni/arm64-v8a/libwidget.so", "native")
+
+        try withAAR(aar) { file in
+            var libraries: AndroidLibrarySet? = try AndroidLibrarySet.prepare([(origin: "fixture", file: file)])
+            let libraryDirectory = try #require(libraries?.directory)
+            let expectedJars = try #require(libraries?.jars)
+            let expectedNative = try #require(libraries?.libraries.compactMap(\.nativeLibraries))
+            weak var weakLibraries = libraries
+            let options = CompilerOptions(
+                moduleName: "Attachment", inputs: [], outputPath: "/unused",
+                emit: .dex, target: .hostDefault(), includeStdlib: false
+            )
+            var inputs: AndroidBuildInputs? = try AndroidBuildInputs.prepare(
+                options: options, androidJarPath: "/unused/android.jar",
+                libraries: libraries, resourceClassFiles: [], phaseTimer: nil
+            )
+            weak var weakInputs = inputs
+            let context = CompilationContext(options: options, sourceManager: SourceManager(),
+                diagnostics: DiagnosticEngine(), interner: StringInterner())
+            #expect(context.androidPreparation == nil)
+            context.androidPreparation = AndroidPreparationAttachment(inputs: inputs)
+            inputs = nil
+            libraries = nil
+            #expect(weakInputs != nil)
+            #expect(weakLibraries != nil)
+            #expect(FileManager.default.fileExists(atPath: libraryDirectory.path))
+            #expect(context.androidPreparation?.inputs?.dexJars == expectedJars)
+            #expect(context.androidPreparation?.inputs?.nativeLibraryDirectories == expectedNative)
+            context.androidPreparation = nil
+            #expect(weakInputs == nil)
+            #expect(weakLibraries == nil)
+            #expect(!FileManager.default.fileExists(atPath: libraryDirectory.path))
+        }
+    }
+
+    @Test
+    func preparationAttachmentSeparatesSelectedAppFallbackAndLibraryRClasses() throws {
+        final class Resources: AndroidPreparedResources {
+            let toolchain: AndroidToolchain
+            let androidJarPath = "/fixture/android.jar"
+            let directory = URL(fileURLWithPath: "/fixture/work")
+            let unsignedAPK = "/fixture/work/unsigned.apk"
+            let classFiles = [("app/R.class", Data([1])), ("app/R$unused.class", Data([2]))]
+            let libraryClassFiles = [("lib/R.class", Data([3])), ("lib/R$string.class", Data([4]))]
+
+            init() {
+                toolchain = AndroidToolchain(
+                    buildToolsDirectory: URL(fileURLWithPath: "/fixture/tools"),
+                    d8Path: "/fixture/d8", aapt2Path: nil, zipalignPath: nil,
+                    apksignerPath: nil, androidJarPath: androidJarPath
+                )
+            }
+        }
+        var resources: Resources? = Resources()
+        weak var weakResources = resources
+        var attachment: AndroidPreparationAttachment? = AndroidPreparationAttachment(resources: resources)
+        resources = nil
+        #expect(weakResources != nil)
+        #expect(attachment?.resources?.classFiles.map(\.0) == ["app/R.class", "app/R$unused.class"])
+        let selected = try #require(attachment?.dexResourceClassFiles(appFallback: [("app/R.class", Data([1]))]))
+        #expect(selected.map(\.0) == ["app/R.class", "lib/R.class", "lib/R$string.class"])
+        #expect(selected.map(\.1) == [Data([1]), Data([3]), Data([4])])
+        attachment = nil
+        #expect(weakResources == nil)
+    }
+
     private func withAAR(_ zip: ZipArchiveTests.ZipBuilder, _ body: (URL) throws -> Void) throws {
         let directory = try AndroidBuildTool.makeWorkDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

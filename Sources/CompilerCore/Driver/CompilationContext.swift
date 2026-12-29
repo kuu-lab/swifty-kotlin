@@ -42,12 +42,12 @@ public final class CompilationContext: @unchecked Sendable {
     /// Synthetic JDK platform declarations registered before classpath import.
     /// Kept separate from catalog ownership and ordinary imported stubs.
     var jvmJDKPlatformDeclarationFiles: Set<FileID> = []
-    package var androidResourceLink: AndroidResourceLink?
-    package var androidBuildInputs: AndroidBuildInputs?
+    package var androidPreparation: AndroidPreparationAttachment?
     /// `R` classes to dex: the app's (unless a classpath entry provides
     /// them) plus every library package's.
     package var androidResourceClassFiles: [(String, Data)] {
-        (jvmImports?.fallbackClassFiles ?? []) + (androidResourceLink?.libraryClassFiles ?? [])
+        let appFallback = jvmImports?.fallbackClassFiles ?? []
+        return androidPreparation?.dexResourceClassFiles(appFallback: appFallback) ?? appFallback
     }
 
     /// Classfile entry names (`a/b/C.class`) of the classpath stubs injected
