@@ -1,11 +1,15 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
-    private func isOrdinaryImplicitMember(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+    private func isOrdinaryImplicitMember(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
+        let sema = ctx.sema
         guard let symbol = sema.symbols.symbol(candidate) else { return false }
-        return !symbol.flags.contains(.synthetic)
-            || symbol.flags.contains(.compilerDefinedMember)
-            || sema.symbols.isSourceBackedSymbol(candidate)
+        // Package extensions can be included in the primitive member probe,
+        // especially after metadata restores a semantic parent. They remain
+        // scope-tier extensions rather than members that shadow the scope.
+        if symbol.flags.contains(.compilerDefinedMember) { return true }
+        guard !isScopeExtensionCandidate(candidate, ctx: ctx) else { return false }
+        return !symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)
     }
     func collectCallExprCandidates(
         _ id: ExprID,
@@ -168,7 +172,7 @@ extension CallTypeChecker {
                 }
                 return members.filter {
                     !scopeSelection.excludedMembers.contains($0)
-                        && isOrdinaryImplicitMember($0, sema: sema)
+                        && isOrdinaryImplicitMember($0, ctx: ctx)
                 }
             }
 

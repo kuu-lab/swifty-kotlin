@@ -1,6 +1,7 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Testing
+import Foundation
 
 @Suite
 struct SignedWidthConversionSourceTests {
@@ -142,7 +143,7 @@ struct SignedWidthConversionSourceTests {
                 ("Short", "toShort", sema.types.shortType, sema.types.shortType, "kk_primitive_identity", false),
             ]
             for (owner, name, receiver, result, linkName, sourceBacked) in cases {
-                let nominal = linkName == "kk_primitive_identity" || !bundled
+                let nominal = linkName == "kk_primitive_identity" || (!bundled && !sema.types.isUnsigned(result))
                 let fqName = (nominal ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
@@ -173,4 +174,128 @@ struct SignedWidthConversionSourceTests {
             }
         }
     }
+
+    @Test(arguments: [false, true], [false, true])
+    func unsignedNarrowConversionsPreserveLexicalPriority(bundled: Bool, sameResult: Bool) throws {
+        let cases = ["Byte", "Short"].flatMap { receiver in
+            ["UInt", "ULong", "UByte", "UShort"].map { result in (receiver, result) }
+        }
+        let usage = cases.enumerated().map { index, row in
+            let (receiver, result) = row
+            let name = "to\(result)"
+            let type = sameResult ? result : "String"
+            let value = sameResult ? (result == "ULong" ? "7UL" : "7u") : "\"lexical\""
+            return """
+            fun \(receiver).\(name)(): \(type) = \(value)
+            fun \(receiver)?.\(name)(): \(type) = \(value)
+            fun direct\(index)(x: \(receiver)): \(type) = x.\(name)()
+            fun safe\(index)(x: \(receiver)?): \(type)? = x?.\(name)()
+            fun \(receiver).implicit\(index)(): \(type) = \(name)()
+            fun reference\(index)(x: \(receiver)): () -> \(type) = x::\(name)
+            fun nullable\(index)(x: \(receiver)?): \(type) = x.\(name)()
+            """
+        }.joined(separator: "\n")
+        try withTemporaryFile(contents: usage) { path in
+            let context = makeCompilationContext(inputs: [path])
+            let bridgePath = "__bundled_native/SmallSignedConversions.kt"
+            if bundled {
+                let sources = try BundledStdlib.collectBundledStdlibSources()
+                for name in ["__bundled_kotlin/internal/Annotations.kt", bridgePath] {
+                    let source = try #require(sources.first { $0.path == name })
+                    _ = context.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+                }
+            }
+            try runSema(context)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            var selected = 0
+            for (index, expr) in ast.arena.exprs.enumerated() {
+                let id = ExprID(rawValue: Int32(index))
+                guard let range = ast.arena.exprRange(id), context.sourceManager.path(of: range.start.file) == path
+                else { continue }
+                let chosen: SymbolID?
+                switch expr {
+                case .call, .memberCall, .safeMemberCall:
+                    chosen = sema.bindings.callBindings[id]?.chosenCallee
+                case .callableRef:
+                    chosen = sema.bindings.callableReferenceBinding(for: id)?.chosenCallee
+                        ?? sema.bindings.identifierSymbol(for: id)
+                default: continue
+                }
+                let symbol = try #require(chosen.flatMap(sema.symbols.symbol))
+                #expect(symbol.declSite?.start.file == range.start.file)
+                #expect(!symbol.flags.contains(.compilerDefinedMember))
+                selected += 1
+            }
+            #expect(selected == 40)
+        }
+    }
+
+
+    @Test
+    func importedUnsignedExtensionStaysInLexicalScope() throws {
+        // The current encoded authored declaration has a primitive receiver
+        // owner for lookup, but its lexical FQName is the kotlin package.
+        let artifact = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
+        try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: artifact) }
+        try FileManager.default.createDirectory(
+            at: artifact.appendingPathComponent("inline-kir"), withIntermediateDirectories: true
+        )
+        try Data().write(to: artifact.appendingPathComponent("stdlib.o"))
+        let target = defaultTargetTriple()
+        let manifest: [String: Any] = [
+            "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
+            "moduleName": "FixtureStdlib",
+            "libraryKind": "stdlib",
+            "stdlibManifestHash": BundledStdlib.manifestHash(),
+            "kotlinLanguageVersion": "2.4.20",
+            "target": "\(target.arch)-\(target.vendor)-\(target.os)",
+            "compilerVersion": CompilerBuildInfo.version,
+            "metadata": "metadata.bin",
+            "bundledMemberIndex": "bundled-members.bin",
+            "inlineKIRDir": "inline-kir",
+            "objects": ["stdlib.o"],
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: artifact.appendingPathComponent("manifest.json"))
+        let record = MetadataRecord(
+            kind: .function, callableBodyOrigin: .noSourceBody, mangledName: "kk_int_to_uint",
+            fqName: "kotlin.toUInt", arity: 0, receiverOwnerFQName: "kotlin.Byte",
+            typeSignature: "F0<RB,UI>", externalLinkName: "kk_int_to_uint"
+        )
+        try MetadataEncoder().serializeCompactIndexed([record]).write(to: artifact.appendingPathComponent("metadata.bin"))
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: [record], interner: StringInterner())
+            .write(to: artifact.appendingPathComponent("bundled-members.bin"))
+        let cases = [
+            ("fun Byte.toUInt(): String = \"lexical\"\nfun Byte.convert(): String = toUInt()", false),
+            ("fun Byte.convert(): UInt = toUInt()", true),
+        ]
+        for (usage, importsDeclaration) in cases {
+            try withTemporaryFile(contents: usage) { path in
+                let context = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact.path)
+                try runSema(context)
+                #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+                let ast = try #require(context.ast)
+                let sema = try #require(context.sema)
+                let call = try #require(sema.bindings.callBindings.first { expr, _ in
+                    guard case .call = ast.arena.expr(expr),
+                          let range = ast.arena.exprRange(expr)
+                    else { return false }
+                    return context.sourceManager.path(of: range.start.file) == path
+                }?.value)
+                let chosen = try #require(sema.symbols.symbol(call.chosenCallee))
+                if importsDeclaration {
+                    #expect(sema.symbols.isImportedStdlibSymbol(chosen.id))
+                    #expect(sema.symbols.externalLinkName(for: chosen.id) == "kk_int_to_uint")
+                } else {
+                    #expect(chosen.declSite.map { context.sourceManager.path(of: $0.start.file) } == path)
+                    #expect(!sema.symbols.isImportedStdlibSymbol(chosen.id))
+                }
+            }
+        }
+    }
+
 }
