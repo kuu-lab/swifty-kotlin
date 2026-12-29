@@ -1076,14 +1076,7 @@ final class KIRContext {
     let nominalDispatchCache = KIRNominalDispatchCache()
 
     func boxingCallees(in arena: KIRArena) -> BoxingCalleeTable {
-        // Explicit parallel transforms retain their original construction path
-        // rather than mutating shared context-owned cache state.
-        if arena.isParallelTransformActive {
-            return BoxingCalleeTable(interner: interner)
-        }
-        return interner.cachedBoxingCallees {
-            BoxingCalleeTable(interner: interner)
-        }
+        BoxingCalleeTable.forLowering(interner: interner, arena: arena)
     }
 
     init(

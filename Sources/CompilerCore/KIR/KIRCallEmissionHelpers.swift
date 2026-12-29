@@ -219,7 +219,7 @@ func boxValueForAnySlot<C: RangeReplaceableCollection>(
         return boxedResult
     }
     let resolvedKind = resolveValueClassKind(rawKind, types: types, symbols: symbols)
-    let table = boxingCalleeTable ?? BoxingCalleeTable(interner: interner)
+    let table = boxingCalleeTable ?? BoxingCalleeTable.forLowering(interner: interner, arena: arena)
     guard let boxCallee = table.boxCallee(for: resolvedKind, requireNonNull: requireNonNull) else {
         return value
     }

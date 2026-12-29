@@ -119,6 +119,47 @@ struct BoxingCalleeTableTests {
         #expect(!interner.snapshotValues().contains { $0.hasPrefix("worker-") })
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func anySlotBoxingReusesAtActualFallbackOnly(parallel: Bool, provided: Bool) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let arena = KIRArena()
+        arena.isParallelTransformActive = parallel
+        let name = interner.intern("NullablePayload")
+        let owner = symbols.define(kind: .class, name: name, fqName: [name],
+                                   declSite: nil, visibility: .public, flags: [.valueType])
+        symbols.setValueClassUnderlyingType(types.makeNullable(types.intType), for: owner)
+        let nominal = types.make(.classType(ClassType(classSymbol: owner)))
+        let nominalValue = arena.appendTemporary(type: nominal)
+        var body: [KIRInstruction] = []
+        _ = boxValueForAnySlot(
+            nominalValue, sourceType: nominal, types: types, symbols: symbols,
+            interner: interner, arena: arena, into: &body
+        )
+        #expect(loweringCalls(in: body).map { interner.resolve($0.callee) } == ["kk_value_class_box"])
+        // The nominal wrapper returns before any primitive table is needed.
+        #expect(!interner.snapshotValues().contains("kk_box_int"))
+        let supplied = provided ? BoxingCalleeTable(interner: interner) : nil
+        let scalar = arena.appendTemporary(type: types.longType)
+        body.removeAll()
+        let boxed = boxValueForAnySlot(
+            scalar, sourceType: types.longType, types: types, symbols: symbols,
+            interner: interner, arena: arena, requireNonNull: true, boxingCalleeTable: supplied,
+            into: &body
+        )
+        #expect(arena.exprType(boxed) == types.anyType)
+        let abi = try loweringBoxingABI(.box, for: .long, nonNull: true)
+        #expect(loweringCalls(in: body).map { interner.resolve($0.callee) } == [abi.name])
+        var lateCreations = 0
+        _ = interner.cachedBoxingCallees {
+            lateCreations += 1
+            return BoxingCalleeTable(interner: interner)
+        }
+        // Explicit supplied table and parallel path both bypass the memo.
+        #expect(lateCreations == (parallel || provided ? 1 : 0))
+    }
+
     @Test
     func testPrimitiveNameLookupUsesRuntimeTable() throws {
         for primitive in primitives {

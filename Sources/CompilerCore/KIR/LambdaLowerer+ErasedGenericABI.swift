@@ -13,9 +13,11 @@ extension LambdaLowerer {
         _ returnType: TypeID,
         returnsErasedGeneric: Bool,
         sema: SemaModule,
+        arena: KIRArena,
         interner: StringInterner
     ) -> TypeID {
-        erasedReturnBoxCallee(returnType, returnsErasedGeneric: returnsErasedGeneric, sema: sema, interner: interner) != nil
+        erasedReturnBoxCallee(returnType, returnsErasedGeneric: returnsErasedGeneric,
+                              sema: sema, arena: arena, interner: interner) != nil
             ? sema.types.anyType
             : returnType
     }
@@ -65,10 +67,11 @@ extension LambdaLowerer {
         _ returnType: TypeID,
         returnsErasedGeneric: Bool,
         sema: SemaModule,
+        arena: KIRArena,
         interner: StringInterner
     ) -> InternedString? {
         guard returnsErasedGeneric,
-              let callee = BoxingCalleeTable(interner: interner).boxCallee(
+              let callee = BoxingCalleeTable.forLowering(interner: interner, arena: arena).boxCallee(
                   for: resolveValueClassKind(
                       sema.types.kind(of: returnType),
                       types: sema.types,
