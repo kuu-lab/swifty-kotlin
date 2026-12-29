@@ -23,9 +23,7 @@ inline fun <T, R> Set<T>.map(transform: (T) -> R): List<R> {
 inline fun <T, R> Set<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
-        for (subElement in transform(element)) {
-            result.add(subElement)
-        }
+        result.addAll(transform(element))
     }
     return result
 }
