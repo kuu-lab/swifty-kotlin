@@ -455,11 +455,34 @@ extension SequenceAggregateReceiverTypeTests {
         case "ListBag": "interface ListBag<T> : List<T>"
         default: ""
         }
-        for transform in ["(\(wrongParams))->Int", "(\(params))->String"] {
-            _ = try semaContext(from: """
+        for (index, transform) in ["(\(wrongParams))->Int", "(\(params))->String"].enumerated() {
+            let extra = receiver != "Sequence" && index == 0
+                ? """
+                fun wrongBound(xs: \(receiver)<String>) = xs.\(member)<Int,String> { \(indexed ? "_, acc, _" : "acc, _") -> acc }
+                fun wrongArity(xs: \(receiver)<String>) = xs.\(member)<Any,String,Int> { \(indexed ? "_, acc, _" : "acc, _") -> acc }
+                """
+                : ""
+            let ctx = try semaContext(from: """
                 \(declaration)
                 fun invalid(xs: \(receiver)<Int>, f:\(transform)) = xs.\(member)(f)
+                \(extra)
                 """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            if !extra.isEmpty {
+                let ast = try #require(ctx.ast)
+                let sema = try #require(ctx.sema)
+                let candidates = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+                    guard case let .memberCall(_, callee, types, _, _) = expression else { return false }
+                    return ctx.interner.resolve(callee) == member && !types.isEmpty
+                }
+                #expect(candidates.count == 2)
+                for id in candidates {
+                    let range = try #require(ast.arena.exprRange(id))
+                    #expect(sema.bindings.callBinding(for: id) == nil)
+                    #expect(ctx.errorDiagnostics.contains { error in
+                        error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
+                    })
+                }
+            }
         }
     }
 
@@ -477,6 +500,25 @@ extension SequenceAggregateReceiverTypeTests {
         case "ListBag": "interface ListBag<T> : List<T>"
         default: ""
         }
+        let callback = indexed ? "i, acc, item -> if (item == \"\") acc else i" : "acc, item -> if (item == \"\") acc else 42"
+        var extra = receiver != "Sequence"
+            ? "fun explicit(xs: \(receiver)<String>): Any\(suffix) = xs.\(member)<Any,String> { \(callback) }"
+            : ""
+        if receiver == "List" {
+            extra += "\nfun iterableExplicit(xs: Iterable<String>): Any\(suffix) = xs.\(member)<Any,String> { \(callback) }"
+        }
+        if receiver == "Collection" {
+            extra += "\nfun safeExplicit(xs: Collection<String>?): Any? = xs?.\(member)<Any,String> { \(callback) }"
+        }
+        if receiver == "Set" {
+            let operation = indexed ? "(Int,S,T)->S" : "(S,T)->S"
+            extra += """
+                \nfun ownExplicit(xs: Set<String>): String {
+                    fun <S,T:S> Set<T>.\(member)(operation: \(operation)): String = "local"
+                    return xs.\(member)<Any,String> { \(callback) }
+                }
+                """
+        }
         let ctx = try semaContext(from: """
             package probe
             \(declaration)
@@ -484,18 +526,51 @@ extension SequenceAggregateReceiverTypeTests {
             fun a(xs:\(receiver)<Int>, f:(\(params))->Int):Int\(suffix) = xs.\(member)(f)
             fun b(xs:\(receiver)<Int>, f:(\(wrongParams))->Int):String = xs.\(member)(f)
             fun c(xs:\(receiver)<Int>, f:(\(wideParams))->Any) = xs.\(member)(f)
+            \(extra)
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let calls = memberCallExprIDs(named: member, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == member
+            default: return false
+            }
+        }
         var targets: [String] = []
         var resultTypes: [TypeID] = []
+        var explicitCalls = 0
+        var explicitLexicalCalls = 0
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let result = try #require(sema.bindings.exprType(for: call))
+            let isExplicit: Bool
+            let isSafe: Bool
+            switch ast.arena.expr(call) {
+            case let .memberCall(_, _, types, _, _): (isExplicit, isSafe) = (!types.isEmpty, false)
+            case let .safeMemberCall(_, _, types, _, _): (isExplicit, isSafe) = (!types.isEmpty, true)
+            default: continue
+            }
+            if isExplicit {
+                #expect(binding.substitutedTypeArguments == [sema.types.anyType, sema.types.stringType])
+                #expect(binding.parameterMapping == [0: 0])
+                if symbol.flags.contains(.localFunction) {
+                    #expect(result == sema.types.stringType)
+                    explicitLexicalCalls += 1
+                } else {
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", member])
+                    #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                    #expect(result == (nullable || isSafe ? sema.types.nullableAnyType : sema.types.anyType))
+                    explicitCalls += 1
+                }
+                continue
+            }
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
-            resultTypes.append(try #require(sema.bindings.exprType(for: call)))
+            resultTypes.append(result)
         }
+        #expect(explicitCalls == (receiver == "Sequence" ? 0 : (receiver == "List" || receiver == "Collection" ? 2 : 1)))
+        #expect(explicitLexicalCalls == (receiver == "Set" ? 1 : 0))
         let owner = receiver == "Sequence" ? "kotlin.sequences" : "kotlin.collections"
         #expect(targets.sorted() == ["\(owner).\(member)", "\(owner).\(member)", "probe.\(member)"])
         #expect(resultTypes.contains(nullable ? sema.types.nullableAnyType : sema.types.anyType))

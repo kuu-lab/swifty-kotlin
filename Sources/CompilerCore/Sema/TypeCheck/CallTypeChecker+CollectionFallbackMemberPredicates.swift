@@ -510,8 +510,8 @@ extension CallTypeChecker {
         return sema.types.isSubtype(argumentType, randomType)
     }
 
-    /// Typed reduction values or explicitly typed Sequence callbacks must
-    /// preserve declared S/T accumulator constraints. Unusual arity also
+    /// Typed reduction values or explicit S/T callbacks must preserve the
+    /// declared accumulator constraints. Unusual arity also
     /// belongs to ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
         _ callID: ExprID, named name: InternedString, args: [CallArgument], receiverType: TypeID,
@@ -522,7 +522,7 @@ extension CallTypeChecker {
         guard name == names.reduce || name == names.reduceOrNull
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull
         else { return false }
-        var explicitSequenceCallback = false
+        var explicitCallbackTypeArgumentCount: Int? = nil
         if args.count == 1 {
             switch ctx.ast.arena.expr(args[0].expr) {
             case .nameRef, .intLiteral, .boolLiteral:
@@ -532,16 +532,21 @@ extension CallTypeChecker {
                 switch ctx.ast.arena.expr(callID) {
                 case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
                     guard !typeArgs.isEmpty else { return false }
-                    explicitSequenceCallback = true
+                    explicitCallbackTypeArgumentCount = typeArgs.count
                 default:
                     return false
                 }
             }
         }
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
-              receiver.args.count == 1,
-              !explicitSequenceCallback || owner.fqName == names.kotlinSequenceFQName
+              receiver.args.count == 1
         else { return false }
+        // Preserve the existing single-type-parameter collection wrapper
+        // lane. Explicit S/T requests use the inherited Iterable declaration;
+        // Sequence already owns its entire explicit type-argument shape.
+        if explicitCallbackTypeArgumentCount == 1, owner.fqName != names.kotlinSequenceFQName {
+            return false
+        }
         let requiredReceiver: [InternedString]
         if owner.fqName == names.kotlinSequenceFQName {
             requiredReceiver = names.kotlinSequenceFQName
@@ -561,7 +566,7 @@ extension CallTypeChecker {
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
                   resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
-                  !explicitSequenceCallback || signature.typeParameterSymbols.count == 2,
+                  explicitCallbackTypeArgumentCount == nil || signature.typeParameterSymbols.count == 2,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
