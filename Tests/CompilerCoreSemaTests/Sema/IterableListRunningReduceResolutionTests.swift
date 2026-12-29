@@ -239,6 +239,7 @@ struct IterableRunningReduceDeclarationTests {
             let callback = indexed ? "i,a,b -> a+b+i" : "a,b -> a+b"
             let annotated = indexed ? "i:Int,a:Int,b:Int -> a+b+i" : "a:Int,b:Int -> a+b"
             let operation = indexed ? "(Int,S,T)->S" : "(S,T)->S"
+            let concreteOperation = indexed ? "(Int,Int,Int)->Int" : "(Int,Int)->Int"
             return """
             fun Sequence<Int>.\(member)(marker:Int):String = marker.toString()
             fun contextual_\(member)(xs:Sequence<Int>):Int\(nullable) = xs.\(member) { \(callback) }
@@ -251,6 +252,10 @@ struct IterableRunningReduceDeclarationTests {
                 fun <S,T:S> Sequence<T>.\(member)(operation:\(operation)):String = "local"
                 return local.\(member) { \(callback) }
             }
+            fun callbackValue_\(member)(callbackValue:Sequence<Int>, operation:\(concreteOperation)):String {
+                fun Sequence<Int>.\(member)(callback:\(concreteOperation)):String = "local value"
+                return callbackValue.\(member)(operation)
+            }
             """
         }.joined(separator: "\n")
         let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
@@ -259,6 +264,7 @@ struct IterableRunningReduceDeclarationTests {
         var canonicalCalls = 0
         var scalarCalls = 0
         var localCalls = 0
+        var localValueCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
             let receiver: ExprID
@@ -287,6 +293,11 @@ struct IterableRunningReduceDeclarationTests {
                 #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
                 #expect(result == sema.types.stringType)
                 localCalls += 1
+            } else if receiverText == "callbackValue" {
+                #expect(symbol.flags.contains(.localFunction))
+                #expect(binding.substitutedTypeArguments.isEmpty)
+                #expect(result == sema.types.stringType)
+                localValueCalls += 1
             } else {
                 #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", ctx.interner.resolve(member)])
                 #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
@@ -299,6 +310,7 @@ struct IterableRunningReduceDeclarationTests {
         #expect(canonicalCalls == 20)
         #expect(scalarCalls == 4)
         #expect(localCalls == 4)
+        #expect(localValueCalls == 4)
     }
 
     @Test
