@@ -1227,6 +1227,7 @@ hard error; the compiler does not fall back to injecting bundled sources.
 新規 `.kklib` は manifest `formatVersion=2` と binary indexed metadata v3 を出力する。
 すべての `.kklib` reader は manifest 2 / binary indexed metadata v3 を必須とする。旧 manifest 1 / text metadata は読み込まず、現在のコンパイラで再ビルドする。
 明示指定またはキャッシュされた bundled stdlib artifact はさらに現行の bundled-member index を必須とする。公式の Kotlin `.klib` reader は別経路のため、この制約の対象外である。
+現行 project artifact の vtable slot は `v2:` と `|` 区切り、アクセサは `pget:` / `pset:` を用いる。旧カンマ形式および `property:` getter は拒否し、再ビルドする。fieldOffsets / itableSlots のカンマ形式は引き続き現行仕様である。
 旧 reader は manifest 2 を拒否するため、binary index を legacy text と誤認しない。
 
 v3 の byte layout（全整数は little-endian、alignment 非依存）:
