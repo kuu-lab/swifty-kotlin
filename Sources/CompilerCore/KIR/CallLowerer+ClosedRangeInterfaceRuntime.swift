@@ -56,10 +56,20 @@ extension CallLowerer {
         ) != nil
         if memberName == "contains", isFloatingRange || runtimeRange,
            let callee, signature?.receiverType != nil,
-           !Self.isNominalRangeMember(callee, owner: calleeParent),
-           callee.fqName != rangesPackage + [callee.name]
+           !Self.isNominalRangeMember(callee, owner: calleeParent)
         {
-            return nil
+            if callee.fqName != rangesPackage + [callee.name] {
+                return nil
+            }
+            // A user may declare an extension in kotlin.ranges. The package
+            // spelling alone cannot authorize substituting a numeric ABI for
+            // the selected source body, even on a marked scalar range.
+            if !callee.flags.contains(.importedLibrary),
+               let declSite = callee.declSite,
+               driver.ctx.sourceManager?.origin(of: symbols.sourceFileID(for: callee.id) ?? declSite.start.file) == .user
+            {
+                return nil
+            }
         }
         let parameter = signature?.parameterTypes.first
         let primitiveParameter = parameter.map {
