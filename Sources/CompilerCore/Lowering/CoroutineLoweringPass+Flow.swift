@@ -1,4 +1,6 @@
 
+import RuntimeABI
+
 enum RuntimeFlowTag: Int64 {
     case emit = 0
     case map = 1
@@ -122,8 +124,8 @@ private struct FlowTransformEmitCallKey: Hashable {
     let tagExpression: KIRExprID?
 }
 
-extension CoroutineLoweringPass {
-    func hasRealDeclaration(_ symbol: SymbolID?, in ctx: KIRContext) -> Bool {
+enum FlowDeclarationAuthority {
+    static func hasSemanticDeclaration(_ symbol: SymbolID?, in ctx: KIRContext) -> Bool {
         guard let symbol, let sema = ctx.sema, let resolvedSymbol = sema.symbols.symbol(symbol) else {
             return false
         }
@@ -132,6 +134,25 @@ extension CoroutineLoweringPass {
         }
         return sema.symbols.isSourceBackedSymbol(symbol)
             && CallLowerer.isSourceBackedLinkName(sema.symbols.externalLinkName(for: symbol))
+    }
+
+    // Compiler-generated callable-reference thunks own executable KIR even
+    // when their semantic symbol has no source declaration or ABI link.
+    static func hasCompiledDefinition(_ symbol: SymbolID?, in module: KIRModule) -> Bool {
+        guard let symbol, let function = module.arena.function(for: symbol) else { return false }
+        return !function.body.isEmpty
+    }
+
+    static func hasDeclaration(
+        _ symbol: SymbolID?, module: KIRModule, ctx: KIRContext
+    ) -> Bool {
+        hasSemanticDeclaration(symbol, in: ctx) || hasCompiledDefinition(symbol, in: module)
+    }
+}
+
+extension CoroutineLoweringPass {
+    func hasRealDeclaration(_ symbol: SymbolID?, in ctx: KIRContext) -> Bool {
+        FlowDeclarationAuthority.hasSemanticDeclaration(symbol, in: ctx)
     }
 
     func lowerFlowExpressions(module: KIRModule, ctx: KIRContext) {
@@ -502,6 +523,13 @@ extension CoroutineLoweringPass {
 
             func isFlowRewriteCandidate(_ symbol: SymbolID?, _ callee: InternedString) -> Bool {
                 guard flowRewriteCandidateNames.contains(callee) else { return false }
+                // A compiled source-level target is not a missing declaration.
+                // Keep explicit runtime ABI bridge planning unchanged.
+                if FlowDeclarationAuthority.hasCompiledDefinition(symbol, in: module),
+                   RuntimeABISpec.byName[ctx.interner.resolve(callee)] == nil
+                {
+                    return false
+                }
                 let calleeTag = flowRewriteCalleeTag(callee)
                 if let cached = flowRewriteCandidateCache[symbol]?[calleeTag] {
                     return cached

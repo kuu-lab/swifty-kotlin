@@ -209,17 +209,8 @@ final class FlowLoweringPass: LoweringPass {
             }
 
             func shouldSkipSourceLevelRewrite(symbol: SymbolID?, callee: InternedString) -> Bool {
-                guard !kkFlowBridgeNames.contains(callee),
-                      let symbol, let sema = ctx.sema,
-                      let resolvedSymbol = sema.symbols.symbol(symbol)
-                else {
-                    return false
-                }
-                if !resolvedSymbol.flags.contains(.synthetic) {
-                    return true
-                }
-                return sema.symbols.isSourceBackedSymbol(symbol)
-                    && CallLowerer.isSourceBackedLinkName(sema.symbols.externalLinkName(for: symbol))
+                guard !kkFlowBridgeNames.contains(callee) else { return false }
+                return FlowDeclarationAuthority.hasDeclaration(symbol, module: module, ctx: ctx)
             }
 
             func trackBridgeResult(callee: InternedString, arguments: [KIRExprID], result: KIRExprID?) {
