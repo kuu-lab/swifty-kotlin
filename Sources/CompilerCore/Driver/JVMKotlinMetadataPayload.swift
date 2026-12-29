@@ -85,34 +85,6 @@ struct JVMKotlinFunction {
     }
 }
 
-struct JVMKotlinClassProperty {
-    let name: String
-    let hasExtensionReceiver: Bool
-    let getterName: String
-    let getterDescriptor: String
-    let hasGetterSignature: Bool
-    let annotationsMethodName: String?
-    let annotationsMethodDescriptor: String?
-    let fieldName: String?
-    let fieldDescriptor: String?
-    let isNullable: Bool
-    let isVar: Bool
-    let setterName: String?
-    let setterDescriptor: String?
-    let isSourceVisible: Bool
-    let isProtected: Bool
-    let sourceType: String?
-    let isMovedFromInterfaceCompanion: Bool
-}
-
-struct JVMKotlinFieldProperty {
-    let name: String
-    let isVar: Bool
-    let isSourceVisible: Bool
-    let isProtected: Bool
-    let sourceType: String?
-}
-
 struct JVMKotlinTopLevelProperty {
     let name: String
     var typeParameters: [JVMKotlinFunction.TypeParameter] = []
