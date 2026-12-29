@@ -423,6 +423,7 @@ struct CoroutineNominalSourceTests {
         import kotlinx.coroutines.internal.ScopeCoroutine
 
         class JobSupportProbe : JobSupport(true), CompletableJob {
+            override fun complete(value: Any): Boolean = super<JobSupport>.complete(value)
             override fun complete(): Boolean = complete(Unit)
             override fun completeExceptionally(exception: Throwable): Boolean =
                 super<JobSupport>.completeExceptionally(exception)
@@ -447,6 +448,7 @@ struct CoroutineNominalSourceTests {
         fun task(task: DispatchedTask<String>): Continuation<String> = task.delegate
         fun complete(job: CompletableJob): Boolean = job.complete()
         fun completeDeferred(deferred: CompletableDeferred<Int>): Boolean = deferred.complete(42)
+        fun compatibility(job: JobSupport): Boolean = job.complete(42)
         fun badJob(job: Job): Boolean = job.complete(42)
         fun badDeferred(deferred: CompletableDeferred<Int>): Boolean = deferred.complete("wrong")
         fun factory(): CompletableJob = Job()
@@ -505,6 +507,9 @@ struct CoroutineNominalSourceTests {
         let completeMember = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("CompletableJob"), completeName]))
         let supportHelper = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("JobSupport"), completeName]))
         #expect(sema.symbols.symbol(supportHelper)?.visibility == .public)
+        let supportOverride = try #require(sema.symbols.lookupAll(fqName: ["JobSupportProbe", "complete"].map(ctx.interner.intern)).first {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 1
+        })
         #expect(sema.symbols.externalLinkName(for: supportHelper) == "kk_job_complete")
         let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
             switch expression {
@@ -516,7 +521,7 @@ struct CoroutineNominalSourceTests {
             }
         }
         let validCalls = Set(calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
-        #expect(validCalls == [deferredMember, completeMember, supportHelper])
+        #expect(validCalls == [deferredMember, completeMember, supportHelper, supportOverride])
         let jobSupportCalls = memberCallExprIDs(named: "completeExceptionally", in: ast, interner: ctx.interner).filter { call in
             guard let range = ast.arena.exprRange(call),
                   ctx.options.inputs.contains(ctx.sourceManager.path(of: range.start.file)),
