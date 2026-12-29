@@ -74,13 +74,20 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   if abi.getId == `borrowedTokenScan then
-    let .forallE _ (.const ctx []) (.forallE _ (.const count []) (.app (.const io _) (.const result [])) .default) .default :=
+    let .forallE _ (.const ctx []) (.forallE _ (.const count []) tail .default) .default :=
         (← getConstInfo name).type
-      | throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64"
+      | throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64 or one extra USize start"
+    let (parameters, resultType) := match tail with
+      | .forallE _ (.const start []) out .default =>
+        if start == ``USize then (["USize", "USize", "USize"], out)
+        else (["USize", "USize"], tail)
+      | _ => (["USize", "USize"], tail)
+    let .app (.const io _) (.const result []) := resultType
+      | throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64 or one extra USize start"
     unless ctx == ``USize && count == ``USize && io == ``IO && result == ``UInt64 do
-      throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64"
+      throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64 or one extra USize start"
     let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
-      ("parameters", toJson (["USize", "USize"] : List String)), ("result", toJson "IO UInt64")]
+      ("parameters", toJson (parameters : List String)), ("result", toJson "IO UInt64")]
     IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
     return
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type

@@ -556,13 +556,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let constructorArgumentEndEntry = featureSymbol(
-        "kswiftk_lean_parser_supertype_constructor_argument_end", as: ConstructorArgumentEnd.self
+    private static let constructorArgumentEndEntry = BorrowedTokenStartScan.constructorArgumentEnd(
+        resolve: resolveFeatureSymbol
     )
-
-    private typealias ConstructorArgumentEnd = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
 
     /// Splits constructor-argument tokens at top-level commas, keeping commas
     /// nested inside groups, angle brackets, and object literal headers.
@@ -581,7 +577,7 @@ extension LeanParser {
                 var ranges: [Range<Int>] = []
                 var offset = 0
                 while offset < buffer.count {
-                    let result = endCall(
+                    let result = endCall.call(
                         UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, offset
                     )
