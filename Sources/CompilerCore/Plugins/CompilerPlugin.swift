@@ -9,6 +9,9 @@ import Glibc
 protocol CompilerPlugin: Sendable {
     var id: String { get }
 
+    /// Optional runtime linkage probe; registered built-ins determine lazy classpath prefixes.
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { get }
+
     /// Declarative JVM classpath capability probes; existing plugins opt out by default.
     var jvmClasspathCapabilities: [JVMClasspathCapability] { get }
 
@@ -65,6 +68,7 @@ protocol CompilerPlugin: Sendable {
 }
 
 extension CompilerPlugin {
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { nil }
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
     func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool { false }
