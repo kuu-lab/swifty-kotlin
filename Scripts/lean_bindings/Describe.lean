@@ -88,6 +88,10 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     unless io == ``IO && [``UInt64, ``UInt32, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
     return (parameters, "IO " ++ value.toString)
+  | .app (.const io _) (.app (.const array _) (.const value [])) =>
+    unless io == ``IO && array == ``Array && value == ``UInt32 do
+      throwError "borrowed scan requires an audited array result"
+    return (parameters, "IO (Array UInt32)")
   | .app (.const io _) (.app (.app (.const prod _) (.const first []))
         (.app (.app (.const nested _) (.const second [])) (.const third []))) =>
     unless io == ``IO && prod == ``Prod && nested == ``Prod do
@@ -114,7 +118,9 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     throwError "borrowedQueryScan callback must belong to the operation's imported module"
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
   let (queryParameters, queryResult) ← describeBorrowedMachineFunction (← getConstInfo callbackName).type
-  unless (parameters == ["USize"] && result == "IO UInt64" &&
+  unless (parameters == ["USize", "UInt32"] && result == "IO (Array UInt32)" &&
+      queryParameters == ["USize", "UInt32", "Bool"] && queryResult == "IO (Array UInt32)") ||
+      (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||

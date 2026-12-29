@@ -1671,6 +1671,68 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
 
 # Shared callback exports must have one context and one adapter. The actual
 # typealias two-entry group is admitted only as the exact, complete pair.
+# Owned Lean arrays are traversed only while the IO result is alive.
+# Keep the host callbacks synchronous and retain exact status widths.
+BORROWED_ARRAY_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.NearestOverrideCandidatesFFI.compute": (
+        "NearestOverrideCandidatesBorrowedArrayQuery", "kswiftk_lean_parser_nearest_override_candidates",
+        "kswiftk_lean_nearest_override_compute", "ParserProofs.Runtime.NearestOverrideCandidatesFFI.readMembers",
+        "kswiftk_lean_nearest_override_read_members", "counted", "int32_t", "Int32",
+    ),
+}
+
+BORROWED_ARRAY_EMIT_HELPER = [
+    "static bool kswiftk_borrowed_emit_u32_array(lean_object *result, void *state, void (*emit)(void *, uint32_t)) {",
+    "    bool ok = lean_io_result_is_ok(result);",
+    "    if (ok) {",
+    "        lean_object *array = lean_io_result_get_value(result);",
+    "        size_t count = lean_array_size(array);",
+    "        if (count != 0 && !emit) ok = false;",
+    "        else for (size_t i = 0; i < count; ++i) emit(state, lean_unbox_uint32(lean_array_get_core(array, i)));",
+    "    }",
+    "    lean_dec_ref(result);",
+    "    return ok;",
+    "}",
+]
+
+
+def borrowed_array_query(op):
+    function = op["function"]
+    name, entry, compute, callback, query, shape, c_result, swift_result = BORROWED_ARRAY_QUERY_EXPORTS[function]
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["parameters"] != ["USize", "UInt32"] or op["result"] != "IO (Array UInt32)"
+            or op["callback"] != {"function": callback, "parameters": ["USize", "UInt32", "Bool"], "result": "IO (Array UInt32)"}
+            or shape != "counted"):
+        raise ValueError(f"unsupported borrowed array query shape: {function}")
+    context = f"kswiftk_{name}_context"
+    c = [
+        "",
+        f"typedef struct {{ void *state; size_t (*load)(void *, uint32_t, uint8_t); uint32_t (*read)(void *, size_t); }} {context};",
+        f"lean_object *{query}(size_t context, uint32_t owner, uint8_t matches) {{",
+        f"    const {context} *callbacks = (const {context} *)context;",
+        '    if (!callbacks->load) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array loader")));',
+        "    size_t count = callbacks->load(callbacks->state, owner, matches);",
+        '    if (count != 0 && !callbacks->read) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array reader")));',
+        "    lean_object *array = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));",
+        "    for (size_t i = 0; i < count; ++i) array = lean_array_push(array, lean_box_uint32(callbacks->read(callbacks->state, i)));",
+        "    return lean_io_result_mk_ok(array);",
+        "}",
+        f"{c_result} {entry}(uint32_t owner, void *state, size_t (*load)(void *, uint32_t, uint8_t), uint32_t (*read)(void *, size_t), void (*emit)(void *, uint32_t)) {{",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) return 0;",
+        f"    {context} callbacks = {{state, load, read}};",
+        f"    return kswiftk_borrowed_emit_u32_array({compute}((size_t)&callbacks, owner), state, emit);",
+        "}",
+    ]
+    aliases = [
+        "    typealias Load = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Int",
+        "    typealias Read = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
+        "    typealias Emit = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void",
+    ]
+    types = {"owner": "UInt32", "state": "UnsafeMutableRawPointer", "load": "Load", "read": "Read", "emit": "Emit"}
+    return c, borrowed_entry_swift(name, entry, aliases, list(types), types,
+                                   {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
+
+
 def borrowed_query_scans(operations):
     alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
     aliases = [op for op in operations if op["function"] in alias_names]
@@ -1682,6 +1744,8 @@ def borrowed_query_scans(operations):
             emitted[op["function"]] = borrowed_query_scan(
                 op, shared_context="kswiftk_ActualTypeAliasBorrowedQuery_context",
                 emit_adapter=op["function"] == min(alias_names))
+        elif op["function"] in BORROWED_ARRAY_QUERY_EXPORTS:
+            emitted[op["function"]] = borrowed_array_query(op)
         else:
             emitted[op["function"]] = borrowed_query_scan(op)
     return emitted
@@ -2006,6 +2070,24 @@ MULTI_QUERY_DIRECT_OUTPUTS = {
 }
 
 
+def borrowed_entry_swift(name, entry, aliases, order, swift_types, swift_decls, swift_result):
+    swift = [
+        f"struct {name}: Sendable {{",
+        *aliases,
+        f"    private typealias Entry = @convention(c) ({', '.join(swift_types[key] for key in order)}) -> {swift_result}",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call({', '.join(swift_decls[key] for key in order)}) -> {swift_result} {{",
+        f"        entry({', '.join(order)})",
+        "    }",
+        "}",
+    ]
+    return swift
+
+
 def borrowed_multi_query_scan(op):
     function = op["function"]
     transform = MULTI_QUERY_TRANSFORMS.get(function)
@@ -2229,20 +2311,7 @@ def borrowed_multi_query_scan(op):
         *completion,
         "}",
     ]
-    swift = [
-        f"struct {name}: Sendable {{",
-        *aliases,
-        f"    private typealias Entry = @convention(c) ({', '.join(swift_types[key] for key in order)}) -> {swift_result}",
-        "    private let entry: Entry",
-        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
-        f'        guard let address = resolve("{entry}") else {{ return nil }}',
-        "        entry = unsafeBitCast(address, to: Entry.self)",
-        "    }",
-        f"    func call({', '.join(swift_decls[key] for key in order)}) -> {swift_result} {{",
-        f"        entry({', '.join(order)})",
-        "    }",
-        "}",
-    ]
+    swift = borrowed_entry_swift(name, entry, aliases, order, swift_types, swift_decls, swift_result)
     return c, swift
 
 
@@ -2490,6 +2559,8 @@ def generate(operations, out):
            if operation["signature"]["abi"] == "borrowedMultiQueryScan"
            for callback in operation["signature"]["callbacks"]):
         c_decls.extend(BORROWED_QUERY_PAIR_HELPER)
+    if any(function in BORROWED_ARRAY_QUERY_EXPORTS for function in borrowed_queries):
+        c_decls.extend(BORROWED_ARRAY_EMIT_HELPER)
     c_cases = []
     c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events else []
     if borrowed_scalar or borrowed_events:

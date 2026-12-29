@@ -1288,6 +1288,29 @@ except ValueError as error:
 else:
     raise AssertionError("accepted incompatible product layout")
 
+override_array_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
+ 'signature': {'abi': 'borrowedQueryScan',
+               'callback': {'function': 'ParserProofs.Runtime.NearestOverrideCandidatesFFI.readMembers',
+                            'parameters': ['USize', 'UInt32', 'Bool'],
+                            'result': 'IO (Array UInt32)'},
+               'function': 'ParserProofs.Runtime.NearestOverrideCandidatesFFI.compute',
+               'parameters': ['USize', 'UInt32'],
+               'result': 'IO (Array UInt32)'}}
+Generate.generate([override_array_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_borrowed_emit_u32_array" in dispatch
+assert "lean_array_push(array, lean_box_uint32(callbacks->read" in dispatch
+assert "UInt32, UnsafeMutableRawPointer, Load, Read, Emit" in swift
+bad = json.loads(json.dumps(override_array_op))
+bad["signature"]["callback"]["result"] = "IO (Array UInt64)"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowed array query shape" in str(error)
+else:
+    raise AssertionError("accepted wrong array element width")
+
 sam_output_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
  'signature': {'abi': 'borrowedMultiQueryScan',
                'callbacks': [{'function': 'ParserProofs.Runtime.FunctionValueSAMFFI.query',
@@ -2224,6 +2247,18 @@ def run (context : USize) (index : UInt64) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.KlibPublicSignatureFFI
 
+namespace ParserProofs.Runtime.NearestOverrideCandidatesFFI
+@[extern "kswiftk_lean_nearest_override_read_members"]
+opaque readMembers (context : USize) (owner : UInt32) (wantMatches : Bool) : IO (Array UInt32)
+@[export kswiftk_lean_nearest_override_compute]
+def compute (context : USize) (owner : UInt32) : IO (Array UInt32) := do
+  if owner == 0 then return #[]
+  if owner == 1 then throw (IO.userError "fixture failure")
+  let first ← readMembers context owner false
+  let second ← readMembers context owner true
+  return first ++ second
+end ParserProofs.Runtime.NearestOverrideCandidatesFFI
+
 namespace ParserProofs.Runtime.FunctionValueSAMFFI
 @[extern "kswiftk_lean_function_value_sam_query"]
 opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
@@ -2455,6 +2490,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
+#describe borrowedQueryScan ParserProofs.Runtime.NearestOverrideCandidatesFFI.compute ParserProofs.Runtime.NearestOverrideCandidatesFFI.readMembers
 #describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionValueSAMFFI.plan ParserProofs.Runtime.FunctionValueSAMFFI.query ParserProofs.Runtime.FunctionValueSAMFFI.writeBinding
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput ParserProofs.Runtime.ConstraintSolutionSelectionFFI.lowerCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.upperCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.isSubtype ParserProofs.Runtime.ConstraintSolutionSelectionFFI.emitDecision
 #describe borrowedMultiQueryScan ParserProofs.Runtime.MavenDependencyTraversalFFI.compute ParserProofs.Runtime.MavenDependencyTraversalFFI.readExcluded ParserProofs.Runtime.MavenDependencyTraversalFFI.readEdge ParserProofs.Runtime.MavenDependencyTraversalFFI.loadDescriptor ParserProofs.Runtime.MavenDependencyTraversalFFI.emitRequest ParserProofs.Runtime.MavenDependencyTraversalFFI.finishModule
@@ -2569,6 +2605,7 @@ extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
+extern lean_object *kswiftk_lean_nearest_override_compute(size_t, uint32_t);
 extern lean_object *kswiftk_lean_function_value_sam_plan(size_t, uint8_t, uint64_t);
 extern lean_object *kswiftk_lean_constraint_solution_compute(size_t, size_t, uint32_t);
 
@@ -3899,6 +3936,51 @@ withUnsafeMutablePointer(to:&klibPublicState) { state in
     precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
     precondition(state.pointee.trace == [UInt64.max,8])
 }
+let overrideArray = NearestOverrideCandidatesBorrowedArrayQuery(resolve: LeanParser.resolve)!
+struct OverrideArrayState { var trace:[UInt64] = []; var emitted:[UInt32] = [] }
+let overrideLoad: NearestOverrideCandidatesBorrowedArrayQuery.Load = { p,owner,matches in
+    p.assumingMemoryBound(to:OverrideArrayState.self).pointee.trace += [0,UInt64(owner),UInt64(matches)]
+    return matches == 0 ? 0 : 2
+}
+let overrideRead: NearestOverrideCandidatesBorrowedArrayQuery.Read = { p,index in
+    p.assumingMemoryBound(to:OverrideArrayState.self).pointee.trace += [1,UInt64(index)]
+    return UInt32.max - UInt32(index)
+}
+let overrideEmit: NearestOverrideCandidatesBorrowedArrayQuery.Emit = { p,symbol in
+    p.assumingMemoryBound(to:OverrideArrayState.self).pointee.emitted.append(symbol)
+}
+var overrideState = OverrideArrayState()
+withUnsafeMutablePointer(to:&overrideState) { state in
+    failPreparation(1)
+    precondition(overrideArray.call(UInt32.max,state,overrideLoad,overrideRead,overrideEmit) == 0)
+    failPreparation(0)
+    precondition(overrideArray.call(0,state,overrideLoad,overrideRead,overrideEmit) == 1)
+    precondition(overrideArray.call(1,state,overrideLoad,overrideRead,overrideEmit) == 0)
+    precondition(state.pointee.trace.isEmpty && state.pointee.emitted.isEmpty)
+    precondition(overrideArray.call(UInt32.max,state,overrideLoad,overrideRead,overrideEmit) == 1)
+    precondition(state.pointee.trace == [0,UInt64(UInt32.max),0,0,UInt64(UInt32.max),1,1,0,1,1])
+    precondition(state.pointee.emitted == [UInt32.max,UInt32.max-1])
+}
+typealias RawOverrideLoad = @convention(c) (UnsafeMutableRawPointer?, UInt32, UInt8) -> Int
+typealias RawOverrideRead = @convention(c) (UnsafeMutableRawPointer?, Int) -> UInt32
+typealias RawOverrideEmit = @convention(c) (UnsafeMutableRawPointer?, UInt32) -> Void
+typealias RawOverrideEntry = @convention(c) (UInt32, UnsafeMutableRawPointer?, RawOverrideLoad?, RawOverrideRead?, RawOverrideEmit?) -> Int32
+let overrideRaw = unsafeBitCast(LeanParser.resolve("kswiftk_lean_parser_nearest_override_candidates")!, to: RawOverrideEntry.self)
+let nilOverrideLoad: RawOverrideLoad = { state,_,matches in
+    precondition(state == nil)
+    return matches == 0 ? 0 : 2
+}
+let nilOverrideRead: RawOverrideRead = { state,index in
+    precondition(state == nil)
+    return UInt32.max - UInt32(index)
+}
+let nilOverrideEmit: RawOverrideEmit = { state,_ in precondition(state == nil) }
+precondition(overrideRaw(0,nil,nil,nil,nil) == 1)
+precondition(overrideRaw(1,nil,nil,nil,nil) == 0)
+precondition(overrideRaw(2,nil,nil,nil,nil) == 0)
+precondition(overrideRaw(2,nil,nilOverrideLoad,nil,nil) == 0)
+precondition(overrideRaw(2,nil,nilOverrideLoad,nilOverrideRead,nil) == 0)
+precondition(overrideRaw(2,nil,nilOverrideLoad,nilOverrideRead,nilOverrideEmit) == 1)
 let samOutputScan = FunctionValueSAMBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
 let samOutputQuery: FunctionValueSAMBorrowedMultiQueryScan.Query0 = { p,op,a,b in
     precondition(b == 0)
