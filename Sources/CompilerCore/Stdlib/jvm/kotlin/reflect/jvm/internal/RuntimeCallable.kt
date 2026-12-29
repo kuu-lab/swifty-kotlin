@@ -190,6 +190,9 @@ private class RuntimeJavaTypeParameter(private val type: Any): KTypeParameter {
 // a valid type-table index may be zero, and an ordinary array is not a vararg.
 private fun Proto.declaresVararg(): Boolean = has(4) || has(6)
 
+// Function.receiver_type / receiver_type_id use the same presence contract.
+private fun Proto.hasExtensionReceiver(): Boolean = has(5) || has(8)
+
 internal class RuntimeParameter(
     private val key: RuntimeCallable,
     override val index: Int,
@@ -293,7 +296,7 @@ open class RuntimeCallable(
             }
             return result
         }
-        val receiverOffset = if (node.has(5)) 1 else 0
+        val receiverOffset = if (node.hasExtensionReceiver()) 1 else 0
         if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, false, annotationsAt(annotations, 0)))
         var index = 0
         while (index < declarations.size) {
@@ -377,7 +380,7 @@ open class RuntimeCallable(
         val originalTypes = (method as java.lang.reflect.Executable).getParameterTypes()
         val instance = takesInstance(method)
         val receiverOffset = if (instance && !bound) 1 else 0
-        val extensionOffset = if (node.has(5)) 1 else 0
+        val extensionOffset = if (node.hasExtensionReceiver()) 1 else 0
         val valueParameters = node.children(if (displayName == "<init>") 2 else 6)
         val maskCount = (valueParameters.size + 31) / 32
         val actual = arrayOfNulls<Any?>(originalTypes.size + (if (instance) 1 else 0) + maskCount + 1)
@@ -445,7 +448,7 @@ open class RuntimeCallable(
             }
             result += "> "
         }
-        if (node.has(5)) result += renderRuntimeType(metadata, metadata.type(node, 5, 8), typeParameters) + "."
+        if (node.hasExtensionReceiver()) result += renderRuntimeType(metadata, metadata.type(node, 5, 8), typeParameters) + "."
         else if (metadata.isClass) result += (ClassReference(ownerClass as java.lang.Class<Any>).qualifiedName ?: displayName) + "."
         result += displayName + "("
         val declarations = node.children(6)
