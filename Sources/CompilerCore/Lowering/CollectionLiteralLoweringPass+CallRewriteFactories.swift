@@ -293,14 +293,23 @@ extension CollectionLiteralConstructionLoweringPass {
             loweredBody.append(.constValue(result: nullExpr2, value: .intLiteral(0)))
 
             let candidate: KIRExprID?
+            var parameterIsMap = false
             if let symbol,
                ctx.sema?.symbols.symbol(symbol)?.kind == .constructor,
                let signature = ctx.sema?.symbols.functionSignature(for: symbol) {
                 candidate = signature.parameterTypes.count == 1 ? arguments.last : nil
+                if candidate != nil, let sema = ctx.sema {
+                    let mapFQName = ["kotlin", "collections", "Map"].map { ctx.interner.intern($0) }
+                    parameterIsMap = resolveClassTypeSymbol(
+                        signature.parameterTypes[0], sema: sema
+                    )?.symbol.fqName == mapFQName
+                }
             } else {
                 candidate = arguments.count == 1 ? arguments[0] : nil
             }
-            let copyArgument = candidate.flatMap { state.mapExprIDs.contains($0.rawValue) ? $0 : nil }
+            let copyArgument = candidate.flatMap {
+                parameterIsMap || state.mapExprIDs.contains($0.rawValue) ? $0 : nil
+            }
             loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
             if let copyArgument {
                 let putAllResult = module.arena.appendTemporary(type: nil
@@ -309,7 +318,8 @@ extension CollectionLiteralConstructionLoweringPass {
                     callee: lookup.kkMutableMapPutAllName,
                     arguments: result.map { [$0, copyArgument] } ?? [copyArgument],
                     result: putAllResult,
-                    canThrow: false
+                    canThrow: true,
+                    thrownResult: thrownResult
                 ))
             } else {
                 // KUU-4500: `LinkedHashMap(capacity, loadFactor, accessOrder)`
