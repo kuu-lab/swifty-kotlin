@@ -208,7 +208,6 @@ final class CollectionLiteralLookupTables {
     var kkSequenceMaxName: InternedString { sequenceLookup.kkSequenceMaxName }
     var kkSequenceMaxOrNullName: InternedString { sequenceLookup.kkSequenceMaxOrNullName }
     var kkSequenceMinOrNullName: InternedString { sequenceLookup.kkSequenceMinOrNullName }
-    var kkSequenceFlattenName: InternedString { sequenceLookup.kkSequenceFlattenName }
     var kkSequenceReduceIndexedName: InternedString { sequenceLookup.kkSequenceReduceIndexedName }
     var kkSequenceReduceIndexedOrNullName: InternedString { sequenceLookup.kkSequenceReduceIndexedOrNullName }
     var kkSequencePlusName: InternedString { sequenceLookup.kkSequencePlusName }
@@ -362,7 +361,6 @@ final class CollectionLiteralLookupTables {
     var averageName: InternedString { commonLookup.averageName }
     var distinctName: InternedString { commonLookup.distinctName }
     var shuffledName: InternedString { commonLookup.shuffledName }
-    var flattenName: InternedString { commonLookup.flattenName }
     var chunkedName: InternedString { commonLookup.chunkedName }
     var windowedName: InternedString { commonLookup.windowedName }
     var takeWhileName: InternedString { commonLookup.takeWhileName }
