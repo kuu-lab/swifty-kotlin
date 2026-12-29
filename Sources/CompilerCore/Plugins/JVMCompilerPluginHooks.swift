@@ -35,27 +35,6 @@ struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
     let typeArguments: [String]
 }
 
-/// A replacement classfile nominal source contract. An opaque interface is
-/// retained even without an explicit lazy reference and terminates the source
-/// dependency closure; other projected declarations retain normal traversal.
-enum JVMClasspathNominalProjection {
-    case opaqueInterface([JVMForeignMethod])
-    case source(String)
-
-    var isOpaqueInterface: Bool {
-        if case .opaqueInterface = self { return true }
-        return false
-    }
-
-    func render(name: String, functionDeclaration: (JVMForeignMethod) -> String) -> String {
-        switch self {
-        case let .opaqueInterface(methods):
-            return "interface `\(name)` {\n" + methods.map { functionDeclaration($0) + "\n" }.joined() + "}\n"
-        case let .source(source): return source
-        }
-    }
-}
-
 /// A plugin-owned synthetic source slot. The state value is always a FileID,
 /// local to one JVMClasspathIndex and never shared across compilations.
 struct JVMPluginFileStateKey: Hashable, Sendable {
@@ -74,6 +53,27 @@ struct JVMPluginSyntheticDeclarationContext {
             path: path, contents: Data(source.utf8), provenance: .pluginGenerated
         )
         classpath.setPluginFile(file, for: key)
+    }
+}
+
+/// A replacement classfile nominal source contract. An opaque interface is
+/// retained even without an explicit lazy reference and terminates the source
+/// dependency closure; other projected declarations retain normal traversal.
+enum JVMClasspathNominalProjection {
+    case opaqueInterface([JVMForeignMethod])
+    case source(String)
+
+    var isOpaqueInterface: Bool {
+        if case .opaqueInterface = self { return true }
+        return false
+    }
+
+    func render(name: String, functionDeclaration: (JVMForeignMethod) -> String) -> String {
+        switch self {
+        case let .opaqueInterface(methods):
+            return "interface `\(name)` {\n" + methods.map { functionDeclaration($0) + "\n" }.joined() + "}\n"
+        case let .source(source): return source
+        }
     }
 }
 
@@ -120,18 +120,6 @@ enum JVMFrameworkClasspathExposureRules {
         plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
     }
 
-    static func nominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {
-        for plugin in sourceProjectionPlugins {
-            if let projection = plugin.jvmClasspathNominalProjection(info, in: classpath) { return projection }
-        }
-        return nil
-    }
-
-    static func exposesTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
-                                        owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool {
-        sourceProjectionPlugins.allSatisfy { $0.exposesJVMClasspathTopLevelProperty(property, getter: getter, owner: owner, in: classpath) }
-    }
-
     static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
         for plugin in plugins {
             plugin.injectSyntheticJVMDeclarations(context)
@@ -142,6 +130,18 @@ enum JVMFrameworkClasspathExposureRules {
         for plugin in plugins {
             plugin.finalizeSyntheticJVMDeclarations(context)
         }
+    }
+
+    static func nominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {
+        for plugin in sourceProjectionPlugins {
+            if let projection = plugin.jvmClasspathNominalProjection(info, in: classpath) { return projection }
+        }
+        return nil
+    }
+
+    static func exposesTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
+                                        owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool {
+        sourceProjectionPlugins.allSatisfy { $0.exposesJVMClasspathTopLevelProperty(property, getter: getter, owner: owner, in: classpath) }
     }
 
     static func lowerCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
