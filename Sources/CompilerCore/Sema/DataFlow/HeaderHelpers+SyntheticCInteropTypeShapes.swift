@@ -313,6 +313,26 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        // CPointerVar<T> is CPointerVarOf<CPointer<T>>, not a nominal
+        // pointer variable of its own. Install the underlying type before
+        // validating CPointer's pointee bound in bundled Apple declarations.
+        registerSyntheticCInteropSingleTypeParameterTypeAlias(
+            named: "CPointerVar",
+            in: cinteropPkg,
+            packageSymbol: cinteropPkgSymbol,
+            parameterName: "T",
+            targetSymbol: cPointerVarOfSymbol,
+            wrapArgument: { parameter in
+                types.make(.classType(ClassType(
+                    classSymbol: cPointerSymbol,
+                    args: [.invariant(parameter)],
+                    nullability: .nonNull
+                )))
+            },
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
         registerSyntheticCInteropSingleTypeParameterTypeAlias(
             named: "CArrayPointer",
             in: cinteropPkg,
