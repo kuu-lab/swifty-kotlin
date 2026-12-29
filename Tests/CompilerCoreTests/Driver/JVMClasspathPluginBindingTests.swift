@@ -52,7 +52,7 @@ struct JVMClasspathPluginBindingTests {
             "androidx/compose/runtime/Composable", "kotlin/ContextFunctionTypeParams",
             "kotlin/ExtensionFunctionType", "kotlin/coroutines/Continuation",
             "kotlin/Any", "kotlin/SuspendFunction1", "kotlin/Array", "fixture/Box",
-            "fixture/Arrow->", "getProbe", "()Lfixture/Box;",
+            "fixture/Arrow->", "getProbe", "()Lfixture/Box;", "(Ljava/lang/Object;)V",
         ]
         func named(_ name: Int, _ arguments: [[UInt8]] = []) -> [UInt8] {
             field(6, name) + arguments.flatMap { message(2, message(2, $0)) }
@@ -97,6 +97,9 @@ struct JVMClasspathPluginBindingTests {
             let parameter = field(2, 1) + field(1, test.flags) + source + varargCarrier
             let function = field(2, 0) + field(9, test.inline ? 1 << 10 : 0)
                 + message(3, unit) + message(6, parameter)
+                // The adversarial nominal spelling cannot synthesize a
+                // legal JVM descriptor; use an explicit physical signature.
+                + (test.type == named(16) ? message(100, field(2, 19)) : [])
             let tableBytes = indexed ? message(30, message(1, test.type)) : []
             let payloadBytes = varint(nameTable.count) + nameTable + message(3, function) + tableBytes
             var payload = JVMKotlinMetadataPayload()
