@@ -34,6 +34,96 @@ struct JVMClasspathPluginBindingTests {
         #expect(state.importedCalls[symbol]?.defaultMask == 2)
     }
 
+    @Test(arguments: [false, true])
+    func metadataCallbackShapeMatchesRenderedSourceWithoutUsingItAsAuthority(indexed: Bool) throws {
+        typealias Shape = JVMKotlinFunction.Parameter.CallbackShape
+        func varint(_ value: Int) -> [UInt8] {
+            value < 128 ? [UInt8(value)] : [UInt8(value & 127) | 128] + varint(value >> 7)
+        }
+        func field(_ number: Int, _ value: Int) -> [UInt8] {
+            varint(number << 3) + varint(value)
+        }
+        func message(_ number: Int, _ bytes: [UInt8]) -> [UInt8] {
+            varint((number << 3) | 2) + varint(bytes.count) + bytes
+        }
+        let names = [
+            "probe", "callback", "kotlin/Unit", "kotlin/Function0", "kotlin/Function1",
+            "kotlin/Function2", "kotlin/Int", "kotlin/String",
+            "androidx/compose/runtime/Composable", "kotlin/ContextFunctionTypeParams",
+            "kotlin/ExtensionFunctionType", "kotlin/coroutines/Continuation",
+            "kotlin/Any", "kotlin/SuspendFunction1", "kotlin/Array", "fixture/Box",
+        ]
+        func named(_ name: Int, _ arguments: [[UInt8]] = []) -> [UInt8] {
+            field(6, name) + arguments.flatMap { message(2, message(2, $0)) }
+        }
+        let unit = named(2), int = named(6), string = named(7)
+        let compose = message(100, field(1, 8))
+        let context = message(100, field(1, 9) + message(2, message(2, field(2, 2))))
+        let extensionType = message(100, field(1, 10))
+        let loweredSuspend = named(5, [int, named(11, [unit]), named(12)]) + field(1, 1) + context
+        let annotation = "@androidx.compose.runtime.Composable "
+        let ordinary = Shape(isNullable: false, isComposable: false, contextParameterCount: 0)
+        let composable = Shape(isNullable: false, isComposable: true, contextParameterCount: 0)
+        let contextual = Shape(isNullable: false, isComposable: false, contextParameterCount: 1)
+        let both = Shape(isNullable: false, isComposable: true, contextParameterCount: 1)
+        let nullableCompose = Shape(isNullable: true, isComposable: true, contextParameterCount: 0)
+        let nullableContext = Shape(isNullable: true, isComposable: false, contextParameterCount: 1)
+        let plain = named(3, [unit])
+        let contextType = named(4, [int, unit]) + context
+        let cases: [(type: [UInt8], shape: Shape?, text: String, flags: Int, inline: Bool, vararg: Bool)] = [
+            (plain, ordinary, "() -> kotlin.Unit", 0, true, false),
+            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, false),
+            (plain + compose + field(3, 1), nullableCompose, "(" + annotation + "() -> kotlin.Unit)?", 0, true, false),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, true, false),
+            (contextType + field(3, 1), nullableContext, "(context(kotlin.Int) () -> kotlin.Unit)?", 0, true, false),
+            (contextType + compose, both, annotation + "context(kotlin.Int) () -> kotlin.Unit", 0, true, false),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 4, true, false),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 8, true, false),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, false, false),
+            (loweredSuspend, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false),
+            (named(13, [int, unit]) + context, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false),
+            (named(5, [int, string, unit]) + context + extensionType, contextual,
+             "context(kotlin.Int) kotlin.String.() -> kotlin.Unit", 0, true, false),
+            (named(15, [plain + compose]), nil, "fixture.Box<" + annotation + "() -> kotlin.Unit>", 0, true, false),
+            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, true),
+            (string, nil, "kotlin.String", 0, true, false),
+        ]
+        let nameTable = message(1, field(1, names.count))
+        for test in cases {
+            let source = indexed ? field(test.vararg ? 6 : 5, 0) : message(test.vararg ? 4 : 3, test.type)
+            let varargCarrier = test.vararg ? message(3, named(14, [test.type])) : []
+            let parameter = field(2, 1) + field(1, test.flags) + source + varargCarrier
+            let function = field(2, 0) + field(9, test.inline ? 1 << 10 : 0)
+                + message(3, unit) + message(6, parameter)
+            let tableBytes = indexed ? message(30, message(1, test.type)) : []
+            let payloadBytes = varint(nameTable.count) + nameTable + message(3, function) + tableBytes
+            var payload = JVMKotlinMetadataPayload()
+            payload.kind = 2
+            payload.version = [2, 4]
+            payload.data1 = [String(decoding: [0] + payloadBytes.map(UInt16.init), as: UTF16.self)]
+            payload.data2 = names
+            let table = try #require(try payload.functionTable(byteLimit: payloadBytes.count))
+            let info = try #require(try payload.functions(in: table).first)
+            let parameterInfo = try #require(info.parameters.first)
+            #expect(parameterInfo.sourceType == test.text)
+            #expect(parameterInfo.callbackShape == test.shape)
+            #expect(parameterInfo.isVararg == test.vararg)
+            // These are the former rendering-based decisions, verified only
+            // for genuinely decoded metadata, not used in production.
+            #expect(info.composableParameters == (test.text.hasPrefix(annotation) ? [0] : []))
+            #expect(info.hasInlineContextCallback == (test.inline && test.flags == 0 && test.text.hasPrefix("context(")))
+        }
+
+        // Text alone cannot authorize ABI lowering, even when it looks like a
+        // rendered annotated/context function.
+        let fake = JVMKotlinFunction(name: "fake", jvmName: nil, descriptor: nil, result: "Unit",
+            parameters: [.init(name: "plain", sourceType: annotation + "() -> Unit", isVararg: false, hasDefaultValue: false),
+                         .init(name: "contextual", sourceType: "context(Int) () -> Unit", isVararg: false, hasDefaultValue: false)],
+            typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false, isInline: true)
+        #expect(fake.composableParameters.isEmpty)
+        #expect(!fake.hasInlineContextCallback)
+    }
+
     @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {
         let classpath = JVMClasspathIndex()
         let types = TypeSystem()
@@ -61,7 +151,9 @@ struct JVMClasspathPluginBindingTests {
             parameters: [physical], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
         callbackMethod.kotlinFunction = JVMKotlinFunction(name: "install", jvmName: "install", descriptor: callbackDescriptor,
             result: "Unit", parameters: [.init(name: "content", sourceType: "@androidx.compose.runtime.Composable () -> Unit",
-                isVararg: false, hasDefaultValue: true)], typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false)
+                isVararg: false, hasDefaultValue: true,
+                callbackShape: .init(isNullable: false, isComposable: true, contextParameterCount: 0))],
+            typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false)
         classpath.classes[owner] = JVMClassInfo(name: owner, flags: 1, superclass: nil, interfaces: [],
             methods: [member, callbackMethod])
         classpath.kotlinMetadataByClass[owner] = JVMKotlinClassMetadata(classFlags: 0, companion: nil,

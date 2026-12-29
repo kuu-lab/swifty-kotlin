@@ -1,6 +1,11 @@
 import Foundation
 import RuntimeABI
 
+struct LinkedExternalPropertyAccessorLinks: Hashable, Sendable {
+    let getter: String
+    let setter: String
+}
+
 extension DataFlowSemaPhase {
     func declarationRangeIncludingAnnotationTokens(
         _ annotations: [AnnotationNode], declarationRange: SourceRange
@@ -182,18 +187,38 @@ extension DataFlowSemaPhase {
         )
     }
 
-    /// An explicitly linked, storage-free ordinary external var can use the
-    /// existing imported property accessor representation. This initial
-    /// contract covers word-sized nonthrowing ABI members with no hidden
-    /// type arguments, not generic/reified accessor token injection.
+    /// Lexical use-site ownership shared by source indexing and semantic
+    /// validation. A property-level link cannot stand in for the setter.
+    static func explicitExternalPropertyAccessorLinks(
+        _ property: PropertyDecl
+    ) -> LinkedExternalPropertyAccessorLinks? {
+        let annotations = property.annotations.filter { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }
+        guard annotations.count == 2,
+              let getter = annotations.first(where: { $0.useSiteTarget?.lowercased() == "get" }),
+              let setter = annotations.first(where: { $0.useSiteTarget?.lowercased() == "set" }),
+              let getterLink = getter.arguments.first.map(Self.annotationStringArgumentValue(_:)),
+              let setterLink = setter.arguments.first.map(Self.annotationStringArgumentValue(_:)),
+              !getterLink.isEmpty, !setterLink.isEmpty
+        else { return nil }
+        return LinkedExternalPropertyAccessorLinks(getter: getterLink, setter: setterLink)
+    }
+
+    /// An explicitly linked storage-free external var uses the existing
+    /// imported accessor representation. A descriptor-bearing getter may
+    /// read a class type parameter only when its declared nominal bound is
+    /// the descriptor's actual result carrier; the caller supplies the token.
     func linkedExternalMutableMemberAccessors(
         _ property: PropertyDecl,
         owner: SemanticSymbol?,
-        hasClassTypeParameters: Bool,
+        classTypeParameterSymbols: [SymbolID],
+        propertyType: TypeID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
         sourceFileID: FileID,
         sourceManager: SourceManager?,
         diagnostics: DiagnosticEngine
-    ) -> (getter: String, setter: String)? {
+    ) -> LinkedExternalPropertyAccessorLinks? {
         guard property.isVar, property.modifiers.contains(.external),
               isBundledSourceFile(sourceFileID, sourceManager: sourceManager)
         else { return nil }
@@ -203,34 +228,53 @@ extension DataFlowSemaPhase {
             return target == "get" || target == "set"
         }) else { return nil }
 
-        let getter = annotated.first { $0.useSiteTarget?.lowercased() == "get" }
-        let setter = annotated.first { $0.useSiteTarget?.lowercased() == "set" }
-        guard annotated.count == 2,
+        guard let links = Self.explicitExternalPropertyAccessorLinks(property),
               let owner, owner.kind == .class,
               owner.flags.intersection([.openType, .abstractType, .sealedType, .valueType]).isEmpty,
               property.modifiers.intersection([.open, .abstract, .override]).isEmpty,
-              !hasClassTypeParameters, property.typeParams.isEmpty,
+              property.typeParams.isEmpty,
               property.receiverType == nil, property.contextReceivers.isEmpty,
               property.initializer == nil, property.getter == nil, property.setter == nil,
               property.delegateExpression == nil, property.explicitBackingField == nil,
-              let getterLink = getter?.arguments.first.map(Self.annotationStringArgumentValue(_:)),
-              let setterLink = setter?.arguments.first.map(Self.annotationStringArgumentValue(_:)),
-              let read = RuntimeABISpec.byName[getterLink],
-              let write = RuntimeABISpec.byName[setterLink],
+              let read = RuntimeABISpec.byName[links.getter],
+              let write = RuntimeABISpec.byName[links.setter],
               !read.isThrowing, !write.isThrowing,
-              read.parameters.map(\.type) == [.intptr],
+              linkedExternalPropertyReadMatches(
+                  read, propertyType: propertyType, classTypeParameterSymbols: classTypeParameterSymbols,
+                  symbols: symbols, types: types, interner: interner
+              ),
               write.parameters.map(\.type) == [.intptr, .intptr],
+              links.getter != links.setter,
+              (read.propertyGetterResultTypeToken.map { $0.setterLinkName == links.setter } ?? true),
               read.returnType == .intptr,
               write.returnType == .intptr
         else {
             diagnostics.error(
                 "KSWIFTK-SEMA-EXTERNAL-ACCESSOR",
-                "An ordinary linked external var requires explicit @get and @set RuntimeABI links, a final non-generic class and no backing storage or accessor bodies.",
+                "An ordinary linked external var requires explicit @get and @set RuntimeABI links, a final class, a compatible getter result/token contract and no backing storage or accessor bodies.",
                 range: property.range
             )
             return nil
         }
-        return (getterLink, setterLink)
+        return links
+    }
+
+    private func linkedExternalPropertyReadMatches(
+        _ read: RuntimeABIFunctionSpec, propertyType: TypeID, classTypeParameterSymbols: [SymbolID],
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) -> Bool {
+        if classTypeParameterSymbols.isEmpty {
+            return read.parameters.map(\.type) == [.intptr]
+        }
+        guard let descriptor = read.propertyGetterResultTypeToken,
+              case let .typeParam(parameter) = types.kind(of: propertyType),
+              classTypeParameterSymbols.contains(parameter.symbol)
+        else { return false }
+        return types.declaredUpperBounds(for: parameter.symbol).contains { bound in
+            descriptor.nominalArguments(
+                of: bound, symbols: symbols, types: types, interner: interner
+            ) != nil
+        }
     }
 
     private func isBundledSourceFile(_ fileID: FileID?, sourceManager: SourceManager?) -> Bool {

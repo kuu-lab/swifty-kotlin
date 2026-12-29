@@ -92,14 +92,6 @@ extension CallTypeChecker {
                 interner: interner,
                 elementType: receiverElementType
             )
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: chunkType
-                )
-            }
             if let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -170,14 +162,6 @@ extension CallTypeChecker {
                 sema: sema
             )
 
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: lambdaReturnType
-                )
-            }
 
             if let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first {
                 return sema.types.make(.classType(ClassType(
@@ -204,14 +188,6 @@ extension CallTypeChecker {
                     args: [.invariant(receiverElementType)],
                     nullability: .nonNull
                 )))
-                if isSequenceReceiver {
-                    return makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: windowType
-                    )
-                }
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(windowType)],
@@ -387,26 +363,6 @@ extension CallTypeChecker {
                     nullability: .nonNull
                 )))
             }
-        }
-
-        if isSequenceReceiver,
-           memberName == knownNames.windowed,
-           args.count == 4
-        {
-            let transformExpr = args[3].expr
-            let transformType = sema.bindings.exprTypes[transformExpr] ?? sema.types.anyType
-            let transformedElementType: TypeID
-            if case let .functionType(fnType) = sema.types.kind(of: sema.types.makeNonNullable(transformType)) {
-                transformedElementType = fnType.returnType
-            } else {
-                transformedElementType = sema.types.anyType
-            }
-            return makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: transformedElementType
-            )
         }
 
         if memberName == knownNames.asSequence {
