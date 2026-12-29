@@ -81,6 +81,12 @@ struct CurrentSuperclassVTableCompatibilityTests {
         if !mode.artifact { addBase(to: ctx, grown: mode.grown) }
         _ = ctx.sourceManager.addFile(path: userPath, contents: Data(usage.utf8))
         try runSema(ctx)
+        // A lazy imported nominal can first be demanded by KIR layout.
+        // Match the actual driver boundary: do not enter later phases after
+        // an error, and require rejection before object generation/linking.
+        if !ctx.diagnostics.hasError {
+            try BuildKIRPhase().run(ctx)
+        }
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         if mode.grown {
             #expect(errors.count == 1, "\(errors)")
