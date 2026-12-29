@@ -705,15 +705,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias LoadMetadataType = @convention(c) (UnsafeMutableRawPointer, UInt64) -> UInt64
-    private typealias ReadMetadataTypeChild = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias FinishMetadataType = @convention(c) (UnsafeMutableRawPointer, UInt64, UInt8) -> UInt8
-    private typealias ExpandMetadataType = @convention(c) (
-        UInt64, Int, Int, UnsafeMutableRawPointer, LoadMetadataType, ReadMetadataTypeChild, FinishMetadataType
-    ) -> Int32
-
-    private static let expandMetadataTypeEntry = featureSymbol(
-        "kswiftk_lean_parser_expand_jvm_metadata_type", as: ExpandMetadataType.self
+    private static let expandMetadataTypeEntry = JVMMetadataIndexedTypesBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class MetadataTypeCallbacks {
@@ -735,7 +728,7 @@ extension LeanParser {
         guard let expand = expandMetadataTypeEntry else { return false }
         let callbacks = MetadataTypeCallbacks(load: load, finish: finish)
         return withExtendedLifetime(callbacks) {
-            expand(root, tableSize, firstNullable, Unmanaged.passUnretained(callbacks).toOpaque(), { state, reference in
+            expand.call(root, tableSize, firstNullable, Unmanaged.passUnretained(callbacks).toOpaque(), { state, reference in
                 let callbacks = Unmanaged<MetadataTypeCallbacks>.fromOpaque(state).takeUnretainedValue()
                 guard let shape = callbacks.load(reference) else { return UInt64.max }
                 callbacks.children = shape.children
