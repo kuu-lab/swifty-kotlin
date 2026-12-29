@@ -7,26 +7,6 @@ import Testing
 
 @Suite
 struct LateinitKIRTests {
-    @Test func testLateinitReadEmitsGetOrThrowCall() throws {
-        let source = """
-        class Box {
-            lateinit var name: String
-            fun read(): String = name
-        }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        #expect(!(ctx.diagnostics.hasError),
-                       "lateinit read should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "read", in: module, interner: ctx.interner)
-        let calls = kirCalls(in: body)
-
-        #expect(calls.contains { $0.callee == KIRRuntimeFunction.lateinitGetOrThrow.name(in: ctx.interner) },
-                      "Expected kk_lateinit_get_or_throw in read body, got: \(calls)")
-    }
-
     @Test func testLateinitIsInitializedEmitsRuntimeCheck() throws {
         let source = """
         class Box {
@@ -164,6 +144,9 @@ struct LateinitKIRTests {
         }
         """
         let ctx = try kirContext(from: source, includeStdlib: true)
+
+        #expect(!ctx.diagnostics.hasError,
+                "lateinit read should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "read", in: module, interner: ctx.interner)
