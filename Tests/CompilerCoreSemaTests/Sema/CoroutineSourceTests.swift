@@ -670,7 +670,8 @@ struct CoroutineNameSourceTests {
             $0.fqName == "kotlinx.coroutines.CoroutineName.Key"
         })
         #expect(keyRecord.externalLinkName == runtimeABIName(.coroutineNameKey))
-        for encoded in [MetadataEncoder().serialize(records), MetadataEncoder().serializeIndexed(records)] {
+        let encoder = MetadataEncoder()
+        for encoded in [Data(encoder.serialize(records).utf8), encoder.serializeCompactIndexed(records)] {
             let decoded = MetadataDecoder().decode(encoded)
             #expect(decoded.first { $0.fqName == keyRecord.fqName }?.externalLinkName == runtimeABIName(.coroutineNameKey))
             #expect(decoded.first { $0.fqName == "kotlinx.coroutines.CoroutineName.name" }?.externalLinkName == runtimeABIName(.coroutineNameGet))

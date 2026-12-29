@@ -14,11 +14,11 @@ struct LibMetadataSerializationTests {
             receiverOwnerFQName: "demo.C", typeSignature: "F1<Ldemo.C;,I>"
         )
         let encoder = MetadataEncoder()
-        for serialized in [encoder.serialize([record]), encoder.serializeIndexed([record])] {
+        for serialized in [Data(encoder.serialize([record]).utf8), encoder.serializeCompactIndexed([record])] {
             let decoded = MetadataDecoder().decode(serialized)
             #expect(try #require(decoded.first).isMemberExtension)
         }
-        let file = try #require(IndexedMetadataFile(data: Data(encoder.serializeIndexed([record]).utf8)))
+        let file = try #require(IndexedMetadataFile(data: encoder.serializeCompactIndexed([record])))
         let entry = try #require(file.entries.first)
         #expect(try #require(file.record(for: entry)).isMemberExtension)
     }
@@ -149,12 +149,15 @@ struct LibMetadataSerializationTests {
             ),
         ]
 
-        let serialized = MetadataEncoder().serializeIndexed(records)
-        #expect(serialized.hasPrefix("kklib-metadata-v2\n"))
-        let file = try #require(IndexedMetadataFile(data: Data(serialized.utf8)))
+        let encoder = MetadataEncoder()
+        let serialized = encoder.serializeCompactIndexed(records)
+        #expect(serialized.starts(with: CompactMetadataIndex.magic))
+        let file = try #require(IndexedMetadataFile(data: serialized))
         #expect(file.entries.count == records.count)
-        #expect(file.entries[0].offset < file.entries[1].offset)
-        #expect(file.entries.allSatisfy { $0.length > 0 })
+        let lengths = encoder.serialize(records).split(separator: "\n").dropFirst().map { $0.utf8.count + 1 }
+        try #require(lengths.count == 3)
+        #expect(file.entries.map(\.length) == lengths)
+        #expect(file.entries.map(\.offset) == [0, lengths[0], lengths[0] + lengths[1]])
         #expect(file.entries[0].record.receiverOwnerFQName == "demo.Receiver")
         #expect(file.entries[2].record.companionObjectFQName == "demo.Owner.Companion")
         #expect(file.entries.compactMap { file.record(for: $0).map(\.fqName) } == records.map(\.fqName))
