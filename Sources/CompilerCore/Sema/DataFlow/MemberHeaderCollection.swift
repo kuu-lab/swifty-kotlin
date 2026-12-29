@@ -702,6 +702,13 @@ extension DataFlowSemaPhase {
                 fallbackType: types.anyType
             )
 
+            let linkedAccessors = linkedExternalMutableMemberAccessors(
+                propertyDecl, owner: symbols.symbol(ownerSymbol),
+                classTypeParameterSymbols: classTypeParameterSymbols, propertyType: resolvedType,
+                symbols: symbols, types: types, interner: interner,
+                sourceFileID: sourceFileID, sourceManager: sourceManager,
+                diagnostics: diagnostics
+            )
             let accessorReceiver: TypeID?
             if let receiverType = resolveTypeRef(
                 propertyDecl.receiverType,
@@ -720,7 +727,8 @@ extension DataFlowSemaPhase {
                 symbols.insertFlags(.memberExtension, for: memberSymbol)
                 symbols.setExtensionPropertyReceiverType(receiverType, for: memberSymbol)
                 accessorReceiver = receiverType
-            } else if propertyDecl.receiverType == nil, !propertyContextParams.paramSymbols.isEmpty {
+            } else if propertyDecl.receiverType == nil,
+                      !propertyContextParams.paramSymbols.isEmpty || linkedAccessors != nil {
                 accessorReceiver = types.make(.classType(ClassType(
                     classSymbol: ownerSymbol,
                     args: classTypeParameterSymbols.map {
@@ -758,6 +766,11 @@ extension DataFlowSemaPhase {
                 )
                 symbols.setParentSymbol(memberSymbol, for: getterSymbol)
                 symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: memberSymbol)
+                if let linkedAccessors {
+                    symbols.setExternalLinkName(linkedAccessors.getter, for: memberSymbol)
+                    symbols.setExternalLinkName(linkedAccessors.getter, for: getterSymbol)
+                    symbols.setPropertyHasCustomGetter(true, for: memberSymbol)
+                }
 
                 if propertyDecl.isVar {
                     let setterSymbol = symbols.define(
@@ -785,6 +798,9 @@ extension DataFlowSemaPhase {
                     )
                     symbols.setParentSymbol(memberSymbol, for: setterSymbol)
                     symbols.setExtensionPropertySetterAccessor(setterSymbol, for: memberSymbol)
+                    if let linkedAccessors {
+                        symbols.setExternalLinkName(linkedAccessors.setter, for: setterSymbol)
+                    }
                 }
             }
 

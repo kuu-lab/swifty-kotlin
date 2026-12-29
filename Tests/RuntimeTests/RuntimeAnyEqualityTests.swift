@@ -694,6 +694,25 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func checkedErasedStringPreservesRuntimeThrowableRenderingAndOverridePrecedence() {
+        let raw = runtimeAllocateThrowable(message: "checked throwable")
+        let direct = extractString(from: kk_any_member_to_string(raw))
+        var thrown = 123
+        #expect(extractString(from: __kk_any_to_string_throwing(raw, 1, &thrown)) == direct)
+        #expect(thrown == 0)
+        #expect(direct?.contains("checked throwable") == true)
+
+        let override: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, thrown in
+            thrown?.pointee = 0
+            return runtimeMakeStringRaw("registered override")
+        }
+        _ = kk_object_register_any_to_string(raw, unsafeBitCast(override, to: Int.self))
+        #expect(extractString(from: __kk_any_to_string_throwing(raw, 1, &thrown)) == "registered override")
+        #expect(thrown == 0)
+        #expect(extractString(from: kk_any_member_to_string(raw)) == direct)
+    }
+
+    @Test
     func testContentDeepStringPropagatesNestedOverrideWithoutRetry() {
         let exception = kk_illegal_state_exception_new()
         let throwing = kk_object_new(2, 0x51_31)

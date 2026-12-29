@@ -923,6 +923,8 @@ public fun ULongArray.reversed(): List<ULong> = this.toList().reversed()
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Array<out Pair<K, V>>.toMap(): Map<K, V> {
+    if (size == 0) return emptyMap<K, V>()
+    if (size == 1) return mapOf(this[0])
     val result = mutableMapOf<K, V>()
     for (pair in this) result[pair.first] = pair.second
     return result as Map<K, V>

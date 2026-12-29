@@ -1,37 +1,16 @@
 import Foundation
 
-/// Per-driver factory boundary for the JVM-specific frontend phases.
-/// Keep the concrete bundled implementation here until JVMFrontend is split
-/// into its own target; callers can inject the same ordered phase contract.
-package struct JVMPhaseProvider: Sendable {
-    let makePreparationPhase: @Sendable () -> CompilerPhase
-    let makeValidationPhase: @Sendable () -> CompilerPhase
-    let makeFrontendPhase: @Sendable () -> CompilerPhase
-
-    package init(
-        preparation: @escaping @Sendable () -> CompilerPhase,
-        validation: @escaping @Sendable () -> CompilerPhase,
-        frontend: @escaping @Sendable () -> CompilerPhase
-    ) {
-        makePreparationPhase = preparation
-        makeValidationPhase = validation
-        makeFrontendPhase = frontend
-    }
-
-    static var bundled: Self {
-        Self(
-            preparation: { JVMPreparationPhase() },
-            validation: { JVMSourceValidationPhase() },
-            frontend: { JVMFrontendPhase() }
-        )
-    }
-}
-
 /// Only JVM-specific support declarations are injected. Native stdlib bodies
 /// and Native KIR/ABI lowerings never participate in this route.
 final class JVMPreparationPhase: CompilerPhase {
     static let name = "JVMPreparation"
     static let consolePath = "<kswiftk-jvm>/console.kt"
+
+    let archiveCache: JVMClasspathArchiveCache?
+
+    init(archiveCache: JVMClasspathArchiveCache? = nil) {
+        self.archiveCache = archiveCache
+    }
 
     func run(_ ctx: CompilationContext) throws {
         let o = ctx.options
@@ -54,6 +33,7 @@ final class JVMPreparationPhase: CompilerPhase {
             ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, optimization, debug info or unsupported feature flags.", range: nil)
             return
         }
+        let imports: JVMClasspathIndex
         do {
             var classpath = o.jvmClasspath
             var lazyPaths: Set<String> = []
@@ -111,13 +91,13 @@ final class JVMPreparationPhase: CompilerPhase {
             }
             let source = sourceDeclarations(in: ctx)
             let stdlibRequiredLazyClassNames = try JVMStdlibCatalog.manifest().requiredLazyClassNames ?? []
-            let imports = try JVMClasspathIndex.load(
+            imports = try JVMClasspathIndex.load(
                 classpath, lazilyInjecting: lazyPaths,
                 platformClassFiles: jdkClasspath?.classFiles ?? [],
                 fallbackClassFiles: ctx.androidResourceLink?.classFiles ?? [],
                 sourcePackages: source.packages, sourceClassNames: source.classes,
                 requiredLazyClassNames: (jdkClasspath?.requiredLazyClassNames ?? []).union(stdlibRequiredLazyClassNames),
-                archiveCache: ctx.jvmClasspathArchiveCache
+                archiveCache: archiveCache
             )
             ctx.jvmImports = imports
         } catch let error as AndroidSDKError {
@@ -138,12 +118,12 @@ final class JVMPreparationPhase: CompilerPhase {
             try injectJVMStdlibSources(ctx)
             // The stdlib-only build has no JDK classpath, so the kotlin.io.path
             // helpers need synthetic java.nio.file contracts.
-            try ctx.jvmImports?.injectJDKPathPlatformDeclarations(into: ctx)
+            try imports.injectJDKPathPlatformDeclarations(into: ctx)
         }
         try JVMStdlibCatalog.injectDeclarations(into: ctx)
-        try ctx.jvmImports?.injectJDKPlatformDeclarations(into: ctx)
-        try ctx.jvmImports?.injectJDKStreamPlatformDeclarations(into: ctx)
-        try ctx.jvmImports?.inject(into: ctx)
+        try imports.injectJDKPlatformDeclarations(into: ctx)
+        try imports.injectJDKStreamPlatformDeclarations(into: ctx)
+        try imports.inject(into: ctx)
     }
 
     private func sourceDeclarations(in ctx: CompilationContext) -> (packages: Set<String>, classes: Set<String>) {
