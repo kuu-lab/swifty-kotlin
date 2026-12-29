@@ -448,4 +448,37 @@ struct CatchParameterLongTryTests {
         #expect(clauses.first?.paramType != nil)
     }
 }
+
+@Suite
+struct EmptyDoWhileBodyTests {
+    @Test(arguments: [
+        "do while (n++ < 3); while (n++ < 5) {}",
+        "do while (n++ < 3);\n while (n++ < 5) {}",
+        "do\n while (n++ < 3)\n while (n++ < 5)\n n++",
+        "do /* empty */\n\n while (n++ < 3)\n while (n++ < 5) {}",
+    ])
+    func emptyDoWhileBodyKeepsTheFollowingLoop(body: String) throws {
+        let (ast, _) = try buildASTModule(from: "fun demo() { var n = 0\n \(body) }", includeStdlib: false)
+        let doWhileCount = ast.arena.exprs.count { if case .doWhileExpr = $0 { true } else { false } }
+        let whileCount = ast.arena.exprs.count { if case .whileExpr = $0 { true } else { false } }
+        #expect(doWhileCount == 1)
+        #expect(whileCount == 1)
+    }
+
+    @Test(arguments: [
+        ("do while (n++ < 3)", true),
+        ("do while (n++ < 3);", true),
+        ("do\n /* empty */\n while (n++ < 3)\n n++", true),
+        ("do while (n++ < 3); while (n++ < 5);", true),
+        ("do ; while (n++ < 3)", false),
+        ("do while (n++ < 3) while (n++ < 5)", false),
+        ("do while (n++ < 3) {} while (n++ < 5)", false),
+    ])
+    func validatesJVMEmptyDoWhileBody(body: String, accepted: Bool) throws {
+        let context = makeContextFromSource("fun demo() { var n = 0; \(body) }", emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+}
 #endif

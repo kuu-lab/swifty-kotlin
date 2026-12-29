@@ -154,6 +154,12 @@ private fun caseEmptySemicolonLoopBodies() {
     do while (doWhileCount++ < 5);
     println(doWhileCount)
 
+    do
+    while (doWhileCount++ < 8)
+    while (doWhileCount++ < 11)
+        println(doWhileCount)
+    println(doWhileCount)
+
     var whileCount = 0
     while (whileCount++ < 5);
     println(whileCount)

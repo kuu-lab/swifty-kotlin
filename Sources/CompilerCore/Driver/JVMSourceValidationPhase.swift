@@ -523,7 +523,8 @@ private struct JVMSourceGrammar {
             try condition()
             if kind != .symbol(.semicolon) { try body() }
         } else if take(.keyword(.do)) {
-            try body(); try require(.keyword(.while)); try condition()
+            if kind != .keyword(.while) { try body() }
+            try require(.keyword(.while)); try condition()
         } else if take(.keyword(.for)) {
             try require(.symbol(.lParen))
             if take(.symbol(.lParen)) {
