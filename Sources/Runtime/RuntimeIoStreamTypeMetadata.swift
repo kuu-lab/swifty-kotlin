@@ -214,6 +214,10 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
     for name in closeNames {
         _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: name)), 0)
     }
+    let byteOutputDescription = (object as? RuntimeOutputStreamBox)?.byteArraySink != nil
+    let descriptionEntry = unsafeBitCast(
+        byteOutputDescription ? ioByteOutputDescriptionEntry : ioDescriptionEntry, to: Int.self
+    )
     let vtableEntries: [(slot: Int, entry: Int)] = if input {
         [
             (RuntimeIoStreamVTableSlot.inputRead, unsafeBitCast(ioInputReadEntry, to: Int.self)),
@@ -230,10 +234,7 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
         ]
     } else {
         [
-            (RuntimeIoStreamVTableSlot.outputDescription, unsafeBitCast(
-                (object as? RuntimeOutputStreamBox)?.byteArraySink != nil
-                    ? ioByteOutputDescriptionEntry : ioDescriptionEntry, to: Int.self
-            )),
+            (RuntimeIoStreamVTableSlot.outputDescription, descriptionEntry),
             (RuntimeIoStreamVTableSlot.outputWriteByte, unsafeBitCast(ioOutputWriteByteEntry, to: Int.self)),
             (RuntimeIoStreamVTableSlot.outputWriteList, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
             (RuntimeIoStreamVTableSlot.outputWriteByteArray, unsafeBitCast(ioOutputWriteBytesEntry, to: Int.self)),
@@ -245,8 +246,10 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
     for registration in vtableEntries {
         _ = kk_object_register_vtable_method(raw, registration.slot, registration.entry)
     }
-    if object is RuntimeKotlinInputStreamBox || (object as? RuntimeOutputStreamBox)?.hasKotlinDescription == true {
-        _ = kk_object_register_any_to_string(raw, unsafeBitCast(ioDescriptionEntry, to: Int.self))
+    if byteOutputDescription || object is RuntimeKotlinInputStreamBox
+        || (object as? RuntimeOutputStreamBox)?.hasKotlinDescription == true
+    {
+        _ = kk_object_register_any_to_string(raw, descriptionEntry)
     }
     return raw
 }
