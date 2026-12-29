@@ -414,7 +414,7 @@ struct InlineNonLocalReturnTypeTests {
             }
             return 2.local()
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 7)
     }
@@ -431,7 +431,7 @@ struct InlineNonLocalReturnTypeTests {
             same { return@same true }
             return "ok"
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 0)
     }
@@ -444,7 +444,7 @@ struct InlineNonLocalReturnTypeTests {
             invokeBlock { return@\(name) 9 }
             return -1
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 1)
     }
@@ -456,7 +456,7 @@ struct InlineNonLocalReturnTypeTests {
             predicate { return@wrong true }
             return "fallback"
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
@@ -479,7 +479,7 @@ struct InlineNonLocalReturnTypeTests {
         inline fun cross(crossinline block: () -> Unit) { block() }
         inline fun no(noinline block: () -> Unit) { block() }
         fun outer() { \(statement) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
