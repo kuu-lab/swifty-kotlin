@@ -79,10 +79,11 @@ struct DeprecatedTempDirectorySourceOwnershipTests {
             let fqName = ["kotlin", "io", "createTempDir"].map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: fqName).count == expected.count)
             for overload in sema.symbols.lookupAll(fqName: fqName) {
-                #expect(sema.symbols.annotations(for: overload).contains { annotation in
-                    annotation.annotationFQName == "kotlin.Deprecated" &&
+                let annotations = sema.symbols.annotations(for: overload)
+                #expect(annotations.contains { annotation in
+                    KnownCompilerAnnotation.deprecated.matches(annotation.annotationFQName) &&
                         annotation.arguments.contains { $0.contains("kotlin.io.path.createTempDirectory(prefix)") }
-                })
+                }, "\(annotations)")
             }
             if !bundled {
                 try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
@@ -195,10 +196,11 @@ struct DeprecatedTempFileSourceOwnershipTests {
             let fqName = ["kotlin", "io", "createTempFile"].map(ctx.interner.intern)
             #expect(sema.symbols.lookupAll(fqName: fqName).count == expected.count)
             for overload in sema.symbols.lookupAll(fqName: fqName) {
-                #expect(sema.symbols.annotations(for: overload).contains { annotation in
-                    annotation.annotationFQName == "kotlin.Deprecated" &&
+                let annotations = sema.symbols.annotations(for: overload)
+                #expect(annotations.contains { annotation in
+                    KnownCompilerAnnotation.deprecated.matches(annotation.annotationFQName) &&
                         annotation.arguments.contains { $0.contains("kotlin.io.path.createTempFile(prefix, suffix)") }
-                })
+                }, "\(annotations)")
             }
             if !bundled {
                 try assertSyntheticTempRegistration(sema: sema, fqName: fqName, interner: ctx.interner)
