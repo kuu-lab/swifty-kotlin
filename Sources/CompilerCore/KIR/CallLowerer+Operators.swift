@@ -1124,6 +1124,7 @@ extension CallLowerer {
         if OperatorLoweringPass.emitCheckedEqualityBeforeExceptionRouting(
             op: kirOp, lhs: lhsID, rhs: rhsID, result: result,
             arena: arena, interner: interner, types: sema.types, symbols: sema.symbols,
+            listEqualitySymbol: driver.ctx.listEqualityNominalSymbol(symbols: sema.symbols, interner: interner),
             instructions: &instructions
         ) {
             return result

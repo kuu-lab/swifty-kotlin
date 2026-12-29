@@ -1528,7 +1528,8 @@ extension CallLowerer {
         if let chosenCallee,
            sema.symbols.externalLinkName(for: chosenCallee) == "kk_any_member_equals",
            OperatorLoweringPass.isListEqualityReceiver(
-               receiverType, types: sema.types, symbols: sema.symbols, interner: interner
+               receiverType, types: sema.types,
+               listEqualitySymbol: driver.ctx.listEqualityNominalSymbol(symbols: sema.symbols, interner: interner)
            ),
            arguments.count == 2, sourceArgExprs.count == 1 {
             // Only the inherited builtin equals uses the runtime List path;

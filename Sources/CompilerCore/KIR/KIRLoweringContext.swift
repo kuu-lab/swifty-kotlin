@@ -692,7 +692,26 @@ final class KIRLoweringContext {
         enumLazyInitByOwner[enumSymbol] = (symbol, name)
     }
 
+    private var cachedListEqualitySymbol: SymbolID?
+    private var listEqualityFQName: [InternedString]?
+
+    // The KIR driver has a module-local symbol table. Intern only the three
+    // nominal components once; cache a positive lookup, since an imported
+    // declaration can still be materialized on a later demand.
+    func listEqualityNominalSymbol(
+        symbols: SymbolTable, interner: StringInterner
+    ) -> SymbolID? {
+        if let cachedListEqualitySymbol { return cachedListEqualitySymbol }
+        let fqName = listEqualityFQName ?? OperatorLoweringPass.listEqualityFQName(interner: interner)
+        listEqualityFQName = fqName
+        let symbol = symbols.lookupNominal(fqName: fqName)
+        cachedListEqualitySymbol = symbol
+        return symbol
+    }
+
     func resetModuleState() {
+        cachedListEqualitySymbol = nil
+        listEqualityFQName = nil
         lambdaEnclosingClassNamesByFileID.removeAll(keepingCapacity: true)
         pendingGeneratedCallableDeclIDs.removeAll(keepingCapacity: true)
         callableValueInfoByExprID.removeAll(keepingCapacity: true)
