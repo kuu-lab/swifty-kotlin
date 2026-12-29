@@ -70,7 +70,7 @@ struct LibraryMetadataSignatureParsingTests {
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: libDir) }
         let manifest = """
-        { "formatVersion": 1, "moduleName": "Receivers", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "moduleName": "Receivers", "metadata": "metadata.bin" }
         """
         let metadata = """
         symbols=4
@@ -80,7 +80,19 @@ struct LibraryMetadataSignatureParsingTests {
         function _ fq=receivers.Owner.other schema=v1 arity=0 sig=F0<RLreceivers.Other;,I> memberExtension=1 link=owner_other
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "receivers.Owner"),
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "receivers.Other"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "receivers.Owner.add", arity: 1,
+                           isMemberExtension: true, typeSignature: "F1<RI,I,I>",
+                           valueParameterHasDefaultValues: [true], defaultStubExternalLinkName: "owner_add_default",
+                           externalLinkName: "owner_add"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "receivers.Owner.other", arity: 0,
+                           isMemberExtension: true, typeSignature: "F0<RLreceivers.Other;,I>", externalLinkName: "owner_other"),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(inputs: [path], moduleName: "Consumer", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
@@ -96,6 +108,8 @@ struct LibraryMetadataSignatureParsingTests {
             let owner = try #require(symbols.lookup(fqName: ["receivers", "Owner"].map(interner.intern)))
             let add = try #require(symbols.lookup(fqName: ["receivers", "Owner", "add"].map(interner.intern)))
             let other = try #require(symbols.lookup(fqName: ["receivers", "Owner", "other"].map(interner.intern)))
+            try #require(symbols.functionSignature(for: add) != nil)
+            try #require(symbols.functionSignature(for: other) != nil)
             #expect(symbols.memberExtensionOwnerSymbol(for: add) == owner)
             #expect(symbols.memberExtensionOwnerSymbol(for: other) == owner)
             let stub = SyntheticSymbolScheme.defaultStubSymbol(for: add)
@@ -224,14 +238,17 @@ struct LibraryMetadataSignatureParsingTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "DeepNest",
           "metadata": "metadata.bin"
         }
         """
         let metadata = "symbols=1\nproperty _ fq=deepnest.x schema=v1 sig=\(sig)\n"
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [MetadataRecord(kind: .property, mangledName: "_", fqName: "deepnest.x")]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -256,6 +273,8 @@ struct LibraryMetadataSignatureParsingTests {
                 importedInlineFunctions: inlineFns
             )
 
+            let symbol = try #require(symbols.lookup(fqName: ["deepnest", "x"].map(interner.intern)))
+            _ = symbols.propertyType(for: symbol)
             let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0003" }
             #expect(warnings.count == 1, "Expected a single malformed-signature warning for recursion depth, got: \(diagnostics.diagnostics.map(\.code))")
             let xSymbol = symbols.lookupAll(fqName: ["deepnest", "x"].map(interner.intern))
@@ -278,14 +297,17 @@ struct LibraryMetadataSignatureParsingTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ValueClassDeepNest",
           "metadata": "metadata.bin"
         }
         """
         let metadata = "symbols=1\nclass _ fq=vc.deep schema=v1 valueClass=1 valueUnderlying=\(sig)\n"
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [MetadataRecord(kind: .class, mangledName: "_", fqName: "vc.deep", isValueClass: true)]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -310,6 +332,8 @@ struct LibraryMetadataSignatureParsingTests {
                 importedInlineFunctions: inlineFns
             )
 
+            let symbol = try #require(symbols.lookup(fqName: ["vc", "deep"].map(interner.intern)))
+            symbols.ensureLazyImportedMetadataLoaded(for: symbol)
             let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0003" }
             #expect(warnings.count == 1, "Expected a single malformed-signature warning for value class underlying recursion depth, got: \(diagnostics.diagnostics.map(\.code))")
         }
@@ -329,14 +353,17 @@ struct LibraryMetadataSignatureParsingTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "AtDepthLimit",
           "metadata": "metadata.bin"
         }
         """
         let metadata = "symbols=1\nproperty _ fq=atdepth.x schema=v1 sig=\(sig)\n"
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [MetadataRecord(kind: .property, mangledName: "_", fqName: "atdepth.x")]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -361,6 +388,8 @@ struct LibraryMetadataSignatureParsingTests {
                 importedInlineFunctions: inlineFns
             )
 
+            let symbol = try #require(symbols.lookup(fqName: ["atdepth", "x"].map(interner.intern)))
+            _ = symbols.propertyType(for: symbol)
             let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0003" }
             #expect(warnings.isEmpty, "Expected a 63-deep nullable signature to parse within the depth limit: \(diagnostics.diagnostics.map(\.code))")
             let xSymbol = symbols.lookupAll(fqName: ["atdepth", "x"].map(interner.intern))
@@ -436,7 +465,7 @@ struct LibraryMetadataSignatureParsingTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ByteShortSig",
           "metadata": "metadata.bin"
         }
@@ -447,7 +476,13 @@ struct LibraryMetadataSignatureParsingTests {
         property _ fq=short.y schema=v1 sig=S
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "byte.x", typeSignature: "B"),
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "short.y", typeSignature: "S"),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -472,9 +507,6 @@ struct LibraryMetadataSignatureParsingTests {
                 importedInlineFunctions: inlineFns
             )
 
-            let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0003" }
-            #expect(warnings.isEmpty, "Expected Byte/Short signatures to parse without malformed-signature warnings: \(diagnostics.diagnostics.map(\.code))")
-
             let byteX = symbols.lookupAll(fqName: ["byte", "x"].map(interner.intern))
                 .compactMap { symbols.symbol($0) }
                 .first { symbol in symbol.kind == .property }
@@ -485,6 +517,9 @@ struct LibraryMetadataSignatureParsingTests {
             #expect(shortY != nil, "Property 'y' should be imported")
             #expect(byteX.map({ symbols.propertyType(for: $0.id) }) == types.byteType, "Byte signature should resolve to byteType")
             #expect(shortY.map({ symbols.propertyType(for: $0.id) }) == types.shortType, "Short signature should resolve to shortType")
+
+            let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0003" }
+            #expect(warnings.isEmpty, "Expected Byte/Short signatures to parse without malformed-signature warnings: \(diagnostics.diagnostics.map(\.code))")
         }
     }
 }
