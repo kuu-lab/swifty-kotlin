@@ -250,6 +250,7 @@ def decodeSupertypeHeaderMode : UInt8 → SupertypeHeaderMode
   | 1 => .anonymousObject
   | _ => .classDeclaration
 
+-- @describe borrowedTokenScan TypeArguments.FFI.supertypeHeaderScanFFI
 @[export kswiftk_lean_supertype_header]
 def supertypeHeaderScanFFI (context count start limit : USize) (mode operation : UInt8) : IO UInt64 := do
   let input := callbackInput context count

@@ -377,6 +377,38 @@ for key, value in (("parameters", ["USize", "USize"]), ("parameters", ["USize", 
     else:
         raise AssertionError(f"accepted invalid start scanner shape: {key}={value}")
 
+extra_ops = [{
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedTokenScan", "function": function,
+                  "parameters": ["USize", "USize"] + [kind for _, kind in extra], "result": result},
+} for function, (_, _, _, extra, result, _) in Generate.BORROWED_TOKEN_EXTRA_SCAN_EXPORTS.items()]
+Generate.generate(borrowed_ops + start_ops + extra_ops, out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+for op in extra_ops:
+    function = op["signature"]["function"]
+    name, entry, compute, extra, result, failure = Generate.BORROWED_TOKEN_EXTRA_SCAN_EXPORTS[function]
+    c, handle = Generate.borrowed_token_scan(op["signature"])
+    body = "\n".join(c)
+    assert f"{compute}((size_t)&callbacks, count" + "".join(f", {field}" for field, _ in extra) in body
+    assert f"return {failure};" in body and f"struct {name}: Sendable" in swift
+    assert ("kswiftk_lean_bridge_unpack_uint64(" in body) == (result == "IO UInt64")
+    assert f'resolve("{entry}")' in swift
+    for key, value in (("parameters", ["USize", "USize"]), ("parameters", ["USize"] * 7),
+                       ("result", "UInt64" if result == "IO UInt64" else "IO UInt64")):
+        bad = json.loads(json.dumps(op))
+        bad["signature"][key] = value
+        try:
+            Generate.generate([bad], out)
+        except ValueError as error:
+            assert "unsupported borrowedTokenScan signature" in str(error)
+        else:
+            raise AssertionError(f"accepted mismatched extra scanner shape: {key}={value}")
+assert dispatch.count("kswiftk_lean_bridge_prepare_thread()") == 11
+assert dispatch.count("kswiftk_lean_bridge_unpack_uint64(") == 10
+assert dispatch.count("parser_callbacks callbacks = {.state = state, .read_token = read_token};") == 11
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch and "kswiftk_typed_op_" not in dispatch
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -647,7 +679,10 @@ def badBorrowedArity (_ : USize) : IO UInt64 := pure 0
 def badBorrowedImplicit {_ctx : USize} (_ : USize) : IO UInt64 := pure 0
 def badBorrowedStartType (_ _ : USize) (_ : UInt64) : IO UInt64 := pure 0
 def badBorrowedStartImplicit (_ _ : USize) {_start : USize} : IO UInt64 := pure 0
-def badBorrowedStartArity (_ _ _ _ : USize) : IO UInt64 := pure 0
+def badBorrowedStartArity (_ _ _ _ _ : USize) : IO UInt64 := pure 0
+def badBorrowedFlagOrder (_ _ : USize) (_ : UInt8) (_ : USize) (_ : UInt8) : IO UInt64 := pure 0
+def badBorrowedPureFlags (_ _ _ : USize) (_ _ : UInt8) : UInt64 := 0
+def badBorrowedTooMany (_ _ _ _ _ _ _ : USize) : IO UInt64 := pure 0
 
 end ParserProofs.BadCases
 EOF
@@ -693,7 +728,23 @@ def scanSupertypeConstructorTailFFI (ctx count start : USize) : IO UInt64 :=
 @[export kswiftk_lean_top_level_semicolon_span]
 def topLevelSemicolonSpanFFI (ctx count start : USize) : IO UInt64 :=
   testStart ctx count start 5
+@[export kswiftk_lean_balanced_delimiter]
+def scanBalancedDelimiterFrom (ctx count start : USize) (opening closing : UInt8) : IO UInt64 :=
+  testStart ctx count start (opening.toUInt64 * 256 + closing.toUInt64)
+@[export kswiftk_lean_brace_body]
+def braceBodyFFI (ctx count start rewind : USize) : IO UInt64 :=
+  testStart ctx count start rewind.toUInt64
+@[export kswiftk_lean_supertype_header]
+def supertypeHeaderScanFFI (ctx count start limit : USize) (mode operation : UInt8) : IO UInt64 :=
+  testStart ctx count start (limit.toUInt64 * 65536 + mode.toUInt64 * 256 + operation.toUInt64)
 end TypeArguments.FFI
+
+namespace ParserProofs.Runtime.LocalNominalHeaderFFI
+@[export kswiftk_lean_local_nominal_header]
+def scan (ctx count start : USize) : UInt64 :=
+  if start >= count then 0
+  else (ParserProofs.Runtime.BorrowedTokenTests.read ctx start).toUInt64
+end ParserProofs.Runtime.LocalNominalHeaderFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -728,7 +779,8 @@ for bad_fn in \
   fi
 done
 for bad_fn in badBorrowedArg badBorrowedResult badBorrowedPure badBorrowedArity badBorrowedImplicit \
-  badBorrowedStartType badBorrowedStartImplicit badBorrowedStartArity; do
+  badBorrowedStartType badBorrowedStartImplicit badBorrowedStartArity \
+  badBorrowedFlagOrder badBorrowedPureFlags badBorrowedTooMany; do
   {
     printf 'import Lean\nimport ParserProofs.BadCases\n'
     awk '!/^import Lean$/' "$REPO_ROOT/Scripts/lean_bindings/Describe.lean"
@@ -766,6 +818,10 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedTokenScan TypeArguments.FFI.constructorArgumentEndFFI
 #describe borrowedTokenScan TypeArguments.FFI.scanSupertypeConstructorTailFFI
 #describe borrowedTokenScan TypeArguments.FFI.topLevelSemicolonSpanFFI
+#describe borrowedTokenScan TypeArguments.FFI.scanBalancedDelimiterFrom
+#describe borrowedTokenScan TypeArguments.FFI.braceBodyFFI
+#describe borrowedTokenScan TypeArguments.FFI.supertypeHeaderScanFFI
+#describe borrowedTokenScan ParserProofs.Runtime.LocalNominalHeaderFFI.scan
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -839,6 +895,10 @@ extern lean_object *kswiftk_lean_delegate_semicolon_span(size_t, size_t, size_t)
 extern lean_object *kswiftk_lean_supertype_constructor_argument_end(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_supertype_constructor_tail(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_top_level_semicolon_span(size_t, size_t, size_t);
+extern lean_object *kswiftk_lean_balanced_delimiter(size_t, size_t, size_t, uint8_t, uint8_t);
+extern lean_object *kswiftk_lean_brace_body(size_t, size_t, size_t, size_t);
+extern lean_object *kswiftk_lean_supertype_header(size_t, size_t, size_t, size_t, uint8_t, uint8_t);
+extern uint64_t kswiftk_lean_local_nominal_header(size_t, size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1202,6 +1262,35 @@ withUnsafeMutablePointer(to: &startState) { state in
         precondition(scanner.call(raw, startReader, 1_000_000, 1_000_000) == UInt64.max)
         precondition(state.pointee.reads == offset + 1)
     }
+}
+// Extra machine-width parameters and the pure return do not change the
+// reader's borrowed lifetime. Exercise distinct ordered UInt8 flag values.
+let balancedScan = BalancedDelimiterBorrowedTokenScan(resolve: LeanParser.resolve)!
+let braceScan = BraceBodyBorrowedTokenScan(resolve: LeanParser.resolve)!
+let headerScan = SupertypeHeaderBorrowedTokenScan(resolve: LeanParser.resolve)!
+let nominalScan = LocalNominalHeaderBorrowedTokenScan(resolve: LeanParser.resolve)!
+precondition(LocalNominalHeaderBorrowedTokenScan(resolve: { _ in nil }) == nil)
+var extraState = BorrowedStartState(index: 999_999, value: 42)
+withUnsafeMutablePointer(to: &extraState) { state in
+    let raw = UnsafeMutableRawPointer(state)
+    failPreparation(1)
+    precondition(balancedScan.call(raw, startReader, 1_000_000, 999_999, 3, 255) == UInt64.max)
+    precondition(braceScan.call(raw, startReader, 1_000_000, 999_999, 1) == 0)
+    precondition(headerScan.call(raw, startReader, 1_000_000, 999_999, 1_000_000, 7, 251) == UInt64.max)
+    precondition(nominalScan.call(raw, startReader, 1_000_000, 999_999) == UInt64.max)
+    failPreparation(0)
+    precondition(state.pointee.reads == 0)
+    precondition(balancedScan.call(raw, startReader, 1_000_000, 999_999, 3, 255) == 42 + 3 * 256 + 255)
+    precondition(braceScan.call(raw, startReader, 1_000_000, 999_999, 1) == 43)
+    precondition(headerScan.call(raw, startReader, 1_000_000, 999_999, 1_000_000, 7, 251)
+                 == 42 + UInt64(1_000_000) * 65536 + 7 * 256 + 251)
+    precondition(nominalScan.call(raw, startReader, 1_000_000, 999_999) == 42)
+    precondition(state.pointee.reads == 4)
+    precondition(balancedScan.call(raw, startReader, 1_000_000, 1_000_000, 3, 255) == UInt64.max)
+    precondition(braceScan.call(raw, startReader, 1_000_000, 1_000_000, 1) == UInt64.max)
+    precondition(headerScan.call(raw, startReader, 1_000_000, 1_000_000, 1_000_000, 7, 251) == UInt64.max)
+    precondition(nominalScan.call(raw, startReader, 1_000_000, 1_000_000) == 0)
+    precondition(state.pointee.reads == 4)
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token execution tests")
 EOF

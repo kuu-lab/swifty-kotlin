@@ -4,11 +4,7 @@ import RuntimeABI
 // MARK: - SourceScanSupport
 
 extension LeanParser {
-    private static let scanBalancedDelimiterEntry = featureSymbol("kswiftk_lean_parser_scan_balanced_delimiter", as: ScanBalancedDelimiter.self)
-
-    private typealias ScanBalancedDelimiter = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt8
-    ) -> UInt64
+    private static let scanBalancedDelimiterEntry = BalancedDelimiterBorrowedTokenScan(resolve: resolveFeatureSymbol)
 
     static let readBalancedDelimiterToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -33,7 +29,7 @@ extension LeanParser {
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scanBalancedDelimiterCall(
+                scanBalancedDelimiterCall.call(
                     UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                     buffer.count, startIndex,
                     UInt8(tokenCode(open).rawValue), UInt8(tokenCode(close).rawValue)
@@ -122,13 +118,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let braceBodyEntry = featureSymbol(
-        "kswiftk_lean_parser_brace_body", as: ScanBraceBody.self
-    )
-
-    private typealias ScanBraceBody = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int, Int
-    ) -> UInt64
+    private static let braceBodyEntry = BraceBodyBorrowedTokenScan(resolve: resolveFeatureSymbol)
 
     private static let readBraceBodyToken: ReadToken = { state, index in
         let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -151,7 +141,7 @@ extension LeanParser {
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scanCall(
+                scanCall.call(
                     UnsafeMutableRawPointer(mutating: state), readBraceBodyToken,
                     buffer.count, 0, rewindIfUnclosed ? 1 : 0
                 )
@@ -1321,11 +1311,7 @@ extension LeanParser {
 // MARK: - SupertypeHeaderScans
 
 extension LeanParser {
-    private static let scanSupertypeHeaderEntry = featureSymbol("kswiftk_lean_parser_scan_supertype_header", as: ScanSupertypeHeader.self)
-
-    private typealias ScanSupertypeHeader = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int, Int, UInt8, UInt8
-    ) -> UInt64
+    private static let scanSupertypeHeaderEntry = SupertypeHeaderBorrowedTokenScan(resolve: resolveFeatureSymbol)
 
     private static let readSupertypeHeaderToken: ReadToken = { state, index in
         let reader = state.assumingMemoryBound(to: SupertypeHeaderTokenReader.self).pointee
@@ -1441,7 +1427,7 @@ extension LeanParser {
         var entryStart = start
         while true {
             let boundary = withUnsafePointer(to: reader) { state in
-                    scanSupertypeHeaderCall(
+                    scanSupertypeHeaderCall.call(
                         UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
                         tokens.count, entryStart, tokens.count, mode.rawValue,
                         SupertypeHeaderOperation.boundary.rawValue
@@ -1469,7 +1455,7 @@ extension LeanParser {
                 delegateIndex = index
             case .automatic:
                 let delegateResult = withUnsafePointer(to: reader) { state in
-                    scanSupertypeHeaderCall(
+                    scanSupertypeHeaderCall.call(
                         UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
                         tokens.count, entryStart, end, mode.rawValue,
                         SupertypeHeaderOperation.delegateMarker.rawValue
