@@ -72,14 +72,6 @@ extension DataFlowSemaPhase {
         jobMember("complete", "kk_job_complete", arity: 0, parameters: [(name: "value", type: types.anyType)], ret: types.booleanType)
         jobMember("completeExceptionally", "kk_job_complete_exceptionally", arity: 1, parameters: [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
 
-        registerSyntheticCoroutineTopLevelProperty(
-            named: "isActive",
-            packageFQName: coroutinesPkg,
-            returnType: types.booleanType,
-            externalLinkName: "kk_coroutine_current_is_active",
-            symbols: symbols,
-            interner: interner
-        )
         // Job.kt supplies these runtime-linked property declarations when
         // bundled; synthesize only the stdlib-free surface.
         let jobFQName = coroutinesPkg + [interner.intern("Job")]
