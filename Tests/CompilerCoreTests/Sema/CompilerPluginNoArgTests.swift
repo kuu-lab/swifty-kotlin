@@ -1,7 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Foundation
-import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
 
@@ -43,8 +42,7 @@ struct CompilerPluginNoArgTests {
 
     @Test
     func testGeneratesZeroArgConstructor() throws {
-        TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [source], emit: .executable, frontendFlags: [pluginFlag], includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], emit: .executable, frontendFlags: [pluginFlag], includeStdlib: false, allowDefaultStdlibLibrary: false)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "noarg plugin must not break compilation: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -61,8 +59,7 @@ struct CompilerPluginNoArgTests {
 
     @Test
     func testWithoutPluginFlagNoZeroArgConstructor() throws {
-        TestStdlibCache.shared.prepare()
-        let ctx = try semaContext(from: [source], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ctx = try semaContext(from: [source], emit: .executable, includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(try zeroArgConstructorSymbols(in: ctx).isEmpty)
     }
 
