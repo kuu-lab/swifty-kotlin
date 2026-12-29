@@ -164,3 +164,54 @@ func addAppleBytePointerOperatorFixture(
     let header = "@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)\npackage platform.Foundation\nimport kotlin.internal.KsSymbolName\nimport kotlinx.cinterop.*\n"
     _ = ctx.sourceManager.addFile(path: foundation.path, contents: Data((header + binding).utf8), origin: .bundledStdlib)
 }
+
+extension CPointerLexicalAliasPrecedenceTests {
+    @Test(arguments: [false, true])
+    func bundledLaunchInPreservesLexicalImportOrExistingAliasFallback(explicitImport: Bool) throws {
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: false, stdlibOnly: true)
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        for suffix in ["/internal/Annotations.kt", "/coroutines/Builders.kt"] {
+            let file = try #require(sources.first { $0.path.hasSuffix(suffix) })
+            _ = ctx.sourceManager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
+        }
+        let flow = try #require(sources.first { $0.path.hasSuffix("/coroutines/flow/Flow.kt") })
+        let flowText = try #require(String(data: flow.contents, encoding: .utf8))
+        let flowEnd = try #require(flowText.range(of: "@KsSymbolName(\"kk_flow_collect\")"))
+        _ = ctx.sourceManager.addFile(path: flow.path, contents: Data(flowText[..<flowEnd.lowerBound].utf8), origin: .bundledStdlib)
+        let scope = try #require(sources.first { $0.path.hasSuffix("/coroutines/flow/Scope.kt") })
+        let scopeText = try #require(String(data: scope.contents, encoding: .utf8))
+        let scopeEnd = try #require(scopeText.range(of: "public fun <T> Flow<T>.produceIn"))
+        var snippet = String(scopeText[..<scopeEnd.lowerBound])
+        // Minimize only the independent flow-collection body; preserve the
+        // actual bundled source file's package/imports and launch call shape.
+        // A separate full bundled-source gate checks the real collect body.
+        let collectBody = "        source.collect { }\n"
+        try #require(snippet.components(separatedBy: collectBody).count == 2)
+        snippet = snippet.replacingOccurrences(of: collectBody, with: "")
+        if explicitImport {
+            try #require(snippet.contains("import kotlinx.coroutines.Job\n"))
+            snippet = snippet.replacingOccurrences(of: "import kotlinx.coroutines.Job\n", with: "import kotlinx.coroutines.Job\nimport kotlinx.coroutines.launch\n")
+        }
+        let scopeFile = ctx.sourceManager.addFile(path: scope.path, contents: Data(snippet.utf8), origin: .bundledStdlib)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("launch")
+        let scopes = TypeCheckScopeBuilder().buildFileScopes(ast: ast, sema: sema, interner: ctx.interner, sourceManager: ctx.sourceManager)
+        let fileScope = try #require(scopes[scopeFile.rawValue])
+        let lexical = fileScope.lookupMergingChain(name)
+        #expect(lexical.isEmpty == !explicitImport)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let selected = sema.bindings.callBindings.compactMap { expr, binding -> SymbolID? in
+            guard case let .memberCall(_, callee, _, _, range) = ast.arena.expr(expr),
+                  callee == name, range.start.file == scopeFile else { return nil }
+            return binding.chosenCallee
+        }
+        #expect(selected.count == 1)
+        let chosen = try #require(selected.first)
+        let declaration = try #require(sema.symbols.symbol(chosen))
+        #expect(declaration.flags.contains(.extensionMemberAlias) == !explicitImport)
+        #expect(sema.symbols.externalLinkName(for: chosen) == "__kk_coroutine_scope_launch_context")
+        #expect(sema.symbols.functionSignature(for: chosen)?.valueParameterHasDefaultValues == [true, true, false])
+    }
+}
