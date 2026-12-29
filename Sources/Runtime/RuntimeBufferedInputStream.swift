@@ -76,6 +76,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         let requested = buffer.count - position
         let read = __kk_input_stream_read_range(upstream, scratchRaw, position, requested, &thrown)
         if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        _ = try open()
         if read > requested {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Invalid input stream read count"))
         }
@@ -92,12 +93,14 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
     }
 
-    override func readByte() -> Int {
+    private func recordingFailure(_ fallback: Int, _ work: () throws -> Int) -> Int {
         pending = 0
-        do { return try readCheckedByte() }
-        catch let error as RuntimeThrownHandle { pending = error.handle; return -1 }
-        catch { pending = runtimeAllocateIOException(message: error.localizedDescription); return -1 }
+        do { return try work() }
+        catch let error as RuntimeThrownHandle { pending = error.handle; return fallback }
+        catch { pending = runtimeAllocateIOException(message: error.localizedDescription); return fallback }
     }
+
+    override func readByte() -> Int { recordingFailure(-1, readCheckedByte) }
 
     func readCheckedRange(_ raw: Int, offset: Int, count: Int) throws -> Int {
         try synchronized {
@@ -158,12 +161,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
     }
 
-    override func available() -> Int {
-        pending = 0
-        do { return try availableChecked() }
-        catch let error as RuntimeThrownHandle { pending = error.handle; return 0 }
-        catch { pending = runtimeAllocateIOException(message: error.localizedDescription); return 0 }
-    }
+    override func available() -> Int { recordingFailure(0, availableChecked) }
 
     func skipChecked(_ requested: Int) throws -> Int {
         try synchronized {
@@ -184,12 +182,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
     }
 
-    override func skip(_ count: Int) -> Int {
-        pending = 0
-        do { return try skipChecked(count) }
-        catch let error as RuntimeThrownHandle { pending = error.handle; return 0 }
-        catch { pending = runtimeAllocateIOException(message: error.localizedDescription); return 0 }
-    }
+    override func skip(_ count: Int) -> Int { recordingFailure(0) { try skipChecked(count) } }
 
     func mark(readLimit: Int) {
         synchronized {

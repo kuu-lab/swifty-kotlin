@@ -216,7 +216,8 @@ struct RuntimeBufferedInputStreamContractTests {
         #expect(__kk_input_stream_read(buffered, &thrown) == 2 && thrown == 0)
         let tail = __kk_input_stream_readAllBytes(buffered, &thrown)
         #expect(thrown == 0)
-        #expect(runtimeArrayBox(from: tail)?.elements == [3])
+        let expectedTail: [Int] = [3]
+        #expect(runtimeArrayBox(from: tail)?.elements == expectedTail)
         let other = __kk_bytearrayinputstream_new(runtimeMakeArrayRaw([4, 5]), &thrown)
         let last = __kk_bytearrayinputstream_new(runtimeMakeArrayRaw([6, 7]), &thrown)
         let sequence = __kk_sequence_input_stream_new(other, last)
@@ -224,7 +225,8 @@ struct RuntimeBufferedInputStreamContractTests {
         try #require(wrapped != 0 && thrown == 0)
         let data = __kk_input_stream_readAllBytes(wrapped, &thrown)
         #expect(thrown == 0)
-        #expect(runtimeArrayBox(from: data)?.elements == [4, 5, 6, 7])
+        let expectedData: [Int] = [4, 5, 6, 7]
+        #expect(runtimeArrayBox(from: data)?.elements == expectedData)
     }
 
 }
