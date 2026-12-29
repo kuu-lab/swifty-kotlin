@@ -124,7 +124,13 @@ extension DataFlowSemaPhase {
               signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
               signature.contextParameterTypes.isEmpty, !signature.isSuspend
         else { return false }
-        return true
+        // The authored deprecated member is a Kotlin language contract, not
+        // an arbitrary stdlib extension with the same spelling and shape.
+        // Keep the genuine declaration's metadata rather than substituting
+        // the bootstrap annotation payload or external link.
+        let annotations = symbols.annotations(for: symbol)
+        return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
+            && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
     }
 
     private func markAuthoredPrimitiveMemberAuthority(_ symbol: SymbolID, symbols: SymbolTable) {

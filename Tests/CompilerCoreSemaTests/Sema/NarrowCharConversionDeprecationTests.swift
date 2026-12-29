@@ -151,4 +151,35 @@ struct NarrowCharConversionDeprecationTests {
             #expect(calls == 2)
         }
     }
+
+    @Test(arguments: ["user", "projection", "unannotated", "trusted"])
+    func narrowMemberAuthorityRequiresProvenanceAndMetadata(mode: String) throws {
+        try withTemporaryFile(contents: "fun control(): Int = 1") { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let annotations = mode == "unannotated" ? "" : """
+            @Deprecated("Direct conversion to Char is deprecated.")
+            @DeprecatedSinceKotlin(warningSince = "1.5", errorSince = "2.3")
+            """
+            let declaration = """
+            package kotlin
+            \(annotations)
+            fun Byte.toChar(): Char = 'x'
+            """
+            let file = ctx.sourceManager.addFile(
+                path: "__bundled_kotlin/PrimitiveAuthorityControl.kt",
+                contents: Data(declaration.utf8),
+                origin: mode == "user" ? .user : mode == "projection" ? .residualStdlib : .bundledStdlib,
+                jvmProvenance: mode == "projection" ? .importedProjection : nil
+            )
+            try runSema(ctx)
+            let sema = try #require(ctx.sema)
+            let candidates = sema.symbols.lookupAll(fqName: ["kotlin", "toChar"].map(ctx.interner.intern))
+            let authored = try #require(candidates.first {
+                sema.symbols.symbol($0)?.declSite?.start.file == file
+                    && sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.byteType
+            })
+            #expect(sema.symbols.symbol(authored)?.flags.contains(.compilerDefinedMember) == (mode == "trusted"))
+        }
+    }
+
 }

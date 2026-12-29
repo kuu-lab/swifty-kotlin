@@ -767,7 +767,7 @@ extension DataFlowSemaPhase {
                 for: symbol
             )
 
-            if sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
+            if sourceManager.hasBundledDeclarationAuthority(for: file.fileID),
                let receiverType, case .primitive = types.kind(of: receiverType) {
                 adoptBundledPrimitiveMemberIfOwned(
                     symbol, receiverType: receiverType, symbols: symbols,
