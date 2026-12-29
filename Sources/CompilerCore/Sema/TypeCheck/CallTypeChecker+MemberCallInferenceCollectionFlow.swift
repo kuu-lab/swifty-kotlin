@@ -475,13 +475,32 @@ extension CallTypeChecker {
                     guard parameters.isEmpty ? function.params.count <= 1
                         : parameters.count == function.params.count
                     else { return false }
-                case let .nameRef(name, _):
-                    // Known typed callbacks can reject an unrelated lexical
-                    // signature without speculative inference. Generic
-                    // parameters and conversions still belong to the solver.
-                    if let actual = locals[name]?.type ?? sema.bindings.exprType(for: argument),
-                       actual != sema.types.errorType, actual != sema.types.anyType,
-                       !sema.types.typeContainsAnyTypeParam(parameterType),
+                    if ctx.ast.arena.lambdaParamTypeRefs(for: argument)?.contains(where: { $0 != nil }) == true,
+                       let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
+                           argument, ctx: ctx, paramCount: parameters.count
+                       ),
+                       !zip(function.params, annotations).allSatisfy({ expected, annotation in
+                           sema.types.typeContainsAnyTypeParam(expected)
+                               || (annotation.map { sema.types.isSubtype(expected, $0) } ?? true)
+                       }) {
+                        return false
+                    }
+                default:
+                    // Only known, function-typed arguments can prove an
+                    // applicability candidate without speculative inference.
+                    // Arbitrary expressions can still be visited by the
+                    // ordinary resolver once their argument types are known.
+                    let actual: TypeID?
+                    if case let .nameRef(name, _) = ctx.ast.arena.expr(argument) {
+                        actual = locals[name]?.type ?? sema.bindings.exprType(for: argument)
+                    } else {
+                        actual = sema.bindings.exprType(for: argument)
+                    }
+                    guard let actual,
+                          actual != sema.types.errorType, actual != sema.types.anyType,
+                          case .functionType = sema.types.kind(of: sema.types.makeNonNullable(actual))
+                    else { return false }
+                    if !sema.types.typeContainsAnyTypeParam(parameterType),
                        !sema.types.typeContainsAnyTypeParam(actual),
                        !sema.types.isSubtype(actual, signature.parameterTypes[parameterIndex]),
                        sema.types.functionArgumentConversionType(
@@ -489,8 +508,6 @@ extension CallTypeChecker {
                        ) == nil {
                         return false
                     }
-                default:
-                    break
                 }
             }
             return extensionSyntheticFallbackReceiverMatches(

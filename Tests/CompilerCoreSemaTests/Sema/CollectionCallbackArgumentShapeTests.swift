@@ -48,6 +48,20 @@ struct CollectionCallbackArgumentShapeTests {
             val a: Int = values.count { it > 0 }
             val b: Int = values.sumOf { it }
         }
+        fun wrongAnnotatedCallback(values: List<Int>) {
+            fun List<Int>.count(p: (String) -> Boolean): String = "own"
+            fun List<Int>.sumOf(p: (String) -> Int): String = "own"
+            val a: Int = values.count { x: Int -> x > 0 }
+            val b: Int = values.sumOf { x: Int -> x }
+        }
+        fun aggregatePredicate(): (Int) -> Boolean = { it > 0 }
+        fun aggregateSelector(): (Int) -> Int = { it }
+        fun wrongCallbackFactory(values: List<Int>) {
+            fun List<Int>.count(p: (String) -> Boolean): String = "own"
+            fun List<Int>.sumOf(p: (String) -> Int): String = "own"
+            val a: Int = values.count(aggregatePredicate())
+            val b: Int = values.sumOf(aggregateSelector())
+        }
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
