@@ -50,10 +50,12 @@ extension DataFlowSemaPhase {
         if symbols.hasLazyImportedMetadataLoader {
             symbols.setImportedLayoutSynthesizer { [self, weak symbols, weak types] symbol in
                 guard let symbols, let types else { return }
+                let hasPendingRuntimeSlots = symbols.nominalLayout(for: symbol)?.pendingRuntimeExternalSlots != nil
                 synthesizeNominalLayouts(
                     for: [symbol], symbols: symbols, types: types, interner: interner,
                     diagnostics: diagnostics, includeAncestors: true,
                     bundledSourceFileIDs: bundledSourceFileIDs,
+                    skipAlreadySynthesizedAncestors: hasPendingRuntimeSlots,
                     maxInheritanceDepth: maxInheritanceDepth, maxTypeCount: maxTypeCount
                 )
             }
@@ -68,6 +70,7 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine,
         includeAncestors: Bool = false,
         bundledSourceFileIDs: Set<Int32> = [],
+        skipAlreadySynthesizedAncestors: Bool = false,
         maxInheritanceDepth: Int = DataFlowSemaPhase.maxNominalLayoutInheritanceDepth,
         maxTypeCount: Int = DataFlowSemaPhase.maxNominalLayoutTypeCount
     ) {
@@ -82,6 +85,13 @@ extension DataFlowSemaPhase {
             maxTypeCount: maxTypeCount
         )
         for nominalID in topoOrder where includeAncestors || requestedNominals.contains(nominalID) {
+            // A marked imported layout only needs its existing provider
+            // layout, not another synthesis of every already-computed base.
+            if skipAlreadySynthesizedAncestors, !requestedNominals.contains(nominalID),
+               let layout = symbols.nominalLayout(for: nominalID),
+               layout.pendingRuntimeExternalSlots == nil {
+                continue
+            }
             synthesizeLayoutForNominal(nominalID, symbols: symbols, types: types, interner: interner,
                 diagnostics: diagnostics, bundledSourceFileIDs: bundledSourceFileIDs)
         }
@@ -145,7 +155,7 @@ extension DataFlowSemaPhase {
 
     func synthesizeLayoutForNominal(
         _ nominalID: SymbolID, symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
-        diagnostics: DiagnosticEngine = DiagnosticEngine(), bundledSourceFileIDs: Set<Int32> = []
+        diagnostics: DiagnosticEngine, bundledSourceFileIDs: Set<Int32> = []
     ) {
         guard let nominalSymbol = symbols.symbol(nominalID) else { return }
         if nominalSymbol.flags.contains(.synthetic),
