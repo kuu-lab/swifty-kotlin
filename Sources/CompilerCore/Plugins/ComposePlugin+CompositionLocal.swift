@@ -1,4 +1,5 @@
 extension ComposePlugin {
+    static let compositionLocalSourceName = "current"
     private static let compositionLocalOwner = "androidx/compose/runtime/CompositionLocal"
 
     static func compositionLocalProjection(in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection? {
@@ -15,7 +16,7 @@ extension ComposePlugin {
         guard info.name == owner,
               let getter = classpath.composeMethod(owner: owner, name: "getCurrent",
                   descriptor: "(L\(JVMCompose.composer);I)Ljava/lang/Object;", isStatic: false) else { return nil }
-        let name = "current"
+        let name = compositionLocalSourceName
         let source: String?
         if info.kotlinMemberProperties[name] == nil, let type = info.classTypeParameterNames.first {
             let annotation = Self.jvmSourceAnnotationSuffix(composable: true,
@@ -27,5 +28,13 @@ extension ComposePlugin {
             source = nil
         }
         return JVMClasspathSupplementalPropertyProjection(sourceName: name, source: source, getter: getter)
+    }
+}
+
+// The typed classpath attachment exposes only the resolved physical getter.
+// Its implementation shares the same contract as source projection.
+extension JVMClasspathIndex {
+    var compositionLocalGetter: JVMForeignMethod? {
+        ComposePlugin.compositionLocalProjection(in: self)?.getter
     }
 }

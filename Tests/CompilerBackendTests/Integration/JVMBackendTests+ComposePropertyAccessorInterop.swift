@@ -276,6 +276,7 @@ extension JVMBackendTests {
                 #expect(projection.getter.owner == owner)
                 #expect(projection.getter.descriptor == "(Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;")
                 #expect(ComposePlugin.compositionLocalProjection(in: index)?.source == projection.source)
+                #expect(index.compositionLocalGetter?.descriptor == projection.getter.descriptor)
                 let unrelated = JVMClassInfo(name: "fixture/Unrelated", flags: 1, superclass: nil, interfaces: [], methods: [])
                 #expect(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(unrelated, in: index) == nil)
                 var noGeneric = info

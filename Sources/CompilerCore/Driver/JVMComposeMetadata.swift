@@ -45,14 +45,12 @@ extension JVMForeignMethod {
 extension JVMFunctionBuilder {
     func readCompositionLocal(_ id: ExprID, receiver: ExprID) throws -> JVMValue? {
         let sema = program.sema
-        guard let classpath = context.jvmImports,
-              let projection = ComposePlugin.compositionLocalProjection(in: classpath),
+        guard let getter = context.jvmImports?.compositionLocalGetter,
               let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee,
               let property = sema.symbols.symbol(sema.symbols.propertySymbol(forAccessor: selected) ?? selected),
-              property.kind == .property, context.interner.resolve(property.name) == projection.sourceName,
+              property.kind == .property, context.interner.resolve(property.name) == ComposePlugin.compositionLocalSourceName,
               let parent = sema.symbols.parentSymbol(for: property.id),
-              try program.className(parent) == projection.getter.owner else { return nil }
-        let getter = projection.getter
+              try program.className(parent) == getter.owner else { return nil }
         guard let composer = activeComposer else { throw fail("JVM CompositionLocal.current requires an active Composer.", id) }
         let object = try convert(requireValue(receiver), to: .reference(getter.owner, nullable: false))
         let unchanged = try constant(.int(0), .int)
