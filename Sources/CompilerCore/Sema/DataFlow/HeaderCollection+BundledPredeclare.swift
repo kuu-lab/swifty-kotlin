@@ -10,20 +10,12 @@ extension LeanBundledPredeclareRowInput {
         .init(packageFQName: ["kotlin"], kind: .classOnly, names: ["Pair", "Triple"], shells: ["Pair", "Triple"]),
         .init(
             packageFQName: ["kotlin", "collections"], kind: .classOrInterface,
-            basenameNominals: [
-                .init(basename: "HashSet.kt", nominal: "HashSet"),
-                .init(basename: "LinkedHashSet.kt", nominal: "LinkedHashSet"),
-                .init(basename: "MutableSet.kt", nominal: "MutableSet"),
-                .init(basename: "Set.kt", nominal: "Set"),
-            ],
+            ownerNominals: ["HashSet", "LinkedHashSet", "MutableSet", "Set"],
             bundledStdlibOnly: true
         ),
         .init(
             packageFQName: ["kotlin", "collections"], kind: .classOrInterface,
-            basenameNominals: [
-                .init(basename: "Map.kt", nominal: "Map"),
-                .init(basename: "MutableMap.kt", nominal: "MutableMap"),
-            ],
+            ownerNominals: ["Map", "MutableMap"],
             bundledStdlibOnly: true
         ),
         .init(
@@ -142,15 +134,17 @@ private func leanBundledPredeclareInput(
                 break
             }
         }
+        let hasAuthoredAuthority = sourceManager.hasBundledDeclarationAuthority(for: file.fileID)
+        let origin = sourceManager.origin(of: file.fileID)
         return LeanBundledPredeclareFileInput(
             packageFQName: file.packageFQName.map { interner.resolve($0) },
             // The legacy planner's filename selectors are only meaningful
             // for authored bundled declarations. No path is authorized for
             // users or imported/plugin projections. Keep the wider bundled
             // flag for rows that select ordinary nominal names.
-            path: sourceManager.hasBundledDeclarationAuthority(for: file.fileID)
-                ? sourceManager.path(of: file.fileID) : "",
-            isBundledStdlib: sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
+            path: hasAuthoredAuthority ? sourceManager.path(of: file.fileID) : "",
+            isBundledStdlib: origin?.isBundledStdlib == true,
+            isBundledSource: origin == .bundledStdlib && hasAuthoredAuthority,
             hasFileScope: fileScopes[file.fileID.rawValue] != nil,
             decls: decls
         )
@@ -225,26 +219,22 @@ extension DataFlowSemaPhase {
             let skipSweepFQName = row.skipSweepIfDefined.isEmpty ? [] : intern(row.skipSweepIfDefined)
             let ownedBeforeSweep = rowPlan.hasSkipSweepQuery && symbols.lookup(fqName: skipSweepFQName) != nil
             let fileActions = Dictionary(uniqueKeysWithValues: rowPlan.fileActions.map { ($0.fileIndex, $0) })
-            let basenameInternActions = Dictionary(uniqueKeysWithValues: rowPlan.basenameNominalInternActions.map {
-                ($0.fileIndex, $0.basenameNominalIndex)
-            })
             if !ownedBeforeSweep {
-                var internedBasenameNominals: [Int: InternedString] = [:]
                 for fileIndex in ast.sortedFiles.indices {
                     let file = ast.sortedFiles[fileIndex]
-                    if let basenameNominalIndex = basenameInternActions[fileIndex] {
-                        internedBasenameNominals[basenameNominalIndex] = interner.intern(
-                            row.basenameNominals[basenameNominalIndex].nominal
-                        )
-                    }
                     guard let action = fileActions[fileIndex] else { continue }
                     guard let fileScope = fileScopes[file.fileID.rawValue] else { continue }
-                    var ownerFQName = skipFileFQName
-                    if action.ownerKind == .basenameNominal, let basenameNominalIndex = action.basenameNominalIndex,
-                       let nominalName = internedBasenameNominals[basenameNominalIndex] {
-                        ownerFQName = packageFQName + [nominalName]
-                    }
-                    if !ownerFQName.isEmpty, symbols.lookup(fqName: ownerFQName) != nil {
+                    if action.ownerKind == .nominal {
+                        // Actual nominal declarations were already interned by
+                        // the frontend. Keep owner lookups at each file's sweep
+                        // position, and only skip a co-located file if all
+                        // selected owners are already materialized.
+                        let allOwnersDefined = action.ownerNominalIndices.allSatisfy { index in
+                            let name = interner.intern(row.ownerNominals[index])
+                            return symbols.lookup(fqName: packageFQName + [name]) != nil
+                        }
+                        if allOwnersDefined { continue }
+                    } else if !skipFileFQName.isEmpty, symbols.lookup(fqName: skipFileFQName) != nil {
                         continue
                     }
                     predeclareNominalTypeHeaders(

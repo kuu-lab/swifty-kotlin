@@ -16,7 +16,7 @@ struct BundledPredeclarationTests {
         let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: []))
         #expect(plan.count == 2)
         #expect(plan.map(\.hasSkipSweepQuery) == [false, true])
-        #expect(plan.allSatisfy { $0.fileActions.isEmpty && $0.basenameNominalInternActions.isEmpty })
+        #expect(plan.allSatisfy { $0.fileActions.isEmpty })
         #expect(plan.map(\.shellActions) == [
             [LeanBundledPredeclareShellAction(shellIndex: 0, hasTypeParameter: true),
              LeanBundledPredeclareShellAction(shellIndex: 1, hasTypeParameter: false)],
@@ -59,8 +59,10 @@ struct BundledPredeclarationTests {
             let scheduled = predeclared.values.sorted { $0.rawValue < $1.rawValue }.compactMap { id in
                 symbols.symbol(id)?.fqName.map(context.interner.resolve).joined(separator: ".")
             }
-            let expected = [
-                "kotlin.collections.Set", "java.nio.charset.Charset", "kotlin.text.Charset",
+            // The path rows retain their authored residual/JDK contract;
+            // the Set row now belongs only to ordinary bundled source injection.
+            let expected = (origin == .bundledStdlib ? ["kotlin.collections.Set"] : []) + [
+                "java.nio.charset.Charset", "kotlin.text.Charset",
                 "kotlin.text.Charsets", "java.util.Locale", "kotlin.random.Random",
             ]
             #expect(scheduled == (authorized ? expected : ["kotlin.random.Random"]),
@@ -69,7 +71,75 @@ struct BundledPredeclarationTests {
     }
 
     @Test
-    func bundledHeaderCollectionPredeclaresSiblingAndInternsPartialBasenameCandidate() throws {
+    func leanOwnerPlanUsesAuthoredNominalDeclarationsInRowAndFileOrder() throws {
+        let names = ["HashSet", "LinkedHashSet", "MutableSet", "Set"]
+        let pkg = ["kotlin", "collections"]
+        let rows = [LeanBundledPredeclareRowInput(packageFQName: pkg, kind: .classOrInterface,
+                                                  ownerNominals: names, bundledStdlibOnly: true)]
+        func file(_ path: String, _ decls: [LeanBundledPredeclareDeclInput],
+                  bundled: Bool = true, source: Bool = true, scope: Bool = true,
+                  package: [String] = ["kotlin", "collections"]) -> LeanBundledPredeclareFileInput {
+            .init(packageFQName: package, path: path, isBundledStdlib: bundled,
+                  isBundledSource: source, hasFileScope: scope, decls: decls)
+        }
+        let set = LeanBundledPredeclareDeclInput(kind: .interface, name: "Set")
+        let linked = LeanBundledPredeclareDeclInput(kind: .class, name: "LinkedHashSet")
+        let files = [
+            file("renamed.kt", [set, linked, set]),
+            file("Set.kt", [.init(kind: .object, name: "Set")]),
+            file("Set.kt", [set], bundled: false, source: false),
+            file("Set.kt", [set], source: false),
+            file("Set.kt", [set], scope: false),
+            file("Set.kt", [set], package: ["other"]),
+            file("Set.kt", [.init(kind: .interface, name: "Other")]),
+            file("another-renamed.kt", [set]),
+        ]
+        let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
+        #expect(plan[0].fileActions == [
+            .init(fileIndex: 0, ownerKind: .nominal, ownerNominalIndices: [1, 3]),
+            .init(fileIndex: 7, ownerKind: .nominal, ownerNominalIndices: [3]),
+        ])
+    }
+
+    @Test
+    func bundledNominalOwnersRenameAndCachedOwnerLookups() throws {
+        let inputs = [
+            ("first-renamed.kt", "package kotlin.collections\ninterface Set\ninterface MutableSet\nclass EarlySibling", SourceOrigin.bundledStdlib),
+            ("second-renamed.kt", "package kotlin.collections\ninterface Map\nclass CachedMapSibling", .bundledStdlib),
+            ("Set.kt", "package kotlin.collections\nclass Different", .bundledStdlib),
+            ("MutableMap.kt", "package kotlin.collections\ninterface MutableMap", .residualStdlib),
+            ("HashSet.kt", "package kotlin.collections\nclass HashSet", .user),
+            ("LinkedHashSet.kt", "package kotlin.collections\nclass LinkedHashSet", .residualStdlib),
+        ]
+        let context = makeCompilationContext(inputs: inputs.map(\.0), includeStdlib: false)
+        for (path, source, origin) in inputs {
+            _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: origin,
+                jvmProvenance: path == "LinkedHashSet.kt" ? .pluginGenerated : nil)
+        }
+        try runFrontend(context)
+        let ast = try #require(context.ast)
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let scopes = phase.buildFileScopes(ast: ast, symbols: symbols, interner: context.interner)
+        for name in ["Set", "Map"] {
+            let fqName = ["kotlin", "collections", name].map(context.interner.intern)
+            _ = symbols.define(kind: .interface, name: fqName[2], fqName: fqName,
+                               declSite: nil, visibility: .public, flags: [.synthetic])
+        }
+        var predeclared: [DeclID: SymbolID] = [:]
+        phase.predeclareBundledEarlyHeaders(ast: ast, fileScopes: scopes, symbols: symbols, types: types,
+                                            sourceManager: context.sourceManager, diagnostics: context.diagnostics,
+                                            interner: context.interner, into: &predeclared)
+        let names = Set(predeclared.values.compactMap { symbols.symbol($0).map { context.interner.resolve($0.name) } })
+        // Only the file with an unowned matching declaration is swept, along
+        // with its genuine sibling, even though another matching owner is cached.
+        #expect(names == ["Set", "MutableSet", "EarlySibling"])
+    }
+
+    @Test
+    func bundledHeaderCollectionPredeclaresSiblingWithoutInterningPartialFilenameCandidate() throws {
         let comparatorPath = "__bundled_kotlin/Comparator.kt"
         let partialSetPath = "__bundled_kotlin/collections/Set.kt"
         let consumerPath = FileManager.default.temporaryDirectory
@@ -137,9 +207,9 @@ struct BundledPredeclarationTests {
         #expect(predeclared[partialNominalDeclID] == nil)
 
         let internedNames = context.interner.snapshotValues()
-        let setIndex = try #require(internedNames.firstIndex(of: "Set"))
-        let laterRowTargetIndex = try #require(internedNames.firstIndex(of: "Random"))
-        #expect(setIndex < laterRowTargetIndex)
+        // A basename alone no longer reserves an otherwise absent compiler name.
+        #expect(!internedNames.contains("Set"))
+        #expect(internedNames.contains("Random"))
 
         try SemaPhase().run(context)
         let sema = try #require(context.sema)
