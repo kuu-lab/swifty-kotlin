@@ -666,8 +666,7 @@ public func kk_list_iterator(_ listRaw: Int) -> Int {
     }
     // BUG-231: `listRaw` is none of the native runtime boxes above when it is
     // a hand-written class implementing List/Set/MutableList/MutableSet
-    // directly (Sema resolves their `iterator()` to this fast-path bridge —
-    // see ControlFlowLowerer.concreteListIteratorFastPath's doc comment —
+    // directly (Sema resolves their `iterator()` to this fast-path bridge
     // since List/Set are deliberately excluded from the generic dynamic-
     // dispatch iterator path). Without this fallback the object's own
     // `iterator()` override is silently skipped in favor of an iterator over
