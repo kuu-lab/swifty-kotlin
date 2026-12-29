@@ -10,6 +10,20 @@ class LiveChars(var text: String) : CharSequence {
     }
 }
 
+class PlainChars(private val text: String) : CharSequence {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+
+fun sameFields(text: String, vararg delimiters: String, ignoreCase: Boolean = false, limit: Int = 0) {
+    val string: CharSequence = text
+    val fromString = string.splitToSequence(*delimiters, ignoreCase = ignoreCase, limit = limit).toList()
+    val fromChars = PlainChars(text).splitToSequence(*delimiters, ignoreCase = ignoreCase, limit = limit).toList()
+    println("$fromString $fromChars ${fromString == fromChars}")
+}
+
 fun main() {
     val created = LiveChars("a,b,c").splitToSequence(",")
     println("created")
@@ -31,4 +45,13 @@ fun main() {
     } catch (e: IllegalArgumentException) {
         println(e.message)
     }
+    sameFields("ab", "")
+    sameFields("", "")
+    sameFields("abXabXa", "a", "ab")
+    sameFields("abXabXa", "ab", "a")
+    sameFields("aXbxc", "x", ignoreCase = true)
+    sameFields("a,b;c,d", ",", ";", limit = 3)
+    sameFields("a,b", ",", limit = 1)
+    sameFields(",a,", ",")
+    sameFields("--a--", "--")
 }

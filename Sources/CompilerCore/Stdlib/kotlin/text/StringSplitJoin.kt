@@ -194,9 +194,24 @@ public fun CharSequence.splitToSequence(
 ): Sequence<String> {
     requireStringSplitLimit(limit)
     val input = this
+    if (input is String) {
+        val delimiterList = mutableListOf<String>()
+        for (delimiter in delimiters) delimiterList.add(delimiter)
+        return StringSplitSequence(input, delimiterList, ignoreCase, limit)
+    }
     return DelimitedFieldsSequence(input, limit) { startIndex ->
         input.findStringDelimiter(delimiters, startIndex, ignoreCase)
     }
+}
+
+private class StringSplitSequence(
+    private val input: String,
+    private val delimiters: List<String>,
+    private val ignoreCase: Boolean,
+    private val limit: Int
+) : Sequence<String> {
+    override fun iterator(): Iterator<String> =
+        input.splitByDelimiters(delimiters, ignoreCase, limit).iterator()
 }
 
 public fun CharSequence.splitToSequence(
