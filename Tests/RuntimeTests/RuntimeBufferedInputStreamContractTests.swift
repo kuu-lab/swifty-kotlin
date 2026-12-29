@@ -77,10 +77,14 @@ struct RuntimeBufferedInputStreamContractTests {
         let read = unsafeBitCast(readEntry, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
         #expect(read(buffered, &thrown) == 65 && thrown == 0)
         #expect(state[0] == 2 && state[1] == 0 && state[2] == 1 && state[3] == 2)
+        #expect(__kk_input_stream_available_throwing(buffered, &thrown) == 3 && thrown == 0)
         #expect(read(buffered, &thrown) == 66 && thrown == 0)
         #expect(state[0] == 2 && state[2] == 1)
         #expect(__kk_input_stream_available_throwing(buffered, &thrown) == 2 && thrown == 0)
-        #expect(__kk_input_stream_close_throwing(buffered, &thrown) == 0 && thrown == 0)
+        let closeEntry = kk_itable_lookup_dynamic(buffered, Int(runtimeStableNominalTypeID(fqName: "java.io.Closeable")), 0)
+        try #require(closeEntry != 0)
+        let close = unsafeBitCast(closeEntry, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+        #expect(close(buffered, &thrown) == 0 && thrown == 0)
         #expect(__kk_input_stream_close_throwing(buffered, &thrown) == 0 && thrown == 0)
         #expect(state[4] == 1)
         #expect(read(buffered, &thrown) == -1 && thrown != 0)
@@ -161,6 +165,7 @@ struct RuntimeBufferedInputStreamContractTests {
         let grownScratch = state[7]
         #expect(grownScratch != initialScratch && state[11] == 2 && state[3] == 2)
         #expect(wrapper.childRefs.contains(source) && wrapper.childRefs.contains(grownScratch))
+        #expect(runtimeArrayHasType(rawValue: grownScratch, typeID: runtimeStableNominalTypeID(fqName: "kotlin.ByteArray")))
         kk_gc_collect()
         let live = runtimeStorage.withGCLock {
             $0.objectPointers.contains(UInt(bitPattern: source)) && $0.objectPointers.contains(UInt(bitPattern: grownScratch))
@@ -177,6 +182,38 @@ struct RuntimeBufferedInputStreamContractTests {
         _ = __kk_input_stream_reset(buffered, &thrown)
         #expect(thrown != 0)
         #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Resetting to invalid mark")
+    }
+
+    @Test func compactMarkedPrefixWithoutLosingReplayOrIncreasingCapacity() throws {
+        let (source, state) = try source(count: 6)
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 4, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 65 && thrown == 0)
+        let originalScratch = state[7]
+        _ = __kk_input_stream_mark(buffered, 3)
+        for expected in 66...69 { #expect(__kk_input_stream_read(buffered, &thrown) == expected && thrown == 0) }
+        #expect(state[2] == 2 && state[3] == 1 && state[7] == originalScratch)
+        _ = __kk_input_stream_reset(buffered, &thrown)
+        #expect(thrown == 0)
+        for expected in 66...69 { #expect(__kk_input_stream_read(buffered, &thrown) == expected && thrown == 0) }
+        #expect(state[2] == 2)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 70 && thrown == 0)
+        #expect(state[2] == 3 && state[3] == 4)
+        _ = __kk_input_stream_reset(buffered, &thrown)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Resetting to invalid mark")
+    }
+
+    @Test func readerAdapterKeepsCheckedBufferedSourceThrowable() throws {
+        let (source, state) = try source()
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let reader = __kk_input_stream_reader_new(buffered)
+        let failure = runtimeAllocateIOException(message: "original buffered Reader input error")
+        state[5] = failure
+        #expect(__kk_reader_readText(reader, &thrown) == 0 && thrown == failure)
+        #expect(state[2] == 1 && state[4] == 0)
     }
 
     @Test func availableErrorAndClosedPrecedenceRemainChecked() throws {
