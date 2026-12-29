@@ -1686,6 +1686,12 @@ BORROWED_ARRAY_QUERY_EXPORTS = {
     ),
 }
 
+def borrowed_array_emit_loop(word_type, array, count, state, emit):
+    if word_type not in ("UInt32", "UInt64"):
+        raise ValueError(f"unsupported borrowed array element: {word_type}")
+    return f"for (size_t i = 0; i < {count}; ++i) {emit}({state}, lean_unbox_{word_type.lower()}(lean_array_get_core({array}, i)));"
+
+
 BORROWED_ARRAY_EMIT_HELPER = [
     "static bool kswiftk_borrowed_emit_u32_array(lean_object *result, void *state, void (*emit)(void *, uint32_t)) {",
     "    bool ok = lean_io_result_is_ok(result);",
@@ -1693,7 +1699,7 @@ BORROWED_ARRAY_EMIT_HELPER = [
     "        lean_object *array = lean_io_result_get_value(result);",
     "        size_t count = lean_array_size(array);",
     "        if (count != 0 && !emit) ok = false;",
-    "        else for (size_t i = 0; i < count; ++i) emit(state, lean_unbox_uint32(lean_array_get_core(array, i)));",
+    "        else " + borrowed_array_emit_loop("UInt32", "array", "count", "state", "emit"),
     "    }",
     "    lean_dec_ref(result);",
     "    return ok;",
@@ -1770,17 +1776,91 @@ def borrowed_array_query(op):
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
 
 
+# Two physical entry points share one bounded byte reader. The only admitted
+# returns are an optional consumed-count/event pair or a direct constant word.
+BORROWED_BYTE_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.JVMAnnotationValue.compute": (
+        "JVMAnnotationValueBorrowedByteQuery", "kswiftk_lean_parser_jvm_annotation_value",
+        "kswiftk_lean_jvm_annotation_value_compute", "Option (Nat × Array UInt64)",
+    ),
+    "ParserProofs.Runtime.JVMAnnotationValue.constantBits": (
+        "JVMAnnotationConstantBorrowedByteQuery", "kswiftk_lean_parser_jvm_annotation_constant",
+        "kswiftk_lean_jvm_annotation_constant_compute", "UInt64",
+    ),
+}
+
+
+def borrowed_byte_query(op, emit_adapter):
+    function = op["function"]
+    name, entry, compute, result = BORROWED_BYTE_QUERY_EXPORTS[function]
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["parameters"] != ["USize", "USize", "Bool"] or op["result"] != result
+            or op["callback"] != {"function": "ParserProofs.Runtime.JVMAnnotationValue.byteAt",
+                                   "parameters": ["USize", "USize"], "result": "UInt8"}):
+        raise ValueError(f"unsupported borrowed byte query shape: {function}")
+    context = "kswiftk_borrowed_byte_query_context"
+    c = [
+        f"typedef struct {{ const uint8_t *bytes; size_t count; bool invalid; }} {context};",
+        "uint8_t kswiftk_lean_jvm_annotation_byte_at(size_t context, size_t index) {",
+        f"    {context} *input = ({context} *)context;",
+        "    return kswiftk_borrowed_byte_at(input->bytes, input->count, index, &input->invalid);",
+        "}",
+    ] if emit_adapter else []
+    aliases = []
+    types = {"bytes": "UnsafePointer<UInt8>?", "count": "Int", "flag": "UInt8"}
+    if result == "UInt64":
+        types["output"] = "UnsafeMutablePointer<UInt64>"
+        swift_result = "UInt8"
+        c.extend([
+            f"uint8_t {entry}(const uint8_t *bytes, size_t count, uint8_t flag, uint64_t *output) {{",
+            "    if (count != (flag ? 8 : 4) || !bytes || !output || !kswiftk_lean_bridge_prepare_thread()) return 0;",
+            f"    {context} input = {{bytes, count, false}};",
+            f"    uint64_t value = {compute}((size_t)&input, count, flag);",
+            "    if (input.invalid) return 0;",
+            "    *output = value;",
+            "    return 1;",
+            "}",
+        ])
+    else:
+        types.update({"state": "UnsafeMutableRawPointer", "emit": "Emit"})
+        aliases.append("    typealias Emit = @convention(c) (UnsafeMutableRawPointer, UInt64) -> Void")
+        swift_result = "UInt"
+        c.extend([
+            f"size_t {entry}(const uint8_t *bytes, size_t count, uint8_t flag, void *state, void (*emit)(void *, uint64_t)) {{",
+            "    if ((count != 0 && !bytes) || !state || !emit || !kswiftk_lean_bridge_prepare_thread()) return SIZE_MAX;",
+            f"    {context} input = {{bytes, count, false}};",
+            f"    lean_object *result = {compute}((size_t)&input, count, flag);",
+            "    if (input.invalid || lean_is_scalar(result)) { lean_dec(result); return input.invalid ? SIZE_MAX : 0; }",
+            "    lean_object *pair = lean_ctor_get(result, 0);",
+            "    size_t consumed = lean_usize_of_nat(lean_ctor_get(pair, 0));",
+            "    lean_object *array = lean_ctor_get(pair, 1);",
+            "    size_t entry_count = lean_array_size(array);",
+            "    " + borrowed_array_emit_loop("UInt64", "array", "entry_count", "state", "emit"),
+            "    lean_dec(result);",
+            "    return consumed;",
+            "}",
+        ])
+    return c, borrowed_entry_swift(name, entry, aliases, list(types), types,
+                                   {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
+
+
 def borrowed_query_scans(operations):
     alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
     aliases = [op for op in operations if op["function"] in alias_names]
     if aliases and (len(aliases) != 2 or {op["function"] for op in aliases} != alias_names):
         raise ValueError("actual typealias borrowed query must describe both target and member")
+    byte_queries = [op for op in operations if op["function"] in BORROWED_BYTE_QUERY_EXPORTS]
+    if byte_queries and (len(byte_queries) != len(BORROWED_BYTE_QUERY_EXPORTS)
+                         or {op["function"] for op in byte_queries} != set(BORROWED_BYTE_QUERY_EXPORTS)):
+        raise ValueError("annotation byte query requires both shared reader entries")
     emitted = {}
     for op in operations:
         if op["function"] in alias_names:
             emitted[op["function"]] = borrowed_query_scan(
                 op, shared_context="kswiftk_ActualTypeAliasBorrowedQuery_context",
                 emit_adapter=op["function"] == min(alias_names))
+        elif op["function"] in BORROWED_BYTE_QUERY_EXPORTS:
+            emitted[op["function"]] = borrowed_byte_query(op, emit_adapter=op["function"] == min(BORROWED_BYTE_QUERY_EXPORTS))
         elif op["function"] in BORROWED_ARRAY_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_array_query(op)
         else:
@@ -2560,6 +2640,10 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 })
 
 
+def byte_queries_present(queries):
+    return any(function in BORROWED_BYTE_QUERY_EXPORTS for function in queries)
+
+
 def generate(operations, out):
     # File moves must preserve the generated binding order and ABI identifiers.
     operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
@@ -2601,7 +2685,7 @@ def generate(operations, out):
     if any(function in BORROWED_ARRAY_QUERY_EXPORTS for function in borrowed_queries):
         c_decls.extend(BORROWED_ARRAY_EMIT_HELPER)
     c_cases = []
-    c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events else []
+    c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events or byte_queries_present(borrowed_queries) else []
     if borrowed_scalar or borrowed_events:
         c_legacy_exports.extend(borrowed_scalar_support())
     swift = render_swift_enums(enums)
