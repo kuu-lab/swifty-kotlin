@@ -107,19 +107,12 @@ extension JVMBackendTests {
                 for package in app lib.widget; do
                     directory="$generated/$(echo "$package" | tr . /)"
                     mkdir -p "$directory"
-                    if [ "$package" = app ]; then id=0x7f010000; else id=0x7f010001; fi
-                    printf 'package %s; public final class R { public static final class string { public static final int title = %s; } }\n' "$package" "$id" > "$directory/R.java"
+                    printf 'package %s; public final class R { public static final class string { public static final int title = 0x7f010000; } }\n' "$package" > "$directory/R.java"
                 done
                 """#)
             try writeTool("d8", #"""
                 printf '%s\n' "$@" > "$(dirname "$0")/d8-args.txt"
                 for arg do
-                    case "$arg" in
-                        */classes.jar)
-                            if [ ! -f "$(dirname "$0")/program.jar" ]; then
-                                cp "$arg" "$(dirname "$0")/program.jar"
-                            fi ;;
-                    esac
                     if [ "$arg" = --output ]; then output_next=1
                     elif [ "${output_next:-0}" = 1 ]; then output=$arg; output_next=0; fi
                 done
@@ -143,20 +136,12 @@ extension JVMBackendTests {
             let keystore = root.appendingPathComponent("debug.keystore")
             try Data().write(to: keystore)
             let input = root.appendingPathComponent("Main.kt")
-            try """
-            package app
-            import lib.widget.R as LibR
-            fun label(): String = lib.widget.Widget().name() + Bridge.mark()
-            fun main() {
-                println(R.string.title)
-                println(LibR.string.title)
-            }
-            """
+            try "package app\nfun label(): String = lib.widget.Widget().name() + Bridge.mark()\n"
                 .write(to: input, atomically: true, encoding: .utf8)
             // A Java source using kotlin.* needs the runtime jar before Sema,
             // even when no earlier compilation installed its provider.
             let bridge = root.appendingPathComponent("Bridge.java")
-            try "package app; public final class Bridge { public static String mark() { return kotlin.Unit.INSTANCE.toString() + lib.widget.R.string.title; } }"
+            try "package app; public final class Bridge { public static String mark() { return kotlin.Unit.INSTANCE.toString(); } }"
                 .write(to: bridge, atomically: true, encoding: .utf8)
             AndroidBuildInputs.runtimeJarProvider = nil
             let output = root.appendingPathComponent("app.apk")
@@ -219,17 +204,6 @@ extension JVMBackendTests {
             let d8 = try String(contentsOf: tools.appendingPathComponent("d8-args.txt"), encoding: .utf8)
             // The AAR's classes.jar (unpacked to `aar-0/`) is a d8 program input.
             #expect(d8.split(separator: "\n").contains { $0.hasSuffix("/aar-0/classes.jar") })
-            // The generated R classes are real javac output from the same
-            // link invocation. Both namespaces must be present once in the
-            // program jar, with distinct resource IDs visible to Kotlin.
-            let program = tools.appendingPathComponent("program.jar")
-            let programJar = try ZipArchive(data: Data(contentsOf: program))
-            for name in ["app/R.class", "app/R$string.class", "lib/widget/R.class", "lib/widget/R$string.class"] {
-                #expect(programJar.entries.filter { $0.name == name }.count == 1)
-            }
-            let execution = try java(["-cp", program.path, "app.MainKt"])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "2130771968\n2130771969\n")
             let apk = try ZipArchive(data: Data(contentsOf: output))
             let names = Set(apk.entries.map(\.name))
             #expect(names.contains("classes.dex"))

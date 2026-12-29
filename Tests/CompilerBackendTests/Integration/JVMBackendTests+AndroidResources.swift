@@ -82,8 +82,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func apkCompilesAgainstResourceIDsFromItsOwnLink() throws {
+    @Test(arguments: [false, true])
+    func apkCompilesAgainstResourceIDsFromItsOwnLink(withLibrary: Bool) throws {
         try withWorkspace { root in
             let fileManager = FileManager.default
             let tools = root.appendingPathComponent("build-tools/36.1.0", isDirectory: true)
@@ -108,6 +108,7 @@ extension JVMBackendTests {
                         -o) output=$2; shift ;;
                         --manifest) manifest=$2; shift ;;
                         --java) generated=$2; shift ;;
+                        --extra-packages) extra=$2; shift ;;
                     esac
                     shift
                 done
@@ -128,6 +129,17 @@ extension JVMBackendTests {
                     }
                 }
                 EOF
+                if [ "${extra:-}" = lib.widget ]; then
+                    mkdir -p "$generated/lib/widget"
+                    cat > "$generated/lib/widget/R.java" <<'EOF'
+                    package lib.widget;
+                    public final class R {
+                        public static final class string {
+                            public static final int lib_title = 0x7f010001;
+                        }
+                    }
+                EOF
+                fi
                 """#)
             try writeTool("d8", #"""
                 for arg do
@@ -137,9 +149,14 @@ extension JVMBackendTests {
                         output=$arg
                         output_next=0
                     fi
-                    last=$arg
+                    case "$arg" in
+                        */classes.jar)
+                            if [ ! -f "$(dirname "$0")/program.jar" ]; then
+                                cp "$arg" "$(dirname "$0")/program.jar"
+                            fi ;;
+                        */java-classes.jar) cp "$arg" "$(dirname "$0")/java-classes.jar" ;;
+                    esac
                 done
-                cp "$last" "$(dirname "$0")/program.jar"
                 printf 'test dex' > "$output/classes.dex"
                 """#)
             try writeTool("apksigner", #"""
@@ -160,12 +177,39 @@ extension JVMBackendTests {
             let output = root.appendingPathComponent("app.apk")
             try Data("<manifest package=\"app\"/>".utf8).write(to: manifest)
             try Data().write(to: keystore)
-            try Data("package app\nfun main() { println(R.layout.counter) }\n".utf8).write(to: input)
+            var android = AndroidOptions(
+                sdkPath: root.path, manifestPath: manifest.path, resourcePath: res.path, keystorePath: keystore.path
+            )
+            if withLibrary {
+                let library = root.appendingPathComponent("library")
+                let values = library.appendingPathComponent("res/values")
+                try fileManager.createDirectory(at: values, withIntermediateDirectories: true)
+                try Data("<manifest package=\"lib.widget\"/>".utf8).write(to: library.appendingPathComponent("AndroidManifest.xml"))
+                try Data("<resources><string name=\"lib_title\">Library</string></resources>".utf8)
+                    .write(to: values.appendingPathComponent("strings.xml"))
+                let aar = root.appendingPathComponent("widget.aar")
+                let archived = try jvmTool("jar", ["cfM", aar.path, "-C", library.path, "."], root: root)
+                try #require(archived.exitCode == 0, "\(archived.stderr)")
+                android.libraries = [aar.path]
+                let bridge = root.appendingPathComponent("Bridge.java")
+                try Data("package app; public final class Bridge { public static int id() { return lib.widget.R.string.lib_title; } }".utf8)
+                    .write(to: bridge)
+                android.javaSources = [bridge.path]
+                try Data("""
+                    package app
+                    import lib.widget.R as LibR
+                    fun main() {
+                        println(R.layout.counter)
+                        println(LibR.string.lib_title)
+                        println(Bridge.id())
+                    }
+                    """.utf8).write(to: input)
+            } else {
+                try Data("package app\nfun main() { println(R.layout.counter) }\n".utf8).write(to: input)
+            }
             let options = CompilerOptions(
                 moduleName: "ResourceApp", inputs: [input.path], outputPath: output.path, emit: .apk,
-                target: .hostDefault(), android: .init(
-                    sdkPath: root.path, manifestPath: manifest.path, resourcePath: res.path, keystorePath: keystore.path
-                )
+                target: .hostDefault(), android: android
             )
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
             try #require(result.exitCode == 0, "\(result.diagnostics.map(\.message))")
@@ -173,16 +217,32 @@ extension JVMBackendTests {
                 .split(separator: "\n").map(String.init)
             // Without library overlays the app archive is the positional base
             // input, immediately before the generated-R output option.
-            #expect(!link.contains("-R"))
-            let resourceIndex = try #require(link.firstIndex { $0.hasSuffix("res.zip") })
+            if withLibrary {
+                #expect(zip(link, link.dropFirst()).contains { $0 == ("--extra-packages", "lib.widget") })
+                #expect(link.contains("-R"))
+            } else {
+                #expect(!link.contains("-R"))
+            }
+            let resourceIndex = try #require(link.firstIndex { $0.hasSuffix("/res.zip") })
             #expect(resourceIndex + 1 < link.count && link[resourceIndex + 1] == "--java")
             let apk = try ZipArchive(data: Data(contentsOf: output))
             #expect(Set(apk.entries.map(\.name)) == ["AndroidManifest.xml", "classes.dex"])
             let program = tools.appendingPathComponent("program.jar")
             let jar = try ZipArchive(data: Data(contentsOf: program))
-            #expect(jar.entries.contains { $0.name == "app/R$layout.class" })
-            let execution = try java(["-cp", program.path, "app.ProbeKt"])
-            #expect(execution.stdout == "2130837504\n")
+            #expect(jar.entries.filter { $0.name == "app/R$layout.class" }.count == 1)
+            if withLibrary {
+                for name in ["app/R.class", "lib/widget/R.class", "lib/widget/R$string.class"] {
+                    #expect(jar.entries.filter { $0.name == name }.count == 1)
+                }
+                let javaClasses = tools.appendingPathComponent("java-classes.jar")
+                let execution = try java(["-cp", program.path + ":" + javaClasses.path, "app.ProbeKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "2130837504\n2130771969\n2130771969\n")
+            } else {
+                let execution = try java(["-cp", program.path, "app.ProbeKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "2130837504\n")
+            }
         }
     }
 }
