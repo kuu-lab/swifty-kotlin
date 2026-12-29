@@ -35,6 +35,16 @@ fun probeUByte() {
     row("UByte copyInto") { val a = blank(); src.copyInto(a); same(a) }
     row("UByte copyOf") { same(src.copyOf()) }
     row("UByte copy of view") { same(src.asByteArray().copyOf().asUByteArray()) }
+    row("UByte from list") { same(src.toList().toUByteArray()) }
+    row("UByte from typed") { same(src.toTypedArray().toUByteArray()) }
+    row("UByte from signed") { same(src.asByteArray().copyOf().toUByteArray()) }
+    row("UByte to signed") { src.toByteArray().toList().toString() }
+    row("UByte plus") { same(src.copyOfRange(0, 2) + w[2]) }
+    row("UByte plus array") { same(src.copyOfRange(0, 1) + src.copyOfRange(1, 3)) }
+    row("UByte copyOfRange") { same(src.copyOfRange(0, 3)) }
+    row("UByte sliceArray") { same(src.sliceArray(0..2)) }
+    row("UByte reversedArray") { same(src.reversedArray().reversedArray()) }
+    row("UByte sortedArray") { showUByte(src.sortedArray()) }
     row("UByte get") { "${w.get(0)} ${w.get(1)} ${w[1]}" }
     row("UByte search") { "${w.indexOf((128u).toUByte())} ${(128u).toUByte() in w} ${w.max()} ${w.min()} ${w.sum()}" }
     row("UByte lists") { "${w.toList()} ${w.sorted()} ${w.toList().maxOrNull()}" }
@@ -70,6 +80,16 @@ fun probeUShort() {
     row("UShort copyInto") { val a = blank(); src.copyInto(a); same(a) }
     row("UShort copyOf") { same(src.copyOf()) }
     row("UShort copy of view") { same(src.asShortArray().copyOf().asUShortArray()) }
+    row("UShort from list") { same(src.toList().toUShortArray()) }
+    row("UShort from typed") { same(src.toTypedArray().toUShortArray()) }
+    row("UShort from signed") { same(src.asShortArray().copyOf().toUShortArray()) }
+    row("UShort to signed") { src.toShortArray().toList().toString() }
+    row("UShort plus") { same(src.copyOfRange(0, 2) + w[2]) }
+    row("UShort plus array") { same(src.copyOfRange(0, 1) + src.copyOfRange(1, 3)) }
+    row("UShort copyOfRange") { same(src.copyOfRange(0, 3)) }
+    row("UShort sliceArray") { same(src.sliceArray(0..2)) }
+    row("UShort reversedArray") { same(src.reversedArray().reversedArray()) }
+    row("UShort sortedArray") { showUShort(src.sortedArray()) }
     row("UShort get") { "${w.get(0)} ${w.get(1)} ${w[1]}" }
     row("UShort search") { "${w.indexOf((32768u).toUShort())} ${(32768u).toUShort() in w} ${w.max()} ${w.min()} ${w.sum()}" }
     row("UShort lists") { "${w.toList()} ${w.sorted()} ${w.toList().maxOrNull()}" }
@@ -105,6 +125,16 @@ fun probeUInt() {
     row("UInt copyInto") { val a = blank(); src.copyInto(a); same(a) }
     row("UInt copyOf") { same(src.copyOf()) }
     row("UInt copy of view") { same(src.asIntArray().copyOf().asUIntArray()) }
+    row("UInt from list") { same(src.toList().toUIntArray()) }
+    row("UInt from typed") { same(src.toTypedArray().toUIntArray()) }
+    row("UInt from signed") { same(src.asIntArray().copyOf().toUIntArray()) }
+    row("UInt to signed") { src.toIntArray().toList().toString() }
+    row("UInt plus") { same(src.copyOfRange(0, 2) + w[2]) }
+    row("UInt plus array") { same(src.copyOfRange(0, 1) + src.copyOfRange(1, 3)) }
+    row("UInt copyOfRange") { same(src.copyOfRange(0, 3)) }
+    row("UInt sliceArray") { same(src.sliceArray(0..2)) }
+    row("UInt reversedArray") { same(src.reversedArray().reversedArray()) }
+    row("UInt sortedArray") { showUInt(src.sortedArray()) }
     row("UInt get") { "${w.get(0)} ${w.get(1)} ${w[1]}" }
     row("UInt search") { "${w.indexOf(2147483648u)} ${2147483648u in w} ${w.max()} ${w.min()} ${w.sum()}" }
     row("UInt lists") { "${w.toList()} ${w.sorted()} ${w.toList().maxOrNull()}" }
