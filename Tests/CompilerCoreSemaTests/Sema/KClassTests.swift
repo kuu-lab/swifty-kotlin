@@ -217,8 +217,8 @@ struct KClassInvariantReceiverTests {
         #expect(kirCalls(to: factory.symbol, in: body).count == 1)
     }
 
-    @Test(arguments: [false, true])
-    func exportedReceiverProjectionsSurviveMetadataImport(indexed: Bool) throws {
+    @Test
+    func exportedReceiverProjectionsSurviveMetadataImport() throws {
         let declarations = Self.arguments.enumerated().map { index, argument in
             "fun KClass<\(argument)>.fixed\(index)(): Int = 7"
         }.joined(separator: "\n")
@@ -240,10 +240,10 @@ struct KClassInvariantReceiverTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try """
-        {"formatVersion":1,"moduleName":"KClassReceivers","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"KClassReceivers","metadata":"metadata.bin"}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
+        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() {}") { path in
             let consumer = makeCompilationContext(inputs: [path], searchPaths: [directory.path], includeStdlib: false)
             try runSema(consumer)

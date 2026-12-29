@@ -153,12 +153,6 @@ check() {
     grep -F "$message" "$repo/out"
 }
 full=$'stock\nreference-run\ncandidate\ncandidate-run'
-if [[ ${1:-} == old-witness ]]; then
-    check bad good 0 "$full" 'Summary: total=1 failed=0 passed=1'
-    check good bad 0 "$full" 'Summary: total=1 failed=0 passed=1'
-    echo 'Old differential runner accepted actual corrupt manifests on both legs'
-    exit 0
-fi
 check bad good 1 stock 'could not read kotlinc jar manifest'
 check good bad 1 $'stock\nreference-run\ncandidate' 'could not read candidate JVM jar manifest'
 check no-manifest good 1 stock 'could not read kotlinc jar manifest'

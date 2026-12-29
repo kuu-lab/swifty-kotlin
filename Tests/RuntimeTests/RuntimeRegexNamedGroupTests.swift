@@ -4,29 +4,20 @@ import Testing
 
 @Suite(.serialized, .runtimeIsolation(.noReset))
 struct RuntimeRegexNamedGroupTests {
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(value.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
-        }
-    }
-
     private func makeRegex(_ pattern: String) -> Int {
-        withFlatString(pattern) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
     }
 
     private func find(regexRaw: Int, input: String) -> Int {
-        withFlatString(input) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
             kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
         }
     }
 
     private func groupIndex(_ matchRaw: Int, named name: String) -> Int {
-        withFlatString(name) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(name) { data, length, byteCount, hash in
             __kk_match_result_group_index_of_name_flat(matchRaw, data, length, byteCount, hash)
         }
     }

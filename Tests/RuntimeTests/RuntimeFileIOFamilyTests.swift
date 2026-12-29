@@ -79,7 +79,7 @@ struct RuntimeFileIOTests {
     }
 
     @Test func testStringByteInputStreamFlatDefaultCharsetYieldsUtf8Bytes() {
-        withFlatString("A\u{00E9}") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("A\u{00E9}") { data, length, byteCount, hash in
             let streamRaw = __kk_string_byteInputStream_flat(data, length, byteCount, hash)
             #expect(readInputStreamBytes(streamRaw) == [65, 195, 169])
         }
@@ -99,7 +99,7 @@ struct RuntimeFileIOTests {
         #expect(thrown == 0)
         let range = __kk_bytearray_inputStream_range(makeByteArray([0, 7, 0]), 1, 1, &thrown)
         #expect(thrown == 0)
-        let stringStream = withFlatString("A") { data, length, byteCount, hash in
+        let stringStream = withRuntimeTestRegisteredFlatString("A") { data, length, byteCount, hash in
             __kk_string_byteInputStream_flat(data, length, byteCount, hash)
         }
         let empty = __kk_bytearrayinputstream_new(makeByteArray([]), &thrown)
@@ -248,22 +248,6 @@ struct RuntimeFileIOTests {
             let baseAddress = buffer.baseAddress ?? UnsafePointer<UInt8>(bitPattern: 0x1)!
             return Int(bitPattern: kk_string_from_utf8(baseAddress, Int32(bytes.count)))
         }
-    }
-
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        var length = 0
-        var byteCount = 0
-        var hash = 0
-        let data = runtimeRegisterFlatString(
-            value,
-            outLength: &length,
-            outByteCount: &byteCount,
-            outHash: &hash
-        )
-        return body(data.map { UnsafePointer($0) }, length, byteCount, hash)
     }
 
     private func readInputStreamBytes(_ streamRaw: Int) -> [Int] {

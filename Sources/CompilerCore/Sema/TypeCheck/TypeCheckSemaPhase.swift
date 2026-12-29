@@ -593,13 +593,15 @@ private final class TypeCheckWork: @unchecked Sendable {
             diagnostics: driver.diagnostics, interner: driver.interner,
             sourceManager: driver.sourceManager
         )
-        DataFlowSemaPhase().validateInferredOverrideReturnTypes(
+        DataFlowSemaPhase().validateInferredOverrides(
+            kind: .functions,
             ast: driver.ast, symbols: driver.sema.symbols,
             bindings: driver.sema.bindings, types: driver.sema.types,
             diagnostics: driver.diagnostics, interner: driver.interner,
             compilationModuleName: driver.compilationContext?.options.moduleName ?? "TestModule"
         )
-        DataFlowSemaPhase().validateInferredPropertyTypeOverrides(
+        DataFlowSemaPhase().validateInferredOverrides(
+            kind: .properties,
             ast: driver.ast, symbols: driver.sema.symbols,
             bindings: driver.sema.bindings, types: driver.sema.types,
             diagnostics: driver.diagnostics, interner: driver.interner,

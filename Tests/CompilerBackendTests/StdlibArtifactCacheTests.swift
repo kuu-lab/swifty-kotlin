@@ -415,51 +415,66 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
-    func cacheCompatibilityKeepsManifestV1AndV2OnTheNormalPath() throws {
+    func oldOrMissingStdlibOwnershipIndexIsRejectedAndCacheRebuilt() throws {
         let target = TargetTriple.hostDefault()
-        let v1Cache = makeTemporaryCacheDirectory()
-        let v2Cache = makeTemporaryCacheDirectory()
-        defer {
-            try? FileManager.default.removeItem(at: v1Cache)
-            try? FileManager.default.removeItem(at: v2Cache)
+        let cache = makeTemporaryCacheDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let v1 = try Self.writeFakeArtifact(
+            at: cache.appendingPathComponent("legacy").path, target: target, inlineMangledNames: [], compact: false
+        )
+        func explicitReason(_ path: String) throws -> String? {
+            do {
+                _ = try StdlibArtifactCache.resolveOrBuild(
+                    target: target, profile: .full, environment: ["KSWIFTK_STDLIB_LIBRARY": path]
+                )
+                return nil
+            } catch let StdlibArtifactCache.Error.explicitArtifactInvalid(_, reason) {
+                return reason
+            }
         }
-
-        var v1Builds = 0
-        func resolveV1() throws -> String {
-            try StdlibArtifactCache.resolveOrBuildCached(target: target, cacheDirectory: v1Cache) { base in
-                v1Builds += 1
+        #expect(try explicitReason(v1)?.contains("obsolete stdlib artifact") == true)
+        var builds = 0
+        func resolve() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(target: target, cacheDirectory: cache) { base in
+                builds += 1
                 return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
             }
         }
-        let v1Artifact = try resolveV1()
-        #expect(try resolveV1() == v1Artifact)
-        #expect(v1Builds == 1)
-
-        var v2Builds = 0
-        func resolveV2() throws -> String {
-            try StdlibArtifactCache.resolveOrBuildCached(
-                target: target,
-                cacheDirectory: v2Cache,
-                profile: .minimal
-            ) { base in
-                v2Builds += 1
-                return try Self.writeFakeArtifact(
-                    at: base,
-                    target: target,
-                    inlineMangledNames: [],
-                    compact: true,
-                    profile: .minimal,
-                    manifestOverrides: ["stdlibProfile": StdlibProfile.minimal.rawValue]
-                )
-            }
-        }
-        let v2Artifact = try resolveV2()
-        #expect(try resolveV2() == v2Artifact)
-        #expect(v2Builds == 1)
+        let artifact = try resolve()
+        #expect(try resolve() == artifact)
+        #expect(builds == 1)
+        let index = URL(fileURLWithPath: artifact + "/bundled-members.bin")
+        var stale = try Data(contentsOf: index)
+        stale[4] = 1
+        try stale.write(to: index)
+        #expect(try explicitReason(artifact)?.contains("obsolete bundled member index") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 2)
+        // A structurally impossible current index must trigger rebuild too.
+        let validEmptyIndex = try Data(contentsOf: index)
+        var truncated = validEmptyIndex
+        truncated[8] = 1
+        try truncated.write(to: index)
+        #expect(try explicitReason(artifact)?.contains("obsolete bundled member index") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 3)
+        var trailing = validEmptyIndex
+        trailing.append(0)
+        try trailing.write(to: index)
+        #expect(try explicitReason(artifact)?.contains("obsolete bundled member index") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 4)
+        let manifestURL = URL(fileURLWithPath: artifact + "/manifest.json")
+        var manifest = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        manifest.removeValue(forKey: "bundledMemberIndex")
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+        #expect(try explicitReason(artifact)?.contains("obsolete stdlib artifact") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 5)
     }
 
-    @Test(arguments: [false, true])
-    func cachedArtifactMissingInlineKIRBlobIsRebuilt(compact: Bool) throws {
+    @Test
+    func cachedArtifactMissingInlineKIRBlobIsRebuilt() throws {
         let fm = FileManager.default
         let cacheDirectory = makeTemporaryCacheDirectory()
         defer { try? fm.removeItem(at: cacheDirectory) }
@@ -474,7 +489,7 @@ struct StdlibArtifactCacheTests {
             return try Self.writeFakeArtifact(
                 at: outputBase,
                 target: target,
-                inlineMangledNames: ["alpha_inline", "beta_inline"], compact: compact
+                inlineMangledNames: ["alpha_inline", "beta_inline"]
             )
         }
         #expect(buildCount == 1)
@@ -491,7 +506,7 @@ struct StdlibArtifactCacheTests {
             return try Self.writeFakeArtifact(
                 at: outputBase,
                 target: target,
-                inlineMangledNames: ["alpha_inline", "beta_inline"], compact: compact
+                inlineMangledNames: ["alpha_inline", "beta_inline"]
             )
         }
 
@@ -909,6 +924,173 @@ struct StdlibArtifactCacheTests {
         #expect(builds == (corruptIndex ? 2 : 1))
     }
 
+    @Test
+    func identicalImagesWithDifferentTimestampsAndPathsHit() throws {
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let original = try fixture.images(in: "original", main: "main-bytes", dependency: "dependency")
+        let copy = try fixture.images(in: "copy", main: "main-bytes", dependency: "dependency")
+        for path in copy {
+            try fixture.setModificationDate(Date(timeIntervalSince1970: 1_600_000_000), of: path)
+        }
+        let first = try fixture.resolve(imagePaths: original)
+        #expect(try fixture.resolve(imagePaths: copy) == first)
+        try fixture.setModificationDate(Date(timeIntervalSince1970: 1_500_000_000), of: original[0])
+        #expect(try fixture.resolve(imagePaths: original) == first)
+        #expect(fixture.builds == 1)
+    }
+
+    @Test(arguments: [0, 1])
+    func changedBytesWithSameSizeAndTimestampMiss(changedImage: Int) throws {
+        let fm = FileManager.default
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let images = try fixture.images(in: "images", main: "main-bytes", dependency: "dependency")
+        let changed = images[changedImage]
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try fixture.setModificationDate(date, of: changed)
+        let before = try fm.attributesOfItem(atPath: changed)
+        let first = try fixture.resolve(imagePaths: images)
+
+        var bytes = try Data(contentsOf: URL(fileURLWithPath: changed))
+        bytes[0] ^= 1
+        try bytes.write(to: URL(fileURLWithPath: changed))
+        try fixture.setModificationDate(date, of: changed)
+        let after = try fm.attributesOfItem(atPath: changed)
+        #expect(before[.size] as? NSNumber == after[.size] as? NSNumber)
+        #expect(before[.modificationDate] as? Date == after[.modificationDate] as? Date)
+
+        #expect(try fixture.resolve(imagePaths: images) != first)
+        #expect(fixture.builds == 2)
+    }
+
+    @Test
+    func unknownImageIdentityNeverReusesAnArtifact() throws {
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let images = try fixture.images(in: "images", main: "main-bytes", dependency: "dependency")
+        let missing = images + [fixture.root.appendingPathComponent("missing").path]
+        #expect(CompilerImageIdentity.fingerprint(imagePaths: nil, context: []) == nil)
+        #expect(CompilerImageIdentity.fingerprint(imagePaths: [], context: []) == nil)
+        #expect(CompilerImageIdentity.fingerprint(imagePaths: missing, context: []) == nil)
+        let first = try fixture.resolve(imagePaths: missing)
+        #expect(try fixture.resolve(imagePaths: missing) != first)
+        #expect(fixture.builds == 2)
+    }
+
+    @Test
+    func wasmStdlibSourcesAreOnlyPartOfWasmIdentity() throws {
+        let fm = FileManager.default
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let source = fixture.root.appendingPathComponent("Stdlib/wasm/Fixture.kt")
+        try fm.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("package fixture".utf8).write(to: source)
+        let wasm = Self.wasmTarget
+        func identity(_ target: TargetTriple) -> String? {
+            CompilerImageIdentity.targetFingerprint(
+                "images", target: target, profile: .full, resourcePath: fixture.root.path
+            )
+        }
+        #expect(CompilerImageIdentity.targetFingerprint("images", target: wasm, profile: .full) != nil)
+        let wasmBefore = try #require(identity(wasm))
+        #expect(identity(TargetTriple.hostDefault()) == "images")
+        try Data("package changed".utf8).write(to: source)
+        #expect(try #require(identity(wasm)) != wasmBefore)
+        #expect(identity(TargetTriple.hostDefault()) == "images")
+        try fm.removeItem(at: fixture.root.appendingPathComponent("Stdlib"))
+        #expect(identity(wasm) == nil)
+    }
+
+    @Test
+    func onlyNativeImageListsIncludeLLVM() throws {
+        func names(_ target: TargetTriple) throws -> [String] {
+            try #require(CompilerImageIdentity.imagePaths(for: target))
+                .map { URL(fileURLWithPath: $0).lastPathComponent }
+        }
+        let native = try names(TargetTriple.hostDefault())
+        #expect(native.contains { $0.hasPrefix("liblean_parser") })
+        #expect(native.contains { $0.hasPrefix("libLLVM") })
+        let wasm = try names(Self.wasmTarget)
+        #expect(wasm.contains { $0.hasPrefix("liblean_parser") })
+        #expect(!wasm.contains { $0.hasPrefix("libLLVM") })
+    }
+
+    @Test
+    func unavailableLLVMOnlyPreventsNativeReuse() throws {
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let images = try fixture.images(in: "images", main: "main-bytes", dependency: "dependency")
+        var llvmLoads = 0
+        func resolve(_ target: TargetTriple) throws -> String {
+            try fixture.resolve(
+                imagePaths: CompilerImageIdentity.imagePaths(
+                    for: target,
+                    beforeLLVM: { images },
+                    withLLVM: {
+                        llvmLoads += 1
+                        return nil
+                    }
+                ),
+                target: target
+            )
+        }
+        let wasm = try resolve(Self.wasmTarget)
+        #expect(try resolve(Self.wasmTarget) == wasm)
+        #expect(fixture.builds == 1)
+        #expect(llvmLoads == 0)
+        let native = try resolve(TargetTriple.hostDefault())
+        #expect(try resolve(TargetTriple.hostDefault()) != native)
+        #expect(fixture.builds == 3)
+        #expect(llvmLoads == 2)
+    }
+
+    private static let wasmTarget = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+
+    private final class ImageFixture {
+        let root: URL
+        private(set) var builds = 0
+
+        init() throws {
+            root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("kswiftk-image-identity-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+            )
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        func images(in directory: String, main: String, dependency: String) throws -> [String] {
+            let base = root.appendingPathComponent(directory, isDirectory: true)
+            try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+            return try [("kswiftc", main), ("libdependency.dylib", dependency)].map { name, contents in
+                let url = base.appendingPathComponent(name)
+                try Data(contents.utf8).write(to: url)
+                return url.path
+            }
+        }
+
+        func setModificationDate(_ date: Date, of path: String) throws {
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+        }
+
+        func resolve(imagePaths: [String]?, target: TargetTriple = .hostDefault()) throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
+                target: target,
+                cacheDirectory: root.appendingPathComponent("cache", isDirectory: true),
+                compilerFingerprint: CompilerImageIdentity.fingerprint(imagePaths: imagePaths, context: [])
+            ) { outputBase in
+                builds += 1
+                return try StdlibArtifactCacheTests.writeFakeArtifact(
+                    at: outputBase, target: target, inlineMangledNames: []
+                )
+            }
+        }
+    }
+
     private func makeTemporaryCacheDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("kswiftk-cache-test-\(UUID().uuidString)", isDirectory: true)
@@ -919,7 +1101,7 @@ struct StdlibArtifactCacheTests {
         target: TargetTriple,
         inlineMangledNames: [String],
         omitBlobs: Set<String> = [],
-        compact: Bool = false,
+        compact: Bool = true,
         profile: StdlibProfile = .full,
         manifestOverrides: [String: Any] = [:]
     ) throws -> String {
@@ -952,6 +1134,8 @@ struct StdlibArtifactCacheTests {
             }
             try MetadataEncoder().serializeCompactIndexed(records)
                 .write(to: URL(fileURLWithPath: artifactPath + "/metadata.bin"))
+            try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+                .write(to: URL(fileURLWithPath: artifactPath + "/bundled-members.bin"))
         } else {
             try lines.joined(separator: "\n").write(
                 toFile: artifactPath + "/metadata.bin", atomically: true, encoding: .utf8
@@ -979,6 +1163,7 @@ struct StdlibArtifactCacheTests {
             "metadata": "metadata.bin",
             "inlineKIRDir": "inline-kir",
         ]
+        if compact { manifest["bundledMemberIndex"] = "bundled-members.bin" }
         for (key, value) in manifestOverrides {
             manifest[key] = value
         }

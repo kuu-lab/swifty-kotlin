@@ -270,11 +270,21 @@ struct RuntimeListBoundsTests {
 #if canImport(Testing)
 import Foundation
 
+private func makeFrozenListForBoundsTests(_ elements: [Int]) -> Int {
+    let arrayRaw = kk_array_new(elements.count)
+    for (index, value) in elements.enumerated() {
+        var thrown = 0
+        _ = kk_array_set(arrayRaw, index, value, &thrown)
+        #expect(thrown == 0)
+    }
+    return kk_list_of(arrayRaw, elements.count)
+}
+
 @Suite(.serialized)
 struct RuntimeCollectionChunkedTests {
     @Test
     func testChunkedRejectsNonPositiveSizes() {
-        let source = makeList([1, 2, 3])
+        let source = makeFrozenListForBoundsTests([1, 2, 3])
 
         for size in [0, -2] {
             var thrown = 0
@@ -289,7 +299,7 @@ struct RuntimeCollectionChunkedTests {
 
     @Test
     func testChunkedTransformRejectsNonPositiveSizesBeforeInvokingTransform() {
-        let source = makeList([1, 2, 3])
+        let source = makeFrozenListForBoundsTests([1, 2, 3])
 
         for size in [0, -2] {
             var thrown = 0
@@ -302,15 +312,6 @@ struct RuntimeCollectionChunkedTests {
         }
     }
 
-    private func makeList(_ elements: [Int]) -> Int {
-        let arrayRaw = kk_array_new(elements.count)
-        for (index, value) in elements.enumerated() {
-            var thrown = 0
-            _ = kk_array_set(arrayRaw, index, value, &thrown)
-            #expect(thrown == 0)
-        }
-        return kk_list_of(arrayRaw, elements.count)
-    }
 }
 
 private let exceptionID = 12345
@@ -344,7 +345,7 @@ struct RuntimeCollectionHOFThrowTests {
 struct RuntimeCollectionRequireNoNullsTests {
     @Test
     func testIterableRequireNoNullsReturnsOriginalCollectionWhenAllElementsArePresent() {
-        let source = makeList([1, 2, 3])
+        let source = makeFrozenListForBoundsTests([1, 2, 3])
         var thrown = 0
 
         let result = kk_iterable_requireNoNulls(source, &thrown)
@@ -355,7 +356,7 @@ struct RuntimeCollectionRequireNoNullsTests {
 
     @Test
     func testIterableRequireNoNullsThrowsForNullElement() {
-        let source = makeList([runtimeStringRaw("a"), runtimeNullSentinelInt])
+        let source = makeFrozenListForBoundsTests([runtimeStringRaw("a"), runtimeNullSentinelInt])
         var thrown = 0
 
         let result = kk_iterable_requireNoNulls(source, &thrown)
@@ -364,16 +365,6 @@ struct RuntimeCollectionRequireNoNullsTests {
         #expect(thrown != 0)
         let throwable = throwableBox(from: thrown)
         #expect(throwable?.message == "null element found in collection.")
-    }
-
-    private func makeList(_ elements: [Int]) -> Int {
-        let arrayRaw = kk_array_new(elements.count)
-        for (index, value) in elements.enumerated() {
-            var thrown = 0
-            _ = kk_array_set(arrayRaw, index, value, &thrown)
-            #expect(thrown == 0)
-        }
-        return kk_list_of(arrayRaw, elements.count)
     }
 
     private func runtimeStringRaw(_ value: String) -> Int {

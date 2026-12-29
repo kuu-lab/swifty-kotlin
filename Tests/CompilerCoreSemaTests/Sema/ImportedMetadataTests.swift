@@ -6,6 +6,28 @@ import Testing
 
 @Suite
 struct ImportedInnerClassMetadataTests {
+    @Test
+    func compactFixtureRetainsExactBodyBytesAndLazyFailure() throws {
+        let records = [
+            MetadataRecord(kind: .function, mangledName: "valid", fqName: "fixture.valid", typeSignature: "F0<I>"),
+            MetadataRecord(kind: .function, mangledName: "invalid", fqName: "fixture.invalid", typeSignature: "F0<I>"),
+        ]
+        let encoder = MetadataEncoder()
+        let line = try #require(encoder.serialize([records[0]]).split(whereSeparator: \.isNewline).last)
+        let valid = Data((String(line) + "\r\n").utf8)
+        let malformed = Data([0xff, 0x0a])
+        let fixture = encoder.serializeCompactIndexedFixture(records, recordBodies: [valid, malformed])
+        #expect(Data(fixture.suffix(valid.count + malformed.count)) == valid + malformed)
+        let index = try #require(IndexedMetadataFile(data: fixture))
+        try #require(index.entries.count == 2)
+        #expect(index.entries[0].record.fqName == "fixture.valid")
+        #expect(index.entries[1].record.fqName == "fixture.invalid")
+        #expect(index.entries[0].offset == 0 && index.entries[0].length == valid.count)
+        #expect(index.entries[1].offset == valid.count && index.entries[1].length == malformed.count)
+        #expect(index.record(for: index.entries[0])?.typeSignature == "F0<I>")
+        #expect(index.record(for: index.entries[1]) == nil)
+    }
+
     private func producerRecords() throws -> (records: [MetadataRecord], outerOffset: Int) {
         var result: (records: [MetadataRecord], outerOffset: Int)?
         let ctx = try semaContext(
@@ -39,24 +61,15 @@ struct ImportedInnerClassMetadataTests {
         return try #require(result)
     }
 
-    private func metadataData(_ records: [MetadataRecord], format: String) -> Data {
-        let encoder = MetadataEncoder()
-        switch format {
-        case "v1": return Data(encoder.serialize(records).utf8)
-        case "v2": return Data(encoder.serializeIndexed(records).utf8)
-        default: return encoder.serializeCompactIndexed(records)
-        }
-    }
-
-    private func writeMetadata(_ records: [MetadataRecord], format: String, directory: URL) throws {
+    private func writeMetadata(_ data: Data, directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try "{\"formatVersion\":\(format == "v3" ? 2 : 1),\"moduleName\":\"InnerProducer\",\"metadata\":\"metadata.bin\"}"
+        try #"{"formatVersion":2,"moduleName":"InnerProducer","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadataData(records, format: format).write(to: directory.appendingPathComponent("metadata.bin"))
+        try data.write(to: directory.appendingPathComponent("metadata.bin"))
     }
 
-    @Test(arguments: ["v1", "v2", "v3"])
-    func innerFlagPrivateStorageAndConstructorCallSurviveImport(format: String) throws {
+    @Test
+    func innerFlagPrivateStorageAndConstructorCallSurviveImport() throws {
         let producer = try producerRecords()
         let record = try #require(producer.records.first { $0.fqName == "importedinner.Outer.Inner" })
         try #require(record.isInnerClass)
@@ -64,16 +77,15 @@ struct ImportedInnerClassMetadataTests {
         try #require(!producer.records.contains { $0.fqName.hasSuffix(".$outer") || $0.fqName == "importedinner.Outer.hidden" })
         let ctor = try #require(producer.records.first { $0.fqName == "importedinner.Outer.Inner.<init>" })
         try #require(ctor.arity == 0 && ctor.valueParameterNames.isEmpty)
-        let decoded = MetadataDecoder().decode(metadataData(producer.records, format: format))
+        let metadata = MetadataEncoder().serializeCompactIndexed(producer.records)
+        let decoded = MetadataDecoder().decode(metadata)
         try #require(decoded.first { $0.fqName == record.fqName }?.isInnerClass == true)
-        if format != "v1" {
-            let file = try #require(IndexedMetadataFile(data: metadataData(producer.records, format: format)))
-            // Member constructor discovery reads the compact symbol before its body.
-            try #require(file.entries.first { $0.record.fqName == record.fqName }?.record.isInnerClass == true)
-        }
+        let file = try #require(IndexedMetadataFile(data: metadata))
+        // Member constructor discovery reads the compact symbol before its body.
+        try #require(file.entries.first { $0.record.fqName == record.fqName }?.record.isInnerClass == true)
         let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         defer { try? FileManager.default.removeItem(at: library) }
-        try writeMetadata(producer.records, format: format, directory: library)
+        try writeMetadata(metadata, directory: library)
         try withTemporaryFile(contents: "import importedinner.*\nfun main() { Outer().Inner() }\nfun fromEnum(value: EnumOuter): EnumOuter.Inner = value.Inner()") { path in
             let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path], includeStdlib: false)
             try runToKIR(ctx)
@@ -123,14 +135,14 @@ struct ImportedInnerClassMetadataTests {
         }
     }
 
-    @Test(arguments: ["v1", "v2", "v3"], [false, true])
-    func unmarkedNestedClassKeepsStaticConstruction(format: String, instanceReceiver: Bool) throws {
+    @Test(arguments: [false, true])
+    func unmarkedNestedClassKeepsStaticConstruction(instanceReceiver: Bool) throws {
         let producer = try producerRecords()
         let nested = try #require(producer.records.first { $0.fqName == "importedinner.Outer.Nested" })
         try #require(!nested.isInnerClass)
         let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         defer { try? FileManager.default.removeItem(at: library) }
-        try writeMetadata(producer.records, format: format, directory: library)
+        try writeMetadata(MetadataEncoder().serializeCompactIndexed(producer.records), directory: library)
         let call = instanceReceiver ? "Outer().Nested()" : "Outer.Nested()"
         try withTemporaryFile(contents: "import importedinner.*\nfun main() { \(call) }") { path in
             let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path], includeStdlib: false)

@@ -22,6 +22,8 @@ namespace ParserProofs.Runtime.Alpha
 -- @describe word
  -- @describe invalid
 -- @describe scalar ParserProofs.Runtime.Other.explicit
+-- @describe borrowedTokenScan ParserProofs.Runtime.Borrowed.scan
+-- @describe borrowedTokenScan TypeArguments.FFI.startScan
 EOF
 printf '%s\n' '-- @describe word ParserProofs.Runtime.Zeta.run' > "$fixture/runtime/Zeta.lean"
 printf '%s\n' '-- @describe invalid' > "$fixture/runtime/TypedDispatch0.lean"
@@ -31,7 +33,8 @@ python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixtur
     --modules-output "$fixture/modules" --describes-output "$fixture/describes"
 printf '%s\n' ParserProofs.Runtime.Alpha ParserProofs.Runtime.Zeta > "$fixture/expected-modules"
 printf '%s\n' '#describe word ParserProofs.Runtime.Alpha.run' \
-    '#describe scalar ParserProofs.Runtime.Other.explicit' '#describe word ParserProofs.Runtime.Zeta.run' > "$fixture/expected-describes"
+    '#describe scalar ParserProofs.Runtime.Other.explicit' '#describe borrowedTokenScan ParserProofs.Runtime.Borrowed.scan' \
+    '#describe borrowedTokenScan TypeArguments.FFI.startScan' '#describe word ParserProofs.Runtime.Zeta.run' > "$fixture/expected-describes"
 cmp "$fixture/expected-modules" "$fixture/modules"
 cmp "$fixture/expected-describes" "$fixture/describes"
 reject() {
@@ -44,6 +47,9 @@ reject() {
     rm "$fixture/runtime/$name.lean"
 }
 reject InvalidABI '-- @describe bogus ParserProofs.Runtime.Other.run'
+reject OutsideBorrowedNamespace '-- @describe borrowedTokenScan Other.FFI.scan'
+reject WordInBorrowedNamespace '-- @describe word TypeArguments.FFI.scan'
+reject ScalarInBorrowedNamespace '-- @describe scalar TypeArguments.FFI.scan'
 reject Extra '-- @describe word ParserProofs.Runtime.Other.run extra'
 reject MissingNamespace '-- @describe scalar'
 reject Unqualified '-- @describe word run'
@@ -63,7 +69,7 @@ reject DuplicateAcrossFiles '-- @describe word ParserProofs.Runtime.Alpha.run'
 # Different ABI keys have separate operation identities; discovery does
 # not impose new type/ABI restrictions beyond its existing contract.
 printf '%s\n' '-- @describe scalar ParserProofs.Runtime.Alpha.run' > "$fixture/runtime/OtherABI.lean"
-python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count | grep -qx 4
+python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count | grep -qx 6
 rm "$fixture/runtime/OtherABI.lean"
 mkdir "$fixture/empty"
 if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/empty" --count > /dev/null 2>&1; then

@@ -14,19 +14,18 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "NilCacheTest",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=3
-        function _ fq=nilcache.add schema=v1 arity=2 suspend=0 sig=F2<I,I,I>
-        property _ fq=nilcache.version schema=v1 sig=I
-        function _ fq=nilcache.noop schema=v1 arity=0 suspend=0 sig=F0<U>
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "nilcache.add", arity: 2, typeSignature: "F2<I,I,I>"),
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "nilcache.version", typeSignature: "I"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "nilcache.noop", typeSignature: "F0<U>"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let sharedInterner = StringInterner()
 
@@ -44,6 +43,9 @@ extension LibraryMetadataCacheBehaviorTests {
                 importedInlineFunctions: inlineFns
                 // cache: nil (default)
             )
+            for name in ["add", "version", "noop"] {
+                _ = symbols.lookupAll(fqName: ["nilcache", name].map(sharedInterner.intern))
+            }
             symbolFQNames1 = symbols.allSymbols()
                 .filter { $0.flags.contains(.synthetic) }
                 .map(\.fqName)
@@ -64,6 +66,9 @@ extension LibraryMetadataCacheBehaviorTests {
                 importedInlineFunctions: inlineFns,
                 cache: nil
             )
+            for name in ["add", "version", "noop"] {
+                _ = symbols.lookupAll(fqName: ["nilcache", name].map(sharedInterner.intern))
+            }
             symbolFQNames2 = symbols.allSymbols()
                 .filter { $0.flags.contains(.synthetic) }
                 .map(\.fqName)
@@ -89,22 +94,23 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "PopulateTest",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=2
-        function _ fq=pop.calc schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        property _ fq=pop.val schema=v1 sig=I
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "pop.calc", arity: 1, typeSignature: "F1<I,I>"),
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "pop.val", typeSignature: "I"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
         #expect(cache.manifestCacheCount == 0, "Cache should start empty")
         #expect(cache.metadataCacheCount == 0)
+        let metadataPath = libDir.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("metadata.bin").path
+        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath) == nil)
         #expect(cache.signatureCacheCount == 0)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
@@ -150,7 +156,7 @@ extension LibraryMetadataCacheBehaviorTests {
 
         // Verify cache was populated
         #expect(cache.manifestCacheCount == 1, "Should have cached 1 manifest")
-        #expect(cache.metadataCacheCount == 1, "Should have cached 1 metadata")
+        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Should have cached the compact index")
         #expect(cache.signatureCacheCount > 0, "Should have cached signatures")
     }
 
@@ -164,19 +170,18 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "MixedKinds",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=3
-        function _ fq=mixed.fn schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        property _ fq=mixed.prop schema=v1 sig=I
-        typeAlias _ fq=mixed.MyInt schema=v1 sig=I
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "mixed.fn", arity: 1, typeSignature: "F1<I,I>"),
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "mixed.prop", typeSignature: "I"),
+            MetadataRecord(kind: .typeAlias, mangledName: "_", fqName: "mixed.MyInt", typeSignature: "I"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
 
@@ -207,6 +212,14 @@ extension LibraryMetadataCacheBehaviorTests {
             #expect(propSym != nil, "Property should be imported")
             #expect(taSym != nil, "TypeAlias should be imported")
 
+            // Compact bodies are lazy; demand every signature before checking cache dedup.
+            let fnID = try #require(fnSym?.id)
+            let propID = try #require(propSym?.id)
+            let aliasID = try #require(taSym?.id)
+            #expect(symbols.functionSignature(for: fnID) != nil)
+            #expect(symbols.propertyType(for: propID) != nil)
+            #expect(symbols.typeAliasUnderlyingType(for: aliasID) != nil)
+
             // The signature "I" is shared by property and typeAlias — verify dedup in cache
             // F1<I,I> is one signature, I is another (shared by prop and typeAlias)
             #expect(cache.signatureCacheCount == 2, "Should have 2 distinct signatures: F1<I,I> and I")
@@ -229,9 +242,9 @@ extension LibraryMetadataCacheBehaviorTests {
         }
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try "symbols=1\nfunction _ fq=bad.fn schema=v1 arity=0 suspend=0".write(
-            to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8
-        )
+        try MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "bad.fn"),
+        ]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
         let interner = StringInterner()
@@ -250,7 +263,8 @@ extension LibraryMetadataCacheBehaviorTests {
                 cache: cache
             )
 
-            // No symbols should be imported from invalid manifest
+            // No symbols should be imported from invalid manifest, even if demanded.
+            #expect(symbols.lookupAll(fqName: ["bad", "fn"].map(interner.intern)).isEmpty)
             let syntheticFns = symbols.allSymbols().filter { $0.flags.contains(.synthetic) && $0.kind == .function }
             #expect(syntheticFns.count == 0, "Invalid manifest should skip library")
         }
@@ -259,6 +273,8 @@ extension LibraryMetadataCacheBehaviorTests {
         #expect(cache.manifestCacheCount == 1, "Invalid manifest should be cached too")
         // Metadata should NOT be cached (skipped due to invalid manifest)
         #expect(cache.metadataCacheCount == 0, "Metadata should not be cached when manifest is invalid")
+        let metadataPath = libDir.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("metadata.bin").path
+        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath) == nil)
 
         // Second load should reuse cached invalid manifest (no re-read)
         try withTemporaryFile(contents: "fun main() = 0") { path in
@@ -275,6 +291,7 @@ extension LibraryMetadataCacheBehaviorTests {
             )
 
             // Still no symbols
+            #expect(symbols.lookupAll(fqName: ["bad", "fn"].map(interner.intern)).isEmpty)
             let syntheticFns = symbols.allSymbols().filter { $0.flags.contains(.synthetic) && $0.kind == .function }
             #expect(syntheticFns.count == 0)
         }
@@ -295,13 +312,13 @@ extension LibraryMetadataCacheBehaviorTests {
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: libDir) }
         let manifestJSON = """
-        { "formatVersion": 1, "moduleName": "A1", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "moduleName": "A1", "metadata": "metadata.bin" }
         """
         try manifestJSON.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try "symbols=0".write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed([]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
-        let info = DataFlowSemaPhase.LibraryManifestInfo(metadataPath: libDir.appendingPathComponent("metadata.bin").path, inlineKIRDir: nil, moduleName: "TestMod", isValid: true)
+        let info = DataFlowSemaPhase.LibraryManifestInfo(metadataPath: libDir.appendingPathComponent("metadata.bin").path, inlineKIRDir: nil, moduleName: "TestMod", isValid: true, formatVersion: 2)
         let target = TargetTriple.hostDefault()
         cache.cacheManifestInfo(info, libraryDir: libDir.path, target: target)
 

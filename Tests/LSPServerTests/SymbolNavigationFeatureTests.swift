@@ -317,7 +317,9 @@ struct DocumentSymbolTests {
             method: "textDocument/didChange",
             params: JSONCoding.toObject(change)
         ))
-        analyzer.cache(.init(uri: uri, path: path, result: analysis, fileID: fileID))
+        analyzer.cache(.init(
+            uri: uri, path: path, result: analysis, fileID: fileID, sourceByteCount: source.utf8.count
+        ))
 
         #expect(server.run() == 0)
 
@@ -504,7 +506,8 @@ struct LSPReferenceSymbolTests {
             let unavailableFileIDs: [FileID?] = [nil, FileID(rawValue: Int32.max)]
             for unavailable in unavailableFileIDs {
                 let missing = Analyzer.Analysis(
-                    uri: analysis.uri, path: analysis.path, result: analysis.result, fileID: unavailable
+                    uri: analysis.uri, path: analysis.path, result: analysis.result, fileID: unavailable,
+                    sourceByteCount: analysis.sourceByteCount
                 )
                 #expect(HoverFeature.hover(for: missing, line: cursor.line, character: cursor.character) == nil)
                 #expect(DefinitionFeature.definition(for: missing, line: cursor.line, character: cursor.character) == nil)

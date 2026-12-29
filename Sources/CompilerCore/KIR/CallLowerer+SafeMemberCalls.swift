@@ -1508,21 +1508,9 @@ extension CallLowerer {
                sema: sema
            ) != nil
         {
-            let exceptionType: TypeID = if let symbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"), interner.intern("KotlinNothingValueException"),
-            ]) {
-                sema.types.make(.classType(ClassType(classSymbol: symbol)))
-            } else {
-                sema.types.anyType
+            driver.exprLowerer.emitNothingValueException(sema: sema, arena: arena, interner: interner) {
+                instructions.append($0)
             }
-            let exception = arena.appendTemporary(type: exceptionType)
-            instructions.append(.call(
-                callee: interner.intern("__kk_kotlin_nothing_value_exception_new"),
-                arguments: [],
-                result: exception,
-                canThrow: false
-            ))
-            instructions.append(.rethrow(value: exception))
         }
         instructions.append(.label(endLabel))
         return result

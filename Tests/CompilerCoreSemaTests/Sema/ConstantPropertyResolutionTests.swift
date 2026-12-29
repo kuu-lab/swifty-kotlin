@@ -115,8 +115,8 @@ struct ConstPropertyValidationTests {
 
 @Suite
 struct ImportedBooleanConstValidationTests {
-    @Test(arguments: ["b:0", "b:1", "b:", "b:2", "b:false", "b:garbage", "b:01"], [false, true])
-    func onlyCanonicalBooleanMetadataCanInitializeConsumerConst(literal: String, indexed: Bool) throws {
+    @Test(arguments: ["b:0", "b:1", "b:", "b:2", "b:false", "b:garbage", "b:01"])
+    func onlyCanonicalBooleanMetadataCanInitializeConsumerConst(literal: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var completed = false
@@ -124,15 +124,15 @@ struct ImportedBooleanConstValidationTests {
         let artifact = directory.appendingPathComponent("boolean.kklib")
         try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
         try """
-        {"formatVersion":1,"moduleName":"BooleanMetadata","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"BooleanMetadata","metadata":"metadata.bin"}
         """.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let record = MetadataRecord(
             kind: .property, fqName: "booleanproducer.ENABLED", typeSignature: "Z",
             constValueLiteral: literal
         )
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed([record]) : encoder.serialize([record])
-        try metadata.write(to: artifact.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed([record])
+        try metadata.write(to: artifact.appendingPathComponent("metadata.bin"), options: .atomic)
         let source = directory.appendingPathComponent("Consumer.kt")
         try """
         package booleanconsumer
@@ -166,8 +166,8 @@ struct ImportedBooleanConstValidationTests {
 // This Core test is not a claim of native-object producer/link validation.
 @Suite
 struct ImportedConstProducerContractTests {
-    @Test(arguments: [false, true])
-    func producerConstContractSurvivesConsumerImport(indexed: Bool) throws {
+    @Test
+    func producerConstContractSurvivesConsumerImport() throws {
         let fm = FileManager.default
         let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: base, withIntermediateDirectories: true)
@@ -203,10 +203,10 @@ struct ImportedConstProducerContractTests {
         let artifact = base.appendingPathComponent("producer.kklib")
         try fm.createDirectory(at: artifact, withIntermediateDirectories: true)
         try """
-        {"formatVersion":1,"moduleName":"ConstProducer","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"ConstProducer","metadata":"metadata.bin"}
         """.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: artifact.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
+        try metadata.write(to: artifact.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let positivePath = base.appendingPathComponent("Positive.kt")
         try """

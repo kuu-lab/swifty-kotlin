@@ -4,6 +4,33 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
+private func hasLiveValueClassConstructorCall(
+    in module: KIRModule,
+    ctx: CompilationContext
+) throws -> Bool {
+    let sema = try #require(ctx.sema)
+    var stubToCtor: [SymbolID: SymbolID] = [:]
+    for sym in sema.symbols.allSymbols() where sym.kind == .constructor {
+        stubToCtor[SyntheticSymbolScheme.defaultStubSymbol(for: sym.id)] = sym.id
+    }
+    for function in findAllKIRFunctions(in: module) {
+        for instruction in function.body {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction,
+                  let symbol
+            else { continue }
+            let ctorSymbol = stubToCtor[symbol] ?? symbol
+            guard let sym = sema.symbols.symbol(ctorSymbol),
+                  sym.kind == .constructor,
+                  let parentID = sema.symbols.parentSymbol(for: ctorSymbol),
+                  let parentSym = sema.symbols.symbol(parentID),
+                  parentSym.flags.contains(.valueType)
+            else { continue }
+            return true
+        }
+    }
+    return false
+}
+
 @Suite
 struct ValueClassUnboxingTests {
 
@@ -87,10 +114,7 @@ struct ValueClassUnboxingTests {
 
         let module = try #require(ctx.kir)
 
-        #expect(
-            module.executedLowerings.contains("ValueClassUnboxing"),
-            "ValueClassUnboxing pass should have been recorded"
-        )
+        #expect(module.stage == .abiLowered)
 
         let interner = ctx.interner
         let kk_object_new = LoweringTestRuntime.callee("object_new", interner: interner)
@@ -134,6 +158,10 @@ struct ValueClassUnboxingTests {
         #expect(
             !hasValueClassAlloc,
             "The object allocation for a value class should be eliminated by unboxing"
+        )
+        #expect(
+            try !hasLiveValueClassConstructorCall(in: module, ctx: ctx),
+            "field-only constructor (including its default stub) should still be rewritten to a copy"
         )
     }
 
@@ -312,33 +340,6 @@ struct ValueClassUnboxingTests {
 
 @Suite
 struct ValueClassUnboxingInitSideEffectTests {
-    private func hasLiveValueClassConstructorCall(
-        in module: KIRModule,
-        ctx: CompilationContext
-    ) throws -> Bool {
-        let sema = try #require(ctx.sema)
-        var stubToCtor: [SymbolID: SymbolID] = [:]
-        for sym in sema.symbols.allSymbols() where sym.kind == .constructor {
-            stubToCtor[SyntheticSymbolScheme.defaultStubSymbol(for: sym.id)] = sym.id
-        }
-        for function in findAllKIRFunctions(in: module) {
-            for instruction in function.body {
-                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction,
-                      let symbol
-                else { continue }
-                let ctorSymbol = stubToCtor[symbol] ?? symbol
-                guard let sym = sema.symbols.symbol(ctorSymbol),
-                      sym.kind == .constructor,
-                      let parentID = sema.symbols.parentSymbol(for: ctorSymbol),
-                      let parentSym = sema.symbols.symbol(parentID),
-                      parentSym.flags.contains(.valueType)
-                else { continue }
-                return true
-            }
-        }
-        return false
-    }
-
     @Test
     func testInitBlockConstructorCallSurvivesUnboxing() throws {
         let source = """
@@ -355,32 +356,10 @@ struct ValueClassUnboxingInitSideEffectTests {
         let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
-        #expect(
-            module.executedLowerings.contains("ValueClassUnboxing"),
-            "ValueClassUnboxing pass should have been recorded"
-        )
+        #expect(module.stage == .abiLowered)
         #expect(
             try hasLiveValueClassConstructorCall(in: module, ctx: ctx),
             "constructor with an init block must keep its call so side effects run"
-        )
-    }
-
-    @Test
-    func testTrivialConstructorStillElided() throws {
-        let source = """
-        value class Meter(val amount: Int)
-
-        fun create(): Int {
-            val m = Meter(42)
-            return m.amount
-        }
-        """
-        let ctx = try loweringContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        #expect(
-            try !hasLiveValueClassConstructorCall(in: module, ctx: ctx),
-            "field-only constructor should still be rewritten to a copy"
         )
     }
 

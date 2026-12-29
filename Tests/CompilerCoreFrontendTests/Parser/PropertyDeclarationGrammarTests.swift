@@ -27,8 +27,12 @@ struct GenericExtensionPropertyDeclarationTests {
         #expect(nullable)
     }
 
-    @Test(arguments: ["val <T> Box<T>.read: () -> T get() = { value }", "val <T : Any> Box<T>.read: () -> T get() = { value }", "val <T> Box<T>.read: () -> T where T : Any get() = { value }"])
-    func genericPropertyHeadPreservesParametersAndGetter(_ declaration: String) throws {
+    @Test(arguments: [
+        ("val <T> Box<T>.read: () -> T get() = { value }", 0),
+        ("val <T : Any> Box<T>.read: () -> T get() = { value }", 1),
+        ("val <T> Box<T>.read: () -> T where T : Any get() = { value }", 1),
+    ])
+    func genericPropertyHeadPreservesParametersAndGetter(_ declaration: String, expectedUpperBounds: Int) throws {
         let (ast, ctx) = try buildASTModule(from: "class Box<T>(val value: T)\n" + declaration, includeStdlib: false)
         try JVMSourceValidationPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -39,7 +43,7 @@ struct GenericExtensionPropertyDeclarationTests {
         #expect(ctx.interner.resolve(property.name) == "read")
         #expect(property.typeParams.count == 1)
         #expect(ctx.interner.resolve(property.typeParams[0].name) == "T")
-        #expect(property.typeParams[0].upperBounds.count == (declaration.contains("Any") ? 1 : 0))
+        #expect(property.typeParams[0].upperBounds.count == expectedUpperBounds)
         #expect(property.receiverType != nil)
         #expect(property.initializer == nil)
         guard let typeRef = property.type.flatMap({ ast.arena.typeRef($0) }),

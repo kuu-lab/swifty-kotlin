@@ -46,7 +46,7 @@ public enum StdlibArtifactCache {
         }
     }
 
-    private static let artifactLayoutVersion = "prelinked-runtime-v1"
+    private static let artifactLayoutVersion = "prelinked-runtime-v1-kkmi-v\(BundledDeclarationIndex.precomputedMemberIndexFormatVersion)"
     private static let kotlinLanguageVersion = "2.4.20"
     private static let compilerVersion = CompilerBuildInfo.version
 
@@ -182,6 +182,23 @@ public enum StdlibArtifactCache {
         }
     }
 
+    static func resolveOrBuildCached(
+        target: TargetTriple,
+        cacheDirectory: URL,
+        fileManager: FileManager = .default,
+        profile: StdlibProfile = .full,
+        builder: (_ outputBase: String) throws -> String
+    ) throws -> String {
+        try resolveOrBuildCached(
+            target: target,
+            cacheDirectory: cacheDirectory,
+            fileManager: fileManager,
+            compilerFingerprint: CompilerImageIdentity.processFingerprint(for: target),
+            profile: profile,
+            builder: builder
+        )
+    }
+
     /// this method returns. The builder receives a private output-base path
     /// and must return the `.kklib` directory it produced there; it is injected
     /// so tests can exercise the locking, staging, and recovery paths without
@@ -196,12 +213,13 @@ public enum StdlibArtifactCache {
         target: TargetTriple,
         cacheDirectory: URL,
         fileManager: FileManager = .default,
-        compilerFingerprint: String? = nil,
+        compilerFingerprint: String?,
         profile: StdlibProfile = .full,
         builder: (_ outputBase: String) throws -> String
     ) throws -> String {
-        let currentFingerprint = compilerFingerprint ?? currentCompilerFingerprint()
-        let cacheFingerprint = currentFingerprint ?? "unavailable-\(UUID().uuidString)"
+        let cacheFingerprint = compilerFingerprint.flatMap {
+            CompilerImageIdentity.targetFingerprint($0, target: target, profile: profile)
+        } ?? "unavailable-\(UUID().uuidString)"
         let artifactURL = cacheArtifactURL(
             for: target,
             cacheDirectory: cacheDirectory,
@@ -524,6 +542,13 @@ public enum StdlibArtifactCache {
             }
         }
 
+        guard formatVersion == 2, let bundledMemberIndexURL else {
+            return .invalid("obsolete stdlib artifact; rebuild with a compatible compiler (compact metadata and bundled member index required)")
+        }
+        guard hasCurrentMemberIndexHeader(at: bundledMemberIndexURL) else {
+            return .invalid("malformed or obsolete bundled member index; rebuild with a compatible compiler")
+        }
+
         // The manifest lists only object files; inline-KIR blobs are
         // referenced indirectly through the metadata index (`inline=1`
         // records). A cache entry left by an interrupted or racing build can
@@ -533,18 +558,10 @@ public enum StdlibArtifactCache {
         guard let metadataData = try? Data(contentsOf: metadataURL, options: .mappedIfSafe) else {
             return .invalid("metadata file is unreadable")
         }
-        let inlineNames: Set<String>
-        if formatVersion == 2 {
-            guard let names = MetadataEncoder.compactInlineKIRMangledNames(in: metadataData) else {
-                return .invalid("compact metadata index is malformed")
-            }
-            inlineNames = Set(names)
-        } else {
-            guard let metadataText = String(data: metadataData, encoding: .utf8) else {
-                return .invalid("metadata file is unreadable")
-            }
-            inlineNames = inlineKIRMangledNames(metadataText: metadataText)
+        guard let names = MetadataEncoder.compactInlineKIRMangledNames(in: metadataData) else {
+            return .invalid("compact metadata index is malformed")
         }
+        let inlineNames = Set(names)
         // Inline-KIR blob validation. Two invariants make the fast path safe:
         //  - `MetadataEncoder.inlineKIRFileName` always yields a single path
         //    component (a safe-ASCII mangled name or a decimal FNV hash, with a
@@ -593,28 +610,28 @@ public enum StdlibArtifactCache {
         return .valid
     }
 
-    private static func inlineKIRMangledNames(metadataText: String) -> Set<String> {
-        var names: Set<String> = []
-        for rawLine in metadataText.split(separator: "\n") {
-            let record = rawLine.split(separator: "\t").last ?? rawLine
-            let fields = record.split(separator: " ")
-            guard fields.count >= 2, fields.contains("inline=1") else { continue }
-            names.insert(String(fields[1]))
+    private static func hasCurrentMemberIndexHeader(at url: URL) -> Bool {
+        // Read only the fixed header. The actual importer validates every entry.
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size >= 0
+        else { return false }
+        var header = [UInt8](repeating: 0, count: 12)
+        var offset = 0
+        while offset < header.count {
+            let remaining = header.count - offset
+            let count = header.withUnsafeMutableBytes { read(descriptor, $0.baseAddress!.advanced(by: offset), remaining) }
+            if count < 0 && errno == EINTR { continue }
+            guard count > 0 else { return false }
+            offset += count
         }
-        return names
-    }
-
-    private static func currentCompilerFingerprint() -> String? {
-        let fileManager = FileManager.default
-        guard let executableURL = resolvedExecutableURL() else { return nil }
-        let path = executableURL.resolvingSymlinksInPath().path
-        guard let attributes = try? fileManager.attributesOfItem(atPath: path),
-              let size = (attributes[.size] as? NSNumber)?.uint64Value,
-              let modified = attributes[.modificationDate] as? Date
-        else {
-            return nil
-        }
-        return "\(size)-\(modified.timeIntervalSince1970)"
+        return BundledDeclarationIndex.hasCurrentPrecomputedMemberIndexHeader(
+            Data(header), totalByteCount: UInt64(info.st_size)
+        )
     }
 
     private static func resolvedExecutableURL() -> URL? {

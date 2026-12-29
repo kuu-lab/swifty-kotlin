@@ -52,8 +52,8 @@ struct LibMetadataSerializationTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func importedNominalNonNullBoundsAreChecked(compact: Bool) throws {
+    @Test
+    func importedNominalNonNullBoundsAreChecked() throws {
         let producer = try semaContext(from: [
             """
             package bounds
@@ -74,12 +74,11 @@ struct LibMetadataSerializationTests {
         let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: library) }
-        let version = compact ? 2 : 1
         try """
-        { "formatVersion": \(version), "moduleName": "Bounds", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "moduleName": "Bounds", "metadata": "metadata.bin" }
         """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         func writeMetadata(_ records: [MetadataRecord]) throws {
-            let metadata = compact ? encoder.serializeCompactIndexed(records) : Data(encoder.serialize(records).utf8)
+            let metadata = encoder.serializeCompactIndexed(records)
             try metadata.write(to: library.appendingPathComponent("metadata.bin"), options: .atomic)
         }
         try writeMetadata(records)
@@ -165,15 +164,16 @@ struct LibMetadataSerializationTests {
         #expect(decoded[2].companionObjectFQName == "demo.Owner.Companion")
     }
 
-    @Test(arguments: [false, true])
-    func testIndexedLibraryImportDefersBodyUntilSignatureQuery(compact: Bool) throws {
+    @Test
+    func testIndexedLibraryImportDefersBodyUntilSignatureQuery() throws {
         let fm = FileManager.default
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         try """
         {
-          "formatVersion": \(compact ? 2 : 1),
+          "formatVersion": 2,
           "moduleName": "LazyMetadata",
           "metadata": "metadata.bin"
         }
@@ -192,7 +192,7 @@ struct LibMetadataSerializationTests {
             MetadataRecord(kind: .function, mangledName: "_kk_unused", fqName: "lazy.unused", arity: 1, typeSignature: "F1<I,I>"),
         ]
         let encoder = MetadataEncoder()
-        let metadata = compact ? encoder.serializeCompactIndexed(records) : Data(encoder.serializeIndexed(records).utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"))
 
         let ctx = makeCompilationContext(
@@ -902,20 +902,22 @@ struct LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtDataClass",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=1
-        class _kk_Point fq=ext.Point schema=v1 fields=2 layoutWords=4 vtable=0 itable=0 dataClass=1
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .class, mangledName: "_kk_Point", fqName: "ext.Point",
+                           declaredFieldCount: 2, declaredInstanceSizeWords: 4, declaredVtableSize: 0,
+                           declaredItableSize: 0, isDataClass: true),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -942,20 +944,22 @@ struct LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtOpenClass",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=1
-        class _kk_Base fq=ext.Base schema=v1 fields=0 layoutWords=2 vtable=0 itable=0 openClass=1
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .class, mangledName: "_kk_Base", fqName: "ext.Base",
+                           declaredFieldCount: 0, declaredInstanceSizeWords: 2, declaredVtableSize: 0,
+                           declaredItableSize: 0, isOpenClass: true),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -997,21 +1001,22 @@ struct LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtPhantomTypeParam",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=2
-        function _kk_ext_phantom fq=ext.phantom schema=v1 arity=0 suspend=0 inline=0 operator=0 sig=F0<RA,U>
-        typeParameter _kk_ext_phantom_T fq=ext.phantom.$1.T schema=v1
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_kk_ext_phantom", fqName: "ext.phantom",
+                           typeSignature: "F0<RA,U>"),
+            MetadataRecord(kind: .typeParameter, mangledName: "_kk_ext_phantom_T", fqName: "ext.phantom.$1.T"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -1064,23 +1069,25 @@ struct LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtInterspersedTypeParam",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=4
-        interface _kk_ext_MC fq=ext.MC schema=v1
-        function _kk_ext_filterTo fq=ext.filterTo schema=v1 arity=1 suspend=0 inline=0 operator=0 reified=0 sig=F1<T11,T11> callTParams=T10,T11 typeBounds=|TGV4dC5NQzxOPFQxMD4+Ow==
-        typeParameter _kk_ext_filterTo_R fq=ext.filterTo.$1.R schema=v1
-        typeParameter _kk_ext_filterTo_C fq=ext.filterTo.$1.C schema=v1
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .interface, mangledName: "_kk_ext_MC", fqName: "ext.MC"),
+            MetadataRecord(kind: .function, mangledName: "_kk_ext_filterTo", fqName: "ext.filterTo", arity: 1,
+                           typeSignature: "F1<T11,T11>", typeParameterUpperBoundsSignatures: [[], ["Lext.MC<N<T10>>;"]],
+                           callableTypeParameterSignatures: ["T10", "T11"], reifiedTypeParameterIndices: [0]),
+            MetadataRecord(kind: .typeParameter, mangledName: "_kk_ext_filterTo_R", fqName: "ext.filterTo.$1.R"),
+            MetadataRecord(kind: .typeParameter, mangledName: "_kk_ext_filterTo_C", fqName: "ext.filterTo.$1.C"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -1133,24 +1140,26 @@ struct LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtOverloadedTypeParam",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=5
-        function _kk_ext_ov_a fq=ext.ov schema=v1 arity=0 suspend=0 inline=0 operator=0 sig=F0<U> callTParams=T20,T30
-        function _kk_ext_ov_b fq=ext.ov schema=v1 arity=1 suspend=0 inline=0 operator=0 sig=F1<I,T21> callTParams=T21
-        typeParameter _kk_ext_ov_a_T fq=ext.ov.$1.T schema=v1
-        typeParameter _kk_ext_ov_a_U fq=ext.ov.$1.U schema=v1
-        typeParameter _kk_ext_ov_b_T fq=ext.ov.$2.T schema=v1
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_kk_ext_ov_a", fqName: "ext.ov",
+                           typeSignature: "F0<U>", callableTypeParameterSignatures: ["T20", "T30"]),
+            MetadataRecord(kind: .function, mangledName: "_kk_ext_ov_b", fqName: "ext.ov", arity: 1,
+                           typeSignature: "F1<I,T21>", callableTypeParameterSignatures: ["T21"]),
+            MetadataRecord(kind: .typeParameter, mangledName: "_kk_ext_ov_a_T", fqName: "ext.ov.$1.T"),
+            MetadataRecord(kind: .typeParameter, mangledName: "_kk_ext_ov_a_U", fqName: "ext.ov.$1.U"),
+            MetadataRecord(kind: .typeParameter, mangledName: "_kk_ext_ov_b_T", fqName: "ext.ov.$2.T"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(

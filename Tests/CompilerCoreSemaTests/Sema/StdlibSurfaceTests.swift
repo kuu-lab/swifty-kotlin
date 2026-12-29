@@ -192,6 +192,8 @@ struct StdlibSemaSnapshotArchiveTests {
         }
         try MetadataEncoder().serializeCompactIndexed(records)
             .write(to: artifact.appendingPathComponent("metadata.bin"))
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+            .write(to: artifact.appendingPathComponent("bundled-members.bin"))
 
         for name in inlineMangledNames {
             try Data().write(
@@ -211,6 +213,7 @@ struct StdlibSemaSnapshotArchiveTests {
             "stdlibManifestHash": BundledStdlib.manifestHash(),
             "objects": ["objects/KSwiftKStdlib_0.o"],
             "metadata": "metadata.bin",
+            "bundledMemberIndex": "bundled-members.bin",
             "inlineKIRDir": "inline-kir",
         ]
         try JSONSerialization.data(withJSONObject: manifest)

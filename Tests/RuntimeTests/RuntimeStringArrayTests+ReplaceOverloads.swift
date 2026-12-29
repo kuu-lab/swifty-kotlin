@@ -18,13 +18,13 @@ extension RuntimeStringArrayTests {
     @Test
     func testStringToIntSuccessAndFailure() {
         var thrown = 0
-        withFlatString("42") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("42") { data, length, byteCount, hash in
             let value = __kk_string_toInt_flat(data, length, byteCount, hash, &thrown)
             #expect(thrown == 0)
             #expect(value == 42)
         }
 
-        withFlatString("4x") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("4x") { data, length, byteCount, hash in
             _ = __kk_string_toInt_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown != 0)
@@ -36,7 +36,7 @@ extension RuntimeStringArrayTests {
     func testStringToIntRadixThrowsOnInvalidRadix() {
         var thrown = 0
 
-        withFlatString("10") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
             _ = __kk_string_toInt_radix_flat(data, length, byteCount, hash, 1, &thrown)
         }
 
@@ -49,11 +49,11 @@ extension RuntimeStringArrayTests {
     func testStringToIntOrNullRadixSuccessAndInvalidInput() {
         var thrown = 0
 
-        withFlatString("ff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ff") { data, length, byteCount, hash in
             #expect(__kk_string_toIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == 255)
             #expect(thrown == 0)
         }
-        withFlatString("xz") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
             #expect(__kk_string_toIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
@@ -63,7 +63,7 @@ extension RuntimeStringArrayTests {
     func testStringToIntOrNullRadixThrowsOnInvalidRadix() {
         var thrown = 0
 
-        let result = withFlatString("10") { data, length, byteCount, hash in
+        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
             __kk_string_toIntOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
         }
 
@@ -77,15 +77,15 @@ extension RuntimeStringArrayTests {
     func testStringToUByteOrNullRadixSuccessAndInvalidInput() {
         var thrown = 0
 
-        withFlatString("ff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ff") { data, length, byteCount, hash in
             #expect(__kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == 255)
             #expect(thrown == 0)
         }
-        withFlatString("100") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("100") { data, length, byteCount, hash in
             #expect(__kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
-        withFlatString("xz") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
             #expect(__kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
@@ -95,7 +95,7 @@ extension RuntimeStringArrayTests {
     func testStringToUByteOrNullRadixThrowsOnInvalidRadix() {
         var thrown = 0
 
-        let result = withFlatString("10") { data, length, byteCount, hash in
+        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
             __kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
         }
 
@@ -109,15 +109,15 @@ extension RuntimeStringArrayTests {
     func testStringToUShortOrNullRadixSuccessAndInvalidInput() {
         var thrown = 0
 
-        withFlatString("ffff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ffff") { data, length, byteCount, hash in
             #expect(__kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == Int(UInt16.max))
             #expect(thrown == 0)
         }
-        withFlatString("10000") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("10000") { data, length, byteCount, hash in
             #expect(__kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
-        withFlatString("xz") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
             #expect(__kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
@@ -127,7 +127,7 @@ extension RuntimeStringArrayTests {
     func testStringToUShortOrNullRadixThrowsOnInvalidRadix() {
         var thrown = 0
 
-        let result = withFlatString("10") { data, length, byteCount, hash in
+        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
             __kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
         }
 
@@ -141,15 +141,15 @@ extension RuntimeStringArrayTests {
     func testStringToUIntOrNullRadixSuccessAndInvalidInput() {
         var thrown = 0
 
-        withFlatString("ffffffff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ffffffff") { data, length, byteCount, hash in
             #expect(__kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == Int(UInt32.max))
             #expect(thrown == 0)
         }
-        withFlatString("100000000") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("100000000") { data, length, byteCount, hash in
             #expect(__kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
-        withFlatString("xz") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
             #expect(__kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
@@ -159,7 +159,7 @@ extension RuntimeStringArrayTests {
     func testStringToUIntOrNullRadixThrowsOnInvalidRadix() {
         var thrown = 0
 
-        let result = withFlatString("10") { data, length, byteCount, hash in
+        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
             __kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
         }
 
@@ -173,15 +173,15 @@ extension RuntimeStringArrayTests {
     func testStringToULongOrNullRadixSuccessAndInvalidInput() {
         var thrown = 0
 
-        withFlatString("ffffffffffffffff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ffffffffffffffff") { data, length, byteCount, hash in
             #expect(kk_unbox_ulong(__kk_string_toULongOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown)) == Int(bitPattern: UInt(truncatingIfNeeded: UInt64.max)))
             #expect(thrown == 0)
         }
-        withFlatString("10000000000000000") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("10000000000000000") { data, length, byteCount, hash in
             #expect(__kk_string_toULongOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
-        withFlatString("xz") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
             #expect(__kk_string_toULongOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
@@ -191,7 +191,7 @@ extension RuntimeStringArrayTests {
     func testStringToULongOrNullRadixThrowsOnInvalidRadix() {
         var thrown = 0
 
-        let result = withFlatString("10") { data, length, byteCount, hash in
+        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
             __kk_string_toULongOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
         }
 
@@ -204,19 +204,19 @@ extension RuntimeStringArrayTests {
     @Test
     func testStringToDoubleParsesSpecialValuesAndThrowsOnInvalidInput() {
         var thrown = 0
-        let parsed = withFlatString("  -Infinity ") { data, length, byteCount, hash in
+        let parsed = withRuntimeTestRegisteredFlatString("  -Infinity ") { data, length, byteCount, hash in
             __kk_string_toDouble_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
         #expect(doubleFromRuntimeBits(parsed) == -.infinity)
 
-        let nanRaw = withFlatString("NaN") { data, length, byteCount, hash in
+        let nanRaw = withRuntimeTestRegisteredFlatString("NaN") { data, length, byteCount, hash in
             __kk_string_toDouble_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
         #expect(doubleFromRuntimeBits(nanRaw).isNaN)
 
-        withFlatString("nope") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("nope") { data, length, byteCount, hash in
             _ = __kk_string_toDouble_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown != 0)
@@ -252,12 +252,12 @@ extension RuntimeStringArrayTests {
         let thrownOutput = capturePrintln { kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown)) }
         #expect(thrownOutput.contains("NumberFormatException"))
 
-        let parsedInf = withFlatString("inf") { data, length, byteCount, hash in
+        let parsedInf = withRuntimeTestRegisteredFlatString("inf") { data, length, byteCount, hash in
             __kk_string_toDoubleOrNull_flat(data, length, byteCount, hash)
         }
         #expect(parsedInf == runtimeNullSentinelInt)
 
-        let parsed = withFlatString("0x1p2D") { data, length, byteCount, hash in
+        let parsed = withRuntimeTestRegisteredFlatString("0x1p2D") { data, length, byteCount, hash in
             __kk_string_toDoubleOrNull_flat(data, length, byteCount, hash)
         }
         #expect(parsed != runtimeNullSentinelInt)

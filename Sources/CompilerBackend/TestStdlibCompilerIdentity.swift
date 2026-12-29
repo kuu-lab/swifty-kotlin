@@ -44,7 +44,7 @@ public enum TestStdlibCompilerIdentity {
             return .failure(.llvmIdentityUnavailable("dladdr could not locate the loaded libLLVM"))
         }
         let llvmPath = String(cString: filename)
-        guard let llvmHash = stableFileHash(llvmPath) else {
+        guard let llvmHash = CompilerImageIdentity.stableFileHash(llvmPath) else {
             return .failure(.llvmIdentityUnavailable("could not hash \(llvmPath) (missing or changed while reading)"))
         }
         let llvmIdentity = "\(llvmPath)|\(llvmHash)"
@@ -118,7 +118,7 @@ public enum TestStdlibCompilerIdentity {
     private static func linuxDigest(_ path: String, files: inout [String: LinuxDigest]) -> String? {
         guard let before = linuxFileSignature(path) else { return nil }
         if let cached = files[path], cached.signature == before { return cached.digest }
-        guard let digest = stableFileHash(path), linuxFileSignature(path) == before else { return nil }
+        guard let digest = CompilerImageIdentity.stableFileHash(path), linuxFileSignature(path) == before else { return nil }
         files[path] = LinuxDigest(signature: before, digest: digest)
         return digest
     }
@@ -171,7 +171,7 @@ public enum TestStdlibCompilerIdentity {
         try? linuxExecutableMappingsDetailed(maps).get()
     }
 
-    private static func linuxExecutableMappingsDetailed(_ maps: String) -> Result<[String], IdentityUnavailable> {
+    static func linuxExecutableMappingsDetailed(_ maps: String) -> Result<[String], IdentityUnavailable> {
         var paths: Set<String> = []
         for line in maps.split(separator: "\n") {
             let fields = line.split(maxSplits: 5, whereSeparator: { $0 == " " || $0 == "\t" })
@@ -233,38 +233,6 @@ public enum TestStdlibCompilerIdentity {
             data.appendLengthPrefixed(relevant[key] ?? "")
         }
         return FileFingerprint.compute(for: "test-stdlib-environment", contents: data).contentHash
-    }
-
-    private static func stableFileHash(_ path: String) -> String? {
-        let fm = FileManager.default
-        guard let before = try? fm.attributesOfItem(atPath: path),
-              before[.type] as? FileAttributeType == .typeRegular,
-              let changeBefore = fileChangeTime(path),
-              let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
-        else { return nil }
-        let digest = FileFingerprint.compute(for: path, contents: data).contentHash
-        guard let changeAfter = fileChangeTime(path), changeBefore.0 == changeAfter.0,
-              changeBefore.1 == changeAfter.1,
-              let after = try? fm.attributesOfItem(atPath: path),
-              (before[.size] as? NSNumber) == (after[.size] as? NSNumber),
-              (before[.modificationDate] as? Date) == (after[.modificationDate] as? Date),
-              (before[.systemFileNumber] as? NSNumber) == (after[.systemFileNumber] as? NSNumber)
-        else { return nil }
-        return digest
-    }
-
-    private static func fileChangeTime(_ path: String) -> (Int64, Int64)? {
-        #if canImport(Darwin)
-        var info = stat()
-        guard lstat(path, &info) == 0 else { return nil }
-        return (Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
-        #elseif canImport(Glibc)
-        var info = stat()
-        guard lstat(path, &info) == 0 else { return nil }
-        return (Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
-        #else
-        return nil
-        #endif
     }
 }
 

@@ -15,6 +15,14 @@ protocol CompilerPlugin: Sendable {
     /// Exclusions contributed by JVM framework plugins; default is no exclusions.
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { get }
 
+    /// Stateless classifier for framework ABI shapes owned by verified planners.
+    /// This keeps their descriptor decisions single-sourced rather than duplicating
+    /// the planner's implementation in a declarative method-probe table.
+    func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool
+
+    /// Exact classifier exclusion before the exposed classpath view is built.
+    func excludesJVMClasspathClass(_ info: JVMClassInfo) -> Bool
+
     /// Exact classpath superclass rewrites; default is no rewrite.
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
 
@@ -23,6 +31,19 @@ protocol CompilerPlugin: Sendable {
 
     /// Lower one already-bound JVM call. Nil leaves the next route eligible.
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult?
+
+    /// Project remaining synthetic JVM declarations after all classpath stubs.
+    /// Existing plugins do nothing unless they require this later phase.
+    func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
+
+    /// Framework-specific bounded owner result variables; ordinary classfile generic rules are unchanged.
+    var jvmClasspathOwnerResultRules: [JVMClasspathOwnerResultRule] { get }
+
+    /// A plugin may replace a nominal source contract or constrain its property exposures.
+    /// Default implementations leave ordinary classfile rendering unchanged.
+    func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection?
+    func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
+                                            owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool
 
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
@@ -43,9 +64,16 @@ protocol CompilerPlugin: Sendable {
 extension CompilerPlugin {
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
+    func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool { false }
+    func excludesJVMClasspathClass(_ info: JVMClassInfo) -> Bool { false }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }
+    func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
+    var jvmClasspathOwnerResultRules: [JVMClasspathOwnerResultRule] { [] }
+    func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? { nil }
+    func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
+                                            owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool { true }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }

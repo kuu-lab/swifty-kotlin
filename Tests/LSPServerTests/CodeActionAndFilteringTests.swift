@@ -184,7 +184,8 @@ struct CodeActionTests {
             )
             let analysis = Analyzer.Analysis(
                 uri: uri, path: path,
-                result: FrontendResult(context: context, diagnostics: [diagnostic]), fileID: fileID
+                result: FrontendResult(context: context, diagnostics: [diagnostic]), fileID: fileID,
+                sourceByteCount: source.utf8.count
             )
             let reported = DiagnosticsFeature.lspDiagnostics(for: analysis)[0]
             return CodeActionFeature.codeActions(
@@ -432,7 +433,8 @@ struct CodeActionFilteringTests {
                 diagnostic("KSWIFTK-SEMA-0080", []),
                 diagnostic("KSWIFTK-SEMA-OVERRIDE", [empty, explicit]),
             ]),
-            fileID: fixture.analysis.fileID
+            fileID: fixture.analysis.fileID,
+            sourceByteCount: fixture.analysis.sourceByteCount
         )
         let reported = try #require(DiagnosticsFeature.lspDiagnostics(for: analysis).first)
         func actions(_ request: LSPRange) -> [LSPCodeAction] {
@@ -464,7 +466,8 @@ struct CodeActionFilteringTests {
             let uri = "file:///tmp/LSPCodeActionSelection.kt"
             let path = Analyzer.path(forURI: uri)
             let sourceManager = SourceManager()
-            let fileID = sourceManager.addFile(path: path, contents: Data("// abcdef\n// ghijkl\n".utf8))
+            let source = Data("// abcdef\n// ghijkl\n".utf8)
+            let fileID = sourceManager.addFile(path: path, contents: source)
             let context = CompilationContext(
                 options: CompilerOptions(
                     moduleName: "CodeActionFiltering",
@@ -521,7 +524,8 @@ struct CodeActionFilteringTests {
                 uri: uri,
                 path: path,
                 result: FrontendResult(context: context, diagnostics: diagnostics),
-                fileID: fileID
+                fileID: fileID,
+                sourceByteCount: source.count
             )
         }
 

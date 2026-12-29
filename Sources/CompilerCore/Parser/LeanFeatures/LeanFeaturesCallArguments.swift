@@ -107,12 +107,8 @@ extension LeanParser {
         case nullAssertedIndexed = 6
     }
 
-    private typealias CompoundAssignmentScan = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int
-    ) -> UInt64
-
-    private static let compoundAssignmentScanEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_compound_assignment", as: CompoundAssignmentScan.self
+    private static let compoundAssignmentScanEntry = CompoundAssignmentFFIBorrowedTokenScan(
+        resolve: resolveFeatureSymbol
     )
 
     private static let compoundAssignmentPlanEntry = CompoundAssignmentFFIScalar(resolve: resolveFeatureSymbol)
@@ -127,7 +123,7 @@ extension LeanParser {
         }
         let encoded = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
+                scan.call(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
             }
         }
         guard encoded != 0 else { return nil }
@@ -560,13 +556,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let constructorArgumentEndEntry = featureSymbol(
-        "kswiftk_lean_parser_supertype_constructor_argument_end", as: ConstructorArgumentEnd.self
+    private static let constructorArgumentEndEntry = BorrowedTokenStartScan.constructorArgumentEnd(
+        resolve: resolveFeatureSymbol
     )
-
-    private typealias ConstructorArgumentEnd = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
 
     /// Splits constructor-argument tokens at top-level commas, keeping commas
     /// nested inside groups, angle brackets, and object literal headers.
@@ -585,7 +577,7 @@ extension LeanParser {
                 var ranges: [Range<Int>] = []
                 var offset = 0
                 while offset < buffer.count {
-                    let result = endCall(
+                    let result = endCall.call(
                         UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, offset
                     )

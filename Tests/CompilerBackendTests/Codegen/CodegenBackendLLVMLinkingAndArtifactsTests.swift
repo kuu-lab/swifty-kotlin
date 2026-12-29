@@ -90,12 +90,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
                 emit: .executable,
                 target: defaultTargetTriple()
             )
-            let ctx = CompilationContext(
-                options: options,
-                sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(),
-                interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
 
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)

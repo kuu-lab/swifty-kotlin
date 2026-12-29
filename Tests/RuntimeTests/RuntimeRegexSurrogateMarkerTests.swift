@@ -8,27 +8,18 @@ import Testing
 /// surrogates and private-use scalars.
 @Suite(.runtimeIsolation(.all))
 struct RuntimeRegexSurrogateMarkerTests {
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(value.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
-        }
-    }
-
     private func kotlinString(_ units: [UInt16]) -> String {
         runtimeKotlinStringFromUTF16CodeUnits(units)
     }
 
     private func makeRegex(_ pattern: String) -> Int {
-        withFlatString(pattern) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
     }
 
     private func findAllValues(_ regexRaw: Int, units: [UInt16]) -> [String] {
-        let matchesRaw = withFlatString(kotlinString(units)) { data, length, byteCount, hash in
+        let matchesRaw = withRuntimeTestScopedFlatString(kotlinString(units)) { data, length, byteCount, hash in
             kk_regex_findAll_flat(regexRaw, data, length, byteCount, hash)
         }
         guard let ptr = UnsafeMutableRawPointer(bitPattern: matchesRaw),
@@ -37,7 +28,7 @@ struct RuntimeRegexSurrogateMarkerTests {
     }
 
     private func findFirst(_ regexRaw: Int, units: [UInt16]) -> Int {
-        withFlatString(kotlinString(units)) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(kotlinString(units)) { data, length, byteCount, hash in
             kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
         }
     }
@@ -171,7 +162,7 @@ struct RuntimeRegexSurrogateMarkerTests {
     @Test
     func matchEntireAndReplaceWork() {
         let entire = makeRegex("x\\p{Cs}y")
-        let matched = withFlatString(kotlinString([0x78, 0xD800, 0x79])) { data, length, byteCount, hash in
+        let matched = withRuntimeTestScopedFlatString(kotlinString([0x78, 0xD800, 0x79])) { data, length, byteCount, hash in
             kk_regex_matchEntire_flat(entire, data, length, byteCount, hash)
         }
         #expect(matched != runtimeNullSentinelInt)
@@ -297,7 +288,7 @@ struct RuntimeRegexSurrogateMarkerTests {
         // PatternSyntaxException.
         for pattern in ["\\x{FFFFFFFFFFFFFFFFFF}", "\\x{110000}", "[\\x{FFFFFFFFFFFFFFFFFF}]"] {
             var thrown = 0
-            let raw = withFlatString(pattern) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown != 0, "expected compile error: \(pattern)")

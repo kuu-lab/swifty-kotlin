@@ -11,23 +11,10 @@ extension WasmCodegenTests {
         #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_enum_entries_from_array", argumentCount: 2))
         let arena = KIRArena(), type = TypeSystem().anyType
         let lastError = SymbolID(rawValue: 80)
-        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
-        func call(
-            _ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
-            thrown: KIRExprID? = nil
-        ) -> KIRExprID {
-            let result = arena.appendExpr(.unit)
-            body.append(.call(
-                callee: interner.intern(name), arguments: args, result: result,
-                canThrow: thrown != nil, thrownResult: thrown
-            ))
-            return result
-        }
-        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-            declarations.append(arena.appendDecl(.function(makeFunction(
-                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
-            ))))
-        }
+        let declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        var fixture = WasmRuntimeKIRFixture(
+          arena: arena, type: type, interner: interner,
+          initialDeclarations: declarations, buildWrapper: makeFunction)
         func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
         let wrappers: [(name: String, callee: String, arity: Int, canThrow: Bool)] = [
             ("entries", "__kk_enum_entries_from_array", 1, false),
@@ -54,20 +41,20 @@ extension WasmCodegenTests {
             }
             body.append(.storeGlobal(value: int(0), symbol: lastError))
             let thrown = wrapper.canThrow ? arena.appendExpr(.unit) : nil
-            let result = call(wrapper.callee, args, &body, thrown: thrown)
+            let result = fixture.call(wrapper.callee, args, &body, thrown: thrown)
             if let thrown {
                 body.append(.storeGlobal(value: thrown, symbol: lastError))
             }
             body.append(.returnValue(result))
-            function(Int32(index + 1), wrapper.name, params, body)
+            fixture.function(Int32(index + 1), wrapper.name, params, body)
         }
         let error = arena.appendExpr(.unit)
-        function(20, "lastError", [], [
+        fixture.function(20, "lastError", [], [
             .loadGlobal(result: error, symbol: lastError), .returnValue(error),
         ])
         let literal = KIRExprKind.stringLiteral(interner.intern("hello"))
         let value = arena.appendExpr(literal)
-        function(21, "hello", [], [
+        fixture.function(21, "hello", [], [
             .constValue(result: value, value: literal), .returnValue(value),
         ])
         for (index, name) in [
@@ -75,10 +62,10 @@ extension WasmCodegenTests {
             "kotlin.UnsupportedOperationException", "kotlin.IndexOutOfBoundsException",
         ].enumerated() {
             let hash = Int64(bitPattern: StableFNV1a64.digest(name)) & ((Int64(1) << 55) - 1)
-            function(Int32(30 + index), "type" + String(index), [], [.returnValue(int(hash == 0 ? 1 : hash))])
+            fixture.function(Int32(30 + index), "type" + String(index), [], [.returnValue(int(hash == 0 ? 1 : hash))])
         }
         let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena
         )
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,

@@ -175,12 +175,7 @@ extension WasmRuntimeHelpers {
             ))
             if isSet {
                 // Equality in Set insertion can call user code. Do not probe the source again on failure.
-                code.globalGet(ctx.thrownGlobal)
-                code.i64Truthy()
-                code.openIf()
-                code.i64Const(0)
-                code.op(WasmOpcode.return)
-                code.end()
+                emitReturnIfThrown(&code, ctx: ctx)
             }
             code.op(WasmOpcode.drop)
             code.localGet(i)
@@ -199,12 +194,7 @@ extension WasmRuntimeHelpers {
             code.localGet(dst)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "__kk_mutable_set_add", 2)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
             code.op(WasmOpcode.drop)
         case .drop:
             code.localGet(i)

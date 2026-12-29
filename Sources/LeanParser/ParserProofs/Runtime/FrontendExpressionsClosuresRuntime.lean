@@ -65,6 +65,7 @@ theorem contextFunctionKeywordOffsetFindsFun
     · subst candidate
       simp [kind]
 
+-- @describe borrowedTokenScan ParserProofs.Runtime.AnonymousFunctionStartFFI.contextParameterFunctionOffsetFrom
 @[export kswiftk_lean_context_parameter_function_offset]
 def contextParameterFunctionOffsetFrom (context count : USize) : IO UInt64 :=
   return ((contextParameterFunctionOffset (TypeArguments.FFI.callbackInput context count)).getD 0).toUInt64

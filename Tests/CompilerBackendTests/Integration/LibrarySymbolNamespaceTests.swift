@@ -8,8 +8,7 @@ import Testing
 struct LibrarySymbolNamespaceTests {
     @Test
     func noStdlibProducersExportDistinctNativeLinkNames() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         var linkNames: [String] = []
         for (packageName, returnType, value, module) in [
@@ -53,8 +52,7 @@ struct LibrarySymbolNamespaceTests {
     @Test
     func independentlyCompiledFunctionsLinkInBothSearchOrders() throws {
         let level = try #require(OptimizationLevel(rawValue: 0))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
 
@@ -116,8 +114,7 @@ struct LibrarySymbolNamespaceTests {
     @Test
     func sourceDataClassCanShadowBundledLibraryDeclaration() throws {
         let level = try #require(OptimizationLevel(rawValue: 0))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let sourcePath = directory.appendingPathComponent("CoroutineName.kt").path

@@ -36,17 +36,20 @@ struct StdlibArtifactPathValidationTests {
         try fm.createDirectory(at: artifact.appendingPathComponent("objects"), withIntermediateDirectories: true)
         try fm.createDirectory(at: artifact.appendingPathComponent("inline-kir"), withIntermediateDirectories: true)
 
+        let records = [MetadataRecord(kind: .function, mangledName: Self.inlineName, fqName: "test.\(Self.inlineName)", isInline: true)]
         for file in Self.roles {
             let url = artifact.appendingPathComponent(file.path)
             if file.path == "metadata.bin" {
-                let metadata = "kklib-metadata-v2\nrecords=1\nindex\n0\t0\tfunction \(Self.inlineName) fq=test.\(Self.inlineName) schema=v1 arity=0 suspend=0 inline=1 operator=0 infix=0\nbody"
-                try Data(metadata.utf8).write(to: url)
+                try MetadataEncoder().serializeCompactIndexed(records).write(to: url)
+            } else if file.path == "member.bin" {
+                try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+                    .write(to: url)
             } else {
                 try Data().write(to: url)
             }
         }
         let manifest: [String: Any] = [
-            "formatVersion": 1, "moduleName": "KSwiftKStdlib", "libraryKind": "stdlib",
+            "formatVersion": 2, "moduleName": "KSwiftKStdlib", "libraryKind": "stdlib",
             "kotlinLanguageVersion": "2.4.20", "compilerVersion": CompilerBuildInfo.version,
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "stdlibManifestHash": BundledStdlib.manifestHash(profile: .full),

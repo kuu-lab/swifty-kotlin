@@ -324,7 +324,7 @@ private struct JVMKotlinMetadataTypes {
             if qualified.hasPrefix(functionPrefix), Int(qualified.dropFirst(functionPrefix.count)) != nil,
                args.allSatisfy({ $0.type != nil }), let result = args.last?.type {
                 let extensionType = try message.messages(100).contains { try name($0.integer(1)) == "kotlin/ExtensionFunctionType" }
-                let composable = try message.messages(100).contains { try name($0.integer(1)) == "androidx/compose/runtime/Composable" }
+                let composable = try message.messages(100).contains { try name($0.integer(1)) == ComposePlugin.jvmComposableBinaryName }
                 var parameters = args.dropLast().compactMap(\.type)
                 var contextCount = 0
                 for annotation in try message.messages(100) where try name(annotation.integer(1)) == "kotlin/ContextFunctionTypeParams" {

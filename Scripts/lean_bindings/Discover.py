@@ -8,6 +8,9 @@ import sys
 
 MODULE = re.compile(r"[A-Za-z][A-Za-z0-9]*\Z")
 FUNCTION = re.compile(r"ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*\Z")
+# Existing borrowed token scanners live in the shared parser-token namespace.
+# Do not broaden ordinary record ABI namespaces.
+BORROWED_TOKEN_FUNCTION = re.compile(r"TypeArguments\.FFI\.[A-Za-z_][A-Za-z0-9_]*\Z")
 DIRECTIVE = "-- @describe "
 
 
@@ -84,13 +87,14 @@ def discover(runtime_dir: Path):
             fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=2)
             abi = fields[0]
             fn = fields[1] if len(fields) > 1 else ""
-            if abi not in ("word", "scalar") or len(fields) > 2:
+            if abi not in ("word", "scalar", "borrowedTokenScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             if not fn:
                 if namespace not in lines:
                     raise ValueError(f"-- @describe requires a fully qualified function when {file} does not declare {namespace}")
                 fn = f"ParserProofs.Runtime.{module}.run"
-            elif not FUNCTION.fullmatch(fn):
+            elif not (FUNCTION.fullmatch(fn)
+                      or (abi == "borrowedTokenScan" and BORROWED_TOKEN_FUNCTION.fullmatch(fn))):
                 raise ValueError(f"-- @describe function must be fully qualified: {file}: {line}")
             if not MODULE.fullmatch(module):
                 raise ValueError(f"Lean runtime module name must be alphanumeric: {file}")

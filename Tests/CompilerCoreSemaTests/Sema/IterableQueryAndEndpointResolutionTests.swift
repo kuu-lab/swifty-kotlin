@@ -63,6 +63,39 @@ struct NullableEndpointResolutionTests {
 @Suite(.serialized)
 struct IterableQueryBindingTests {
     @Test
+    func sourceQueriesBindActualIterableAndListExtensions() throws {
+        let ctx = try semaContext(from: """
+        fun onIterable(values: Iterable<Int>): Boolean = values.none { it > 1 }
+        fun onCollection(values: Collection<Int>): Boolean = values.none { it > 1 }
+        fun onList(values: List<Int>): Boolean = values.none { it > 1 }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let iterable = try #require(ctx.symbol("kotlin.collections.Iterable"))
+        let list = try #require(ctx.symbol("kotlin.collections.List"))
+        let owners = [iterable, iterable, list]
+        let size = ctx.interner.intern("size")
+        #expect(sema.bundledIndex.contains(owner: ["kotlin", "collections", "List"].map(ctx.interner.intern), name: size, arity: 0))
+        #expect(!sema.bundledIndex.contains(owner: ["kotlin", "collections", "Iterable"].map(ctx.interner.intern), name: size, arity: 0))
+        let calls = memberCallExprIDs(named: "none", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(calls.count == owners.count)
+        for (call, expectedOwner) in zip(calls, owners) {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let declaration = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "none"])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            let receiver = try #require(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType)
+            guard case let .classType(type) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected a nominal extension receiver")
+                continue
+            }
+            #expect(type.classSymbol == expectedOwner)
+            #expect(sema.bindings.exprType(for: call) == sema.types.booleanType)
+        }
+    }
+
+    @Test
     func artifactQueriesKeepIterableAndListOverloadBindings() throws {
         let source = """
         fun countIterable(values: Iterable<Int>): Int {
@@ -100,6 +133,9 @@ struct IterableQueryBindingTests {
         let sema = try #require(ctx.sema)
         let iterable = try #require(ctx.symbol("kotlin.collections.Iterable"))
         let list = try #require(ctx.symbol("kotlin.collections.List"))
+        let size = ctx.interner.intern("size")
+        #expect(sema.bundledIndex.contains(owner: ["kotlin", "collections", "List"].map(ctx.interner.intern), name: size, arity: 0))
+        #expect(!sema.bundledIndex.contains(owner: ["kotlin", "collections", "Iterable"].map(ctx.interner.intern), name: size, arity: 0))
         let int = sema.types.intType
         let intOrNull = sema.types.makeNullable(int)
         let string = sema.types.stringType

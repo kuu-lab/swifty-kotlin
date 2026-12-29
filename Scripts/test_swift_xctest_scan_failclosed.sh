@@ -36,13 +36,8 @@ for wrapper in swift_test.sh swift_build.sh build_swift_tests.sh shard_swift_tes
     if [[ "$wrapper" == shard_swift_tests.sh ]]; then args=(--mode dynamic --list-filter '^Core\.' --require-matches); fi
     rc=0
     bash "$tmp/Scripts/$wrapper" "${args[@]}" > "$tmp/out" 2>&1 || rc=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$rc" == 0 && -s "$TRACE" ]]
-        grep -Fx -- '--disable-xctest' "$TRACE"
-    else
-        [[ "$rc" == 2 && ! -s "$TRACE" ]]
-        grep -F 'failed to scan Swift test sources for XCTest imports' "$tmp/out"
-    fi
+    [[ "$rc" == 2 && ! -s "$TRACE" ]]
+    grep -F 'failed to scan Swift test sources for XCTest imports' "$tmp/out"
 done
 export FAIL_SCAN=0
 : > "$TRACE"

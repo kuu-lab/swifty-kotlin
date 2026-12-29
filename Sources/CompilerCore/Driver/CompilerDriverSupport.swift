@@ -305,6 +305,14 @@ public struct FileFingerprint: Equatable, Codable {
         return String(decoding: output, as: UTF8.self)
     }
 
+    package static func platformSHA256Hex(_ data: Data) -> String {
+#if canImport(CryptoKit) || canImport(Crypto)
+        return sha256HexBytes(sha256Bytes(data))
+#else
+        return sha256HexBytes(cSHA256(data))
+#endif
+    }
+
     static func sha256Bytes(_ data: Data) -> [UInt8] {
 #if canImport(CryptoKit) || canImport(Crypto)
         return Array(SHA256.hash(data: data))

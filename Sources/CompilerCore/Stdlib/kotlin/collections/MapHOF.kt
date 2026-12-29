@@ -38,34 +38,6 @@ public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R)
     return result
 }
 
-@IgnorableReturnValue
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.flatMapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> Iterable<R>
-): C {
-    for (entry in this.entries) {
-        val list = transform(entry)
-        destination.addAll(list)
-    }
-    return destination
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.jvm.JvmName("flatMapSequenceTo")
-@IgnorableReturnValue
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.flatMapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> Sequence<R>
-): C {
-    for (entry in this.entries) {
-        val list = transform(entry)
-        destination.addAll(list)
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <K, V> Map<K, V>.filter(predicate: (Map.Entry<K, V>) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()

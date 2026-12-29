@@ -205,7 +205,8 @@ struct CaptureAnalyzer {
                     capture(enumOwner)
                 }
 
-            case let .forExpr(_, iterable, body, _, _):
+            case let .forExpr(_, iterable, body, _, _),
+                 let .forDestructuringExpr(_, iterable, body, _, _):
                 visit(iterable)
                 visit(body)
 
@@ -222,7 +223,7 @@ struct CaptureAnalyzer {
                     visit(initializer)
                 }
 
-            case let .localAssign(_, value, _):
+            case let .localAssign(_, value, _), let .compoundAssign(_, _, value, _):
                 // KSP-CAP-001: a bare write to an outer mutable property
                 // (`counter = 1`, no accompanying read anywhere in the body)
                 // must still register the symbol as captured, or
@@ -238,7 +239,8 @@ struct CaptureAnalyzer {
                 visit(receiver)
                 visit(value)
 
-            case let .indexedAssign(receiver, indices, value, _):
+            case let .indexedAssign(receiver, indices, value, _),
+                 let .indexedCompoundAssign(_, receiver, indices, value, _):
                 visit(receiver)
                 for idx in indices {
                     visit(idx)
@@ -305,7 +307,7 @@ struct CaptureAnalyzer {
                     visit(idx)
                 }
 
-            case let .binary(_, lhs, rhs, _):
+            case let .binary(_, lhs, rhs, _), let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
                 visit(lhs)
                 visit(rhs)
 
@@ -347,16 +349,9 @@ struct CaptureAnalyzer {
                     visit(finallyExpr)
                 }
 
-            case let .unaryExpr(_, operand, _):
-                visit(operand)
-
-            case let .isCheck(value, _, _, _):
-                visit(value)
-
-            case let .asCast(value, _, _, _):
-                visit(value)
-
-            case let .nullAssert(value, _):
+            case let .unaryExpr(_, value, _), let .isCheck(value, _, _, _),
+                 let .asCast(value, _, _, _), let .nullAssert(value, _),
+                 let .throwExpr(value, _), let .destructuringDecl(_, _, value, _):
                 visit(value)
 
             case let .safeMemberCall(receiver, _, _, args, _):
@@ -369,22 +364,8 @@ struct CaptureAnalyzer {
                     recordCapture(for: currentExprID)
                 }
 
-            case let .compoundAssign(_, _, value, _):
-                recordCapture(for: currentExprID)
-                visit(value)
-
-            case let .indexedCompoundAssign(_, receiver, indices, value, _):
-                visit(receiver)
-                for idx in indices {
-                    visit(idx)
-                }
-                visit(value)
-
             case let .memberCompoundAssign(_, receiver, _, value, _):
                 visit(receiver)
-                visit(value)
-
-            case let .throwExpr(value, _):
                 visit(value)
 
             case let .lambdaLiteral(_, body, _, _):
@@ -432,18 +413,6 @@ struct CaptureAnalyzer {
                         visit(expr)
                     }
                 }
-
-            case let .inExpr(lhs, rhs, _),
-                 let .notInExpr(lhs, rhs, _):
-                visit(lhs)
-                visit(rhs)
-
-            case let .destructuringDecl(_, _, initializer, _):
-                visit(initializer)
-
-            case let .forDestructuringExpr(_, iterable, body, _, _):
-                visit(iterable)
-                visit(body)
 
             case .thisRef:
                 recordCapture(for: currentExprID)
