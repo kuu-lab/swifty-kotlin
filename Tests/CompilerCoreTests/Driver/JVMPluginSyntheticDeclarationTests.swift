@@ -73,10 +73,35 @@ struct JVMPluginSyntheticDeclarationTests {
         #expect(sourceManager.fileCount == 2)
         #expect(index.pluginFile(for: GlancePlugin.syntheticFileKey) == glanceFile)
         #expect(index.pluginFile(for: WorkManagerPlugin.syntheticFileKey) == workFile)
+        let duplicateIndex = JVMClasspathIndex()
+        duplicateIndex.classes = index.classes
+        let duplicateSources = SourceManager()
+        let originalGlanceSource = sourceManager.contents(of: glanceFile)
+        let glancePath = sourceManager.path(of: glanceFile)
+        let fake = duplicateSources.addFile(path: glancePath, contents: originalGlanceSource)
+        let duplicateContext = JVMPluginSyntheticDeclarationContext(classpath: duplicateIndex, sourceManager: duplicateSources)
+        JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(duplicateContext)
+        #expect(duplicateIndex.pluginFile(for: GlancePlugin.syntheticFileKey) == nil)
+        #expect(duplicateSources.origin(of: fake) == .user)
+        #expect(duplicateSources.jvmProvenance(of: fake) == nil)
+        #expect(duplicateSources.contents(of: fake) == originalGlanceSource)
+        #expect(duplicateIndex.pluginFile(for: WorkManagerPlugin.syntheticFileKey) != nil)
+
         index.classes.removeAll()
         JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(context)
         #expect(sourceManager.fileCount == 2)
         #expect(index.pluginFile(for: GlancePlugin.syntheticFileKey) == glanceFile)
         #expect(index.pluginFile(for: WorkManagerPlugin.syntheticFileKey) == workFile)
+
+        // Restoring the old source bytes through the user-file API must not
+        // restore any previously associated plugin authority.
+        index.classes = duplicateIndex.classes
+        _ = sourceManager.addFile(path: glancePath, contents: Data("replacement".utf8))
+        _ = sourceManager.addFile(path: glancePath, contents: originalGlanceSource)
+        JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(context)
+        #expect(index.pluginFile(for: GlancePlugin.syntheticFileKey) == nil)
+        #expect(index.pluginFile(for: WorkManagerPlugin.syntheticFileKey) == workFile)
+        #expect(sourceManager.origin(of: glanceFile) == .user)
+        #expect(sourceManager.jvmProvenance(of: glanceFile) == nil)
     }
 }

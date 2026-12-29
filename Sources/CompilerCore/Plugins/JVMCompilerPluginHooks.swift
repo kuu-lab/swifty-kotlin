@@ -49,7 +49,9 @@ struct JVMPluginSyntheticDeclarationContext {
     let sourceManager: SourceManager
 
     func register(_ source: String, path: String, key: JVMPluginFileStateKey) {
-        let file = sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .pluginGenerated)
+        let file = sourceManager.addGeneratedJVMDeclaration(
+            path: path, contents: Data(source.utf8), provenance: .pluginGenerated
+        )
         classpath.setPluginFile(file, for: key)
     }
 }

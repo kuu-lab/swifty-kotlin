@@ -115,6 +115,18 @@ public final class SourceManager: @unchecked Sendable {
         fileRecord(for: file)?.origin
     }
 
+    /// A generated declaration may reuse its own identical source, but never
+    /// claim an existing user file or overwrite another declaration contract.
+    package func addGeneratedJVMDeclaration(path: String, contents: Data,
+                                            provenance: JVMSourceProvenance) -> FileID? {
+        if let existingID = fileIDByPath[path] {
+            guard let record = fileRecord(for: existingID), record.origin == .residualStdlib,
+                  record.jvmProvenance == provenance, record.contents == contents else { return nil }
+            return existingID
+        }
+        return addFile(path: path, contents: contents, origin: .residualStdlib, jvmProvenance: provenance)
+    }
+
     package func jvmProvenance(of file: FileID) -> JVMSourceProvenance? {
         fileRecord(for: file)?.jvmProvenance
     }
