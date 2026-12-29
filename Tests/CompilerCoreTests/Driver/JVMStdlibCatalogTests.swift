@@ -591,9 +591,15 @@ struct JVMStdlibCatalogTests {
         let userFile = sources.addFile(
             path: "main.kt", contents: Data("fun probe(): Int = 1".utf8), origin: .user
         )
+        let lookalike = sources.addFile(
+            path: "<kswiftk-jvm>/m20-arrays-utility-lookalike.kt",
+            contents: Data("package probe\nfun lookalike(): Int = 2".utf8), origin: .user
+        )
+        #expect(context.jvmTextLibraryBindings.isEmpty)
         #expect(context.externalJVMFacadeFiles.isEmpty)
         try JVMStdlibCatalog.injectDeclarations(into: context)
-        let facadePaths = Set(try JVMStdlibCatalog.manifest().declarations.compactMap {
+        let declarations = try JVMStdlibCatalog.manifest().declarations
+        let facadePaths = Set(declarations.compactMap {
             $0.runtimeFacade != nil ? $0.virtualPath : nil
         })
         let expected = Set(context.jvmStdlibDeclarationFiles.filter {
@@ -601,6 +607,29 @@ struct JVMStdlibCatalogTests {
         })
         #expect(context.externalJVMFacadeFiles == expected)
         #expect(!context.externalJVMFacadeFiles.contains(userFile))
+        let declarationsByPath = Dictionary(uniqueKeysWithValues: declarations.map { ($0.virtualPath, $0) })
+        let expectedBindings = context.jvmStdlibDeclarationFiles.filter { file in
+            guard let entry = declarationsByPath[sources.path(of: file)] else { return false }
+            return entry.runtimeFacade != nil || entry.legacyFunctionFacade != nil
+                || entry.legacyTextLibraryBinding != nil
+                || (entry.excludeFromStdlibBuild && entry.legacyInlineBodyOnly == true)
+        }
+        #expect(Set(context.jvmTextLibraryBindings.keys) == Set(expectedBindings))
+        #expect(!expectedBindings.isEmpty)
+        #expect(context.jvmTextLibraryBindings[userFile] == nil)
+        #expect(context.jvmTextLibraryBindings[lookalike] == nil)
+        for file in expectedBindings {
+            let actual = try #require(context.jvmTextLibraryBindings[file])
+            let manifestEntry = try #require(declarationsByPath[sources.path(of: file)])
+            #expect(actual.path == manifestEntry.path)
+            #expect(actual.virtualPath == manifestEntry.virtualPath)
+            #expect(actual.runtimeFacade == manifestEntry.runtimeFacade)
+            #expect(actual.legacyFunctionFacade == manifestEntry.legacyFunctionFacade)
+            #expect(actual.legacyFunctionFacadeOverrides == manifestEntry.legacyFunctionFacadeOverrides)
+            #expect(actual.legacyTextLibraryBinding == manifestEntry.legacyTextLibraryBinding)
+            #expect(actual.legacyInlineBodyOnly == manifestEntry.legacyInlineBodyOnly)
+            #expect(actual.publicInlineFacadeReferences == manifestEntry.publicInlineFacadeReferences)
+        }
         if !stdlibOnly {
             #expect(!expected.isEmpty)
         }
