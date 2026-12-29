@@ -23,9 +23,7 @@ inline fun <T, R> Set<T>.map(transform: (T) -> R): List<R> {
 inline fun <T, R> Set<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
-        for (subElement in transform(element)) {
-            result.add(subElement)
-        }
+        result.addAll(transform(element))
     }
     return result
 }
@@ -159,17 +157,22 @@ public operator fun <T> Set<T>.minus(element: T): Set<T> {
     return result
 }
 
+@Suppress("UNCHECKED_CAST")
 public operator fun <T> Set<T>.minus(elements: Iterable<T>): Set<T> {
-    if (isEmpty()) return toSet()
-
-    val excluded = mutableSetOf<T>()
-    for (element in elements) {
-        excluded.add(element)
+    val other: Collection<T> = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
+    if (other.isEmpty()) return toSet()
+    if (other is Set<*>) {
+        val result = LinkedHashSet<T>()
+        for (item in this) {
+            if (!other.contains(item)) result.add(item)
+        }
+        return result
     }
-    val result = mutableSetOf<T>()
+    val result = LinkedHashSet<T>(mapCapacity(size))
     for (item in this) {
-        if (!excluded.contains(item)) result.add(item)
+        result.add(item)
     }
+    result.removeAll(other)
     return result
 }
 

@@ -437,10 +437,11 @@ private func runtimeMutableSetFilter(
            let argumentSize = runtimeSourceCollectionSize(collectionRaw, outThrown: outThrown),
            outThrown?.pointee ?? 0 == 0, originalCount > argumentSize
         {
-            _ = runtimeForEachArgumentValue(from: collectionRaw, outThrown: outThrown) { value in
+            let completed = runtimeForEachArgumentValue(from: collectionRaw, outThrown: outThrown) { value in
                 _ = set.remove(rawValue: value.legacyRawValue)
                 return true
             }
+            guard completed else { return 0 }
             return set.count != originalCount ? 1 : 0
         }
         guard outThrown?.pointee ?? 0 == 0 else { return 0 }
