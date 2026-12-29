@@ -1751,12 +1751,28 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> Bool {
-        guard callee == interner.intern("kk_sequence_reduceRightOrNull")
-                || callee == interner.intern("kk_sequence_reduce")
-                || callee == interner.intern("kk_sequence_reduceOrNull")
-                || callee == interner.intern("kk_list_sortedBy"),
-              sourceArgExprs.count == 1
-        else { return false }
+        guard sourceArgExprs.count == 1 else { return false }
+        let legacyCollectionCallback = callee == interner.intern("kk_sequence_reduceRightOrNull")
+            || callee == interner.intern("kk_sequence_reduce")
+            || callee == interner.intern("kk_sequence_reduceOrNull")
+            || callee == interner.intern("kk_list_sortedBy")
+        // The range ABI already records the explicit callback and environment
+        // slots. Normalize only this exact one-callback shape; scalar calls,
+        // no-predicate calls and operations with other value slots do not use it.
+        let rangeCallback: Bool = {
+            guard let spec = RuntimeABISpec.byName[interner.resolve(callee)],
+                  spec.section == "Range", spec.isThrowing,
+                  spec.parameters.map(\.type) == [.intptr, .intptr, .intptr, .nullableIntptrPointer],
+                  let argumentType = sema.bindings.exprType(for: sourceArgExprs[0]),
+                  sema.types.uniqueStructuralFunctionType(for: argumentType) != nil
+                    || sema.types.nominalFunctionType(for: argumentType) != nil
+                    || sema.bindings.isCollectionHOFLambdaExpr(sourceArgExprs[0])
+            else { return false }
+            let roles = spec.parameters.map(\.name)
+            return roles == ["rangeRaw", "lambdaRaw", "captureRaw", "outThrown"]
+                || roles == ["rangeRaw", "fnPtr", "closureRaw", "outThrown"]
+        }()
+        guard legacyCollectionCallback || rangeCallback else { return false }
         if arguments.count == 2 {
             let callback = arguments[1]
             // Known references need the normal collection callable adapter

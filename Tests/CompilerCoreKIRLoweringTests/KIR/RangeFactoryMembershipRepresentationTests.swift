@@ -172,3 +172,57 @@ struct RuntimeRangeFactoryTests {
         }
     }
 }
+
+@Suite
+struct BootstrapRangeCallbackRepresentationTests {
+    @Test
+    func declaredRuntimeCallbackShapeNormalizesOpaqueAndKnownValues() throws {
+        let ctx = try kirContext(from: """
+        fun callbackFactory(): (Int) -> String = { "n$it" }
+        fun factory(): List<String> = (1..3).map(callbackFactory())
+        fun opaque(callback: (Int) -> String): List<String> = (1..3).map(callback)
+        fun captured(s: String): List<String> = (1..3).map { "$s$it" }
+        fun toText(n: Int): String = "n$n"
+        fun reference(): List<String> = (1..3).map(::toText)
+        fun longOpaque(callback: (Long) -> String): List<String> = (1L..3L).map(callback)
+        fun charOpaque(callback: (Char) -> String): List<String> = ('a'..'c').map(callback)
+        fun folded() = (1..3).fold(0) { _, n -> n }
+        fun counted(): Int = (1..3).count()
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for name in ["factory", "opaque", "captured", "reference", "longOpaque", "charOpaque"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = kirCalls(in: body)
+            let rangeCalls = calls.filter {
+                let callee = ctx.interner.resolve($0.callee)
+                return callee == "__kk_range_map" || callee == "__kk_long_range_map"
+            }
+            #expect(rangeCalls.count == 1, "\(name)")
+            let call = try #require(rangeCalls.first)
+            let abi = try #require(RuntimeABISpec.byName[ctx.interner.resolve(call.callee)])
+            try #require(call.arguments.count == abi.parameters.count - 1, "\(name)")
+            #expect(call.canThrow)
+            if name == "factory" || name.lowercased().contains("opaque") {
+                let pointer = try #require(calls.first {
+                    ctx.interner.resolve($0.callee) == "kk_function_value_fn_ptr"
+                }?.result)
+                let environment = try #require(calls.first {
+                    ctx.interner.resolve($0.callee) == "kk_function_value_closure_raw"
+                }?.result)
+                #expect(call.arguments[1] == pointer)
+                #expect(call.arguments[2] == environment)
+            }
+            if name == "factory" {
+                #expect(calls.filter { ctx.interner.resolve($0.callee) == "callbackFactory" }.count == 1)
+            }
+        }
+        let fold = try findKIRFunctionBody(named: "folded", in: module, interner: ctx.interner)
+        #expect(kirCalls(in: fold).contains {
+            ctx.interner.resolve($0.callee) == "fold" && $0.arguments.count == 4
+        })
+        let count = try findKIRFunctionBody(named: "counted", in: module, interner: ctx.interner)
+        #expect(kirCalls(in: count).contains {
+            ctx.interner.resolve($0.callee) == "__kk_range_count" && $0.arguments.count == 1
+        })
+    }
+}

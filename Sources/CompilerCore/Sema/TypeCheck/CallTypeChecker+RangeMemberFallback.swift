@@ -335,19 +335,21 @@ extension CallTypeChecker {
                 expectedType: expectation.expectedType
             )
             if calleeName == knownNames.mapMember {
-                switch ctx.ast.arena.expr(lambdaArgExpr) {
-                case let .lambdaLiteral(_, bodyExpr, _, _):
-                    mappedElementType = sema.bindings.exprType(for: bodyExpr)
-                case .callableRef:
-                    // Callable references have no lambda body expression.
-                    // Use the already-inferred callable's result type.
-                    if case let .functionType(function) = sema.types.kind(of: inferredTransformType) {
-                        mappedElementType = function.returnType
-                    } else {
-                        mappedElementType = sema.types.nominalFunctionType(for: inferredTransformType)?.returnType
-                    }
-                default:
-                    break
+                // The existing function witness checks input applicability
+                // and preserves the actual result for every expression form.
+                // Do not send an incompatible callable into the range ABI.
+                guard let witness = sema.types.functionTypeWitness(
+                    from: inferredTransformType, compatibleWith: expectation.expectedType
+                ), case let .functionType(function) = sema.types.kind(of: witness)
+                else { return nil }
+                if case let .lambdaLiteral(_, body, _, _) = ctx.ast.arena.expr(lambdaArgExpr),
+                   let bodyType = sema.bindings.exprType(for: body)
+                {
+                    // A contextual lambda can retain the erased return hint
+                    // even though its checked body has a more precise type.
+                    mappedElementType = bodyType
+                } else {
+                    mappedElementType = function.returnType
                 }
             }
         }
@@ -1136,7 +1138,7 @@ extension CallTypeChecker {
             expectation = (0, [elementType], sema.types.unitType)
         case knownNames.mapMember:
             guard argCount == 1 else { return nil }
-            expectation = (0, [elementType], sema.types.anyType)
+            expectation = (0, [elementType], sema.types.nullableAnyType)
         case knownNames.mapNotNull:
             guard argCount == 1 else { return nil }
             expectation = (0, [elementType], sema.types.nullableAnyType)

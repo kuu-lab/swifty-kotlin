@@ -85,6 +85,26 @@ struct RangeGenericOverloadResolutionTests {
         """, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapRangeMapUsesCallableArgumentWitnesses() throws {
+        _ = try semaContext(from: """
+        fun factory(): (Int) -> String = { "n$it" }
+        fun mappedValue(transform: (Int) -> String): List<String> = (1..3).map(transform)
+        fun mappedFactory(): List<String> = (1..3).map(factory())
+        fun contravariant(transform: (Any) -> String): List<String> = (1..3).map(transform)
+        fun nullable(transform: (Int) -> String?): List<String?> = (1..3).map(transform)
+        fun nullableLambda(): List<String?> = (1..3).map { if (it == 1) null else "x" }
+        fun longRange(transform: (Long) -> String): List<String> = (1L..3L).map(transform)
+        fun charRange(transform: (Char) -> String): List<String> = ('a'..'c').map(transform)
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        fun wrongDomain(transform: (String) -> String) = (1..3).map(transform)
+        fun wrongArity(transform: (Int, Int) -> String) = (1..3).map(transform)
+        fun wrongValue() = (1..3).map(7)
+        fun wrongNullable(transform: ((Int) -> String)?) = (1..3).map(transform)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+    }
+
     @Test(arguments: [
         ("bootstrapRangeProjectionsRequireDeclarationsWhenNoRuntimeRouteExists", """
         fun indexed() = (1..3).mapIndexed { i, n -> i + n }
