@@ -55,6 +55,48 @@ struct LibraryMetadataManifestValidationTests {
         #expect(!diagnostics.hasError)
     }
 
+    @Test(arguments: StdlibProfile.allCases)
+    func wasmManifestValidationUsesWasmSourceHash(profile: StdlibProfile) throws {
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        defer { try? fm.removeItem(at: directory) }
+        try fm.createDirectory(at: directory.appendingPathComponent("inline-kir"), withIntermediateDirectories: true)
+        let records: [MetadataRecord] = []
+        try MetadataEncoder().serializeCompactIndexed(records).write(to: directory.appendingPathComponent("metadata.bin"))
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+            .write(to: directory.appendingPathComponent("bundled-members.bin"))
+        let target = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+        let manifestURL = directory.appendingPathComponent("manifest.json")
+        for current in [false, true] {
+            let manifest: [String: Any] = [
+                "formatVersion": 2,
+                "moduleName": "KSwiftKStdlib",
+                "libraryKind": "stdlib",
+                "stdlibProfile": profile.rawValue,
+                "stdlibManifestHash": BundledStdlib.manifestHash(profile: profile, forWasmTarget: current),
+                "kotlinLanguageVersion": "2.4.20",
+                "target": "wasm32-unknown-wasi",
+                "compilerVersion": CompilerBuildInfo.version,
+                "metadata": "metadata.bin",
+                "inlineKIRDir": "inline-kir",
+                "objects": [],
+                "bundledMemberIndex": "bundled-members.bin",
+            ]
+            try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+            let diagnostics = DiagnosticEngine()
+            let info = DataFlowSemaPhase().resolveLibraryManifestInfo(
+                libraryDir: directory.path, currentTarget: target,
+                diagnostics: diagnostics, isStdlibArtifact: true
+            )
+            #expect(info.isValid == current)
+            if current {
+                #expect(!diagnostics.hasError)
+            } else {
+                #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0022" })
+            }
+        }
+    }
+
     // MARK: - P5-54: Missing/Invalid manifest.json
 
     @Test func testMissingManifestJsonEmitsErrorAndSkipsLibrary() throws {

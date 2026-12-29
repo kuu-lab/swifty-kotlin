@@ -271,7 +271,7 @@ public final class CodegenPhase: CompilerPhase {
             if bitcodePath != nil {
                 manifestDict["bitcode"] = [bitcodeRelativePath]
             }
-            manifestDict["stdlibManifestHash"] = BundledStdlib.manifestHash(profile: ctx.options.stdlibProfile)
+            manifestDict["stdlibManifestHash"] = BundledStdlib.manifestHash(profile: ctx.options.stdlibProfile, forWasmTarget: ctx.options.target.isWasm)
             if ctx.options.stdlibProfile != .full {
                 manifestDict["stdlibProfile"] = ctx.options.stdlibProfile.rawValue
             }

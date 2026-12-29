@@ -112,7 +112,7 @@ enum IncrementalBuildConfiguration {
         case .none:
             return ""
         case .bundled:
-            return BundledStdlib.manifestHash(profile: options.stdlibProfile)
+            return BundledStdlib.manifestHash(profile: options.stdlibProfile, forWasmTarget: options.target.isWasm)
         case .artifact:
             guard let artifactPath = options.stdlibLibraryPath else {
                 preconditionFailure("Lean selected an absent stdlib artifact")

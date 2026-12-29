@@ -256,7 +256,7 @@ extension DataFlowSemaPhase {
             isStdlibArtifact: isStdlibArtifact
         ) { profile in
             withSubPhaseTiming("manifestStdlibHash", timer: phaseTimer) {
-                BundledStdlib.manifestHash(profile: profile)
+                BundledStdlib.manifestHash(profile: profile, forWasmTarget: currentTarget.isWasm)
             }
         })
         let manifestPath = "\(libraryName)/manifest.json"
