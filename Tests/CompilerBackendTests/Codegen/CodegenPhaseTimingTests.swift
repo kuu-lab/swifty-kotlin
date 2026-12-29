@@ -141,6 +141,50 @@ struct CodegenPhaseTimingTests {
         }
     }
 
+    @Test(arguments: ["object", "llvmIR", "executable", "library"], [false, true])
+    func functionLinkInfoOmitsOnlyUnusedNonlazyNames(modeName: String, lazy: Bool) throws {
+        let mode = try #require(EmitMode(rawValue: modeName))
+        let source = "inline fun identity(x: Int): Int = x\nfun main(): Int = identity(42)"
+        try withTemporaryFile(contents: source) { path in
+            let ctx = CompilationContext(
+                options: CompilerOptions(
+                    moduleName: "LinkInfoProbe", inputs: [path], outputPath: "unused",
+                    emit: mode, target: TargetTriple.hostDefault(), includeStdlib: false,
+                    allowDefaultStdlibLibrary: false
+                ),
+                sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+            )
+            try runToKIR(ctx)
+            try LoweringPhase().run(ctx)
+            try assertNoDiagnosticErrors(ctx)
+            let kir = try #require(ctx.kir)
+            let symbols = try #require(ctx.sema?.symbols)
+            let functions = kir.arena.declarations.compactMap { declaration -> KIRFunction? in
+                guard case let .function(function) = declaration else { return nil }
+                return function
+            }
+            #expect(!functions.isEmpty)
+            let orderedNames = functions.map { function in
+                (function.symbol, CodegenSymbolSupport.cFunctionSymbol(
+                    for: function, interner: ctx.interner, moduleName: ctx.options.moduleName, symbols: symbols
+                ))
+            }
+            let expectedNames = Dictionary(orderedNames, uniquingKeysWith: { _, last in last })
+            var loaded: Set<SymbolID> = []
+            if lazy { symbols.setLazyImportedMetadataLoader { loaded.insert($0) } }
+            let result = CodegenPhase().makeFunctionLinkInfo(
+                module: kir, ctx: ctx, fileFacadeNamesByFileID: [:]
+            )
+            let includeLinks = mode == .library || lazy
+            #expect(result.functionLinkNamesBySymbol == (includeLinks ? expectedNames : [:]))
+            #expect(result.inlineFunctionSymbols == Set(functions.filter(\.isInline).map(\.symbol)))
+            #expect(result.unemittedFunctionSymbols == (includeLinks
+                ? Set(functions.filter(\.isInlineOnly).map(\.symbol)) : []))
+            if lazy { #expect(!loaded.isEmpty) }
+            else { #expect(loaded.isEmpty) }
+        }
+    }
+
     @Test(arguments: ["object", "llvmIR", "library"], [0, 2])
     func recordsEmissionStagesWithoutChangingIR(modeName: String, optimizationValue: Int) throws {
         let mode = try #require(EmitMode(rawValue: modeName))
