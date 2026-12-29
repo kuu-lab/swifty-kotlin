@@ -53,6 +53,9 @@ public func kk_sequence_take(_ seqRaw: Int, _ count: Int, _ outThrown: UnsafeMut
             )
             return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
         }
+        if count == 0 {
+            return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
+        }
         return runtimeSequenceAppending(.takeStep(count: count), to: seqRaw, caller: #function)
     }
 }
@@ -65,6 +68,9 @@ public func kk_sequence_drop(_ seqRaw: Int, _ count: Int, _ outThrown: UnsafeMut
                 message: "Requested element count \(count) is less than zero."
             )
             return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
+        }
+        if count == 0 {
+            return seqRaw
         }
         return runtimeSequenceAppending(.dropStep(count: count), to: seqRaw, caller: #function)
     }
