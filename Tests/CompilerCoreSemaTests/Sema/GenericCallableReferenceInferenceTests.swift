@@ -214,7 +214,7 @@ struct GenericCallableReferenceInferenceTests {
         "fun <T> T.echo(value: T): T = value; fun ref(value: String) { val f: (Int) -> Int = value::echo }",
     ])
     func rejectsInvalidReference(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: false)
         // Callable-reference specialization reports its own constraint
         // failure rather than the initializer path's dedicated code.
         #expect(ctx.diagnostics.diagnostics.contains {
@@ -399,7 +399,7 @@ struct GenericCallableReferenceInferenceTests {
             constructor(a: Int, b: Int) : this(a)
         }
         val ref = ::C
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001"
         })
