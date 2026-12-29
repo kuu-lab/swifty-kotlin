@@ -70,6 +70,7 @@ struct LibraryMetadataManifestValidationTests {
         for current in [false, true] {
             let manifest: [String: Any] = [
                 "formatVersion": 2,
+                "sourceVarargStorageABI": "array-v1",
                 "moduleName": "KSwiftKStdlib",
                 "libraryKind": "stdlib",
                 "stdlibProfile": profile.rawValue,
