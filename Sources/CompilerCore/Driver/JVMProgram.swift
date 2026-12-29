@@ -300,47 +300,6 @@ public struct JVMClass {
     public var isInterface: Bool { access & 0x0200 != 0 }
 }
 
-/// A copy of a classpath method body with its `reifiedOperationMarker`
-/// sequences replaced by operations on concrete types. The copy keeps the
-/// source class's constant pool indices, so only the patched sequences differ.
-public struct JVMReifiedClone: Sendable {
-    public enum Operation: Sendable {
-        case anewarray(String)
-        case checkcast(String)
-        /// Fails on null with `message` before casting, like a Kotlin `as` to a non-null type.
-        case checkcastNotNull(String, message: String)
-        case instanceOf(String)
-        case ldcClass(String)
-        /// Calls a static helper in the clone's class, then optionally casts the result.
-        case helperCall(name: String, descriptor: String, checkcast: String?)
-    }
-
-    public struct Patch: Sendable {
-        /// The marker's first instruction and the end of its placeholder instruction.
-        public let start: Int
-        public let end: Int
-        public let operation: Operation
-
-        public init(start: Int, end: Int, operation: Operation) {
-            self.start = start
-            self.end = end
-            self.operation = operation
-        }
-    }
-
-    public let name: String
-    public let descriptor: String
-    public let body: JVMReifiedBody
-    public let patches: [Patch]
-
-    public init(name: String, descriptor: String, body: JVMReifiedBody, patches: [Patch]) {
-        self.name = name
-        self.descriptor = descriptor
-        self.body = body
-        self.patches = patches
-    }
-}
-
 public struct JVMExceptionHandler {
     public let start: Int
     public let end: Int
