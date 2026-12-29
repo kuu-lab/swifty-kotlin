@@ -231,7 +231,7 @@ struct GenericCallableReferenceInferenceTests {
         fun <T> choose(value: T): T = value
         \(other)
         fun main() { val ref: (Int) -> Int = ::choose }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -418,7 +418,7 @@ struct GenericCallableReferenceInferenceTests {
             val ref: (T) -> Box<T> = ::mk
             return ref
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected generic reference to specialize against rigid type parameters, got: \(errors)")
     }
@@ -435,7 +435,7 @@ struct GenericCallableReferenceInferenceTests {
             val stringResult: String? = bar(::foo, "String")
             val booleanResult: Boolean? = bar<Boolean>(::foo, "Boolean")
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected result context to resolve overloaded references, got: \(errors)")
@@ -515,7 +515,7 @@ struct GenericCallableReferenceInferenceTests {
                 class Sub<T>(val observer: Observer<T>, val d: Int) : Ev<T>()
             }
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let sema = try #require(ctx.sema)
