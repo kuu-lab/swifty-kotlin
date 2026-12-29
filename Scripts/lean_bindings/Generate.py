@@ -1115,7 +1115,7 @@ def legacy_nat_array_scalar_export(function, inputs, outputs):
     return c, swift
 
 
-# This narrow ABI preserves the two shipped synchronous borrowed-token
+# This narrow ABI preserves shipped synchronous borrowed-token
 # transports. It does not materialize token arrays or pack them into words.
 # The legacy symbol names are not derived from the Lean namespace name.
 BORROWED_TOKEN_SCAN_EXPORTS = {
@@ -1132,24 +1132,83 @@ BORROWED_TOKEN_SCAN_EXPORTS = {
 }
 
 
+# The start scanners have the same C/Swift function-pointer shape and can
+# share one generated typed handle. Keep the initialization-failure sentinel
+# per legacy export; IO failure still uses bridge_unpack_uint64 for all.
+BORROWED_TOKEN_START_SCAN_EXPORTS = {
+    "TypeArguments.FFI.annotationTypeArgumentEndFrom": (
+        "annotationTypeArgumentEnd", "kswiftk_lean_parser_annotation_type_argument_end",
+        "kswiftk_lean_annotation_type_argument_end", "UINT64_MAX",
+    ),
+    "TypeArguments.FFI.delegateSemicolonSpanFFI": (
+        "delegateSemicolonSpan", "kswiftk_lean_parser_delegate_semicolon_span",
+        "kswiftk_lean_delegate_semicolon_span", "0",
+    ),
+    "TypeArguments.FFI.constructorArgumentEndFFI": (
+        "constructorArgumentEnd", "kswiftk_lean_parser_supertype_constructor_argument_end",
+        "kswiftk_lean_supertype_constructor_argument_end", "0",
+    ),
+    "TypeArguments.FFI.scanSupertypeConstructorTailFFI": (
+        "supertypeConstructorTail", "kswiftk_lean_parser_supertype_constructor_tail",
+        "kswiftk_lean_supertype_constructor_tail", "0",
+    ),
+    "TypeArguments.FFI.topLevelSemicolonSpanFFI": (
+        "topLevelSemicolonSpan", "kswiftk_lean_parser_top_level_semicolon_span",
+        "kswiftk_lean_top_level_semicolon_span", "0",
+    ),
+}
+
+
+def borrowed_token_start_handle():
+    return [
+        "struct BorrowedTokenStartScan: Sendable {",
+        "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
+        "    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int, Int) -> UInt64",
+        "    private let entry: Entry",
+        "    fileprivate init?(resolve: (String) -> UnsafeMutableRawPointer?, symbol: String) {",
+        "        guard let address = resolve(symbol) else { return nil }",
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ state: UnsafeMutableRawPointer, _ readToken: Reader, _ count: Int, _ start: Int) -> UInt64 {",
+        "        entry(state, readToken, count, start)",
+        "    }",
+        "}",
+    ]
+
+
 def borrowed_token_scan(op):
     function = op["function"]
+    is_start = function in BORROWED_TOKEN_START_SCAN_EXPORTS
     if (set(op) != {"abi", "function", "parameters", "result"}
-            or op.get("parameters") != ["USize", "USize"] or op.get("result") != "IO UInt64"
-            or function not in BORROWED_TOKEN_SCAN_EXPORTS):
+            or op.get("parameters") != ["USize"] * (3 if is_start else 2) or op.get("result") != "IO UInt64"
+            or (not is_start and function not in BORROWED_TOKEN_SCAN_EXPORTS)):
         raise ValueError(f"unsupported borrowedTokenScan signature: {function}")
-    name, entry, compute = BORROWED_TOKEN_SCAN_EXPORTS[function]
+    if is_start:
+        name, entry, compute, init_failure = BORROWED_TOKEN_START_SCAN_EXPORTS[function]
+    else:
+        name, entry, compute = BORROWED_TOKEN_SCAN_EXPORTS[function]
+        init_failure = "UINT64_MAX"
+    extra_parameter = ", size_t start" if is_start else ""
+    extra_argument = ", start" if is_start else ""
     c = [
         "",
-        f"uint64_t {entry}(void *state, read_token_fn read_token, size_t count) {{",
+        f"uint64_t {entry}(void *state, read_token_fn read_token, size_t count{extra_parameter}) {{",
         "    if (!kswiftk_lean_bridge_prepare_thread()) {",
-        "        return UINT64_MAX;",
+        f"        return {init_failure};",
         "    }",
         "    parser_callbacks callbacks = {.state = state, .read_token = read_token};",
         "    return kswiftk_lean_bridge_unpack_uint64(",
-        f"        {compute}((size_t)&callbacks, count));",
+        f"        {compute}((size_t)&callbacks, count{extra_argument}));",
         "}",
     ]
+    if is_start:
+        return c, [
+            "extension BorrowedTokenStartScan {",
+            f"    static func {name}(resolve: (String) -> UnsafeMutableRawPointer?) -> Self? {{",
+            f'        Self(resolve: resolve, symbol: "{entry}")',
+            "    }",
+            "}",
+        ]
     swift = [
         f"struct {name}: Sendable {{",
         "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
@@ -1208,6 +1267,8 @@ def generate(operations, out):
     c_cases = []
     c_legacy_exports = []
     swift = render_swift_enums(enums)
+    if any(function in BORROWED_TOKEN_START_SCAN_EXPORTS for function in borrowed):
+        swift.extend(borrowed_token_start_handle())
     seen = set()
     for operation in operations:
         op = operation["signature"]
