@@ -40,7 +40,11 @@ import kotlin.sequences.joinTo as sequenceJoinTo
 public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
     val result = mutableMapOf<K, V>()
     for (pair in this) result[pair.first] = pair.second
-    if (result.isEmpty()) return emptyMap<K, V>()
+    if (result.size == 0) return emptyMap<K, V>()
+    if (result.size == 1) {
+        val entry = result.entries.iterator().next()
+        return mapOf(Pair(entry.key, entry.value))
+    }
     return result as Map<K, V>
 }
 
@@ -485,30 +489,6 @@ public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
 
 
 public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = sequenceIndexOf(element) >= 0
-
-public fun <T> Sequence<T>.count(): Int {
-    var count = 0
-    val maxCount = Int.MAX_VALUE
-    val cursor = iterator()
-    while (cursor.hasNext()) {
-        cursor.next()
-        if (count == maxCount) throwCountOverflow()
-        count += 1
-    }
-    return count
-}
-
-public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
-    var count = 0
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        if (predicate(iterator.next())) {
-            if (count == Int.MAX_VALUE) throwCountOverflow()
-            count += 1
-        }
-    }
-    return count
-}
 
 // KSP-1353: Pairwise kk_max_double/kk_max_float keeps NaN propagation and
 // signed-zero ordering on Kotlin's IEEE-754 semantics instead of the

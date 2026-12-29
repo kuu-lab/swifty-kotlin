@@ -1286,12 +1286,12 @@ struct CollectionLiteralLoweringTests {
         #expect(body.isEmpty)
 
         let routes: [(InternedString, InternedString, Int, InternedString, Int)] = [
-            (lookup.listOfName, lookup.kkEmptyListName, 0, lookup.kkListOfName, 2),
-            (lookup.emptyListName, lookup.kkEmptyListName, 0, lookup.kkListOfName, 2),
+            (lookup.listLookup.listOfName, lookup.kkEmptyListName, 0, lookup.kkListOfName, 2),
+            (lookup.listLookup.emptyListName, lookup.kkEmptyListName, 0, lookup.kkListOfName, 2),
             (lookup.mutableListOfName, lookup.kkArrayListOfName, 2, lookup.kkArrayListOfName, 2),
             (lookup.arrayListOfName, lookup.kkArrayListOfName, 2, lookup.kkArrayListOfName, 2),
-            (lookup.mapOfName, lookup.kkEmptyMapName, 0, lookup.kkMapOfName, 3),
-            (lookup.emptyMapName, lookup.kkEmptyMapName, 0, lookup.kkMapOfName, 3),
+            (lookup.mapLookup.mapOfName, lookup.kkEmptyMapName, 0, lookup.kkMapOfName, 3),
+            (lookup.mapLookup.emptyMapName, lookup.kkEmptyMapName, 0, lookup.kkMapOfName, 3),
             (lookup.hashMapOfName, lookup.kkHashMapOfName, 3, lookup.kkHashMapOfName, 3),
             (lookup.mutableMapOfName, lookup.kkLinkedHashMapOfName, 3, lookup.kkLinkedHashMapOfName, 3),
             (lookup.linkedMapOfName, lookup.kkLinkedHashMapOfName, 3, lookup.kkLinkedHashMapOfName, 3),

@@ -1730,6 +1730,16 @@ extension DataFlowSemaPhase {
             types.functionNInterfaceSymbols[arity] = function
             types.suspendFunctionNInterfaceSymbols[arity] = suspendFunction
         }
+        // The precomputed artifact path skips the synthetic CInterop
+        // registrars. Restore opaque representation on the canonical imported
+        // arena classes too, without materializing their metadata bodies.
+        for name in ["Arena", "MemScope"] {
+            if let owner = importedNominal(["kotlinx", "cinterop", name]),
+               symbols.symbol(owner)?.kind == .class
+            {
+                symbols.insertFlags(.opaqueRuntimeHandle, for: owner)
+            }
+        }
         return true
     }
 

@@ -1577,19 +1577,11 @@ extension CallLowerer {
                 } else {
                     false
                 }
-            let isTypeParameterReceiver: Bool = if case .typeParam = sema.types.kind(of: nonNullReceiver) {
-                true
-            } else {
-                false
-            }
-            // Erased object calls can dispatch to a throwing user override.
-            // Reuse the renderer's thrown channel, while preserving its
-            // primitive sentinel checks and value-class/flat-string handling.
+            // Nullable primitives with sentinel-prone bits and value classes
+            // need the same null checks and override handling as interpolation.
             if usesPrimitiveAnyFallbackRepresentation(for: receiverType, sema: sema)
                 || hasValueClassReceiver
                 || nonNullReceiver == sema.types.stringType
-                || nonNullReceiver == sema.types.anyType
-                || isTypeParameterReceiver
             {
                 let value = emitAnyToStringWithNullGuard(
                     valueID: receiver.loweredID,
@@ -1600,12 +1592,17 @@ extension CallLowerer {
                     instructions: &instructions
                 )
                 instructions.append(.copy(from: value, to: result))
+            } else if nonNullReceiver == sema.types.anyType {
+                emitRethrowingToStringCall(
+                    "__kk_any_member_to_string_throwing", arguments: [receiver.loweredID], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             } else {
                 let tag = makeTag(receiverType, into: &instructions)
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_to_string"),
-                    arguments: [receiver.loweredID, tag], result: result, canThrow: false
-                ))
+                emitRethrowingToStringCall(
+                    "__kk_any_to_string_throwing", arguments: [receiver.loweredID, tag], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             }
         case ("kk_any_member_hashCode", 1, 0):
             let value = boxSentinelProneValueForAnyDispatch(

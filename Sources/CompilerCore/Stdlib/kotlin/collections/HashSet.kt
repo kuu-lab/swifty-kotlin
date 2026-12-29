@@ -57,7 +57,7 @@ public open class HashSet<E> : AbstractMutableSet<E>, MutableSet<E> {
     override external fun clear()
 
     @IgnorableReturnValue
-    @KsSymbolName("__kk_mutable_set_addAll")
+    @KsSymbolName("__kk_mutable_collection_addAll_throwing")
     override external fun addAll(elements: Collection<E>): Boolean
 
     @IgnorableReturnValue
