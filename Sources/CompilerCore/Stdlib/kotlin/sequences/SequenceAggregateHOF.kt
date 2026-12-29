@@ -1,9 +1,10 @@
-package kotlin.collections
+package kotlin.sequences
 
 import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.comparisons.minOf as comparisonMinOf
 import kotlin.sequences.groupByTo as sequenceGroupByTo
-import kotlin.sequences.joinTo as sequenceJoinTo
+import kotlin.collections.kk_max_double
+import kotlin.collections.kk_max_float
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
 // shared with Iterables.kt, so NaN and signed-zero behavior stays identical
@@ -15,7 +16,6 @@ import kotlin.sequences.joinTo as sequenceJoinTo
 // results (returned the first operand unchanged) when called directly.
 
 // MIGRATION-SEQ-004
-// Placed in kotlin.collections package for Map/MutableMap/List/MutableList resolution.
 //
 // Migration source:
 //   Sources/Runtime/RuntimeSequence.swift
@@ -35,26 +35,6 @@ import kotlin.sequences.joinTo as sequenceJoinTo
 //
 // Several implementations materialize through toList() before looping.
 // Short-circuiting predicates must instead use the iterator directly.
-
-@Suppress("UNCHECKED_CAST")
-public fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> {
-    val result = mutableMapOf<K, V>()
-    for (pair in this) result[pair.first] = pair.second
-    if (result.size == 0) return emptyMap<K, V>()
-    if (result.size == 1) {
-        val entry = result.entries.iterator().next()
-        return mapOf(Pair(entry.key, entry.value))
-    }
-    return result as Map<K, V>
-}
-
-@IgnorableReturnValue
-@Suppress("UNCHECKED_CAST")
-public fun <K, V, M : MutableMap<in K, in V>> Sequence<Pair<K, V>>.toMap(destination: M): M {
-    val mutableDestination = destination as MutableMap<K, V>
-    for (pair in this) mutableDestination[pair.first] = pair.second
-    return destination
-}
 
 // KSP-1348: Sequence group-family decls carry the Kotlin 2.3.10 signatures —
 // Map<K, List<…>> results and generic `M : MutableMap<in K, …>` destinations —
@@ -391,22 +371,6 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
     return sum
 }
 
-// Compatibility for callers that explicitly imported the old package.
-@kotlin.internal.LowPriorityInOverloadResolution
-@IgnorableReturnValue
-public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K
-): M = this.sequenceGroupByTo(destination, keySelector)
-
-@kotlin.internal.LowPriorityInOverloadResolution
-@IgnorableReturnValue
-public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Sequence<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K,
-    valueTransform: (T) -> V
-): M = this.sequenceGroupByTo(destination, keySelector, valueTransform)
-
 public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val matched = mutableListOf<T>()
     val unmatched = mutableListOf<T>()
@@ -415,31 +379,6 @@ public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, L
     }
     return Pair(matched.toList(), unmatched.toList())
 }
-
-// Preserve explicit imports from the old kotlin.collections package.
-// Ordinary default imports use canonical kotlin.sequences.joinTo.
-@kotlin.internal.LowPriorityInOverloadResolution
-@IgnorableReturnValue
-public fun <T, A : Appendable> Sequence<T>.joinTo(
-    buffer: A,
-    separator: CharSequence = ", ",
-    prefix: CharSequence = "",
-    postfix: CharSequence = "",
-    limit: Int = -1,
-    truncated: CharSequence = "..."
-): A = this.sequenceJoinTo(buffer, separator, prefix, postfix, limit, truncated)
-
-@kotlin.internal.LowPriorityInOverloadResolution
-@IgnorableReturnValue
-public fun <T, A : Appendable> Sequence<T>.joinTo(
-    buffer: A,
-    separator: CharSequence = ", ",
-    prefix: CharSequence = "",
-    postfix: CharSequence = "",
-    limit: Int = -1,
-    truncated: CharSequence = "...",
-    transform: (T) -> CharSequence
-): A = this.sequenceJoinTo(buffer, separator, prefix, postfix, limit, truncated, transform)
 
 // Existing joinToString helpers retain their source-backed signatures.
 
