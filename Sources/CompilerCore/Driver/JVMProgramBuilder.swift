@@ -561,6 +561,21 @@ final class JVMProgramBuilder {
 }
 
 final class JVMFunctionBuilder {
+    /// Only the injected consumer declaration contract can use direct console
+    /// instructions. Producer implementations and user overloads use the
+    /// already resolved ordinary source/foreign-call paths.
+    static func catalogConsoleNewline(for symbol: SemanticSymbol, in context: CompilationContext) -> Bool? {
+        guard symbol.kind == .function, let file = symbol.declSite?.start.file,
+              context.jvmStdlibDeclarationFiles.contains(file),
+              context.jvmConsumerEmittedStdlibFiles.contains(file),
+              symbol.fqName.count == 3,
+              symbol.fqName[0] == context.interner.intern("kotlin"),
+              symbol.fqName[1] == context.interner.intern("io") else { return nil }
+        if symbol.fqName[2] == context.interner.intern("print") { return false }
+        if symbol.fqName[2] == context.interner.intern("println") { return true }
+        return nil
+    }
+
     struct Local { let value: JVMValue; let mutable: Bool; var cell: JVMValue? = nil; var functionType: FunctionType? = nil; var symbol: SymbolID? = nil; var delegateSymbol: SymbolID? = nil; var lateName: String? = nil; var deferredInitialization = false; var numericBoxingOrigin: JVMValue? = nil }
     struct LoopFrame {
         let label: InternedString?
@@ -1149,13 +1164,11 @@ final class JVMFunctionBuilder {
                 instructions.append(.call(function, values, result)); return try result.map { try convert($0, to: program.expressionType(id)) }
             }
             guard let symbol = program.sema.symbols.symbol(binding.chosenCallee),
-                  let site = symbol.declSite,
-                  context.sourceManager.path(of: site.start.file) == JVMPreparationPhase.consolePath else { throw fail("JVM M6 can call only source functions and print/println.", id) }
-            let name = context.interner.resolve(symbol.name)
-            guard ["print", "println"].contains(name), args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
+                  let newline = Self.catalogConsoleNewline(for: symbol, in: context) else { throw fail("JVM M6 can call only source functions and print/println.", id) }
+            guard args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
             // Print the logical Kotlin value, not the erased JVM carrier.
             let argument = try args.first.map { try logicalTextValue(requireValue($0.expr), expression: $0.expr) }
-            instructions.append(.print(argument, newline: name == "println")); return nil
+            instructions.append(.print(argument, newline: newline)); return nil
         case let .memberAssign(receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }
             let object = try property.getter.isStatic && property.getter.parameters.isEmpty
