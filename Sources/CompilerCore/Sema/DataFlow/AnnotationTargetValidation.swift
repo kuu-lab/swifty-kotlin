@@ -7,6 +7,7 @@ private struct AnnotationTargetResolutionContext {
     let sourceManager: SourceManager?
     var jvmTarget: JVMTarget? = nil
     var hasInferredBodies = false
+    var allowsBundledPlatformType = false
     var enclosingFQName: [InternedString] = []
     var lexicalEnclosingFQNames: [[InternedString]] = []
     var typeParameterOwner: SymbolID?
@@ -1022,6 +1023,30 @@ extension DataFlowSemaPhase {
             return
         }
 
+        if annotationSymbol.fqName.map({ interner.resolve($0) }).joined(separator: ".")
+            == KnownCompilerAnnotation.ksPlatformType.qualifiedName {
+            let isDeclarationType: Bool
+            if case .type = site {
+                isDeclarationType = resolutionContext.allowsBundledPlatformType
+            } else {
+                isDeclarationType = false
+            }
+            guard isDeclarationType,
+                  resolutionContext.sourceManager?.origin(of: file.fileID)?.isBundledStdlib == true,
+                  isTrustedPlatformTypeAnnotation(
+                      annotationSymbol, symbols: symbols,
+                      sourceManager: resolutionContext.sourceManager, interner: interner
+                  )
+            else {
+                diagnostics.error(
+                    "KSWIFTK-SEMA-0007",
+                    "@KsPlatformType is reserved for bundled declaration types.",
+                    range: annotation.constructionTokens?.first?.range ?? ownerRange
+                )
+                return
+            }
+        }
+
         if resolutionContext.jvmTarget != nil,
            annotationSymbol.fqName.map({ interner.resolve($0) }).joined(separator: ".") == KnownCompilerAnnotation.jvmSynchronized.qualifiedName {
             let synchronizedSite: Bool
@@ -1718,12 +1743,14 @@ private extension DataFlowSemaPhase {
         filesByID: [Int32: ASTFile],
         resolutionContext: AnnotationTargetResolutionContext
     ) {
-        func validate(_ typeRefID: TypeRefID?) {
+        func validate(_ typeRefID: TypeRefID?, allowsBundledPlatformType: Bool = false) {
             guard let typeRefID else { return }
+            var context = resolutionContext
+            context.allowsBundledPlatformType = allowsBundledPlatformType
             validateTypeAnnotationTargets(
                 typeRefID: typeRefID, ownerRange: decl.range,
                 file: file, ast: ast, symbols: symbols, diagnostics: diagnostics,
-                interner: interner, filesByID: filesByID, resolutionContext: resolutionContext
+                interner: interner, filesByID: filesByID, resolutionContext: context
             )
         }
 
@@ -1733,11 +1760,11 @@ private extension DataFlowSemaPhase {
                 validate(superType.typeRef)
             }
             for param in classDecl.primaryConstructorParams {
-                validate(param.type)
+                validate(param.type, allowsBundledPlatformType: true)
             }
             for constructor in classDecl.secondaryConstructors {
                 for param in constructor.valueParams {
-                    validate(param.type)
+                    validate(param.type, allowsBundledPlatformType: true)
                 }
             }
         case let .interfaceDecl(interfaceDecl):
@@ -1745,14 +1772,14 @@ private extension DataFlowSemaPhase {
                 validate(superType)
             }
         case let .funDecl(funDecl):
-            validate(funDecl.receiverType)
+            validate(funDecl.receiverType, allowsBundledPlatformType: true)
             for param in funDecl.valueParams {
-                validate(param.type)
+                validate(param.type, allowsBundledPlatformType: true)
             }
-            validate(funDecl.returnType)
+            validate(funDecl.returnType, allowsBundledPlatformType: true)
         case let .propertyDecl(propertyDecl):
-            validate(propertyDecl.receiverType)
-            validate(propertyDecl.type)
+            validate(propertyDecl.receiverType, allowsBundledPlatformType: true)
+            validate(propertyDecl.type, allowsBundledPlatformType: true)
             validate(propertyDecl.explicitBackingField?.type)
         case let .typeAliasDecl(typeAliasDecl):
             validate(typeAliasDecl.underlyingType)
