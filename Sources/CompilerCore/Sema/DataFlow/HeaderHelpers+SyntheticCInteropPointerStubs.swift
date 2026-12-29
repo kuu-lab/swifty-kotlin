@@ -120,6 +120,11 @@ extension DataFlowSemaPhase {
                   let signature = symbols.functionSignature(for: candidate),
                   signature.parameterTypes.isEmpty, signature.returnType == types.longType,
                   signature.typeParameterSymbols.count == 1,
+                  signature.classTypeParameterCount == 0,
+                  signature.typeParameterUpperBoundsList == [[cPointedType]],
+                  signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                  signature.reifiedTypeParameterIndices.isEmpty,
+                  !signature.isSuspend, !signature.canThrow,
                   let parameter = signature.typeParameterSymbols.first,
                   let receiver = signature.receiverType,
                   case let .classType(receiverClass) = types.kind(of: receiver),
@@ -130,6 +135,7 @@ extension DataFlowSemaPhase {
                   case let .typeParam(receiverParameter) = types.kind(of: element)
             else { return false }
             return receiverParameter.symbol == parameter
+                && receiverParameter.nullability == .nonNull && receiverParameter.capture == nil
         }) { return }
         let pointerToLongFunctionName = interner.intern("toLong")
         let pointerToLongFunctionFQName = cinteropPkg + [pointerToLongFunctionName]
