@@ -1046,12 +1046,17 @@ extension LeanParser {
 
 // MARK: - CallableReferenceBranchAdaptation
 
-enum CallableReferenceBranchPathNode {
-    case block(ExprID)
-    case blockWithoutTrailingExpression(ExprID)
-    case functionReference(ExprID)
-    case propertyReference(ExprID)
-    case other(ExprID)
+struct CallableReferenceBranchPathNode {
+    enum Kind: UInt64 {
+        case block = 0
+        case blockWithoutTrailingExpression = 1
+        case functionReference = 2
+        case propertyReference = 3
+        case other = 4
+    }
+
+    let kind: Kind
+    let expression: ExprID
 }
 
 struct CallableReferenceBranchFacts {
@@ -1069,13 +1074,13 @@ struct CallableReferenceBranchAdaptationPlan {
 
 extension LeanParser {
     static func callableReferenceBranchAdaptationPlans(
-        resultIsFunctionType: Bool,
         expressionCount: Int,
         branchTypeCount: Int,
         branches: [CallableReferenceBranchFacts]
     ) -> [CallableReferenceBranchAdaptationPlan] {
         var bytes: [UInt8] = []
-        appendUInt64LE(&bytes, resultIsFunctionType ? 1 : 0)
+        // The caller has already checked that the result is a function type.
+        appendUInt64LE(&bytes, 1)
         appendUInt64LE(&bytes, UInt64(max(0, expressionCount)))
         appendUInt64LE(&bytes, UInt64(max(0, branchTypeCount)))
         appendUInt64LE(&bytes, UInt64(branches.count))
@@ -1085,27 +1090,8 @@ extension LeanParser {
             appendUInt64LE(&bytes, branch.isSubtypeOfResult ? 1 : 0)
             appendUInt64LE(&bytes, UInt64(branch.path.count))
             for node in branch.path {
-                let tag: UInt64
-                let expression: ExprID
-                switch node {
-                case let .block(id):
-                    tag = 0
-                    expression = id
-                case let .blockWithoutTrailingExpression(id):
-                    tag = 1
-                    expression = id
-                case let .functionReference(id):
-                    tag = 2
-                    expression = id
-                case let .propertyReference(id):
-                    tag = 3
-                    expression = id
-                case let .other(id):
-                    tag = 4
-                    expression = id
-                }
-                appendUInt64LE(&bytes, tag)
-                appendUInt64LE(&bytes, UInt64(UInt32(bitPattern: expression.rawValue)))
+                appendUInt64LE(&bytes, node.kind.rawValue)
+                appendUInt64LE(&bytes, UInt64(UInt32(bitPattern: node.expression.rawValue)))
             }
         }
         let result = requireLeanResult(runScan(
