@@ -1728,6 +1728,17 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.CallableReferenceTargetFFI.compute": (
+        "CallableReferenceTargetBorrowedMultiQueryScan", "kswiftk_lean_parser_choose_callable_reference_target",
+        "kswiftk_lean_callable_reference_target_compute", ["USize"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.CallableReferenceTargetFFI.readCandidate", "kswiftk_lean_callable_reference_read_candidate", ["USize"], "UInt32"),
+            ("ParserProofs.Runtime.CallableReferenceTargetFFI.expectedContextCode", "kswiftk_lean_callable_reference_expected_context", [], "IO UInt8"),
+            ("ParserProofs.Runtime.CallableReferenceTargetFFI.bindingCode", "kswiftk_lean_callable_reference_probe_binding", ["UInt8", "UInt32"], "IO UInt8"),
+            ("ParserProofs.Runtime.CallableReferenceTargetFFI.allowsUnmatched", "kswiftk_lean_callable_reference_allows_unmatched", ["UInt32"], "IO Bool"),
+        ],
+        ["words", "arg0", "state", "query1", "query2", "query3"], "UnsafeRawPointer", "const void *",
+    ),
     "ParserProofs.Runtime.NominalLayoutOrderFFI.compute": (
         "NominalLayoutOrderBorrowedMultiQueryScan", "kswiftk_lean_parser_nominal_layout_order",
         "kswiftk_lean_nominal_layout_compute", ["USize", "UInt64", "UInt64"], "IO Unit",
@@ -1812,6 +1823,7 @@ BORROWED_WORD_QUERY_INPUTS = {
     "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.NominalLayoutOrderFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt32>", "UInt32"),
+    "ParserProofs.Runtime.CallableReferenceTargetFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt32>?", "UInt32"),
 }
 
 # A buffer may have fixed-width rows followed by a second counted region.
