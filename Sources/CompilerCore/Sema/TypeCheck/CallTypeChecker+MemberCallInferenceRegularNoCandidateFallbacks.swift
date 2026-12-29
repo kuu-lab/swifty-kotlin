@@ -452,7 +452,6 @@ extension CallTypeChecker {
             return boundType
         }
 
-        let knownNames = request.knownNames
         if let result = tryInferCallableMemberPropertyInvocation(
             request, memberLookupType: memberLookupType, argTypes: argTypes,
             isClassNameReceiver: isClassNameReceiver, locals: &locals
