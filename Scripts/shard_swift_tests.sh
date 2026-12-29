@@ -63,6 +63,7 @@ USAGE
 mode=""
 list_filter=""
 list_exclude=""
+list_exclude_file=""
 tests_dir=""
 exclude_subdirectory=""
 target_prefix=""
@@ -80,6 +81,8 @@ while [[ $# -gt 0 ]]; do
             list_filter="$2"; shift 2 ;;
         --list-exclude)
             list_exclude="$2"; shift 2 ;;
+        --list-exclude-file)
+            list_exclude_file="$2"; shift 2 ;;
         --tests-dir)
             tests_dir="$2"; shift 2 ;;
         --exclude-subdirectory)
@@ -265,6 +268,7 @@ if [[ "$mode" == "dynamic" ]]; then
         swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
             | SHARD_LIST_FILTER="$list_filter" SHARD_LIST_EXCLUDE="$list_exclude" awk \
                 '$0 ~ ENVIRON["SHARD_LIST_FILTER"] && (ENVIRON["SHARD_LIST_EXCLUDE"] == "" || $0 !~ ENVIRON["SHARD_LIST_EXCLUDE"]) { print }' \
+            | if [[ -n "$list_exclude_file" ]]; then grep -Evf "$list_exclude_file"; else cat; fi \
             | sort
     )"; then
         echo "shard_swift_tests.sh: test discovery failed." >&2
