@@ -360,8 +360,14 @@ if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
   COROUTINES_JAR="${KOTLINC_COROUTINES_JAR:-$BUILD_DIR/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar}"
   if [[ ! -s "$COROUTINES_JAR" ]]; then
     mkdir -p "$(dirname "$COROUTINES_JAR")"
-    curl -fSL --retry 3 --retry-delay 2 \
-      "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" -o "$COROUTINES_JAR"
+    for attempt in 1 2 3 4 5 6; do
+      curl -fSL --retry 3 --connect-timeout 30 --max-time 120 \
+        "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" -o "$COROUTINES_JAR" && break
+      rm -f "$COROUTINES_JAR"
+      [[ $attempt -lt 6 ]] || { echo "Could not download the coroutines jar after $attempt attempts" >&2; exit 1; }
+      echo "Coroutines jar download attempt $attempt failed; retrying in $((attempt * 20))s" >&2
+      sleep $((attempt * 20))
+    done
   fi
   if command -v shasum >/dev/null 2>&1; then actual_sha="$(shasum -a 256 < "$COROUTINES_JAR" | awk '{print $1}')"
   else actual_sha="$(sha256sum < "$COROUTINES_JAR" | awk '{print $1}')"; fi
