@@ -262,6 +262,7 @@ public extension RuntimeABISpec {
         collectionMapABI.nt("__kk_map_entries", "mapRaw"),
         collectionMapABI.th("__kk_map_entries_checked", "mapRaw outThrown"),
         collectionMapABI.nt("__kk_map_keys", "mapRaw"),
+        collectionMapABI.th("__kk_map_keys_checked", "mapRaw outThrown"),
         collectionMapABI.nt("__kk_map_values", "mapRaw"),
         collectionMapABI.nt("__kk_map_iterator", "mapRaw"),
         collectionMapABI.nt("__kk_map_iterator_hasNext", "iterRaw"),

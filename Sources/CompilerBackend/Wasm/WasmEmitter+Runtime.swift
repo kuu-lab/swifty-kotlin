@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
@@ -250,7 +251,7 @@ enum WasmRuntimeHelpers {
         "__kk_map_get",
         "__kk_map_contains_key",
         "__kk_map_contains_value",
-        "__kk_map_keys",
+        "__kk_map_keys", "__kk_map_keys_checked",
         "__kk_map_values",
         "__kk_map_entries", "__kk_map_entries_checked",
         "__kk_mutable_map_put", "__kk_wasm_mutable_map_put_storage",
@@ -1917,6 +1918,13 @@ enum WasmRuntimeHelpers {
         case "__kk_map_keys":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .keys, argumentCount: argumentCount)
+        case "__kk_map_keys_checked":
+            extraLocals = 1
+            emitCheckedMapPropertyBody(
+                &code, ctx: ctx, argumentCount: argumentCount,
+                methodSlot: Int64(RuntimeCollectionInterfaceSlots.Map.keys),
+                propertyName: "keys", fallbackHelper: "__kk_map_keys"
+            )
         case "__kk_map_values":
             extraLocals = 4
             emitMapViewBody(&code, ctx: ctx, view: .values, argumentCount: argumentCount)
