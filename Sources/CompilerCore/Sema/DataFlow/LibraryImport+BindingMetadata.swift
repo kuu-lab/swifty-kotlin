@@ -271,7 +271,7 @@ extension DataFlowSemaPhase {
                                 path: path, signature: symbols.functionSignature(for: stubSymbol),
                                 name: interner.intern(interner.resolve(record.fqName.last ?? interner.intern("_")) + "$default"),
                                 packedValueParameterTypes: importedInlinePackedValueTypes(
-                                    signature, binding: binding, symbol: symbol,
+                                    signature, binding: binding,
                                     symbols: symbols, types: types, interner: interner
                                 ).map { packed in
                                     stubLeadingParameters + packed
