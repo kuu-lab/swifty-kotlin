@@ -173,10 +173,13 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        // Sequence.elementAtOrNull is a declared extension, not a compiler
-        // primitive. Legacy recovery would fabricate the API in stdlib-free
-        // contexts and can shadow visible extensions or erase argument checks.
-        if isSequenceReceiver, memberName == knownNames.elementAtOrNull {
+        // These Sequence APIs are declared extensions with no bootstrap ABI.
+        // Legacy recovery would fabricate them without a visible declaration.
+        if isSequenceReceiver,
+           memberName == knownNames.elementAtOrNull
+               || memberName == knownNames.windowed
+               || memberName == knownNames.chunked
+        {
             return false
         }
         // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
