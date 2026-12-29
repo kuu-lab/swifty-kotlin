@@ -1,6 +1,7 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Testing
+import Foundation
 
 @Suite
 struct StringPlusNominalMemberTests {
@@ -125,4 +126,83 @@ struct StringPlusNominalMemberTests {
             $0.code == "KSWIFTK-SEMA-0469" || $0.code == "KSWIFTK-TYPE-0001"
         })
     }
+
+    @Test(arguments: [
+        "bundled", "imported", "user", "same-receiver", "mixed-collision",
+        "nominal-collision", "compatibility-stub", "non-package", "unrelated-receiver",
+    ])
+    func compilerDefinedStringMemberDistinguishesNullablePackageExtension(shape: String) {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let sources = SourceManager()
+        let file = sources.addFile(
+            path: "StringFormat.kt", contents: Data(),
+            origin: shape == "user" ? .user : .bundledStdlib
+        )
+        let location = SourceLocation(file: file, offset: 0)
+        let site = SourceRange(start: location, end: location)
+        let kotlin = interner.intern("kotlin")
+        let text = interner.intern("text")
+        let string = interner.intern("String")
+        let plus = interner.intern("plus")
+        let ownerName = [kotlin, string]
+        _ = symbols.define(
+            kind: shape == "non-package" ? .class : .package, name: text,
+            fqName: [kotlin, text], declSite: nil, visibility: .public
+        )
+        let owner = symbols.define(kind: .class, name: string, fqName: ownerName, declSite: nil, visibility: .public)
+        let member = symbols.define(
+            kind: .function, name: plus, fqName: ownerName + [plus], declSite: nil,
+            visibility: .public,
+            flags: shape == "compatibility-stub" ? [.synthetic] : [.synthetic, .compilerDefinedMember]
+        )
+        symbols.setParentSymbol(owner, for: member)
+        let signature = FunctionSignature(
+            receiverType: types.stringType, parameterTypes: [types.nullableAnyType],
+            returnType: types.stringType
+        )
+        symbols.setFunctionSignature(signature, for: member)
+
+        let extensionFQName = [kotlin, text, plus]
+        let extensionSymbol = symbols.define(
+            kind: .function, name: plus, fqName: extensionFQName,
+            declSite: shape == "imported" ? nil : site, visibility: .public
+        )
+        if shape == "imported" {
+            symbols.markImportedStdlibSymbol(extensionSymbol)
+        }
+        let extensionReceiver = switch shape {
+        case "same-receiver": types.stringType
+        case "unrelated-receiver": types.makeNullable(types.charType)
+        default: types.makeNullable(types.stringType)
+        }
+        symbols.setFunctionSignature(
+            FunctionSignature(
+                receiverType: extensionReceiver, parameterTypes: [types.nullableAnyType],
+                returnType: types.stringType
+            ), for: extensionSymbol
+        )
+        if shape == "mixed-collision" || shape == "nominal-collision" {
+            let duplicate = symbols.define(
+                kind: .function, name: plus,
+                fqName: shape == "nominal-collision" ? ownerName + [plus] : extensionFQName,
+                declSite: site, visibility: .public
+            )
+            if shape == "nominal-collision" {
+                symbols.setParentSymbol(owner, for: duplicate)
+            }
+            symbols.setFunctionSignature(signature, for: duplicate)
+        }
+
+        let diagnostics = DiagnosticEngine()
+        let index = BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: ownerName, name: plus, arity: 1)])
+        index.warnSyntheticOverlaps(
+            symbols: symbols, types: types, diagnostics: diagnostics,
+            interner: interner, sourceManager: sources
+        )
+        let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
+        #expect(warnings.count == (["bundled", "imported"].contains(shape) ? 0 : 1))
+    }
+
 }
