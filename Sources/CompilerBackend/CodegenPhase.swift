@@ -347,7 +347,7 @@ public final class CodegenPhase: CompilerPhase {
         )
     }
 
-    private struct FunctionLinkInfo {
+    struct FunctionLinkInfo {
         var functionLinkNamesBySymbol: [SymbolID: String] = [:]
         var inlineFunctionSymbols: Set<SymbolID> = []
         /// `isInlineOnly` declarations (e.g. lambdas carrying a non-local
@@ -357,7 +357,7 @@ public final class CodegenPhase: CompilerPhase {
         var unemittedFunctionSymbols: Set<SymbolID> = []
     }
 
-    private func makeFunctionLinkInfo(
+    func makeFunctionLinkInfo(
         module: KIRModule,
         ctx: CompilationContext,
         fileFacadeNamesByFileID: [Int32: String]
@@ -366,21 +366,28 @@ public final class CodegenPhase: CompilerPhase {
         guard let sema = ctx.sema else {
             return info
         }
+        // Only library metadata needs these names. Runtime reflection uses
+        // the inline set, and the native emitter declares its own symbols.
+        // Preserve the early annotation lookups when imported metadata may load.
+        let includeLibraryLinks = ctx.options.emit == .library
+            || sema.symbols.hasLazySymbolMaterialization
         for decl in module.arena.declarations {
             guard case let .function(function) = decl else {
                 continue
             }
-            info.functionLinkNamesBySymbol[function.symbol] = CodegenSymbolSupport.cFunctionSymbol(
-                for: function,
-                interner: ctx.interner,
-                moduleName: ctx.options.moduleName,
-                symbols: sema.symbols,
-                fileFacadeNamesByFileID: fileFacadeNamesByFileID
-            )
+            if includeLibraryLinks {
+                info.functionLinkNamesBySymbol[function.symbol] = CodegenSymbolSupport.cFunctionSymbol(
+                    for: function,
+                    interner: ctx.interner,
+                    moduleName: ctx.options.moduleName,
+                    symbols: sema.symbols,
+                    fileFacadeNamesByFileID: fileFacadeNamesByFileID
+                )
+            }
             if function.isInline {
                 info.inlineFunctionSymbols.insert(function.symbol)
             }
-            if function.isInlineOnly {
+            if includeLibraryLinks && function.isInlineOnly {
                 info.unemittedFunctionSymbols.insert(function.symbol)
             }
         }
