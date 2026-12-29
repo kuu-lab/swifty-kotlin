@@ -5816,6 +5816,12 @@ private fun caseObjectArrayEqualityThrows() {
     println(Objects.equals(null, a))
     try { println(Objects.equals(a, b)) }
     catch (caught: IllegalStateException) { println("objects-equals:${caught === failure}:${a.calls}") }
+    println(Objects.deepEquals(a, a))
+    println(Objects.deepEquals(null, a))
+    try { println(Objects.deepEquals(a, b)) }
+    catch (caught: IllegalStateException) { println("objects-deep-equals:${caught === failure}:${a.calls}") }
+    try { println(Objects.deepEquals(left, nullRight)) }
+    catch (caught: IllegalStateException) { println("objects-deep-null:${caught === failure}:${a.calls}") }
     println(b.calls)
     println(intArrayOf(1, 2).contentEquals(intArrayOf(1, 2)))
     println(Arrays.mismatch(intArrayOf(1, 2), intArrayOf(1, 3)))

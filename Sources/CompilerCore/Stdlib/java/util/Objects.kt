@@ -93,6 +93,6 @@ public object Objects {
             }
             return true
         }
-        return objectsEquals(a, b)
+        return __objectValuesEqual(a, b)
     }
 }
