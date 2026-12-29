@@ -1383,12 +1383,30 @@ extension CallLowerer {
             // point expecting a different argument shape.
             let hasHOFLambdaArg = args.contains { sema.bindings.isCollectionHOFLambdaExpr($0.expr) }
             var resolvedViaGeneralCollectionFallback = false
+            var usesSpecializedRangeLink = false
             let resolvedCalleeName: InternedString
             if let chosen,
                let externalLinkName = sema.symbols.externalLinkName(for: chosen),
                !externalLinkName.isEmpty
             {
-                resolvedCalleeName = interner.intern(externalLinkName)
+                let declaredLink = interner.intern(externalLinkName)
+                // A linked OpenEndRange member names the generic carrier ABI.
+                // Reuse the direct call's typed representation decision before
+                // emitting a safe call's non-null arm.
+                if let specializedLink = closedRangeInterfaceRuntimeName(
+                    memberName: calleeStr,
+                    receiverExpr: receiverExpr,
+                    receiverType: nonNullSafeReceiverType,
+                    chosenCallee: chosen,
+                    requireLinkedOpenEndRangeMember: true,
+                    sema: sema,
+                    interner: interner
+                ), specializedLink != declaredLink {
+                    resolvedCalleeName = specializedLink
+                    usesSpecializedRangeLink = true
+                } else {
+                    resolvedCalleeName = declaredLink
+                }
             } else if chosen == nil, isNonPrimitiveReceiver {
                 // The ordinary unresolved-member resolver owns the coroutine
                 // compatibility ABI as well as the receiver classification.
@@ -1475,6 +1493,7 @@ extension CallLowerer {
             } ?? false
             if !isSuperCall,
                !isRuntimeRangeReceiver,
+               !usesSpecializedRangeLink,
                let chosen,
                (!hasExternalLink
                    || isClockRuntimeVirtualBridge(chosen, sema: sema)
@@ -1530,7 +1549,7 @@ extension CallLowerer {
                 }
             } else {
                 instructions.append(.call(
-                    symbol: chosen,
+                    symbol: usesSpecializedRangeLink ? nil : chosen,
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,

@@ -55,7 +55,11 @@ struct LinkedOpenEndRangeSafeCallTests {
                 let name = kind + suffix
                 let function = try #require(functions.first { interner.resolve($0.name) == name })
                 let calls = function.body.enumerated().compactMap { index, instruction -> (Int, String, SymbolID?)? in
-                    guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { return nil }
+                    guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, _, _) = instruction else { return nil }
+                    if interner.resolve(callee) == link {
+                        #expect(arguments.count == (suffix.hasSuffix("Contains") ? 2 : 1), "\(name)")
+                        #expect(result != nil && !canThrow && thrownResult == nil, "\(name)")
+                    }
                     return (index, interner.resolve(callee), symbol)
                 }
                 let matched = calls.filter { $0.1 == link }
@@ -84,8 +88,12 @@ struct LinkedOpenEndRangeSafeCallTests {
             }
             #expect(calls.count == 1, "\(name)")
             for symbol in calls {
-                let file = try #require(sema.symbols.sourceFileID(for: symbol))
-                #expect(ctx.sourceManager.origin(of: file) == .user)
+                let signature = try #require(sema.symbols.functionSignature(for: symbol))
+                #expect(signature.receiverType != nil)
+                #expect(signature.parameterTypes == [sema.types.stringType])
+                #expect(signature.returnType == sema.types.stringType)
+                #expect(sema.symbols.symbol(symbol)?.fqName != prefix + [interner.intern("contains")])
+                #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == symbol })
             }
         }
     }
