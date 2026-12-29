@@ -238,12 +238,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsAssignmentInCondition(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -265,12 +260,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsMalformedWhenHeader(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -285,12 +275,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsNonExpressionWhenSubject(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -305,12 +290,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsAssignmentInWhenSubjectVariableInitializer(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -329,12 +309,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func acceptsComparisonInCondition(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
@@ -361,12 +336,7 @@ struct AssignmentInValuePositionTests {
     ])
     func rejectsAssignmentOperatorInExpressionSlice(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -399,12 +369,7 @@ struct AssignmentInValuePositionTests {
     ])
     func acceptsStatementPositionAssignmentsAndNamedArguments(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)

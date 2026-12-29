@@ -210,12 +210,7 @@ struct CallSiteTypeArgumentListTests {
     {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let expr = try #require(parser.parse())
         return (expr, arena, parser, lexed.interner, lexed.diagnostics)
     }
@@ -305,12 +300,7 @@ struct CallSiteTypeArgumentListTests {
     func malformedTypeArgumentListsStayRejected(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = parser.parse()
 
         #expect(lexed.diagnostics.hasError || parser.current() != nil,

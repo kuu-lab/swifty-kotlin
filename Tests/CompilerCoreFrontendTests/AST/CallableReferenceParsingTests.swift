@@ -35,12 +35,7 @@ struct CallableReferenceParsingTests {
     func explicitTypeReceiverPreservesTypeArguments(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         guard case let .callableRef(receiver, member, range) = arena.expr(exprID) else {
             Issue.record("Expected a callable reference, not a comparison.")
@@ -72,12 +67,7 @@ struct CallableReferenceParsingTests {
         let source = "(Int.() -> String)::baz"
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         guard case let .callableRef(receiver, member, range) = arena.expr(exprID) else {
             Issue.record("Expected a callable reference to the function type.")
@@ -111,12 +101,7 @@ struct CallableReferenceParsingTests {
     func ordinaryExpressionsDoNotAcquireTypeReceivers(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = try #require(parser.parse())
         #expect(lexed.diagnostics.diagnostics.isEmpty)
         #expect(parser.current() == nil)
@@ -156,12 +141,7 @@ struct CallableReferenceParsingTests {
     func missingMemberReportsParseError(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = parser.parse()
 
         #expect(lexed.diagnostics.diagnostics.count == 1)
@@ -178,12 +158,7 @@ struct CallableReferenceParsingTests {
     func missingMemberInsideArgumentListReportsOnce(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = parser.parse()
 
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first)
@@ -230,12 +205,7 @@ struct CallableReferenceParsingTests {
     func validMemberPreservesCallableReference(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let exprID = try #require(parser.parse())
         guard case let .callableRef(receiver, member, range) = arena.expr(exprID) else {
             Issue.record("Expected a callable reference.")
@@ -279,12 +249,7 @@ struct CallableReferenceParsingTests {
     func directCallOnCallableReferenceReportsReservedSyntax(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = parser.parse()
 
         #expect(lexed.diagnostics.diagnostics.contains {
@@ -301,12 +266,7 @@ struct CallableReferenceParsingTests {
     func parenthesizedOrNonCallCallableReferenceStaysLegal(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = try #require(parser.parse())
 
         #expect(lexed.diagnostics.diagnostics.isEmpty)
