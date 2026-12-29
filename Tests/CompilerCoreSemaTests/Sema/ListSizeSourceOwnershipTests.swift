@@ -140,13 +140,15 @@ struct ListSizeSourceOwnershipTests {
                     #expect(!hasCall(reader, named: "__kk_list_size_checked"))
                 }
             }
-            let references = sema.bindings.callableReferenceBindings.filter { id, _ in
-                isUserSourceExpr(id, in: ctx)
-            }.values
+            let references = allExprIDs(in: ast) { id, expr in
+                guard case let .callableRef(_, member, _) = expr else { return false }
+                return member == name && isUserSourceExpr(id, in: ctx)
+            }
             #expect(references.count == 2)
             for reference in references {
-                #expect(reference.chosenCallee == property
-                    || sema.symbols.accessorOwnerProperty(for: reference.chosenCallee) == property)
+                let target = try #require(sema.bindings.identifierSymbol(for: reference))
+                #expect(sema.bindings.callableRefKind(for: reference) == .propertyRef)
+                #expect(target == property || sema.symbols.accessorOwnerProperty(for: target) == property)
             }
             if linked {
                 let getterFunctions = functions.filter { hasCall($0, named: "__kk_list_size_checked", throwing: true) }
