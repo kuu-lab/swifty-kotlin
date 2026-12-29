@@ -77,6 +77,11 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
         throwError "borrowed scan requires explicit bounded machine-width inputs"
       parameters := parameters ++ [field.toString]
       result := tail
+    | .forallE _ (.app (.const array _) (.const value [])) tail .default =>
+      unless array == ``Array && value == ``UInt32 do
+        throwError "borrowed scan requires an audited array input"
+      parameters := parameters ++ ["Array UInt32"]
+      result := tail
     | _ => break
   match result with
   | .const value [] =>
@@ -88,6 +93,10 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     unless io == ``IO && [``UInt64, ``UInt32, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
     return (parameters, "IO " ++ value.toString)
+  | .app (.const io _) (.app (.const array _) (.app (.app (.const prod _) (.const first [])) (.const second []))) =>
+    unless io == ``IO && array == ``Array && prod == ``Prod && first == ``UInt32 && second == ``Bool do
+      throwError "borrowed scan requires an audited array product result"
+    return (parameters, "IO (Array (UInt32 × Bool))")
   | .app (.const io _) (.app (.const array _) (.const value [])) =>
     unless io == ``IO && array == ``Array && value == ``UInt32 do
       throwError "borrowed scan requires an audited array result"
@@ -118,7 +127,9 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     throwError "borrowedQueryScan callback must belong to the operation's imported module"
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
   let (queryParameters, queryResult) ← describeBorrowedMachineFunction (← getConstInfo callbackName).type
-  unless (parameters == ["USize", "UInt32"] && result == "IO (Array UInt32)" &&
+  unless (parameters == ["USize", "Array UInt32"] && result == "IO (Array UInt32)" &&
+      queryParameters == ["USize", "UInt32"] && queryResult == "IO (Array (UInt32 × Bool))") ||
+      (parameters == ["USize", "UInt32"] && result == "IO (Array UInt32)" &&
       queryParameters == ["USize", "UInt32", "Bool"] && queryResult == "IO (Array UInt32)") ||
       (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||

@@ -261,13 +261,16 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.InlineRecursiveCallees
 
-namespace ParserProofs.InlineSnapshotScheduling
+namespace ParserProofs.Runtime.InlineSnapshotSchedulingFFI
+
+open ParserProofs.InlineSnapshotScheduling
 
 @[extern "kswiftk_lean_inline_snapshot_read_dependencies"]
-opaque readDependencies (context : USize) (symbol : Symbol) : IO (Array Dependency)
+opaque readDependencies (context : USize) (symbol : UInt32) : IO (Array (UInt32 × Bool))
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.InlineSnapshotSchedulingFFI.scheduleSnapshots ParserProofs.Runtime.InlineSnapshotSchedulingFFI.readDependencies
 @[export kswiftk_lean_inline_snapshot_schedule]
-def scheduleSnapshots (context : USize) (roots : Array Symbol) : IO (Array Symbol) :=
+def scheduleSnapshots (context : USize) (roots : Array UInt32) : IO (Array UInt32) :=
   schedule roots (readDependencies context)
 
-end ParserProofs.InlineSnapshotScheduling
+end ParserProofs.Runtime.InlineSnapshotSchedulingFFI

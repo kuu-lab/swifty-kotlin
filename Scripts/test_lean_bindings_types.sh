@@ -1311,6 +1311,30 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong array element width")
 
+snapshot_array_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
+ 'signature': {'abi': 'borrowedQueryScan',
+               'callback': {'function': 'ParserProofs.Runtime.InlineSnapshotSchedulingFFI.readDependencies',
+                            'parameters': ['USize', 'UInt32'],
+                            'result': 'IO (Array (UInt32 × Bool))'},
+               'function': 'ParserProofs.Runtime.InlineSnapshotSchedulingFFI.scheduleSnapshots',
+               'parameters': ['USize', 'Array UInt32'],
+               'result': 'IO (Array UInt32)'}}
+Generate.generate([override_array_op, snapshot_array_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static bool kswiftk_borrowed_emit_u32_array(") == 1
+assert dispatch.count("static lean_object *kswiftk_borrowed_query_pair(") == 1
+assert "kswiftk_borrowed_query_pair(lean_box_uint32(symbol), lean_box(flag != 0))" in dispatch
+assert "UnsafePointer<UInt32>?, Int, UnsafeMutableRawPointer, Scan, Emit" in swift
+bad = json.loads(json.dumps(snapshot_array_op))
+bad["signature"]["callback"]["result"] = "IO (Array (UInt64 × Bool))"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowed array query shape" in str(error)
+else:
+    raise AssertionError("accepted wrong dependency pair layout")
+
 sam_output_op = {'module': 'ParserProofs.Runtime.BorrowedTokenTests',
  'signature': {'abi': 'borrowedMultiQueryScan',
                'callbacks': [{'function': 'ParserProofs.Runtime.FunctionValueSAMFFI.query',
@@ -2247,6 +2271,21 @@ def run (context : USize) (index : UInt64) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.KlibPublicSignatureFFI
 
+namespace ParserProofs.Runtime.InlineSnapshotSchedulingFFI
+@[extern "kswiftk_lean_inline_snapshot_read_dependencies"]
+opaque readDependencies (context : USize) (symbol : UInt32) : IO (Array (UInt32 × Bool))
+@[export kswiftk_lean_inline_snapshot_schedule]
+def scheduleSnapshots (context : USize) (roots : Array UInt32) : IO (Array UInt32) := do
+  let mut result : Array UInt32 := #[]
+  for root in roots do
+    if root == 0 then throw (IO.userError "fixture error")
+    let dependencies ← readDependencies context root
+    for (symbol, flag) in dependencies do
+      if flag then result := result.push symbol
+    result := result.push root
+  return result
+end ParserProofs.Runtime.InlineSnapshotSchedulingFFI
+
 namespace ParserProofs.Runtime.NearestOverrideCandidatesFFI
 @[extern "kswiftk_lean_nearest_override_read_members"]
 opaque readMembers (context : USize) (owner : UInt32) (wantMatches : Bool) : IO (Array UInt32)
@@ -2490,6 +2529,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
+#describe borrowedQueryScan ParserProofs.Runtime.InlineSnapshotSchedulingFFI.scheduleSnapshots ParserProofs.Runtime.InlineSnapshotSchedulingFFI.readDependencies
 #describe borrowedQueryScan ParserProofs.Runtime.NearestOverrideCandidatesFFI.compute ParserProofs.Runtime.NearestOverrideCandidatesFFI.readMembers
 #describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionValueSAMFFI.plan ParserProofs.Runtime.FunctionValueSAMFFI.query ParserProofs.Runtime.FunctionValueSAMFFI.writeBinding
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute ParserProofs.Runtime.ConstraintSolutionSelectionFFI.readInput ParserProofs.Runtime.ConstraintSolutionSelectionFFI.lowerCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.upperCandidate ParserProofs.Runtime.ConstraintSolutionSelectionFFI.isSubtype ParserProofs.Runtime.ConstraintSolutionSelectionFFI.emitDecision
@@ -2605,6 +2645,7 @@ extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
+extern lean_object *kswiftk_lean_inline_snapshot_schedule(size_t, lean_object *);
 extern lean_object *kswiftk_lean_nearest_override_compute(size_t, uint32_t);
 extern lean_object *kswiftk_lean_function_value_sam_plan(size_t, uint8_t, uint64_t);
 extern lean_object *kswiftk_lean_constraint_solution_compute(size_t, size_t, uint32_t);
@@ -3935,6 +3976,36 @@ withUnsafeMutablePointer(to:&klibPublicState) { state in
     state.pointee = KlibPublicState(tag:255,write:true)
     precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
     precondition(state.pointee.trace == [UInt64.max,8])
+}
+let snapshotArray = InlineSnapshotBorrowedArrayQuery(resolve: LeanParser.resolve)!
+struct SnapshotArrayState { var trace:[UInt32] = []; var emitted:[UInt32] = [] }
+let snapshotScan: InlineSnapshotBorrowedArrayQuery.Scan = { p,symbol,output,append in
+    p.assumingMemoryBound(to:SnapshotArrayState.self).pointee.trace.append(symbol)
+    append(output,UInt32.max,0)
+    append(output,symbol-1,255)
+    append(output,symbol-1,1)
+}
+let snapshotEmit: InlineSnapshotBorrowedArrayQuery.Emit = { p,symbol in
+    p.assumingMemoryBound(to:SnapshotArrayState.self).pointee.emitted.append(symbol)
+}
+var snapshotState = SnapshotArrayState()
+withUnsafeMutablePointer(to:&snapshotState) { state in
+    failPreparation(1)
+    precondition(snapshotArray.call(nil,0,state,snapshotScan,snapshotEmit) == 0)
+    failPreparation(0)
+    precondition(snapshotArray.call(nil,0,state,snapshotScan,snapshotEmit) == 1)
+    precondition(snapshotArray.call(nil,1,state,snapshotScan,snapshotEmit) == 0)
+    precondition(state.pointee.trace.isEmpty && state.pointee.emitted.isEmpty)
+    [UInt32.max,0].withUnsafeBufferPointer { words in
+        precondition(snapshotArray.call(words.baseAddress,words.count,state,snapshotScan,snapshotEmit) == 0)
+        precondition(state.pointee.trace == [UInt32.max] && state.pointee.emitted.isEmpty)
+    }
+    [UInt32.max,2].withUnsafeBufferPointer { words in
+        state.pointee.trace.removeAll()
+        precondition(snapshotArray.call(words.baseAddress,words.count,state,snapshotScan,snapshotEmit) == 1)
+        precondition(state.pointee.trace == [UInt32.max,2])
+        precondition(state.pointee.emitted == [UInt32.max-1,UInt32.max-1,UInt32.max,1,1,2])
+    }
 }
 let overrideArray = NearestOverrideCandidatesBorrowedArrayQuery(resolve: LeanParser.resolve)!
 struct OverrideArrayState { var trace:[UInt64] = []; var emitted:[UInt32] = [] }

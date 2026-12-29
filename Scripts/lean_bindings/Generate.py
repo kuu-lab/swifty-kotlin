@@ -1674,6 +1674,11 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
 # Owned Lean arrays are traversed only while the IO result is alive.
 # Keep the host callbacks synchronous and retain exact status widths.
 BORROWED_ARRAY_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.InlineSnapshotSchedulingFFI.scheduleSnapshots": (
+        "InlineSnapshotBorrowedArrayQuery", "kswiftk_lean_parser_inline_snapshot_schedule",
+        "kswiftk_lean_inline_snapshot_schedule", "ParserProofs.Runtime.InlineSnapshotSchedulingFFI.readDependencies",
+        "kswiftk_lean_inline_snapshot_read_dependencies", "appendPair", "uint8_t", "UInt8",
+    ),
     "ParserProofs.Runtime.NearestOverrideCandidatesFFI.compute": (
         "NearestOverrideCandidatesBorrowedArrayQuery", "kswiftk_lean_parser_nearest_override_candidates",
         "kswiftk_lean_nearest_override_compute", "ParserProofs.Runtime.NearestOverrideCandidatesFFI.readMembers",
@@ -1699,36 +1704,68 @@ BORROWED_ARRAY_EMIT_HELPER = [
 def borrowed_array_query(op):
     function = op["function"]
     name, entry, compute, callback, query, shape, c_result, swift_result = BORROWED_ARRAY_QUERY_EXPORTS[function]
+    parameters, query_parameters, query_result = {
+        "counted": (["USize", "UInt32"], ["USize", "UInt32", "Bool"], "IO (Array UInt32)"),
+        "appendPair": (["USize", "Array UInt32"], ["USize", "UInt32"], "IO (Array (UInt32 × Bool))"),
+    }[shape]
     if (set(op) != {"abi", "function", "parameters", "result", "callback"}
-            or op["parameters"] != ["USize", "UInt32"] or op["result"] != "IO (Array UInt32)"
-            or op["callback"] != {"function": callback, "parameters": ["USize", "UInt32", "Bool"], "result": "IO (Array UInt32)"}
-            or shape != "counted"):
+            or op["parameters"] != parameters or op["result"] != "IO (Array UInt32)"
+            or op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}):
         raise ValueError(f"unsupported borrowed array query shape: {function}")
     context = f"kswiftk_{name}_context"
-    c = [
-        "",
-        f"typedef struct {{ void *state; size_t (*load)(void *, uint32_t, uint8_t); uint32_t (*read)(void *, size_t); }} {context};",
-        f"lean_object *{query}(size_t context, uint32_t owner, uint8_t matches) {{",
-        f"    const {context} *callbacks = (const {context} *)context;",
-        '    if (!callbacks->load) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array loader")));',
-        "    size_t count = callbacks->load(callbacks->state, owner, matches);",
-        '    if (count != 0 && !callbacks->read) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array reader")));',
-        "    lean_object *array = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));",
-        "    for (size_t i = 0; i < count; ++i) array = lean_array_push(array, lean_box_uint32(callbacks->read(callbacks->state, i)));",
-        "    return lean_io_result_mk_ok(array);",
-        "}",
-        f"{c_result} {entry}(uint32_t owner, void *state, size_t (*load)(void *, uint32_t, uint8_t), uint32_t (*read)(void *, size_t), void (*emit)(void *, uint32_t)) {{",
-        "    if (!kswiftk_lean_bridge_prepare_thread()) return 0;",
-        f"    {context} callbacks = {{state, load, read}};",
-        f"    return kswiftk_borrowed_emit_u32_array({compute}((size_t)&callbacks, owner), state, emit);",
-        "}",
-    ]
-    aliases = [
-        "    typealias Load = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Int",
-        "    typealias Read = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
-        "    typealias Emit = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void",
-    ]
-    types = {"owner": "UInt32", "state": "UnsafeMutableRawPointer", "load": "Load", "read": "Read", "emit": "Emit"}
+    if shape == "counted":
+        c = [
+            "",
+            f"typedef struct {{ void *state; size_t (*load)(void *, uint32_t, uint8_t); uint32_t (*read)(void *, size_t); }} {context};",
+            f"lean_object *{query}(size_t context, uint32_t owner, uint8_t matches) {{",
+            f"    const {context} *callbacks = (const {context} *)context;",
+            '    if (!callbacks->load) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array loader")));',
+            "    size_t count = callbacks->load(callbacks->state, owner, matches);",
+            '    if (count != 0 && !callbacks->read) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing array reader")));',
+            "    lean_object *array = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));",
+            "    for (size_t i = 0; i < count; ++i) array = lean_array_push(array, lean_box_uint32(callbacks->read(callbacks->state, i)));",
+            "    return lean_io_result_mk_ok(array);",
+            "}",
+            f"{c_result} {entry}(uint32_t owner, void *state, size_t (*load)(void *, uint32_t, uint8_t), uint32_t (*read)(void *, size_t), void (*emit)(void *, uint32_t)) {{",
+            "    if (!kswiftk_lean_bridge_prepare_thread()) return 0;",
+            f"    {context} callbacks = {{state, load, read}};",
+            f"    return kswiftk_borrowed_emit_u32_array({compute}((size_t)&callbacks, owner), state, emit);",
+            "}",
+        ]
+        aliases = [
+            "    typealias Load = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Int",
+            "    typealias Read = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
+            "    typealias Emit = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void",
+        ]
+        types = {"owner": "UInt32", "state": "UnsafeMutableRawPointer", "load": "Load", "read": "Read", "emit": "Emit"}
+    else:
+        c = [
+            "",
+            f"typedef struct {{ void *state; void (*scan)(void *, uint32_t, void *, void (*)(void *, uint32_t, uint8_t)); }} {context};",
+            f"static void {context}_append(void *output, uint32_t symbol, uint8_t flag) {{",
+            "    lean_object **array = output;",
+            "    *array = lean_array_push(*array, kswiftk_borrowed_query_pair(lean_box_uint32(symbol), lean_box(flag != 0)));",
+            "}",
+            f"lean_object *{query}(size_t context, uint32_t symbol) {{",
+            f"    const {context} *callbacks = (const {context} *)context;",
+            "    lean_object *array = lean_mk_empty_array();",
+            f"    callbacks->scan(callbacks->state, symbol, &array, {context}_append);",
+            "    return lean_io_result_mk_ok(array);",
+            "}",
+            f"{c_result} {entry}(const uint32_t *roots, size_t count, void *state, void (*scan)(void *, uint32_t, void *, void (*)(void *, uint32_t, uint8_t)), void (*emit)(void *, uint32_t)) {{",
+            "    if ((count != 0 && !roots) || !scan || !emit || !kswiftk_lean_bridge_prepare_thread()) return 0;",
+            "    lean_object *input = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));",
+            "    for (size_t i = 0; i < count; ++i) input = lean_array_push(input, lean_box_uint32(roots[i]));",
+            f"    {context} callbacks = {{state, scan}};",
+            f"    return kswiftk_borrowed_emit_u32_array({compute}((size_t)&callbacks, input), state, emit);",
+            "}",
+        ]
+        aliases = [
+            "    typealias Append = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt8) -> Void",
+            "    typealias Scan = @convention(c) (UnsafeMutableRawPointer, UInt32, UnsafeMutableRawPointer, Append) -> Void",
+            "    typealias Emit = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void",
+        ]
+        types = {"roots": "UnsafePointer<UInt32>?", "count": "Int", "state": "UnsafeMutableRawPointer", "scan": "Scan", "emit": "Emit"}
     return c, borrowed_entry_swift(name, entry, aliases, list(types), types,
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
 
@@ -2555,9 +2592,11 @@ def generate(operations, out):
         c_decls.extend(borrowed_word_query_helper(word_type))
     if any(function in BORROWED_WORD_QUERY_OUTPUTS for function in borrowed_multi_queries):
         c_decls.extend(BORROWED_WORD_OUTPUT_HELPER)
-    if any(callback["result"] in QUERY_PRODUCT_RESULTS for operation in operations
-           if operation["signature"]["abi"] == "borrowedMultiQueryScan"
-           for callback in operation["signature"]["callbacks"]):
+    if (any(callback["result"] in QUERY_PRODUCT_RESULTS for operation in operations
+            if operation["signature"]["abi"] == "borrowedMultiQueryScan"
+            for callback in operation["signature"]["callbacks"])
+            or any(BORROWED_ARRAY_QUERY_EXPORTS[function][5] == "appendPair" for function in borrowed_queries
+                   if function in BORROWED_ARRAY_QUERY_EXPORTS)):
         c_decls.extend(BORROWED_QUERY_PAIR_HELPER)
     if any(function in BORROWED_ARRAY_QUERY_EXPORTS for function in borrowed_queries):
         c_decls.extend(BORROWED_ARRAY_EMIT_HELPER)
