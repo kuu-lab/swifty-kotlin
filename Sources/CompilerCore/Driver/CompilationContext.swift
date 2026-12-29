@@ -41,6 +41,8 @@ public final class CompilationContext: @unchecked Sendable {
     /// Synthetic JDK platform declarations registered before classpath import.
     /// Kept separate from catalog ownership and ordinary imported stubs.
     var jvmJDKPlatformDeclarationFiles: Set<FileID> = []
+    /// Actual authored catalog FileID for each explicitly linked JDK nominal.
+    var jvmCatalogJDKNominalFiles: [String: FileID] = [:]
     package var androidResourceLink: AndroidResourceLink?
     package var androidBuildInputs: AndroidBuildInputs?
     /// `R` classes to dex: the app's (unless a classpath entry provides
