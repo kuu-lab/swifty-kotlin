@@ -397,7 +397,7 @@ struct ArrayFillRangeTests {
 
     @Test
     func rangeDefaultsAndProjectionBoundaries() throws {
-        let ctx = context("""
+        let source = """
         fun clear(xs: Array<Any?>) { xs.fill(null, 1, 2) }
         fun defaults(xs: Array<String>) {
             xs.fill("x")
@@ -405,36 +405,78 @@ struct ArrayFillRangeTests {
             xs.fill("x", fromIndex = 1)
             xs.fill(toIndex = 2, element = "x", fromIndex = 1)
         }
+        fun contra(xs: Array<in String>) { xs.fill("a"); xs.fill("b", 0, 1) }
+        fun contraNullable(xs: Array<in String?>) { xs.fill(null) }
+        fun safe(xs: Array<String>?) { xs?.fill("a") }
+        fun safeContra(xs: Array<in String?>?) { xs?.fill(null) }
+        fun bottom(xs: Array<out String>) { xs.fill(error("unreachable")) }
+        fun bottomStar(xs: Array<*>) { xs.fill(error("unreachable")) }
+        fun bottomSafe(xs: Array<out String>?) { xs?.fill(error("unreachable")) }
+        fun lexical(xs: Array<out String>): String {
+            fun Array<out String>.fill(element: String): String = element
+            return xs.fill("a")
+        }
         fun main() {}
         fun badElement(xs: Array<String>) { xs.fill(1, 0, 1) }
         fun badProjection(xs: Array<out String>) { xs.fill("x", 0, 1) }
         fun badStar(xs: Array<*>) { xs.fill(null, 0, 1) }
         fun badDefault(xs: Array<out String>) { xs.fill("x") }
         fun badNullable(xs: Array<out String?>) { xs.fill(null, 0, 1) }
-        """, useStdlibLibrary: false)
+        fun badContraNull(xs: Array<in String>) { xs.fill(null) }
+        fun badContraNullable(xs: Array<in String>, value: String?) { xs.fill(value) }
+        fun badNamed(xs: Array<String>) { xs.fill(value = "x") }
+        fun badSafeOut(xs: Array<out String>?) { xs?.fill("x") }
+        fun badSafeStar(xs: Array<*>?) { xs?.fill(null) }
+        """
+        let ctx = context(source, useStdlibLibrary: false)
         try runSema(ctx)
+        let expectedErrors = Set(source.split(separator: "\n").enumerated().compactMap { index, line in
+            line.hasPrefix("fun bad") ? index + 1 : nil
+        })
         let errorLines = Set(ctx.diagnostics.diagnostics.compactMap { diagnostic -> Int? in
             guard diagnostic.severity == .error, let range = diagnostic.primaryRange else { return nil }
             return ctx.sourceManager.lineColumn(of: range.start).line
         })
-        #expect(errorLines == [9, 10, 11, 12, 13])
+        #expect(errorLines == expectedErrors)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let calls = memberCallExprIDs(named: "fill", in: ast, interner: ctx.interner)
-            .filter {
-                guard isUserSourceExpr($0, in: ctx), let range = ast.arena.exprRange($0) else { return false }
-                return ctx.sourceManager.lineColumn(of: range.start).line < 9
+        let firstBad = try #require(expectedErrors.min())
+        let fill = ctx.interner.intern("fill")
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx), let expr = ast.arena.expr(id),
+                  let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.lineColumn(of: range.start).line < firstBad
+            else { return nil }
+            switch expr {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return name == fill ? id : nil
+            default:
+                return nil
             }
-        #expect(calls.count == 5)
+        }
+        #expect(calls.count == 14)
+        var bundledCount = 0
+        var lexicalCount = 0
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
-            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            if signature.returnType == sema.types.stringType {
+                lexicalCount += 1
+                #expect(signature.parameterTypes == [sema.types.stringType])
+                continue
+            }
+            bundledCount += 1
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
+            #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
             #expect(signature.returnType == sema.types.unitType)
             #expect(signature.valueParameterSymbols.compactMap {
                 sema.symbols.symbol($0).map { ctx.interner.resolve($0.name) }
             } == ["element", "fromIndex", "toIndex"])
         }
+        #expect(bundledCount == 13)
+        #expect(lexicalCount == 1)
     }
 
     @Test
