@@ -897,6 +897,72 @@ extension CallTypeChecker {
         return nonNullType
     }
 
+    /// A known lexical receiver-function value belongs to the ordinary call
+    /// tower before legacy member recovery tries to infer a contextual lambda.
+    /// Only inspect argument types already available without inference.
+    func prefersOrdinaryLocalExtensionCallable(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        locals: LocalBindings
+    ) -> Bool {
+        let sema = request.sema
+        guard request.explicitTypeArgs.isEmpty,
+              !request.args.isEmpty || request.ast.arena.isExplicitCall(request.id),
+              let local = locals[request.calleeName], local.isInitialized,
+              let symbol = sema.symbols.symbol(local.symbol),
+              symbol.kind == .local || symbol.kind == .valueParameter,
+              case let .functionType(function) = sema.types.kind(of: local.type),
+              let declaredReceiver = function.receiver,
+              sema.types.isSubtype(
+                  request.safeCall ? sema.types.makeNonNullable(receiverType) : receiverType,
+                  declaredReceiver
+              )
+        else { return false }
+        if case .superRef = request.ast.arena.expr(request.receiverID) { return false }
+        var argumentTypes: [TypeID] = []
+        for (index, argument) in request.args.enumerated() {
+            switch request.ast.arena.expr(argument.expr) {
+            case let .lambdaLiteral(parameters, _, _, _):
+                // Arity alone cannot establish applicability when the lambda
+                // explicitly declares a different input type.
+                if request.ast.arena.lambdaParamTypeRefs(for: argument.expr)?.contains(where: { $0 != nil }) == true {
+                    guard function.params.indices.contains(index),
+                          let callback = callableArgumentFunctionType(function.params[index], ctx: request.ctx),
+                          callback.params.count == parameters.count,
+                          let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
+                              argument.expr, ctx: request.ctx, paramCount: parameters.count
+                          ),
+                          zip(callback.params, annotations).allSatisfy({ expected, annotation in
+                              annotation.map {
+                                  !typeContainsErrorType($0, sema: sema) && sema.types.isSubtype(expected, $0)
+                              } ?? true
+                          })
+                    else { return false }
+                }
+                // The ordinary invocation will infer the actual callback body.
+                argumentTypes.append(sema.types.anyType)
+            case .callableRef:
+                argumentTypes.append(sema.types.anyType)
+            case let .nameRef(name, _) where locals[name]?.isInitialized == true
+                && locals[name]?.isMutable == false:
+                guard let value = locals[name],
+                      !locals.delegatedLocalSymbols.contains(value.symbol),
+                      !typeContainsErrorType(value.type, sema: sema)
+                else { return false }
+                argumentTypes.append(value.type)
+            default:
+                guard let type = sema.bindings.exprType(for: argument.expr),
+                      !typeContainsErrorType(type, sema: sema)
+                else { return false }
+                argumentTypes.append(type)
+            }
+        }
+        return callableValueAcceptsArgumentShape(
+            function, site: .boundValue, request: request,
+            argTypes: argumentTypes, locals: locals
+        )
+    }
+
     func inferLexicalExtensionCallableInvocation(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
