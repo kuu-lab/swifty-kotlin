@@ -77,7 +77,7 @@ struct ImportedStdlibIndexMergeTests {
         let symbols = SymbolTable()
         let types = TypeSystem()
         types.symbolTable = symbols
-        let kotlin = phase.ensureKotlinPackage(symbols: symbols, interner: interner)
+        let kotlin = phase.ensurePackage(path: ["kotlin"], symbols: symbols, interner: interner)
         phase.registerSyntheticAnyStub(symbols: symbols, types: types, interner: interner, kotlinPkg: kotlin)
         let any = try #require(types.anyClassSymbol)
         #expect(symbols.symbol(any)?.fqName == kotlin + [interner.intern("Any")])
