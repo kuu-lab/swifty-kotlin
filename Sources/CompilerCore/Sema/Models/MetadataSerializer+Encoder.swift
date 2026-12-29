@@ -243,8 +243,9 @@ package final class MetadataEncoder {
             }
             .map { $0.symbol }
 
-        let exportedSymbolIDs = Set(exported.map(\.id))
+        let exportedSymbolIDs = Set(exported.lazy.map(\.id))
         var records: [MetadataRecord] = []
+        records.reserveCapacity(exported.count)
         for symbol in exported {
             if runtimeReflectionOnly {
                 records.append(buildRuntimeReflectionRecord(
