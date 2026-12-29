@@ -441,12 +441,6 @@ struct FlowCollectRoutingLoweringTests {
         }
     }
 
-}
-
-private extension FlowCollectInvocationKind {
-    static var allCasesForTests: [FlowCollectInvocationKind] {
-        [.directCollect, .directCollectLatest, .runtimeCollect, .runtimeCollectLatest, .memberCollect, .memberCollectLatest]
-    }
     @Test
     func preservesCompiledVirtualCollectReferenceThunk() throws {
         let ctx = try loweringContext(from: """
@@ -483,6 +477,13 @@ private extension FlowCollectInvocationKind {
         let module = KIRModule(files: [], arena: arena)
         #expect(!FlowDeclarationAuthority.hasCompiledDefinition(symbol, in: module))
         #expect(!FlowDeclarationAuthority.hasCompiledDefinition(nil, in: module))
+    }
+
+}
+
+private extension FlowCollectInvocationKind {
+    static var allCasesForTests: [FlowCollectInvocationKind] {
+        [.directCollect, .directCollectLatest, .runtimeCollect, .runtimeCollectLatest, .memberCollect, .memberCollectLatest]
     }
 
 }
