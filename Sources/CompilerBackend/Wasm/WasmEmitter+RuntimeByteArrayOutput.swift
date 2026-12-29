@@ -100,6 +100,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.drop)
         }
         for (slot, helper, arity) in [
+            (0, "__kk_bytearray_output_stream_to_string", 1),
             (1, "__kk_output_stream_write_byte", 2),
             (2, "__kk_output_stream_write_bytes", 2),
             (3, "__kk_output_stream_write_bytes", 2),
