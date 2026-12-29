@@ -280,6 +280,14 @@ extension CallTypeChecker {
                 else {
                     break
                 }
+                let memberFQName = request.knownNames.kotlinxCoroutinesChannelFQName + [request.calleeName]
+                if allCandidates.contains(where: { candidate in
+                    guard let symbol = request.sema.symbols.symbol(candidate) else { return false }
+                    return symbol.fqName == memberFQName && symbol.declSite != nil
+                        && !symbol.flags.contains(.synthetic)
+                }) {
+                    break
+                }
                 driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)
                 let resultType: TypeID
                 if let element = resolveClassType(lookupReceiverType, sema: request.sema)?.args.first {

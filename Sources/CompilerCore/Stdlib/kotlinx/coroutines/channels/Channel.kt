@@ -45,6 +45,9 @@ public interface SendChannel<in E> {
 // calls must keep resolving to direct external calls — while user
 // implementations and `by`-delegation can now override them.
 public interface Channel<E> : SendChannel<E> {
+    @KsSymbolName("kk_channel_receive")
+    public suspend fun receive(): E
+
     @KsSymbolName("__kk_channel_try_receive")
     public fun tryReceive(): ChannelResult<E>
 

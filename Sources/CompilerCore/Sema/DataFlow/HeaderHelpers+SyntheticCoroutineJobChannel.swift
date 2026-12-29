@@ -167,17 +167,22 @@ extension DataFlowSemaPhase {
             let deferredMembers = coroutineMemberRows(of: deferredSymbol, type: deferredType, symbols: symbols, interner: interner)
             deferredMembers.fn("await", "kk_kxmini_async_await", ret: types.anyType)
         }
-        let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
-        let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
-            types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
-        } ?? types.anyType
-        channelMembers.fn(
-            "receive",
-            "kk_channel_receive",
-            ret: channelElementType,
-            typeParameterSymbols: types.nominalTypeParameterSymbols(for: channelSymbol),
-            classTypeParameterCount: types.nominalTypeParameterSymbols(for: channelSymbol).count,
-            isSuspend: true
-        )
+        let channelFQName = channelsPkg + [interner.intern("Channel")]
+        if !(bundledIndex.containsNominal(fqName: channelFQName)
+             && bundledIndex.contains(owner: channelFQName, name: interner.intern("receive"), arity: 0))
+        {
+            let channelMembers = coroutineMemberRows(of: channelSymbol, type: channelType, symbols: symbols, interner: interner)
+            let channelElementType = types.nominalTypeParameterSymbols(for: channelSymbol).first.map {
+                types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
+            } ?? types.anyType
+            channelMembers.fn(
+                "receive",
+                "kk_channel_receive",
+                ret: channelElementType,
+                typeParameterSymbols: types.nominalTypeParameterSymbols(for: channelSymbol),
+                classTypeParameterCount: types.nominalTypeParameterSymbols(for: channelSymbol).count,
+                isSuspend: true
+            )
+        }
     }
 }
