@@ -64,9 +64,46 @@ struct ImplicitProjectedRecoveryScopeTests {
         #expect(Set(copies.map(\.substitutedTypeArguments)) == Set([[sema.types.nothingType], [sema.types.intType]]))
         let deferredBindings = sema.bindings.callBindings.values.filter { $0.chosenCallee == deferred }
         #expect(deferredBindings.count == 1)
+        for binding in deferredBindings {
+            print("projected deferred substitution:", binding.substitutedTypeArguments.map {
+                sema.types.displayName(of: $0, symbols: sema.symbols, interner: ctx.interner)
+            })
+        }
         // Context may infer bottom/a capture; check its actual lowered member call,
         // not a hand-authored numeric type guess.
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError)
     }
+    @Test
+    func nestedGenericInputUsesApplicableLexicalExtension() throws {
+        let ctx = try kirContext(from: Self.declarations + "\n" + """
+            fun Sink<*>.put(source: Read<Int>): Boolean = true
+            fun Sink<out Int>.ext(v: Read<Int>): Boolean = put(copy(v))
+            fun Sink<*>.star(v: Read<Int>): Boolean = put(source = copy(v))
+            fun Sink<out Int>.bottom(v: Read<Nothing>): Boolean = put(copy(v))
+            """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let member = [ctx.interner.intern("Sink"), ctx.interner.intern("put")]
+        let extensionName = [ctx.interner.intern("put")]
+        let calls = sema.bindings.callBindings.filter {
+            let fqName = sema.symbols.symbol($0.value.chosenCallee)?.fqName
+            return fqName == member || fqName == extensionName
+        }
+        #expect(calls.count == 3)
+        #expect(calls.values.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == extensionName }.count == 2)
+        #expect(calls.values.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == member }.count == 1)
+        let copy = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("copy")]))
+        let copyCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == copy }
+        #expect(copyCalls.count == 3)
+        #expect(copyCalls.filter { $0.substitutedTypeArguments == [sema.types.intType] }.count == 2)
+        #expect(copyCalls.filter { $0.substitutedTypeArguments == [sema.types.nothingType] }.count == 1)
+        for (id, binding) in calls {
+            print("projected nested dispatch:", ast.arena.exprRange(id)?.start.offset ?? -1,
+                  sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) ?? [])
+        }
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+    }
+
 }
