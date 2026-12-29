@@ -509,7 +509,7 @@ struct LibMetadataImportIntegrationTests {
         symbols=1
         function HugeParams fq=lib.foo schema=v1 arity=0 suspend=0 inline=1
         """
-        let kirbin = "params=2000000000\n"
+        let kirbin = "version=2\nparams=2000000000\n"
 
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
