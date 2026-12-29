@@ -83,8 +83,7 @@ struct InlineKIRPayloadWriterTests {
                         frontendFlags: ["jobs=2"] + (mode == 0 ? [] : ["inline-kir-parallel-writes"]),
                         includeStdlib: false, allowDefaultStdlibLibrary: false
                     )
-                    let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
-                        diagnostics: DiagnosticEngine(), interner: StringInterner())
+                    let ctx = makeBackendTestContext(options: options)
                     try runToLowering(ctx)
                     try CodegenPhase().run(ctx)
                     let library = URL(fileURLWithPath: output + ".kklib")
