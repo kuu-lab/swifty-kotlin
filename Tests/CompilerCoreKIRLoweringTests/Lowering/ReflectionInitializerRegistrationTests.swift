@@ -57,6 +57,7 @@ struct ReflectionInitializerRegistrationTests {
         let holderSource = """
         package t
         class Holder(val color: Color)
+        fun probe(): Any = Color::class
         """
         let sources = enumFileFirst ? [enumSource, holderSource] : [holderSource, enumSource]
         let ctx = try loweringContext(from: sources, moduleName: "ReflectEnum", emit: .kirDump)
@@ -155,9 +156,7 @@ struct ReflectionInitializerRegistrationTests {
         let module = try #require(ctx.kir)
         var result: [(token: Int64, name: String)] = []
         for declaration in module.arena.declarations {
-            guard case let .function(function) = declaration,
-                  ctx.interner.resolve(function.name).hasPrefix("__ctor_reflect_init_")
-            else { continue }
+            guard case let .function(function) = declaration else { continue }
             for instruction in function.body {
                 guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
                       ctx.interner.resolve(callee) == "__kk_java_class_register_declared_method",
