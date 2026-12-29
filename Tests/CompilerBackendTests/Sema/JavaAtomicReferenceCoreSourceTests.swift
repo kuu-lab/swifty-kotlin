@@ -160,6 +160,78 @@ struct JavaAtomicReferenceCoreSourceTests {
         return ctx
     }
 
+    @Test
+    func ordinaryLexicalExtensionMemberPrecedenceControl() throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let usage = """
+            package ordinary
+            class Box<T> { fun choose(v: T): Int = 1; fun fallback(v: Int): Int = 4 }
+            fun <T> Box<T>.choose(v: T): Int = this.choose(v)
+            fun <T> Box<T>.other(v: T): Int = this.choose(v)
+            fun <T> Box<T>.fallback(v: String): Int = 3
+            fun <T> same(ref: Box<T>, v: T): Int = ref.choose(v)
+            fun probe(ref: Box<String>): Int = ref.fallback("a")
+            fun control(ref: Box<String>): Int = ref.fallback(4)
+            """
+        let ctx = try context(mode: .bare, usage: usage, emit: .kirDump, in: directory)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        func chosenNames(_ spelling: String) -> [String] {
+            memberCallExprIDs(named: spelling, in: ast, interner: ctx.interner).compactMap {
+                guard let chosen = sema.bindings.callBinding(for: $0)?.chosenCallee else { return nil }
+                return sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            }
+        }
+        #expect(chosenNames("choose") == Array(repeating: "ordinary.Box.choose", count: 3))
+        #expect(chosenNames("fallback").sorted() == ["ordinary.Box.fallback", "ordinary.fallback"])
+    }
+
+    @Test(arguments: [Mode.source, .artifact, .legacyArtifact])
+    func realAtomicMemberPrecedesLegacyPackageExtension(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = """
+            package java.util.concurrent.atomic
+            public fun <T> AtomicReference<T>.get(): T = this.load()
+            public fun <T> AtomicReference<T>.get(tag: String): String = tag
+            """
+        let usage = """
+            package java.util.concurrent.atomic
+            fun <T> direct(ref: AtomicReference<T>): T = ref.get()
+            fun <T> AtomicReference<T>.viaThis(): T = this.get()
+            fun <T> withTag(ref: AtomicReference<T>): String = ref.get("tag")
+            """
+        let ctx = try context(mode: mode, usage: usage, emit: .kirDump, in: directory,
+                              fixtureExtensions: fixture)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let calls = memberCallExprIDs(named: "get", in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
+        try #require(calls.count == 3)
+        for call in calls {
+            guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(call) else {
+                Issue.record("Expected explicit member or extension call")
+                continue
+            }
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(chosen))
+            let name = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            // When the receiver has a real applicable member, it wins even
+            // within the extension package; the one-argument extension is
+            // still selected after the zero-argument member is inapplicable.
+            let expected = args.isEmpty && mode.sourceOwned
+                ? ownerName + ".get" : "java.util.concurrent.atomic.get"
+            #expect(name == expected)
+            if mode == .artifact && args.isEmpty {
+                #expect(sema.symbols.isImportedStdlibSymbol(chosen))
+            }
+        }
+    }
+
     @Test(arguments: Mode.allCases, [false, true])
     func coreMembersKeepFlexibleSignaturesAndOrdinaryOwnership(mode: Mode, nullableArgument: Bool) throws {
         let directory = try makeBackendTestTemporaryDirectory()
@@ -511,78 +583,6 @@ extension JavaAtomicReferenceCoreSourceTests {
                     expectPlatformT(function.returnType)
                     expectPlatformT(signature.returnType)
                 }
-            }
-        }
-    }
-
-    @Test
-    func ordinaryLexicalExtensionMemberPrecedenceControl() throws {
-        let directory = try makeBackendTestTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let usage = """
-            package ordinary
-            class Box<T> { fun choose(v: T): Int = 1; fun fallback(v: Int): Int = 4 }
-            fun <T> Box<T>.choose(v: T): Int = this.choose(v)
-            fun <T> Box<T>.other(v: T): Int = this.choose(v)
-            fun <T> Box<T>.fallback(v: String): Int = 3
-            fun <T> same(ref: Box<T>, v: T): Int = ref.choose(v)
-            fun probe(ref: Box<String>): Int = ref.fallback("a")
-            fun control(ref: Box<String>): Int = ref.fallback(4)
-            """
-        let ctx = try context(mode: .bare, usage: usage, emit: .kirDump, in: directory)
-        try runSema(ctx)
-        let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        func chosenNames(_ spelling: String) -> [String] {
-            memberCallExprIDs(named: spelling, in: ast, interner: ctx.interner).compactMap {
-                guard let chosen = sema.bindings.callBinding(for: $0)?.chosenCallee else { return nil }
-                return sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
-            }
-        }
-        #expect(chosenNames("choose") == Array(repeating: "ordinary.Box.choose", count: 3))
-        #expect(chosenNames("fallback").sorted() == ["ordinary.Box.fallback", "ordinary.fallback"])
-    }
-
-    @Test(arguments: [Mode.source, .artifact, .legacyArtifact])
-    func realAtomicMemberPrecedesLegacyPackageExtension(mode: Mode) throws {
-        let directory = try makeBackendTestTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let fixture = """
-            package java.util.concurrent.atomic
-            public fun <T> AtomicReference<T>.get(): T = this.load()
-            public fun <T> AtomicReference<T>.get(tag: String): String = tag
-            """
-        let usage = """
-            package java.util.concurrent.atomic
-            fun <T> direct(ref: AtomicReference<T>): T = ref.get()
-            fun <T> AtomicReference<T>.viaThis(): T = this.get()
-            fun <T> withTag(ref: AtomicReference<T>): String = ref.get("tag")
-            """
-        let ctx = try context(mode: mode, usage: usage, emit: .kirDump, in: directory,
-                              fixtureExtensions: fixture)
-        try runSema(ctx)
-        let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let calls = memberCallExprIDs(named: "get", in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
-        try #require(calls.count == 3)
-        for call in calls {
-            guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(call) else {
-                Issue.record("Expected explicit member or extension call")
-                continue
-            }
-            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            let symbol = try #require(sema.symbols.symbol(chosen))
-            let name = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
-            // When the receiver has a real applicable member, it wins even
-            // within the extension package; the one-argument extension is
-            // still selected after the zero-argument member is inapplicable.
-            let expected = args.isEmpty && mode.sourceOwned
-                ? ownerName + ".get" : "java.util.concurrent.atomic.get"
-            #expect(name == expected)
-            if mode == .artifact && args.isEmpty {
-                #expect(sema.symbols.isImportedStdlibSymbol(chosen))
             }
         }
     }
