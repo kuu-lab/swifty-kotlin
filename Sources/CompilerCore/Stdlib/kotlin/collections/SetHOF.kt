@@ -290,7 +290,7 @@ public fun <T> Set<T>.toSet(): Set<T> {
     val count = size
     if (count == 0) return emptySet()
     if (count == 1) return setOf(iterator().next())
-    val result = mutableSetOf<T>()
+    val result = LinkedHashSet<T>(mapCapacity(size))
     for (element in this) {
         result.add(element)
     }
