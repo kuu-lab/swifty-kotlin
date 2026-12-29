@@ -735,13 +735,11 @@ private struct JVMSourceGrammar {
         case .keyword(.this): index += 1; if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
         case .identifier, .backtickedIdentifier, .softKeyword, .keyword(.value):
             try name()
-            if kind == .symbol(.question), tokens.indices.contains(index + 2),
-               tokens[index - 1].range.end.offset == currentRange.start.offset,
+            if kind == .symbol(.question), !newlineBeforeCurrent(), tokens.indices.contains(index + 2),
                tokens[index + 1].kind == .symbol(.doubleColon),
-               currentRange.end.offset == tokens[index + 1].range.start.offset,
-               tokens[index + 2].kind.isLabelName,
-               tokens[index + 1].range.end.offset == tokens[index + 2].range.start.offset {
+               tokens[index + 2].kind.isLabelName {
                 index += 1
+                guard !newlineBeforeCurrent() else { throw Unsupported() }
             }
         case .stringQuote, .rawStringQuote, .multiDollarStringQuote, .multiDollarRawStringQuote:
             let quote = kind
