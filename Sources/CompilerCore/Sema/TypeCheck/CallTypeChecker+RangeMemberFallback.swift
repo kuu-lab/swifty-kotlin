@@ -248,15 +248,21 @@ extension CallTypeChecker {
 
         guard eligibility.resultFallback else { return nil }
 
-        // An actual nominal declaration must supply the collection operation
-        // through normal member/extension resolution. The range-box ABI is
-        // only available to declarationless bootstrap range types.
-        if (calleeName == knownNames.toList || calleeName == knownNames.mapMember
-            || calleeName == knownNames.fold),
-           let receiverType,
-           let owner = resolveClassTypeSymbol(receiverType, sema: sema),
-           sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol) {
-            return nil
+        // Endpoint property reads have their existing property route.
+        // A source-backed callable receiver, however, must supply the actual
+        // ordinary declaration: a range-box marker cannot invent a result.
+        let isEndpointProperty = args.isEmpty && !ctx.ast.arena.isExplicitCall(id)
+            && [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
+                knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName)
+        if !isEndpointProperty, let receiverType {
+            let lookupType = sourceLevelRangeMemberLookupType(
+                receiverExpr: receiverID, receiverType: receiverType,
+                sema: sema, interner: interner, allowSyntacticRangeExpression: true
+            ) ?? receiverType
+            if let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+               sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol) {
+                return nil
+            }
         }
 
         // These endpoint names describe properties. A real same-named
@@ -298,9 +304,7 @@ extension CallTypeChecker {
         // would require unsigned comparison helpers in the runtime.
         // Only CharRange needs separate helpers (__kk_char_range_*) due to box/unbox.
 
-        if args.isEmpty, !ctx.ast.arena.isExplicitCall(id),
-           [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
-            knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName),
+        if isEndpointProperty,
            let propertyResult = driver.helpers.lookupMemberProperty(
                named: calleeName,
                receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
