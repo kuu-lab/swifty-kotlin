@@ -1,14 +1,21 @@
 package kotlin.collections
 
+import kotlin.internal.KsSymbolName
+
 // NOTE: This List<T> extension returns a snapshot copy. MutableList.subList is
 // declared as an external member and is routed to kk_list_subList, which
 // provides a live view for runtime-backed mutable lists.
+
+@KsSymbolName("__kk_list_copy_range")
+private external fun <T> __kkListCopyRange(list: List<T>, fromIndex: Int, toIndex: Int): List<T>?
 
 public fun <T> List<T>.take(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
     if (n >= size) return toList()
     if (n == 1) return listOf(first())
+    val copy = __kkListCopyRange(this, 0, n)
+    if (copy != null) return copy
     val result = ArrayList<T>(n)
     var count = 0
     for (element in this) {
@@ -24,6 +31,8 @@ public fun <T> List<T>.takeLast(n: Int): List<T> {
     val receiverSize = size
     if (n >= receiverSize) return toList()
     if (n == 1) return listOf(last())
+    val copy = __kkListCopyRange(this, receiverSize - n, receiverSize)
+    if (copy != null) return copy
     val result = ArrayList<T>(n)
     if (this is RandomAccess) {
         for (index in receiverSize - n until receiverSize) result.add(this[index])

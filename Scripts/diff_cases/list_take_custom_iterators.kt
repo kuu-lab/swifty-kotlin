@@ -13,7 +13,26 @@ open class Sequential : AbstractList<Int>() {
 
 class Indexed : Sequential(), RandomAccess
 
+class Rerouted : ArrayList<Int>() {
+    override fun iterator(): MutableIterator<Int> {
+        println("iterator")
+        return mutableListOf(30, 31, 32, 33).iterator()
+    }
+}
+
 fun main() {
+    val rerouted = Rerouted()
+    for (value in 0 until 4) rerouted.add(value)
+    println(rerouted.take(2))
+    println(rerouted.takeLast(2))
+    val plain = mutableListOf(1, 2, 3, 4, 5)
+    val taken = plain.take(3)
+    plain[0] = 9
+    println(taken)
+    println(plain.takeLast(2))
+    println(plain.subList(1, 4).take(2))
+    println(plain.asReversed().take(2))
+    println(listOf("a", null, "c").take(2))
     println(Sequential().take(2))
     println(Sequential().takeLast(2))
     println(Indexed().takeLast(2))

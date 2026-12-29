@@ -127,6 +127,15 @@ final class RuntimeListBox {
         storage = .mapValuesViewOf(mapRaw)
     }
 
+    func directValues(from fromIndex: Int, to toIndex: Int) -> [RuntimeValue]? {
+        guard case .direct(let direct) = storage,
+              fromIndex >= 0, fromIndex <= toIndex, toIndex <= direct.values.count
+        else {
+            return nil
+        }
+        return Array(direct.values[fromIndex..<toIndex])
+    }
+
     var values: [RuntimeValue] {
         get {
             switch storage {
