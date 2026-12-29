@@ -735,6 +735,17 @@ extension CallLowerer {
             return result
         }
 
+        if !isSuperCall, args.isEmpty,
+           shouldUseCheckedCharSequenceToString(
+               chosen, receiverType: safeReceiverType, sema: sema, interner: interner
+           ) {
+            let converted = emitAnyToStringWithNullGuard(
+                valueID: loweredReceiverID, valueType: safeReceiverType, sema: sema,
+                arena: arena, interner: interner, instructions: &instructions.instructions
+            )
+            return finishSafeMemberCall(converted, emit: &instructions)
+        }
+
         if let invokeResult = tryLowerNominalPropertyInvocation(
             exprID, receiverExpr: receiverExpr, args: args, precomputedReceiver: loweredReceiverID,
             shared: shared, emit: &instructions
