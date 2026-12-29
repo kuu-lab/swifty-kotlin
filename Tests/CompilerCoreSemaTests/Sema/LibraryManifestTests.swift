@@ -8,11 +8,15 @@ extension LibraryMetadataCacheBehaviorTests {
     @Test func testMultipleLibrariesAllCached() throws {
         let fm = FileManager.default
         var libDirs: [String] = []
+        defer {
+            for path in libDirs { try? fm.removeItem(atPath: path) }
+        }
 
         for i in 0 ..< 3 {
             let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             let libDir = baseDir.appendingPathExtension("kklib")
             try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+            libDirs.append(libDir.path)
             let manifest = """
             { "formatVersion": 1, "moduleName": "Multi\(i)", "metadata": "metadata.bin" }
             """
@@ -22,7 +26,6 @@ extension LibraryMetadataCacheBehaviorTests {
             """
             try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
-            libDirs.append(libDir.path)
         }
 
         let cache = LibraryMetadataCache()
@@ -58,6 +61,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -151,6 +155,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -214,6 +219,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -272,6 +278,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
