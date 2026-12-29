@@ -111,7 +111,7 @@ struct UseSiteVarianceFlowTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
             let hasError = ctx.diagnostics.hasError
             #expect(!hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
