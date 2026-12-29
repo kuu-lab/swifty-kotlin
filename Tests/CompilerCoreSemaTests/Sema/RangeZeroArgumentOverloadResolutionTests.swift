@@ -75,6 +75,35 @@ struct RangeZeroArgumentOverloadResolutionTests {
     }
 
     @Test
+    func nominalRangeWithoutToListDoesNotUseBootstrapRangeBox() throws {
+        _ = try semaContext(from: [
+            "package kotlin.ranges; class IntRange",
+            """
+            fun missing(range: IntRange): List<Int> = range.toList()
+            fun missingSafe(range: IntRange?): List<Int>? = range?.toList()
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0024", containing: "toList", count: 2)], includeStdlib: false)
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange { fun toList(): String = "member" }
+            class LongRange
+            fun LongRange.toList(): Long = 7L
+            """,
+            """
+            fun member(range: IntRange): String = range.toList()
+            fun extensionCall(range: LongRange): Long = range.toList()
+            fun safeExtension(range: LongRange?): Long? = range?.toList()
+            """,
+        ], includeStdlib: false)
+        _ = try semaContext(from: """
+        fun signed(): List<Int> = (1..3).toList()
+        fun wide(): List<Long> = (1L..3L).toList()
+        fun chars(): List<Char> = ('a'..'c').toList()
+        """, includeStdlib: false)
+    }
+
+    @Test
     func unsignedRangeToListUsesOrdinarySourceDeclarations() throws {
         let ctx = try semaContext(from: [
             """

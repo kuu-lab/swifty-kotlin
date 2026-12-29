@@ -248,6 +248,16 @@ extension CallTypeChecker {
 
         guard eligibility.resultFallback else { return nil }
 
+        // An actual nominal declaration must supply the collection operation
+        // through normal member/extension resolution. The range-box ABI is
+        // only available to declarationless bootstrap range types.
+        if calleeName == knownNames.toList,
+           let receiverType,
+           let owner = resolveClassTypeSymbol(receiverType, sema: sema),
+           sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol) {
+            return nil
+        }
+
         // These endpoint names describe properties. A real same-named
         // extension function can still be selected by ordinary resolution.
         if ctx.ast.arena.isExplicitCall(id),
