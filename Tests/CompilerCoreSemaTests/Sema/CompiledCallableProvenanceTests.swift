@@ -261,7 +261,17 @@ struct SourceReferenceVarargArtifactABITests {
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
             let symbol = try #require(ctx.symbol("abi.inlineTokens"))
-            let function = try #require(sema.importedInlineFunctions.function(for: symbol, arena: KIRArena()))
+            // Compact inline bodies intentionally stay pending through Sema;
+            // consume the actual KIR call before inspecting its imported body.
+            #expect(sema.importedInlineFunctions.pendingBodySymbols.contains(symbol))
+            #expect(sema.importedInlineFunctions.descriptors[symbol] == nil)
+            try BuildKIRPhase().run(ctx)
+            let kir = try #require(ctx.kir)
+            let demand = try #require(sema.resolveDemandedImportedInlineBodies)
+            demand(kir)
+            #expect(!sema.importedInlineFunctions.pendingBodySymbols.contains(symbol))
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let function = try #require(sema.importedInlineFunctions.function(for: symbol, arena: kir.arena))
             #expect(function.params.count == count)
             #expect(function.params.suffix(hidden).allSatisfy { $0.type == sema.types.intType }, "every class/component descriptor stays a raw word")
             if hasVararg {
