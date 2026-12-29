@@ -8,9 +8,7 @@ trap 'rm -rf "$repo"' EXIT
 mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/stdlib.kklib"
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-printf 'mock' > "$repo/jar/HelloKt.class" # Java execution is mocked below.
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 printf 'fun main() {}\n' > "$repo/probe.kt"
 export REAL_TR="$(command -v tr)" PATH="$repo/bin:$PATH" MOCK_JAR="$repo/mock.jar"
 cat > "$repo/bin/tr" <<'TR'
