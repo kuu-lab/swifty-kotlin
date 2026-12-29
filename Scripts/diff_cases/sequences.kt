@@ -4788,6 +4788,10 @@ private fun caseSequenceToMapReadOnlyShapes() {
     showSequenceToMapMutability("generated", generateSequence(1 to 2) { null }.toMap())
     showSequenceToMapMutability("custom", Sequence { listOf(1 to 2).iterator() }.toMap())
     showSequenceToMapMutability("two", sequenceOf(1 to 2, 2 to 5).toMap())
+    showSequenceToMapMutability("iterableEmpty", emptyList<Pair<Int, Int>>().toMap())
+    showSequenceToMapMutability("iterableOne", listOf(1 to 2).toMap())
+    showSequenceToMapMutability("iterableDuplicateKey", listOf(1 to 2, 1 to 5).toMap())
+    showSequenceToMapMutability("iterableCustom", Iterable { listOf(1 to 2).iterator() }.toMap())
 }
 
 fun main() {
