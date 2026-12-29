@@ -61,7 +61,7 @@ public abstract class JobSupport(active: Boolean) : Job, ChildJob, ParentJob {
     public override suspend fun awaitCompletion() {}
 
     @KsSymbolName("kk_job_complete")
-    public override fun complete(value: Any): Boolean {
+    public fun complete(value: Any): Boolean {
         if (completedState) return false
         completedState = true
         onCompletionInternal(value)
