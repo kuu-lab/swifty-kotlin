@@ -91,19 +91,23 @@ public class OffsetDateTime private constructor(
 
     public fun plus(duration: Duration): OffsetDateTime = OffsetDateTime(dateTime.plus(duration), offset)
 
-    public fun minusYears(years: Long): OffsetDateTime = plusYears(-years)
+    public fun minusYears(years: Long): OffsetDateTime =
+        if (years == Long.MIN_VALUE) plusYears(Long.MAX_VALUE).plusYears(1L) else plusYears(-years)
 
-    public fun minusMonths(months: Long): OffsetDateTime = plusMonths(-months)
+    public fun minusMonths(months: Long): OffsetDateTime =
+        if (months == Long.MIN_VALUE) plusMonths(Long.MAX_VALUE).plusMonths(1L) else plusMonths(-months)
 
-    public fun minusWeeks(weeks: Long): OffsetDateTime = plusWeeks(-weeks)
+    public fun minusWeeks(weeks: Long): OffsetDateTime =
+        if (weeks == Long.MIN_VALUE) plusWeeks(Long.MAX_VALUE).plusWeeks(1L) else plusWeeks(-weeks)
 
-    public fun minusDays(days: Long): OffsetDateTime = plusDays(-days)
+    public fun minusDays(days: Long): OffsetDateTime =
+        if (days == Long.MIN_VALUE) plusDays(Long.MAX_VALUE).plusDays(1L) else plusDays(-days)
 
-    public fun minusHours(hours: Long): OffsetDateTime = plusHours(-hours)
+    public fun minusHours(hours: Long): OffsetDateTime = OffsetDateTime(dateTime.minusHours(hours), offset)
 
-    public fun minusMinutes(minutes: Long): OffsetDateTime = plusMinutes(-minutes)
+    public fun minusMinutes(minutes: Long): OffsetDateTime = OffsetDateTime(dateTime.minusMinutes(minutes), offset)
 
-    public fun minusSeconds(seconds: Long): OffsetDateTime = plusSeconds(-seconds)
+    public fun minusSeconds(seconds: Long): OffsetDateTime = OffsetDateTime(dateTime.minusSeconds(seconds), offset)
 
     public fun minusNanos(nanos: Long): OffsetDateTime = OffsetDateTime(dateTime.minusNanos(nanos), offset)
 
