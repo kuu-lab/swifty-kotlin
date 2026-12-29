@@ -952,6 +952,53 @@ private fun caseDeferredLocalCallableJoin() {
     println(deferredLocalCallableSwapped(false))
 }
 
+private fun mutableCallableTwoBranches(choose: Boolean): Int {
+    var f: (Int) -> Int = { it }
+    if (choose) f = { it + 3 } else f = { it + 4 }
+    return f(7)
+}
+
+private fun mutableCallableOneBranch(choose: Boolean): Int {
+    var f: (Int) -> Int = { it + 1 }
+    if (choose) f = { it + 2 }
+    return f(7)
+}
+
+private fun mutableCallableLoop(count: Int): Int {
+    var f: (Int) -> Int = { it }
+    var i = 0
+    while (i < count) { f = { it + 1 }; i++ }
+    return f(7)
+}
+
+private fun mutableCallableAlias(choose: Boolean): Boolean {
+    var f: (Int) -> Int = { it + 1 }
+    val first = f
+    if (choose) f = { it + 2 }
+    return if (choose) first !== f && first(7) == 8 && f(7) == 9
+        else first === f && f(7) == 8
+}
+
+private fun mutableCallableCaptured(choose: Boolean): Int {
+    var f: (Int) -> Int = { it + 1 }
+    val invoke: () -> Int = { f(7) }
+    if (choose) f = { it + 2 }
+    return invoke()
+}
+
+private fun caseMutableCallableJoin() {
+    println(mutableCallableTwoBranches(true))
+    println(mutableCallableTwoBranches(false))
+    println(mutableCallableOneBranch(true))
+    println(mutableCallableOneBranch(false))
+    println(mutableCallableLoop(0))
+    println(mutableCallableLoop(1))
+    println(mutableCallableAlias(true))
+    println(mutableCallableAlias(false))
+    println(mutableCallableCaptured(true))
+    println(mutableCallableCaptured(false))
+}
+
 interface CaptureOracle1Foo {
     fun xyzzy(x: Any?): String
 }
@@ -2642,6 +2689,8 @@ fun main() {
     case_codegen_mutable_capture_conditional_initialization()
     println("[deferred_local_callable_join]")
     caseDeferredLocalCallableJoin()
+    println("[mutable_local_callable_join]")
+    caseMutableCallableJoin()
     println("[kuu3574_inner_constructor_outer_type_arguments]")
     caseKUU3574InnerConstructorOuterTypeArguments()
     println("[kuu3608_generic_unqualified_inner_class]")

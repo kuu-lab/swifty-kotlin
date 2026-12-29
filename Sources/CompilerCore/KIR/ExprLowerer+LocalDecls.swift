@@ -558,6 +558,19 @@ extension ExprLowerer {
                         ?? initializerType
                         ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
                     driver.ctx.setLocalDeclaredType(declaredType, for: symbol)
+                    let mutableFunctionType = if isMutable, !isDelegated {
+                        ordinaryLocalFunctionStorageType(for: symbol, type: declaredType, sema: sema)
+                    } else {
+                        nil as FunctionType?
+                    }
+                    let initializerID = if let functionType = mutableFunctionType {
+                        driver.callLowerer.materializeFunctionValueArgument(
+                            loweredArgID: initializerID, argExprID: initializer, functionType: functionType,
+                            sema: sema, arena: arena, interner: interner, instructions: &instructions
+                        )
+                    } else {
+                        initializerID
+                    }
                     // Nullable Unit also needs its declared slot type: a null
                     // initializer must not leave storage typed as Nothing? after
                     // later writes of the raw Unit value.
@@ -615,11 +628,15 @@ extension ExprLowerer {
                     // the two, so a later in-place update of `b` (`b += 1`, which
                     // copies into the same register) would retroactively change
                     // `a` as well.
-                    if !isDelegated, needsDeclaredSlot || isBareVariableRead(initializer, ast: ast) {
+                    if !isDelegated, mutableFunctionType != nil || needsDeclaredSlot || isBareVariableRead(initializer, ast: ast) {
                         let localSlot = arena.appendTemporary(type: declaredType)
                         instructions.append(.copy(from: initializerID, to: localSlot))
                         driver.ctx.setLocalValue(localSlot, for: symbol)
-                        if let callableInfo = driver.ctx.callableValueInfo(for: initializerID) {
+                        // A mutable callable slot may be written on another
+                        // runtime path. Its initial object remains intact, but
+                        // the slot itself must not inherit a direct target.
+                        if mutableFunctionType == nil,
+                           let callableInfo = driver.ctx.callableValueInfo(for: initializerID) {
                             driver.ctx.callableValueInfoByExprID[localSlot] = callableInfo
                         }
                     } else {
