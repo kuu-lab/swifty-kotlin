@@ -119,6 +119,40 @@ extension WasmCodegenTests {
         #expect(Array(lines.suffix(2)) == ["null", "null"], "\(lines)")
     }
 
+    @Test
+    func vtableRegistrationIgnoresANullReceiver() throws {
+        guard nodePath() != nil else { return }
+        let program = StopgapProgram(interner: interner)
+        let slot = program.constant(.intLiteral(0))
+        let function = program.constant(.intLiteral(26))
+        program.print(program.string("before"))
+        for receiver: Int64 in [0, WasmModuleContext.WasmLayout.nullSentinel] {
+            _ = program.call(
+                "kk_object_register_vtable_method", [program.constant(.intLiteral(receiver)), slot, function]
+            )
+            program.print(program.string("after"))
+            program.print(program.string("again"))
+        }
+
+        let lines = try run(program)
+        #expect(lines == ["before", "after", "again", "after", "again"])
+    }
+
+    @Test
+    func arrayTagTypeIgnoresANullReceiver() throws {
+        guard nodePath() != nil else { return }
+        let program = StopgapProgram(interner: interner)
+        let typeID = program.constant(
+            .intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.Array"))
+        )
+        for receiver: Int64 in [0, WasmModuleContext.WasmLayout.nullSentinel] {
+            program.print(program.call("kk_array_tag_type", [program.constant(.intLiteral(receiver)), typeID]))
+        }
+
+        let lines = try run(program)
+        #expect(lines == ["0", "null"])
+    }
+
     private func run(_ program: StopgapProgram) throws -> [String] {
         let main = makeFunction(
             symbol: SymbolID(rawValue: 1), name: "main", params: [], body: program.body + [.returnUnit]

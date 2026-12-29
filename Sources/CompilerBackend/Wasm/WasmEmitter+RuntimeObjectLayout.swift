@@ -578,6 +578,7 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitRegisterVtableBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        skipNullRegistration(&code)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_vtable", 1)
         code.localSet(3)
@@ -593,22 +594,26 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
-    /// The itable keyspace is disjoint from direct vtable slots, matching
-    /// the native runtime's per-object dispatch tables.
     // Nullable enum boxing leaves null in the result slot. Compiler-emitted
     // metadata registration must not treat that sentinel as an object.
-    private static func skipNullItableRegistration(_ code: inout WasmCode) {
+    private static func skipNullRegistration(_ code: inout WasmCode) {
+        emitIsNullReceiver(&code)
+        code.returnIf(0)
+    }
+
+    private static func emitIsNullReceiver(_ code: inout WasmCode) {
         code.localGet(0)
         code.op(WasmOpcode.i64Eqz)
         code.localGet(0)
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
-        code.returnIf(0)
     }
 
+    /// The itable keyspace is disjoint from direct vtable slots, matching
+    /// the native runtime's per-object dispatch tables.
     static func emitRegisterItableMethodBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        skipNullItableRegistration(&code)
+        skipNullRegistration(&code)
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_vtable", 1)
         code.localSet(4)
@@ -652,7 +657,7 @@ extension WasmRuntimeHelpers {
     /// `[count @0][capacity @8][pairs @16+i*16]`; when full it is reallocated
     /// at double capacity so interface-rich objects never overflow the block.
     static func emitRegisterItableIfaceBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        skipNullItableRegistration(&code)
+        skipNullRegistration(&code)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localTee(3)
         code.op(WasmOpcode.i64Eqz)
@@ -1359,7 +1364,11 @@ extension WasmRuntimeHelpers {
     }
 
     static func emitArrayTagTypeBody(_ code: inout WasmCode) {
+        emitIsNullReceiver(&code)
+        code.openIf()
+        code.elseBranch()
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset, valueLocal: 1)
+        code.end()
         code.localGet(0)
     }
 }
