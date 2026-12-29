@@ -144,7 +144,7 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 
 ## コーディング規約
 
-- `swift-tools-version: 6.2` / Swift language mode 6（CI ツールチェーンは Swift 6.3）, macOS 12+, 4スペースインデント
+- `swift-tools-version: 6.2` / Swift language mode 6（CI ツールチェーンは Swift 6.3）, macOS 26+, 4スペースインデント
 - 型/enum/プロトコル: `UpperCamelCase`、関数/変数: `lowerCamelCase`
 - フォーマッタ未設定 — 既存ファイルのスタイルに従う
 - コミットメッセージ: 短く命令形（例: "Add ...", "Fix ..."）

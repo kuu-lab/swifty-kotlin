@@ -122,7 +122,7 @@ let activeTestTargets: [Target] = {
 let package = Package(
     name: "KSwiftK",
     platforms: [
-        .macOS(.v12)
+        .macOS(.v26)
     ],
     products: [
         .library(
