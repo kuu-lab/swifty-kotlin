@@ -238,8 +238,3 @@ private fun scannerReadFile(file: File, charset: Charset?): String {
     if (!file.exists()) throw java.io.FileNotFoundException(file.path)
     return if (charset == null) file.readText() else file.readText(charset)
 }
-
-private fun scannerReadStream(input: InputStream, charset: Charset?): String {
-    val bytes = input.readBytes()
-    return if (charset == null) bytes.decodeToString() else bytes.decodeToString(charset)
-}

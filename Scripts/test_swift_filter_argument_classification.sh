@@ -24,13 +24,6 @@ SWIFT
 chmod +x "$tmp/bin/swift"
 run() { bash "$tmp/Scripts/swift_test.sh" --skip-build "$@"; }
 export MATCHES=0
-if [[ ${1:-} == old-witness ]]; then
-    run --filter list
-    ! grep -Fxq -- '--parallel' "$TRACE"
-    ! grep -Fxq -- '-num-threads' "$TRACE"
-    echo 'Old wrapper treated filter list as discovery and accepted zero tests'
-    exit
-fi
 for name in list last; do
     rc=0
     run --filter "$name" > "$tmp/out" 2>&1 || rc=$?

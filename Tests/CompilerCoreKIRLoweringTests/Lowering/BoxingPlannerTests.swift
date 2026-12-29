@@ -301,6 +301,12 @@ struct IntroducedAtVersionComparisonTests {
             @IntroducedAt("1rc1") rc: Int = 1,
             @IntroducedAt("1ga") release: Int = 2,
         ): Int = value + rc + release
+
+        fun unicodeQualifier(
+            value: Int = 0,
+            @IntroducedAt("1é") unknown: Int = 1,
+            @IntroducedAt("1") release: Int = 2,
+        ): Int = value + unknown + release
         """
         let ctx = try loweringContext(from: source, moduleName: "IntroducedAtVersionComparison", emit: .kirDump, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
@@ -322,5 +328,6 @@ struct IntroducedAtVersionComparisonTests {
         #expect(syntheticParameterCounts("numericLengths") == [1, 2])
         #expect(syntheticParameterCounts("unknownQualifier") == [1, 2])
         #expect(syntheticParameterCounts("releaseCandidate") == [1, 2])
+        #expect(syntheticParameterCounts("unicodeQualifier") == [1, 2])
     }
 }

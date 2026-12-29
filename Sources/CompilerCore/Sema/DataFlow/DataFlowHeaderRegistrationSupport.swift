@@ -650,7 +650,11 @@ struct SyntheticStubSkipStats {
 }
 
 final class SyntheticStubSkipStatsCollector {
-    private var stats = SyntheticStubSkipStats()
+    // The environment switch is a process-start diagnostic opt-in. Avoid
+    // counters and sample-name rendering on the normal registration path.
+    private var stats: SyntheticStubSkipStats? =
+        ProcessInfo.processInfo.environment["KSWIFTK_DEBUG_STDLIB_STUB_SKIP"] == "1"
+        ? SyntheticStubSkipStats() : nil
 
     func recordSkip(
         ownerFQName: [InternedString],
@@ -658,7 +662,7 @@ final class SyntheticStubSkipStatsCollector {
         arity: Int,
         interner: StringInterner
     ) {
-        stats.recordSkip(
+        stats?.recordSkip(
             ownerFQName: ownerFQName,
             name: name,
             arity: arity,
@@ -667,7 +671,7 @@ final class SyntheticStubSkipStatsCollector {
     }
 
     func logIfEnabled() {
-        stats.logIfEnabled()
+        stats?.logIfEnabled()
     }
 }
 

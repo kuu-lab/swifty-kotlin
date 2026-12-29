@@ -71,16 +71,11 @@ for name in compiler source lean llvm fixture; do
     cp "$target" "$tmp/original"
     rc=0
     MUTATE_TARGET="$target" benchmark --output-dir "$tmp/changed-$name" || rc=$?
-    if [[ ${1:-} == old-witness ]]; then [[ "$rc" == 0 ]]; else [[ "$rc" == 1 ]]; fi
+    [[ "$rc" == 1 ]]
     cp "$tmp/original" "$target"
 done
 rc=0
 REMOVE_INPUT=1 MUTATE_TARGET="$tmp/lean" benchmark --output-dir "$tmp/removed-lean" || rc=$?
-if [[ ${1:-} == old-witness ]]; then
-    [[ "$rc" == 0 ]]
-    echo 'Old recorder accepted five changed and one removed declared input'
-    exit
-fi
 [[ "$rc" == 1 ]]
 python3 - "$tmp" <<'PY'
 import json,pathlib,sys

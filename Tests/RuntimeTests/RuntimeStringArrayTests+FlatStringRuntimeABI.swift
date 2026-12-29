@@ -26,8 +26,8 @@ extension RuntimeStringArrayTests {
 
     @Test
     func testFlatStringScalarRuntimeAPIsUseFlattenedStringFields() {
-        withFlatString("KSwiftK") { data, length, byteCount, hash in
-            withFlatString("swift") { needleData, needleLength, needleByteCount, needleHash in
+        withRuntimeTestRegisteredFlatString("KSwiftK") { data, length, byteCount, hash in
+            withRuntimeTestRegisteredFlatString("swift") { needleData, needleLength, needleByteCount, needleHash in
                 #expect(kk_string_compareTo_flat(
                         data,
                         length,
@@ -46,13 +46,13 @@ extension RuntimeStringArrayTests {
     func testFlatStringNullableScalarRuntimeAPIsUseDataNull() {
         #expect(kk_unbox_bool(__kk_string_equals_flat(nil, 0, 0, 0, nil, 0, 0, 0)) == 1)
 
-        withFlatString("") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(__kk_string_equals_flat(data, length, byteCount, hash, nil, 0, 0, 0)) == 0)
         }
 
-        withFlatString("KSwiftK") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("KSwiftK") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(__kk_string_equals_flat(data, length, byteCount, hash, nil, 0, 0, 0)) == 0)
-            withFlatString("kswiftk") { otherData, otherLength, otherByteCount, otherHash in
+            withRuntimeTestRegisteredFlatString("kswiftk") { otherData, otherLength, otherByteCount, otherHash in
                 #expect(kk_unbox_bool(
                         __kk_string_equals_flat(
                             data,
@@ -66,7 +66,7 @@ extension RuntimeStringArrayTests {
                         )
                     ) == 0)
             }
-            withFlatString("KSwiftK") { sameData, sameLength, sameByteCount, sameHash in
+            withRuntimeTestRegisteredFlatString("KSwiftK") { sameData, sameLength, sameByteCount, sameHash in
                 #expect(kk_unbox_bool(
                         __kk_string_equals_flat(
                             data,
@@ -85,7 +85,7 @@ extension RuntimeStringArrayTests {
 
     @Test
     func testFlatStringParseScalarRuntimeAPIsUseFlattenedStringFields() {
-        withFlatString("42") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("42") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_toInt_flat(data, length, byteCount, hash, &thrown) == 42)
             #expect(thrown == 0)
@@ -101,7 +101,7 @@ extension RuntimeStringArrayTests {
             #expect(__kk_string_toByteOrNull_flat(data, length, byteCount, hash) == 42)
         }
 
-        withFlatString("ff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ff") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_toInt_radix_flat(data, length, byteCount, hash, 16, &thrown) == 255)
             #expect(thrown == 0)
@@ -113,25 +113,25 @@ extension RuntimeStringArrayTests {
             #expect(thrown != 0)
         }
 
-        withFlatString("ffff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ffff") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == Int(UInt16.max))
             #expect(thrown == 0)
         }
 
-        withFlatString("ffffffff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ffffffff") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == Int(UInt32.max))
             #expect(thrown == 0)
         }
 
-        withFlatString("ffffffffffffffff") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("ffffffffffffffff") { data, length, byteCount, hash in
             var thrown = 0
             #expect(kk_unbox_ulong(__kk_string_toULongOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown)) == Int(bitPattern: UInt(truncatingIfNeeded: UInt64.max)))
             #expect(thrown == 0)
         }
 
-        withFlatString("  -Infinity ") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("  -Infinity ") { data, length, byteCount, hash in
             var thrown = 0
             let doubleRaw = __kk_string_toDouble_flat(data, length, byteCount, hash, &thrown)
             #expect(thrown == 0)
@@ -142,12 +142,12 @@ extension RuntimeStringArrayTests {
             #expect(Float(bitPattern: UInt32(truncatingIfNeeded: UInt(bitPattern: floatRaw))) == -.infinity)
         }
 
-        withFlatString("3.5") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("3.5") { data, length, byteCount, hash in
             #expect(__kk_string_toDoubleOrNull_flat(data, length, byteCount, hash) != runtimeNullSentinelInt)
             #expect(__kk_string_toFloatOrNull_flat(data, length, byteCount, hash) != runtimeNullSentinelInt)
         }
 
-        withFlatString("nope") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("nope") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_toInt_flat(data, length, byteCount, hash, &thrown) == 0)
             #expect(thrown != 0)
@@ -161,7 +161,7 @@ extension RuntimeStringArrayTests {
 
     @Test
     func testFlatStringCharSelectionRuntimeAPIsUseFlattenedStringFields() {
-        withFlatString("abc") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("abc") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_first_flat(data, length, byteCount, hash, &thrown) == 97)
             #expect(thrown == 0)
@@ -184,14 +184,14 @@ extension RuntimeStringArrayTests {
             #expect(__kk_string_singleOrNull_flat(data, length, byteCount, hash) == runtimeNullSentinelInt)
         }
 
-        withFlatString("x") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("x") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_single_flat(data, length, byteCount, hash, &thrown) == 120)
             #expect(thrown == 0)
             #expect(__kk_string_singleOrNull_flat(data, length, byteCount, hash) == 120)
         }
 
-        withFlatString("") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("") { data, length, byteCount, hash in
             var thrown = 0
             #expect(__kk_string_first_flat(data, length, byteCount, hash, &thrown) == 0)
             #expect(thrown != 0)
@@ -226,8 +226,8 @@ extension RuntimeStringArrayTests {
     @Test
     func testStringSplitProducesListOfStrings() {
         var splitRaw = 0
-        withFlatString("1,2,3") { data, length, byteCount, hash in
-            withFlatString(",") { delimiterData, delimiterLength, delimiterByteCount, delimiterHash in
+        withRuntimeTestRegisteredFlatString("1,2,3") { data, length, byteCount, hash in
+            withRuntimeTestRegisteredFlatString(",") { delimiterData, delimiterLength, delimiterByteCount, delimiterHash in
                 splitRaw = kk_string_split_flat(
                     data,
                     length,
@@ -336,9 +336,9 @@ extension RuntimeStringArrayTests {
 
     @Test
     func testStringReplaceSupportsLiteralReplacement() {
-        withFlatString("aba") { data, length, byteCount, hash in
-            withFlatString("a") { oldData, oldLength, oldByteCount, oldHash in
-                withFlatString("z") { newData, newLength, newByteCount, newHash in
+        withRuntimeTestRegisteredFlatString("aba") { data, length, byteCount, hash in
+            withRuntimeTestRegisteredFlatString("a") { oldData, oldLength, oldByteCount, oldHash in
+                withRuntimeTestRegisteredFlatString("z") { newData, newLength, newByteCount, newHash in
                     var outLength = 0
                     var outByteCount = 0
                     var outHash = 0

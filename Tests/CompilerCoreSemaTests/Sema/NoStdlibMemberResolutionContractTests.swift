@@ -19,11 +19,7 @@ struct NoStdlibMemberResolutionContractTests {
         "fun probe() = (2..2).random()",
     ])
     func migratedStdlibExtensionsRequireDeclarationsWithoutStdlib(snippet: String) throws {
-        _ = try semaContext(
-            from: snippet,
-            expecting: [.error("KSWIFTK-SEMA-0024")],
-            includeStdlib: false
-        )
+        try NativeStdlibOwnershipMode.expectUnresolvedWithoutStdlib(source: snippet)
     }
 
     @Test(arguments: [

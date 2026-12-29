@@ -12,6 +12,7 @@ extension CallExpr {
                 unsignedIntegerLiteral: arg.unsignedIntegerLiteral,
                 isTrailingLambda: arg.isTrailingLambda,
                 isLambdaLiteral: arg.isLambdaLiteral,
+                lambdaInputAnnotations: arg.lambdaInputAnnotations,
                 isCallableReference: arg.isCallableReference,
                 bindsToLastParameter: arg.bindsToLastParameter
             )
@@ -2488,14 +2489,22 @@ extension OverloadResolver {
                 constraintParameterType = paramType
                 constraintArgumentType = argType
             }
+            let (subtype, supertype) = arg.lambdaInputAnnotations.map {
+                removingEchoedLambdaInputs(
+                    argType: constraintArgumentType,
+                    paramType: constraintParameterType,
+                    annotatedInputs: $0,
+                    typeSystem: typeSystem
+                )
+            } ?? (constraintArgumentType, constraintParameterType)
             let decomposed = decomposeSubtypeConstraint(
-                subtype: constraintArgumentType,
-                supertype: constraintParameterType,
+                subtype: subtype,
+                supertype: supertype,
                 typeVarBySymbol: typeVarBySymbol,
                 typeSystem: typeSystem,
                 blameRange: call.range,
                 rigidSubtypeTypeParameters: rigidSubtypeTypeParameters(
-                    of: constraintArgumentType, against: constraintParameterType, argument: arg
+                    of: subtype, against: supertype, argument: arg
                 )
             )
             // An unsuffixed integer literal keeps its JVM literal-type
@@ -2666,6 +2675,52 @@ extension OverloadResolver {
             return ignoredReturnTypes.contains(where: mentionsParameter)
                 && !inputTypes.contains(where: mentionsParameter) ? variable : nil
         })
+    }
+
+    private func removingEchoedLambdaInputs(
+        argType: TypeID,
+        paramType: TypeID,
+        annotatedInputs: [Bool],
+        typeSystem: TypeSystem
+    ) -> (TypeID, TypeID) {
+        guard case let .functionType(argFunction) = typeSystem.kind(of: argType),
+              let paramFunction = typeSystem.nominalFunctionType(for: paramType) ?? {
+                  if case let .functionType(function) = typeSystem.kind(of: paramType) { return function }
+                  return nil
+              }()
+        else {
+            return (argType, paramType)
+        }
+        let argInputs = argFunction.contextReceivers
+            + (argFunction.receiver.map { [$0] } ?? []) + argFunction.params
+        let paramInputs = paramFunction.contextReceivers
+            + (paramFunction.receiver.map { [$0] } ?? []) + paramFunction.params
+        guard argInputs.count == paramInputs.count else {
+            return (argType, paramType)
+        }
+        let firstDeclaredInput = argInputs.count - annotatedInputs.count
+        let evidence = argInputs.indices.filter { index in
+            let isAnnotated = annotatedInputs.indices.contains(index - firstDeclaredInput)
+                && annotatedInputs[index - firstDeclaredInput]
+            return isAnnotated || argInputs[index] != paramInputs[index]
+        }
+        guard evidence.count != argInputs.count else {
+            return (argType, paramType)
+        }
+        func keepingEvidence(_ function: FunctionType, inputs: [TypeID]) -> TypeID {
+            typeSystem.make(.functionType(FunctionType(
+                params: evidence.map { inputs[$0] },
+                returnType: function.returnType,
+                isSuspend: function.isSuspend,
+                isCallableReference: function.isCallableReference,
+                nullability: function.nullability,
+                throws: function.throws
+            )))
+        }
+        return (
+            keepingEvidence(argFunction, inputs: argInputs),
+            keepingEvidence(paramFunction, inputs: paramInputs)
+        )
     }
 
     private func appendLambdaInputConstraintsIgnoringReturn(

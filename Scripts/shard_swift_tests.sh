@@ -128,10 +128,11 @@ run_filter_chunks() {
         chunk_status=0
         run_swift_test --filter "$pattern" || chunk_status=$?
         if (( chunk_status != 0 )); then
-            # Respect ordinary callers' fail-fast behavior and runner
-            # termination signals. A nightly backend shard should otherwise
-            # finish every disjoint chunk and still report the first failure.
-            if (( ! continue_on_failure || chunk_status >= 128 )); then
+            # Respect ordinary callers' fail-fast behavior and job
+            # cancellation (SIGINT, SIGTERM). A nightly shard should otherwise
+            # finish every disjoint chunk, even after one is killed by another
+            # signal, and still report the first failure.
+            if (( ! continue_on_failure || chunk_status == 130 || chunk_status == 143 )); then
                 return "$chunk_status"
             fi
             if (( first_failure == 0 )); then

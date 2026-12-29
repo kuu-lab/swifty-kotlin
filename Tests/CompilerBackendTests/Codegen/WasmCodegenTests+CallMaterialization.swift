@@ -323,8 +323,12 @@ extension WasmCodegenTests {
 
 @Suite
 struct WasmArtifactStubBoundaryTests {
-    @Test(arguments: [false, true], ["unknown", "wrongArity", "console", "noop"], [false, true])
-    func unsupportedExecutableIsNotPublished(isWASI: Bool, fixture: String, existingOutput: Bool) throws {
+    @Test(
+        arguments: [(false, false), (false, true), (true, false), (true, true)],
+        ["unknown", "wrongArity", "console", "noop"]
+    )
+    func unsupportedExecutableIsNotPublished(mode: (Bool, Bool), fixture: String) throws {
+        let (isWASI, existingOutput) = mode
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("wasm-artifact-gate-\(UUID().uuidString).wasm")
         defer { try? FileManager.default.removeItem(at: output) }

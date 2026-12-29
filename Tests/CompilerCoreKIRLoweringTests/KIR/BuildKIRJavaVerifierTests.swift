@@ -156,22 +156,33 @@ extension BuildKIRRegressionTests {
             .filter { $0.slot == slot }
         #expect(!slotRegistrations.isEmpty)
 
-        let registeredFunctionNames = slotRegistrations.compactMap {
-            module.arena.function(for: $0.method).map { interner.resolve($0.name) }
+        let overrideSymbols = sema.symbols.lookupAll(fqName: [
+            interner.intern("RecordingWriter"), interner.intern("write"),
+        ]).filter { sema.symbols.symbol($0)?.kind == .function }
+        try #require(overrideSymbols.count == 1)
+        let overrideSymbol = try #require(overrideSymbols.first)
+        let implementation = try #require(module.arena.function(for: overrideSymbol))
+        #expect(implementation.symbol == overrideSymbol)
+        let registeredFunctions = slotRegistrations.compactMap {
+            module.arena.function(for: $0.method)
         }
-        let bridgeNames = registeredFunctionNames.filter { $0.hasPrefix("kk_itable_bridge_") }
+        let bridges = registeredFunctions.filter { function in
+            function.symbol != overrideSymbol && function.body.contains { instruction in
+                guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction else {
+                    return false
+                }
+                return symbol == overrideSymbol && arguments.count == 2
+            }
+        }
         #expect(
-            !bridgeNames.isEmpty,
-            "the String-typed Writer.write slot must register a raw-ABI itable bridge: \(registeredFunctionNames)"
+            !bridges.isEmpty,
+            "the String-typed Writer.write slot must register a raw-ABI bridge to RecordingWriter.write"
         )
-        for bridgeName in bridgeNames {
-            let bridge = try #require(findAllKIRFunctions(in: module).first {
-                interner.resolve($0.name) == bridgeName
-            })
+        for bridge in bridges {
             #expect(
                 bridge.params.count == 2
                     && bridge.params[1].type == sema.types.intType,
-                "bridge \(bridgeName) must present the raw dispatch ABI (receiver, raw text word): \(bridge.params.map { "\($0.type)" })"
+                "bridge must present the raw dispatch ABI (receiver, raw text word): \(bridge.params.map(\.type))"
             )
         }
         let externalLinkNames = slotRegistrations.compactMap {

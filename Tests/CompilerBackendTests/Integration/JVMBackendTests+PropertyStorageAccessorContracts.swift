@@ -41,6 +41,33 @@ extension JVMBackendTests {
     }
 
     @Test
+    func explicitBackingFieldInitializesTopLevelAndObjectStorage() throws {
+        let source = """
+        val names: List<String>
+            field = mutableListOf("a")
+
+        object Registry {
+            val ids: List<Int>
+                field = mutableListOf(1)
+
+            fun add(id: Int) {
+                ids.add(id)
+            }
+        }
+
+        fun main() {
+            names.add("b")
+            Registry.add(2)
+            println(names)
+            println(Registry.ids)
+        }
+        """
+        try withWorkspace { root in
+            try runM11(source, expected: "[a, b]\n[1, 2]\n", mode: .jvmClass, root: root)
+        }
+    }
+
+    @Test
     func invalidExplicitBackingFieldTypesAreRejected() throws {
         let invalidSources = [
             """

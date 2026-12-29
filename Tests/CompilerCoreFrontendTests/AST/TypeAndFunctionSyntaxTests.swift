@@ -5,18 +5,21 @@ import Testing
 @Suite
 struct FunctionTypeAsCastParsingTests {
     @Test(arguments: [
-        "() -> Int",
-        "(Int) -> Int",
-        "(Int, String) -> Boolean",
-        "suspend (Int) -> Int",
-        "Int.() -> Int",
-        "suspend Int.() -> Int",
-        "((Int) -> Int)?",
-        "(Int) -> (Int) -> Int",
-    ], ["as", "as?"])
-    func functionTypeCastTarget(type: String, castOperator: String) throws {
+        ("() -> Int", 0, false, false, false, false),
+        ("(Int) -> Int", 1, false, false, false, false),
+        ("(Int, String) -> Boolean", 2, false, false, false, false),
+        ("suspend (Int) -> Int", 1, false, true, false, false),
+        ("Int.() -> Int", 0, true, false, false, false),
+        ("suspend Int.() -> Int", 0, true, true, false, false),
+        ("((Int) -> Int)?", 1, false, false, true, false),
+        ("(Int) -> (Int) -> Int", 1, false, false, false, true),
+    ] as [(source: String, parameterCount: Int, hasReceiver: Bool, isSuspend: Bool, nullable: Bool, nestedResult: Bool)], [("as", false), ("as?", true)])
+    func functionTypeCastTarget(
+        type: (source: String, parameterCount: Int, hasReceiver: Bool, isSuspend: Bool, nullable: Bool, nestedResult: Bool),
+        cast: (source: String, isSafe: Bool)
+    ) throws {
         let (ast, ctx) = try buildASTModule(
-            from: "fun check(x: Any): Any = x \(castOperator) \(type)",
+            from: "fun check(x: Any): Any = x \(cast.source) \(type.source)",
             includeStdlib: false
         )
         #expect(!ctx.diagnostics.hasError)
@@ -26,16 +29,16 @@ struct FunctionTypeAsCastParsingTests {
         }
         let (target, isSafe) = try #require(casts.first)
         #expect(casts.count == 1)
-        #expect(isSafe == castOperator.hasSuffix("?"))
+        #expect(isSafe == cast.isSafe)
         guard case let .functionType(_, receiver, params, result, isSuspend, nullable)? = ast.arena.typeRef(target) else {
             Issue.record("Expected a function type target")
             return
         }
-        #expect(isSuspend == type.hasPrefix("suspend"))
-        #expect((receiver != nil) == type.contains(".()"))
-        #expect(params.isEmpty == type.hasPrefix("() ->") || type.contains(".()"))
-        #expect(nullable == type.hasSuffix("?"))
-        if type == "(Int) -> (Int) -> Int" {
+        #expect(isSuspend == type.isSuspend)
+        #expect((receiver != nil) == type.hasReceiver)
+        #expect(params.count == type.parameterCount)
+        #expect(nullable == type.nullable)
+        if type.nestedResult {
             guard case .functionType? = ast.arena.typeRef(result) else {
                 Issue.record("Expected a nested function return type")
                 return
@@ -44,14 +47,14 @@ struct FunctionTypeAsCastParsingTests {
     }
 
     @Test(arguments: [
-        "println(foo@{ 7 } as () -> Int)",
-        "println((foo@{ 7 }) as () -> Int)",
-        "println({ 7 } as () -> Int)",
-        "println(foo@{ 7 } as? () -> Int)",
-        "println(foo@{ 7 } as Any)",
-        "foo(lbl@{ it } as (Int) -> Int)",
-    ])
-    func callArgumentLambdaCast(call: String) throws {
+        ("println(foo@{ 7 } as () -> Int)", true, false, "foo"),
+        ("println((foo@{ 7 }) as () -> Int)", true, false, nil),
+        ("println({ 7 } as () -> Int)", true, false, nil),
+        ("println(foo@{ 7 } as? () -> Int)", true, true, "foo"),
+        ("println(foo@{ 7 } as Any)", false, false, "foo"),
+        ("foo(lbl@{ it } as (Int) -> Int)", true, false, "lbl"),
+    ] as [(String, Bool, Bool, String?)])
+    func callArgumentLambdaCast(call: String, expectsFunctionType: Bool, expectsSafe: Bool, expectedLabel: String?) throws {
         let (ast, ctx) = try buildASTModule(
             from: "fun main() { \(call) }",
             includeStdlib: false
@@ -61,20 +64,20 @@ struct FunctionTypeAsCastParsingTests {
             guard case let .asCast(operand, target, isSafe, _) = expr else { return nil }
             return (operand, target, isSafe)
         }
-        let (operand, target, _) = try #require(casts.first)
+        let (operand, target, isSafe) = try #require(casts.first)
         #expect(casts.count == 1)
-        if call.contains("->") {
+        #expect(isSafe == expectsSafe)
+        if expectsFunctionType {
             guard case .functionType? = ast.arena.typeRef(target) else {
                 Issue.record("Expected a function type cast target")
                 return
             }
         }
-        if call.hasPrefix("println(foo@") || call.hasPrefix("foo(lbl@") {
+        if let expectedLabel {
             guard case let .lambdaLiteral(_, _, label?, _)? = ast.arena.expr(operand) else {
                 Issue.record("Expected the cast operand to be the labeled lambda")
                 return
             }
-            let expectedLabel = call.contains("foo@") ? "foo" : "lbl"
             #expect(ctx.interner.resolve(label) == expectedLabel)
         }
     }
@@ -102,20 +105,20 @@ struct FunctionTypeAsCastParsingTests {
 @Suite
 struct FunctionTypeIsCheckParsingTests {
     @Test(arguments: [
-        "(Int) -> Int",
-        "suspend (Int) -> Int",
-        "Int.() -> Int",
-        "suspend Int.() -> Int",
-        "((Int) -> Int)?",
-        "(Int) -> (Int) -> Int",
-    ], ["is", "!is", "when-is", "when-!is"])
-    func testFunctionTypeTarget(type: String, context: String) throws {
-        let expression: String
-        switch context {
-        case "when-is": expression = "when (x) { is \(type) -> true; else -> false }"
-        case "when-!is": expression = "when (x) { !is \(type) -> true; else -> false }"
-        default: expression = "x \(context) \(type)"
-        }
+        ("(Int) -> Int", 1, false, false, false, false),
+        ("suspend (Int) -> Int", 1, false, true, false, false),
+        ("Int.() -> Int", 0, true, false, false, false),
+        ("suspend Int.() -> Int", 0, true, true, false, false),
+        ("((Int) -> Int)?", 1, false, false, true, false),
+        ("(Int) -> (Int) -> Int", 1, false, false, false, true),
+    ] as [(source: String, parameterCount: Int, hasReceiver: Bool, isSuspend: Bool, nullable: Bool, nestedResult: Bool)], [("is", false, false), ("!is", true, false), ("is", false, true), ("!is", true, true)])
+    func testFunctionTypeTarget(
+        type: (source: String, parameterCount: Int, hasReceiver: Bool, isSuspend: Bool, nullable: Bool, nestedResult: Bool),
+        context: (operatorText: String, negated: Bool, isWhen: Bool)
+    ) throws {
+        let expression = context.isWhen
+            ? "when (x) { \(context.operatorText) \(type.source) -> true; else -> false }"
+            : "x \(context.operatorText) \(type.source)"
         let (ast, ctx) = try buildASTModule(
             from: "fun check(x: Any): Boolean = \(expression)",
             includeStdlib: false
@@ -127,22 +130,22 @@ struct FunctionTypeIsCheckParsingTests {
         }
         #expect(checks.count == 1)
         let (target, negated) = try #require(checks.first)
-        #expect(negated == context.contains("!"))
+        #expect(negated == context.negated)
         guard case let .functionType(_, receiver, params, result, isSuspend, nullable)? = ast.arena.typeRef(target) else {
             Issue.record("Expected a function type target")
             return
         }
-        #expect(isSuspend == type.hasPrefix("suspend"))
-        #expect((receiver != nil) == type.contains(".()"))
-        #expect(params.count == (receiver == nil ? 1 : 0))
-        #expect(nullable == type.hasSuffix("?"))
-        if type == "(Int) -> (Int) -> Int" {
+        #expect(isSuspend == type.isSuspend)
+        #expect((receiver != nil) == type.hasReceiver)
+        #expect(params.count == type.parameterCount)
+        #expect(nullable == type.nullable)
+        if type.nestedResult {
             guard case .functionType? = ast.arena.typeRef(result) else {
                 Issue.record("Expected a nested function return type")
                 return
             }
         }
-        if context.hasPrefix("when") {
+        if context.isWhen {
             let whenExpr = try #require(ast.arena.exprs.first { if case .whenExpr = $0 { return true }; return false })
             guard case let .whenExpr(_, branches, elseExpr, _) = whenExpr else { return }
             #expect(branches.count == 1)
@@ -210,12 +213,7 @@ struct CallSiteTypeArgumentListTests {
     {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let expr = try #require(parser.parse())
         return (expr, arena, parser, lexed.interner, lexed.diagnostics)
     }
@@ -305,12 +303,7 @@ struct CallSiteTypeArgumentListTests {
     func malformedTypeArgumentListsStayRejected(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         _ = parser.parse()
 
         #expect(lexed.diagnostics.hasError || parser.current() != nil,

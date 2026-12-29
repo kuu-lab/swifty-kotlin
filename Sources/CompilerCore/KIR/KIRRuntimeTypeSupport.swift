@@ -356,6 +356,43 @@ func emitSequencePlusMinusRewrite<C: RangeReplaceableCollection>(
 /// does not narrow these result types generically: Sema types `UByte + UByte` as `UByte`
 /// (Kotlin: `UInt`), so a pass-level wrap would corrupt `200u.toUByte() + 200u.toUByte()`.
 /// Increment / decrement / compound-assign lowering therefore wraps at the source.
+enum UnsignedElementRead {
+    static func append(
+        callee: String,
+        arguments: [KIRExprID],
+        receiverType: TypeID?,
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        let knownNames = KnownCompilerNames(interner: interner)
+        let receiverName = receiverType.flatMap {
+            resolveClassTypeSymbol(sema.types.makeNonNullable($0), sema: sema)?.symbol.name
+        }
+        let mask: Int64? = switch receiverName {
+        case knownNames.ubyteArray: 0xFF
+        case knownNames.ushortArray: 0xFFFF
+        default: nil
+        }
+        let isUInt = receiverName == knownNames.uintArray
+        guard mask != nil || isUInt else {
+            instructions.append(.call(callee: interner.intern(callee), arguments: arguments, result: result, canThrow: false))
+            return
+        }
+        let raw = arena.appendTemporary(type: sema.types.intType)
+        instructions.append(.call(callee: interner.intern(callee), arguments: arguments, result: raw, canThrow: false))
+        guard let mask else {
+            instructions.append(.call(callee: interner.intern("kk_uint_narrow"), arguments: [raw], result: result, canThrow: false))
+            return
+        }
+        let maskID = arena.appendExpr(.intLiteral(mask), type: sema.types.intType)
+        instructions.append(.constValue(result: maskID, value: .intLiteral(mask)))
+        instructions.append(.call(callee: interner.intern("kk_bitwise_and"), arguments: [raw, maskID], result: result, canThrow: false))
+    }
+}
+
 enum SmallIntegerWrap {
     static func append(
         _ value: KIRExprID,

@@ -1,6 +1,31 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func selectorAggregateHandoff(
+        locals: LocalBindings,
+        allowsNamedFunction: @autoclosure () -> Bool
+    ) -> (required: Bool, namedFunction: SymbolID?) {
+        guard args.count == 1 else { return (true, nil) }
+        switch ast.arena.expr(args[0].expr) {
+        case .intLiteral, .boolLiteral:
+            return (true, nil)
+        case let .nameRef(argumentName, _):
+            guard allowsNamedFunction(),
+                  explicitTypeArgs.isEmpty, ctx.builderInference == nil,
+                  argumentName != knownNames.thisName,
+                  let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                  !locals.delegatedLocalSymbols.contains(local.symbol),
+                  case let .functionType(function) = sema.types.kind(of: local.type),
+                  function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
+                  function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
+                  function.params.count != 1
+            else { return (false, nil) }
+            return (true, local.symbol)
+        default:
+            return (false, nil)
+        }
+    }
+
     private func requiresDeclaredCollectionSelectorAggregateShape(locals: LocalBindings) -> Bool {
         let nominalReceiver = resolveClassTypeSymbol(receiverType, sema: sema)
         let isNominalSet = nominalReceiver?.classType.args.count == 1
@@ -9,28 +34,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            nominalReceiver?.classType.args.count == 1,
            nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName
         {
-            if args.count != 1 {
-                (true, nil)
-            } else {
-                switch ast.arena.expr(args[0].expr) {
-                case .intLiteral, .boolLiteral: (true, nil)
-                case let .nameRef(argumentName, _):
-                    if explicitTypeArgs.isEmpty, ctx.builderInference == nil,
-                       argumentName != knownNames.thisName,
-                       let local = locals[argumentName], local.isInitialized, !local.isMutable,
-                       !locals.delegatedLocalSymbols.contains(local.symbol),
-                       case let .functionType(function) = sema.types.kind(of: local.type),
-                       function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
-                       function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
-                       function.params.count != 1
-                    {
-                        (true, local.symbol)
-                    } else {
-                        (false, nil)
-                    }
-                default: (false, nil)
-                }
-            }
+            selectorAggregateHandoff(locals: locals, allowsNamedFunction: true)
         } else {
             (false, nil)
         }
@@ -210,29 +214,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // Collection<T>, MutableCollection<T>, and MutableSet<T> inherit the Iterable sumOf overloads.
             // Scalar literals and stable function values of the wrong arity need ordinary applicability.
             // Preserve contextual and unary typed selector inference.
-            let selectorHandoff: (required: Bool, namedFunction: SymbolID?) = if args.count != 1 {
-                (true, nil)
-            } else {
-                switch ast.arena.expr(args[0].expr) {
-                case .intLiteral, .boolLiteral: (true, nil)
-                case let .nameRef(argumentName, _):
-                    if isCollectionReceiver, !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
-                       explicitTypeArgs.isEmpty, ctx.builderInference == nil,
-                       argumentName != knownNames.thisName,
-                       let local = locals[argumentName], local.isInitialized, !local.isMutable,
-                       !locals.delegatedLocalSymbols.contains(local.symbol),
-                       case let .functionType(function) = sema.types.kind(of: local.type),
-                       function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
-                       function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
-                       function.params.count != 1
-                    {
-                        (true, local.symbol)
-                    } else {
-                        (false, nil)
-                    }
-                default: (false, nil)
-                }
-            }
+            let selectorHandoff = selectorAggregateHandoff(
+                locals: locals,
+                allowsNamedFunction: isCollectionReceiver && !isSequenceReceiver
+                    && !isMapReceiver && !isArrayReceiver && !isRangeReceiver
+            )
             let requiresDeclaredSelector = selectorHandoff.required
             let isSingleNonContextualSelectorArgument = args.count == 1 && requiresDeclaredSelector
             if requiresDeclaredSelector, isCollectionReceiver, (!isListReceiver || isSingleNonContextualSelectorArgument),

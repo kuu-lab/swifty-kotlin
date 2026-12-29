@@ -2,7 +2,7 @@
 
 package kotlin.ranges
 
-import kotlin.internal.KsSymbolName
+import kotlin.collections.throwCountOverflow
 import kotlin.native.NoInline
 import kotlin.random.Random
 
@@ -256,14 +256,20 @@ private fun ULongRange.ulongRangeContainsWidened(value: ULong): Boolean =
     first <= last && value >= first && value <= last
 
 public fun ULongRange.count(): Int {
-    val count: ULong = if (step > 0) {
-        if (first > last) 0uL else (last - first) / step.toULong() + 1uL
+    if (step > 0) {
+        if (first > last) return 0
     } else if (step < 0) {
-        if (first < last) 0uL else (first - last) / (-step).toULong() + 1uL
+        if (first < last) return 0
     } else {
-        0uL
+        return 0
     }
-    return count.toInt()
+    val lastIndex = if (step > 0) {
+        (last - first) / step.toULong()
+    } else {
+        (first - last) / (-step).toULong()
+    }
+    if (lastIndex >= Int.MAX_VALUE.toULong()) throwCountOverflow()
+    return lastIndex.toInt() + 1
 }
 
 public fun ULongRange.sum(): ULong {

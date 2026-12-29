@@ -3,8 +3,10 @@
 enum WorkManagerJVMCapabilities {
     static let facadeName = "androidx/work/OneTimeWorkRequestKt"
     static let builderName = "androidx/work/OneTimeWorkRequest$Builder"
+    private static let workRequestBuilder = "androidx/work/WorkRequest$Builder"
+    static let ownerResult = JVMClasspathOwnerResultRule(owner: workRequestBuilder, resultTypeParameters: ["B", "W"])
     static let superclassRewrite: JVMClasspathSuperclassRewriteRule = {
-        let parent = "androidx/work/WorkRequest$Builder"
+        let parent = workRequestBuilder
         let request = "androidx/work/OneTimeWorkRequest"
         return JVMClasspathSuperclassRewriteRule(
             parent: parent, child: builderName,
@@ -33,6 +35,7 @@ struct WorkManagerPlugin: CompilerPlugin {
     static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.work", declaration: "reified-builder")
     var id: String { Self.syntheticFileKey.pluginID }
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [WorkManagerJVMCapabilities.reifiedBuilder] }
+    var jvmClasspathOwnerResultRules: [JVMClasspathOwnerResultRule] { [WorkManagerJVMCapabilities.ownerResult] }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] {
         [WorkManagerJVMCapabilities.superclassRewrite]
     }

@@ -54,7 +54,6 @@ extension ControlFlowTypeChecker {
             )
         }
         let plans = LeanParser.callableReferenceBranchAdaptationPlans(
-            resultIsFunctionType: true,
             expressionCount: expressions.count,
             branchTypeCount: branchTypes.count,
             branches: branches
@@ -111,23 +110,23 @@ extension ControlFlowTypeChecker {
         while true {
             switch ast.arena.expr(current) {
             case let .blockExpr(_, trailingExpr?, _):
-                path.append(.block(current))
+                path.append(.init(kind: .block, expression: current))
                 current = trailingExpr
             case .blockExpr:
-                path.append(.blockWithoutTrailingExpression(current))
+                path.append(.init(kind: .blockWithoutTrailingExpression, expression: current))
                 return path
             case .callableRef:
                 switch sema.bindings.callableRefKind(for: current) {
                 case .functionRef:
-                    path.append(.functionReference(current))
+                    path.append(.init(kind: .functionReference, expression: current))
                 case .propertyRef:
-                    path.append(.propertyReference(current))
+                    path.append(.init(kind: .propertyReference, expression: current))
                 case nil:
-                    path.append(.other(current))
+                    path.append(.init(kind: .other, expression: current))
                 }
                 return path
             default:
-                path.append(.other(current))
+                path.append(.init(kind: .other, expression: current))
                 return path
             }
         }

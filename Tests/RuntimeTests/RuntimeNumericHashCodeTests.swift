@@ -8,6 +8,14 @@ import Testing
 // Float.hashCode() is the sign-extended IEEE 754 bit pattern.
 @Suite
 struct RuntimeNumericHashCodeTests {
+    private func arrayOf(_ values: [Int]) -> Int {
+        let raw = kk_array_new(values.count)
+        for (index, value) in values.enumerated() {
+            _ = kk_array_set(raw, index, value, nil)
+        }
+        return raw
+    }
+
     // MARK: - Unboxed (statically-typed, non-Any receiver) dispatch
 
     @Test
@@ -300,14 +308,6 @@ struct RuntimeNumericHashCodeTests {
     // kotlinc/JVM output.
     @Test
     func testContentDeepHashCodeWrapsAtInt32() {
-        func arrayOf(_ values: [Int]) -> Int {
-            let raw = kk_array_new(values.count)
-            for (index, value) in values.enumerated() {
-                _ = kk_array_set(raw, index, value, nil)
-            }
-            return raw
-        }
-
         // arrayOf(arrayOf(1, 2), arrayOf(3, 4)) — kotlinc prints 32833.
         let nested = arrayOf([arrayOf([1, 2]), arrayOf([3, 4])])
         #expect(__kk_array_contentDeepHashCode(nested) == 32_833)
@@ -332,13 +332,6 @@ struct RuntimeNumericHashCodeTests {
 
     @Test
     func testContentDeepHashCodeNestedAndStringElements() {
-        func arrayOf(_ values: [Int]) -> Int {
-            let raw = kk_array_new(values.count)
-            for (index, value) in values.enumerated() {
-                _ = kk_array_set(raw, index, value, nil)
-            }
-            return raw
-        }
         func stringBox(_ value: String) -> Int {
             registerRuntimeObject(RuntimeStringBox(value))
         }

@@ -36,13 +36,15 @@ public class LocalDate private constructor(
 
     public fun toEpochDay(): Long = javaTimeDaysFromCivil(year, monthValue, dayOfMonth)
 
-    public fun plusDays(days: Long): LocalDate = ofEpochDay(toEpochDay() + days)
+    public fun plusDays(days: Long): LocalDate = ofEpochDay(java.lang.Math.addExact(toEpochDay(), days))
 
-    public fun minusDays(days: Long): LocalDate = plusDays(-days)
+    public fun minusDays(days: Long): LocalDate =
+        if (days == Long.MIN_VALUE) plusDays(Long.MAX_VALUE).plusDays(1L) else plusDays(-days)
 
-    public fun plusWeeks(weeks: Long): LocalDate = plusDays(weeks * 7L)
+    public fun plusWeeks(weeks: Long): LocalDate = plusDays(java.lang.Math.multiplyExact(weeks, 7L))
 
-    public fun minusWeeks(weeks: Long): LocalDate = plusWeeks(-weeks)
+    public fun minusWeeks(weeks: Long): LocalDate =
+        if (weeks == Long.MIN_VALUE) plusWeeks(Long.MAX_VALUE).plusWeeks(1L) else plusWeeks(-weeks)
 
     public fun plusMonths(months: Long): LocalDate {
         val monthCount = year.toLong() * 12L + (monthValue - 1L) + months
@@ -55,7 +57,8 @@ public class LocalDate private constructor(
         return of(newYear, newMonth, minOf(dayOfMonth, javaTimeLengthOfMonth(newYear, newMonth)))
     }
 
-    public fun minusMonths(months: Long): LocalDate = plusMonths(-months)
+    public fun minusMonths(months: Long): LocalDate =
+        if (months == Long.MIN_VALUE) plusMonths(Long.MAX_VALUE).plusMonths(1L) else plusMonths(-months)
 
     public fun plusYears(years: Long): LocalDate {
         val yearValue = year.toLong() + years
@@ -65,7 +68,8 @@ public class LocalDate private constructor(
         return plusMonths(years * 12L)
     }
 
-    public fun minusYears(years: Long): LocalDate = plusYears(-years)
+    public fun minusYears(years: Long): LocalDate =
+        if (years == Long.MIN_VALUE) plusYears(Long.MAX_VALUE).plusYears(1L) else plusYears(-years)
 
     public fun plus(period: Period): LocalDate = plusMonths(period.toTotalMonths()).plusDays(period.days.toLong())
 

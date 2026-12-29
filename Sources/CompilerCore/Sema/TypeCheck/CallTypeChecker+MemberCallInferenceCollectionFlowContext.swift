@@ -36,7 +36,6 @@ extension CallTypeChecker {
         let isSourceBackedGenericOnEach: Bool
 
         var collectionElementType: TypeID
-        var collectionMapTypes: (key: TypeID, value: TypeID)
         var listResultType: TypeID
         var resultType: TypeID
         var sourceBackedSequenceAggregateTypeArguments: [TypeID]?
@@ -102,7 +101,6 @@ extension CallTypeChecker {
             self.isCollectionHOF = isCollectionHOF
             self.isSourceBackedGenericOnEach = isSourceBackedGenericOnEach
             collectionElementType = sema.types.errorType
-            collectionMapTypes = (key: sema.types.errorType, value: sema.types.errorType)
             listResultType = sema.types.errorType
             resultType = sema.types.errorType
         }

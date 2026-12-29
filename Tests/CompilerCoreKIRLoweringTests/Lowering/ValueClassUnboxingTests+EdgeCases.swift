@@ -142,10 +142,42 @@ extension ValueClassUnboxingTests {
             }
 
             #expect(!hasNameValueClassAlloc, "String-payload value class should not allocate a heap object after lowering")
-            #expect(
-                module.executedLowerings.contains("ValueClassUnboxing"),
-                "ValueClassUnboxing pass should run for concrete value class parameters and member calls"
-            )
+            #expect(module.stage == .abiLowered)
+
+            let concreteMeter = try #require(sema.symbols.allSymbols().first {
+                $0.kind == .class && $0.name == interner.intern("ConcreteMeter")
+            })
+            let memberMeter = try #require(sema.symbols.allSymbols().first {
+                $0.kind == .class && $0.name == interner.intern("MemberMeter")
+            })
+            let functions = findAllKIRFunctions(in: module)
+            let arrayGet = LoweringTestRuntime.callee("array_get_inbounds", interner: interner)
+            for (functionName, owner) in [("greet", nameSymbol.id), ("getAmount", concreteMeter.id)] {
+                let function = try #require(functions.first { $0.name == interner.intern(functionName) })
+                #expect(!function.body.isEmpty)
+                #expect(!function.body.contains { instruction in
+                    guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                          callee == arrayGet, arguments.count == 2,
+                          let receiverType = module.arena.exprType(arguments[0]),
+                          case let .classType(classType) = sema.types.kind(of: receiverType)
+                    else { return false }
+                    return classType.classSymbol == owner
+                }, "A concrete value-class field read must not access the boxed object")
+            }
+            let compute = try #require(functions.first { $0.name == interner.intern("compute") })
+            #expect(!compute.body.isEmpty)
+            #expect(!compute.body.contains { instruction in
+                guard case let .call(symbol, callee, _, result, _, _, _, _) = instruction else { return false }
+                if let symbol, sema.symbols.symbol(symbol)?.kind == .constructor,
+                   sema.symbols.parentSymbol(for: symbol) == memberMeter.id {
+                    return true
+                }
+                guard callee == kkObjectNew, let result,
+                      let resultType = module.arena.exprType(result),
+                      case let .classType(classType) = sema.types.kind(of: resultType)
+                else { return false }
+                return classType.classSymbol == memberMeter.id
+            }, "The field-only MemberMeter constructor and allocation must be elided")
         }
     }
 

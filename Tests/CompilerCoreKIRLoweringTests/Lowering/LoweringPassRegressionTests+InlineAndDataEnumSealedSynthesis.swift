@@ -5,6 +5,18 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
+    private func makeSynthesisFixture()
+        -> (StringInterner, DiagnosticEngine, SymbolTable, TypeSystem, BindingTable, SemaModule)
+    {
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let bindings = BindingTable()
+        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        return (interner, diagnostics, symbols, types, bindings, sema)
+    }
+
     @Test
     func testInlineLoweringExpandsInlineBodyAndRewritesResultUse() throws {
         let interner = StringInterner()
@@ -81,12 +93,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataEnumSealedSynthesisAddsSyntheticHelpers() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("demo")
         let packagePath = [packageName]
@@ -190,12 +197,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataEnumSealedSynthesisAddsOrdinalNameValuesValueOf() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("demo")
         let packagePath = [packageName]
@@ -308,12 +310,7 @@ extension LoweringPassRegressionTests {
         "UByteArray", "UShortArray", "UIntArray", "ULongArray",
     ], [false, true])
     func testDataClassHashCodeSynthesisGeneratesHashCodeFunction(propertyTypeName: String, nullable: Bool) throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("demo")
         let packagePath = [packageName]
@@ -485,12 +482,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataClassHashCodeWithNoPropertiesReturnsZero() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("demo")
         let packagePath = [packageName]
@@ -559,12 +551,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataClassHashCodeSinglePropertyNoMulAdd() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("demo")
         let packagePath = [packageName]
@@ -670,12 +657,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataClassToStringAndEqualsAreSynthesized() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("demo")
         let packagePath = [packageName]
@@ -865,12 +847,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataCopyNoPrimaryCtorEmitsWarningAndReturnsSelf() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("test")
         let packagePath = [packageName]
@@ -916,12 +893,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataCopyWithPrimaryCtorIncludesCtorParams() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("test")
         let packagePath = [packageName]
@@ -999,12 +971,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataCopySignatureMismatchEmitsWarning() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("test")
         let packagePath = [packageName]
@@ -1074,12 +1041,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataCopyZeroCtorParams() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("test")
         let packagePath = [packageName]
@@ -1139,12 +1101,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testDataCopyCtorWithoutConstructorKindFallsBack() throws {
-        let interner = StringInterner()
-        let diagnostics = DiagnosticEngine()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let bindings = BindingTable()
-        let sema = makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx
+        let (interner, diagnostics, symbols, types, bindings, sema) = makeSynthesisFixture()
 
         let packageName = interner.intern("test")
         let packagePath = [packageName]

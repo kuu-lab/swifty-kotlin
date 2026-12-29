@@ -125,6 +125,49 @@ struct DriverTests {
         #expect(native.map { type(of: $0).name } == expected)
     }
 
+    @Test
+    func bundledProviderOwnsCacheLifecycleWithoutChangingFrontendOnlyRuns() throws {
+        func preparation(_ driver: CompilerDriver, allowsCache: Bool) throws -> JVMPreparationPhase {
+            let phases = driver.makeFrontendPhases(
+                emit: .jvmJar, includeNativeLowering: false, allowsJVMClasspathCache: allowsCache
+            )
+            return try #require(phases[1] as? JVMPreparationPhase)
+        }
+
+        let first = CompilerDriver()
+        let second = CompilerDriver()
+        #expect(try preparation(first, allowsCache: true).archiveCache == nil)
+        first.enableJVMClasspathCache()
+        second.enableJVMClasspathCache()
+        let privateCache = try #require(preparation(first, allowsCache: true).archiveCache)
+        #expect(try preparation(first, allowsCache: true).archiveCache === privateCache)
+        let otherCache = try #require(preparation(second, allowsCache: true).archiveCache)
+        #expect(otherCache !== privateCache)
+        #expect(try preparation(first, allowsCache: false).archiveCache == nil)
+
+        // Invalid options terminate before any product phase runs, while
+        // runForTesting still enables the original shared cache lifecycle.
+        let invalid = CompilerOptions(
+            moduleName: "", inputs: [], outputPath: "/virtual/unused",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false
+        )
+        #expect(first.runForTesting(options: invalid).exitCode != 0)
+        #expect(try preparation(first, allowsCache: true).archiveCache === privateCache)
+
+        let testing = CompilerDriver()
+        #expect(testing.runForTesting(options: invalid).exitCode != 0)
+        #expect(try preparation(testing, allowsCache: true).archiveCache === JVMClasspathArchiveCache.shared)
+        testing.enableJVMClasspathCache()
+        #expect(try preparation(testing, allowsCache: true).archiveCache === JVMClasspathArchiveCache.shared)
+        #expect(try preparation(testing, allowsCache: false).archiveCache == nil)
+        for emit: EmitMode in [.kirDump, .object, .executable] {
+            let phases = testing.makeFrontendPhases(
+                emit: emit, includeNativeLowering: true, allowsJVMClasspathCache: true
+            )
+            #expect(!phases.contains { $0 is JVMPreparationPhase })
+        }
+    }
+
     @Test(arguments: [false, true])
     func injectedJVMProviderControlsOnlyJVMPhaseSlots(includeNativeLowering: Bool) {
         // Use distinct existing phase types as inert markers. No phase runs.
