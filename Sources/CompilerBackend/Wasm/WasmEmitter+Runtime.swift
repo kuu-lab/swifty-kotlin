@@ -23,6 +23,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register": 14,
         "__kk_kcallable_register_return_type": 15,
         "__kk_kcallable_register_annotation_factory": 16,
+        "__kk_kcallable_set_visibility": 19,
     ]
 
     static let wasiClockBridgeArities = [
@@ -311,6 +312,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register",
         "__kk_kcallable_register_return_type",
         "__kk_kcallable_register_annotation_factory",
+        "__kk_kcallable_set_visibility",
         "kk_enum_box_ordinal",
         "kk_enum_register_values",
         "kk_enum_values_for_token",

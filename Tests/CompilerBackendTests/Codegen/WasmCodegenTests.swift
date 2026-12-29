@@ -22,6 +22,32 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func callableVisibilityRegistrationIsNotStubbed() throws {
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let handle = arena.appendExpr(.intLiteral(1))
+        let visibility = arena.appendExpr(.intLiteral(3))
+        let body: [KIRInstruction] = [
+            .constValue(result: handle, value: .intLiteral(1)),
+            .constValue(result: visibility, value: .intLiteral(3)),
+            .call(
+                callee: interner.intern("__kk_kcallable_set_visibility"),
+                arguments: [handle, visibility], result: nil, canThrow: false
+            ),
+            .returnUnit,
+        ]
+        let declaration = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        for target in [TargetTriple.wasmWASI, .wasmJS] {
+            let wasm = try WasmEmitter().emitModule(
+                module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+                target: target, diagnostics: nil
+            )
+            #expect(wasm.stubbedCallees == [])
+        }
+    }
+
+    @Test
     func tripleAllocationPreservesThreeIndependentSlotsAndNominalType() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
