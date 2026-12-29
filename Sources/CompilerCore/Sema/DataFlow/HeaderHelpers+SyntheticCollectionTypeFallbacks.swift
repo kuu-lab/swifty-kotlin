@@ -174,8 +174,7 @@ extension DataFlowSemaPhase {
         // vtable/itable"). Setting externalLinkName makes
         // CallLowerer+MemberCallDefaultsAndResolution.tryEmitVirtualDispatch
         // skip virtual dispatch and call the (already receiver-type-agnostic)
-        // kk_op_contains directly instead, exactly like the random/
-        // randomOrNull/last members below.
+        // kk_op_contains directly instead, like the randomOrNull member below.
         defineCollectionFunctionMember(
             name: "contains",
             parameterTypes: [typeParamType],
@@ -211,15 +210,6 @@ extension DataFlowSemaPhase {
             returnType: types.booleanType,
             flags: [.synthetic],
             externalLinkName: "__kk_collection_containsAll"
-        )
-
-        defineCollectionFunctionMember(
-            name: "random",
-            parameterTypes: [],
-            returnType: typeParamType,
-            flags: [.synthetic],
-            externalLinkName: "kk_list_random",
-            isTopLevelExtensionFallback: true
         )
 
         defineCollectionFunctionMember(
