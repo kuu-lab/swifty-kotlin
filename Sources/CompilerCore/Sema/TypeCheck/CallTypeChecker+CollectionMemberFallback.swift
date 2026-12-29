@@ -232,10 +232,6 @@ extension CallTypeChecker {
             return sema.types.unitType
         }
 
-        if memberName == knownNames.joinToString {
-            return sema.types.stringType
-        }
-
         if memberName == knownNames.toCollection,
            let firstArg = args.first
         {
@@ -565,18 +561,6 @@ extension CallTypeChecker {
                     listType = sema.types.anyType
                 }
                 return lambdaExpectation(at: argCount - 1, params: [listType], returns: sema.types.nullableAnyType)
-            }
-        }
-
-        if memberName == knownNames.joinToString, (1...4).contains(argCount) {
-            let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,
-                                                 let lastExprNode = ctx.ast.arena.expr(lastExpr) {
-                lastExprNode.isLambdaOrCallableRef
-            } else {
-                false
-            }
-            if lastArgIsFunctionLike {
-                return lambdaExpectation(at: argCount - 1, params: [receiverElementType], returns: sema.types.anyType)
             }
         }
 

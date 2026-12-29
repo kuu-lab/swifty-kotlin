@@ -173,6 +173,11 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
+        // Collection joinToString is a declared extension (KSP-435), not a
+        // bootstrap ABI. Missing declarations must use ordinary diagnostics.
+        if memberName == knownNames.joinToString {
+            return false
+        }
         // Sequence.elementAtOrNull is a declared extension, not a compiler
         // primitive. Legacy recovery would fabricate the API in stdlib-free
         // contexts and can shadow visible extensions or erase argument checks.
@@ -334,8 +339,6 @@ extension CallTypeChecker {
              knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
-        case knownNames.joinToString:
-            return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
             return argCount == 0 || argCount == 1
         case knownNames.unzip:
