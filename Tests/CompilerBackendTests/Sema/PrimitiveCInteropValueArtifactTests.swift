@@ -5,19 +5,21 @@ import Foundation
 import Testing
 
 @Suite
-struct SignedCInteropValueArtifactTests {
+struct PrimitiveCInteropValueArtifactTests {
+    private static let valueTypes = ["Short", "Int", "Long", "UByte", "UShort", "UInt", "ULong", "Float", "Double"]
+
     @Test
-    func partialStdlibArtifactPreservesSignedValueAccessorOwnership() throws {
+    func partialStdlibArtifactPreservesPrimitiveValueAccessorOwnership() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let library = directory.appendingPathComponent("SignedValues.kklib")
+        let library = directory.appendingPathComponent("PrimitiveValues.kklib")
         let producer = makeCompilationContext(
-            inputs: [], moduleName: "SignedValues", emit: .library, outputPath: library.path,
+            inputs: [], moduleName: "PrimitiveValues", emit: .library, outputPath: library.path,
             includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false
         )
         let sources = try BundledStdlib.collectBundledStdlibSources()
-        for suffix in ["/internal/Annotations.kt", "/cinterop/SignedPrimitiveVars.kt"] {
+        for suffix in ["/internal/Annotations.kt", "/cinterop/PrimitiveVars.kt"] {
             let source = try #require(sources.first { $0.path.hasSuffix(suffix) })
             _ = producer.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
         }
@@ -26,7 +28,7 @@ struct SignedCInteropValueArtifactTests {
         try CodegenPhase().run(producer)
         try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("manifest.json").path))
 
-        let path = "/virtual/signed-value-artifact-consumer.kt"
+        let path = "/virtual/primitive-value-artifact-consumer.kt"
         let consumer = makeCompilationContext(
             inputs: [path], emit: .llvmIR, outputPath: directory.appendingPathComponent("Consumer").path,
             includeStdlib: false,
@@ -34,25 +36,19 @@ struct SignedCInteropValueArtifactTests {
         )
         _ = consumer.sourceManager.addFile(path: path, contents: Data("""
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-            import kotlinx.cinterop.ShortVar
-            import kotlinx.cinterop.IntVar
-            import kotlinx.cinterop.LongVar
             import kotlinx.cinterop.CPointer
             import kotlinx.cinterop.NativePtr
-            fun copyShort(p: ShortVar, v: Short): Short {
-                p.value = v
-                val ptr: CPointer<ShortVar> = p.ptr
-                return p.value
-            }
-            fun copyInt(p: IntVar, v: Int): Int {
-                p.value = v
-                val raw: NativePtr = p.rawPtr
-                return p.value
-            }
-            fun copyLong(p: LongVar, v: Long): Long {
-                p.value = v
-                return p.value
-            }
+            \(Self.valueTypes.map { "import kotlinx.cinterop.\($0)Var" }.joined(separator: "\n"))
+            \(Self.valueTypes.map { name in
+                """
+                fun copy\(name)(p: \(name)Var, v: \(name)): \(name) {
+                    p.value = v
+                    val ptr: CPointer<\(name)Var> = p.ptr
+                    val raw: NativePtr = p.rawPtr
+                    return p.value
+                }
+                """
+            }.joined(separator: "\n"))
             """.utf8))
         try runToKIR(consumer)
         try #require(!consumer.diagnostics.hasError, "\(consumer.diagnostics.diagnostics)")
@@ -63,6 +59,12 @@ struct SignedCInteropValueArtifactTests {
             ("ShortVar", "copyShort", sema.types.shortType),
             ("IntVar", "copyInt", sema.types.intType),
             ("LongVar", "copyLong", sema.types.longType),
+            ("UByteVar", "copyUByte", sema.types.ubyteType),
+            ("UShortVar", "copyUShort", sema.types.ushortType),
+            ("UIntVar", "copyUInt", sema.types.uintType),
+            ("ULongVar", "copyULong", sema.types.ulongType),
+            ("FloatVar", "copyFloat", sema.types.floatType),
+            ("DoubleVar", "copyDouble", sema.types.doubleType),
         ] {
             let propertyFQName = ["kotlinx", "cinterop", owner, "value"].map(consumer.interner.intern)
             let properties = sema.symbols.lookupAll(fqName: propertyFQName).filter {
