@@ -166,9 +166,9 @@ struct ExpectActualResolutionTests {
         #expect(ctx.errorDiagnostics.count == 1)
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func klibCandidatesRespectOriginOptionalityAndDiagnosticOrder(indexed: Bool, commonModule: Bool) throws {
-        let library = try makeLibrary(indexed: indexed)
+    @Test(arguments: [false, true])
+    func klibCandidatesRespectOriginOptionalityAndDiagnosticOrder(commonModule: Bool) throws {
+        let library = try makeLibrary()
         defer { try? FileManager.default.removeItem(at: library) }
 
         try withTemporaryFile(contents: """
@@ -226,7 +226,7 @@ struct ExpectActualResolutionTests {
         return symbols.lookupAll(fqName: fqName).compactMap { symbols.symbol($0) }
     }
 
-    private func makeLibrary(indexed: Bool) throws -> URL {
+    private func makeLibrary() throws -> URL {
         let records = [
             MetadataRecord(kind: .class, mangledName: "common_owner", fqName: "mpp.Owner", isExpect: true),
             MetadataRecord(kind: .function, mangledName: "common_child", fqName: "mpp.Owner.child", typeSignature: "F0<I>", isExpect: true),
@@ -245,12 +245,10 @@ struct ExpectActualResolutionTests {
         let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
         do {
-            let formatVersion = indexed ? 2 : 1
             let manifest = """
-            { "formatVersion": \(formatVersion), "moduleName": "Common", "metadata": "metadata.bin" }
+            { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Common", "metadata": "metadata.bin" }
             """
-            let encoder = MetadataEncoder()
-            let metadata = indexed ? encoder.serializeCompactIndexed(records) : Data(encoder.serialize(records).utf8)
+            let metadata = MetadataEncoder().serializeCompactIndexed(records)
             try manifest.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             try metadata.write(to: library.appendingPathComponent("metadata.bin"), options: .atomic)
             return library
