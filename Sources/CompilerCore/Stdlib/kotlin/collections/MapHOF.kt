@@ -337,7 +337,7 @@ public operator fun <K, V> Map<out K, V>.plus(pairs: Sequence<Pair<K, V>>): Map<
     for (pair in pairs) {
         result[pair.first] = pair.second
     }
-    return result as Map<K, V>
+    return (result as Map<K, V>).optimizeReadOnlyMap()
 }
 
 @Suppress("UNCHECKED_CAST")

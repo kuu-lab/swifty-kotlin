@@ -41,6 +41,7 @@ fun main() {
     map("plusMap", mapOf("a" to 1) + emptyMap<String, Int>())
     map("plusArray", emptyMap<String, Int>() + arrayOf("a" to 1))
     map("plusSequence", emptyMap<String, Int>() + sequenceOf("a" to 1))
+    map("plusSequenceTwo", emptyMap<String, Int>() + sequenceOf("a" to 1, "b" to 2))
 
     map("filter0", three().filter { false })
     map("filter1", three().filter { it.key == "a" })
@@ -61,4 +62,5 @@ fun main() {
     set("setPlusElement", emptySet<Int>() + 1)
     set("setPlusIterable0", emptySet<Int>() + emptyList<Int>())
     set("setPlusIterable1", emptySet<Int>() + listOf(1))
+    set("setPlusNothing", setOf(1) + emptyList<Int>())
 }
