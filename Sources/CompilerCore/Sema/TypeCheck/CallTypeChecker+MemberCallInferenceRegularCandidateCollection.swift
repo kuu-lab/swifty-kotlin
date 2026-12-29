@@ -735,7 +735,7 @@ extension CallTypeChecker {
                     request.knownNames.kotlinRangesPackage,
                     request.knownNames.kotlinTextPackage,
                 ]
-                func isPrimitiveProbePseudoMember(_ candidate: SymbolID) -> Bool {
+                func isExtensionProbePseudoMember(_ candidate: SymbolID) -> Bool {
                     guard let declaration = request.sema.symbols.symbol(candidate),
                           request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
                           request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
@@ -746,7 +746,12 @@ extension CallTypeChecker {
                     // the receiver used as its semantic parent after import.
                     // Primitive-array registry entries are also actual
                     // extension declarations, not receiver members.
-                    return primitiveArraySourceCandidates.contains(candidate)
+                    // Header collection's runtime-link aliases represent a
+                    // lexical extension, not a receiver-declared member.
+                    // Keep their bootstrap fallback when no scoped extension
+                    // applies, but never give the alias a nominal-tier advantage.
+                    return declaration.flags.contains(.extensionMemberAlias)
+                        || primitiveArraySourceCandidates.contains(candidate)
                         || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
                 }
                 // A deprecated HIDDEN member cannot shadow a visible extension.
@@ -757,7 +762,7 @@ extension CallTypeChecker {
                 }
                 guard !memberCandidates.isEmpty,
                       !isSuperCall,
-                      allMembersHidden || memberCandidates.allSatisfy(isPrimitiveProbePseudoMember)
+                      allMembersHidden || memberCandidates.allSatisfy(isExtensionProbePseudoMember)
                 else {
                     return memberCandidates
                 }
