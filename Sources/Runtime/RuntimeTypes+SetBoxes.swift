@@ -461,12 +461,16 @@ final class RuntimeSetBox {
             }
             return modified
         }
+        let iteratorPin = RuntimeForeignCallbackPin(root: iterator)
+        defer { iteratorPin.finish() }
         while true {
             let hasNext = kk_iterator_hasNext(iterator, &thrown)
             if thrown != 0 { throw RuntimeThrownHandle(thrown) }
             if hasNext == 0 { return modified }
             let element = kk_iterator_next(iterator, &thrown)
             if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            let elementPin = RuntimeForeignCallbackPin(root: element)
+            defer { elementPin.finish() }
             if try insertSortedChecked(value: runtimeSourceIteratorValue(element, iteratorRaw: iterator)) {
                 modified = true
             }

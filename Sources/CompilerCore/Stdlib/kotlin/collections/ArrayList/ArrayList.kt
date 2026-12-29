@@ -92,7 +92,7 @@ public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableLi
     @KsSymbolName("kk_op_contains")
     override external operator fun contains(element: E): Boolean
 
-    @KsSymbolName("__kk_collection_containsAll")
+    @KsSymbolName("__kk_collection_containsAll_checked")
     override external fun containsAll(elements: Collection<E>): Boolean
 
     override fun indexOf(element: E): Int {

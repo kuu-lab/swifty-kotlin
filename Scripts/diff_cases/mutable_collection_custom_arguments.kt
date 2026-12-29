@@ -103,6 +103,8 @@ fun collectDuringCallbacks() {
     show("fresh set addAll", set)
     set.removeAll(Fresh(0))
     show("fresh set removeAll", set)
+    set.retainAll(Fresh(0))
+    show("fresh set retainAll", set)
     show("fresh ArrayList copy", ArrayList(Fresh(20)))
     show("fresh HashSet copy", HashSet(Fresh(20)))
     println("fresh containsAll ${list.containsAll(Fresh(3))}")

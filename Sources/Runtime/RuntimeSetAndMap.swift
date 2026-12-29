@@ -286,7 +286,12 @@ public func kk_collection_isEmpty(_ collRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_collection_containsAll")
-public func kk_collection_containsAll(
+public func kk_collection_containsAll(_ collRaw: Int, _ elementsRaw: Int) -> Int {
+    kk_collection_containsAll_checked(collRaw, elementsRaw, nil)
+}
+
+@_cdecl("__kk_collection_containsAll_checked")
+public func kk_collection_containsAll_checked(
     _ collRaw: Int,
     _ elementsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>? = nil
