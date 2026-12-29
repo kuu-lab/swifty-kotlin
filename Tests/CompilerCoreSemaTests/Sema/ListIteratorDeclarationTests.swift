@@ -5,8 +5,17 @@ import Testing
 
 @Suite
 struct ListIteratorDeclarationTests {
-    @Test(arguments: [false, true])
-    func iteratorDeclarationOwnsCheckedABIOnlyWithBundledSource(includeStdlib: Bool) throws {
+    @Test
+    func sourceFreeIteratorRetainsLegacyABI() throws {
+        try verifyIteratorDeclaration(includeStdlib: false)
+    }
+
+    @Test
+    func bundledIteratorOwnsCheckedABI() throws {
+        try verifyIteratorDeclaration(includeStdlib: true)
+    }
+
+    private func verifyIteratorDeclaration(includeStdlib: Bool) throws {
         let source = """
             fun direct(xs: List<Int>): Iterator<Int> = xs.iterator()
             fun safe(xs: List<Int>?): Iterator<Int>? = xs?.iterator()
