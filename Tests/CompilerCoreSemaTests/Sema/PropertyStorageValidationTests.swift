@@ -125,6 +125,32 @@ struct AccessorBackingFieldLeanTests {
 
 @Suite
 struct LateinitIsInitializedLeanTests {
+    @Test
+    func lateinitQueryPreservesBoundedOwnerLookup() {
+        let owner = UInt64(UInt32.max)
+        for count in [0, 1, 2] {
+            var visited: [[UInt64]] = []
+            let decision = LeanParser.lateinitIsInitializedDecision(
+                literal: true, file: FileID(rawValue: Int32.min),
+                enclosingClass: SymbolID(rawValue: 7), symbolCount: count
+            ) { query, id in
+                visited.append([UInt64(query.rawValue), id])
+                switch query {
+                case .isUnbound: return 0
+                case .propertyFlags: return 3
+                case .owner: return owner
+                case .parent: return owner
+                default:
+                    Issue.record("Unexpected query")
+                    return 0
+                }
+            }
+            #expect(decision == (count == 2 ? .accept : .inaccessibleBackingField))
+            let initial: [[UInt64]] = [[1, 0], [2, 0], [3, 0]]
+            #expect(visited == (count == 0 ? initial : initial + [[5, 7]]))
+        }
+    }
+
     @Test func rejectsMemberLateinitWithoutNonNullGenericBound() throws {
         _ = try semaContext(from: """
         class Unbounded<T> { lateinit var value: T }

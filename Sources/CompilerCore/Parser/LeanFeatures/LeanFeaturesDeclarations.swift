@@ -750,13 +750,8 @@ extension LeanParser {
     }
 
     private typealias LateinitQueryBody = (LateinitQuery, UInt64) -> UInt64
-    private typealias ReadLateinitFact = @convention(c) (UnsafeRawPointer, UInt8, UInt64) -> UInt64
-    private typealias ComputeLateinitDecision = @convention(c) (
-        UnsafeRawPointer, UInt8, UInt64, UInt64, Int, ReadLateinitFact
-    ) -> Int32
-
-    private static let lateinitDecisionEntry = featureSymbol(
-        "kswiftk_lean_parser_lateinit_is_initialized", as: ComputeLateinitDecision.self
+    private static let lateinitDecisionEntry = LateinitBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static let absentLateinitID = UInt64.max
@@ -773,7 +768,7 @@ extension LeanParser {
         let compute = requireLeanResult(lateinitDecisionEntry)
         return withoutActuallyEscaping(query) { query in
             withUnsafePointer(to: query) { context in
-                let raw = compute(
+                let raw = compute.call(
                     UnsafeRawPointer(context), literal ? 1 : 0, idWord(file.rawValue),
                     idWord(enclosingClass?.rawValue), symbolCount,
                     { context, kind, id in

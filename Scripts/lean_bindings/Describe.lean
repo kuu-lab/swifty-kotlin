@@ -82,8 +82,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     for _ in [:5] do
       match result with
       | .forallE _ (.const field []) tail .default =>
-        unless [``USize, ``UInt8].contains field do
-          throwError "borrowedQueryScan requires explicit USize/UInt8 inputs"
+        unless [``USize, ``UInt8, ``UInt64].contains field do
+          throwError "borrowedQueryScan requires explicit bounded machine-width inputs"
         parameters := parameters ++ [field.toString]
         result := tail
       | _ => break
@@ -97,7 +97,9 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
   unless (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
-      queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") do
+      queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize", "UInt8", "UInt64", "UInt64", "USize"] && result == "IO UInt8" &&
+      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") do
     throwError "borrowedQueryScan requires an audited explicit operation/callback IO shape"
   let query := Json.mkObj [("function", toJson callbackName.toString),
     ("parameters", toJson queryParameters), ("result", toJson queryResult)]
