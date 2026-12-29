@@ -248,6 +248,10 @@ extension LoweringPassRegressionTests {
                     return arguments.first == kclass
                 }
                 guard !memberCalls.isEmpty else { continue }
+                #expect(function.body.filter { instruction in
+                    if case let .call(_, callee, _, _, _, _, _, _) = instruction { return callee == memberRegisterName }
+                    return false
+                }.count == memberCalls.count, "Every member registration must refer to the owner's KClass")
                 let inserted = initializerOwners.insert(ownerSymbol).inserted
                 #expect(inserted)
                 memberCallsByOwner[ownerSymbol, default: 0] += memberCalls.count
