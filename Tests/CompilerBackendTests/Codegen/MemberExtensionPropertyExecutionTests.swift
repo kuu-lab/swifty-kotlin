@@ -21,10 +21,7 @@ struct MemberExtensionPropertyExecutionTests {
                 searchPaths: searchPaths, target: defaultTargetTriple(),
                 includeStdlib: emit == .executable, allowDefaultStdlibLibrary: false
             )
-            let ctx = CompilationContext(
-                options: options, sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(), interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
             try LoweringPhase().run(ctx)

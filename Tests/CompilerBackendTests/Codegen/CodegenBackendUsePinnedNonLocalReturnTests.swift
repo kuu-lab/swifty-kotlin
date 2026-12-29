@@ -23,8 +23,7 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
                 emit: .library, target: defaultTargetTriple(), optLevel: optLevel,
                 stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
             )
-            let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
-                                         diagnostics: DiagnosticEngine(), interner: StringInterner())
+            let ctx = makeBackendTestContext(options: options)
             try runToKIR(ctx)
             try Self.instrumentUnpin(ctx)
             try LoweringPhase().run(ctx)
@@ -40,8 +39,7 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
             target: defaultTargetTriple(), optLevel: optLevel,
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
         )
-        let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
-                                     diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let ctx = makeBackendTestContext(options: options)
         try runToKIR(ctx)
         if route != "producer" { try Self.instrumentUnpin(ctx) }
         try LoweringPhase().run(ctx)

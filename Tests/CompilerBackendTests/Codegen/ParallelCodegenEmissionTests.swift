@@ -16,10 +16,7 @@ struct ParallelCodegenEmissionTests {
             moduleName: name, inputs: [], outputPath: "unused",
             emit: .library, target: TargetTriple.hostDefault(), includeStdlib: false
         )
-        let ctx = CompilationContext(
-            options: options, sourceManager: SourceManager(),
-            diagnostics: DiagnosticEngine(), interner: StringInterner()
-        )
+        let ctx = makeBackendTestContext(options: options)
         #expect(throws: CompilerPipelineError.self) { try CodegenPhase().run(ctx) }
         #expect(ctx.diagnostics.diagnostics.contains { $0.message == CompilerOptions.invalidModuleNameMessage })
         let driver = CompilerDriver(backendPhases: { [] })
