@@ -994,13 +994,27 @@ extension CallLowerer {
                interner: interner
            )
         {
+            var getterArguments = [loweredReceiverID]
+            appendRuntimePropertyGetterResultTypeToken(
+                to: &getterArguments,
+                linkName: extLink,
+                property: propSym,
+                resultType: boundType ?? memberResultType,
+                receiverType: nonNullSafeReceiverType,
+                receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+                usageRange: ast.arena.exprRange(exprID),
+                sema: sema,
+                interner: interner,
+                arena: arena,
+                instructions: &instructions.instructions
+            )
             instructions.append(.call(
                 symbol: propSym,
                 callee: interner.intern(extLink),
-                arguments: [loweredReceiverID],
+                arguments: getterArguments,
                 result: memberResult,
                 canThrow: declaredExternalPropertyGetterCanThrow(
-                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                    property: propSym, linkName: extLink, argumentCount: getterArguments.count, sema: sema
                 )
             ))
             return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
