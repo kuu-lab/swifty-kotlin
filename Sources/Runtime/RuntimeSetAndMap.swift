@@ -420,15 +420,41 @@ private func runtimeMutableSetFilter(
         if runtimeThrowIfReadOnlySet(set, outThrown) {
             return 0
         }
-        guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-            return 0
+        if let collectionValues = runtimeCollectionValues(from: collectionRaw) {
+            let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
+            let originalCount = set.count
+            _ = set.removeAll { contains($0.legacyRawValue) == removeMatches }
+            return set.count != originalCount ? 1 : 0
         }
-        let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-        let originalCount = set.count
-        _ = set.removeAll { elem in
-            contains(elem.legacyRawValue) == removeMatches
+
+        var thrown = 0
+        if removeMatches {
+            guard let sourceSize = runtimeSourceCollectionSize(collectionRaw, outThrown: &thrown) else { return 0 }
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            if set.count > sourceSize {
+                var modified = false
+                _ = try runtimeVisitSourceIterableValues(from: collectionRaw) { value in
+                    if set.remove(rawValue: value.legacyRawValue) { modified = true }
+                }
+                return modified ? 1 : 0
+            }
         }
-        return set.count != originalCount ? 1 : 0
+        var modified = false
+        var expectedModCount = set.modCount
+        for value in set.values {
+            guard let contains = runtimeSourceCollectionContains(collectionRaw, value: value, outThrown: &thrown) else {
+                return modified ? 1 : 0
+            }
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            guard set.modCount == expectedModCount else {
+                throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+            }
+            if contains == removeMatches, set.remove(rawValue: value.legacyRawValue) {
+                modified = true
+                expectedModCount = set.modCount
+            }
+        }
+        return modified ? 1 : 0
     }
 }
 

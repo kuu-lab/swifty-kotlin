@@ -130,6 +130,20 @@ func runtimeSourceCollectionIsEmpty(_ rawValue: Int) -> Int? {
     )
 }
 
+@inline(__always)
+func runtimeSourceCollectionContains(
+    _ rawValue: Int, value: RuntimeValue, outThrown: UnsafeMutablePointer<Int>
+) -> Bool? {
+    runtimeSourceInterfaceCall1(
+        rawValue,
+        runtimeCollectionABIValue(value),
+        interfaceTypeID: runtimeCollectionSizeInterfaceTypeID,
+        methodSlot: RuntimeCollectionInterfaceSlots.Collection.contains,
+        context: "Collection.contains dispatch",
+        outThrown: outThrown
+    ).map(runtimeCollectionBool)
+}
+
 /// `List.get` occupies the first method slot in List's own interface table.
 @inline(__always)
 func runtimeSourceListGet(

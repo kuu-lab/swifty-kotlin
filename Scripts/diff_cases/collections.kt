@@ -9012,6 +9012,32 @@ private fun case_migrated_mutable_collection_override_throws() {
 }
 
 
+private class BulkMutationInput(private val items: List<Int>, private val trace: MutableList<String>) : Collection<Int> {
+    override val size: Int get() { trace.add("size"); return items.size }
+    override fun isEmpty(): Boolean { trace.add("empty"); return items.isEmpty() }
+    override fun contains(element: Int): Boolean { trace.add("contains:$element"); return items.contains(element) }
+    override fun containsAll(elements: Collection<Int>): Boolean = items.containsAll(elements)
+    override fun iterator(): Iterator<Int> { trace.add("iterator"); return items.iterator() }
+}
+
+private fun caseCustomCollectionBulkMutation() {
+    val trace = mutableListOf<String>()
+    val input = BulkMutationInput(listOf(2), trace)
+    val list = mutableListOf<Int>()
+    println(list.addAll(input)); println(list); println(trace); trace.clear()
+    println(list.addAll(0, input)); println(list); println(trace); trace.clear()
+    println(list.removeAll(input)); println(list); println(trace); trace.clear()
+    val set = linkedSetOf(1, 2, 3)
+    println(set.removeAll(input)); println(set); println(trace); trace.clear()
+    println(set.addAll(input)); println(set); println(trace); trace.clear()
+    println(set.removeAll(BulkMutationInput(listOf(1, 2, 3, 4), trace)))
+    println(set); println(trace); trace.clear()
+    val map = mutableMapOf(1 to 1, 2 to 2, 3 to 3)
+    println(map.keys.removeAll(input)); println(map); println(trace); trace.clear()
+    println(map.keys.retainAll(BulkMutationInput(listOf(3), trace)))
+    println(map); println(trace)
+}
+
 class CollectionCustomDispatchProbe : MutableCollection<Int> {
     val backing = mutableListOf(1, 2, 2, 3)
     var calls: String = ""
@@ -11096,6 +11122,8 @@ private fun caseVarargArrayToMap() {
 }
 
 fun main() {
+    println("[custom_collection_bulk_mutation]")
+    caseCustomCollectionBulkMutation()
     println("[hashmap_subclass_members]")
     caseHashMapSubclassMembers()
     println("[kuu_4043_vararg_array_tomap]")
