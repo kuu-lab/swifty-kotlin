@@ -6,6 +6,28 @@ import Testing
 
 @Suite
 struct ImportedInnerClassMetadataTests {
+    @Test
+    func compactFixtureRetainsExactBodyBytesAndLazyFailure() throws {
+        let records = [
+            MetadataRecord(kind: .function, mangledName: "valid", fqName: "fixture.valid", typeSignature: "F0<I>"),
+            MetadataRecord(kind: .function, mangledName: "invalid", fqName: "fixture.invalid", typeSignature: "F0<I>"),
+        ]
+        let encoder = MetadataEncoder()
+        let line = try #require(encoder.serialize([records[0]]).split(whereSeparator: \.isNewline).last)
+        let valid = Data((String(line) + "\r\n").utf8)
+        let malformed = Data([0xff, 0x0a])
+        let fixture = encoder.serializeCompactIndexedFixture(records, recordBodies: [valid, malformed])
+        #expect(Data(fixture.suffix(valid.count + malformed.count)) == valid + malformed)
+        let index = try #require(IndexedMetadataFile(data: fixture))
+        try #require(index.entries.count == 2)
+        #expect(index.entries[0].record.fqName == "fixture.valid")
+        #expect(index.entries[1].record.fqName == "fixture.invalid")
+        #expect(index.entries[0].offset == 0 && index.entries[0].length == valid.count)
+        #expect(index.entries[1].offset == valid.count && index.entries[1].length == malformed.count)
+        #expect(index.record(for: index.entries[0])?.typeSignature == "F0<I>")
+        #expect(index.record(for: index.entries[1]) == nil)
+    }
+
     private func producerRecords() throws -> (records: [MetadataRecord], outerOffset: Int) {
         var result: (records: [MetadataRecord], outerOffset: Int)?
         let ctx = try semaContext(
