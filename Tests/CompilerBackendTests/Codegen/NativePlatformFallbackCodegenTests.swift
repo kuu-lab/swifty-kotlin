@@ -46,6 +46,82 @@ struct NativePlatformFallbackCodegenTests {
         }
     }
 
+    @Test
+    func programReadingNoExternalPropertyCallsNoGetter() throws {
+        let context = makeContextFromSource("fun main() {}\n")
+        try runToLowering(context)
+        let kir = try #require(context.kir)
+        var getterCalls: [String] = []
+        for declaration in kir.arena.declarations {
+            guard case let .function(function) = declaration else { continue }
+            getterCalls += extractCallees(from: function.body, interner: context.interner).filter {
+                $0.hasPrefix("kk_platform_") || $0.hasPrefix("kk_coroutine_") || $0 == "kk_native_heap_get"
+            }
+        }
+        #expect(getterCalls == [])
+    }
+
+    @Test
+    func externalPropertiesReadTheSameValuesThroughEveryPath() throws {
+        let source = """
+        @file:OptIn(
+            kotlin.experimental.ExperimentalNativeApi::class,
+            kotlinx.cinterop.ExperimentalForeignApi::class
+        )
+
+        import kotlin.coroutines.coroutineContext
+        import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+        import kotlin.native.Platform
+        import kotlinx.cinterop.IntVar
+        import kotlinx.cinterop.alloc
+        import kotlinx.cinterop.free
+        import kotlinx.cinterop.nativeHeap
+        import kotlinx.coroutines.Job
+        import kotlinx.coroutines.isActive
+        import kotlinx.coroutines.runBlocking
+
+        inline fun inlineFamily() = Platform.osFamily.name
+        inline fun inlineLittleEndian() = Platform.isLittleEndian
+        inline fun inlineMarker() = COROUTINE_SUSPENDED
+        inline fun inlineHeap() = nativeHeap
+        suspend inline fun inlineJob() = coroutineContext[Job] != null
+
+        fun main() {
+            println(Platform.osFamily.name != "UNKNOWN")
+            println(Platform.isLittleEndian)
+            println(Platform.getAvailableProcessors() > 0)
+            val family = Platform::osFamily
+            println(family.get() == Platform.osFamily)
+            println(inlineFamily() == Platform.osFamily.name)
+            println(inlineLittleEndian())
+
+            println(COROUTINE_SUSPENDED)
+            println(COROUTINE_SUSPENDED === inlineMarker())
+            val marker = ::COROUTINE_SUSPENDED
+            println(marker.get() === COROUTINE_SUSPENDED)
+
+            for (heap in listOf(nativeHeap, inlineHeap(), ::nativeHeap.get())) {
+                val cell = heap.alloc<IntVar>()
+                cell.value = 41
+                println(cell.value)
+                heap.free(cell.ptr)
+            }
+
+            runBlocking {
+                println(coroutineContext[Job] != null)
+                println(inlineJob())
+                println(isActive)
+                val active = this::isActive
+                println(active.get())
+            }
+        }
+        """
+        try assertKotlinOutput(
+            source, moduleName: "ExternalPropertyReads",
+            expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\nCOROUTINE_SUSPENDED\ntrue\ntrue\n41\n41\n41\ntrue\ntrue\ntrue\ntrue\n"
+        )
+    }
+
     @Test(arguments: ["none", "source", "artifact"])
     func platformPropertiesExecuteWithEachStdlibMode(mode: String) throws {
         let headers = """
