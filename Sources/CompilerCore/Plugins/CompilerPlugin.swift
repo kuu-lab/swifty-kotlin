@@ -36,6 +36,9 @@ protocol CompilerPlugin: Sendable {
     /// Existing plugins do nothing unless they require this later phase.
     func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
 
+    /// Framework-specific bounded owner result variables; ordinary classfile generic rules are unchanged.
+    var jvmClasspathOwnerResultRules: [JVMClasspathOwnerResultRule] { get }
+
     /// A plugin may replace a nominal source contract or constrain its property exposures.
     /// Default implementations leave ordinary classfile rendering unchanged.
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection?
@@ -67,6 +70,7 @@ extension CompilerPlugin {
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }
     func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
+    var jvmClasspathOwnerResultRules: [JVMClasspathOwnerResultRule] { [] }
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? { nil }
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool { true }
