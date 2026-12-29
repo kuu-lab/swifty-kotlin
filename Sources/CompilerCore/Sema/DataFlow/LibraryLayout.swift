@@ -23,7 +23,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         return pairs.compactMap { key, offset in
-            let fqName = key.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(key)
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -77,7 +77,7 @@ extension DataFlowSemaPhase {
                 normalizedKey = key
             }
             if let propertyAccessorKind {
-                let fqName = normalizedKey.split(separator: ".").map { interner.intern(String($0)) }
+                let fqName = interner.internQualifiedName(normalizedKey)
                 guard !fqName.isEmpty else {
                     diagnostics.warning(
                         "KSWIFTK-LIB-0003",
@@ -155,7 +155,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         return pairs.compactMap { key, slot in
-            let fqName = key.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(key)
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -264,7 +264,7 @@ extension DataFlowSemaPhase {
                     types: types,
                     interner: interner
                 ) else {
-                    let fq = entry.fqName.map { interner.resolve($0) }.joined(separator: ".")
+                    let fq = renderFQName(entry.fqName, interner: interner)
                     diagnostics.warning(
                         "KSWIFTK-LIB-0004",
                         "Unknown metadata property accessor vtable symbol in \(metadataPath): \(fq)",
@@ -289,7 +289,7 @@ extension DataFlowSemaPhase {
                 interner: interner,
                 indexedBindingsBySymbol: indexedBindingsBySymbol
             ) else {
-                let fq = entry.fqName.map { interner.resolve($0) }.joined(separator: ".")
+                let fq = renderFQName(entry.fqName, interner: interner)
                 diagnostics.warning(
                     "KSWIFTK-LIB-0004",
                     "Unknown metadata vtable symbol in \(metadataPath): \(fq) (arity=\(entry.arity), isSuspend=\(entry.isSuspend))",
