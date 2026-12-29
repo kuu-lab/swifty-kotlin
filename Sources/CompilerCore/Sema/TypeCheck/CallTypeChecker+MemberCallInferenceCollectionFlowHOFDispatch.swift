@@ -69,24 +69,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
             }
-            collectionMapTypes = {
-                guard let classType = resolveClassType(receiverType, sema: sema),
-                      classType.args.count >= 2
-                else {
-                    return (sema.types.anyType, sema.types.anyType)
-                }
-                let keyType: TypeID = switch classType.args[0] {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.anyType
-                }
-                let valueType: TypeID = switch classType.args[1] {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.anyType
-                }
-                return (keyType, valueType)
-            }()
-
-
             listResultType = if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
                 sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -97,7 +79,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.types.anyType
             }
 
-            if knownNames.destinationCollectionHOFs.contains(calleeName), args.count == 2 {
+            if knownNames.destinationCollectionHOFs.contains(calleeName) {
                 if let inferredType = inferDestinationCollectionHOFSpecial(locals: &locals) {
                     return inferredType
                 }
