@@ -19,6 +19,12 @@ private fun caseSequenceToMapReadOnlyShapes() {
     showSequenceToMapMutability("iterableOne", listOf(1 to 2).toMap())
     showSequenceToMapMutability("iterableDuplicateKey", listOf(1 to 2, 1 to 5).toMap())
     showSequenceToMapMutability("iterableCustom", Iterable { listOf(1 to 2).iterator() }.toMap())
+    showSequenceToMapMutability("arrayEmpty", emptyArray<Pair<Int, Int>>().toMap())
+    showSequenceToMapMutability("arrayOne", arrayOf(1 to 2).toMap())
+    showSequenceToMapMutability("arrayTwo", arrayOf(1 to 2, 2 to 5).toMap())
+    showSequenceToMapMutability("mapEmpty", emptyMap<Int, Int>().toMap())
+    showSequenceToMapMutability("mapOne", mutableMapOf(1 to 2).toMap())
+    showSequenceToMapMutability("mapTwo", mapOf(1 to 2, 2 to 5).toMap())
 }
 
 fun main() { caseSequenceToMapReadOnlyShapes() }
