@@ -19,15 +19,16 @@ private let bufferedInputProbeRange: @convention(c) (Int, Int, Int, Int, UnsafeM
     guard let state = runtimeArrayBox(from: raw), let target = runtimeArrayBox(from: bytes) else { return -1 }
     state[2] += 1
     state[3] = count
-    state[7] = bytes
     state[11] = offset
     if state[14] != 0 {
+        state[7] = 0
         kk_gc_collect()
         state[13] = runtimeStorage.withGCLock {
             $0.objectPointers.contains(UInt(bitPattern: bytes)) ? 1 : 0
         }
         if state[13] == 0 { return -1 }
     }
+    state[7] = bytes
     thrown?.pointee = state[5]
     if state[5] != 0 || state[0] >= state[8] { return -1 }
     guard offset >= 0, count >= 0, offset <= target.count - count else { return -1 }
