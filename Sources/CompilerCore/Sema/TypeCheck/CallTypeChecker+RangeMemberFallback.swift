@@ -182,6 +182,21 @@ extension CallTypeChecker {
         // resolution or diagnostics, not a synthesized bootstrap result.
         if earlySource?.candidates.isEmpty == false || foundSourceDeclaration { return nil }
 
+        // A closed floating range marker has a source-level nominal view.
+        // If that declaration exists, ordinary member/extension lookup owns
+        // both successful binding and missing/invalid-member diagnostics.
+        // Keep the unbound scalar bootstrap only for the source-free view.
+        if sema.bindings.isFloatingPointRangeExpr(receiverID),
+           !sema.bindings.isOpenFloatingPointRangeExpr(receiverID),
+           let lookupType = floatingPointRangeArgumentType(
+               receiverID, ast: ctx.ast, sema: sema, interner: interner
+           ),
+           let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+           sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+        {
+            return nil
+        }
+
         if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
