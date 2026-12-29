@@ -212,57 +212,6 @@ extension CallTypeChecker {
             }
         }
 
-        let anyFallbackReceiverType = request.safeCall
-            ? request.sema.types.makeNonNullable(lookupReceiverType)
-            : lookupReceiverType
-        let allowsAnyFallback: Bool = switch request.sema.types.kind(of: anyFallbackReceiverType) {
-        case .stringStruct:
-            false
-        case .primitive:
-            true
-        case .typeParam:
-            true
-        case .nothing(.nonNull):
-            request.safeCall
-        default:
-            anyFallbackReceiverType == request.sema.types.anyType || anyFallbackReceiverType == request.sema.types.nullableAnyType
-        }
-
-        // Direct nullable calls may select a visible nullable extension.
-        // Keep non-null member and safe-call compatibility, but let the
-        // ordinary extension resolver handle nullable direct applicability.
-        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback,
-           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
-        {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.intType) : request.sema.types.intType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
-
-        // A direct call on a nullable receiver may select a visible
-        // nullable extension. Let regular candidate filtering decide before
-        // applying the ordinary nullable-Any fallback.
-        if request.calleeName == request.knownNames.toString, request.args.isEmpty, allowsAnyFallback,
-           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
-        {
-            let stringType = request.sema.types.stringType
-            let finalType = request.safeCall ? request.sema.types.makeNullable(stringType) : stringType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
-
-        if request.calleeName == request.knownNames.equals, request.args.count == 1, allowsAnyFallback {
-            // A direct nullable receiver cannot invoke Any.equals, but it
-            // can select a lexical nullable extension with the same name.
-            // Let ordinary candidate resolution decide before diagnosing.
-            if !request.safeCall, request.sema.types.nullability(of: lookupReceiverType) == .nullable {
-                return nil
-            }
-            let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.booleanType) : request.sema.types.booleanType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
-
         if request.args.isEmpty {
             let intType = request.sema.types.make(.primitive(.int, .nonNull))
             let longType = request.sema.types.make(.primitive(.long, .nonNull))
