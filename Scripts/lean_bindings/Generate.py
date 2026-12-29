@@ -1480,6 +1480,7 @@ QUERY_RESULTS = {
     "IO Unit": ("void", "Void", "lean_box"),
     "IO USize": ("size_t", "UInt", "lean_box_usize"),
     "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
+    "IO UInt32": ("uint32_t", "UInt32", "lean_box_uint32"),
     "UInt64": ("uint64_t", "UInt64", None),
     "UInt8": ("uint8_t", "UInt8", None),
     "BaseIO UInt8": ("uint8_t", "UInt8", None),
@@ -1688,6 +1689,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["state", "arg0", "arg1", "arg2", "query0", "query1"], "UnsafeRawPointer", "const void *",
     ),
+    "ParserProofs.Runtime.TypeVariableSearchFFI.search": (
+        "TypeVariableSearchBorrowedMultiQueryScan", "kswiftk_lean_parser_contains_type_variable",
+        "kswiftk_lean_type_variable_search", ["UInt32"], "IO Bool",
+        [
+            ("ParserProofs.Runtime.TypeVariableSearchFFI.loadNode", "kswiftk_lean_type_variable_load_node", ["UInt32"], "IO UInt64"),
+            ("ParserProofs.Runtime.TypeVariableSearchFFI.readChild", "kswiftk_lean_type_variable_read_child", ["USize"], "IO UInt32"),
+        ],
+        ["arg0", "state", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
+    ),
 }
 
 
@@ -1756,6 +1766,7 @@ def borrowed_multi_query_scan(op):
     compute_call = f"{compute}((size_t)&callbacks, {', '.join(args)})"
     c_result, swift_result, failure = {
         "IO Unit": ("int32_t", "Int32", "0"),
+        "IO Bool": ("int32_t", "Int32", "-1"),
         "UInt8": ("uint8_t", "UInt8", "UINT8_MAX"),
         "UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "IO UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1764,6 +1775,10 @@ def borrowed_multi_query_scan(op):
         completion = [f"    lean_object *result = {compute_call};",
                       "    bool ok = lean_io_result_is_ok(result);",
                       "    lean_dec_ref(result);", "    return ok;"]
+    elif result == "IO Bool":
+        completion = [f"    lean_object *result = {compute_call};",
+                      "    int32_t matches = lean_io_result_is_ok(result) ? (int32_t)lean_unbox(lean_io_result_get_value(result)) : -1;",
+                      "    lean_dec_ref(result);", "    return matches;"]
     else:
         compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
         completion = [f"    return {compute_return};"]

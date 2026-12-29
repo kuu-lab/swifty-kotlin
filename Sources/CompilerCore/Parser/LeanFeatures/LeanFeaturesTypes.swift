@@ -167,14 +167,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias LoadTypeVariableNode = @convention(c) (UnsafeMutableRawPointer, UInt32) -> UInt64
-    private typealias ReadTypeVariableChild = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias TypeVariableSearch = @convention(c) (
-        UInt32, UnsafeMutableRawPointer, LoadTypeVariableNode, ReadTypeVariableChild
-    ) -> Int32
-
-    private static let typeVariableSearchEntry = featureSymbol(
-        "kswiftk_lean_parser_contains_type_variable", as: TypeVariableSearch.self
+    private static let typeVariableSearchEntry = TypeVariableSearchBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     enum TypeVariableNode {
@@ -230,7 +224,7 @@ extension LeanParser {
         guard let search = typeVariableSearchEntry else { return nil }
         let io = TypeVariableIO(loadNode: loadNode)
         let result = withExtendedLifetime(io) {
-            search(
+            search.call(
                 UInt32(bitPattern: root.rawValue), Unmanaged.passUnretained(io).toOpaque(),
                 { context, rawID in
                     let io = Unmanaged<TypeVariableIO>.fromOpaque(context).takeUnretainedValue()

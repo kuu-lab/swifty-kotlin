@@ -530,6 +530,7 @@ private def load (context : USize) (node : Nat) : IO TypeVariableSearch.Node := 
     children := child.toNat :: children
   return ⟨header &&& 1 != 0, header &&& 2 != 0, children.reverse⟩
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.TypeVariableSearchFFI.search ParserProofs.Runtime.TypeVariableSearchFFI.loadNode ParserProofs.Runtime.TypeVariableSearchFFI.readChild
 @[export kswiftk_lean_type_variable_search]
 def search (context : USize) (root : UInt32) : IO Bool :=
   TypeVariableSearch.containsWith (load context) root

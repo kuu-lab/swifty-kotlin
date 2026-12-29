@@ -85,7 +85,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String Ã
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
     if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
-    unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
+    unless io == ``IO && [``UInt64, ``UInt32, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
     return (parameters, "IO " ++ value.toString)
   | _ => throwError "borrowed scan requires a bounded machine-width result"
@@ -148,7 +148,9 @@ private def describeBorrowedMultiQueries (fn first second : Syntax)
           parameters == ["USize", "UInt64", "UInt64"] && result == "IO Unit" &&
           shapes == #[(["USize", "UInt8", "UInt32"], "IO UInt64"), (["USize", "UInt8", "UInt32"], "IO Unit")] ||
           parameters == ["USize", "UInt32", "UInt8", "UInt64"] && result == "UInt8" &&
-          shapes == #[(["USize", "UInt32"], "UInt64"), (["USize", "UInt32", "USize"], "UInt64")] do
+          shapes == #[(["USize", "UInt32"], "UInt64"), (["USize", "UInt32", "USize"], "UInt64")] ||
+          parameters == ["USize", "UInt32"] && result == "IO Bool" &&
+          shapes == #[(["USize", "UInt32"], "IO UInt64"), (["USize", "USize"], "IO UInt32")] do
         throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
       pure []
     | some transform =>
