@@ -21,7 +21,6 @@ extension DataFlowSemaPhase {
         let isValid: Bool
         var topLevelInitializerLinkName: String? = nil
         var sourceArrayComponentABI: Bool = false
-        var formatVersion: Int? = nil
         var runtimeReflectionMetadataScope: String? = nil
         var hasPrecomputedSyntheticStubs: Bool = false
         var hasPrecomputedReflectionRecords: Bool = false
@@ -577,7 +576,7 @@ extension DataFlowSemaPhase {
             guard manifestInfo.isValid else {
                 continue
             }
-            if stdlibArtifact, manifestInfo.formatVersion != 2 || manifestInfo.bundledMemberIndexPath == nil {
+            if stdlibArtifact, manifestInfo.bundledMemberIndexPath == nil {
                 diagnostics.error(
                     "KSWIFTK-LIB-0024",
                     "Obsolete stdlib artifact at \(libraryDir); rebuild with a compatible compiler (compact metadata and bundled member index required)",
@@ -656,249 +655,165 @@ extension DataFlowSemaPhase {
                     ?? (try? Data(contentsOf: URL(fileURLWithPath: metadataPath), options: .mappedIfSafe))
                         .flatMap(IndexedMetadataFile.init(data:))
             }
-            if manifestInfo.formatVersion == 2, indexedFile?.metadataVersion != 3 {
-                diagnostics.error("KSWIFTK-LIB-0024", "Malformed compact metadata index at \(metadataPath)", range: nil)
+            guard let indexedFile, indexedFile.metadataVersion == 3 else {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Malformed compact metadata index at \(metadataPath); rebuild the library with a compatible compiler",
+                    range: nil
+                )
+                if stdlibArtifact { stdlibArtifactLoaded = false }
                 continue
             }
-            if let indexedFile {
-                cache?.cacheIndexedMetadataFile(indexedFile, metadataPath: metadataPath)
-                KklibBatchSession.store(indexedFile, metadataPath: metadataPath)
-                if indexedFile.metadataVersion == 3 {
-                    // Malformed records the eager registration pass used to
-                    // reject up front must be caught here: an on-demand entry
-                    // nobody references would otherwise never be validated.
-                    // A duplicate nominal signature rejects the whole library
-                    // (eager parity), while an out-of-range arity drops only
-                    // the offending record.
-                    let validation = withSubPhaseTiming("validateCompactIndex", timer: phaseTimer) {
-                        var nominalFQNamesWithSignatures: Set<String> = []
-                        var invalidCallableIndices: [Int] = []
-                        for (index, entry) in indexedFile.entries.enumerated() {
-                            if let compactRecord = entry.compactRecord,
-                               (compactRecord.kind == .function || compactRecord.kind == .constructor),
-                               !(0 ... ImportedLibraryLimits.maxCallableArity).contains(compactRecord.arity)
-                            {
-                                invalidCallableIndices.append(index)
-                            }
-                            guard entry.nominalTypeParametersSignature != nil else { continue }
-                            guard nominalFQNamesWithSignatures.insert(entry.fqName).inserted else {
-                                diagnostics.error(
-                                    "KSWIFTK-LIB-0024",
-                                    "Duplicate nominal type metadata for '\(entry.fqName)' in library metadata at \(metadataPath)",
-                                    range: nil
-                                )
-                                return (duplicateNominalSignature: true, invalidCallableIndices: [Int]())
-                            }
-                        }
-                        return (duplicateNominalSignature: false, invalidCallableIndices: invalidCallableIndices)
+            cache?.cacheIndexedMetadataFile(indexedFile, metadataPath: metadataPath)
+            KklibBatchSession.store(indexedFile, metadataPath: metadataPath)
+            // Malformed records the eager registration pass used to
+            // reject up front must be caught here: an on-demand entry
+            // nobody references would otherwise never be validated.
+            // A duplicate nominal signature rejects the whole library
+            // (eager parity), while an out-of-range arity drops only
+            // the offending record.
+            let validation = withSubPhaseTiming("validateCompactIndex", timer: phaseTimer) {
+                var nominalFQNamesWithSignatures: Set<String> = []
+                var invalidCallableIndices: [Int] = []
+                for (index, entry) in indexedFile.entries.enumerated() {
+                    if let compactRecord = entry.compactRecord,
+                       (compactRecord.kind == .function || compactRecord.kind == .constructor),
+                       !(0 ... ImportedLibraryLimits.maxCallableArity).contains(compactRecord.arity)
+                    {
+                        invalidCallableIndices.append(index)
                     }
-                    if validation.duplicateNominalSignature { continue }
-                    var rejectedEntryIndices: Set<Int> = []
-                    rejectedEntryIndices.reserveCapacity(validation.invalidCallableIndices.count)
-                    for index in validation.invalidCallableIndices {
-                        let entry = indexedFile.entries[index]
-                        let compactRecord = entry.compactRecord!
+                    guard entry.nominalTypeParametersSignature != nil else { continue }
+                    guard nominalFQNamesWithSignatures.insert(entry.fqName).inserted else {
                         diagnostics.error(
                             "KSWIFTK-LIB-0024",
-                            "Callable arity \(compactRecord.arity) in '\(metadataPath)' is outside the supported range 0...\(ImportedLibraryLimits.maxCallableArity)",
+                            "Duplicate nominal type metadata for '\(entry.fqName)' in library metadata at \(metadataPath)",
                             range: nil
                         )
-                        rejectedEntryIndices.insert(index)
+                        return (duplicateNominalSignature: true, invalidCallableIndices: [Int]())
                     }
-                    // Compact-indexed entries register on demand: the symbol
-                    // table's lookup drains pull a shell out of this source
-                    // only when a query can actually reach it. The closure
-                    // shares this function's shadow/link state and restores
-                    // the structural edges the removed eager post-pass kept.
-                    // `symbols` is weak: the table retains this provider (and
-                    // therefore the closure), so a strong capture would be a
-                    // retain cycle leaking the table past compilation end.
-                    let source = IndexedLibrarySource(
-                        importOrder: importOrder,
-                        indexedFile: indexedFile,
-                        interner: interner,
-                        moduleFQN: libraryModuleFQN,
-                        symbols: symbols,
-                        rejectedEntryIndices: rejectedEntryIndices
-                    ) { [self, weak symbols, weak lazyLoaderState] index, nominalTypeParametersSignature in
-                        guard let symbols, let lazyLoaderState else { return nil }
-                        let entry = indexedFile.entries[index]
-                        guard let compactRecord = entry.compactRecord,
-                              let shell = self.makeImportedLibraryIndexRecord(
-                                  compactRecord, path: metadataPath, diagnostics: diagnostics,
-                                  interner: interner, nominalTypeParametersSignature: nominalTypeParametersSignature
-                              )
+                }
+                return (duplicateNominalSignature: false, invalidCallableIndices: invalidCallableIndices)
+            }
+            if validation.duplicateNominalSignature { continue }
+            var rejectedEntryIndices: Set<Int> = []
+            rejectedEntryIndices.reserveCapacity(validation.invalidCallableIndices.count)
+            for index in validation.invalidCallableIndices {
+                let entry = indexedFile.entries[index]
+                let compactRecord = entry.compactRecord!
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Callable arity \(compactRecord.arity) in '\(metadataPath)' is outside the supported range 0...\(ImportedLibraryLimits.maxCallableArity)",
+                    range: nil
+                )
+                rejectedEntryIndices.insert(index)
+            }
+            // Compact-indexed entries register on demand: the symbol
+            // table's lookup drains pull a shell out of this source
+            // only when a query can actually reach it. The closure
+            // shares this function's shadow/link state and restores
+            // the structural edges the removed eager post-pass kept.
+            // `symbols` is weak: the table retains this provider (and
+            // therefore the closure), so a strong capture would be a
+            // retain cycle leaking the table past compilation end.
+            let source = IndexedLibrarySource(
+                importOrder: importOrder,
+                indexedFile: indexedFile,
+                interner: interner,
+                moduleFQN: libraryModuleFQN,
+                symbols: symbols,
+                rejectedEntryIndices: rejectedEntryIndices
+            ) { [self, weak symbols, weak lazyLoaderState] index, nominalTypeParametersSignature in
+                guard let symbols, let lazyLoaderState else { return nil }
+                let entry = indexedFile.entries[index]
+                guard let compactRecord = entry.compactRecord,
+                      let shell = self.makeImportedLibraryIndexRecord(
+                          compactRecord, path: metadataPath, diagnostics: diagnostics,
+                          interner: interner, nominalTypeParametersSignature: nominalTypeParametersSignature
+                      )
+                else { return nil }
+                guard let symbol = appendImportedBinding(
+                    shell,
+                    symbols: symbols,
+                    lazyLoaderState: lazyLoaderState,
+                    metadataPath: metadataPath,
+                    inlineKIRDir: manifestInfo.inlineKIRDir,
+                    isStdlibArtifact: stdlibArtifact,
+                    materializeBody: { [indexedFile] in
+                        guard let bodyRecord = indexedFile.record(for: entry)
                         else { return nil }
-                        guard let symbol = appendImportedBinding(
-                            shell,
-                            symbols: symbols,
-                            lazyLoaderState: lazyLoaderState,
-                            metadataPath: metadataPath,
-                            inlineKIRDir: manifestInfo.inlineKIRDir,
-                            isStdlibArtifact: stdlibArtifact,
-                            materializeBody: { [indexedFile] in
-                                guard let bodyRecord = indexedFile.record(for: entry)
-                                else { return nil }
-                                return self.makeImportedLibraryRecord(
-                                    bodyRecord,
-                                    path: metadataPath,
-                                    diagnostics: diagnostics,
-                                    interner: interner,
-                                    nominalTypeParametersSignature: { indexedFile.nominalTypeParametersSignature(forFQName: $0) }
-                                )
-                            },
-                            hasCompleteInitializerInfo: entry.hasCompleteInitializerInfo,
-                            moduleFQN: libraryModuleFQN
-                        ) else { return nil }
-                        guard boundSymbolOrigins[symbol]?.metadataPath == metadataPath else {
-                            return symbol
-                        }
-                        providerRegisteredSymbols.insert(symbol)
-                        if let linkName = shell.externalLinkName, !linkName.isEmpty {
-                            externalLinkNameToSymbol[linkName] = symbol
-                            symbols.setExternalLinkName(linkName, for: symbol)
-                        }
-                        if let linkName = shell.defaultStubExternalLinkName, !linkName.isEmpty {
-                            let stubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: symbol)
-                            externalLinkNameToSymbol[linkName] = stubSymbol
-                            symbols.setExternalLinkName(linkName, for: stubSymbol)
-                        }
-                        let fQName = shell.fqName
-                            .map { interner.resolve($0) }
-                            .joined(separator: ".")
-                        if !fQName.isEmpty {
-                            importedSymbolByFQName[fQName] = symbol
-                        }
-                        self.restoreImportedParentSymbol(shell, symbol: symbol, symbols: symbols)
-                        if shell.kind == .function, !shell.isMemberExtension,
-                           let receiverFQName = shell.receiverOwnerFQName,
-                           let receiver = self.importedReceiverOwnerCandidate(
-                               receiverFQName, forMember: symbol, symbols: symbols
-                           )
-                        {
-                            symbols.setParentSymbol(receiver, for: symbol)
-                        }
-                        self.restoreImportedCompanionEdge(
-                            shell.companionObjectFQName, symbol: symbol,
-                            symbols: symbols, eagerSymbolLookup: false
+                        return self.makeImportedLibraryRecord(
+                            bodyRecord,
+                            path: metadataPath,
+                            diagnostics: diagnostics,
+                            interner: interner,
+                            nominalTypeParametersSignature: { indexedFile.nominalTypeParametersSignature(forFQName: $0) }
                         )
-                        if isNominalLayoutTargetSymbol(shell.kind) {
-                            self.applyImportedInitializerShells(
-                                record: shell,
-                                symbol: symbol,
-                                symbols: symbols,
-                                types: types,
-                                interner: interner
-                            )
-                        }
-                        // Imported enum classes have no AST declarations, so
-                        // the implicit enum API is synthesized per enum as it
-                        // registers. Stdlib enum APIs come from the bundled
-                        // source pass instead.
-                        if shell.kind == .enumClass, !stdlibArtifact,
-                           let binding = lazyLoaderState.indexedBindingsBySymbol[symbol]
-                        {
-                            self.applyImportedEnumSyntheticMembers(
-                                bindings: [binding],
-                                symbols: symbols,
-                                types: types,
-                                interner: interner,
-                                bundledIndex: lazyLoaderState.bundledIndex
-                            )
-                        }
-                        return symbol
-                    }
-                    symbols.addIndexedLibraryProvider(source)
-                    indexedSources.append(source)
-                    if stdlibArtifact {
-                        stdlibIndexSource = source
-                    }
-                } else {
-                    withSubPhaseTiming("registerShells", timer: phaseTimer) {
-                        symbols.reserveAdditionalSymbols(indexedFile.entries.count)
-                        lazyLoaderState.allImportedBindings.reserveCapacity(
-                            lazyLoaderState.allImportedBindings.count + indexedFile.entries.count
-                        )
-                        boundSymbolOrigins.reserveCapacity(boundSymbolOrigins.count + indexedFile.entries.count)
-                        var nominalTypeParametersByFQName: [String: String] = [:]
-                        nominalTypeParametersByFQName.reserveCapacity(indexedFile.entries.count / 8)
-                        for entry in indexedFile.entries {
-                            guard let signature = entry.nominalTypeParametersSignature else { continue }
-                            guard nominalTypeParametersByFQName.updateValue(signature, forKey: entry.fqName) == nil else {
-                                diagnostics.error(
-                                    "KSWIFTK-LIB-0024",
-                                    "Duplicate nominal type metadata for '\(entry.fqName)' in library metadata at \(metadataPath)",
-                                    range: nil
-                                )
-                                return
-                            }
-                        }
-                        for entry in indexedFile.entries {
-                            let shell: ImportedLibrarySymbolRecord?
-                            if let compactRecord = entry.compactRecord {
-                                shell = makeImportedLibraryIndexRecord(
-                                    compactRecord, path: metadataPath, diagnostics: diagnostics,
-                                    interner: interner,
-                                    nominalTypeParametersSignature: { nominalTypeParametersByFQName[$0] }
-                                )
-                            } else {
-                                shell = makeImportedLibraryRecord(
-                                    entry.record, path: metadataPath, diagnostics: diagnostics,
-                                    interner: interner,
-                                    nominalTypeParametersSignature: { nominalTypeParametersByFQName[$0] }
-                                )
-                            }
-                            guard let shell else { continue }
-                            appendImportedBinding(
-                                shell,
-                                symbols: symbols,
-                                lazyLoaderState: lazyLoaderState,
-                                metadataPath: metadataPath,
-                                inlineKIRDir: manifestInfo.inlineKIRDir,
-                                isStdlibArtifact: stdlibArtifact,
-                                materializeBody: { [indexedFile] in
-                                    guard let bodyRecord = indexedFile.record(for: entry)
-                                    else { return nil }
-                                    return self.makeImportedLibraryRecord(
-                                        bodyRecord,
-                                        path: metadataPath,
-                                        diagnostics: diagnostics,
-                                        interner: interner,
-                                        nominalTypeParametersSignature: { nominalTypeParametersByFQName[$0] }
-                                    )
-                                },
-                                hasCompleteInitializerInfo: entry.hasCompleteInitializerInfo,
-                                moduleFQN: libraryModuleFQN
-                            )
-                        }
-                    }
+                    },
+                    hasCompleteInitializerInfo: entry.hasCompleteInitializerInfo,
+                    moduleFQN: libraryModuleFQN
+                ) else { return nil }
+                guard boundSymbolOrigins[symbol]?.metadataPath == metadataPath else {
+                    return symbol
                 }
-            } else {
-                let records: [ImportedLibrarySymbolRecord]
-                if let cached = cache?.cachedMetadataRecords(metadataPath: metadataPath, interner: interner) {
-                    records = cached
-                } else {
-                    guard let parsed = parseLibraryMetadata(
-                        path: metadataPath,
-                        diagnostics: diagnostics,
-                        interner: interner
-                    ) else {
-                        continue
-                    }
-                    records = parsed
-                    cache?.cacheMetadataRecords(records, metadataPath: metadataPath, interner: interner)
+                providerRegisteredSymbols.insert(symbol)
+                if let linkName = shell.externalLinkName, !linkName.isEmpty {
+                    externalLinkNameToSymbol[linkName] = symbol
+                    symbols.setExternalLinkName(linkName, for: symbol)
                 }
-                for record in records {
-                    appendImportedBinding(
-                        record,
+                if let linkName = shell.defaultStubExternalLinkName, !linkName.isEmpty {
+                    let stubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: symbol)
+                    externalLinkNameToSymbol[linkName] = stubSymbol
+                    symbols.setExternalLinkName(linkName, for: stubSymbol)
+                }
+                let fQName = shell.fqName
+                    .map { interner.resolve($0) }
+                    .joined(separator: ".")
+                if !fQName.isEmpty {
+                    importedSymbolByFQName[fQName] = symbol
+                }
+                self.restoreImportedParentSymbol(shell, symbol: symbol, symbols: symbols)
+                if shell.kind == .function, !shell.isMemberExtension,
+                   let receiverFQName = shell.receiverOwnerFQName,
+                   let receiver = self.importedReceiverOwnerCandidate(
+                       receiverFQName, forMember: symbol, symbols: symbols
+                   )
+                {
+                    symbols.setParentSymbol(receiver, for: symbol)
+                }
+                self.restoreImportedCompanionEdge(
+                    shell.companionObjectFQName, symbol: symbol,
+                    symbols: symbols, eagerSymbolLookup: false
+                )
+                if isNominalLayoutTargetSymbol(shell.kind) {
+                    self.applyImportedInitializerShells(
+                        record: shell,
+                        symbol: symbol,
                         symbols: symbols,
-                        lazyLoaderState: lazyLoaderState,
-                        metadataPath: metadataPath,
-                        inlineKIRDir: manifestInfo.inlineKIRDir,
-                        isStdlibArtifact: stdlibArtifact,
-                        moduleFQN: libraryModuleFQN
+                        types: types,
+                        interner: interner
                     )
                 }
+                // Imported enum classes have no AST declarations, so
+                // the implicit enum API is synthesized per enum as it
+                // registers. Stdlib enum APIs come from the bundled
+                // source pass instead.
+                if shell.kind == .enumClass, !stdlibArtifact,
+                   let binding = lazyLoaderState.indexedBindingsBySymbol[symbol]
+                {
+                    self.applyImportedEnumSyntheticMembers(
+                        bindings: [binding],
+                        symbols: symbols,
+                        types: types,
+                        interner: interner,
+                        bundledIndex: lazyLoaderState.bundledIndex
+                    )
+                }
+                return symbol
+            }
+            symbols.addIndexedLibraryProvider(source)
+            indexedSources.append(source)
+            if stdlibArtifact {
+                stdlibIndexSource = source
             }
         }
         if let importLoopStartedAt {

@@ -430,6 +430,12 @@ private def missing : UInt64 := 0xFFFFFFFFFFFFFFFF
   result.valid && result.words == #[2, 0]
 
 #guard
+  let input := #[0, 1, 1, 2, 2] ++ text "2.4.20" ++ text "arm64" ++
+    #[missing, missing, missing] ++ text "arm64" ++ #[missing]
+  let result := LibraryManifestSchemaFFI.run ⟨input⟩
+  result.valid && result.words == #[1, 0, 5]
+
+#guard
   let input := #[1, 1, 2, 2, 2] ++ text "2.4.20" ++ text "arm64" ++
     text "stdlib" ++ text "minimal" ++ text "hash" ++ text "arm64" ++ #[missing]
   let result := LibraryManifestSchemaFFI.run ⟨input⟩

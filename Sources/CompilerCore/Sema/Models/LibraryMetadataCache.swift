@@ -1,6 +1,6 @@
 import Foundation
 
-/// Caches library manifest info and parsed metadata records keyed by path + mtime,
+/// Caches library manifest info and compact metadata indexes keyed by path + mtime,
 /// and memoizes type signature parse results keyed by signature string.
 ///
 /// This avoids redundant file I/O and parsing when the same `.kklib` directory is
@@ -44,52 +44,12 @@ final class LibraryMetadataCache {
         return (mtime, targetStr)
     }
 
-    private struct MetadataCacheEntry {
-        let mtimeNanos: Int64
-        let records: [DataFlowSemaPhase.ImportedLibrarySymbolRecord]
-    }
-
-    /// `ImportedLibrarySymbolRecord` contains `InternedString` values whose IDs are
-    /// only meaningful for the `StringInterner` that created them. We track the current
-    /// interner and auto-clear the metadata cache when a different interner is seen.
-    private var currentInternerID: ObjectIdentifier?
-
-    private var metadataCache: [String: MetadataCacheEntry] = [:]
-
     private struct IndexedMetadataCacheEntry {
         let mtimeNanos: Int64
         let file: IndexedMetadataFile
     }
 
     private var indexedMetadataCache: [String: IndexedMetadataCacheEntry] = [:]
-
-    func cachedMetadataRecords(metadataPath: String, interner: StringInterner) -> [DataFlowSemaPhase.ImportedLibrarySymbolRecord]? {
-        let intID = ObjectIdentifier(interner)
-        if currentInternerID != intID {
-            return nil
-        }
-        let mtime = Self.fileMtimeNanos(path: metadataPath)
-        guard let entry = metadataCache[metadataPath],
-              entry.mtimeNanos == mtime
-        else {
-            return nil
-        }
-        return entry.records
-    }
-
-    func cacheMetadataRecords(
-        _ records: [DataFlowSemaPhase.ImportedLibrarySymbolRecord],
-        metadataPath: String,
-        interner: StringInterner
-    ) {
-        let intID = ObjectIdentifier(interner)
-        if currentInternerID != intID {
-            metadataCache.removeAll()
-            currentInternerID = intID
-        }
-        let mtime = Self.fileMtimeNanos(path: metadataPath)
-        metadataCache[metadataPath] = MetadataCacheEntry(mtimeNanos: mtime, records: records)
-    }
 
     func cachedIndexedMetadataFile(metadataPath: String) -> IndexedMetadataFile? {
         let mtime = Self.fileMtimeNanos(path: metadataPath)
@@ -145,10 +105,6 @@ final class LibraryMetadataCache {
 
     var manifestCacheCount: Int {
         manifestCache.count
-    }
-
-    var metadataCacheCount: Int {
-        metadataCache.count
     }
 
     var signatureCacheCount: Int {
