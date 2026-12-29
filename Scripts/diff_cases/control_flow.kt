@@ -541,6 +541,32 @@ private fun caseInlineLambdaBreakContinue() {
     println("repeat_named_control=$namedRepeatTrace")
 }
 
+private class RepeatHolder(val action: (Int) -> Unit) {
+    fun run() = repeat(2, action)
+}
+
+private fun repeatViaParameter(action: (Int) -> Unit) = repeat(2, action)
+private fun repeatViaContravariant(action: (Any) -> Unit) = repeat(2, action)
+private fun repeatViaUnwrapped(action: ((Int) -> Unit)?) { if (action != null) repeat(2, action) }
+
+private fun caseRepeatFunctionValueActions() {
+    repeatViaParameter { println("repeat_parameter=$it") }
+    RepeatHolder { println("repeat_property=$it") }.run()
+    repeat(2, makeRepeatProbeAction())
+    repeatViaContravariant { println("repeat_contravariant=${it is Int}:$it") }
+    repeatViaUnwrapped { println("repeat_unwrapped=$it") }
+    var total = 0
+    var offset = 10
+    val captured: (Int) -> Unit = { total += it + offset }
+    repeat(3, captured)
+    println("repeat_captured=$total")
+    try {
+        repeatViaParameter { println("repeat_throw=$it"); throw IllegalStateException("stop") }
+    } catch (e: IllegalStateException) {
+        println("repeat_caught=${e.message}")
+    }
+}
+
 private inline fun run2(block: () -> Unit) = block()
 
 private fun caseInlineLambdaContinueCalleeLabels() {
@@ -1255,6 +1281,7 @@ fun main() {
     caseBreakContinueFinallyOnce()
     println("[inline_lambda_break_continue]")
     caseInlineLambdaBreakContinue()
+    caseRepeatFunctionValueActions()
     println("[inline_lambda_continue_callee_labels]")
     caseInlineLambdaContinueCalleeLabels()
     println("[nested_inline_loop_labels]")
