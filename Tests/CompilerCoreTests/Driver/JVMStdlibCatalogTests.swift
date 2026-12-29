@@ -346,7 +346,43 @@ struct JVMStdlibCatalogTests {
         _ = sources.addFile(path: path, contents: Data("import kotlin.io.Path".utf8),
             origin: authored ? .user : .residualStdlib)
         try JVMStdlibCatalog.injectDeclarations(into: context)
-        #expect(sources.containsFile(path: "<kswiftk-jvm>/kotlin-io-path.kt") == authored)
+        for virtual in ["path-functions.kt", "kotlin-io-path.kt", "path-predicates.kt"] {
+            #expect(sources.containsFile(path: "<kswiftk-jvm>/" + virtual) == authored)
+        }
+    }
+
+    @Test
+    func pathCatalogCapabilityIsDeclaredAndIndependentOfResourceNames() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        #expect(manifest.schemaVersion == 2)
+        #expect(throws: JVMFrontendError.self) {
+            try JVMStdlibCatalog.decodeManifest(Data(#"{"schemaVersion":1,"commonSources":[],"declarations":[]}"#.utf8))
+        }
+        let gated = manifest.declarations.filter { $0.consumerCapability == .kotlinPath }
+        #expect(Set(gated.map(\.virtualPath)) == [
+            "<kswiftk-jvm>/path-functions.kt",
+            "<kswiftk-jvm>/kotlin-io-path.kt",
+            "<kswiftk-jvm>/path-predicates.kt",
+        ])
+        for declaration in manifest.declarations {
+            #expect(declaration.isAvailableToConsumer(usesKotlinPath: true))
+            #expect(declaration.isAvailableToConsumer(usesKotlinPath: false) == (declaration.consumerCapability == nil))
+        }
+
+        let fixture = """
+            [
+              {"path":"Renamed.kt","virtualPath":"renamed","excludeFromStdlibBuild":true,"consumerCapability":"kotlinPath"},
+              {"path":"kotlin/io/path/Lookalike.kt","virtualPath":"lookalike","excludeFromStdlibBuild":true}
+            ]
+            """
+        let entries = try JSONDecoder().decode([JVMStdlibCatalog.Declaration].self, from: Data(fixture.utf8))
+        #expect(!entries[0].isAvailableToConsumer(usesKotlinPath: false))
+        #expect(entries[0].isAvailableToConsumer(usesKotlinPath: true))
+        #expect(entries[1].isAvailableToConsumer(usesKotlinPath: false))
+        let unknown = fixture.replacingOccurrences(of: "kotlinPath", with: "unknown")
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode([JVMStdlibCatalog.Declaration].self, from: Data(unknown.utf8))
+        }
     }
 
     @Test
@@ -789,7 +825,7 @@ struct JVMStdlibCatalogTests {
     @Test
     func producerFacadeUsesOneManifestOwnerAndRejectsConflicts() throws {
         let source = """
-        {"schemaVersion":1,"commonSources":["Shared.kt"],"declarations":[
+        {"schemaVersion":2,"commonSources":["Shared.kt"],"declarations":[
           {"path":"Shared.kt","virtualPath":"a","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/SharedKt"},
           {"path":"Shared.kt","virtualPath":"b","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/SharedKt"},
           {"path":"ConsumerOnly.kt","virtualPath":"c","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/OtherKt"},
