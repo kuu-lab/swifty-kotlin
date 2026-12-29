@@ -347,14 +347,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let decodeZipDirectoryEntry = featureSymbol("kswiftk_lean_parser_decode_zip_directory", as: DecodeZipDirectory.self)
-
-    private typealias EmitZipEntry = @convention(c) (
-        UnsafeMutableRawPointer, UInt64, UInt64, UInt64, UInt64, UInt16, UInt32, UInt32
-    ) -> Void
-    private typealias DecodeZipDirectory = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt64, UInt64, UnsafeMutableRawPointer, EmitZipEntry, UnsafeMutablePointer<UInt64>
-    ) -> UInt64
+    private static let decodeZipDirectoryEntry = ZipDirectoryBorrowedByteEventScan(
+        resolve: resolveFeatureSymbol
+    )
 
     private struct ZipDecodeOutput {
         let bytes: UnsafeBufferPointer<UInt8>
@@ -365,7 +360,7 @@ extension LeanParser {
         }
     }
 
-    private static let emitZipEntry: EmitZipEntry = { context, nameStart, nameEnd, dataStart, dataEnd,
+    private static let emitZipEntry: ZipDirectoryBorrowedByteEventScan.Emitter = { context, nameStart, nameEnd, dataStart, dataEnd,
         method, crc, uncompressedSize in
         let output = context.assumingMemoryBound(to: ZipDecodeOutput.self)
         let name = output.pointee.name(from: nameStart, to: nameEnd)
@@ -383,7 +378,7 @@ extension LeanParser {
             var output = ZipDecodeOutput(bytes: input)
             return try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 2) { errorName in
                 let status = withUnsafeMutablePointer(to: &output) { state in
-                    decodeZipDirectoryCall(
+                    decodeZipDirectoryCall.call(
                         input.baseAddress, input.count, UInt64(bitPattern: Int64(maximumEntryBytes)),
                         UInt64(bitPattern: Int64(maximumTotalBytes)), state, emitZipEntry, errorName.baseAddress!
                     )
