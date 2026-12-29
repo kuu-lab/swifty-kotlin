@@ -137,7 +137,7 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - `Runtime` — GC・coroutine・boxing / `RuntimeABI` — ABI 契約の共有境界 / `RuntimeCAtomics`・`CSQLite` — atomic shim と SQLite C API
 - `GoldenHarnessSupport` — ゴールデンテストハーネス
 - `Sources/CompilerCore/Stdlib/kotlin/`（`kotlinx/` も同階層） — Kotlin ソース化された stdlib。`Bundle.module` リソースとして同梱。docs では `Stdlib/kotlin/...` と短縮表記する（[`docs/stdlib-pipeline.md`](docs/stdlib-pipeline.md)）
-- `CompilerTestSupport` / `TestStdlibCache` — テスト共有ヘルパーと、bundled stdlib を一度だけ `.kklib` にプリコンパイルして全テストで再利用するキャッシュ
+- `CompilerTestSupport` / `TestStdlibCache` — テスト共有ヘルパーと、bundled stdlib を一度だけ `.kklib` にプリコンパイルして全テストで再利用するキャッシュ。macOS ではキャッシュキーをテストバイナリにリンクされたコンパイラの object から作るため、テストだけの編集では stdlib を再ビルドしない（判定できない場合は従来どおりバイナリ全体でキー付けし、理由を `[TestStdlibCache]` ログに出す）
 - `Tests/RuntimeTests/Parallel/` — 同じ Runtime テストターゲット内で CI が別途並列実行するテスト（それ以外は直列実行）
 
 詳細なディレクトリマップ・フェーズ仕様・タスク別ナビゲーションは → [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
