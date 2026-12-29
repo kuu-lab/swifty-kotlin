@@ -123,8 +123,8 @@ extension CodegenPhaseTimingTests {
         #expect(RuntimeReflectionMetadataEmitter.serialize(projected) == RuntimeReflectionMetadataEmitter.serialize(expected))
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func indexedReflectionPreservesBytesWithoutLoadingCallables(includeNonPublic: Bool, legacy: Bool) throws {
+    @Test(arguments: [false, true])
+    func indexedReflectionPreservesBytesWithoutLoadingCallables(includeNonPublic: Bool) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -139,8 +139,10 @@ extension CodegenPhaseTimingTests {
             MetadataRecord(kind: .function, visibility: .private, mangledName: "_private", fqName: "lazy.secret", arity: 0, isSuspend: false, typeSignature: "F0<I>"),
         ]
         let encoder = MetadataEncoder()
-        try "{\"formatVersion\":1,\"moduleName\":\"Lazy\",\"metadata\":\"metadata.bin\"}".write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try (legacy ? encoder.serialize(records) : encoder.serializeIndexed(records)).write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try #"{"formatVersion":2,"moduleName":"Lazy","metadata":"metadata.bin"}"#
+            .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try encoder.serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let symbols = SymbolTable()
         let types = TypeSystem()
         let interner = StringInterner()
@@ -153,6 +155,13 @@ extension CodegenPhaseTimingTests {
             symbols: symbols, types: types, diagnostics: diagnostics, interner: interner,
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
+        // Compact-indexed imports initially register no shells. Reach each fixture
+        // declaration through normal FQN lookup without asking for its body.
+        #expect(work.importedBindings.isEmpty)
+        for name in Set(records.map(\.fqName)).sorted() {
+            let fQName = name.split(separator: ".").map { interner.intern(String($0)) }
+            #expect(!symbols.lookupAll(fqName: fQName).isEmpty)
+        }
         #expect(work.importedBindings.map {
             $0.record.fqName.map(interner.resolve).joined(separator: ".")
         }.contains("lazy.Owner"))
@@ -161,19 +170,17 @@ extension CodegenPhaseTimingTests {
         }
         let callables = work.importedBindings.filter { $0.record.kind == .function || $0.record.kind == .constructor }
         try #require(callables.count == 6)
-        #expect(callables.allSatisfy { $0.isMaterialized == legacy })
+        #expect(callables.allSatisfy { !$0.isMaterialized })
         let projected = encoder.buildRecords(
             symbols: symbols, types: types, moduleName: "Consumer", interner: interner,
             functionLinkNames: [:], includeNonPublic: includeNonPublic, runtimeReflectionOnly: true
         )
-        #expect(callables.allSatisfy { $0.isMaterialized == legacy })
-        if !legacy {
-            #expect(!projected.contains { $0.kind == .function || $0.kind == .constructor })
-            #expect(projected.contains { $0.fqName == "lazy.Owner" && $0.kind == .class })
-            #expect(projected.contains { $0.fqName == "lazy.Hidden" } == includeNonPublic)
-            for binding in callables {
-                symbols.ensureLazyImportedMetadataLoaded(for: binding.symbol)
-            }
+        #expect(callables.allSatisfy { !$0.isMaterialized })
+        #expect(!projected.contains { $0.kind == .function || $0.kind == .constructor })
+        #expect(projected.contains { $0.fqName == "lazy.Owner" && $0.kind == .class })
+        #expect(projected.contains { $0.fqName == "lazy.Hidden" } == includeNonPublic)
+        for binding in callables {
+            symbols.ensureLazyImportedMetadataLoaded(for: binding.symbol)
         }
         let loadedProjected = encoder.buildRecords(
             symbols: symbols, types: types, moduleName: "Consumer", interner: interner,
