@@ -19,9 +19,10 @@ struct FlatRuntimeCallShapeTests {
         #expect(format.extraArgumentCount == 2)
         #expect(format.canThrow)
 
-        // The registry's effect flag is not sufficient to append an ABI slot.
+        // Lowercase is registered without a thrown channel, matching its
+        // actual flat ABI; locale formatting above keeps a real thrown slot.
         let lowercase = try #require(strings["kk_string_lowercase_flat"])
-        #expect(RuntimeABISpec.byName[lowercase.flatName]?.isThrowing == true)
+        #expect(RuntimeABISpec.byName[lowercase.flatName]?.isThrowing == false)
         #expect(!lowercase.canThrow)
 
         let legacy = try #require(scalars["__kk_string_builder_append_obj"])
