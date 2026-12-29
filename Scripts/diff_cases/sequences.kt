@@ -4771,6 +4771,25 @@ private fun caseSequenceNaturalSortedFailure() {
 }
 
 
+@Suppress("UNCHECKED_CAST")
+private fun showSequenceToMapMutability(label: String, map: Map<Int, Int>) {
+    try {
+        (map as MutableMap<Int, Int>)[3] = 4
+        println("$label mutated $map")
+    } catch (e: Exception) {
+        println("$label readonly $map")
+    }
+}
+
+private fun caseSequenceToMapReadOnlyShapes() {
+    showSequenceToMapMutability("empty", emptySequence<Pair<Int, Int>>().toMap())
+    showSequenceToMapMutability("one", sequenceOf(1 to 2).toMap())
+    showSequenceToMapMutability("duplicateKey", sequenceOf(1 to 2, 1 to 5).toMap())
+    showSequenceToMapMutability("generated", generateSequence(1 to 2) { null }.toMap())
+    showSequenceToMapMutability("custom", Sequence { listOf(1 to 2).iterator() }.toMap())
+    showSequenceToMapMutability("two", sequenceOf(1 to 2, 2 to 5).toMap())
+}
+
 fun main() {
     println("[distinct_failed_hasnext]")
     caseDistinctFailedHasNext()
@@ -5242,6 +5261,7 @@ fun main() {
     caseChunkedTransformObservedCursor()
     println("[SequenceMapTakeLazy]")
     caseSequenceMapTakeLazy()
+    caseSequenceToMapReadOnlyShapes()
 }
 
 
