@@ -82,7 +82,8 @@ struct AndroidLibrarySetTests {
             var libraries: AndroidLibrarySet? = try AndroidLibrarySet.prepare([(origin: "fixture", file: file)])
             let libraryDirectory = try #require(libraries?.directory)
             let expectedJars = try #require(libraries?.jars)
-            let expectedNative = try #require(libraries?.libraries.compactMap(\.nativeLibraries))
+            let nativeLibraries = libraries?.libraries.compactMap(\.nativeLibraries)
+            let expectedNative = try #require(nativeLibraries)
             weak var weakLibraries = libraries
             let options = CompilerOptions(
                 moduleName: "Attachment", inputs: [], outputPath: "/unused",
