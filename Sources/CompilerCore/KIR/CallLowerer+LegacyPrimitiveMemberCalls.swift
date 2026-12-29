@@ -69,19 +69,12 @@ extension CallLowerer {
                     && sema.symbols.functionSignature(for: $0)?.receiverType != nil
             } == true
         if !isSourceArithmeticExtension,
-           calleeNameStr == "plus", args.count == 1,
-           sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType) == sema.types.charType,
-           sema.bindings.exprTypes[args[0].expr] == sema.types.stringType
+           isLegacyCharStringPlusCall(calleeNameStr, receiverExpr: receiverExpr, args: args, sema: sema)
         {
-            let receiverString = emitAnyToStringWithNullGuard(
-                valueID: loweredReceiverID, valueType: sema.types.charType,
+            emitLegacyCharStringPlus(
+                receiver: loweredReceiverID, argument: loweredArgIDs[0], result: result,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
-            instructions.append(.call(
-                callee: interner.intern("__kk_string_concat_flat"),
-                arguments: [receiverString, loweredArgIDs[0]], result: result,
-                canThrow: false
-            ))
             return result
         }
 
@@ -110,6 +103,37 @@ extension CallLowerer {
             }
         }
         return nil
+    }
+
+    func isLegacyCharStringPlusCall(
+        _ calleeName: String,
+        receiverExpr: ExprID,
+        args: [CallArgument],
+        sema: SemaModule
+    ) -> Bool {
+        calleeName == "plus" && args.count == 1
+            && sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType) == sema.types.charType
+            && sema.bindings.exprTypes[args[0].expr] == sema.types.stringType
+    }
+
+    func emitLegacyCharStringPlus(
+        receiver: KIRExprID,
+        argument: KIRExprID,
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        let receiverString = emitAnyToStringWithNullGuard(
+            valueID: receiver, valueType: sema.types.charType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        instructions.append(.call(
+            callee: interner.intern("__kk_string_concat_flat"),
+            arguments: [receiverString, argument], result: result,
+            canThrow: false
+        ))
     }
 
     func lowerPrimitiveMemberConversionCall(
