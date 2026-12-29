@@ -231,6 +231,77 @@ struct IterableRunningReduceDeclarationTests {
     }
 
     @Test
+    func ordinaryContextualSequenceReductionRetainsSelectedAccumulator() throws {
+        let names = ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"]
+        let source = names.map { member in
+            let indexed = member.contains("Indexed")
+            let nullable = member.hasSuffix("OrNull") ? "?" : ""
+            let callback = indexed ? "i,a,b -> a+b+i" : "a,b -> a+b"
+            let annotated = indexed ? "i:Int,a:Int,b:Int -> a+b+i" : "a:Int,b:Int -> a+b"
+            let operation = indexed ? "(Int,S,T)->S" : "(S,T)->S"
+            return """
+            fun Sequence<Int>.\(member)(marker:Int):String = marker.toString()
+            fun contextual_\(member)(xs:Sequence<Int>):Int\(nullable) = xs.\(member) { \(callback) }
+            fun inferred_\(member)(inferred:Sequence<Int>) = inferred.\(member) { \(callback) }
+            fun explicit_\(member)(explicit:Sequence<Int>):Int\(nullable) = explicit.\(member)<Int,Int> { \(callback) }
+            fun annotated_\(member)(annotated:Sequence<Int>):Int\(nullable) = annotated.\(member) { \(annotated) }
+            fun scalar_\(member)(scalar:Sequence<Int>):String = scalar.\(member)(7)
+            fun safe_\(member)(safe:Sequence<Int>?):Int? = safe?.\(member) { \(callback) }
+            fun local_\(member)(local:Sequence<Int>):String {
+                fun <S,T:S> Sequence<T>.\(member)(operation:\(operation)):String = "local"
+                return local.\(member) { \(callback) }
+            }
+            """
+        }.joined(separator: "\n")
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var canonicalCalls = 0
+        var scalarCalls = 0
+        var localCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let receiver: ExprID
+            let member: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(r, n, _, _, sr), let .safeMemberCall(r, n, _, _, sr):
+                (receiver, member, range) = (r, n, sr)
+            default: continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
+                  names.contains(ctx.interner.resolve(member)),
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            let receiverText = ctx.interner.resolve(receiverName)
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let result = try #require(sema.bindings.exprType(for: id))
+            #expect(binding.parameterMapping == [0: 0])
+            if receiverText == "scalar" {
+                #expect(symbol.fqName.map(ctx.interner.resolve) == [ctx.interner.resolve(member)])
+                #expect(result == sema.types.stringType)
+                scalarCalls += 1
+            } else if receiverText == "local" {
+                #expect(symbol.flags.contains(.localFunction))
+                #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+                #expect(result == sema.types.stringType)
+                localCalls += 1
+            } else {
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", ctx.interner.resolve(member)])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+                let nullable = receiverText == "safe" || ctx.interner.resolve(member).hasSuffix("OrNull")
+                #expect(result == (nullable ? sema.types.makeNullable(sema.types.intType) : sema.types.intType))
+                canonicalCalls += 1
+            }
+        }
+        #expect(canonicalCalls == 20)
+        #expect(scalarCalls == 4)
+        #expect(localCalls == 4)
+    }
+
+    @Test
     func noStdlibDoesNotFabricateRunningReducers() throws {
         _ = try semaContext(from: """
         fun plain(values: Iterable<Int>) =

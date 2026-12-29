@@ -515,14 +515,14 @@ extension CallTypeChecker {
     /// belongs to ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
         _ callID: ExprID, named name: InternedString, args: [CallArgument], receiverType: TypeID,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext, allowsImplicitSequenceCallback: Bool = false
     ) -> Bool {
         let sema = ctx.sema
         let names = KnownCompilerNames(interner: ctx.interner)
         guard name == names.reduce || name == names.reduceOrNull
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull
         else { return false }
-        var explicitCallbackTypeArgumentCount: Int? = nil
+        var callbackTypeArgumentCount: Int? = nil
         if args.count == 1 {
             switch ctx.ast.arena.expr(args[0].expr) {
             case .nameRef, .intLiteral, .boolLiteral:
@@ -531,8 +531,8 @@ extension CallTypeChecker {
                 guard ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true else { return false }
                 switch ctx.ast.arena.expr(callID) {
                 case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
-                    guard !typeArgs.isEmpty else { return false }
-                    explicitCallbackTypeArgumentCount = typeArgs.count
+                    guard !typeArgs.isEmpty || allowsImplicitSequenceCallback else { return false }
+                    callbackTypeArgumentCount = typeArgs.count
                 default:
                     return false
                 }
@@ -543,8 +543,10 @@ extension CallTypeChecker {
         else { return false }
         // Preserve the existing single-type-parameter collection wrapper
         // lane. Explicit S/T requests use the inherited Iterable declaration;
-        // Sequence already owns its entire explicit type-argument shape.
-        if explicitCallbackTypeArgumentCount == 1, owner.fqName != names.kotlinSequenceFQName {
+        // Sequence already owns explicit type arguments and late contextual
+        // calls that have entered ordinary applicability. A zero count is
+        // only admitted by that late caller, not the early HOF path.
+        if let count = callbackTypeArgumentCount, count < 2, owner.fqName != names.kotlinSequenceFQName {
             return false
         }
         let requiredReceiver: [InternedString]
@@ -566,7 +568,7 @@ extension CallTypeChecker {
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
                   resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
-                  explicitCallbackTypeArgumentCount == nil || signature.typeParameterSymbols.count == 2,
+                  callbackTypeArgumentCount == nil || signature.typeParameterSymbols.count == 2,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }

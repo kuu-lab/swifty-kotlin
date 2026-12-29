@@ -4581,6 +4581,14 @@ private fun caseArtifactSequenceReduceSharedPath() {
     println(words.reduceIndexedOrNull<Any, String> { i, acc, item -> if (item == "") acc else i }.toString())
     println(emptySequence<String>().reduceOrNull<Any, String> { acc, item -> if (item == "") acc else 42 } == null)
     println(emptySequence<String>().reduceIndexedOrNull<Any, String> { i, acc, item -> if (item == "") acc else i } == null)
+
+    fun scalarShadowedReduction() {
+        val values = sequenceOf(1, 2, 3)
+        fun Sequence<Int>.reduce(marker: Int): String = marker.toString()
+        println(values.reduce { acc, item -> acc + item })
+        println(values.reduce(7))
+    }
+    scalarShadowedReduction()
 }
 
 @JvmInline
