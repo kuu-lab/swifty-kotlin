@@ -449,7 +449,7 @@ public enum StdlibArtifactCache {
             stdlibManifestHash: manifest["stdlibManifestHash"] as? String,
             expectedManifestHash: BundledStdlib.manifestHash(profile: profile)
         )
-        guard let formatVersion = compatibility.formatVersion else {
+        guard compatibility.formatVersion != nil else {
             return .invalid(compatibility.reason ?? "unknown compatibility failure")
         }
 
@@ -524,7 +524,7 @@ public enum StdlibArtifactCache {
             }
         }
 
-        guard formatVersion == 2, let bundledMemberIndexURL else {
+        guard let bundledMemberIndexURL else {
             return .invalid("obsolete stdlib artifact; rebuild with a compatible compiler (compact metadata and bundled member index required)")
         }
         guard hasCurrentMemberIndexHeader(at: bundledMemberIndexURL) else {
