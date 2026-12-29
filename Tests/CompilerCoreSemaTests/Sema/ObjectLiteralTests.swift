@@ -67,7 +67,7 @@ import Testing
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in
-            guard case let .objectLiteral(_, declID, _) = expr,
+            guard case let .objectLiteral(_, declID?, _) = expr,
                   case let .objectDecl(decl)? = ast.arena.decl(declID),
                   !decl.memberProperties.isEmpty
             else { return nil }
