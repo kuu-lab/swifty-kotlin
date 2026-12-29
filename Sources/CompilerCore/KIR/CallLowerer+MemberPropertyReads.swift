@@ -1648,6 +1648,42 @@ extension CallLowerer {
             && symbol.fqName.starts(with: names.kotlinRangesPackageFQName)
     }
 
+    /// The nominal spelling alone does not establish a RuntimeRangeBox ABI.
+    /// An unmarked receiver from a user-owned final class (including a project
+    /// library) must retain its selected ordinary getter. Marked range values
+    /// remain on the existing representation-sensitive path.
+    private func isUnmarkedUserNominalRangeGetter(
+        property: SymbolID,
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        ast: ASTModule,
+        sema: SemaModule
+    ) -> Bool {
+        let symbols = sema.symbols
+        let bindings = sema.bindings
+        guard !bindings.isRangeExpr(receiverExpr),
+              !(bindings.identifierSymbol(for: receiverExpr).map(bindings.isRangeSymbol) ?? false),
+              case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+              let propertyInfo = symbols.symbol(property), propertyInfo.kind == .property,
+              let ownerID = symbols.parentSymbol(for: property),
+              ownerID == receiver.classSymbol,
+              let owner = symbols.symbol(ownerID), owner.kind == .class,
+              owner.flags.intersection([.openType, .abstractType]).isEmpty,
+              memberPropertyUsesAccessor(property, ast: ast, sema: sema)
+        else { return false }
+        let getter = symbols.extensionPropertyGetterAccessor(for: property)
+            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+        guard !kirIsRuntimeBridgedCallee(getter, sema: sema) else { return false }
+        if owner.flags.contains(.importedLibrary), propertyInfo.flags.contains(.importedLibrary) {
+            return !symbols.isImportedStdlibSymbol(ownerID) && !symbols.isImportedStdlibSymbol(property)
+        }
+        guard let declaration = owner.declSite, let propertyDeclaration = propertyInfo.declSite,
+              let sourceManager = driver.ctx.sourceManager
+        else { return false }
+        return sourceManager.origin(of: symbols.sourceFileID(for: ownerID) ?? declaration.start.file) == .user
+            && sourceManager.origin(of: symbols.sourceFileID(for: property) ?? propertyDeclaration.start.file) == .user
+    }
+
     private func rangePropertyBridge(
         _ name: InternedString,
         exprID: ExprID,
@@ -1664,6 +1700,14 @@ extension CallLowerer {
         }
         guard !ast.arena.isExplicitCall(exprID) else { return nil }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
+        if let property,
+           isUnmarkedUserNominalRangeGetter(
+               property: property, receiverExpr: receiverExpr, receiverType: receiverType,
+               ast: ast, sema: sema
+           )
+        {
+            return nil
+        }
         if member == "start" || member == "endInclusive" || member == "endExclusive",
            let endpoint = closedRangeInterfaceRuntimeName(
                memberName: member, receiverExpr: receiverExpr,
