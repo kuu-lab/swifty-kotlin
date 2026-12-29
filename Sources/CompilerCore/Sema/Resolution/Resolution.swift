@@ -1874,6 +1874,18 @@ extension OverloadResolver {
             bindingSubstitution = substitution
         }
 
+        if !substitution.isEmpty, !call.args.isEmpty,
+           candidateImplicitReceiverType != nil,
+           !isNominalMemberFunction(candidate, typeSystem: ctx.types)
+               || ctx.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+           let violation = capturedExtensionWriteLowerBoundViolation(
+               signature: signature, call: call, parameterMapping: parameterMapping,
+               substitution: substitution, typeVarBySymbol: typeVarBySymbol, sema: ctx
+           )
+        {
+            return .constraintFailure(violation)
+        }
+
         let instantiatedParameterTypes: [TypeID] = call.args.indices.compactMap { argIndex in
             guard let parameterType = self.declaredParameter(
                 forArgument: argIndex, in: signature,
@@ -2163,6 +2175,61 @@ extension OverloadResolver {
         return typeSystem.make(.classType(typeSystem.classType(
             for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
         )))
+    }
+
+    /// A captured type's nullable upper bound describes reads, not permission
+    /// to write null. For a direct unmarked extension type parameter, check
+    /// supplied values against the actual capture lower bound without applying
+    /// the upper bound's nullability. An explicitly nullable `T?` remains a
+    /// different parameter contract, and an identical capture is still valid.
+    private func capturedExtensionWriteLowerBoundViolation(
+        signature: FunctionSignature,
+        call: CallExpr,
+        parameterMapping: [Int: Int],
+        substitution: [TypeVarID: TypeID],
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        sema: SemaModule
+    ) -> Diagnostic? {
+        guard let receiver = signature.receiverType else { return nil }
+        let types = sema.types
+        for (index, argument) in call.args.enumerated() {
+            guard let parameterIndex = parameterMapping[index],
+                  signature.parameterTypes.indices.contains(parameterIndex),
+                  case let .typeParam(declared) = types.kind(of: signature.parameterTypes[parameterIndex]),
+                  declared.capture == nil, declared.nullability == .nonNull,
+                  let variable = typeVarBySymbol[declared.symbol],
+                  let inferred = substitution[variable],
+                  case let .typeParam(projected) = types.kind(of: inferred),
+                  let capture = projected.capture, projected.nullability == .nullable,
+                  types.nullability(of: capture.lower) != .nullable,
+                  types.typeContainsTypeParam(receiver, symbol: declared.symbol)
+            else { continue }
+            let isVararg = signature.valueParameterIsVararg.indices.contains(parameterIndex)
+                && signature.valueParameterIsVararg[parameterIndex]
+            let actual: TypeID
+            if isVararg, argument.label != nil || argument.isSpread {
+                guard let element = varargArrayArgumentElementType(
+                    argument.type, parameterType: signature.parameterTypes[parameterIndex], sema: sema
+                ) else { continue }
+                actual = element
+            } else {
+                actual = argument.type
+            }
+            guard types.canHoldNull(actual), !types.isSubtype(actual, capture.lower) else { continue }
+            if case let .typeParam(actualParameter) = types.kind(of: actual),
+               let actualCapture = actualParameter.capture,
+               capture.isSameProjectedCapture(as: actualCapture) {
+                continue
+            }
+            return Diagnostic(
+                severity: .error,
+                code: "KSWIFTK-TYPE-0001",
+                message: "Type constraint is not satisfied: \(types.renderType(actual)) <: \(types.renderType(capture.lower)).",
+                primaryRange: call.range,
+                secondaryRanges: []
+            )
+        }
+        return nil
     }
 
     // Receiver capture is shallow. Within an invariant slot, the resolved
