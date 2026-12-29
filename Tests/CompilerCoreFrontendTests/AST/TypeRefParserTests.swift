@@ -38,12 +38,7 @@ struct TypeRefParserTests {
         for source in ["makeIt<\(type)>({ 1 })", "makeIt<\(type)> { 1 }"] {
             let lexed = lex(source)
             let arena = ASTArena()
-            let parser = BuildASTPhase.ExpressionParser(
-                tokens: lexed.tokens.dropLast(),
-                interner: lexed.interner,
-                astArena: arena,
-                diagnostics: lexed.diagnostics
-            )
+            let parser = makeLexedExpressionParser(lexed, arena: arena)
             let expr = try #require(parser.parse())
             guard case let .call(callee, typeArgs, args, _) = arena.expr(expr) else {
                 Issue.record("Expected an explicit generic call for \(source)")
@@ -66,12 +61,7 @@ struct TypeRefParserTests {
     func failedTypeArgumentLookaheadPreservesComparison(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
         let expr = try #require(parser.parse())
         guard case .binary(.lessThan, _, _, _) = arena.expr(expr) else {
             Issue.record("Expected a less-than comparison")
