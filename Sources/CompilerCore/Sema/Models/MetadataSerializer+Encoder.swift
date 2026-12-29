@@ -1718,6 +1718,7 @@ package final class MetadataEncoder {
               case let .classType(receiverClass) = types.kind(of: receiver),
               receiverClass.classSymbol == owner,
               !signature.isSuspend,
+              signature.typeParameterSymbols.isEmpty, signature.classTypeParameterCount == 0,
               signature.contextReceiverTypes.isEmpty,
               signature.contextParameterTypes.isEmpty,
               signature.reifiedTypeParameterIndices.isEmpty,

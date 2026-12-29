@@ -80,6 +80,66 @@ struct RuntimeExternalVTableMetadataTests {
         ) == nil)
     }
 
+    @Test(arguments: [false, true])
+    func pendingReferencesResolveAgainstActualCurrentProviderLayout(bundled: Bool) throws {
+        let ctx = try semaContext(from: """
+            import java.io.Reader
+            class CustomReader : Reader() {
+                override fun read(buffer: CharArray, offset: Int, length: Int): Int = -1
+                override fun close() {}
+            }
+            """, bundledStdlibFiles: bundled ? ["native/Reader.kt"] : [])
+        let sema = try #require(ctx.sema)
+        let owner = try #require(sema.symbols.lookup(fqName: ["java", "io", "Reader"].map(ctx.interner.intern)))
+        let method = try #require(sema.symbols.lookupAll(fqName: ["java", "io", "Reader", "read"].map(ctx.interner.intern)).first {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 1
+        })
+        let child = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("CustomReader")]))
+        let full = try #require(sema.symbols.nominalLayout(for: child))
+        let slot = try #require(sema.symbols.nominalLayout(for: owner)?.vtableSlots[method])
+        let methodSymbol = try #require(sema.symbols.symbol(method))
+        let signature = NameMangler().mangledSignature(
+            for: methodSymbol, symbols: sema.symbols, types: sema.types, nameResolver: { ctx.interner.resolve($0) }
+        )
+        let files = Set(ctx.sourceManager.fileIDs().filter {
+            ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+        }.map(\.rawValue))
+        var partialSlots = full.vtableSlots
+        partialSlots.removeValue(forKey: method)
+        for (recordedSlot, recordedSignature, recordedLink, valid) in [
+            (slot, signature, "__kk_reader_read", true),
+            (slot + 1, signature, "__kk_reader_read", false),
+            (slot, signature + "wrong", "__kk_reader_read", false),
+            (slot, signature, "__kk_input_stream_read_bytes", false),
+        ] {
+            let reference = RuntimeExternalVTableReference(
+                fqName: methodSymbol.fqName, arity: 1, typeSignature: recordedSignature,
+                externalLinkName: recordedLink, slot: recordedSlot, metadataPath: "fixture"
+            )
+            let pending = NominalLayout(
+                objectHeaderWords: full.objectHeaderWords, instanceFieldCount: full.instanceFieldCount,
+                instanceSizeWords: full.instanceSizeWords, fieldOffsets: full.fieldOffsets,
+                vtableSlots: partialSlots, itableSlots: full.itableSlots,
+                vtableSize: full.vtableSize, itableSize: full.itableSize, superClass: full.superClass,
+                pendingRuntimeExternalSlots: [reference]
+            )
+            let roundTrip = try JSONDecoder().decode(NominalLayout.self, from: JSONEncoder().encode(pending))
+            #expect(roundTrip == pending)
+            let diagnostics = DiagnosticEngine()
+            let resolved = DataFlowSemaPhase().resolveRuntimeProviderLayout(
+                roundTrip, inheritedBy: child, symbols: sema.symbols, types: sema.types,
+                interner: ctx.interner, diagnostics: diagnostics, bundledSourceFileIDs: files
+            )
+            #expect(resolved.pendingRuntimeExternalSlots == nil)
+            #expect(diagnostics.hasError != valid)
+            #expect(resolved.vtableSlots == (valid ? full.vtableSlots : partialSlots))
+        }
+        let oldEncoded = try JSONEncoder().encode(full)
+        let json = try #require(JSONSerialization.jsonObject(with: oldEncoded) as? [String: Any])
+        #expect(json["pendingRuntimeExternalSlots"] == nil)
+        #expect(try JSONDecoder().decode(NominalLayout.self, from: oldEncoded) == full)
+    }
+
     @Test(arguments: [
         "rfunc:unknown_abi:java.io.InputStream.read#1#0#F1<RLjava.io.InputStream;,Lkotlin.ByteArray;,I>@5",
         "rfunc:__kk_input_stream_read_bytes:java.io.InputStream.read#1#0@5",
