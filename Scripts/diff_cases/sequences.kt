@@ -5470,8 +5470,6 @@ private fun flattenProbeCursor(id: Int, trace: MutableList<String>): Iterator<St
     }
 }
 
-// The bundled plus implementations call flatten on an outer sequenceOf.
-// The outer runtime box does not imply that the inner sequences are boxes.
 private fun caseSequencePlusSourceChildren() {
     val a = Sequence { listOf("a").iterator() }
     val b = sequenceOf("b")
@@ -5484,8 +5482,6 @@ private fun caseSequencePlusSourceChildren() {
     println((sequenceOf("b", "b").distinct() + b).toList())
     println(sequenceOf(a, b).flatten().toList())
 
-    // Concatenation must not consume the child at construction, nor the
-    // second sequence when only the first result is demanded.
     var leftReads = 0
     var rightReads = 0
     val left = a.map { leftReads++; it }
