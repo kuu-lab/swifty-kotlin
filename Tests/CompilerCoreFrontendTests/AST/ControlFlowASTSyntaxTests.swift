@@ -495,21 +495,25 @@ struct EmptyDoWhileBodyTests {
     }
 
     @Test(arguments: [
-        "do if (n < 9) while (n < 2) n++\n while (++m < 3)",
-        "do for (i in 0 until 2) while (n < 2) n++\n while (++m < 3)",
-        "do if (n > 9) n++ else while (n < 2) n++\n while (++m < 3)",
-        "do inner@ while (n < 2) n++\n while (++m < 3)",
-        "do if (n < 9) inner@ while (n < 2) n++\n while (++m < 3)",
-        "do @Suppress(\"UNUSED\") while (n < 2) n++\n while (++m < 3)",
-        "do do n++ while (n < 2)\n while (++m < 3)",
-        "do for (i in 0 until 2) do n++ while (n < 2)\n while (++m < 3)",
+        ("do if (n < 9) while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do for (i in 0 until 2) while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do if (n > 9) n++ else while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do if (n < 9) inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do @Suppress(\"UNUSED\") while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do do n++ while (n < 2)\n while (++m < 3)", 2, 0),
+        ("do for (i in 0 until 2) do n++ while (n < 2)\n while (++m < 3)", 2, 0),
     ])
-    func unbracedLoopInDoBodyIsDiagnosed(statement: String) throws {
+    func unbracedLoopInDoBodyNeverDropsAStatement(statement: String, doWhiles: Int, whiles: Int) throws {
         let code = "var n = 0\n var m = 0\n \(statement)\n while (n < 6) n++"
-        for body in [code, "run {\n \(code)\n }"] {
-            let (_, context) = try buildASTModule(from: "fun demo() { \(body) }", includeStdlib: false)
-            #expect(context.diagnostics.hasError, "\(body)")
-        }
+        let (_, rejected) = try buildASTModule(from: "fun demo() { \(code) }", includeStdlib: false)
+        #expect(rejected.diagnostics.hasError, "\(code)")
+
+        let (ast, context) = try buildASTModule(from: "fun demo() { run {\n \(code)\n } }", includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let counts = loopCounts(in: ast)
+        #expect(counts.doWhiles == doWhiles, "\(code)")
+        #expect(counts.whiles == whiles + 1, "\(code)")
     }
 
     private func loopCounts(in ast: ASTModule) -> (doWhiles: Int, whiles: Int) {
