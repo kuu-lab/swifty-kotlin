@@ -41,12 +41,12 @@ extension NativeEmitter {
     ) throws -> [LLVMCAPIBindings.LLVMContextRef] {
         let partitionCount = min(parallelJobs, emittableFunctions.count)
         let chunkSize = (emittableFunctions.count + partitionCount - 1) / partitionCount
-        let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
         // Overload lookup order follows the original arena, not the link-name
         // sorted body partition order. Share the existing exact catalog.
         let catalog = PhaseTimer.measureSubPhase("IR/merged function catalog", timer: phaseTimer) {
             FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
         }
+        let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
         let input = PartitionedEmissionInput(
             emitter: self,
             functions: emittableFunctions,
