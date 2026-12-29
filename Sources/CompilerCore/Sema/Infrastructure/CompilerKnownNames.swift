@@ -670,7 +670,6 @@ package struct KnownCompilerNames {
     let knownJvmPropertyNames: Set<InternedString>
     let inheritedOperatorNames: Set<InternedString>
 
-    let builtinFlowMemberNames: Set<InternedString>
     let use: InternedString
     let usePinned: InternedString
     let useContents: InternedString
@@ -1796,11 +1795,6 @@ package struct KnownCompilerNames {
         sample = interner.intern("sample")
         combine = interner.intern("combine")
         merge = interner.intern("merge")
-        builtinFlowMemberNames = Set([
-            "map",
-            "filter",
-            "collect",
-        ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")
         useContents = interner.intern("useContents")
