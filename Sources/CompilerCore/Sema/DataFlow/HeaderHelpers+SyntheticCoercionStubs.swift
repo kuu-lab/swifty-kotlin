@@ -194,11 +194,9 @@ extension DataFlowSemaPhase {
                 coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
             }
 
-            // KUU-938: explicit primitive receivers use the conversion path in
-            // CallLowerer+LegacyMemberLikeCalls, but a bare `toX()` in an
-            // extension body resolves through these kotlin.toX stubs. Share
-            // the existing runtime bridges. Signed representation-preserving
-            // widening is compiler-owned on the primitive nominal members.
+            // Signed narrow conversion declarations are source-owned on
+            // Native. Source-absent mode uses the genuine primitive members
+            // with the same existing sign-extended Int runtime carriers.
             // Byte/Short.toChar() is error-level deprecated in Kotlin 2.3;
             // leave it on the existing explicit receiver deprecation path.
             let smallIntegerConversions: [(
@@ -218,14 +216,19 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
                 ("toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
             ]
-            let byteOwner = kotlinPkg + [interner.intern("Byte")]
-            let shortOwner = kotlinPkg + [interner.intern("Short")]
             for stub in smallIntegerConversions {
-                let owner = stub.receiver == types.byteType ? byteOwner : shortOwner
-                if nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) {
+                let ownerName = stub.receiver == types.byteType ? "Byte" : "Short"
+                let owner = kotlinPkg + [interner.intern(ownerName)]
+                guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
                     continue
                 }
-                coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
+                registerSyntheticFunctionStub(
+                    named: stub.name, ownerFQName: owner,
+                    parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
+                    receiverType: stub.receiver, parameters: [], returnType: stub.result,
+                    externalLinkName: stub.link, flags: [.synthetic, .compilerDefinedMember],
+                    matchReturnType: true, types: types, symbols: symbols, interner: interner
+                )
             }
 
             let primitiveIdentities: [(name: String, type: TypeID)] = [
