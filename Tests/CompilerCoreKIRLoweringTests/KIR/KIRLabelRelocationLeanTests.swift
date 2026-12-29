@@ -57,6 +57,43 @@ struct KIRLabelRelocationLeanTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func nothingValueExceptionPreservesBothEmissionSinks(hasExceptionSymbol: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let expectedType: TypeID
+        if hasExceptionSymbol {
+            let symbol = defineSemanticSymbol(
+                in: fixture, kind: .class, fqName: ["kotlin", "KotlinNothingValueException"]
+            )
+            expectedType = fixture.types.make(.classType(ClassType(classSymbol: symbol)))
+        } else {
+            expectedType = fixture.types.anyType
+        }
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 4)
+        let range = SourceRange(start: location, end: location)
+        var raw: [KIRInstruction] = [.label(19)]
+        var body: KIRLoweringEmitContext = [.label(19)]
+        body.currentSourceRange = range
+        fixture.driver.exprLowerer.emitNothingValueException(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        ) { raw.append($0) }
+        fixture.driver.exprLowerer.emitNothingValueException(
+            sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner
+        ) { body.append($0) }
+        #expect(body.instructionLocations == [nil, range, range])
+        #expect(body.maxLabelID == 19)
+        for emitted in [raw, body.instructions] {
+            try #require(emitted.count == 3)
+            guard case let .call(symbol, _, arguments, exception?, canThrow, thrown, isSuper, qualifiedSuper) = emitted[1] else {
+                Issue.record("Expected exception construction before rethrow")
+                continue
+            }
+            #expect(symbol == nil && arguments.isEmpty && !canThrow && thrown == nil && !isSuper && qualifiedSuper == nil)
+            #expect(fixture.kirArena.exprType(exception) == expectedType)
+            #expect(emitted[2] == .rethrow(value: exception))
+        }
+    }
+
     @Test
     func nominalBoxingConstantsPreserveEmissionContext() throws {
         let fixture = makeKIRDirectLoweringFixture()

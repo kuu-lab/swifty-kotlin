@@ -1508,7 +1508,9 @@ extension CallLowerer {
                sema: sema
            ) != nil
         {
-            driver.exprLowerer.emitNothingValueException(sema: sema, arena: arena, interner: interner, instructions: &instructions)
+            driver.exprLowerer.emitNothingValueException(sema: sema, arena: arena, interner: interner) {
+                instructions.append($0)
+            }
         }
         instructions.append(.label(endLabel))
         return result

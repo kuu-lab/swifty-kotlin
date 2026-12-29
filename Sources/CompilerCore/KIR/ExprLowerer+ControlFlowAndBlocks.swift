@@ -81,7 +81,9 @@ extension ExprLowerer {
             sema: sema
         )
         {
-            emitNothingValueException(sema: sema, arena: arena, interner: interner, instructions: &instructions)
+            emitNothingValueException(sema: sema, arena: arena, interner: interner) {
+                instructions.append($0)
+            }
         }
         if let targetType = sema.bindings.platformNullAssertionTypes[exprID] {
             let checked = arena.appendTemporary(type: targetType)
@@ -153,7 +155,7 @@ extension ExprLowerer {
     }
 
     func emitNothingValueException(
-        sema: SemaModule, arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+        sema: SemaModule, arena: KIRArena, interner: StringInterner, append: (KIRInstruction) -> Void
     ) {
         let exceptionType: TypeID = if let symbol = sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("KotlinNothingValueException"),
@@ -163,13 +165,13 @@ extension ExprLowerer {
             sema.types.anyType
         }
         let exception = arena.appendTemporary(type: exceptionType)
-        instructions.append(.call(
+        append(.call(
             callee: interner.intern("__kk_kotlin_nothing_value_exception_new"),
             arguments: [],
             result: exception,
             canThrow: false
         ))
-        instructions.append(.rethrow(value: exception))
+        append(.rethrow(value: exception))
     }
 
     private func nonNullNothingResultType(
