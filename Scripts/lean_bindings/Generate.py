@@ -1698,6 +1698,17 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "state", "query0", "query1"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute": (
+        "NestedCallExpectedTypeBorrowedMultiQueryScan", "kswiftk_lean_parser_nested_call_expected_type",
+        "kswiftk_lean_nested_call_expected_compute", ["UInt8", "UInt32", "UInt32"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.NestedCallExpectedTypeFFI.readShape", "kswiftk_lean_nested_call_expected_shape", ["UInt32"], "IO UInt64"),
+            ("ParserProofs.Runtime.NestedCallExpectedTypeFFI.readArgument", "kswiftk_lean_nested_call_expected_argument", ["UInt32", "USize"], "IO UInt64"),
+            ("ParserProofs.Runtime.NestedCallExpectedTypeFFI.isLinkedHashMap", "kswiftk_lean_nested_call_expected_is_linked_hash_map", [], "IO Bool"),
+            ("ParserProofs.Runtime.NestedCallExpectedTypeFFI.emitInvariantArgument", "kswiftk_lean_nested_call_expected_emit_invariant_argument", ["UInt32"], "IO Unit"),
+        ],
+        ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2", "query3"], "UnsafeMutableRawPointer", "void *",
+    ),
 }
 
 
@@ -1708,6 +1719,13 @@ MULTI_QUERY_TRANSFORMS = {
         "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument",
         "kswiftk_lean_function_callable_shape_argument_accepts", 1,
     ),
+}
+
+
+# Preserve the original Swift read-only view while keeping the writable
+# context for the emit callback. C uses void* for each callback.
+MULTI_QUERY_SWIFT_CONST_CALLBACKS = {
+    "ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute": (0, 1, 2),
 }
 
 
@@ -1760,7 +1778,8 @@ def borrowed_multi_query_scan(op):
         adapters.extend(borrowed_query_callback(context, query, field,
                           [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform))
         alias = f"Query{i}"
-        aliases.append(f"    typealias {alias} = @convention(c) ({swift_state}{swift_args}) -> {swift_result}")
+        callback_state = "UnsafeRawPointer" if i in MULTI_QUERY_SWIFT_CONST_CALLBACKS.get(function, ()) else swift_state
+        aliases.append(f"    typealias {alias} = @convention(c) ({callback_state}{swift_args}) -> {swift_result}")
         swift_decls[field] = f"_ {field}: {alias}"
         swift_types[field] = alias
     compute_call = f"{compute}((size_t)&callbacks, {', '.join(args)})"
@@ -2171,7 +2190,7 @@ def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
+        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:

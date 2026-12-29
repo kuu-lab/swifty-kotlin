@@ -780,20 +780,11 @@ extension LeanParser {
         var arguments: [TypeArg] = []
     }
 
-    private typealias ReadNestedCallShape = @convention(c) (UnsafeRawPointer, UInt32) -> UInt64
-    private typealias ReadNestedCallArgument = @convention(c) (UnsafeRawPointer, UInt32, Int) -> UInt64
-    private typealias CheckNestedCallLinkedHashMap = @convention(c) (UnsafeRawPointer) -> UInt8
-    private typealias EmitNestedCallArgument = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias PlanNestedCallExpectedType = @convention(c) (
-        UInt8, UInt32, UInt32, UnsafeMutableRawPointer, ReadNestedCallShape, ReadNestedCallArgument,
-        CheckNestedCallLinkedHashMap, EmitNestedCallArgument
-    ) -> UInt64
-
-    private static let nestedCallExpectedTypeEntry = featureSymbol(
-        "kswiftk_lean_parser_nested_call_expected_type", as: PlanNestedCallExpectedType.self
+    private static let nestedCallExpectedTypeEntry = NestedCallExpectedTypeBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let readNestedCallShape: ReadNestedCallShape = { rawState, rawType in
+    private static let readNestedCallShape: NestedCallExpectedTypeBorrowedMultiQueryScan.Query0 = { rawState, rawType in
         let types = rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self).pointee.types
         let type = TypeID(rawValue: Int32(bitPattern: rawType))
         if type == types.anyType { return 1 << 32 }
@@ -802,7 +793,7 @@ extension LeanParser {
         return ((UInt64(nominal.args.count) + 3) << 32) | UInt64(UInt32(bitPattern: nominal.classSymbol.rawValue))
     }
 
-    private static let readNestedCallArgument: ReadNestedCallArgument = { rawState, rawType, index in
+    private static let readNestedCallArgument: NestedCallExpectedTypeBorrowedMultiQueryScan.Query1 = { rawState, rawType, index in
         let types = rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self).pointee.types
         let type = TypeID(rawValue: Int32(bitPattern: rawType))
         guard case let .classType(nominal) = types.kind(of: type) else {
@@ -816,11 +807,11 @@ extension LeanParser {
         }
     }
 
-    private static let checkNestedCallLinkedHashMap: CheckNestedCallLinkedHashMap = { rawState in
+    private static let checkNestedCallLinkedHashMap: NestedCallExpectedTypeBorrowedMultiQueryScan.Query2 = { rawState in
         rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self).pointee.isLinkedHashMapConstructor() ? 1 : 0
     }
 
-    private static let emitNestedCallArgument: EmitNestedCallArgument = { rawState, rawType in
+    private static let emitNestedCallArgument: NestedCallExpectedTypeBorrowedMultiQueryScan.Query3 = { rawState, rawType in
         let state = rawState.assumingMemoryBound(to: NestedCallExpectedTypeState.self)
         state.pointee.arguments.append(.invariant(TypeID(rawValue: Int32(bitPattern: rawType))))
     }
@@ -862,7 +853,7 @@ extension LeanParser {
         return withoutActuallyEscaping(isLinkedHashMapConstructor) { isLinkedHashMapConstructor in
             var state = NestedCallExpectedTypeState(types: types, isLinkedHashMapConstructor: isLinkedHashMapConstructor)
             let code = withUnsafeMutablePointer(to: &state) { pointer in
-                plan(
+                plan.call(
                     operation.rawValue, UInt32(bitPattern: original.rawValue), UInt32(bitPattern: expected.rawValue),
                     pointer, readNestedCallShape, readNestedCallArgument, checkNestedCallLinkedHashMap,
                     emitNestedCallArgument
