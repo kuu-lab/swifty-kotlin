@@ -7,20 +7,6 @@ import Testing
 
 @Suite(.serialized)
 struct ParserStarConsumeCodegenTests {
-    private static let artifactLock = NSLock()
-    private static nonisolated(unsafe) var artifactPath: String?
-
-    private static func freshArtifact() throws -> String {
-        artifactLock.lock()
-        defer { artifactLock.unlock() }
-        if let artifactPath { return artifactPath }
-        let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        let path = try StdlibArtifactBuilder.build(outputBase: output, target: TargetTriple.hostDefault())
-        artifactPath = path
-        print("Parser consume stdlib artifact: \(path)")
-        return path
-    }
-
     @Test
     func twoStageMapMatchesReference() throws {
         let repository = URL(fileURLWithPath: #filePath)
@@ -28,7 +14,11 @@ struct ParserStarConsumeCodegenTests {
             .deletingLastPathComponent().deletingLastPathComponent()
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let artifact = try Self.freshArtifact()
+        let artifact = try StdlibArtifactBuilder.build(
+            outputBase: directory.appendingPathComponent("stdlib").path,
+            target: TargetTriple.hostDefault()
+        )
+        print("Parser consume stdlib artifact: \(artifact)")
         let fixture = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/parser_star_consume")
         let originals = ["ParserResult.kt", "Parser.kt", "Map.kt", "Consumer.kt", "Main.kt"]
             .map { fixture.appendingPathComponent($0).path }
