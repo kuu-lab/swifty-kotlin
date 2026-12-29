@@ -10,9 +10,9 @@ struct RuntimeRegexAnchorTests {
         }
     }
 
-    private func find(regexRaw: Int, input: String) -> Int {
+    private func find(regexRaw: Int, input: String, startIndex: Int = 0) -> Int {
         withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, startIndex)
         }
     }
 
@@ -113,6 +113,16 @@ struct RuntimeRegexAnchorTests {
         #expect(next != runtimeNullSentinelInt)
         #expect(group0(next) == "b")
         #expect(__kk_match_result_group_start(next, 0) == 1)
+    }
+
+    @Test
+    func testFindStartsSearchAtUTF16Offset() {
+        #expect(group0(find(regexRaw: makeRegex("aa"), input: "aaa", startIndex: 1)) == "aa")
+        #expect(find(regexRaw: makeRegex("^a"), input: "aaa", startIndex: 1) == runtimeNullSentinelInt)
+        #expect(group0(find(regexRaw: makeRegex("(?<=a)b"), input: "ab", startIndex: 1)) == "b")
+        #expect(find(regexRaw: makeRegex("\\ba"), input: "aaa", startIndex: 1) == runtimeNullSentinelInt)
+        #expect(group0(find(regexRaw: makeRegex("."), input: "x\u{1F600}y", startIndex: 1)) == "\u{1F600}")
+        #expect(find(regexRaw: makeRegex("a"), input: "a", startIndex: 2) == runtimeNullSentinelInt)
     }
 
     @Test

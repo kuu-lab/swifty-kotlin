@@ -391,3 +391,38 @@ struct CollectionMinusElementResolutionTests {
         #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
 }
+
+
+@Suite
+struct BootstrapListWindowedArgumentTests {
+    @Test
+    func typedTransformsMapThroughNamedAndPositionalSlots() throws {
+        _ = try semaContext(from: """
+        fun typed(xs: List<Int>, op:(List<Int>)->String): List<String> =
+            xs.windowed(size=2, transform=op)
+        fun reordered(xs: List<Int>, op:(List<Int>)->String): List<String> =
+            xs.windowed(transform=op, size=2)
+        fun full(xs: List<Int>, op:(List<Int>)->String): List<String> =
+            xs.windowed(2,1,false,op)
+        fun factory(): (List<Int>)->String = { "v" }
+        fun withFactory(xs: List<Int>): List<String> = xs.windowed(2, transform=factory())
+        fun nullable(xs: List<Int>, op:(List<Int>)->String?): List<String?> =
+            xs.windowed(size=2, transform=op)
+        fun scalar(xs: List<Int>): List<List<Int>> = xs.windowed(size=2, step=1)
+        fun literal(xs: List<Int>): List<String> = xs.windowed(2) { "v" }
+        private fun text(xs: List<Int>): String = "v"
+        fun reference(xs: List<Int>): List<String> = xs.windowed(2, transform=::text)
+        """, includeStdlib: false)
+    }
+
+    @Test
+    func invalidWindowedOperandsCannotBecomeRuntimeStep() throws {
+        _ = try semaContext(from: """
+        fun positional(xs:List<Int>, op:(List<Int>)->String) = xs.windowed(2,op)
+        fun domain(xs:List<Int>, op:(String)->String) = xs.windowed(size=2, transform=op)
+        fun wrongLabel(xs:List<Int>, op:(List<Int>)->String) = xs.windowed(size=2, bad=op)
+        fun nullable(xs:List<Int>, op:((List<Int>)->String)?) = xs.windowed(size=2, transform=op)
+        fun scalar(xs:List<Int>) = xs.windowed(size=2, step="x")
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 5)], includeStdlib: false)
+    }
+}

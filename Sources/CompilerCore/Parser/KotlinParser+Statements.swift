@@ -104,9 +104,12 @@ extension KotlinParser {
                hasLeadingNewline(token),
                LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics)
             {
-                let checksContinuation = if case .symbol = token.kind {
+                let checksContinuation = switch token.kind {
+                case .symbol:
                     true
-                } else {
+                case .keyword(.catch), .keyword(.finally):
+                    !isLabelStart && Self.endsWithOpenTryBlock(flattenedTokens(children))
+                default:
                     sawIfOrTryKeyword && !isLabelStart
                 }
                 if !(checksContinuation && LeanParser.continuesExpressionBeforeNewline(token, diagnostics: diagnostics)),
@@ -861,6 +864,7 @@ extension KotlinParser {
     }
 
     func appendDoWhileBody(into children: inout [SyntaxChild], range: inout RangeAccumulator) {
+        if case .keyword(.while) = stream.peek().kind { return }
         if case .symbol(.lBrace) = stream.peek().kind {
             let block = parseBlock()
             children.append(.node(block))
@@ -1195,7 +1199,11 @@ extension KotlinParser {
                 children.append(.node(blockID))
                 range.append(arena.node(blockID).range)
                 progress = true
-                if LeanParser.continuesAfterBlock(self, sawTry: sawTryKeyword) {
+                let nextKind = stream.peek().kind
+                let handlerFollows = sawTryKeyword
+                    && (nextKind == .keyword(.catch) || nextKind == .keyword(.finally))
+                    && Self.endsWithOpenTryBlock(flattenedTokens(children))
+                if LeanParser.continuesAfterBlock(self, sawTry: handlerFollows) {
                     continue tailLoop
                 }
                 break tailLoop

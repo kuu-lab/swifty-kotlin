@@ -120,7 +120,7 @@ extension JVMStdlibCatalog {
         let operations = try JSONDecoder().decode([JVMPlatformOperation].self, from: read("platform-operations.json"))
         var result: [String: JVMPlatformOperation] = [:]
         for operation in operations {
-            guard operation.symbol.hasPrefix("__jvm"), JVMProgramBuilder.isIdentifier(operation.symbol),
+            guard operation.symbol.hasPrefix("__jvm"), JVMPortableIdentifier.accepts(operation.symbol),
                   operation.owner.hasPrefix("java/"), ["static", "virtual", "interface", "constructor", "getStatic"].contains(operation.kind),
                   result.updateValue(operation, forKey: operation.symbol) == nil else { throw JVMFrontendError(message: "Invalid or duplicate JVM platform operation.") }
             _ = try JVMDescriptor.parse(operation.kind == "getStatic" ? "()" + operation.descriptor : operation.descriptor)

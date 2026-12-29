@@ -25,13 +25,14 @@ binding_swift=Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
 enum_sources=(
     Sources/CompilerCore/Sema/Models/SemanticsModels.swift
     Sources/CompilerCore/AST/ASTModels.swift
-    Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift
+    Sources/CompilerSyntaxModel/PrimitiveType.swift
     Sources/CompilerCore/Sema/NameMangler.swift
     Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift
     Sources/CompilerCore/Parser/LeanEnumModels.swift
     Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift
-    Sources/CompilerCore/Parser/LeanJVMABITypes.swift
+    Sources/CompilerJVMABI/JVMValueType.swift
     Sources/CompilerCore/AST/ASTExprModels.swift
+    Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift
 )
 case "$(uname -s)" in
     Darwin)

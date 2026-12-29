@@ -10,6 +10,7 @@ package kotlin
 import kotlin.internal.KsSymbolName
 
 public interface Comparable<in T> {
+    // Kotlin permits infix syntax on this builtin contract and its overrides.
     @KsSymbolName("__kk_comparable_compareTo")
-    public external operator fun compareTo(other: T): Int
+    public external infix operator fun compareTo(other: T): Int
 }

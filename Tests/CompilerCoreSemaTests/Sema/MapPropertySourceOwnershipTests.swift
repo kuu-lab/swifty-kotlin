@@ -152,8 +152,8 @@ struct MapEntriesSourceOwnershipTests {
             let name = ctx.interner.intern("entries")
             let ast = try #require(ctx.ast)
             let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
-            #expect(index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
-            #expect(!index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_keys"))
+            #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
+            #expect(!index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: "__kk_map_keys"))
             let properties = sema.symbols.lookupAll(fqName: owner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }
@@ -164,7 +164,7 @@ struct MapEntriesSourceOwnershipTests {
             let link = withSourceLink ? "__kk_map_entries_checked" : "__kk_map_entries"
             #expect(sema.symbols.externalLinkName(for: property) == link)
             let mutableOwner = ["kotlin", "collections", "MutableMap"].map(ctx.interner.intern)
-            #expect(index.containsSourceLinkedInterfaceProperty(owner: mutableOwner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
+            #expect(index.containsSourceLinkedMemberProperty(owner: mutableOwner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
             let mutableProperties = sema.symbols.lookupAll(fqName: mutableOwner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }
@@ -255,8 +255,8 @@ struct MapSizeSourceOwnershipTests {
             let name = ctx.interner.intern("size")
             let ast = try #require(ctx.ast)
             let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
-            #expect(index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_size_checked") == withSourceLink)
-            #expect(!index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_keys"))
+            #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: "__kk_map_size_checked") == withSourceLink)
+            #expect(!index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: "__kk_map_keys"))
             let properties = sema.symbols.lookupAll(fqName: owner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }

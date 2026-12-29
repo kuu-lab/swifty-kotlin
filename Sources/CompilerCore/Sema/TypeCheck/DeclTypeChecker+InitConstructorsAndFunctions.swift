@@ -947,7 +947,7 @@ extension DeclTypeChecker {
     ) {
         if function.body == .unit, function.annotations.isEmpty, function.modifiers.contains(.external),
            function.valueParams.allSatisfy({ $0.defaultValue == nil }),
-           driver.compilationContext?.jvmImports?.classpathStubFiles.contains(ctx.currentFileID) == true {
+           driver.compilationContext?.jvmSemaImports?.classpathStubFiles.contains(ctx.currentFileID) == true {
             return
         }
         let tracksInferredFunction = driver.inferredReturnFunctions[symbol] != nil
