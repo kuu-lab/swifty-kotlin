@@ -111,7 +111,7 @@ struct IterableSetOperationDeclarationTests {
             if receiverText == "badValues" {
                 #expect(ctx.errorDiagnostics.contains {
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code)
-                        && $0.primaryRange.map { range.contains($0.start.offset) } == true
+                        && $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
                 invalidRanges.append(range)
                 continue
@@ -148,7 +148,7 @@ struct IterableSetOperationDeclarationTests {
         }
         #expect(originalRanges.count == 3)
         #expect(ctx.errorDiagnostics.filter { diagnostic in
-            diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(site.start.offset) } } == true
+            diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(SourceRange(start: site.start, end: site.start)) } } == true
         }.count == 3)
         #expect(lexicalOwners.sorted() == [
             "Collection", "Collection", "List", "List", "MutableCollection", "MutableCollection",
@@ -158,7 +158,7 @@ struct IterableSetOperationDeclarationTests {
         #expect(invalidRanges.count == 12)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
             diagnostic.primaryRange.map { site in
-                (originalRanges + invalidRanges).contains { $0.contains(site.start.offset) }
+                (originalRanges + invalidRanges).contains { $0.contains(SourceRange(start: site.start, end: site.start)) }
             } == true
         })
     }
@@ -218,7 +218,7 @@ struct IterableSetOperationDeclarationTests {
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
             } else if ["words", "flags"].contains(ctx.interner.resolve(receiverName)) {
                 let binding = try #require(sema.bindings.callBinding(for: id))
@@ -252,7 +252,7 @@ struct IterableSetOperationDeclarationTests {
         #expect(invalidRanges.count == 5)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
     }
 
@@ -356,7 +356,7 @@ struct IterableSetOperationDeclarationTests {
                     invalidRanges.append(range)
                     #expect(ctx.errorDiagnostics.contains { error in
                         ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                            && error.primaryRange.map { range.contains($0.start.offset) } == true
+                            && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                     })
                     continue
                 }
@@ -434,7 +434,7 @@ struct IterableSetOperationDeclarationTests {
         #expect(invalidRanges.count == 15)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
     }
 }
