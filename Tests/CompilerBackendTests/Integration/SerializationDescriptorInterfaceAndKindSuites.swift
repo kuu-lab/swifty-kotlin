@@ -16,8 +16,7 @@ struct SerializationDescriptorTests {
 
     @Test
     func interfaceDefaultsOverridesAndIterablesMatchTheJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("descriptor.kt").path
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
@@ -36,8 +35,7 @@ struct SerializationDescriptorTests {
 
     @Test
     func aSeparateLibraryPreservesInterfaceAndIteratorDispatch() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -90,8 +88,7 @@ struct SerializationDescriptorTests {
 
     @Test
     func capturedInterfacePropertiesUseTheSelectedReceiver() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appendingPathComponent("captured-property").path
         let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/captured_interface_property_receiver.kt").path
@@ -120,8 +117,7 @@ struct SerializationKindsTests {
 
     @Test
     func allKindsMatchTheJVMReference() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("kinds.kt").path
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
@@ -140,8 +136,7 @@ struct SerializationKindsTests {
 
     @Test
     func aSeparateLibraryPreservesKindIdentityDispatchAndType() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
