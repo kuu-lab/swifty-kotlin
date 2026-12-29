@@ -44,6 +44,11 @@ extension JVMBackendTests {
                 try AndroidPackaging.stageNativeLibraries(from: [aliasedRoot], into: root.appendingPathComponent("rejected-inside"))
             }
             try fm.removeItem(at: inside)
+            try fm.createSymbolicLink(at: inside, withDestinationURL: abi.appendingPathComponent("missing.so"))
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: root.appendingPathComponent("rejected-dangling-entry"))
+            }
+            try fm.removeItem(at: inside)
 
             // A sibling shares the root-name prefix but is not a descendant.
             let link = abi.appendingPathComponent("escape.so")
