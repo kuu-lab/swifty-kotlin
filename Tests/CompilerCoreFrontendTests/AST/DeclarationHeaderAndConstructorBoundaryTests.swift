@@ -91,16 +91,16 @@ struct EnumHeaderScanLeanTests {
 @Suite
 struct NamedDeclarationPrimaryConstructorTests {
     @Test(arguments: [
-        ("object O() {}", SyntaxKind.objectDecl),
-        ("object O(value: Int) {}", .objectDecl),
-        ("interface I() {}", .interfaceDecl),
-        ("interface I(value: Int) {}", .interfaceDecl),
+        ("object O() {}", true),
+        ("object O(value: Int) {}", true),
+        ("interface I() {}", false),
+        ("interface I(value: Int) {}", false),
     ])
-    func rejectsPrimaryConstructorParametersOnObjectsAndInterfaces(source: String, expectedKind: SyntaxKind) {
+    func rejectsPrimaryConstructorParametersOnObjectsAndInterfaces(source: String, expectsObject: Bool) {
         let parsed = parse("\(source)\nfun after() = 1")
 
         #expect(parsed.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-PARSE-0006"])
-        #expect(parsed.arena.nodes.count { $0.kind == expectedKind } == 1)
+        #expect(parsed.arena.nodes.count { $0.kind == (expectsObject ? .objectDecl : .interfaceDecl) } == 1)
         #expect(parsed.arena.nodes.count { $0.kind == .funDecl } == 1)
     }
 

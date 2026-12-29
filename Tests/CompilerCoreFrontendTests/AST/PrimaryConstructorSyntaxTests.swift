@@ -135,12 +135,24 @@ struct PrimaryConstructorDefaultExpressionTests {
         #expect(kinds == [.classDecl, .funDecl, .classDecl, .objectDecl])
     }
 
+    enum ExpectedFollowingDeclaration: Sendable {
+        case function, classDeclaration, object
+
+        var syntaxKind: SyntaxKind {
+            switch self {
+            case .function: .funDecl
+            case .classDeclaration: .classDecl
+            case .object: .objectDecl
+            }
+        }
+    }
+
     @Test(arguments: [
-        ("fun after() = 1", SyntaxKind.funDecl),
-        ("class Following", .classDecl),
-        ("object Named {}", .objectDecl),
+        ("fun after() = 1", ExpectedFollowingDeclaration.function),
+        ("class Following", .classDeclaration),
+        ("object Named {}", .object),
     ])
-    func missingDefaultExpressionDoesNotAbsorbNamedDeclaration(declaration: String, expectedKind: SyntaxKind) {
+    func missingDefaultExpressionDoesNotAbsorbNamedDeclaration(declaration: String, expectedKind: ExpectedFollowingDeclaration) {
         let parsed = parse("class Target constructor(val value: Any =\n\(declaration)")
         #expect(parsed.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-PARSE-0004"])
         let declarations = parsed.arena.children(of: parsed.root).compactMap { child -> SyntaxNode? in
@@ -149,7 +161,7 @@ struct PrimaryConstructorDefaultExpressionTests {
         }
         #expect(declarations.count == 2)
         #expect(declarations.first?.kind == .classDecl)
-        #expect(declarations.last?.kind == expectedKind)
+        #expect(declarations.last?.kind == expectedKind.syntaxKind)
         #expect(declarations.last?.range.start.offset == "class Target constructor(val value: Any =\n".utf8.count)
     }
 
