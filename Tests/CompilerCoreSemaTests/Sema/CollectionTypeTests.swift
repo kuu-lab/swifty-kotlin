@@ -290,6 +290,18 @@ struct CollectionBulkRangeArgumentConformanceTests {
             let factoryBinding = try #require(sema.bindings.callBinding(for: factory))
             #expect(factoryBinding.substitutedTypeArguments == [sema.types.intType])
         }
+
+        let generic = try semaContext(from: """
+        fun <T> genericFactory(): Array<T> = null!!
+        fun <T> MutableCollection<in T>.addAll(elements: Array<out T>): Boolean = true
+        fun inferred(c: MutableCollection<Int>): Boolean = c.addAll(genericFactory())
+        """, includeStdlib: false)
+        let genericSema = try #require(generic.sema)
+        let genericAST = try #require(generic.ast)
+        let genericCall = try #require(memberCallExprIDs(named: "addAll", in: genericAST, interner: generic.interner).first)
+        let genericBinding = try #require(genericSema.bindings.callBinding(for: genericCall))
+        #expect(genericSema.symbols.isSourceBackedSymbol(genericBinding.chosenCallee))
+        #expect(genericBinding.substitutedTypeArguments == [genericSema.types.intType])
     }
 
     @Test
