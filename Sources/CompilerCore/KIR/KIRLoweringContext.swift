@@ -169,6 +169,12 @@ final class KIRLoweringContext {
         nextLoopLabel = snapshot.nextLoopLabel
     }
 
+    func restoreScopeKeepingLabels(_ snapshot: ScopeSnapshot) {
+        let usedLabels = nextLoopLabel
+        restoreScope(snapshot)
+        nextLoopLabel = max(nextLoopLabel, usedLabels)
+    }
+
     func withNewScope<T>(_ body: () throws -> T) rethrows -> T {
         let snapshot = saveScope()
         defer { restoreScope(snapshot) }

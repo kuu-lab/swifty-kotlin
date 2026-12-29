@@ -731,6 +731,7 @@ extension WasmCodegenTests {
         enum class Cedar { ZERO, ONE }
         enum class Fir { ZERO, ONE }
         enum class Empty {}
+        class Plain : List<Int>
         fun <E : Enum<E>> item(entries: kotlin.enums.EnumEntries<E>, index: Int): Any = entries[index]
         fun isFir(value: Any): Boolean = value is Fir
         fun isEntries(value: Any?): Boolean = value is kotlin.enums.EnumEntries<*>
@@ -738,7 +739,7 @@ extension WasmCodegenTests {
         fun main(): Int {
             val alias: Any = asList(Cedar.entries)
             if (!isEntries(alias) || !isEntries(Empty.entries)) return 0
-            if (isEntries(IntArray(1).toList()) || isEntries(null)) return 0
+            if (isEntries(Plain()) || isEntries(null)) return 0
             if ((alias as? kotlin.enums.EnumEntries<*>) !== alias) return 0
             val one = item(Cedar.entries, 1)
             if (!(one is Cedar) || isFir(one) || !isFir(item(Fir.entries, 1))) return 0
