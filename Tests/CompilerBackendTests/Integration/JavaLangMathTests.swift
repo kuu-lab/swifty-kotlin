@@ -66,9 +66,7 @@ struct JavaLangMathTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: false
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-
-        let result = try CommandRunner.run(executable: outputPath, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: outputPath)
         #expect(result.exitCode == 0, "stderr: \(result.stderr)")
         #expect(result.stdout == Array(repeating: "true", count: 24).joined(separator: "\n") + "\n")
         #expect(result.stderr.isEmpty, "stderr: \(result.stderr)")

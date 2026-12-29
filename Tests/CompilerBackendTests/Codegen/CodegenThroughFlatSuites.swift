@@ -29,8 +29,7 @@ struct CodegenEnumEntryImportTests {
                 allowDefaultStdlibLibrary: false
             )
             #expect(options.includeStdlib == false)
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-            let result = try CommandRunner.run(executable: output, arguments: [])
+            let result = try compileAndRunBackendExecutable(options: options, executable: output)
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "PLUS\n3\n")
             #expect(result.stderr.isEmpty)

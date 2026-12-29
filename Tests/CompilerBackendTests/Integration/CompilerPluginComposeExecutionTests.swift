@@ -99,9 +99,7 @@ struct CompilerPluginComposeExecutionTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-
-        let result = try CommandRunner.run(executable: outputPath, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: outputPath)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "enter\nleaf:Compose\nexit\n")
     }

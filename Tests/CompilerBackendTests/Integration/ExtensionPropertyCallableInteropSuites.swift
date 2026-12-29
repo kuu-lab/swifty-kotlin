@@ -214,8 +214,7 @@ struct ExtensionCallablePropertyTests {
                                        outputPath: output, emit: .executable,
                                        searchPaths: [library + ".kklib"],
                                        target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumer))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: consumer, executable: output)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "20\ntyped\n")
     }
@@ -250,8 +249,7 @@ struct ExtensionCallablePropertyTests {
             let context = CompilerDriver().runFrontend(options: consumer).context
             #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
         } else {
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumer))
-            let result = try CommandRunner.run(executable: output, arguments: [])
+            let result = try compileAndRunBackendExecutable(options: consumer, executable: output)
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "7\n")
         }
