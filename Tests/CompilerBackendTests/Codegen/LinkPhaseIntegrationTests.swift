@@ -1197,7 +1197,7 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 outputPath: outputPath,
                 emit: .executable,
-                target: defaultTargetTriple(),
+                target: CompilerTestSupport.defaultTargetTriple(),
                 optLevel: .O2,
                 frontendFlags: ["jobs=2", "codegen-parallel"],
                 includeStdlib: false,
