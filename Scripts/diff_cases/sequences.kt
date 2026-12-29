@@ -4573,6 +4573,14 @@ private fun caseArtifactSequenceReduceSharedPath() {
     val seq = generateSequence(1) { if (it < 5) it + 1 else null }
     println(seq.reduce { acc, v -> acc + v })
     println(sequenceOf(1, 2, 3).reduce { acc, v -> acc + v })
+
+    val words = sequenceOf("", "a", "b")
+    println(words.reduce<Any, String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(words.reduceOrNull<Any, String> { acc, item -> if (item == "") acc else 42 }.toString())
+    println(words.reduceIndexed<Any, String> { i, acc, item -> if (item == "") acc else i }.toString())
+    println(words.reduceIndexedOrNull<Any, String> { i, acc, item -> if (item == "") acc else i }.toString())
+    println(emptySequence<String>().reduceOrNull<Any, String> { acc, item -> if (item == "") acc else 42 } == null)
+    println(emptySequence<String>().reduceIndexedOrNull<Any, String> { i, acc, item -> if (item == "") acc else i } == null)
 }
 
 @JvmInline

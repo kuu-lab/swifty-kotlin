@@ -81,23 +81,51 @@ struct IterableRunningReduceDeclarationTests {
         fun badReduceIndexedOrNull(badValues: Set<Int>) = badValues.reduceIndexedOrNull(true)
         fun contextualSequence(contextualValues: Sequence<Int>): Int = contextualValues.reduce { acc, x -> acc + x }
         fun contextualSet(contextualValues: Set<Int>): Int? = contextualValues.reduceIndexedOrNull { i, acc, x -> acc + x + i }
+        fun explicitReduce(explicitValues: Sequence<String>): Any =
+            explicitValues.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }
+        fun explicitReduceOrNull(explicitValues: Sequence<String>): Any? =
+            explicitValues.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }
+        fun explicitReduceIndexed(explicitValues: Sequence<String>): Any =
+            explicitValues.reduceIndexed<Any,String> { i, acc, item -> if (item == "") acc else i }
+        fun explicitReduceIndexedOrNull(explicitValues: Sequence<String>): Any? =
+            explicitValues.reduceIndexedOrNull<Any,String> { i, acc, item -> if (item == "") acc else i }
+        fun safeExplicit(safeValues: Sequence<String>?): Any? =
+            safeValues?.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }
+        fun ownExplicit(localValues: Sequence<String>): String {
+            fun <S,T:S> Sequence<T>.reduce(operation: (S,T)->S): String = "local"
+            return localValues.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }
+        }
+        fun badExplicitBound(badExplicitValues: Sequence<String>) =
+            badExplicitValues.reduce<Int,String> { acc, item -> acc + item.length }
+        fun badExplicitArity(badExplicitValues: Sequence<String>) =
+            badExplicitValues.reduceIndexed<Any> { index, acc, item -> index }
         """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var invalidRanges: [SourceRange] = []
         var lexicalTargets: [String] = []
         var contextualCalls = 0
+        var explicitCalls = 0
+        var explicitLexicalCalls = 0
         var wrongLabelCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
-                  ctx.sourceManager.origin(of: range.start.file) == .user,
+            let receiver: ExprID
+            let name: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(r, n, _, _, sr), let .safeMemberCall(r, n, _, _, sr):
+                (receiver, name, range) = (r, n, sr)
+            default:
+                continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
                   case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
             else { continue }
             let member = ctx.interner.resolve(name)
             let receiverText = ctx.interner.resolve(receiverName)
             let diagnostics = ctx.errorDiagnostics.filter {
-                $0.primaryRange.map { range.contains($0.start.offset) } == true
+                $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
             }
             if member == "runningReduce", receiverText == "values" {
                 #expect(diagnostics.count == 1)
@@ -114,9 +142,32 @@ struct IterableRunningReduceDeclarationTests {
                 invalidRanges.append(range)
                 continue
             }
+            if receiverText == "badExplicitValues" {
+                #expect(!diagnostics.isEmpty)
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                invalidRanges.append(range)
+                continue
+            }
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(binding.parameterMapping == [0: 0])
+            if receiverText == "explicitValues" || receiverText == "safeValues" {
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", member])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(binding.substitutedTypeArguments == [sema.types.anyType, sema.types.stringType])
+                let expected = member.hasSuffix("OrNull") || receiverText == "safeValues"
+                    ? sema.types.nullableAnyType : sema.types.anyType
+                #expect(sema.bindings.exprType(for: id) == expected)
+                explicitCalls += 1
+                continue
+            }
+            if receiverText == "localValues" {
+                #expect(symbol.flags.contains(.localFunction))
+                #expect(binding.substitutedTypeArguments == [sema.types.anyType, sema.types.stringType])
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                explicitLexicalCalls += 1
+                continue
+            }
             if receiverText == "contextualValues" {
                 let expected = member.hasSuffix("OrNull") ? sema.types.makeNullable(sema.types.intType) : sema.types.intType
                 #expect(sema.bindings.exprType(for: id) == expected)
@@ -140,10 +191,12 @@ struct IterableRunningReduceDeclarationTests {
         }
         #expect(lexicalTargets.sorted() == ["reduce", "reduceIndexed", "reduceIndexedOrNull", "reduceOrNull"])
         #expect(contextualCalls == 2)
+        #expect(explicitCalls == 5)
+        #expect(explicitLexicalCalls == 1)
         #expect(wrongLabelCalls == 1)
-        #expect(invalidRanges.count == 5)
+        #expect(invalidRanges.count == 7)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
-            diagnostic.primaryRange.map { site in invalidRanges.contains { $0.contains(site.start.offset) } } == true
+            diagnostic.primaryRange.map { site in invalidRanges.contains { $0.contains(SourceRange(start: site.start, end: site.start)) } } == true
         })
     }
 
