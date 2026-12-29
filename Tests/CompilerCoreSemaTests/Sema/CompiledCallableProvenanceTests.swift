@@ -137,15 +137,15 @@ struct CompiledCallableProvenanceTests {
 
 @Suite
 struct SourceReferenceVarargArtifactABITests {
-    @Test(arguments: ["legacyReference", "arrayReference", "legacyPrimitive", "runtimeReference", "legacyReified", "arrayReified", "arrayRuntimeReified"])
+    @Test(arguments: ["legacyReference", "legacyPrimitive", "legacyReified", "arrayReference", "arrayPrimitive", "arrayRuntimeReference", "arrayReified", "arrayRuntimeReified"])
     func storageCompatibilityAndReifiedArity(family: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let current = family.hasPrefix("array")
         let reified = family.hasSuffix("Reified")
-        let runtimeBridge = family == "runtimeReference" || family == "arrayRuntimeReified"
-        let primitive = family == "legacyPrimitive"
+        let runtimeBridge = family == "arrayRuntimeReference" || family == "arrayRuntimeReified"
+        let primitive = family.hasSuffix("Primitive")
         let link = runtimeBridge ? "__kk_abi_test_reference" : "kk_fn_abi_probe"
         var manifest: [String: Any] = ["formatVersion": 2, "moduleName": "VarargABI", "metadata": "metadata.bin"]
         if current { manifest["sourceVarargStorageABI"] = "array-v1" }
@@ -166,9 +166,10 @@ struct SourceReferenceVarargArtifactABITests {
             : primitive ? "import abi.probe\nfun caller() = probe(1)" : "import abi.probe\nfun caller() = probe(\"x\")"
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], searchPaths: [directory.path], includeStdlib: false)
-            if family == "legacyReference" {
+            if !current {
                 try runSema(ctx)
-                #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0034" })
+                #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0034" && $0.message.contains("rebuild") })
+                #expect(ctx.symbol("abi.probe") == nil)
                 return
             }
             try runToKIR(ctx)
@@ -183,7 +184,6 @@ struct SourceReferenceVarargArtifactABITests {
                 let expectedParamType = primitive ? sema.types.intType : sema.types.stringType
                 #expect(signature.parameterTypes == [expectedParamType])
             }
-            #expect(sema.symbols.symbol(symbol)?.flags.contains(.legacyReifiedClassTokenABI) == !current)
             if reified {
                 let module = try #require(ctx.kir)
                 for (name, target) in [("explicit", link), ("omitted", "kk_fn_abi_probe_default")] {
@@ -193,44 +193,68 @@ struct SourceReferenceVarargArtifactABITests {
                         return ctx.interner.resolve(callee) == target || ctx.interner.resolve(callee) == (name == "omitted" ? "probe$default" : "probe") ? arguments : nil
                     }
                     try #require(calls.count == 1)
-                    let expectedCount = 2 + (current && !runtimeBridge ? 1 : 0) + (name == "omitted" ? 1 : 0)
-                    #expect(calls[0].count == expectedCount, "legacy class-only versus new class/component, mask stays last")
+                    let expectedCount = 2 + (!runtimeBridge ? 1 : 0) + (name == "omitted" ? 1 : 0)
+                    #expect(calls[0].count == expectedCount, "runtime class-only versus source class/component, mask stays last")
                     if name == "omitted" { #expect(module.arena.expr(try #require(calls[0].last)) == .intLiteral(1)) }
                 }
                 let stub = SyntheticSymbolScheme.defaultStubSymbol(for: symbol)
-                let expectedStubParamCount = 3 + (current && !runtimeBridge ? 1 : 0)
+                let expectedStubParamCount = 3 + (!runtimeBridge ? 1 : 0)
                 #expect(sema.symbols.functionSignature(for: stub)?.parameterTypes.count == expectedStubParamCount)
             }
         }
     }
 
+    @Test(arguments: ["missing", "null", "wrong", "number", "current"])
+    func sourceABIMarkerIsValidatedAtManifestAdmission(marker: String) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var manifest: [String: Any] = ["formatVersion": 2, "moduleName": "ArrayABI", "metadata": "metadata.bin"]
+        switch marker {
+        case "null": manifest["sourceVarargStorageABI"] = NSNull()
+        case "wrong": manifest["sourceVarargStorageABI"] = "array-v2"
+        case "number": manifest["sourceVarargStorageABI"] = 1
+        case "current": manifest["sourceVarargStorageABI"] = "array-v1"
+        default: break
+        }
+        try JSONSerialization.data(withJSONObject: manifest).write(to: directory.appendingPathComponent("manifest.json"))
+        try MetadataEncoder().serializeCompactIndexed([]).write(to: directory.appendingPathComponent("metadata.bin"))
+        let diagnostics = DiagnosticEngine()
+        let info = DataFlowSemaPhase().resolveLibraryManifestInfo(
+            libraryDir: directory.path, currentTarget: TargetTriple.hostDefault(), diagnostics: diagnostics
+        )
+        #expect(info.isValid == (marker == "current"))
+        #expect(diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-LIB-0034" && $0.message.contains("rebuild")
+        } == (marker != "current"))
+    }
+
     @Test(arguments: [false, true], [1, 2])
-    func inlineArtifactRetainsEveryRawHiddenSlotAndPackedValueType(current: Bool, reifiedCount: Int) throws {
+    func inlineArtifactRetainsEveryRawHiddenSlotAndPackedValueType(hasVararg: Bool, reifiedCount: Int) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         let inline = directory.appendingPathComponent("inline-kir")
         try FileManager.default.createDirectory(at: inline, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        var manifest: [String: Any] = ["formatVersion": 2, "moduleName": "InlineArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
-        if current { manifest["sourceVarargStorageABI"] = "array-v1" }
+        let manifest: [String: Any] = ["formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "InlineArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: directory.appendingPathComponent("manifest.json"))
         let record = MetadataRecord(
-            kind: .function, mangledName: "InlineTokens", fqName: "abi.inlineTokens", arity: current ? 1 : 0, isInline: true,
-            typeSignature: current ? "F1<Lkotlin_String;,U>" : "F0<U>",
+            kind: .function, mangledName: "InlineTokens", fqName: "abi.inlineTokens", arity: hasVararg ? 1 : 0, isInline: true,
+            typeSignature: hasVararg ? "F1<Lkotlin_String;,U>" : "F0<U>",
             callableTypeParameterSignatures: (0..<reifiedCount).map { "T\($0)" },
-            valueParameterIsVararg: current ? [true] : [],
+            valueParameterIsVararg: hasVararg ? [true] : [],
             reifiedTypeParameterIndices: Set(0..<reifiedCount), externalLinkName: "kk_fn_abi_inlineTokens"
         )
         // The isolated artifact must supply its physical storage dependency.
         let arrayRecord = MetadataRecord(kind: .class, mangledName: "Array", fqName: "kotlin.Array",
                                          nominalTypeParameters: "T9000:i")
         try MetadataEncoder().serializeCompactIndexed([arrayRecord, record]).write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
-        let hidden = reifiedCount * (current ? 2 : 1)
-        let count = hidden + (current ? 1 : 0)
+        let hidden = reifiedCount * 2
+        let count = hidden + (hasVararg ? 1 : 0)
         let parameterSymbols = (0..<count).map { String(100 + $0) }.joined(separator: ",")
         let artifact = "version=2\nparams=\(count)\nparamSymbols=\(parameterSymbols)\nbody:\nreturnUnit\n"
         try artifact.write(to: inline.appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: record.mangledName)), atomically: true, encoding: .utf8)
         let arguments = reifiedCount == 1 ? "String" : "String, Int"
-        let values = current ? "\"x\"" : ""
+        let values = hasVararg ? "\"x\"" : ""
         try withTemporaryFile(contents: "import abi.inlineTokens\nfun caller() { inlineTokens<\(arguments)>(\(values)) }") { path in
             let ctx = makeCompilationContext(inputs: [path], searchPaths: [directory.path], includeStdlib: false)
             try runSema(ctx)
@@ -240,7 +264,7 @@ struct SourceReferenceVarargArtifactABITests {
             let function = try #require(sema.importedInlineFunctions.function(for: symbol, arena: KIRArena()))
             #expect(function.params.count == count)
             #expect(function.params.suffix(hidden).allSatisfy { $0.type == sema.types.intType }, "every class/component descriptor stays a raw word")
-            if current {
+            if hasVararg {
                 guard case let .classType(array) = sema.types.kind(of: function.params[0].type) else {
                     Issue.record("new source reference-vararg body parameter must be Array storage")
                     return
@@ -251,16 +275,15 @@ struct SourceReferenceVarargArtifactABITests {
     }
 
 
-    @Test(arguments: [false, true], ["reference", "twoReified", "legacyPrimitive"])
+    @Test(arguments: [false, true], ["reference", "twoReified", "arrayPrimitive"])
     func inlineDefaultStubKeepsLeadingPackedValuesAndExplicitHiddenWords(memberExtension: Bool, family: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         let inline = directory.appendingPathComponent("inline-kir")
         try FileManager.default.createDirectory(at: inline, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let primitive = family == "legacyPrimitive"
+        let primitive = family.hasSuffix("Primitive")
         let reifiedCount = family == "twoReified" ? 2 : 0
-        var manifest: [String: Any] = ["formatVersion": 2, "moduleName": "DefaultArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
-        if !primitive { manifest["sourceVarargStorageABI"] = "array-v1" }
+        let manifest: [String: Any] = ["formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "DefaultArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: directory.appendingPathComponent("manifest.json"))
         let name = memberExtension ? "abi.Host.words" : "abi.words"
         let defaultLink = "kk_fn_abi_words_default"

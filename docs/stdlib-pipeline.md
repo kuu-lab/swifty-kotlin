@@ -1266,11 +1266,11 @@ are compiler-emitted language/metadata operations. RuntimeABISpec registers all
 four signatures; its derived specVersion changes. `__kk_*` count increases by
 four, with no public Kotlin declaration or alternate API owner added.
 
-A `sourceVarargStorageABI: "array-v1"` manifest field identifies newly produced
-storage/component ABI. Import rejects only old source-backed reference-vararg
-functions/constructors, with KSWIFTK-LIB-0034. Old primitive-only varargs, runtime
-List bridges and non-vararg artifacts remain importable. Old non-vararg reified
-artifacts retain one class-token slot per reified parameter. New source-backed
+A `sourceVarargStorageABI: "array-v1"` manifest field is required for project
+`.kklib` artifacts, including cached and packaged stdlib artifacts. Missing or
+unsupported markers are rejected at import with KSWIFTK-LIB-0034; rebuild from
+source with a compatible compiler. Official Kotlin/Native `.klib` readers are
+unchanged. Current source-backed
 reified producers append class-token then component-descriptor slots, in declared
 reified-index order; the default mask follows both. Class-token encodings and
 runtime-bridge reified arities retain their prior meaning. A lambda captures the

@@ -1825,9 +1825,11 @@ Source reference-vararg storage is Array, primitive storage stays primitive Arra
 and runtime bridges keep List storage. KParameter's existing seven registration
 arguments remain unchanged; erased reference component metadata is attached with
 a separate private bridge. Explicit wrong empty components are rejected before
-invocation. Manifest `sourceVarargStorageABI=array-v1` governs the source-only ABI
-and new class/component hidden-token pair; old non-vararg reified calls keep their
-one-token arity. Validation is pending and this section makes no completion claim.
+invocation. Project manifests require `sourceVarargStorageABI=array-v1`, governing
+the source-only ABI and class/component hidden-token pair. Obsolete project
+artifacts must be rebuilt; runtime-bridged calls keep their original token arity
+and official `.klib` imports are unchanged. Validation is pending and this section
+makes no completion claim.
 
 
 Callable-reference vararg inference first attempts the packed array parameter.

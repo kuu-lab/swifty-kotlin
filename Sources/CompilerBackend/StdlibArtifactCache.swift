@@ -589,6 +589,9 @@ public enum StdlibArtifactCache {
             }
         }
 
+        guard manifest["sourceVarargStorageABI"] as? String == "array-v1" else {
+            return .invalid("obsolete source storage ABI; rebuild with a compatible compiler")
+        }
         return .valid
     }
 

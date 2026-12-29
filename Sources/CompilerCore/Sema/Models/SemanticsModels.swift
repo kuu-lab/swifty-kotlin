@@ -77,7 +77,7 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let localFunction = SymbolFlags(rawValue: 1 << 25)
     public static let memberExtension = SymbolFlags(rawValue: 1 << 26)
     public static let infixFunction = SymbolFlags(rawValue: 1 << 27)
-    public static let legacyReifiedClassTokenABI = SymbolFlags(rawValue: 1 << 28)
+    // Bit 28 is retired; do not reuse it for a different symbol flag.
     public static let precomputedStdlibSynthetic = SymbolFlags(rawValue: 1 << 29)
     /// The owning library object already contains this symbol's runtime
     /// reflection record, so consumers must not rebuild it.

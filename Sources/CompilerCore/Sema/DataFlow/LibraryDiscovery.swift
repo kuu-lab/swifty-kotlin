@@ -222,14 +222,22 @@ extension DataFlowSemaPhase {
             )
         }
 
+        let sourceABIIsCurrent = manifest.sourceVarargStorageABI == "array-v1"
+        if schema.isValid && pathsAreValid && !sourceABIIsCurrent {
+            diagnostics.error(
+                "KSWIFTK-LIB-0034",
+                "Unsupported project library source storage ABI; rebuild the library with this compiler.",
+                range: nil
+            )
+        }
+
         return LibraryManifestInfo(
             metadataPath: resolvedManifestPaths.metadata.path,
             inlineKIRDir: resolvedManifestPaths.inlineKIR?.path,
             bundledMemberIndexPath: resolvedManifestPaths.memberIndex?.path,
             moduleName: manifest.moduleName,
-            isValid: schema.isValid && pathsAreValid,
+            isValid: schema.isValid && pathsAreValid && sourceABIIsCurrent,
             topLevelInitializerLinkName: manifest.topLevelInitializerLinkName,
-            sourceArrayComponentABI: manifest.sourceVarargStorageABI == "array-v1",
             runtimeReflectionMetadataScope: isStdlibArtifact
                 && (manifest.objects?.isEmpty == false || currentTarget.isWasm)
                 ? manifest.runtimeReflectionMetadataScope
