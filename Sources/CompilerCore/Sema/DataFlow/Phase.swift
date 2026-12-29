@@ -208,7 +208,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
-                    projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
+                    projectsCoroutineContextIsActive: ctx.jvmSemaImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM,
                     isWasmTarget: ctx.options.target.isWasm
                 )
@@ -667,10 +667,10 @@ final class DataFlowSemaPhase: CompilerPhase {
                 interner: ctx.interner, into: &predeclared
             )
         }
-        if let imports = ctx.jvmImports {
+        if let imports = ctx.jvmSemaImports {
             for (declaration, symbol) in predeclared {
                 guard let file = ast.arena.decl(declaration)?.range.start.file,
-                      let info = imports.sourceClasses[file], info.flags & 1 == 0,
+                      imports.isPackagePrivateImportedClass(file: file),
                       let package = symbols.jvmFilePackages[file] else { continue }
                 symbols.setJVMPackageAccess(package, for: symbol)
             }
@@ -735,7 +735,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         canonicalizeDeclarationAnnotations(ast: ast, bindings: bindings, symbols: symbols, types: types, interner: ctx.interner)
-        sema.jvmClasspathStubFiles = Set(ctx.jvmImports?.sourceClasses.keys.map { $0 } ?? [])
+        sema.jvmClasspathStubFiles = ctx.jvmSemaImports?.importedSourceFileIDs ?? []
         withSubPhaseTiming("compilerPluginTransforms", timer: ctx.phaseTimer) {
             runCompilerPluginTransforms(
                 ast: ast, symbols: symbols, types: types, bindings: bindings,
@@ -824,21 +824,21 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         if ctx.options.emit.isJVM {
             registerJVMFileMembers(symbols: symbols, types: types, interner: ctx.interner)
-            do { try ctx.jvmImports?.bind(in: ctx, sema: sema) }
+            do { try ctx.jvmSemaImports?.bind(in: ctx, sema: sema) }
             catch { ctx.diagnostics.error("KSWIFTK-JVM-0003", "Cannot bind JVM classpath: \(error)", range: nil) }
         }
         withSubPhaseTiming("validateAbstractOverrides", timer: ctx.phaseTimer) {
             validateAbstractOverrides(
                 ast: ast, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner,
-                importedFiles: ctx.jvmImports?.declarationFiles ?? []
+                importedFiles: ctx.jvmSemaImports?.declarationFiles ?? []
             )
         }
         withSubPhaseTiming("validateDiamondOverrides", timer: ctx.phaseTimer) {
             validateDiamondOverrides(
                 ast: ast, symbols: symbols, bindings: bindings,
                 diagnostics: ctx.diagnostics, interner: ctx.interner,
-                importedFiles: ctx.jvmImports?.declarationFiles ?? []
+                importedFiles: ctx.jvmSemaImports?.declarationFiles ?? []
             )
         }
         // Expect/actual links must exist before override validation: the
@@ -866,7 +866,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 ast: ast, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner,
                 compilationModuleName: ctx.options.moduleName,
-                importedFiles: ctx.jvmImports?.declarationFiles ?? []
+                importedFiles: ctx.jvmSemaImports?.declarationFiles ?? []
             )
         }
         withSubPhaseTiming("validateAnnotationTargets", timer: ctx.phaseTimer) {
@@ -965,7 +965,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         withSubPhaseTiming("attachCompilerMetadataAnnotations", timer: ctx.phaseTimer) {
-            let importedJVMFiles = ctx.jvmImports.map { Set($0.sourceClasses.keys) } ?? []
+            let importedJVMFiles = ctx.jvmSemaImports?.importedSourceFileIDs ?? []
             attachCompilerMetadataAnnotations(
                 symbols: symbols,
                 types: types,

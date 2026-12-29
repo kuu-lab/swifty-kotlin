@@ -64,7 +64,7 @@ extension JVMBackendTests {
             try JVMPreparationPhase().run(ctx)
             let imports = try #require(ctx.jvmImports)
             #expect(imports.hasClassFile("Unused"))
-            let stubs = imports.declarationFiles.compactMap { imports.sourceClasses[$0]?.name }
+            let stubs = imports.declarationFiles.compactMap { imports.sourceClassName(file: $0) }
             #expect(Set(stubs) == ["Factory", "Payload"])
         }
     }

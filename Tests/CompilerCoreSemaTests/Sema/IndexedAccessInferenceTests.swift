@@ -316,21 +316,19 @@ struct IndexedMetadataFileTests {
             MetadataRecord(kind: .function, mangledName: "call_\(index)", fqName: name)
         }
         let encoder = MetadataEncoder()
-        for data in [Data(encoder.serializeIndexed(records).utf8), encoder.serializeCompactIndexed(records)] {
-            let file = try #require(IndexedMetadataFile(data: data))
-            for (query, expected) in [
-                ("call", [1, 2, 3, 8]), ("é", [5, 6]), ("e\u{301}", [5, 6]),
-                ("日本語", [4]), ("a", [7]), ("z", [0]), ("missing", []),
-            ] {
-                let actual = file.shortNameRange(matching: query).map {
-                    file.entryIndex(sortedByShortNameAt: $0)
-                }
-                #expect(actual == expected)
+        let file = try #require(IndexedMetadataFile(data: encoder.serializeCompactIndexed(records)))
+        for (query, expected) in [
+            ("call", [1, 2, 3, 8]), ("é", [5, 6]), ("e\u{301}", [5, 6]),
+            ("日本語", [4]), ("a", [7]), ("z", [0]), ("missing", []),
+        ] {
+            let actual = file.shortNameRange(matching: query).map {
+                file.entryIndex(sortedByShortNameAt: $0)
             }
-            #expect(file.fQNameRange(matching: "demo.call").map {
-                file.entryIndex(sortedByFQNameAt: $0)
-            } == [1, 8])
+            #expect(actual == expected)
         }
+        #expect(file.fQNameRange(matching: "demo.call").map {
+            file.entryIndex(sortedByFQNameAt: $0)
+        } == [1, 8])
     }
 
     @Test
@@ -342,48 +340,14 @@ struct IndexedMetadataFileTests {
         }
         let expected = Array(1 ... 96)
         let encoder = MetadataEncoder()
-        for data in [Data(encoder.serializeIndexed(records).utf8), encoder.serializeCompactIndexed(records)] {
-            let file = try #require(IndexedMetadataFile(data: data))
-            for name in ["é", "e\u{301}"] {
-                #expect(file.fQNameRange(matching: "demo." + name).map { file.entryIndex(sortedByFQNameAt: $0) } == expected)
-                #expect(file.shortNameRange(matching: name).map { file.entryIndex(sortedByShortNameAt: $0) } == expected)
-                #expect(file.receiverOwnerRange(matching: "owner." + name).map { file.entryIndex(sortedByReceiverOwnerAt: $0) } == (file.metadataVersion == 3 ? expected : []))
-            }
-            #expect(file.fQNameRange(matching: "demo.zz").isEmpty)
-            #expect(file.shortNameRange(matching: "z").map { file.entryIndex(sortedByShortNameAt: $0) } == [97])
+        let file = try #require(IndexedMetadataFile(data: encoder.serializeCompactIndexed(records)))
+        for name in ["é", "e\u{301}"] {
+            #expect(file.fQNameRange(matching: "demo." + name).map { file.entryIndex(sortedByFQNameAt: $0) } == expected)
+            #expect(file.shortNameRange(matching: name).map { file.entryIndex(sortedByShortNameAt: $0) } == expected)
+            #expect(file.receiverOwnerRange(matching: "owner." + name).map { file.entryIndex(sortedByReceiverOwnerAt: $0) } == expected)
         }
-    }
-
-    @Test(arguments: [
-        SymbolKind.package, .class, .interface, .object, .enumClass, .annotationClass,
-        .typeAlias, .function, .constructor, .property, .field, .backingField,
-        .typeParameter, .valueParameter, .local, .label,
-    ])
-    func encodedIndexMatchesLegacyDecoder(kind: SymbolKind) throws {
-        let record = MetadataRecord(
-            kind: kind, visibility: .protected, mangledName: "_KK_日本語", fqName: "demo.日本語",
-            arity: 3, isSuspend: true, isInline: true, isOperator: true, isInfix: true,
-            isOverride: true, isMemberExtension: true, receiverOwnerFQName: "demo.Owner",
-            typeSignature: "F3<I,I,I,I>", defaultStubExternalLinkName: "default_call",
-            externalLinkName: "external_call", companionObjectFQName: "demo.Owner.Companion",
-            isDataClass: true, isOpenClass: true, modality: .abstract, isSealedClass: true,
-            isFunInterface: true, isValueClass: true, isExpect: true, isActual: true,
-            propertyReceiverTypeSignature: "Ldemo.Owner;", propertyGetterExternalLinkName: "getter",
-            isMutable: true, nominalTypeParametersSignature: "Ldemo.Owner<O<T1>>;"
-        )
-        let encoder = MetadataEncoder()
-        let encoded = encoder.serializeIndexed([record])
-        let line = try #require(encoded.split(separator: "\n").first { $0.contains("\t") })
-        let payload = try #require(line.split(separator: "\t", maxSplits: 2).last)
-        let expected = try #require(MetadataDecoder().decode(String(payload)).first)
-        let file = try #require(IndexedMetadataFile(data: Data(encoded.utf8)))
-        let entry = try #require(file.entries.first)
-        #expect(encoder.serialize([entry.record]) == encoder.serialize([expected]))
-        #expect(entry.record.mangledName == expected.mangledName)
-        #expect(entry.record.visibility == .protected)
-        #expect(entry.record.receiverOwnerFQName == record.receiverOwnerFQName)
-        #expect(entry.record.typeSignature == nil)
-        #expect(encoder.serialize([try #require(file.record(for: entry))]) == encoder.serialize([record]))
+        #expect(file.fQNameRange(matching: "demo.zz").isEmpty)
+        #expect(file.shortNameRange(matching: "z").map { file.entryIndex(sortedByShortNameAt: $0) } == [97])
     }
 
     @Test(arguments: [
@@ -430,14 +394,15 @@ struct IndexedMetadataFileTests {
         let first = "function _first fq=demo.first arity=1"
         let second = "function _second fq=demo.second arity=2"
         let body = first + newline + second + "\n"
-        let header = "kklib-metadata-v2\nrecords=1\nindex\n0\t\(body.utf8.count)\t\(first)\nbody\n"
-        let file = try #require(IndexedMetadataFile(data: Data((header + body).utf8)))
+        let shell = MetadataRecord(kind: .function, mangledName: "_first", fqName: "demo.first", arity: 1)
+        let data = MetadataEncoder().serializeCompactIndexedFixture([shell], recordBodies: [Data(body.utf8)])
+        let file = try #require(IndexedMetadataFile(data: data))
         let record = try #require(file.record(for: file.entries[0]))
         #expect(record.fqName == "demo.first")
         #expect(record.mangledName == "_first")
         #expect(record.arity == 1)
 
-        var invalid = Data((header + body).utf8)
+        var invalid = data
         invalid[invalid.count - 1] = 0xFF
         let invalidFile = try #require(IndexedMetadataFile(data: invalid))
         #expect(invalidFile.record(for: invalidFile.entries[0]) == nil)
@@ -450,10 +415,10 @@ struct IndexedMetadataFileTests {
     }
 
     @Test func readsCRLFAndUnicodeWithByteOffsetsAndSlicedData() throws {
-        let body = "property _ fq=demo.日本語 sig=I\n"
-        let prefix = " kklib-metadata-v2 \r\nrecords=1\r\nindex\r\n\u{3000}0\t\(body.utf8.count)\tproperty _ fq=demo.日本語\u{3000}\r\nbody\u{3000}\r\n"
+        let body = "\u{3000}property _ fq=demo.日本語 sig=I\u{3000}\r\n"
+        let shell = MetadataRecord(kind: .property, mangledName: "_", fqName: "demo.日本語", typeSignature: "I")
         var data = Data("padding".utf8)
-        data.append(Data((prefix + body).utf8))
+        data.append(MetadataEncoder().serializeCompactIndexedFixture([shell], recordBodies: [Data(body.utf8)]))
         let file = try #require(IndexedMetadataFile(data: data.dropFirst(7)))
         let entry = try #require(file.entries.first)
         #expect(entry.record.fqName == "demo.日本語")
@@ -461,21 +426,25 @@ struct IndexedMetadataFileTests {
     }
 
     @Test func emptyEncodedIndexIsReadable() throws {
-        let file = try #require(IndexedMetadataFile(data: Data(MetadataEncoder().serializeIndexed([]).utf8)))
+        let file = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed([])))
         #expect(file.entries.isEmpty)
     }
 
     @Test func unusedInvalidUTF8BodyRemainsLazy() throws {
         let first = "property _ fq=demo.日本語 sig=I\n"
-        let prefix = "kklib-metadata-v2\nrecords=2\nindex\n0\t\(first.utf8.count)\tproperty _ fq=demo.日本語\n\(first.utf8.count)\t1\tclass _ fq=demo.Unused\nbody\n"
-        var data = Data((prefix + first).utf8)
-        data.append(0xFF)
+        let shells = [
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "demo.日本語", typeSignature: "I"),
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "demo.Unused"),
+        ]
+        let data = MetadataEncoder().serializeCompactIndexedFixture(
+            shells, recordBodies: [Data(first.utf8), Data([0xFF])]
+        )
         let file = try #require(IndexedMetadataFile(data: data))
         #expect(file.entries.count == 2)
         #expect(try #require(file.record(for: file.entries[0])).fqName == "demo.日本語")
         #expect(file.record(for: file.entries[1]) == nil)
         #expect(try #require(file.record(for: file.entries[0])).typeSignature == "I")
-        #expect(file.record(for: MetadataIndexEntry(offset: 0, length: Int.max, record: file.entries[0].record)) == nil)
+        #expect(file.record(for: MetadataIndexEntry(offset: 0, length: Int.max, compactRecord: file.entries[0].compactRecord)) == nil)
     }
 
     @Test(arguments: [
@@ -492,9 +461,21 @@ struct IndexedMetadataFileTests {
     }
 
     @Test func outOfBoundsBodyRangesDoNotOverflow() throws {
-        let content = "kklib-metadata-v2\nrecords=1\nindex\n\(Int.max)\t\(Int.max)\tclass _ fq=demo.C\nbody\nx"
-        let file = try #require(IndexedMetadataFile(data: Data(content.utf8)))
-        #expect(file.record(for: try #require(file.entries.first)) == nil)
-        #expect(file.record(for: MetadataIndexEntry(offset: 0, length: Int.max, record: MetadataRecord(kind: .class))) == nil)
+        let shell = MetadataRecord(kind: .class, mangledName: "_", fqName: "demo.C")
+        let data = MetadataEncoder().serializeCompactIndexedFixture([shell], recordBodies: [Data("x".utf8)])
+        let file = try #require(IndexedMetadataFile(data: data))
+        let entry = try #require(file.entries.first)
+        // The encoded compact table rejects impossible extents up front.
+        let header = CompactMetadataIndex.magic.count
+        let stringBytes = data.withUnsafeBytes {
+            Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: header + 8, as: UInt32.self)))
+        }
+        let table = header + 16 + stringBytes
+        var corrupt = data
+        corrupt.replaceSubrange(table ..< table + 16, with: repeatElement(UInt8(0xFF), count: 16))
+        #expect(IndexedMetadataFile(data: corrupt) == nil)
+        // Direct extent queries must independently guard before adding offsets.
+        #expect(file.record(for: MetadataIndexEntry(offset: Int.max, length: Int.max, compactRecord: entry.compactRecord)) == nil)
+        #expect(file.record(for: MetadataIndexEntry(offset: 0, length: Int.max, compactRecord: entry.compactRecord)) == nil)
     }
 }
