@@ -437,6 +437,54 @@ struct LinkedStreamPlaceholderReuseTests {
                 return slot
             }
             #expect(slots == [4, 5])
+            if declarations == [byteDeclaration] {
+                // A different declaration site cannot borrow the authored
+                // ByteArray source's shape authority by copying its semantic key.
+                let byteSignature = try #require(symbols.functionSignature(for: bytes))
+                let sourceRange = try #require(symbols.symbol(bytes)?.declSite)
+                let otherSite = SourceRange(start: sourceRange.start, end: SourceLocation(file: sourceRange.end.file, offset: sourceRange.end.offset - 1))
+                let other = symbols.define(kind: .function, name: ctx.interner.intern("read"), fqName: fq + [ctx.interner.intern("read")],
+                    declSite: otherSite, visibility: .public, flags: [.openType])
+                symbols.setParentSymbol(owner, for: other)
+                symbols.setFunctionSignature(byteSignature, for: other)
+                symbols.setExternalLinkName("__kk_input_stream_read_bytes", for: other)
+                let diagnostics = DiagnosticEngine()
+                BundledDeclarationIndex.build(ast: try #require(ctx.ast), sourceManager: manager, interner: ctx.interner)
+                    .warnSyntheticOverlaps(symbols: symbols, types: sema.types, diagnostics: diagnostics, interner: ctx.interner, sourceManager: manager)
+                #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.InputStream") })
+            }
         }
+    }
+
+    @Test
+    func unresolvedAuthoredLinkedTypeCannotClaimAnUnrelatedPlaceholder() throws {
+        let manager = SourceManager(), userPath = "empty.kt", sourcePath = "__bundled_native/InputStream.kt"
+        _ = manager.addFile(path: userPath, contents: Data("fun empty() {}".utf8))
+        _ = manager.addFile(path: sourcePath, contents: Data("""
+            package java.io
+            public abstract class InputStream protected constructor() : Closeable {
+                @kotlin.internal.KsSymbolName("__kk_input_stream_read_bytes")
+                public open external fun read(buffer: kotlin.MissingStreamType): kotlin.Int
+            }
+            """.utf8), origin: .bundledStdlib)
+        let ctx = CompilationContext(options: CompilerOptions(moduleName: "UnresolvedLinkedStream", inputs: [userPath],
+            outputPath: "unused.kir", emit: .kirDump, includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+        try runToKIR(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("MissingStreamType") })
+        let sema = try #require(ctx.sema), symbols = sema.symbols
+        let reads = symbols.lookupAll(fqName: ["java", "io", "InputStream", "read"].map(ctx.interner.intern)).filter {
+            symbols.functionSignature(for: $0)?.parameterTypes.count == 1
+        }
+        let placeholders = reads.filter { symbols.symbol($0)?.declSite == nil }
+        #expect(placeholders.count == 2)
+        #expect(placeholders.contains { id in
+            guard let signature = symbols.functionSignature(for: id), case let .classType(type) = sema.types.kind(of: signature.parameterTypes[0]) else { return false }
+            return type.args == [.out(sema.types.intType)]
+        })
+        #expect(placeholders.contains { id in
+            guard let signature = symbols.functionSignature(for: id), case let .classType(type) = sema.types.kind(of: signature.parameterTypes[0]) else { return false }
+            return symbols.symbol(type.classSymbol)?.fqName == ["kotlin", "ByteArray"].map(ctx.interner.intern)
+        })
     }
 }

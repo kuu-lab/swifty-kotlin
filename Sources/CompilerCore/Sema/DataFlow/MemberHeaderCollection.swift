@@ -6,6 +6,12 @@ struct MemberDeclarations {
     let nestedObjects: [DeclID]
 }
 
+private enum LinkedPlaceholderClaim {
+    case legacy
+    case invalid
+    case exact(link: String, parameters: [TypeID], result: TypeID, names: [InternedString])
+}
+
 struct OwnerContext {
     let fqName: [InternedString]
     let symbol: SymbolID
@@ -215,9 +221,10 @@ extension DataFlowSemaPhase {
                 sourceManager: sourceManager,
                 symbols: symbols,
                 exactLinkedShape: {
-                    guard sourceManager.hasBundledDeclarationAuthority(for: sourceFileID),
+                    guard sourceManager.origin(of: sourceFileID) == .bundledStdlib,
+                          sourceManager.hasBundledDeclarationAuthority(for: sourceFileID),
                           let shape = BundledLinkedConcreteMemberSignature(declaration: declID, ownerFQName: ownerFQName, ast: ast)
-                    else { return nil }
+                    else { return .legacy }
                     func resolve(_ ref: TypeRefID?) -> TypeID? {
                         resolveTypeRef(ref, ast: ast, symbols: symbols, types: types,
                             interner: interner, sourceManager: sourceManager,
@@ -227,8 +234,8 @@ extension DataFlowSemaPhase {
                     let parameters = funDecl.valueParams.compactMap { resolve($0.type) }
                     guard parameters.count == shape.parameters.count,
                           !parameters.contains(types.errorType), let result = resolve(funDecl.returnType),
-                          result != types.errorType else { return nil }
-                    return (shape.link, parameters, result, shape.parameters.map(\.name))
+                          result != types.errorType else { return .invalid }
+                    return .exact(link: shape.link, parameters: parameters, result: result, names: shape.parameters.map(\.name))
                 }
             ) {
                 memberSymbol = existingSyntheticFunction
@@ -1710,7 +1717,7 @@ extension DataFlowSemaPhase {
         sourceFileID: FileID,
         sourceManager: SourceManager,
         symbols: SymbolTable,
-        exactLinkedShape: () -> (link: String, parameters: [TypeID], result: TypeID, names: [InternedString])?
+        exactLinkedShape: () -> LinkedPlaceholderClaim
     ) -> SymbolID? {
         guard sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true else { return nil }
         let siblings = symbols.lookupAll(fqName: fqName).filter { symbolID in
@@ -1724,20 +1731,25 @@ extension DataFlowSemaPhase {
         let placeholders = siblings.filter { symbols.symbol($0)?.flags.contains(.synthetic) == true }
         // A same-arity sibling may already have been claimed by a prior source
         // declaration. Count the complete family, not just remaining stubs.
-        guard siblings.count > 1, !placeholders.isEmpty, let exact = exactLinkedShape() else {
+        guard siblings.count > 1, !placeholders.isEmpty else { return placeholders.first }
+        switch exactLinkedShape() {
+        case .legacy:
             return placeholders.first
+        case .invalid:
+            return nil
+        case let .exact(link, parameters, result, names):
+            let matches = placeholders.filter { id in
+                guard let signature = symbols.functionSignature(for: id) else { return false }
+                return symbols.externalLinkName(for: id) == link
+                    && signature.parameterTypes == parameters && signature.returnType == result
+                    && signature.typeParameterSymbols.isEmpty && signature.contextReceiverTypes.isEmpty
+                    && signature.contextParameterTypes.isEmpty && !signature.isSuspend
+                    && !signature.valueParameterHasDefaultValues.contains(true)
+                    && !signature.valueParameterIsVararg.contains(true)
+                    && signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name } == names
+            }
+            return matches.count == 1 ? matches.first : nil
         }
-        let matches = placeholders.filter { id in
-            guard let signature = symbols.functionSignature(for: id) else { return false }
-            return symbols.externalLinkName(for: id) == exact.link
-                && signature.parameterTypes == exact.parameters && signature.returnType == exact.result
-                && signature.typeParameterSymbols.isEmpty && signature.contextReceiverTypes.isEmpty
-                && signature.contextParameterTypes.isEmpty && !signature.isSuspend
-                && !signature.valueParameterHasDefaultValues.contains(true)
-                && !signature.valueParameterIsVararg.contains(true)
-                && signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name } == exact.names
-        }
-        return matches.count == 1 ? matches.first : nil
     }
 
     private func reusableSyntheticMemberPropertySymbol(
