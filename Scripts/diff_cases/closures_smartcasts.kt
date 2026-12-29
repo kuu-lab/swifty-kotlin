@@ -933,6 +933,25 @@ fun case_codegen_mutable_capture_conditional_initialization() {
     println(select(1))
 }
 
+private fun deferredLocalCallable(choose: Boolean, offset: Int): Int {
+    val f: (Int) -> Int
+    if (choose) f = { it + offset } else f = { it + offset + 1 }
+    return f(7)
+}
+
+private fun deferredLocalCallableSwapped(choose: Boolean): Int {
+    val f: (Int) -> Int
+    if (choose) f = { it + 4 } else f = { it + 3 }
+    return f(7)
+}
+
+private fun caseDeferredLocalCallableJoin() {
+    println(deferredLocalCallable(true, 3))
+    println(deferredLocalCallable(false, 3))
+    println(deferredLocalCallableSwapped(true))
+    println(deferredLocalCallableSwapped(false))
+}
+
 interface CaptureOracle1Foo {
     fun xyzzy(x: Any?): String
 }
@@ -2621,6 +2640,8 @@ fun main() {
     caseStringBuilderAppendReceiverLambda()
     println("[mutable_capture_conditional_initialization]")
     case_codegen_mutable_capture_conditional_initialization()
+    println("[deferred_local_callable_join]")
+    caseDeferredLocalCallableJoin()
     println("[kuu3574_inner_constructor_outer_type_arguments]")
     caseKUU3574InnerConstructorOuterTypeArguments()
     println("[kuu3608_generic_unqualified_inner_class]")
