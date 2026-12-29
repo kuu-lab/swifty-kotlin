@@ -13,6 +13,7 @@ package struct BundledDeclarationIndex: Sendable {
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
     private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
     private let sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>]
+    private let sourceComputedMutableMemberProperties: Set<BundledMemberKey>
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
 
@@ -22,6 +23,7 @@ package struct BundledDeclarationIndex: Sendable {
         linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
         nominalFQNames: Set<[InternedString]> = [],
         sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>] = [:],
+        sourceComputedMutableMemberProperties: Set<BundledMemberKey> = [],
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
         self.keys = keys
@@ -29,6 +31,7 @@ package struct BundledDeclarationIndex: Sendable {
         self.linkedConcreteExtensions = linkedConcreteExtensions
         self.nominalFQNames = nominalFQNames
         self.sourceLinkedInterfaceProperties = sourceLinkedInterfaceProperties
+        self.sourceComputedMutableMemberProperties = sourceComputedMutableMemberProperties
         self.importedMemberIndex = importedMemberIndex
     }
 
@@ -73,6 +76,10 @@ package struct BundledDeclarationIndex: Sendable {
         sourceLinkedInterfaceProperties[BundledMemberKey(ownerFQName: owner, name: name, arity: 0)] == [link]
     }
 
+    func containsSourceComputedMutableMemberProperty(ownerFQName: [InternedString], name: InternedString) -> Bool {
+        sourceComputedMutableMemberProperties.contains(BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: 0))
+    }
+
     mutating func insert(_ key: BundledMemberKey) {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
@@ -80,6 +87,7 @@ package struct BundledDeclarationIndex: Sendable {
             linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             importedMemberIndex: importedMemberIndex
         )
     }
@@ -97,6 +105,7 @@ package struct BundledDeclarationIndex: Sendable {
             linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
         )
     }
@@ -136,6 +145,7 @@ package struct BundledDeclarationIndex: Sendable {
     }
 
     static func build(ast: ASTModule, sourceManager: SourceManager, interner: StringInterner) -> BundledDeclarationIndex {
+        let propertyOwnership = buildSourcePropertyOwnership(ast: ast, sourceManager: sourceManager)
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
         var keys = sourceKeys
         addListIterableAliases(to: &keys, interner: interner)
@@ -144,7 +154,8 @@ package struct BundledDeclarationIndex: Sendable {
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager),
-            sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
+            sourceLinkedInterfaceProperties: propertyOwnership.linkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: propertyOwnership.computedMutableMemberProperties
         )
     }
 
@@ -157,6 +168,7 @@ package struct BundledDeclarationIndex: Sendable {
         includeUserSources: Bool = false
     ) -> BundledDeclarationIndex {
         let extraFiles = includeUserSources ? Set(sourceManager.fileIDs().filter { sourceManager.origin(of: $0) == .user }) : []
+        let propertyOwnership = buildSourcePropertyOwnership(ast: ast, sourceManager: sourceManager)
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
         var keys = sourceKeys
         addListIterableAliases(to: &keys, interner: interner)
@@ -165,18 +177,50 @@ package struct BundledDeclarationIndex: Sendable {
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles),
-            sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
+            sourceLinkedInterfaceProperties: propertyOwnership.linkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: propertyOwnership.computedMutableMemberProperties
         )
     }
 
-    private static func buildSourceLinkedInterfaceProperties(
+    private static func buildSourcePropertyOwnership(
         ast: ASTModule, sourceManager: SourceManager
-    ) -> [BundledMemberKey: Set<String>] {
+    ) -> (linkedInterfaceProperties: [BundledMemberKey: Set<String>], computedMutableMemberProperties: Set<BundledMemberKey>) {
         let bundled = bundledFileIDs(in: sourceManager)
         var result: [BundledMemberKey: Set<String>] = [:]
+        var computed: Set<BundledMemberKey> = []
+        func collectComputedProperties(_ decl: Decl, parent: [InternedString]) {
+            let shape: (name: InternedString, properties: [DeclID])
+            switch decl {
+            case let .classDecl(value): shape = (value.name, value.memberProperties)
+            case let .interfaceDecl(value): shape = (value.name, value.memberProperties)
+            case let .objectDecl(value): shape = (value.name, value.memberProperties)
+            default: return
+            }
+            let owner = parent + [shape.name]
+            for id in shape.properties {
+                guard case let .propertyDecl(property)? = ast.arena.decl(id),
+                      property.receiverType == nil, property.isVar,
+                      property.modifiers.intersection([.private, .protected, .internal, .abstract, .expect, .external]).isEmpty,
+                      property.initializer == nil, property.delegateExpression == nil,
+                      property.delegateBody == nil, property.explicitBackingField == nil,
+                      let getter = property.getter, getter.body != .unit,
+                      let setter = property.setter, setter.body != .unit,
+                      (getter.visibility ?? .public) == .public,
+                      (setter.visibility ?? .public) == .public
+                else { continue }
+                computed.insert(BundledMemberKey(ownerFQName: owner, name: property.name, arity: 0))
+            }
+            for nested in decl.nestedNominalDecls {
+                if let child = ast.arena.decl(nested) {
+                    collectComputedProperties(child, parent: owner)
+                }
+            }
+        }
         for file in ast.sortedFiles where bundled.contains(file.fileID) {
             for id in file.topLevelDecls {
-                guard case let .interfaceDecl(interface)? = ast.arena.decl(id) else { continue }
+                guard let decl = ast.arena.decl(id) else { continue }
+                collectComputedProperties(decl, parent: file.packageFQName)
+                guard case let .interfaceDecl(interface) = decl else { continue }
                 let owner = file.packageFQName + [interface.name]
                 for propertyID in interface.memberProperties {
                     guard case let .propertyDecl(property)? = ast.arena.decl(propertyID),
@@ -198,7 +242,7 @@ package struct BundledDeclarationIndex: Sendable {
                 }
             }
         }
-        return result
+        return (result, computed)
     }
 
     static func build(sourceManager: SourceManager, symbols: SymbolTable, types: TypeSystem) -> BundledDeclarationIndex {
