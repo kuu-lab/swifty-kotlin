@@ -208,7 +208,7 @@ struct WhenSubjectDeclarationTypeTests {
         fun classify(): Int = when (val missing: Int? = null) {
             null -> 1
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try? runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0004" && $0.severity == .error
