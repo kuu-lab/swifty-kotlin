@@ -4,35 +4,26 @@ import Testing
 
 @Suite
 struct RuntimeRegexAnchorTests {
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(value.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
-        }
-    }
-
     private func makeRegex(_ pattern: String) -> Int {
-        withFlatString(pattern) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
     }
 
     private func find(regexRaw: Int, input: String) -> Int {
-        withFlatString(input) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
             kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
         }
     }
 
     private func matchEntire(regexRaw: Int, input: String) -> Int {
-        withFlatString(input) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
             kk_regex_matchEntire_flat(regexRaw, data, length, byteCount, hash)
         }
     }
 
     private func stringMatches(regexRaw: Int, input: String) -> Bool {
-        withFlatString(input) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
             kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, regexRaw)) == 1
         }
     }
@@ -154,7 +145,7 @@ struct RuntimeRegexAnchorTests {
 
     @Test
     func testNextHonorsMultilineCaretOnOriginalInput() {
-        let regexRaw = withFlatString("^.") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("^.") { data, length, byteCount, hash in
             kk_regex_create_with_option_flat(data, length, byteCount, hash, kk_box_int(1), nil)
         }
         let first = find(regexRaw: regexRaw, input: "ab\ncd")

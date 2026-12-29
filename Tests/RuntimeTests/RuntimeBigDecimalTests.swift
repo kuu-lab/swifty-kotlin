@@ -11,15 +11,6 @@ struct RuntimeBigDecimalTests {
         }
     }
 
-    private func withFlatString<T>(
-        _ text: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(text.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, text.unicodeScalars.count, text.utf8.count, 0)
-        }
-    }
-
     @Test
     func testBigDecimalAcceptsBMPDecimalDigitsAcrossStringRepresentations() throws {
         let cases: [(String, String?)] = [
@@ -34,11 +25,11 @@ struct RuntimeBigDecimalTests {
             var thrown = -1
             let raw = __kk_string_toBigDecimal(runtimeString(input), &thrown)
             var flatThrown = -1
-            let flat = withFlatString(input) { data, length, byteCount, hash in
+            let flat = withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &flatThrown)
             }
             let nullable = __kk_string_toBigDecimalOrNull(runtimeString(input))
-            let flatNullable = withFlatString(input) { data, length, byteCount, hash in
+            let flatNullable = withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
                 __kk_string_toBigDecimalOrNull_flat(data, length, byteCount, hash)
             }
             if let expected {
@@ -67,7 +58,7 @@ struct RuntimeBigDecimalTests {
     @Test
     func testStringToBigDecimalAcceptsScientificNotation() {
         var thrown = 0
-        let raw = withFlatString("1.25e3") { data, length, byteCount, hash in
+        let raw = withRuntimeTestScopedFlatString("1.25e3") { data, length, byteCount, hash in
             __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
@@ -86,7 +77,7 @@ struct RuntimeBigDecimalTests {
         ]
         for (value, expected) in cases {
             var thrown = 0
-            let raw = withFlatString(value) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(value) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0, "Expected \(value) to parse as BigDecimal")
@@ -97,7 +88,7 @@ struct RuntimeBigDecimalTests {
     @Test
     func testStringToBigDecimalRejectsWhitespaceWrappedInput() {
         var thrown = 0
-        _ = withFlatString(" 12.5 ") { data, length, byteCount, hash in
+        _ = withRuntimeTestScopedFlatString(" 12.5 ") { data, length, byteCount, hash in
             __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown != 0)
@@ -107,7 +98,7 @@ struct RuntimeBigDecimalTests {
     func testStringToBigDecimalRejectsMalformedInputs() {
         for value in ["", ".", "+", "-", "1e", "1e+", "e10", "NaN"] {
             var thrown = 0
-            _ = withFlatString(value) { data, length, byteCount, hash in
+            _ = withRuntimeTestScopedFlatString(value) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown != 0, "Expected \(value) to throw NumberFormatException")
@@ -193,7 +184,7 @@ struct RuntimeBigDecimalTests {
 
     @Test
     func testStringToBigDecimalOrNullFlatAcceptsScientificNotation() {
-        let raw = withFlatString("+.5E-2") { data, length, byteCount, hash in
+        let raw = withRuntimeTestScopedFlatString("+.5E-2") { data, length, byteCount, hash in
             __kk_string_toBigDecimalOrNull_flat(data, length, byteCount, hash)
         }
         #expect(raw != runtimeNullSentinelInt)
@@ -203,7 +194,7 @@ struct RuntimeBigDecimalTests {
     @Test
     func testStringToBigDecimalOrNullFlatReturnsNullForInvalidInput() {
         for value in ["not-a-number", " 12.5 "] {
-            let raw = withFlatString(value) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(value) { data, length, byteCount, hash in
                 __kk_string_toBigDecimalOrNull_flat(data, length, byteCount, hash)
             }
             #expect(raw == runtimeNullSentinelInt, "Expected \(value) to yield null")
@@ -237,7 +228,7 @@ struct RuntimeBigDecimalTests {
     func testBigDecimalCompareToComparesNumerically() {
         func box(_ text: String) -> Int {
             var thrown = 0
-            let raw = withFlatString(text) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0, "Expected \(text) to parse as BigDecimal")
@@ -281,7 +272,7 @@ struct RuntimeBigDecimalTests {
     func testBigDecimalArithmeticPreservesPrecisionAndScale() {
         func box(_ text: String) -> Int {
             var thrown = 0
-            let raw = withFlatString(text) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0)
@@ -331,7 +322,7 @@ struct RuntimeBigDecimalTests {
     func testBigDecimalExactAndRoundedDivision() {
         func box(_ text: String) -> Int {
             var thrown = 0
-            let raw = withFlatString(text) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0)
@@ -386,7 +377,7 @@ struct RuntimeBigDecimalTests {
     @Test
     func testBigDecimalNominalTypeChecks() {
         var thrown = 0
-        let value = withFlatString("10.5") { data, length, byteCount, hash in
+        let value = withRuntimeTestScopedFlatString("10.5") { data, length, byteCount, hash in
             __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
@@ -406,7 +397,7 @@ struct RuntimeBigDecimalTests {
     func testBigDecimalMathContextDivision() {
         func box(_ text: String) -> Int {
             var thrown = 0
-            let raw = withFlatString(text) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0)
@@ -438,7 +429,7 @@ struct RuntimeBigDecimalTests {
     func testBigDecimalSetScaleRoundingAndUnnecessaryMode() {
         func box(_ text: String) -> Int {
             var thrown = 0
-            let raw = withFlatString(text) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0)
@@ -486,7 +477,7 @@ struct RuntimeBigDecimalTests {
     func testBigDecimalNumberConversionsMatchJvmNarrowing() {
         func box(_ text: String) -> Int {
             var thrown = 0
-            let raw = withFlatString(text) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0, "Expected \(text) to parse as BigDecimal")
@@ -542,7 +533,7 @@ struct RuntimeBigDecimalTests {
     @Test
     func testBigDecimalNumberConversionDispatch() {
         var thrown = 0
-        let value = withFlatString("123.987") { data, length, byteCount, hash in
+        let value = withRuntimeTestScopedFlatString("123.987") { data, length, byteCount, hash in
             __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
@@ -558,7 +549,7 @@ struct RuntimeBigDecimalTests {
 
     private func makeBigDecimal(_ text: String) -> Int {
         var thrown = 0
-        let raw = withFlatString(text) { data, length, byteCount, hash in
+        let raw = withRuntimeTestScopedFlatString(text) { data, length, byteCount, hash in
             __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
