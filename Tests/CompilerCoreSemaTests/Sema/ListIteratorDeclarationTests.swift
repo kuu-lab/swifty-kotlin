@@ -1,0 +1,75 @@
+import Foundation
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct ListIteratorDeclarationTests {
+    @Test(arguments: [false, true])
+    func iteratorDeclarationOwnsCheckedABIOnlyWithBundledSource(includeStdlib: Bool) throws {
+        let source = """
+            fun direct(xs: List<Int>): Iterator<Int> = xs.iterator()
+            fun safe(xs: List<Int>?): Iterator<Int>? = xs?.iterator()
+            fun List<Int>.implicit(): Iterator<Int> = iterator()
+            fun mutable(xs: MutableList<Int>): MutableIterator<Int> = xs.iterator()
+            fun loop(xs: List<Int>): Int {
+                var result = 0
+                for (x in xs) result += x
+                return result
+            }
+            class UserIterable {
+                fun iterator(): Int = 17
+            }
+            fun user(value: UserIterable): Int = value.iterator()
+            """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(
+                inputs: [path], includeStdlib: includeStdlib, allowDefaultStdlibLibrary: false
+            )
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
+            let sema = try #require(ctx.sema)
+            let symbols = sema.symbols.lookupAll(
+                fqName: ["kotlin", "collections", "List", "iterator"].map(ctx.interner.intern)
+            ).filter { sema.symbols.symbol($0)?.kind == .function }
+            #expect(symbols.count == 1)
+            let symbol = try #require(symbols.first)
+            let expected = includeStdlib ? "__kk_list_iterator_checked" : "kk_list_iterator"
+            #expect(sema.symbols.externalLinkName(for: symbol) == expected)
+            if includeStdlib {
+                let site = try #require(sema.symbols.symbol(symbol)?.declSite)
+                #expect(ctx.sourceManager.path(of: site.start.file) == "__bundled_kotlin/collections/List/List.kt")
+                #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            } else {
+                #expect(sema.symbols.isSyntheticStubSymbol(symbol))
+            }
+            let kir = try #require(ctx.kir)
+            let functions = kir.arena.declarations.compactMap { decl -> KIRFunction? in
+                guard case let .function(function) = decl else { return nil }
+                return function
+            }
+            for name in ["direct", "safe", "implicit", "loop"] {
+                let reader = try #require(functions.first { ctx.interner.resolve($0.name) == name })
+                #expect(reader.body.contains { inst in
+                    guard case let .call(_, callee, args, _, canThrow, _, _, _) = inst else { return false }
+                    return ctx.interner.resolve(callee) == expected && args.count == 1
+                        && (!includeStdlib || canThrow)
+                }, Comment(rawValue: name))
+                if includeStdlib {
+                    #expect(!reader.body.contains { inst in
+                        guard case let .call(_, callee, _, _, _, _, _, _) = inst else { return false }
+                        return ["kk_list_iterator", "kk_list_iterator_hasNext", "kk_list_iterator_next"]
+                            .contains(ctx.interner.resolve(callee))
+                    }, Comment(rawValue: name))
+                }
+            }
+            for name in ["mutable", "user"] {
+                let reader = try #require(functions.first { ctx.interner.resolve($0.name) == name })
+                #expect(!reader.body.contains { inst in
+                    guard case let .call(_, callee, _, _, _, _, _, _) = inst else { return false }
+                    return ctx.interner.resolve(callee) == "__kk_list_iterator_checked"
+                }, Comment(rawValue: name))
+            }
+        }
+    }
+}

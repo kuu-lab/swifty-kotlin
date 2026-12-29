@@ -73,18 +73,16 @@ extension DataFlowSemaPhase {
             listFQName: listFQName,
             listInterfaceSymbol: listInterfaceSymbol,
             listTypeParamSymbol: listTypeParamSymbol,
-            listTypeParamType: listTypeParamType
+            listTypeParamType: listTypeParamType,
+            bundledIndex: bundledIndex
         )
         return listInterfaceSymbol
     }
 
     /// Register the `size`/`iterator` residual members on `kotlin.collections.List`.
-    /// Unlike `get`, these must NOT be skipped when bundled source declares them:
-    /// the source declarations claim the synthetic symbols (keeping the runtime
-    /// link names) the same way `Collection.size`/`Collection.iterator` do —
-    /// `@KsSymbolName` cannot attach a link to a property, and an unlinked
-    /// source-declared `iterator` would route through virtual itable dispatch
-    /// that built-in runtime list boxes never register for (BUG-166).
+    /// Size still claims its synthetic property link; `@KsSymbolName` cannot
+    /// attach a link to a property. The annotated iterator, like get, owns its
+    /// source signature and ABI when that declaration is actually bundled.
     private func registerListSizeAndIterator(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -93,7 +91,8 @@ extension DataFlowSemaPhase {
         listFQName: [InternedString],
         listInterfaceSymbol: SymbolID,
         listTypeParamSymbol: SymbolID,
-        listTypeParamType: TypeID
+        listTypeParamType: TypeID,
+        bundledIndex: BundledDeclarationIndex
     ) {
         // Registered inline because size is a .property, not a function.
         // The link is the Collection-level bridge, not __kk_list_size:
@@ -123,6 +122,7 @@ extension DataFlowSemaPhase {
         let iteratorName = interner.intern("iterator")
         let iteratorMemberFQName = listFQName + [iteratorName]
         if symbols.lookup(fqName: iteratorMemberFQName) == nil,
+           !bundledIndex.contains(owner: listFQName, name: iteratorName, arity: 0),
            let iteratorSymbol = symbols.lookup(fqName: iteratorFQName)
         {
             let iteratorReturnType = types.make(.classType(ClassType(

@@ -21,9 +21,9 @@ import kotlin.js.collections.createJsReadonlyArrayViewFrom
 // the claimed synthetic registration in HeaderHelpers+SyntheticListResiduals.swift
 // (the same mechanism Collection.size uses — the Collection-level bridge, not
 // __kk_list_size, so receivers typed as user interfaces extending List keep the
-// source-implementation fallback). `iterator` likewise claims the
-// `kk_list_iterator` residual registration, keeping the same runtime bridge
-// for receivers statically typed as List.
+// source-implementation fallback). `iterator` is source-owned and uses
+// the checked bridge so List-typed calls respect overrides and exceptions;
+// source-free callers retain the legacy residual link.
 public interface List<out E> : Collection<E> {
     public override val size: Int
 
@@ -33,7 +33,8 @@ public interface List<out E> : Collection<E> {
     @KsSymbolName("kk_list_is_empty")
     public override fun isEmpty(): Boolean
 
-    public override fun iterator(): Iterator<E>
+    @KsSymbolName("__kk_list_iterator_checked")
+    public override operator fun iterator(): Iterator<E>
 
     @KsSymbolName("__kk_list_listIterator")
     public fun listIterator(): ListIterator<E>
