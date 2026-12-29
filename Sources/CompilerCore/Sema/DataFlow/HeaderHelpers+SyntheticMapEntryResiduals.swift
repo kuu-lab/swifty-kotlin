@@ -39,15 +39,22 @@ extension DataFlowSemaPhase {
             arity: 1
         )
 
-        // The nominal shells must exist even when bundled sources supply the
-        // members: `registerSyntheticMapRuntimeResiduals` builds the
-        // `entries` runtime-link property types (`Set<Map.Entry<K,V>>` /
-        // `MutableSet<MutableMap.MutableEntry<K,V>>`) from these symbols, and
-        // `collectHeader` later claims each shell for the bundled declaration
-        // (`reusableSyntheticDeclarationSymbol`). Skipping shell creation
-        // here leaves `Map.entries`/`MutableMap.entries` with no
-        // `__kk_map_entries` link, so reads dispatch through the itable the
-        // runtime map box does not own and panic at runtime.
+        // Both source-owned entries getters can supply their own nested
+        // declaration types. Keep the compatibility shells only when a
+        // declaration or checked getter link is missing (old metadata/bare).
+        let entriesName = interner.intern("entries")
+        if hasBundledEntryProperties, hasBundledMutableEntry,
+           bundledIndex.containsNominal(fqName: entryFQName),
+           bundledIndex.containsNominal(fqName: mutableEntryFQName),
+           bundledIndex.containsSourceLinkedInterfaceProperty(
+               owner: mapFQName, name: entriesName, link: Self.sourceMapEntriesLink
+           ),
+           bundledIndex.containsSourceLinkedInterfaceProperty(
+               owner: mutableMapFQName, name: entriesName, link: Self.sourceMapEntriesLink
+           ) {
+            return
+        }
+
         let entrySymbol: SymbolID
         if let existing = symbols.lookup(fqName: entryFQName) {
             entrySymbol = existing

@@ -1,4 +1,6 @@
 extension DataFlowSemaPhase {
+    static let sourceMapEntriesLink = "__kk_map_entries_checked"
+
     func registerSyntheticMapRuntimeResiduals(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -42,7 +44,7 @@ extension DataFlowSemaPhase {
             fqName: kotlinCollectionsPkg + [interner.intern("Collection")]
         )
 
-        let sourceEntriesLink = "__kk_map_entries_checked"
+        let sourceEntriesLink = Self.sourceMapEntriesLink
         let entriesName = interner.intern("entries")
         if !bundledIndex.containsSourceLinkedInterfaceProperty(
             owner: mapFQName, name: entriesName, link: sourceEntriesLink
