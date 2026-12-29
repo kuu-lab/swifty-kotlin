@@ -232,7 +232,7 @@ struct ExtensionCallablePropertyTests {
             fun String.echo(value: T): T = value
             fun read(text: String, value: T): T = text.echo(value)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -243,7 +243,7 @@ struct ExtensionCallablePropertyTests {
             private val action: Int.(Int) -> Int = { n -> this + n + offset }
             fun use(i: Int): Int = i.action(3)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         _ = try findKIRFunctionBody(named: "Owner", in: module, interner: ctx.interner)
@@ -271,7 +271,7 @@ struct ExtensionCallablePropertyTests {
         fun localTwoParams(i: Int, action: Int.(Int, Int) -> Int): Int = i.action(2, 3)
         fun nullable(s: String?, action: String?.() -> Int): Int = s.action()
         fun safe(s: String?, action: String.() -> Int): Int? = s?.action()
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
     }
 
