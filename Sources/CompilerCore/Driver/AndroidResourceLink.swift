@@ -20,10 +20,10 @@ package final class AndroidResourceLink: AndroidPreparedResources {
     package let androidJarPath: String
     package let directory: URL
     package var unsignedAPK: String { directory.appendingPathComponent("unsigned.apk").path }
-    /// The app's own `R` classes, visible to Sema.
+    /// The app's own `R` classes, eagerly available to Sema.
     package private(set) var classFiles: [(String, Data)] = []
-    /// `R` classes of library packages. Library bytecode reads them at
-    /// runtime, so they are dexed, but Kotlin sources never see them.
+    /// `R` classes of library packages, indexed lazily for Kotlin sources
+    /// and available for DEX packaging even if never referenced by Kotlin.
     package private(set) var libraryClassFiles: [(String, Data)] = []
 
     private init(toolchain: AndroidToolchain, androidJarPath: String, directory: URL) {

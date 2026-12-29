@@ -2,7 +2,7 @@ import Foundation
 
 /// Linked resources retain their private work directory and unsigned APK
 /// through final packaging. App classfiles remain separate from library
-/// classfiles because only app resources participate in Sema's fallback.
+/// classfiles so app resources stay eager and library resources are lazy.
 package protocol AndroidPreparedResources: AnyObject {
     var toolchain: AndroidToolchain { get }
     var androidJarPath: String { get }
@@ -32,9 +32,9 @@ package struct AndroidPreparationAttachment {
         self.inputs = inputs
     }
 
-    /// The JVM classpath has already selected app R classes not provided by
-    /// a real dependency. Append every library R class in link order.
-    package func dexResourceClassFiles(appFallback: [(String, Data)]) -> [(String, Data)] {
-        appFallback + (resources?.libraryClassFiles ?? [])
+    /// javac uses the same generated app and library declarations, after
+    /// explicitly provided classpath entries, in resource link order.
+    var javaResourceClassFiles: [(String, Data)] {
+        (resources?.classFiles ?? []) + (resources?.libraryClassFiles ?? [])
     }
 }

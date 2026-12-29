@@ -101,7 +101,7 @@ final class JVMPreparationPhase: CompilerPhase {
                 // what its sources reference.
                 let inputs = try AndroidBuildInputs.prepare(
                     options: o, androidJarPath: androidJar, libraries: libraries,
-                    resourceClassFiles: ctx.androidPreparation?.resources?.classFiles ?? [],
+                    resourceClassFiles: ctx.androidPreparation?.javaResourceClassFiles ?? [],
                     phaseTimer: ctx.phaseTimer
                 )
                 ctx.androidPreparation = AndroidPreparationAttachment(
@@ -118,6 +118,7 @@ final class JVMPreparationPhase: CompilerPhase {
                 classpath, lazilyInjecting: lazyPaths,
                 platformClassFiles: jdkClasspath?.classFiles ?? [],
                 fallbackClassFiles: ctx.androidPreparation?.resources?.classFiles ?? [],
+                lazyFallbackClassFiles: ctx.androidPreparation?.resources?.libraryClassFiles ?? [],
                 sourcePackages: source.packages, sourceClassNames: source.classes,
                 requiredLazyClassNames: (jdkClasspath?.requiredLazyClassNames ?? []).union(stdlibRequiredLazyClassNames),
                 archiveCache: ctx.jvmClasspathArchiveCache

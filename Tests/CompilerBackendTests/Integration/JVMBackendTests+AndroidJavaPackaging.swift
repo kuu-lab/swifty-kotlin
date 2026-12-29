@@ -107,12 +107,19 @@ extension JVMBackendTests {
                 for package in app lib.widget; do
                     directory="$generated/$(echo "$package" | tr . /)"
                     mkdir -p "$directory"
-                    printf 'package %s; public final class R { public static final class string { public static final int title = 0x7f010000; } }\n' "$package" > "$directory/R.java"
+                    if [ "$package" = app ]; then id=0x7f010000; else id=0x7f010001; fi
+                    printf 'package %s; public final class R { public static final class string { public static final int title = %s; } }\n' "$package" "$id" > "$directory/R.java"
                 done
                 """#)
             try writeTool("d8", #"""
                 printf '%s\n' "$@" > "$(dirname "$0")/d8-args.txt"
                 for arg do
+                    case "$arg" in
+                        */classes.jar)
+                            if [ ! -f "$(dirname "$0")/program.jar" ]; then
+                                cp "$arg" "$(dirname "$0")/program.jar"
+                            fi ;;
+                    esac
                     if [ "$arg" = --output ]; then output_next=1
                     elif [ "${output_next:-0}" = 1 ]; then output=$arg; output_next=0; fi
                 done
@@ -136,12 +143,20 @@ extension JVMBackendTests {
             let keystore = root.appendingPathComponent("debug.keystore")
             try Data().write(to: keystore)
             let input = root.appendingPathComponent("Main.kt")
-            try "package app\nfun label(): String = lib.widget.Widget().name() + Bridge.mark()\n"
+            try """
+            package app
+            import lib.widget.R as LibR
+            fun label(): String = lib.widget.Widget().name() + Bridge.mark()
+            fun main() {
+                println(R.string.title)
+                println(LibR.string.title)
+            }
+            """
                 .write(to: input, atomically: true, encoding: .utf8)
             // A Java source using kotlin.* needs the runtime jar before Sema,
             // even when no earlier compilation installed its provider.
             let bridge = root.appendingPathComponent("Bridge.java")
-            try "package app; public final class Bridge { public static String mark() { return kotlin.Unit.INSTANCE.toString(); } }"
+            try "package app; public final class Bridge { public static String mark() { return kotlin.Unit.INSTANCE.toString() + lib.widget.R.string.title; } }"
                 .write(to: bridge, atomically: true, encoding: .utf8)
             AndroidBuildInputs.runtimeJarProvider = nil
             let output = root.appendingPathComponent("app.apk")
@@ -204,6 +219,17 @@ extension JVMBackendTests {
             let d8 = try String(contentsOf: tools.appendingPathComponent("d8-args.txt"), encoding: .utf8)
             // The AAR's classes.jar (unpacked to `aar-0/`) is a d8 program input.
             #expect(d8.split(separator: "\n").contains { $0.hasSuffix("/aar-0/classes.jar") })
+            // The generated R classes are real javac output from the same
+            // link invocation. Both namespaces must be present once in the
+            // program jar, with distinct resource IDs visible to Kotlin.
+            let program = tools.appendingPathComponent("program.jar")
+            let programJar = try ZipArchive(data: Data(contentsOf: program))
+            for name in ["app/R.class", "app/R$string.class", "lib/widget/R.class", "lib/widget/R$string.class"] {
+                #expect(programJar.entries.filter { $0.name == name }.count == 1)
+            }
+            let execution = try java(["-cp", program.path, "app.MainKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "2130771968\n2130771969\n")
             let apk = try ZipArchive(data: Data(contentsOf: output))
             let names = Set(apk.entries.map(\.name))
             #expect(names.contains("classes.dex"))
@@ -219,6 +245,63 @@ extension JVMBackendTests {
             let selected = try #require(MavenCoordinate(parsing: selectedDependency))
             let cachedArchive = try cache.require(selected, suffix: ".aar")
             #expect(try Data(contentsOf: cachedArchive) == Data(contentsOf: publishedArchive))
+        }
+    }
+
+    @Test
+    func generatedLibraryResourceFallbackIsLazyAndRespectsClasspathPrecedence() throws {
+        try withWorkspace { root in
+            // Actual javac classfiles, using different constants for explicit
+            // dependency and generated fallback with the same binary name.
+            func resourceClasses(package: String, id: Int, folder: String) throws -> [(String, Data)] {
+                let directory = root.appendingPathComponent(folder)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let source = directory.appendingPathComponent("R.java")
+                try """
+                package \(package);
+                public final class R {
+                    public static final class string { public static final int title = \(id); }
+                }
+                """.write(to: source, atomically: true, encoding: .utf8)
+                let compiled = try jvmTool("javac", ["--release", "8", "-d", directory.path, source.path], root: root)
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+                let prefix = package.replacingOccurrences(of: ".", with: "/")
+                return try ["R.class", "R$string.class"].map { name in
+                    let path = prefix + "/" + name
+                    return (path, try Data(contentsOf: directory.appendingPathComponent(path)))
+                }
+            }
+            let app = try resourceClasses(package: "app", id: 1, folder: "app")
+            let library = try resourceClasses(package: "lib.widget", id: 2, folder: "library")
+            let unused = try resourceClasses(package: "unused", id: 3, folder: "unused")
+            _ = try resourceClasses(package: "shadow", id: 4, folder: "explicit")
+            let shadowed = try resourceClasses(package: "shadow", id: 5, folder: "generated")
+            let index = try JVMClasspathIndex.load(
+                [root.appendingPathComponent("explicit").path], fallbackClassFiles: app,
+                lazyFallbackClassFiles: library + unused + shadowed
+            )
+            let sources = SourceManager()
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "ResourceFixture", inputs: ["App.kt"], outputPath: root.appendingPathComponent("out").path,
+                emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+            ), sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            _ = sources.addFile(path: "App.kt", contents: Data("""
+                package app
+                import lib.widget.R as LibR
+                import shadow.R as ExplicitR
+                fun probe() = LibR.string.title + ExplicitR.string.title
+                """.utf8))
+            try index.inject(into: ctx)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/app/R.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/lib/widget/R.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/unused/R.kt") == nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/shadow/R.kt") != nil)
+            #expect(index.fallbackClassFiles.map(\.0) == (app + library + unused).map(\.0))
+            #expect(index.fallbackClassFiles.map(\.1) == (app + library + unused).map(\.1))
+            guard case .int(4)? = index.classes["shadow/R$string"]?.fields.first(where: { $0.name == "title" })?.constantValue else {
+                Issue.record("The explicit classpath resource constant must win over the generated fallback")
+                return
+            }
         }
     }
 

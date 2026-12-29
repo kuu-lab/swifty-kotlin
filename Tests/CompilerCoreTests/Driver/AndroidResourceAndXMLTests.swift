@@ -113,7 +113,7 @@ struct AndroidLibrarySetTests {
     }
 
     @Test
-    func preparationAttachmentSeparatesSelectedAppFallbackAndLibraryRClasses() throws {
+    func preparationAttachmentKeepsAppAndLibraryRClassesOrderedForJavac() throws {
         final class Resources: AndroidPreparedResources {
             let toolchain: AndroidToolchain
             let androidJarPath = "/fixture/android.jar"
@@ -136,9 +136,9 @@ struct AndroidLibrarySetTests {
         resources = nil
         #expect(weakResources != nil)
         #expect(attachment?.resources?.classFiles.map(\.0) == ["app/R.class", "app/R$unused.class"])
-        let selected = try #require(attachment?.dexResourceClassFiles(appFallback: [("app/R.class", Data([1]))]))
-        #expect(selected.map(\.0) == ["app/R.class", "lib/R.class", "lib/R$string.class"])
-        #expect(selected.map(\.1) == [Data([1]), Data([3]), Data([4])])
+        let selected = try #require(attachment?.javaResourceClassFiles)
+        #expect(selected.map(\.0) == ["app/R.class", "app/R$unused.class", "lib/R.class", "lib/R$string.class"])
+        #expect(selected.map(\.1) == [Data([1]), Data([2]), Data([3]), Data([4])])
         attachment = nil
         #expect(weakResources == nil)
     }
