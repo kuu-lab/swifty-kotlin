@@ -94,6 +94,7 @@ struct ULongConversionSourceTests {
         fun ULong.toDoubleValue(): Double = toDouble()
         fun ULong.toUByteValue(): UByte = toUByte()
         fun ULong.toUShortValue(): UShort = toUShort()
+        fun ULong.toUIntValue(): UInt = toUInt()
         """
 
     @Test(arguments: [false, true])
@@ -112,7 +113,7 @@ struct ULongConversionSourceTests {
             }
             try runSema(context)
             let sema = try #require(context.sema)
-            try assertULongConversions(in: context) { id in
+            try assertULongConversions(in: context, nominal: !bundled) { id in
                 guard let symbol = sema.symbols.symbol(id) else { return false }
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 return symbol.flags.contains(.synthetic) != bundled
@@ -124,10 +125,10 @@ struct ULongConversionSourceTests {
     @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
     func implicitULongConversionsKeepOrdinaryLinkedDeclaration(mode: NativeStdlibOwnershipMode) throws {
         let context = try mode.context(for: Self.usage)
-        try assertULongConversions(in: context) { id in mode.matchesOrigin(of: id, in: context) }
+        try assertULongConversions(in: context, nominal: false) { id in mode.matchesOrigin(of: id, in: context) }
     }
 
-    private func assertULongConversions(in context: CompilationContext, matchesOrigin: (SymbolID) -> Bool) throws {
+    private func assertULongConversions(in context: CompilationContext, nominal: Bool, matchesOrigin: (SymbolID) -> Bool) throws {
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         #expect(!context.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlin.ULong")
@@ -138,7 +139,7 @@ struct ULongConversionSourceTests {
             guard case .call = ast.arena.expr(expr) else { return false }
             return isUserSourceExpr(expr, in: context)
         }
-        #expect(calls.count == 8)
+        #expect(calls.count == 9)
         let cases = [
             ("toByte", sema.types.byteType, "kk_ulong_to_byte"),
             ("toShort", sema.types.shortType, "kk_ulong_to_short"),
@@ -148,9 +149,10 @@ struct ULongConversionSourceTests {
             ("toDouble", sema.types.doubleType, "kk_ulong_to_double"),
             ("toUByte", sema.types.ubyteType, "kk_ulong_to_ubyte"),
             ("toUShort", sema.types.ushortType, "kk_ulong_to_ushort"),
+            ("toUInt", sema.types.uintType, "kk_long_to_uint"),
         ]
         for (name, result, link) in cases {
-            let fqName = ["kotlin", name].map(context.interner.intern)
+            let fqName = (nominal ? ["kotlin", "ULong", name] : ["kotlin", name]).map(context.interner.intern)
             let overloads = sema.symbols.lookupAll(fqName: fqName).filter { id in
                 guard let signature = sema.symbols.functionSignature(for: id) else { return false }
                 return signature.receiverType == sema.types.ulongType && signature.parameterTypes.isEmpty
@@ -161,6 +163,12 @@ struct ULongConversionSourceTests {
             #expect(signature.returnType == result)
             #expect(!signature.canThrow)
             #expect(matchesOrigin(id))
+            #expect(sema.symbols.symbol(id)?.flags.contains(.compilerDefinedMember) == nominal)
+            let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", "ULong", name]).map(context.interner.intern)
+            #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
+                guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
+                return signature.receiverType == sema.types.ulongType && signature.parameterTypes.isEmpty
+            })
             #expect(sema.symbols.externalLinkName(for: id) == link)
         }
     }

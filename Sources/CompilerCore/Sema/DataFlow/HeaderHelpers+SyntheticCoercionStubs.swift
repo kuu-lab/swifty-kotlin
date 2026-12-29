@@ -106,92 +106,71 @@ extension DataFlowSemaPhase {
                 coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
             }
 
-            // Unsigned integer conversion functions (KUU-919). For
-            // conversions without bundled declarations, an
-            // implicit-receiver call such as `toShort()` inside
-            // `fun UShort.f()` had no receiver-matching `kotlin.toX` overload
-            // and failed overload resolution. Explicit receivers are already
-            // handled by the primitive-member fast path; these stubs expose
-            // the same surface to implicit-receiver calls. Same-type identity
-            // conversions (UByte.toUByte() etc.) have no runtime callee and
-            // are intentionally omitted.
-            let unsignedConversionStubs: [(
-                name: String,
-                link: String,
-                receiver: TypeID,
-                result: TypeID
-            )] = [
-                ("toByte", "kk_ubyte_to_byte", types.ubyteType, types.byteType),
-                ("toShort", "kk_ubyte_to_short", types.ubyteType, types.shortType),
-                ("toInt", "kk_ubyte_to_int", types.ubyteType, types.intType),
-                ("toLong", "kk_ubyte_to_long", types.ubyteType, types.longType),
-                ("toFloat", "kk_ubyte_to_float", types.ubyteType, types.floatType),
-                ("toDouble", "kk_ubyte_to_double", types.ubyteType, types.doubleType),
-                ("toUInt", "kk_ubyte_to_uint", types.ubyteType, types.uintType),
-                ("toULong", "kk_ubyte_to_ulong", types.ubyteType, types.ulongType),
-                ("toUShort", "kk_ubyte_to_ushort", types.ubyteType, types.ushortType),
-                ("toByte", "kk_ushort_to_byte", types.ushortType, types.byteType),
-                ("toShort", "kk_ushort_to_short", types.ushortType, types.shortType),
-                ("toInt", "kk_ushort_to_int", types.ushortType, types.intType),
-                ("toLong", "kk_ushort_to_long", types.ushortType, types.longType),
-                ("toFloat", "kk_ushort_to_float", types.ushortType, types.floatType),
-                ("toDouble", "kk_ushort_to_double", types.ushortType, types.doubleType),
-                ("toUByte", "kk_ushort_to_ubyte", types.ushortType, types.ubyteType),
-                ("toUInt", "kk_ushort_to_uint", types.ushortType, types.uintType),
-                ("toULong", "kk_ushort_to_ulong", types.ushortType, types.ulongType),
-                ("toByte", "kk_uint_to_byte", types.uintType, types.byteType),
-                ("toShort", "kk_uint_to_short", types.uintType, types.shortType),
-                ("toInt", "kk_uint_to_int", types.uintType, types.intType),
-                ("toLong", "kk_uint_to_long", types.uintType, types.longType),
-                ("toFloat", "kk_uint_to_float", types.uintType, types.floatType),
-                ("toDouble", "kk_uint_to_double", types.uintType, types.doubleType),
-                ("toUByte", "kk_uint_to_ubyte", types.uintType, types.ubyteType),
-                ("toUShort", "kk_uint_to_ushort", types.uintType, types.ushortType),
-                ("toULong", "kk_uint_to_ulong", types.uintType, types.ulongType),
-                ("toByte", "kk_ulong_to_byte", types.ulongType, types.byteType),
-                ("toShort", "kk_ulong_to_short", types.ulongType, types.shortType),
-                ("toInt", "kk_ulong_to_int", types.ulongType, types.intType),
-                ("toLong", "kk_ulong_to_long", types.ulongType, types.longType),
-                ("toFloat", "kk_ulong_to_float", types.ulongType, types.floatType),
-                ("toDouble", "kk_ulong_to_double", types.ulongType, types.doubleType),
-                ("toUByte", "kk_ulong_to_ubyte", types.ulongType, types.ubyteType),
-                ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
+            // Authored Native declarations own these conversions when
+            // present; a bare primitive has the ordinary compiler-defined
+            // member instead of a package extension. Keep every raw ABI
+            // link explicit, including the ULong shared truncation bridge.
+            let unsignedConversions: [(String, TypeID, [(String, TypeID, String)])] = [
+                ("UByte", types.ubyteType, [
+                    ("toByte", types.byteType, "kk_ubyte_to_byte"),
+                    ("toShort", types.shortType, "kk_ubyte_to_short"),
+                    ("toInt", types.intType, "kk_ubyte_to_int"),
+                    ("toLong", types.longType, "kk_ubyte_to_long"),
+                    ("toFloat", types.floatType, "kk_ubyte_to_float"),
+                    ("toDouble", types.doubleType, "kk_ubyte_to_double"),
+                    ("toUInt", types.uintType, "kk_ubyte_to_uint"),
+                    ("toULong", types.ulongType, "kk_ubyte_to_ulong"),
+                    ("toUShort", types.ushortType, "kk_ubyte_to_ushort"),
+                ]),
+                ("UShort", types.ushortType, [
+                    ("toByte", types.byteType, "kk_ushort_to_byte"),
+                    ("toShort", types.shortType, "kk_ushort_to_short"),
+                    ("toInt", types.intType, "kk_ushort_to_int"),
+                    ("toLong", types.longType, "kk_ushort_to_long"),
+                    ("toFloat", types.floatType, "kk_ushort_to_float"),
+                    ("toDouble", types.doubleType, "kk_ushort_to_double"),
+                    ("toUByte", types.ubyteType, "kk_ushort_to_ubyte"),
+                    ("toUInt", types.uintType, "kk_ushort_to_uint"),
+                    ("toULong", types.ulongType, "kk_ushort_to_ulong"),
+                ]),
+                ("UInt", types.uintType, [
+                    ("toByte", types.byteType, "kk_uint_to_byte"),
+                    ("toShort", types.shortType, "kk_uint_to_short"),
+                    ("toInt", types.intType, "kk_uint_to_int"),
+                    ("toLong", types.longType, "kk_uint_to_long"),
+                    ("toFloat", types.floatType, "kk_uint_to_float"),
+                    ("toDouble", types.doubleType, "kk_uint_to_double"),
+                    ("toUByte", types.ubyteType, "kk_uint_to_ubyte"),
+                    ("toUShort", types.ushortType, "kk_uint_to_ushort"),
+                    ("toULong", types.ulongType, "kk_uint_to_ulong"),
+                ]),
+                ("ULong", types.ulongType, [
+                    ("toByte", types.byteType, "kk_ulong_to_byte"),
+                    ("toShort", types.shortType, "kk_ulong_to_short"),
+                    ("toInt", types.intType, "kk_ulong_to_int"),
+                    ("toLong", types.longType, "kk_ulong_to_long"),
+                    ("toFloat", types.floatType, "kk_ulong_to_float"),
+                    ("toDouble", types.doubleType, "kk_ulong_to_double"),
+                    ("toUByte", types.ubyteType, "kk_ulong_to_ubyte"),
+                    ("toUShort", types.ushortType, "kk_ulong_to_ushort"),
+                    // KSP-1533: truncate the shared raw 64-bit representation.
+                    ("toUInt", types.uintType, "kk_long_to_uint"),
+                ]),
             ]
-            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
-            let unsignedOwnerNames = [
-                types.ubyteType: "UByte", types.ushortType: "UShort",
-                types.uintType: "UInt", types.ulongType: "ULong",
-            ]
-            for stub in unsignedConversionStubs {
-                if let ownerName = unsignedOwnerNames[stub.receiver] {
-                    let owner = kotlinPkg + [interner.intern(ownerName)]
-                    guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
+            for (ownerName, receiver, conversions) in unsignedConversions {
+                let owner = kotlinPkg + [interner.intern(ownerName)]
+                for (name, result, link) in conversions {
+                    guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(name), arity: 0) else {
                         continue
                     }
-                    // Native's exact linked declarations own these conversions.
-                    // Source-absent narrow unsigned types use their genuine
-                    // primitive member instead of a package extension.
-                    if stub.receiver == types.ubyteType || stub.receiver == types.ushortType {
-                        registerSyntheticFunctionStub(
-                            named: stub.name, ownerFQName: owner,
-                            parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
-                            receiverType: stub.receiver, parameters: [], returnType: stub.result,
-                            externalLinkName: stub.link, flags: [.synthetic, .compilerDefinedMember],
-                            matchReturnType: true, types: types, symbols: symbols, interner: interner
-                        )
-                        continue
-                    }
+                    registerSyntheticFunctionStub(
+                        named: name, ownerFQName: owner,
+                        parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
+                        receiverType: receiver, parameters: [], returnType: result,
+                        externalLinkName: link, flags: [.synthetic, .compilerDefinedMember],
+                        matchReturnType: true, types: types, symbols: symbols, interner: interner
+                    )
                 }
-                coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
-            }
-
-            // Source-backed on the Native stdlib lane; retain the same
-            // built-in conversion when that declaration isn't available.
-            // Use the source index: old artifacts may index synthetic records.
-            // The existing exact signature check handles imported overloads.
-            if !nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern("toUInt"), arity: 0) {
-                // KSP-1533: truncate the shared raw 64-bit representation.
-                coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
             }
 
             // KUU-938: explicit primitive receivers use the conversion path in

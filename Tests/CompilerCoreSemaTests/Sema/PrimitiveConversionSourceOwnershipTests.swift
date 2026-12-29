@@ -164,15 +164,13 @@ struct LongUnsignedConversionSourceTests {
         fun Long.uShortValue(): UShort = toUShort()
         fun Long.uIntValue(): UInt = toUInt()
         fun Long.uLongValue(): ULong = toULong()
-        fun ULong.sharedUIntValue(): UInt = toUInt()
         """
         try withTemporaryFile(contents: usage) { path in
             let context = makeCompilationContext(inputs: [path])
             let bridgePath = "__bundled_native/LongUnsignedConversions.kt"
-            let sharedBridgePath = "__bundled_native/UnsignedConversions.kt"
             if bundled {
                 let sources = try BundledStdlib.collectBundledStdlibSources()
-                for name in ["__bundled_kotlin/internal/Annotations.kt", bridgePath, sharedBridgePath] {
+                for name in ["__bundled_kotlin/internal/Annotations.kt", bridgePath] {
                     let source = try #require(sources.first { $0.path == name })
                     _ = context.sourceManager.addFile(
                         path: source.path, contents: source.contents, origin: .bundledStdlib
@@ -191,14 +189,13 @@ struct LongUnsignedConversionSourceTests {
                 }
                 return context.sourceManager.path(of: range.start.file) == path
             }
-            #expect(calls.count == 5)
+            #expect(calls.count == 4)
 
             let cases = [
                 ("Long", "toUByte", sema.types.longType, sema.types.ubyteType, "kk_long_to_ubyte"),
                 ("Long", "toUShort", sema.types.longType, sema.types.ushortType, "kk_long_to_ushort"),
                 ("Long", "toUInt", sema.types.longType, sema.types.uintType, "kk_long_to_uint"),
                 ("Long", "toULong", sema.types.longType, sema.types.ulongType, "kk_long_to_ulong"),
-                ("ULong", "toUInt", sema.types.ulongType, sema.types.uintType, "kk_long_to_uint"),
             ]
             for (owner, name, receiver, result, linkName) in cases {
                 let fqName = ["kotlin", name].map(context.interner.intern)
@@ -216,8 +213,7 @@ struct LongUnsignedConversionSourceTests {
                 #expect(symbol.flags.contains(.synthetic) != bundled)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
-                let expectedPath = owner == "ULong" ? sharedBridgePath : bridgePath
-                #expect(sourcePath == (bundled ? expectedPath : nil))
+                #expect(sourcePath == (bundled ? bridgePath : nil))
             }
         }
     }
