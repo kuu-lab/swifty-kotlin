@@ -27,7 +27,8 @@ extension CallExpr {
             typeAliasConstructor: typeAliasConstructor,
             elvisLhsExpectedTypeHint: elvisLhsExpectedTypeHint,
             elvisRhsCallResultTypeHint: elvisRhsCallResultTypeHint,
-            isOperatorCall: isOperatorCall
+            isOperatorCall: isOperatorCall,
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor
         )
     }
 }
@@ -999,7 +1000,20 @@ extension OverloadResolver {
         var starProjectedReceiverParameters: Set<SymbolID> = []
         let receiverOwner = memberExtensionOwner ?? ctx.symbols.parentSymbol(for: candidate)
         let matchingReceiverClassType: ClassType? = if let classReceiverType, let receiverOwner {
-            nominalReceiverClassType(in: classReceiverType, for: receiverOwner)
+            if let nominal = nominalReceiverClassType(in: classReceiverType, for: receiverOwner) {
+                nominal
+            } else if memberExtensionOwner == nil,
+                      let anchor = call.primitiveDispatchReceiverAnchor,
+                      case .primitive = ctx.types.kind(of: ctx.types.makeNonNullable(classReceiverType)),
+                      ctx.types.isNominalSubtypeSymbol(anchor, of: receiverOwner)
+            {
+                // Ordinary primitive member lookup already uses this exact
+                // nominal anchor. Project its declared inherited arguments
+                // before pinning the receiver-owned type parameters.
+                ClassType(classSymbol: anchor, args: [], nullability: .nonNull)
+            } else {
+                nil
+            }
         } else {
             nil
         }
@@ -1040,10 +1054,29 @@ extension OverloadResolver {
                 else {
                     return classReceiverType
                 }
+                let receiverArguments: [TypeArg]
+                if let anchor = call.primitiveDispatchReceiverAnchor,
+                   receiverClassType.classSymbol == anchor,
+                   case .primitive = ctx.types.kind(of: ctx.types.makeNonNullable(classReceiverType))
+                {
+                    // The nominal graph names the primitive's own class in
+                    // inherited signatures. Its value type is the canonical
+                    // primitive TypeID, not that nominal wrapper.
+                    receiverArguments = liftedArguments.map { argument in
+                        argument.mapTypes { type in
+                            guard case let .classType(nominal) = ctx.types.kind(of: type),
+                                  nominal.classSymbol == anchor, nominal.args.isEmpty
+                            else { return type }
+                            return ctx.types.withNullability(nominal.nullability, for: ctx.types.makeNonNullable(classReceiverType))
+                        }
+                    }
+                } else {
+                    receiverArguments = liftedArguments
+                }
                 return ctx.types.make(.classType(ClassType(
                     classSymbol: owner,
-                    args: Array(liftedArguments.dropFirst(enclosingOwnerTypeParameterCount)),
-                    enclosingTypeArgs: Array(liftedArguments.prefix(enclosingOwnerTypeParameterCount)),
+                    args: Array(receiverArguments.dropFirst(enclosingOwnerTypeParameterCount)),
+                    enclosingTypeArgs: Array(receiverArguments.prefix(enclosingOwnerTypeParameterCount)),
                     nullability: .nonNull
                 )))
             }()

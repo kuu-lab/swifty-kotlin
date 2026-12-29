@@ -62,10 +62,7 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         enforceInfixEligibility: Bool = true
     ) -> TypeID? {
-        if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id),
-           (request.calleeName != request.knownNames.compareTo
-                || !isLegacyUnsignedCompareToInfixReceiver(lookupReceiverType, types: request.sema.types))
-        {
+        if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id) {
             return nil
         }
         if request.args.count == 1 {
