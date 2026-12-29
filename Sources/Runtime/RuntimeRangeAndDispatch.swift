@@ -736,12 +736,26 @@ func runtimeSourceIterableIterator(
 @_cdecl("kk_iterable_iterator")
 public func kk_iterable_iterator(_ iterableRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
+        let pointer = UnsafeMutableRawPointer(bitPattern: iterableRaw).flatMap {
+            runtimeIsObjectPointer($0) ? $0 : nil
+        }
+        if let pointer, tryCast(pointer, to: RuntimeListBox.self) != nil {
+            return kk_list_iterator(iterableRaw)
+        }
         if runtimeIteratorBuilderBox(from: iterableRaw) != nil {
             return iterableRaw
         }
         if runtimeSequenceBox(from: iterableRaw) != nil {
             let elements = runtimeSequenceSourceElementsOrPanic(from: iterableRaw, caller: #function)
             return registerRuntimeObject(RuntimeListIteratorBox(elements: elements))
+        }
+        if let pointer, tryCast(pointer, to: RuntimeObjectBox.self) != nil {
+            if let sourceIterator = runtimeSourceIterableIterator(iterableRaw, outThrown: outThrown) {
+                return sourceIterator
+            }
+            if let outThrown, outThrown.pointee != 0 {
+                return 0
+            }
         }
         if runtimeListBox(from: iterableRaw) != nil || runtimeSetBox(from: iterableRaw) != nil {
             return kk_list_iterator(iterableRaw)

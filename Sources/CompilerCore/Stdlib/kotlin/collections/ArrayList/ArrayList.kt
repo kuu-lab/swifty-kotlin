@@ -27,6 +27,9 @@ private external fun <E> __kkArrayListBuild(list: ArrayList<E>): List<E>
 @KsSymbolName("__kk_array_list_is_read_only")
 private external fun <E> __kkArrayListIsReadOnly(list: ArrayList<E>): Boolean
 
+@KsSymbolName("kk_list_iterator")
+private external fun <E> __kkArrayListStorageIterator(list: ArrayList<E>): Iterator<E>
+
 @KsSymbolName("__kk_mutable_list_set")
 private external fun <E> __kkArrayListSet(list: ArrayList<E>, index: Int, element: E): E
 
@@ -195,7 +198,7 @@ public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableLi
         if (other !is List<*>) return false
         if (other.size != size) return false
         val otherIterator = other.iterator()
-        for (element in this) {
+        for (element in __kkArrayListStorageIterator(this)) {
             if (element != otherIterator.next()) return false
         }
         return true
@@ -203,7 +206,7 @@ public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableLi
 
     override fun hashCode(): Int {
         var hashCode = 1
-        for (element in this) {
+        for (element in __kkArrayListStorageIterator(this)) {
             hashCode = 31 * hashCode + (element?.hashCode() ?: 0)
         }
         return hashCode

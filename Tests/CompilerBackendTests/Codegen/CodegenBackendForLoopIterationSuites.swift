@@ -227,5 +227,43 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             #expect(result.stdout == expected)
         }
     }
+
+    @Test
+    func testForLoopOverArrayListSubclassUsesItsIteratorOverride() throws {
+        let source = """
+        class Rerouted : ArrayList<Int>() {
+            override fun iterator(): MutableIterator<Int> = mutableListOf(30).iterator()
+        }
+
+        class Plain : ArrayList<Int>()
+
+        fun overList(values: List<Int>) { for (value in values) println(value) }
+
+        fun main() {
+            val rerouted = Rerouted()
+            rerouted.add(0)
+            for (value in rerouted) println(value)
+            overList(rerouted)
+            println(rerouted.hashCode())
+            println(rerouted == listOf(0))
+            val plain = Plain()
+            plain.add(2)
+            overList(plain)
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            let ctx = try runCodegenPipeline(
+                inputPath: path,
+                moduleName: "ForLoopArrayListSubclassIterator",
+                emit: .executable,
+                outputPath: outputBase
+            )
+            try LinkPhase().run(ctx)
+
+            let result = try CommandRunner.run(executable: outputBase, arguments: [])
+            #expect(result.stdout == "30\n30\n31\ntrue\n2\n")
+        }
+    }
 }
 #endif
