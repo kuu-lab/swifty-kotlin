@@ -28,16 +28,6 @@ run() {
         bash "$tmp/shard_swift_tests.sh" --mode dynamic --list-filter '^RuntimeTests\.' "$@"
     fi
 }
-if [[ ${1:-} == old-witness ]]; then
-    : > "$TRACE"
-    run static --require-matches --shard-index 0 --shard-count 0
-    [[ "$(cat "$TRACE")" == run ]]
-    : > "$TRACE"
-    run dynamic --shard-index 2 --shard-count 2
-    [[ "$(cat "$TRACE")" == list ]]
-    echo 'Old sharder accepted invalid coordinates'
-    exit
-fi
 for mode in static dynamic; do
     for pair in '0 0' '2 2' '-1 2' '0 -2' '0 typo' '08 10' '0 9999999999999999'; do
         read -r index count <<< "$pair"
