@@ -450,29 +450,4 @@ extension DataFlowSemaPhase {
         }
         return (typeParameterSymbols, upperBounds ?? [])
     }
-
-    private func defineSyntheticStubValueParameters(
-        _ parameters: [(name: String, type: TypeID, hasDefault: Bool, isVararg: Bool)],
-        ownerSymbol: SymbolID,
-        ownerFQName: [InternedString],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        var valueParameterSymbols: [SymbolID] = []
-        valueParameterSymbols.reserveCapacity(parameters.count)
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let parameterSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: ownerFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(ownerSymbol, for: parameterSymbol)
-            valueParameterSymbols.append(parameterSymbol)
-        }
-        return valueParameterSymbols
-    }
 }
