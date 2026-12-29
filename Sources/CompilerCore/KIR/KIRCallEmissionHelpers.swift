@@ -1,5 +1,67 @@
 import RuntimeABI
 
+/// Compiler-only interpretation of the explicit RuntimeABI hidden operand
+/// role. No new serialized ABI/snapshot field is needed: the C signature
+/// already carries the terminal pointeeTypeToken parameter.
+struct RuntimePropertyResultTypeArgumentToken: Equatable, Sendable {
+    let nominalFQName: [String]
+    let typeArgumentCount: Int
+    let argumentIndex: Int
+
+    func projectedType(
+        from resultType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> TypeID? {
+        guard case let .classType(result) = sema.types.kind(of: resultType),
+              let nominal = sema.symbols.lookupNominal(fqName: nominalFQName.map(interner.intern)),
+              result.classSymbol == nominal,
+              result.args.count == typeArgumentCount,
+              result.args.indices.contains(argumentIndex)
+        else { return nil }
+        return result.args[argumentIndex].projectionComponents.type
+    }
+}
+
+extension RuntimeABIFunctionSpec {
+    var propertyGetterResultTypeToken: RuntimePropertyResultTypeArgumentToken? {
+        // Match the ABI operand role and exact word signature, not the
+        // getter's function name. Other runtime typeToken parameters have
+        // different call-site semantics and do not participate.
+        guard !isThrowing, returnType == .intptr, parameters.count == 2,
+              parameters[0].type == .intptr,
+              parameters[1].name == "pointeeTypeToken", parameters[1].type == .intptr
+        else { return nil }
+        return RuntimePropertyResultTypeArgumentToken(
+            nominalFQName: ["kotlinx", "cinterop", "CPointer"],
+            typeArgumentCount: 1,
+            argumentIndex: 0
+        )
+    }
+}
+
+func appendRuntimePropertyGetterResultTypeToken(
+    to arguments: inout [KIRExprID],
+    linkName: String,
+    resultType: TypeID,
+    sema: SemaModule,
+    interner: StringInterner,
+    arena: KIRArena,
+    instructions: inout [KIRInstruction]
+) {
+    guard let descriptor = RuntimeABISpec.byName[linkName]?.propertyGetterResultTypeToken else {
+        return
+    }
+    // Preserve the existing erased/unknown legacy token behavior; a concrete
+    // result must carry its full encoded instantiated nominal type argument.
+    let encoded = descriptor.projectedType(from: resultType, sema: sema, interner: interner).map {
+        RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
+    } ?? 0
+    let token = arena.appendExpr(.intLiteral(encoded), type: sema.types.intType)
+    instructions.append(.constValue(result: token, value: .intLiteral(encoded)))
+    arguments.append(token)
+}
+
 /// Declared Runtime-backed property reads use the ABI's explicit exception
 /// channel, not a hard-coded accessor spelling. Legacy effects without an
 /// outThrown slot do not imply an extra argument.
