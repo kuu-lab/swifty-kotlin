@@ -986,7 +986,7 @@ struct StdlibArtifactCacheTests {
         let source = fixture.root.appendingPathComponent("Stdlib/wasm/Fixture.kt")
         try fm.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("package fixture".utf8).write(to: source)
-        let wasm = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+        let wasm = Self.wasmTarget
         func identity(_ target: TargetTriple) -> String? {
             CompilerImageIdentity.targetFingerprint(
                 "images", target: target, profile: .full, resourcePath: fixture.root.path
@@ -1003,12 +1003,49 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
-    func loadedImagesIncludeTheLeanAndLLVMLibraries() throws {
-        let names = try #require(CompilerImageIdentity.loadedImagePaths())
-            .map { URL(fileURLWithPath: $0).lastPathComponent }
-        #expect(names.contains { $0.hasPrefix("liblean_parser") })
-        #expect(names.contains { $0.hasPrefix("libLLVM") })
+    func onlyNativeImageListsIncludeLLVM() throws {
+        func names(_ target: TargetTriple) throws -> [String] {
+            try #require(CompilerImageIdentity.imagePaths(for: target))
+                .map { URL(fileURLWithPath: $0).lastPathComponent }
+        }
+        let native = try names(TargetTriple.hostDefault())
+        #expect(native.contains { $0.hasPrefix("liblean_parser") })
+        #expect(native.contains { $0.hasPrefix("libLLVM") })
+        let wasm = try names(Self.wasmTarget)
+        #expect(wasm.contains { $0.hasPrefix("liblean_parser") })
+        #expect(!wasm.contains { $0.hasPrefix("libLLVM") })
     }
+
+    @Test
+    func unavailableLLVMOnlyPreventsNativeReuse() throws {
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let images = try fixture.images(in: "images", main: "main-bytes", dependency: "dependency")
+        var llvmLoads = 0
+        func resolve(_ target: TargetTriple) throws -> String {
+            try fixture.resolve(
+                imagePaths: CompilerImageIdentity.imagePaths(
+                    for: target,
+                    beforeLLVM: { images },
+                    withLLVM: {
+                        llvmLoads += 1
+                        return nil
+                    }
+                ),
+                target: target
+            )
+        }
+        let wasm = try resolve(Self.wasmTarget)
+        #expect(try resolve(Self.wasmTarget) == wasm)
+        #expect(fixture.builds == 1)
+        #expect(llvmLoads == 0)
+        let native = try resolve(TargetTriple.hostDefault())
+        #expect(try resolve(TargetTriple.hostDefault()) != native)
+        #expect(fixture.builds == 3)
+        #expect(llvmLoads == 2)
+    }
+
+    private static let wasmTarget = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
 
     private final class ImageFixture {
         let root: URL
@@ -1040,9 +1077,8 @@ struct StdlibArtifactCacheTests {
             try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
         }
 
-        func resolve(imagePaths: [String]) throws -> String {
-            let target = TargetTriple.hostDefault()
-            return try StdlibArtifactCache.resolveOrBuildCached(
+        func resolve(imagePaths: [String]?, target: TargetTriple = .hostDefault()) throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
                 target: target,
                 cacheDirectory: root.appendingPathComponent("cache", isDirectory: true),
                 compilerFingerprint: CompilerImageIdentity.fingerprint(imagePaths: imagePaths, context: [])

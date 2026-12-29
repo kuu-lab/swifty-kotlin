@@ -8,10 +8,32 @@ import Glibc
 #endif
 
 package enum CompilerImageIdentity {
-    static let processFingerprint: String? = fingerprint(
-        imagePaths: loadedImagePaths(),
-        context: [ProcessInfo.processInfo.operatingSystemVersionString]
-    )
+    static let imagesBeforeLLVM: [String]? = loadBundledLeanRuntime() ? loadedImagePaths() : nil
+
+    private static let wasmFingerprint = processFingerprint(imagePaths: imagesBeforeLLVM)
+
+    private static let nativeFingerprint = processFingerprint(imagePaths: loadedImagePathsWithLLVM())
+
+    static func processFingerprint(for target: TargetTriple) -> String? {
+        target.isWasm ? wasmFingerprint : nativeFingerprint
+    }
+
+    private static func processFingerprint(imagePaths: [String]?) -> String? {
+        fingerprint(imagePaths: imagePaths, context: [ProcessInfo.processInfo.operatingSystemVersionString])
+    }
+
+    static func imagePaths(
+        for target: TargetTriple,
+        beforeLLVM: () -> [String]? = { imagesBeforeLLVM },
+        withLLVM: () -> [String]? = loadedImagePathsWithLLVM
+    ) -> [String]? {
+        target.isWasm ? beforeLLVM() : withLLVM()
+    }
+
+    private static func loadedImagePathsWithLLVM() -> [String]? {
+        guard imagesBeforeLLVM != nil, let llvm = LLVMCAPIBindings.loadUsable() else { return nil }
+        return withExtendedLifetime(llvm) { loadedImagePaths() }
+    }
 
     static func fingerprint(imagePaths: [String]?, context: [String]) -> String? {
         guard let imagePaths, !imagePaths.isEmpty else { return nil }
@@ -39,30 +61,27 @@ package enum CompilerImageIdentity {
         })
     }
 
-    static func loadedImagePaths() -> [String]? {
+    private static func loadedImagePaths() -> [String]? {
         if let inserted = ProcessInfo.processInfo.environment["DYLD_INSERT_LIBRARIES"], !inserted.isEmpty {
             return nil
         }
-        guard loadBundledLeanRuntime(), let llvm = LLVMCAPIBindings.loadUsable() else { return nil }
-        return withExtendedLifetime(llvm) {
-            #if canImport(Darwin)
-            var paths: [String] = []
-            for index in 0 ..< _dyld_image_count() {
-                guard let name = _dyld_get_image_name(index) else { return nil }
-                let path = String(cString: name)
-                if path.hasPrefix("/usr/lib/") || path.hasPrefix("/System/") { continue }
-                paths.append(path)
-            }
-            return paths
-            #elseif canImport(Glibc)
-            guard let maps = try? String(contentsOfFile: "/proc/self/maps", encoding: .utf8),
-                  case .success(let paths) = TestStdlibCompilerIdentity.linuxExecutableMappingsDetailed(maps)
-            else { return nil }
-            return paths
-            #else
-            return nil
-            #endif
+        #if canImport(Darwin)
+        var paths: [String] = []
+        for index in 0 ..< _dyld_image_count() {
+            guard let name = _dyld_get_image_name(index) else { return nil }
+            let path = String(cString: name)
+            if path.hasPrefix("/usr/lib/") || path.hasPrefix("/System/") { continue }
+            paths.append(path)
         }
+        return paths
+        #elseif canImport(Glibc)
+        guard let maps = try? String(contentsOfFile: "/proc/self/maps", encoding: .utf8),
+              case .success(let paths) = TestStdlibCompilerIdentity.linuxExecutableMappingsDetailed(maps)
+        else { return nil }
+        return paths
+        #else
+        return nil
+        #endif
     }
 
     package static func stableFileHash(_ path: String) -> String? {
