@@ -22,7 +22,7 @@ struct InlineNonLocalReturnTypeTests {
         inline fun cross(crossinline block: () -> Unit) { block() }
         inline fun no(noinline block: () -> Unit) { block() }
         fun test() { inlineBlock outer@ { \(statement) } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -35,7 +35,7 @@ struct InlineNonLocalReturnTypeTests {
                 inlineBlock { return@outer }
             }
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         let bindings = try #require(ctx.sema?.bindings)
         let returns = bindings.lambdaReturnTargets.keys.filter { exprID in
@@ -177,7 +177,7 @@ struct InlineNonLocalReturnTypeTests {
     }
 
     @Test func bareReturnWithoutEnclosingFunctionIsRejected() throws {
-        let ctx = try semaContext(from: "val block: () -> Unit = { return }", expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: "val block: () -> Unit = { return }", expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -286,7 +286,7 @@ struct InlineNonLocalReturnTypeTests {
             plain { fun local() { return }; local() }
             inlineBlock { inlineBlock { return } }
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
