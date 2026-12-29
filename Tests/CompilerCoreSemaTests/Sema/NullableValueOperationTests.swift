@@ -466,12 +466,14 @@ struct NullableUnitTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try """
-        {"formatVersion": 1, "moduleName": "NullableUnit", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "NullableUnit", "metadata": "metadata.bin"}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try """
-        symbols=1
-        function _ fq=nullableunit.empty schema=v1 arity=0 sig=F0<\(encoded)> link=nullable_unit_empty
-        """.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(
+            kind: .function, mangledName: "_", fqName: "nullableunit.empty",
+            typeSignature: "F0<\(encoded)>", externalLinkName: "nullable_unit_empty"
+        )
+        try MetadataEncoder().serializeCompactIndexed([record])
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, searchPaths: [directory.path], includeStdlib: true)
             let diagnostics = DiagnosticEngine()
