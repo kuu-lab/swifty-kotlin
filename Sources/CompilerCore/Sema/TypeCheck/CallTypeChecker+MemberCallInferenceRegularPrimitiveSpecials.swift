@@ -54,6 +54,27 @@ extension CallTypeChecker {
         }
     }
 
+    /// Both retained flooring operators have one required, non-vararg
+    /// parameter named other. Use the ordinary argument-shape mapper when
+    /// labels/spread syntax need checking, without creating a fake symbol.
+    private func retainedFlooringArgumentMaps(
+        _ request: MemberCallInferenceRequest, argumentType: TypeID
+    ) -> Bool {
+        guard request.args.count == 1, let argument = request.args.first else { return false }
+        if argument.label == nil, !argument.isSpread { return true }
+        let callArg = CallArg.source(
+            argument, type: argumentType, callRange: request.range, ast: request.ctx.ast
+        )
+        return switch OverloadResolver.mapArgumentShape(
+            names: [request.interner.intern("other")], hasDefaults: [false],
+            isVararg: [false], isCallableParameter: { _ in false },
+            callArgs: [callArg], isCallableArgument: { _ in false }
+        ) {
+        case .success: true
+        default: false
+        }
+    }
+
     func tryInferRegularMemberCallPrimitiveSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -159,6 +180,7 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
+                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -183,6 +205,7 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
+                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType

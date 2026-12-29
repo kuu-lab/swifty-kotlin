@@ -478,4 +478,65 @@ struct IntegerLiteralRangeTests {
                 "Non-literal Int expressions must not be widened to Long: \(errors)")
     }
 }
+
+@Suite
+struct BootstrapFlooringArgumentLabelTests {
+    @Test
+    func bareFlooringAcceptsTheDeclaredLabelAndPositionalOperands() throws {
+        let ctx = makeContextFromSource("""
+        fun floor(x: Int): Int = x.floorDiv(other=3)
+        fun mod(x: Int): Int = x.mod(other=3)
+        fun safeFloor(x: Long?): Long? = x?.floorDiv(other=3)
+        fun safeMod(x: Long?): Int? = x?.mod(other=3)
+        fun positional(x: Long): Long = x.floorDiv(3)
+        fun unsigned(x: UInt): UInt = x.floorDiv(other=3u)
+        fun unsignedMod(x: UInt): UInt = x.mod(other=3u)
+        fun floating(x: Double): Double = x.mod(other=3.0)
+        """, includeStdlib: false)
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        #expect(KIRVerifier.verify(module: kir, symbols: sema.symbols, interner: ctx.interner).isEmpty)
+    }
+
+    @Test
+    func bareFlooringRejectsUnknownLabelsBeforeLowering() throws {
+        _ = try semaContext(from: """
+        fun floor(x: Int) = x.floorDiv(wrong=3)
+        fun mod(x: Int) = x.mod(wrong=3)
+        fun safeFloor(x: Long?) = x?.floorDiv(wrong=3)
+        fun safeMod(x: Long?) = x?.mod(wrong=3)
+        fun unsigned(x: UInt) = x.floorDiv(wrong=3u)
+        fun unsignedMod(x: UInt) = x.mod(wrong=3u)
+        fun floating(x: Double) = x.mod(wrong=3.0)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 7)], includeStdlib: false)
+    }
+
+    @Test
+    func userAlternateLabelsStillSelectOrdinaryDeclarations() throws {
+        let ctx = try semaContext(from: """
+        fun Int.mod(wrong:Int):String = "mod"
+        fun Long.floorDiv(wrong:Int):String = "floor"
+        fun user(x:Int):String=x.mod(wrong=3)
+        fun safe(x:Long?):String?=x?.floorDiv(wrong=3)
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var observed = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, _)?, let .safeMemberCall(_, name, _, _, _)?:
+                guard ["mod", "floorDiv"].contains(ctx.interner.resolve(name)) else { continue }
+                let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                #expect(sema.symbols.isSourceBackedSymbol(chosen))
+                #expect(!sema.symbols.isSyntheticStubSymbol(chosen))
+                observed += 1
+            default: continue
+            }
+        }
+        #expect(observed == 2)
+    }
+}
 #endif
