@@ -100,17 +100,11 @@ enum CompactMetadataIndex {
     // text. Printable ASCII and tabs cannot contain a newline. Any other
     // control or non-ASCII byte takes the original Character-based splitter,
     // including CRLF, Unicode line separators, and empty fragments.
-    static func bodyLines(from legacyLines: [String]) -> [Substring] {
-        var result: [Substring] = []
-        result.reserveCapacity(max(0, legacyLines.count - 1))
-        for line in legacyLines.dropFirst() {
-            if line.utf8.contains(where: { $0 >= 0x7f || ($0 < 0x20 && $0 != 0x09) }) {
-                result.append(contentsOf: line.split(whereSeparator: \.isNewline))
-            } else if !line.isEmpty {
-                result.append(line[...])
-            }
+    static func bodyFragments(in line: String) -> [Substring] {
+        if line.utf8.contains(where: { $0 >= 0x7f || ($0 < 0x20 && $0 != 0x09) }) {
+            return line.split(whereSeparator: \.isNewline)
         }
-        return result
+        return line.isEmpty ? [] : [line[...]]
     }
 
     static func appendBodyLine(_ line: Substring, to body: inout Data) -> (offset: Int, length: Int) {
@@ -322,13 +316,19 @@ extension MetadataEncoder {
     }
 
     package func serializeCompactIndexed(_ records: [MetadataRecord]) -> Data {
-        let lines = CompactMetadataIndex.bodyLines(from: serializedMetadataLines(records))
+        // Each record line begins with a nonempty kind. Consequently the
+        // global legacy fragmentation always supplies at least one line per
+        // record, even for fields containing newlines. Keep the original
+        // zip/truncation order while rendering only the fragments needed by
+        // the current row; no complete String and Substring arrays are held.
+        let lines = records.lazy.flatMap {
+            CompactMetadataIndex.bodyFragments(in: self.serializedMetadataLine($0))
+        }
         let rows = zip(records, lines)
-        let strings = LeanParser.compactMetadataStrings(rows.lazy.flatMap { Self.compactStringFields($0.0) })
+        let strings = LeanParser.compactMetadataStrings(records.lazy.flatMap { Self.compactStringFields($0) })
         var body = Data()
-        body.reserveCapacity(lines.reduce(0) { $0 + $1.utf8.count + 1 })
         var table = Data()
-        let rowCount = min(records.count, lines.count)
+        let rowCount = records.count
         if rowCount <= Self.compactAssemblyReservationLimit / CompactMetadataIndex.entrySize {
             table.reserveCapacity(rowCount * CompactMetadataIndex.entrySize)
         }

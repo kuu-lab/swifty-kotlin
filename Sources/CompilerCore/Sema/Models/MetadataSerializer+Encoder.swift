@@ -1342,259 +1342,256 @@ package final class MetadataEncoder {
     }
 
     package func serialize(_ records: [MetadataRecord]) -> String {
-        serializedMetadataLines(records).joined(separator: "\n") + "\n"
+        var lines = ["symbols=\(records.count)"]
+        lines.append(contentsOf: records.lazy.map(serializedMetadataLine))
+        return lines.joined(separator: "\n") + "\n"
     }
 
-    // Keep the legacy line construction shared with compact metadata so the
-    // latter does not need to join and split a second full-sized text buffer.
-    func serializedMetadataLines(_ records: [MetadataRecord]) -> [String] {
-        var lines = ["symbols=\(records.count)"]
-        for record in records {
-            var fields: [String] = [
-                "\(record.kind)",
-                record.mangledName,
-                "fq=\(record.fqName)",
-                "schema=v1",
-            ]
-            if record.visibility != .public {
-                let encoded: String = switch record.visibility {
-                case .public: "public"
-                case .private: "private"
-                case .internal: "internal"
-                case .protected: "protected"
-                }
-                fields.append("visibility=\(encoded)")
+    // One canonical record spelling for legacy text and compact body output.
+    func serializedMetadataLine(_ record: MetadataRecord) -> String {
+        var fields: [String] = [
+            "\(record.kind)",
+            record.mangledName,
+            "fq=\(record.fqName)",
+            "schema=v1",
+        ]
+        if record.visibility != .public {
+            let encoded: String = switch record.visibility {
+            case .public: "public"
+            case .private: "private"
+            case .internal: "internal"
+            case .protected: "protected"
             }
-            if record.isMemberExtension { fields.append("memberExtension=1") }
-            if record.kind == .function || record.kind == .constructor {
-                fields.append("arity=\(record.arity)")
-                fields.append("suspend=\(record.isSuspend ? 1 : 0)")
-                fields.append("inline=\(record.isInline ? 1 : 0)")
-                fields.append("operator=\(record.isOperator ? 1 : 0)")
-                fields.append("infix=\(record.isInfix ? 1 : 0)")
-                if record.isOverride {
-                    fields.append("override=1")
-                }
-                if record.kind == .function, record.callableBodyOrigin != .unknown {
-                    fields.append("callableBodyOrigin=\(record.callableBodyOrigin.rawValue)")
-                }
-                if record.kind == .constructor, record.constructorVisibilityInherited {
-                    fields.append("constructorVisibilityInherited=1")
-                }
-                if !record.valueParameterIsVararg.isEmpty {
-                    let mask = record.valueParameterIsVararg.map { $0 ? "1" : "0" }.joined()
-                    fields.append("vararg=\(mask)")
-                }
-                if record.valueParameterUnsafeVarianceTypeParameterIndices.contains(where: { !$0.isEmpty }) {
-                    let entries = record.valueParameterUnsafeVarianceTypeParameterIndices.enumerated().compactMap { index, typeParameterIndices in
-                        typeParameterIndices.isEmpty
-                            ? nil
-                            : "\(index):\(typeParameterIndices.map(String.init).joined(separator: ","))"
-                    }.joined(separator: ";")
-                    fields.append("unsafeVarianceParams=\(entries)")
-                }
-                if !record.valueParameterAllowsNonLocalReturn.isEmpty {
-                    let mask = record.valueParameterAllowsNonLocalReturn.map { $0 ? "1" : "0" }.joined()
-                    fields.append("nonLocal=\(mask)")
-                }
-                if !record.valueParameterHasDefaultValues.isEmpty {
-                    let mask = record.valueParameterHasDefaultValues.map { $0 ? "1" : "0" }.joined()
-                    fields.append("default=\(mask)")
-                }
-                if record.valueParameterCallsInPlaceKinds.contains(where: { $0 != nil }) {
-                    let mask = record.valueParameterCallsInPlaceKinds.map { kind -> String in
-                        switch kind {
-                        case nil: "-"
-                        case .atMostOnce: "M"
-                        case .atLeastOnce: "A"
-                        case .exactlyOnce: "E"
-                        case .unknown: "U"
-                        }
-                    }.joined()
-                    fields.append("callsInPlace=\(mask)")
-                }
-                if record.canThrow {
-                    fields.append("canThrow=1")
-                }
-                if !record.contractImplicationEffects.isEmpty {
-                    let effects = record.contractImplicationEffects.map {
-                        let target = switch $0.target {
-                        case let .valueParameter(index): String(index)
-                        case .extensionReceiver: "receiver"
-                        }
-                        return "\(target):\($0.returnCondition.rawValue):\($0.argumentCondition.rawValue)"
-                            + ($0.targetTypeSignature.map { ":" + Data($0.utf8).base64EncodedString() } ?? "")
-                    }.joined(separator: ",")
-                    fields.append("contractImplies=\(effects)")
-                }
-                if !record.valueParameterNames.isEmpty {
-                    fields.append("paramNames=\(record.valueParameterNames.joined(separator: ","))")
-                }
-                if !record.hasStableParameterNames {
-                    fields.append("unstableParams=1")
-                }
-                if !record.reifiedTypeParameterIndices.isEmpty {
-                    let indices = record.reifiedTypeParameterIndices.sorted().map(String.init).joined(separator: ",")
-                    fields.append("reified=\(indices)")
-                }
-                if let sig = record.typeSignature {
-                    fields.append("sig=\(sig)")
-                }
-                if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
-                   let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures)
-                {
-                    fields.append("typeBounds=\(encodedBounds)")
-                }
-                if !record.callableTypeParameterSignatures.isEmpty {
-                    fields.append("callTParams=\(record.callableTypeParameterSignatures.joined(separator: ","))")
-                }
-                if !record.inputOnlyTypeParameterIndices.isEmpty {
-                    fields.append("inputOnlyTParams=\(record.inputOnlyTypeParameterIndices.sorted().map(String.init).joined(separator: ","))")
-                }
-                if let linkName = record.defaultStubExternalLinkName, !linkName.isEmpty {
-                    fields.append("defaultLink=\(linkName)")
-                }
-                if let abiSig = record.abiReturnTypeSignature {
-                    fields.append("abiSig=\(abiSig)")
-                }
-            }
-            if let linkName = record.externalLinkName, !linkName.isEmpty {
-                fields.append("link=\(linkName)")
-            }
-            if record.kind == .property || record.kind == .field {
-                if !record.reifiedTypeParameterIndices.isEmpty {
-                    fields.append("reified=\(record.reifiedTypeParameterIndices.sorted().map(String.init).joined(separator: ","))")
-                }
-                if !record.callableTypeParameterSignatures.isEmpty {
-                    fields.append("callTParams=\(record.callableTypeParameterSignatures.joined(separator: ","))")
-                }
-                if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
-                   let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
-                    fields.append("typeBounds=\(encodedBounds)")
-                }
-                if let sig = record.typeSignature {
-                    fields.append("sig=\(sig)")
-                }
-                if let recv = record.propertyReceiverTypeSignature {
-                    fields.append("recv=\(recv)")
-                }
-                if let getterLink = record.propertyGetterExternalLinkName, !getterLink.isEmpty {
-                    fields.append("getterLink=\(getterLink)")
-                }
-                if let setterLink = record.propertySetterExternalLinkName, !setterLink.isEmpty {
-                    fields.append("setterLink=\(setterLink)")
-                }
-                if let getterAbiSig = record.propertyGetterAbiReturnTypeSignature {
-                    fields.append("getterAbiSig=\(getterAbiSig)")
-                }
-                if record.isMutable {
-                    fields.append("mutable=1")
-                }
-                if let visibility = record.propertySetterVisibility {
-                    fields.append("setterVisibility=\(visibility)")
-                }
-                if let constValue = record.constValueLiteral, !constValue.isEmpty {
-                    fields.append("const=\(constValue)")
-                }
-            }
-            if let receiverOwnerFQName = record.receiverOwnerFQName, !receiverOwnerFQName.isEmpty {
-                fields.append("receiverFq=\(receiverOwnerFQName)")
-            }
-            if record.kind == .typeAlias {
-                if let sig = record.typeSignature {
-                    fields.append("sig=\(sig)")
-                }
-            }
-            if Self.nominalKinds.contains(record.kind) {
-                if let layoutWords = record.declaredInstanceSizeWords {
-                    fields.append("layoutWords=\(layoutWords)")
-                }
-                if let fieldCount = record.declaredFieldCount {
-                    fields.append("fields=\(fieldCount)")
-                }
-                if let vtableSize = record.declaredVtableSize {
-                    fields.append("vtable=\(vtableSize)")
-                }
-                if let itableSize = record.declaredItableSize {
-                    fields.append("itable=\(itableSize)")
-                }
-                if let fo = record.fieldOffsets {
-                    fields.append("fieldOffsets=\(fo)")
-                }
-                if let vs = record.vtableSlots {
-                    fields.append("vtableSlots=\(vs)")
-                }
-                if let is_ = record.itableSlots {
-                    fields.append("itableSlots=\(is_)")
-                }
-                if let superFq = record.superFQName {
-                    fields.append("superFq=\(superFq)")
-                }
-                if let typeParamsSig = record.nominalTypeParametersSignature {
-                    fields.append("typeParamsSig=\(typeParamsSig)")
-                }
-                if let bounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
-                    fields.append("typeBounds=\(bounds)")
-                }
-                if !record.nominalSupertypeSignatures.isEmpty {
-                    fields.append("superSigs=\(record.nominalSupertypeSignatures.joined(separator: "|"))")
-                }
-                if let companionFq = record.companionObjectFQName {
-                    fields.append("companionFq=\(companionFq)")
-                }
-                if let objectInitLink = record.objectInitializerLinkName, !objectInitLink.isEmpty {
-                    fields.append("objectInitLink=\(objectInitLink)")
-                }
-                if let companionInitLink = record.companionInitializerLinkName, !companionInitLink.isEmpty {
-                    fields.append("companionInitLink=\(companionInitLink)")
-                }
-                if let objectLazyInitLink = record.objectLazyInitializerLinkName, !objectLazyInitLink.isEmpty {
-                    fields.append("objectLazyInitLink=\(objectLazyInitLink)")
-                }
-                if let enumStaticInitLink = record.enumStaticInitLinkName, !enumStaticInitLink.isEmpty {
-                    fields.append("enumStaticInitLink=\(enumStaticInitLink)")
-                }
-                if let typeParams = record.nominalTypeParameters, !typeParams.isEmpty {
-                    fields.append("typeParams=\(typeParams)")
-                }
-            }
-            if record.isDataClass {
-                fields.append("dataClass=1")
-            }
-            if record.isOpenClass {
-                fields.append("openClass=1")
-            }
-            if record.isInnerClass { fields.append("innerClass=1") }
-            if record.modality != .final {
-                fields.append("modality=\(record.modality.rawValue)")
-            }
-            if record.isSealedClass {
-                fields.append("sealedClass=1")
-            }
-            if record.isFunInterface {
-                fields.append("funInterface=1")
-            }
-            if record.isValueClass {
-                fields.append("valueClass=1")
-                if let vSig = record.valueClassUnderlyingTypeSig {
-                    fields.append("valueUnderlying=\(vSig)")
-                }
-            }
-            if !record.sealedSubclassFQNames.isEmpty {
-                fields.append("sealedSubs=\(record.sealedSubclassFQNames.joined(separator: ","))")
-            }
-            if record.isExpect {
-                fields.append("expect=1")
-            }
-            if record.isActual {
-                fields.append("actual=1")
-            }
-            if !record.annotations.isEmpty {
-                fields.append("annotations=\(encodeAnnotations(record.annotations))")
-            }
-            lines.append(fields.joined(separator: " "))
+            fields.append("visibility=\(encoded)")
         }
-        return lines
+        if record.isMemberExtension { fields.append("memberExtension=1") }
+        if record.kind == .function || record.kind == .constructor {
+            fields.append("arity=\(record.arity)")
+            fields.append("suspend=\(record.isSuspend ? 1 : 0)")
+            fields.append("inline=\(record.isInline ? 1 : 0)")
+            fields.append("operator=\(record.isOperator ? 1 : 0)")
+            fields.append("infix=\(record.isInfix ? 1 : 0)")
+            if record.isOverride {
+                fields.append("override=1")
+            }
+            if record.kind == .function, record.callableBodyOrigin != .unknown {
+                fields.append("callableBodyOrigin=\(record.callableBodyOrigin.rawValue)")
+            }
+            if record.kind == .constructor, record.constructorVisibilityInherited {
+                fields.append("constructorVisibilityInherited=1")
+            }
+            if !record.valueParameterIsVararg.isEmpty {
+                let mask = record.valueParameterIsVararg.map { $0 ? "1" : "0" }.joined()
+                fields.append("vararg=\(mask)")
+            }
+            if record.valueParameterUnsafeVarianceTypeParameterIndices.contains(where: { !$0.isEmpty }) {
+                let entries = record.valueParameterUnsafeVarianceTypeParameterIndices.enumerated().compactMap { index, typeParameterIndices in
+                    typeParameterIndices.isEmpty
+                        ? nil
+                        : "\(index):\(typeParameterIndices.map(String.init).joined(separator: ","))"
+                }.joined(separator: ";")
+                fields.append("unsafeVarianceParams=\(entries)")
+            }
+            if !record.valueParameterAllowsNonLocalReturn.isEmpty {
+                let mask = record.valueParameterAllowsNonLocalReturn.map { $0 ? "1" : "0" }.joined()
+                fields.append("nonLocal=\(mask)")
+            }
+            if !record.valueParameterHasDefaultValues.isEmpty {
+                let mask = record.valueParameterHasDefaultValues.map { $0 ? "1" : "0" }.joined()
+                fields.append("default=\(mask)")
+            }
+            if record.valueParameterCallsInPlaceKinds.contains(where: { $0 != nil }) {
+                let mask = record.valueParameterCallsInPlaceKinds.map { kind -> String in
+                    switch kind {
+                    case nil: "-"
+                    case .atMostOnce: "M"
+                    case .atLeastOnce: "A"
+                    case .exactlyOnce: "E"
+                    case .unknown: "U"
+                    }
+                }.joined()
+                fields.append("callsInPlace=\(mask)")
+            }
+            if record.canThrow {
+                fields.append("canThrow=1")
+            }
+            if !record.contractImplicationEffects.isEmpty {
+                let effects = record.contractImplicationEffects.map {
+                    let target = switch $0.target {
+                    case let .valueParameter(index): String(index)
+                    case .extensionReceiver: "receiver"
+                    }
+                    return "\(target):\($0.returnCondition.rawValue):\($0.argumentCondition.rawValue)"
+                        + ($0.targetTypeSignature.map { ":" + Data($0.utf8).base64EncodedString() } ?? "")
+                }.joined(separator: ",")
+                fields.append("contractImplies=\(effects)")
+            }
+            if !record.valueParameterNames.isEmpty {
+                fields.append("paramNames=\(record.valueParameterNames.joined(separator: ","))")
+            }
+            if !record.hasStableParameterNames {
+                fields.append("unstableParams=1")
+            }
+            if !record.reifiedTypeParameterIndices.isEmpty {
+                let indices = record.reifiedTypeParameterIndices.sorted().map(String.init).joined(separator: ",")
+                fields.append("reified=\(indices)")
+            }
+            if let sig = record.typeSignature {
+                fields.append("sig=\(sig)")
+            }
+            if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
+               let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures)
+            {
+                fields.append("typeBounds=\(encodedBounds)")
+            }
+            if !record.callableTypeParameterSignatures.isEmpty {
+                fields.append("callTParams=\(record.callableTypeParameterSignatures.joined(separator: ","))")
+            }
+            if !record.inputOnlyTypeParameterIndices.isEmpty {
+                fields.append("inputOnlyTParams=\(record.inputOnlyTypeParameterIndices.sorted().map(String.init).joined(separator: ","))")
+            }
+            if let linkName = record.defaultStubExternalLinkName, !linkName.isEmpty {
+                fields.append("defaultLink=\(linkName)")
+            }
+            if let abiSig = record.abiReturnTypeSignature {
+                fields.append("abiSig=\(abiSig)")
+            }
+        }
+        if let linkName = record.externalLinkName, !linkName.isEmpty {
+            fields.append("link=\(linkName)")
+        }
+        if record.kind == .property || record.kind == .field {
+            if !record.reifiedTypeParameterIndices.isEmpty {
+                fields.append("reified=\(record.reifiedTypeParameterIndices.sorted().map(String.init).joined(separator: ","))")
+            }
+            if !record.callableTypeParameterSignatures.isEmpty {
+                fields.append("callTParams=\(record.callableTypeParameterSignatures.joined(separator: ","))")
+            }
+            if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
+               let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
+                fields.append("typeBounds=\(encodedBounds)")
+            }
+            if let sig = record.typeSignature {
+                fields.append("sig=\(sig)")
+            }
+            if let recv = record.propertyReceiverTypeSignature {
+                fields.append("recv=\(recv)")
+            }
+            if let getterLink = record.propertyGetterExternalLinkName, !getterLink.isEmpty {
+                fields.append("getterLink=\(getterLink)")
+            }
+            if let setterLink = record.propertySetterExternalLinkName, !setterLink.isEmpty {
+                fields.append("setterLink=\(setterLink)")
+            }
+            if let getterAbiSig = record.propertyGetterAbiReturnTypeSignature {
+                fields.append("getterAbiSig=\(getterAbiSig)")
+            }
+            if record.isMutable {
+                fields.append("mutable=1")
+            }
+            if let visibility = record.propertySetterVisibility {
+                fields.append("setterVisibility=\(visibility)")
+            }
+            if let constValue = record.constValueLiteral, !constValue.isEmpty {
+                fields.append("const=\(constValue)")
+            }
+        }
+        if let receiverOwnerFQName = record.receiverOwnerFQName, !receiverOwnerFQName.isEmpty {
+            fields.append("receiverFq=\(receiverOwnerFQName)")
+        }
+        if record.kind == .typeAlias {
+            if let sig = record.typeSignature {
+                fields.append("sig=\(sig)")
+            }
+        }
+        if Self.nominalKinds.contains(record.kind) {
+            if let layoutWords = record.declaredInstanceSizeWords {
+                fields.append("layoutWords=\(layoutWords)")
+            }
+            if let fieldCount = record.declaredFieldCount {
+                fields.append("fields=\(fieldCount)")
+            }
+            if let vtableSize = record.declaredVtableSize {
+                fields.append("vtable=\(vtableSize)")
+            }
+            if let itableSize = record.declaredItableSize {
+                fields.append("itable=\(itableSize)")
+            }
+            if let fo = record.fieldOffsets {
+                fields.append("fieldOffsets=\(fo)")
+            }
+            if let vs = record.vtableSlots {
+                fields.append("vtableSlots=\(vs)")
+            }
+            if let is_ = record.itableSlots {
+                fields.append("itableSlots=\(is_)")
+            }
+            if let superFq = record.superFQName {
+                fields.append("superFq=\(superFq)")
+            }
+            if let typeParamsSig = record.nominalTypeParametersSignature {
+                fields.append("typeParamsSig=\(typeParamsSig)")
+            }
+            if let bounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
+                fields.append("typeBounds=\(bounds)")
+            }
+            if !record.nominalSupertypeSignatures.isEmpty {
+                fields.append("superSigs=\(record.nominalSupertypeSignatures.joined(separator: "|"))")
+            }
+            if let companionFq = record.companionObjectFQName {
+                fields.append("companionFq=\(companionFq)")
+            }
+            if let objectInitLink = record.objectInitializerLinkName, !objectInitLink.isEmpty {
+                fields.append("objectInitLink=\(objectInitLink)")
+            }
+            if let companionInitLink = record.companionInitializerLinkName, !companionInitLink.isEmpty {
+                fields.append("companionInitLink=\(companionInitLink)")
+            }
+            if let objectLazyInitLink = record.objectLazyInitializerLinkName, !objectLazyInitLink.isEmpty {
+                fields.append("objectLazyInitLink=\(objectLazyInitLink)")
+            }
+            if let enumStaticInitLink = record.enumStaticInitLinkName, !enumStaticInitLink.isEmpty {
+                fields.append("enumStaticInitLink=\(enumStaticInitLink)")
+            }
+            if let typeParams = record.nominalTypeParameters, !typeParams.isEmpty {
+                fields.append("typeParams=\(typeParams)")
+            }
+        }
+        if record.isDataClass {
+            fields.append("dataClass=1")
+        }
+        if record.isOpenClass {
+            fields.append("openClass=1")
+        }
+        if record.isInnerClass { fields.append("innerClass=1") }
+        if record.modality != .final {
+            fields.append("modality=\(record.modality.rawValue)")
+        }
+        if record.isSealedClass {
+            fields.append("sealedClass=1")
+        }
+        if record.isFunInterface {
+            fields.append("funInterface=1")
+        }
+        if record.isValueClass {
+            fields.append("valueClass=1")
+            if let vSig = record.valueClassUnderlyingTypeSig {
+                fields.append("valueUnderlying=\(vSig)")
+            }
+        }
+        if !record.sealedSubclassFQNames.isEmpty {
+            fields.append("sealedSubs=\(record.sealedSubclassFQNames.joined(separator: ","))")
+        }
+        if record.isExpect {
+            fields.append("expect=1")
+        }
+        if record.isActual {
+            fields.append("actual=1")
+        }
+        if !record.annotations.isEmpty {
+            fields.append("annotations=\(encodeAnnotations(record.annotations))")
+        }
+        return fields.joined(separator: " ")
     }
 
     func serializeFieldOffsets(
