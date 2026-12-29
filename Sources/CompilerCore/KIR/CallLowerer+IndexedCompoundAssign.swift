@@ -217,7 +217,10 @@ extension CallLowerer {
                     into: &instructions
                 )
             } else {
-                storedElement = newElement
+                storedElement = UnsignedElementStore.convert(
+                    newElement, arrayType: receiverBoundType,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             }
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),

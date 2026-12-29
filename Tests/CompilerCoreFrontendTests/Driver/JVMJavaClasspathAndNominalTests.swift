@@ -53,11 +53,15 @@ struct JVMJDKImportSelectionTests {
         let marker = try #require(imports.classes["java/util/RandomAccess"])
         #expect(marker.isInterface)
         let markerFiles = imports.declarationFiles.filter {
-            imports.sourceClasses[$0]?.name == "java/util/RandomAccess"
+            imports.sourceClassName(file: $0) == "java/util/RandomAccess"
         }
         #expect(markerFiles.count == 1)
         #expect(imports.classpathStubFiles == imports.declarationFiles)
         #expect(imports.classpathStubFiles.isDisjoint(with: result.context.jvmJDKPlatformDeclarationFiles))
+        let semaImports = try #require(result.context.jvmSemaImports)
+        #expect(semaImports === imports)
+        #expect(semaImports.classpathStubFiles == imports.declarationFiles)
+        #expect(result.context.sema?.jvmClasspathStubFiles == semaImports.importedSourceFileIDs)
         #expect(result.context.jvmProgram != nil)
     }
 

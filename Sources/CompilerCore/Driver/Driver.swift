@@ -16,15 +16,6 @@ public final class CompilerDriver {
     /// trigger expensive builds; failures are left for the real phase to report.
     private let backendPrefetch: @Sendable (CompilerOptions) -> Void
 
-    public init(
-        backendPhases: @escaping @Sendable () -> [CompilerPhase] = { [] },
-        backendPrefetch: @escaping @Sendable (CompilerOptions) -> Void = { _ in }
-    ) {
-        self.backendPhases = backendPhases
-        self.backendPrefetch = backendPrefetch
-        jvmPhaseProvider = .bundled
-    }
-
     package init(
         jvmPhaseProvider: JVMPhaseProvider,
         backendPhases: @escaping @Sendable () -> [CompilerPhase] = { [] },

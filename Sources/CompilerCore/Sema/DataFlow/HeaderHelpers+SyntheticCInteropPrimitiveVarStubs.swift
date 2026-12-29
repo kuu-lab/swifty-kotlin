@@ -94,10 +94,11 @@ extension DataFlowSemaPhase {
                 symbol: cPointerVarOfT,
                 nullability: .nonNull
             )))
-            registerAtomicValueProperty(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: cPointerVarOfSymbol,
                 valueType: cPointerVarOfTType,
                 getterLinkName: "kk_cvar_cpointer_load",
+                setterLinkName: "kk_cvar_cpointer_store",
                 symbols: symbols,
                 interner: interner
             )
