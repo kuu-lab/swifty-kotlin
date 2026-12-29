@@ -736,10 +736,8 @@ func runtimeSourceIterableIterator(
 @_cdecl("kk_iterable_iterator")
 public func kk_iterable_iterator(_ iterableRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let pointer = UnsafeMutableRawPointer(bitPattern: iterableRaw).flatMap {
-            runtimeIsObjectPointer($0) ? $0 : nil
-        }
-        if let pointer, tryCast(pointer, to: RuntimeListBox.self) != nil {
+        let object = resolveRuntimeObjectHandle(iterableRaw)
+        if object is RuntimeListBox || object is RuntimeSetBox {
             return kk_list_iterator(iterableRaw)
         }
         if runtimeIteratorBuilderBox(from: iterableRaw) != nil {
@@ -749,7 +747,7 @@ public func kk_iterable_iterator(_ iterableRaw: Int, _ outThrown: UnsafeMutableP
             let elements = runtimeSequenceSourceElementsOrPanic(from: iterableRaw, caller: #function)
             return registerRuntimeObject(RuntimeListIteratorBox(elements: elements))
         }
-        if let pointer, tryCast(pointer, to: RuntimeObjectBox.self) != nil {
+        if object is RuntimeObjectBox {
             if let sourceIterator = runtimeSourceIterableIterator(iterableRaw, outThrown: outThrown) {
                 return sourceIterator
             }
@@ -914,6 +912,9 @@ public func kk_range_for_in_next(_ iterRaw: Int) -> Int {
 public func kk_iterator_hasNext(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let object = resolveRuntimeObjectHandle(iterRaw)
+        if let listIterator = object as? RuntimeListIteratorBox {
+            return listIterator.index < listIterator.values.count ? 1 : 0
+        }
         if let sequenceIterator = object as? RuntimeSequenceIteratorBox {
             return sequenceIterator.hasNext(outThrown: outThrown) ? 1 : 0
         }
@@ -922,9 +923,6 @@ public func kk_iterator_hasNext(_ iterRaw: Int, _ outThrown: UnsafeMutablePointe
         }
         if let rangeIterator = object as? RuntimeRangeIteratorBox {
             return runtimeRangeIteratorHasNext(rangeIterator)
-        }
-        if object is RuntimeListIteratorBox {
-            return kk_list_iterator_hasNext(iterRaw)
         }
         if object is RuntimeMapIteratorBox {
             return kk_map_iterator_hasNext(iterRaw)
