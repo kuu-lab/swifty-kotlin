@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -85,6 +86,37 @@ struct BoxingCalleeTableTests {
         #expect(earlyWorker.resolve(own.requiredBoxCallee(for: .int)) == interner.resolve(first.requiredBoxCallee(for: .int)))
         #expect(interner.resolve(first.requiredBoxCallee(for: .int)) == "kk_box_int")
         #expect(!interner.snapshotValues().contains("early-worker-only"))
+    }
+
+    @Test
+    func concurrentWorkerSnapshotsKeepTheLocalBoxingCalleeIDs() {
+        final class Counter: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value = 0
+            func increment() { lock.lock(); value += 1; lock.unlock() }
+            func count() -> Int { lock.lock(); defer { lock.unlock() }; return value }
+        }
+        let interner = StringInterner()
+        let constructions = Counter()
+        DispatchQueue.concurrentPerform(iterations: 24) { index in
+            if index.isMultiple(of: 2) {
+                let table = interner.cachedBoxingCallees {
+                    constructions.increment()
+                    return BoxingCalleeTable(interner: interner)
+                }
+                #expect(interner.resolve(table.requiredBoxCallee(for: .long)) == "kk_box_long")
+            } else {
+                let worker = interner.makeWorkerInterner()
+                _ = worker.intern("worker-\(index)")
+                let table = worker.cachedBoxingCallees {
+                    return BoxingCalleeTable(interner: worker)
+                }
+                #expect(worker.resolve(table.requiredUnboxCallee(for: .char)) == "kk_unbox_char")
+                #expect(worker.resolve(table.requiredBoxCallee(for: .double)) == "kk_box_double")
+            }
+        }
+        #expect(constructions.count() == 1)
+        #expect(!interner.snapshotValues().contains { $0.hasPrefix("worker-") })
     }
 
     @Test
