@@ -6,6 +6,16 @@ func runtimeTestStringValue(_ raw: Int) -> String {
     extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) ?? ""
 }
 
+/// Borrow UTF-8 bytes only for the duration of the synchronous fixture body.
+func withRuntimeTestScopedFlatString<T>(
+    _ value: String,
+    _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
+) -> T {
+    Array(value.utf8).withUnsafeBufferPointer { buffer in
+        body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
+    }
+}
+
 func runtimeTestMakeArray(_ elements: [Int]) -> Int {
     let arrayRaw = kk_array_new(elements.count)
     var thrown = 0
