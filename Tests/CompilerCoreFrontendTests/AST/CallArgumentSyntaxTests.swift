@@ -177,11 +177,16 @@ struct CallArgumentParsingTests {
     }
 
     @Test(arguments: [
-        "f(1) { 2 }", "f<Int>(1) { 2 }", "f { 2 }", "f<Int> { 2 }",
-        "f(1) done@ { 2 }", "f<Int>(1) done@ { 2 }",
-        "f done@ { 2 }", "f<Int> done@ { 2 }",
+        ("f(1) { 2 }", 0, 2, "f"),
+        ("f<Int>(1) { 2 }", 1, 2, "f"),
+        ("f { 2 }", 0, 1, "f"),
+        ("f<Int> { 2 }", 1, 1, "f"),
+        ("f(1) done@ { 2 }", 0, 2, "done"),
+        ("f<Int>(1) done@ { 2 }", 1, 2, "done"),
+        ("f done@ { 2 }", 0, 1, "done"),
+        ("f<Int> done@ { 2 }", 1, 1, "done"),
     ])
-    func typedAndUntypedTrailingCallsPreserveShapeAndRange(_ source: String) throws {
+    func typedAndUntypedTrailingCallsPreserveShapeAndRange(_ source: String, expectedTypeArgs: Int, expectedArgs: Int, expectedLabel: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
         let parser = BuildASTPhase.ExpressionParser(
@@ -200,10 +205,10 @@ struct CallArgumentParsingTests {
             return
         }
         #expect(name == lexed.interner.intern("f"))
-        #expect(typeArgs.count == (source.contains("<Int>") ? 1 : 0))
-        #expect(args.count == (source.contains("(1)") ? 2 : 1))
+        #expect(typeArgs.count == expectedTypeArgs)
+        #expect(args.count == expectedArgs)
         #expect(trailing.isTrailingLambda)
-        #expect(label == lexed.interner.intern(source.contains("done@") ? "done" : "f"))
+        #expect(label == lexed.interner.intern(expectedLabel))
         #expect(range.start.offset == 0)
         #expect(range.end.offset == source.utf8.count)
     }
