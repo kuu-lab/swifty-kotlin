@@ -170,7 +170,7 @@ struct NativeCInteropCArrayPointerVarTypeAliasTests {
         }
         """
 
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
 
         #expect(!(ctx.diagnostics.hasError), "Expected CArrayPointerVar typealias to resolve, got: \(ctx.diagnostics.diagnostics)")
 
@@ -180,17 +180,25 @@ struct NativeCInteropCArrayPointerVarTypeAliasTests {
         let aliasSymbol = try #require(
             sema.symbols.lookup(fqName: cinteropPackage + [interner.intern("CArrayPointerVar")])
         )
-        let cPointerVarSymbol = try #require(
-            sema.symbols.lookup(fqName: cinteropPackage + [interner.intern("CPointerVar")])
+        let cPointerVarOfSymbol = try #require(
+            sema.symbols.lookup(fqName: cinteropPackage + [interner.intern("CPointerVarOf")])
         )
         let typeParameter = try #require(sema.symbols.typeAliasTypeParameters(for: aliasSymbol).first)
         let typeParameterType = sema.types.make(.typeParam(TypeParamType(
             symbol: typeParameter,
             nullability: .nonNull
         )))
-        let expectedUnderlying = sema.types.make(.classType(ClassType(
-            classSymbol: cPointerVarSymbol,
+        let cPointerSymbol = try #require(
+            sema.symbols.lookup(fqName: cinteropPackage + [interner.intern("CPointer")])
+        )
+        let pointer = sema.types.make(.classType(ClassType(
+            classSymbol: cPointerSymbol,
             args: [.invariant(typeParameterType)],
+            nullability: .nonNull
+        )))
+        let expectedUnderlying = sema.types.make(.classType(ClassType(
+            classSymbol: cPointerVarOfSymbol,
+            args: [.invariant(pointer)],
             nullability: .nonNull
         )))
         #expect(sema.symbols.symbol(aliasSymbol)?.kind == .typeAlias)
