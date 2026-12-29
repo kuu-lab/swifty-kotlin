@@ -590,6 +590,7 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers: [String: Int] = [
         "$__kk_wasm_trunc_remainder": 2,
+        "__kk_ktypeprojection_create_checked": 2,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,

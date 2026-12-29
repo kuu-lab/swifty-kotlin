@@ -9,6 +9,27 @@ struct WasmCodegenTests {
     let interner = StringInterner()
 
     @Test
+    func everyEmittedHelperCaseLabelIsRegistered() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { root.deleteLastPathComponent() }
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/CompilerBackend/Wasm/WasmEmitter+Runtime.swift"),
+            encoding: .utf8
+        )
+        var labels: [String] = []
+        var insideLabel = false
+        for line in source.split(separator: "\n") {
+            if line.hasPrefix("        case \"") { insideLabel = true }
+            guard insideLabel else { continue }
+            let quoted = line.split(separator: "\"", omittingEmptySubsequences: false)
+            labels += quoted.indices.filter { $0 % 2 == 1 }.map { String(quoted[$0]) }
+            insideLabel = !line.hasSuffix(":")
+        }
+        #expect(labels.count > 500)
+        #expect(labels.filter { !WasmRuntimeHelpers.isEmittedHelperName($0) } == [])
+    }
+
+    @Test
     func targetTripleClassifiesWasm() {
         #expect(TargetTriple.wasmWASI.isWasm)
         #expect(TargetTriple.wasmWASI.isWASI)
@@ -783,10 +804,7 @@ struct WasmCodegenTests {
             module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
             target: .wasmJS, diagnostics: nil
         )
-        #expect(Set(js.stubbedCallees) == [
-            "kk_clock_system_now", "kk_instant_epoch_seconds",
-            "kk_instant_nano_of_second", "__kk_time_mark_now_reading_nanos",
-        ])
+        #expect(Set(js.stubbedCallees) == ["kk_clock_system_now", "__kk_time_mark_now_reading_nanos"])
         #expect(!String(decoding: js.bytes, as: UTF8.self).contains("clock_time_get"))
     }
 
