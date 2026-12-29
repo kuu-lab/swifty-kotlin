@@ -5,15 +5,15 @@ import Testing
 
 @Suite
 struct ImportedHierarchyRestorationContractTests {
-    @Test(arguments: [false, true])
-    func eagerAndIndexedMetadataRetainEdgesAndSealedCompleteness(indexed: Bool) throws {
+    @Test
+    func compactMetadataRetainsEdgesAndSealedCompleteness() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let manifest = """
-        {"formatVersion": 1, "moduleName": "HierarchyContract", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "HierarchyContract", "metadata": "metadata.bin"}
         """
         let records = [
             MetadataRecord(kind: .class, mangledName: "_KK_proof_Root", fqName: "proof.Root", modality: .abstract,
@@ -25,9 +25,9 @@ struct ImportedHierarchyRestorationContractTests {
             MetadataRecord(kind: .class, mangledName: "_KK_proof_Present", fqName: "proof.Present", superFQName: "proof.Partial"),
         ]
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
+        let metadata = encoder.serializeCompactIndexed(records)
         try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: """
         fun fromA(value: proof.ChildA): proof.Root = value
