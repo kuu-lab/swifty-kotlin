@@ -704,7 +704,8 @@ extension DataFlowSemaPhase {
 
             let linkedAccessors = linkedExternalMutableMemberAccessors(
                 propertyDecl, owner: symbols.symbol(ownerSymbol),
-                hasClassTypeParameters: !classTypeParameterSymbols.isEmpty,
+                classTypeParameterSymbols: classTypeParameterSymbols, propertyType: resolvedType,
+                symbols: symbols, types: types, interner: interner,
                 sourceFileID: sourceFileID, sourceManager: sourceManager,
                 diagnostics: diagnostics
             )

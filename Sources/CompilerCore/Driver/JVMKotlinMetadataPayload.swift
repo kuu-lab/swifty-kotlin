@@ -24,12 +24,35 @@ struct JVMKotlinFunction {
     }
 
     struct Parameter {
+        /// Root function-type facts from actual Kotlin metadata. Ordinary
+        /// class/type-parameter source text never supplies callback authority.
+        struct CallbackShape: Equatable {
+            let isNullable: Bool
+            let isComposable: Bool
+            let contextParameterCount: Int
+
+            var usesComposableABI: Bool { !isNullable && isComposable }
+            var usesInlineContextABI: Bool { !isNullable && !isComposable && contextParameterCount > 0 }
+        }
+
         let name: String?
         let sourceType: String
         let isVararg: Bool
         let hasDefaultValue: Bool
         var isCrossinline = false
         var isNoinline = false
+        let callbackShape: CallbackShape?
+
+        init(name: String?, sourceType: String, isVararg: Bool, hasDefaultValue: Bool,
+             isCrossinline: Bool = false, isNoinline: Bool = false, callbackShape: CallbackShape? = nil) {
+            self.name = name
+            self.sourceType = sourceType
+            self.isVararg = isVararg
+            self.hasDefaultValue = hasDefaultValue
+            self.isCrossinline = isCrossinline
+            self.isNoinline = isNoinline
+            self.callbackShape = callbackShape
+        }
     }
 
     let name: String
@@ -53,13 +76,12 @@ struct JVMKotlinFunction {
 
     var leadingParameterCount: Int { contextParameters.count + (receiver == nil ? 0 : 1) }
     var composableParameters: Set<Int> {
-        Set(parameters.indices.filter {
-            let sourceType = parameters[$0].sourceType
-            return sourceType.hasPrefix(ComposePlugin.jvmSourceAnnotationPrefix(composable: true))
-        })
+        Set(parameters.indices.filter { parameters[$0].callbackShape?.usesComposableABI == true })
     }
     var hasInlineContextCallback: Bool {
-        isInline && parameters.contains { $0.sourceType.hasPrefix("context(") && !$0.isCrossinline && !$0.isNoinline }
+        isInline && parameters.contains {
+            $0.callbackShape?.usesInlineContextABI == true && !$0.isCrossinline && !$0.isNoinline
+        }
     }
 }
 
@@ -565,8 +587,9 @@ struct JVMKotlinMetadataPayload {
                 guard !parameter.has(4), !parameter.has(6),
                       let name = try names.resolve(parameter.int32(2)), JVMPortableIdentifier.accepts(name),
                       let type = try types.resolve(parameter, inline: 3, indexed: 5),
-                      let sourceType = try Self.sourceType(type, types: types, names: names) else { return nil }
-                return .init(name: name, sourceType: sourceType, isVararg: false, hasDefaultValue: hasDefaultValue)
+                      let rendered = try Self.renderSourceType(type, types: types, names: names) else { return nil }
+                return .init(name: name, sourceType: rendered.text, isVararg: false, hasDefaultValue: hasDefaultValue,
+                             callbackShape: rendered.callbackShape)
             }
             guard fields.count == parameters.count else { continue }
             result.append(.init(descriptor: plan.descriptor, parameters: parameters, visibility: visibility))
@@ -588,8 +611,9 @@ struct JVMKotlinMetadataPayload {
                 guard !parameter.has(4), !parameter.has(6),
                       let name = try names.resolve(parameter.int32(2)), JVMPortableIdentifier.accepts(name),
                       let type = try types.resolve(parameter, inline: 3, indexed: 5),
-                      let sourceType = try Self.sourceType(type, types: types, names: names) else { return nil }
-                return .init(name: name, sourceType: sourceType, isVararg: false, hasDefaultValue: false)
+                      let rendered = try Self.renderSourceType(type, types: types, names: names) else { return nil }
+                return .init(name: name, sourceType: rendered.text, isVararg: false, hasDefaultValue: false,
+                             callbackShape: rendered.callbackShape)
             }
             guard !fields.isEmpty, fields.count == parameters.count else { return nil }
             return .init(descriptor: descriptor, parameters: parameters, visibility: "")
@@ -774,8 +798,9 @@ struct JVMKotlinMetadataPayload {
             let contextMessages = try function.messages(13)
             let contextTypes = try contextMessages.compactMap { try types.resolve($0, inline: 3, indexed: 5) }
             let contextParameters = try zip(contextMessages, contextTypes).compactMap { parameter, resolved -> JVMKotlinFunction.Parameter? in
-                guard let type = try Self.sourceType(resolved, types: types, names: names) else { return nil }
-                return .init(name: try names.resolve(parameter.int32(2)), sourceType: type, isVararg: false, hasDefaultValue: false)
+                guard let rendered = try Self.renderSourceType(resolved, types: types, names: names) else { return nil }
+                return .init(name: try names.resolve(parameter.int32(2)), sourceType: rendered.text,
+                             isVararg: false, hasDefaultValue: false, callbackShape: rendered.callbackShape)
             }
             guard contextParameters.count == contextMessages.count else { continue }
             let parameterMessages = try function.messages(6)
@@ -795,22 +820,24 @@ struct JVMKotlinMetadataPayload {
                 let flags = parameter.int32(1) ?? 0
                 let hasDefaultValue = flags & 2 != 0
                 if let vararg = try types.resolve(parameter, inline: 4, indexed: 6) {
-                    guard let element = try Self.sourceType(vararg, types: types, names: names) else {
+                    guard let element = try Self.renderSourceType(vararg, types: types, names: names) else {
                         valid = false
                         break
                     }
-                    parameters.append(JVMKotlinFunction.Parameter(name: parameterName, sourceType: element, isVararg: true, hasDefaultValue: hasDefaultValue))
-                    hasFunctionTypes = hasFunctionTypes || element.contains("->")
+                    parameters.append(JVMKotlinFunction.Parameter(name: parameterName, sourceType: element.text,
+                        isVararg: true, hasDefaultValue: hasDefaultValue, callbackShape: element.callbackShape))
+                    hasFunctionTypes = hasFunctionTypes || element.text.contains("->")
                     continue
                 }
                 guard let resolved = try types.resolve(parameter, inline: 3, indexed: 5),
-                      let type = try Self.sourceType(resolved, types: types, names: names) else {
+                      let rendered = try Self.renderSourceType(resolved, types: types, names: names) else {
                     valid = false
                     break
                 }
-                parameters.append(JVMKotlinFunction.Parameter(name: parameterName, sourceType: type, isVararg: false,
-                    hasDefaultValue: hasDefaultValue, isCrossinline: flags & 4 != 0, isNoinline: flags & 8 != 0))
-                hasFunctionTypes = hasFunctionTypes || type.contains("->")
+                parameters.append(JVMKotlinFunction.Parameter(name: parameterName, sourceType: rendered.text, isVararg: false,
+                    hasDefaultValue: hasDefaultValue, isCrossinline: flags & 4 != 0, isNoinline: flags & 8 != 0,
+                    callbackShape: rendered.callbackShape))
+                hasFunctionTypes = hasFunctionTypes || rendered.text.contains("->")
             }
             let isSuspend = flags & (1 << 13) != 0
             let isValueOperator = isValueClass && isOperator && receiver == nil && contextParameters.isEmpty
@@ -890,14 +917,28 @@ struct JVMKotlinMetadataPayload {
         names: JVMMetadataNames,
         depth: Int = 0
     ) throws -> String? {
+        try renderSourceType(resolved, types: types, names: names, depth: depth)?.text
+    }
+
+    private struct RenderedSourceType {
+        let text: String
+        var callbackShape: JVMKotlinFunction.Parameter.CallbackShape? = nil
+    }
+
+    private static func renderSourceType(
+        _ resolved: (type: ProtoFields, nullable: Bool),
+        types: TypeTable,
+        names: JVMMetadataNames,
+        depth: Int = 0
+    ) throws -> RenderedSourceType? {
         guard depth < 64 else { return nil }
         let (type, nullable) = resolved
         let suffix = nullable ? "?" : ""
         switch try names.resolve(type.int32(6)) {
-        case "kotlin/Any": return "kotlin.Any" + suffix
-        case "kotlin/String": return "kotlin.String" + suffix
-        case "kotlin/Unit": return "kotlin.Unit" + suffix
-        case "kotlin/Nothing": return "kotlin.Nothing" + suffix
+        case "kotlin/Any": return .init(text: "kotlin.Any" + suffix)
+        case "kotlin/String": return .init(text: "kotlin.String" + suffix)
+        case "kotlin/Unit": return .init(text: "kotlin.Unit" + suffix)
+        case "kotlin/Nothing": return .init(text: "kotlin.Nothing" + suffix)
         default: break
         }
         guard let name = try names.resolve(type.int32(6)) else {
@@ -906,7 +947,7 @@ struct JVMKotlinMetadataPayload {
                 ?? names.resolve(type.int32(9)).flatMap { value in
                     types.parameterNames.values.contains(value) ? value : nil
                 }
-            return name.map { "`\($0)`" + suffix }
+            return name.map { .init(text: "`\($0)`" + suffix) }
         }
         if let arity = functionArity(name) {
             let arguments = try type.messages(2)
@@ -962,7 +1003,9 @@ struct JVMKotlinMetadataPayload {
             let context = contextInputs.isEmpty ? "" : "context(" + contextInputs.joined(separator: ", ") + ") "
             let functionType = ComposePlugin.jvmSourceAnnotationPrefix(composable: isComposable) + context
                 + (isSuspendFunction ? "suspend " : "") + body
-            return nullable ? "(" + functionType + ")?" : functionType
+            return .init(text: nullable ? "(" + functionType + ")?" : functionType,
+                         callbackShape: .init(isNullable: nullable, isComposable: isComposable,
+                                              contextParameterCount: contextCount))
         }
         var base = sourceClassName(name)
         let arguments = try type.messages(2)
@@ -974,7 +1017,7 @@ struct JVMKotlinMetadataPayload {
             }
             base += "<" + rendered.joined(separator: ", ") + ">"
         }
-        return base + suffix
+        return .init(text: base + suffix)
     }
 
     private static func argumentSource(

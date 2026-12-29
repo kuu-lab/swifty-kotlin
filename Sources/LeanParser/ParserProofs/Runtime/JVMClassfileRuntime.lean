@@ -104,16 +104,32 @@ def parseEntries (count : Nat) (bytes : List UInt8) : Option (List PoolEntry × 
   let (entries, finish) ← DescriptionTransport.readMany (readEntry bytes.toByteArray) count 0
   some (entries, bytes.drop finish)
 
+private def appendEntry (out : ByteArray) (entry : PoolEntry) (indexed : Bool) : ByteArray :=
+  let framed := DescriptionTransport.pushU64LE
+    (DescriptionTransport.pushU64LE out entry.length) (if indexed then 1 else 0)
+  entry.foldl ByteArray.push framed
+
+-- Keep traversal stack-bounded even for a full 65,534-slot JVM pool.
+-- Like List.zip, stop at the shorter input without changing the count frame.
+private def appendEntriesLoop (out : ByteArray) : List PoolEntry → List Bool → ByteArray
+  | entry :: entries, indexed :: flags => appendEntriesLoop (appendEntry out entry indexed) entries flags
+  | _, _ => out
+
+private def appendEntries (out : ByteArray) (entries : List PoolEntry) (flags : List Bool) : ByteArray :=
+  appendEntriesLoop (DescriptionTransport.pushU64LE out entries.length) entries flags
+
 def encodeEntry : PoolEntry × Bool → List UInt8
-  | (entry, indexed) =>
-    u64LE entry.length ++ u64LE (if indexed then 1 else 0) ++ entry
+  | (entry, indexed) => (appendEntry ByteArray.empty entry indexed).toList
 
 def encodeEntries (entries : List PoolEntry) (flags : List Bool) : List UInt8 :=
-  u64LE entries.length ++ (entries.zip flags).flatMap encodeEntry
+  (appendEntries ByteArray.empty entries flags).toList
 
-def encodePlan : Option (List PoolEntry × List Bool) → List UInt8
-  | some (entries, flags) => u64LE 1 ++ encodeEntries entries flags
-  | none => u64LE 0
+private def encodePlanBytes : Option (List PoolEntry × List Bool) → ByteArray
+  | some (entries, flags) => appendEntries (DescriptionTransport.pushU64LE ByteArray.empty 1) entries flags
+  | none => DescriptionTransport.pushU64LE ByteArray.empty 0
+
+def encodePlan (plan : Option (List PoolEntry × List Bool)) : List UInt8 :=
+  (encodePlanBytes plan).toList
 
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
@@ -127,7 +143,7 @@ def run (input : ScanInput) : ScanResult :=
     let (count, next) ← DescriptionTransport.readU64 input.bytes 0
     let (entries, _) ← DescriptionTransport.readMany (readEntry input.bytes) count next
     return entries
-  ⟨packOutput (encodePlan (entries.bind seedPlan))⟩
+  ⟨DescriptionTransport.packByteArray (encodePlanBytes (entries.bind seedPlan))⟩
 
 end ParserProofs.Runtime.JVMConstantPoolSeeding
 
