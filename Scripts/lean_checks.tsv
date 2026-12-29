@@ -257,6 +257,7 @@ sema	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
 sema	^CompilerCoreSemaTests\.NominalSupertypeDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.FieldAnnotationStorageTests/
 sema	^CompilerCoreSemaTests\.CoroutineBuilderResolutionTests/
+sema	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(funInterfaceWithTwoAbstractFunctionsIsRejected|funInterfaceWithZeroAbstractFunctionsIsRejected|funInterfaceWithOneAbstractFunctionIsAccepted)\(	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
 sema	^CompilerCoreSemaTests\.FoldUninferredAccumulatorInferenceTests/
 sema	^CompilerCoreSemaTests\.ImplicitIntegerCoercionTests/
 sema	^CompilerCoreSemaTests\.ImplicitItUsageLeanTests/
