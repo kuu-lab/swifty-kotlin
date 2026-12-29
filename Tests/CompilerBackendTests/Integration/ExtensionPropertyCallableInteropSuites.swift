@@ -6,8 +6,7 @@ import Testing
 struct GenericExtensionPropertyInvocationTests {
     private let expected = "typed\n8\n2\nnominal\n8\n42\necho\n9\ntyped\ntyped\nchanged\nchanged\nidentity\nprefix\nchanged\nnull\nreads:3\nchanged\nreads:4\nchanged\ndirect\nbound\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ncaptured\n"
     private func fixture() throws -> String {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        let repository = backendIntegrationRepositoryRoot(from: #filePath)
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/generic_extension_property_invocation.kt"), encoding: .utf8)
     }
 
@@ -143,8 +142,7 @@ import Testing
 struct ExtensionCallablePropertyTests {
     private let expected = "7\n8\ngetters:2\n9\nreceiver;getter;arg;\n11\n16\n16\ntyped\n42\n20\n99\n7\n22\n22\nnull\nabsent:\n10\n8\n"
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
     private func fixture() throws -> String {
         try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/extension_property_callback_invocation.kt"), encoding: .utf8)
