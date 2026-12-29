@@ -51,8 +51,7 @@ struct QualifiedSingletonInitializationTests {
         }
         """
         let expected = "AQI=\nAQID\nAQI=\nQ\ntrue\nQI\ntrue\nQIC\ntrue\n7\nQIC\nQIC\ntrue\nQIC\ntrue\ntrue\ntrue\n"
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let producerPath = directory.appendingPathComponent("Producer.kt").path
         let consumerPath = directory.appendingPathComponent("Consumer.kt").path

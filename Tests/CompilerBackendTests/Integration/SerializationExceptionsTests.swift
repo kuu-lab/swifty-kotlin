@@ -16,8 +16,7 @@ struct SerializationExceptionsTests {
 
     @Test
     func publicExceptionContractsMatchTheJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("exceptions.kt").path
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
@@ -36,8 +35,7 @@ struct SerializationExceptionsTests {
 
     @Test
     func aSeparateLibraryPreservesTheExceptionTypePropertiesAndCause() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
