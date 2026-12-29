@@ -86,16 +86,16 @@ enum JVMFrameworkClasspathExposureRules {
     static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] =
         plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
 
+    static func excludesPlannerOwnedMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
+        plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
+    }
+
     static let supertypeArgumentRewrites: [JVMClasspathSupertypeArgumentRewriteRule] =
         plugins.flatMap { $0.jvmClasspathSupertypeArgumentRewriteRules }
 
     static func rewriteSupertypeArguments(parent: String, arguments: [String]) -> [String]? {
         guard let rule = supertypeArgumentRewrites.first(where: { $0.parent == parent }) else { return nil }
         return arguments.map { rule.replacements[$0] ?? $0 }
-    }
-
-    static func excludesPlannerOwnedMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
-        plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
     }
 
     static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
