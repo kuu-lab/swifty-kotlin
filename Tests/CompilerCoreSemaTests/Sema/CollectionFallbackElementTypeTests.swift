@@ -154,11 +154,15 @@ struct CollectionFallbackElementTypeTests {
 
     @Test
     func setClassificationDistinguishesCanonicalMutableAndForeignNames() throws {
-        let fixture = Fixture()
-        let names = KnownCompilerNames(interner: fixture.interner)
         func classify(_ components: [String], fqName: [String]? = nil) throws -> (Bool, Bool) {
+            // Distinct nominal fixtures with an empty FQName must not share
+            // a symbol table: define reuses an existing matching nominal.
+            let fixture = Fixture()
+            let names = KnownCompilerNames(interner: fixture.interner)
             let id = fixture.symbol(components, fqName: fqName)
             let symbol = try #require(fixture.sema.symbols.symbol(id))
+            #expect(symbol.name == fixture.interner.intern(components.last!))
+            #expect(symbol.fqName == (fqName ?? components).map(fixture.interner.intern))
             return (names.isSetLikeSymbol(symbol), names.isMutableSetSymbol(symbol))
         }
 
