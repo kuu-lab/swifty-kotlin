@@ -143,4 +143,33 @@ struct WriterBufferedTypedOwnershipTests {
             #expect(sema.bindings.callBinding(for: expression)?.chosenCallee == wide)
         }
     }
+
+    @Test func samePackageUserFunctionIsNotConvertedIntoRuntimeFallback() throws {
+        let path = "/virtual/WriterBuffering.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let userFile = ctx.sourceManager.addFile(path: path, contents: Data("""
+            package kotlin.io
+
+            import java.io.Writer
+            import java.io.BufferedWriter
+
+            public fun Writer.buffered(bufferSize: Int): BufferedWriter = this as BufferedWriter
+            """.utf8))
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlin", "io", "buffered"].map(ctx.interner.intern)
+        let sized = sema.symbols.lookupAll(fqName: name).filter {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.intType]
+        }
+        let authored = try #require(sized.first {
+            sema.symbols.symbol($0)?.declSite?.start.file == userFile
+        })
+        #expect(!sema.symbols.isSyntheticStubSymbol(authored))
+        #expect(sema.symbols.externalLinkName(for: authored) == nil)
+        let runtime = try #require(sized.first {
+            sema.symbols.externalLinkName(for: $0) == "__kk_writer_buffered"
+        })
+        #expect(runtime != authored)
+    }
+
 }
