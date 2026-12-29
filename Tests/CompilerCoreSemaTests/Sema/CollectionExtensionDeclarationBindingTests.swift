@@ -120,32 +120,50 @@ struct CollectionRandomDeclarationBindingTests {
             }
         )
         let owner = package + [interner.intern("Collection")]
-        #expect(queried == Set(["random", "randomOrNull"].map(interner.intern)))
+        #expect(queried == Set([interner.intern("randomOrNull")]))
         #expect(symbols.lookup(fqName: owner + [interner.intern("random")]) == nil)
         #expect(symbols.lookup(fqName: owner + [interner.intern("randomOrNull")]) == nil)
         let containsAll = try #require(symbols.lookup(fqName: owner + [interner.intern("containsAll")]))
         #expect(symbols.externalLinkName(for: containsAll) == "__kk_collection_containsAll")
     }
 
-    @Test
-    func noStdlibRetainsRuntimeFallbacks() throws {
+    @Test(arguments: [false, true])
+    func noStdlibRequiresRandomDeclarationButRetainsRandomOrNullFallback(isJVM: Bool) throws {
         let ctx = makeContextFromSource("""
         fun explicit(values: Collection<Int>): Int = values.random()
-        fun Collection<Int>.implicit(): Int? = randomOrNull()
-        """, includeStdlib: false)
+        fun Collection<Int>.implicit(): Int = random()
+        fun explicitNullable(values: Collection<Int>): Int? = values.randomOrNull()
+        fun Collection<Int>.implicitNullable(): Int? = randomOrNull()
+        fun lexical(values: Collection<Int>): String {
+            fun Collection<Int>.random(): String = "local"
+            return values.random()
+        }
+        """, emit: isJVM ? .jvmJar : .kirDump, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let errors = ctx.errorDiagnostics
+        #expect(errors.map(\.code).sorted() == ["KSWIFTK-SEMA-0023", "KSWIFTK-SEMA-0024"])
+        #expect(errors.allSatisfy { $0.message.contains("'random'") })
         let sema = try #require(ctx.sema)
         let collection = try #require(ctx.symbol("kotlin.collections.Collection"))
+        #expect(sema.symbols.lookupAll(fqName: ["kotlin", "collections", "Collection", "random"].map(ctx.interner.intern)).isEmpty)
         let selected = try calls(in: ctx)
-        #expect(selected.count == 2)
-        for call in selected {
+        let nullableCalls = selected.filter { $0.name == "randomOrNull" }
+        #expect(nullableCalls.count == 2)
+        for call in nullableCalls {
             let binding = try #require(sema.bindings.callBinding(for: call.id))
             #expect(sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
             #expect(binding.parameterMapping.isEmpty)
             #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == collection)
-            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == "kk_list_\(call.name)")
+            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == "kk_list_randomOrNull")
         }
+        let randomCalls = selected.filter { $0.name == "random" }
+        #expect(randomCalls.count == 3)
+        let lexical = randomCalls.compactMap { sema.bindings.callBinding(for: $0.id) }
+        #expect(lexical.count == 1)
+        let binding = try #require(lexical.first)
+        #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(binding.parameterMapping.isEmpty)
+        #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.returnType == sema.types.stringType)
     }
 
     private func calls(in ctx: CompilationContext) throws -> [(id: ExprID, name: String, arity: Int)] {
