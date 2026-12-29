@@ -112,6 +112,29 @@ import Testing
 @Suite
 struct SequenceProvenanceFactsTests {
     @Test
+    func staticUnsignedSeedStaysAfterLiteralCopyPropagation() {
+        let interner = StringInterner()
+        let (ctx, types, _) = makeKIRContextWithSema(interner: interner)
+        let arena = KIRArena()
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let nullable = arena.appendTemporary(type: types.makeNullable(types.ulongType))
+        let intersection = arena.appendTemporary(type: types.make(.intersection([types.nullableNothingType, types.ulongType])))
+        let alias = arena.appendTemporary(type: nil)
+        let results = (0..<3).map { _ in arena.appendTemporary(type: nil) }
+        let calls = zip([nullable, intersection, alias], results).map { value, result in
+            KIRInstruction.call(callee: lookup.kkOpRangeToName, arguments: [value, value], result: result, canThrow: false)
+        }
+        let function = KIRFunction(symbol: SymbolID(rawValue: 1000), name: interner.intern("probe"),
+            params: [], returnType: types.unitType, body: [.copy(from: nullable, to: alias)] + calls + [.returnUnit],
+            isSuspend: false, isInline: false)
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        CollectionLiteralLoweringSupport().collectInitialCollectionExprIDs(function: function, lookup: lookup,
+            arena: arena, sema: ctx.sema, interner: interner, state: &state)
+        #expect(state.rangeExprIDs == Set(results.map(\.rawValue)))
+        #expect(state.ulongRangeExprIDs == Set(results.prefix(2).map(\.rawValue)))
+    }
+
+    @Test
     func accumulationPlanPreservesTrackingAndArgumentCount() throws {
         typealias Planner = LeanSequenceAccumulationRewritePlanner
         for operation in Planner.Operation.allCases {
