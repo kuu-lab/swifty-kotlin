@@ -427,12 +427,12 @@ extension CallTypeChecker {
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
 
         if calleeName == knownNames.windowed, isListReceiver, !isSequenceReceiver,
-           !safeCall, !isSuperReceiver,
+           !isSuperReceiver,
            let options = driver.compilationContext?.options,
            !options.includeStdlib, options.stdlibLibraryPath == nil, !options.emit.isJVM
         {
             return bindBootstrapListWindowed(
-                id, args: args, receiverElementType: receiverElementType,
+                id, args: args, receiverElementType: receiverElementType, safeCall: safeCall,
                 ctx: ctx, locals: &locals
             )
         }
@@ -764,14 +764,21 @@ extension CallTypeChecker {
     }
 
     private func bindBootstrapListWindowed(
-        _ id: ExprID, args: [CallArgument], receiverElementType: TypeID,
+        _ id: ExprID, args: [CallArgument], receiverElementType: TypeID, safeCall: Bool,
         ctx: TypeInferenceContext, locals: inout LocalBindings
     ) -> TypeID? {
         let sema = ctx.sema
         let names = KnownCompilerNames(interner: ctx.interner)
+        let range: SourceRange
+        switch ctx.ast.arena.expr(id) {
+        case let .memberCall(_, _, explicitTypes, _, site),
+             let .safeMemberCall(_, _, explicitTypes, _, site):
+            guard explicitTypes.isEmpty else { return nil }
+            range = site
+        default:
+            return nil
+        }
         guard ctx.builderInference == nil,
-              case let .memberCall(_, _, explicitTypes, _, range) = ctx.ast.arena.expr(id),
-              explicitTypes.isEmpty,
               let plan = BootstrapListWindowedArguments.resolve(
                   args: args, callRange: range, ast: ctx.ast, sema: sema, interner: ctx.interner
               ),
@@ -816,8 +823,9 @@ extension CallTypeChecker {
         let result = makeSyntheticListType(
             symbols: sema.symbols, types: sema.types, interner: ctx.interner, elementType: element
         )
-        sema.bindings.bindExprType(id, type: result)
-        return result
+        let final = safeCall ? sema.types.makeNullable(result) : result
+        sema.bindings.bindExprType(id, type: final)
+        return final
     }
 
     func hasApplicableScopedCollectionExtension(
