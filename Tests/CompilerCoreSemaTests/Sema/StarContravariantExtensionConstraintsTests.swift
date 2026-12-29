@@ -26,14 +26,16 @@ struct StarContravariantExtensionConstraintsTests {
             fun acceptsIn(s: Sink<in Int>, b: Read<Int>) { s.write(b) }
             """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         let sema = try #require(context.sema)
-        let receiverWrites = sema.bindings.callBindings.values.compactMap { binding -> FunctionSignature? in
+        let receiverWrites = sema.bindings.callBindings.values.compactMap { binding -> [TypeID]? in
             guard let callee = sema.symbols.symbol(binding.chosenCallee),
-                  callee.fqName.map(context.interner.resolve) == ["write"]
+                  callee.fqName.map(context.interner.resolve) == ["write"],
+                  sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType != nil
             else { return nil }
-            return sema.symbols.functionSignature(for: binding.chosenCallee)
+            return binding.substitutedTypeArguments
         }
         #expect(receiverWrites.count == 8)
-        #expect(receiverWrites.allSatisfy { $0.receiverType != nil })
+        #expect(receiverWrites.filter { $0 == [sema.types.nothingType] }.count == 6)
+        #expect(receiverWrites.filter { $0 == [sema.types.intType] }.count == 2)
         try LoweringPhase().run(context)
         #expect(!context.diagnostics.hasError)
     }
