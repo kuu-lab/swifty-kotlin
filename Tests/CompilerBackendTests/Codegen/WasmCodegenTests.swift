@@ -3629,7 +3629,6 @@ struct WasmCodegenTests {
     @Test
     func emptyStringSplitProducesUTF16FieldsAndBoundaryEmpties() throws {
         let arena = KIRArena(), type = TypeSystem().anyType
-        let interner = StringInterner()
         var declarations: [KIRDeclID] = []
         func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
             let result = arena.appendExpr(.unit)
