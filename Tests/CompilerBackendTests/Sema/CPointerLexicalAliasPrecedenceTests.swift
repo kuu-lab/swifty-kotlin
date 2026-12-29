@@ -53,6 +53,7 @@ struct CPointerLexicalAliasPrecedenceTests {
         let ast = try #require(ctx.ast)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         var chosenByWidth: [String: Set<SymbolID>] = [:]
+        var checked = 0
         for declaration in ast.sortedFiles.flatMap(\.topLevelDecls) {
             guard case let .funDecl(function) = ast.arena.decl(declaration),
                   ctx.interner.resolve(function.name).hasPrefix("apple"),
@@ -68,7 +69,9 @@ struct CPointerLexicalAliasPrecedenceTests {
             #expect(sema.symbols.isSourceBackedSymbol(chosen))
             let width = name.contains("UByte") ? "UByte" : "Byte"
             chosenByWidth[width, default: []].insert(chosen)
+            checked += 1
         }
+        #expect(checked == 6)
         #expect(chosenByWidth.keys.sorted() == ["Byte", "UByte"])
         #expect(chosenByWidth.values.allSatisfy { $0.count == 1 })
     }
