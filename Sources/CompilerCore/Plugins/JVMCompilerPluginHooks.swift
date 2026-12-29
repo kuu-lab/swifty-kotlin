@@ -35,6 +35,12 @@ struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
     let typeArguments: [String]
 }
 
+/// An exact parent type's Kotlin metadata argument substitutions.
+struct JVMClasspathSupertypeArgumentRewriteRule: Equatable, Sendable {
+    let parent: String
+    let replacements: [String: String]
+}
+
 /// A plugin-owned synthetic source slot. The state value is always a FileID,
 /// local to one JVMClasspathIndex and never shared across compilations.
 struct JVMPluginFileStateKey: Hashable, Sendable {
@@ -140,6 +146,14 @@ enum JVMFrameworkClasspathExposureRules {
 
     static func excludesPlannerOwnedMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
         plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
+    }
+
+    static let supertypeArgumentRewrites: [JVMClasspathSupertypeArgumentRewriteRule] =
+        plugins.flatMap { $0.jvmClasspathSupertypeArgumentRewriteRules }
+
+    static func rewriteSupertypeArguments(parent: String, arguments: [String]) -> [String]? {
+        guard let rule = supertypeArgumentRewrites.first(where: { $0.parent == parent }) else { return nil }
+        return arguments.map { rule.replacements[$0] ?? $0 }
     }
 
     static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {

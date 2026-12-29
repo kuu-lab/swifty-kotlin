@@ -90,6 +90,9 @@ public class LocalDateTime private constructor(
         return of(date.plusDays(days + additionalDay), LocalTime.ofNanoOfDay(nanoOfDay))
     }
 
+    private fun minusTimeParts(days: Long, remainder: Long): LocalDateTime =
+        if (remainder == 0L) plusTimeParts(-days, 0L) else plusTimeParts(-days - 1L, javaTimeNanosPerDay - remainder)
+
     public fun plus(period: Period): LocalDateTime = of(date.plus(period), time)
 
     public fun plus(duration: Duration): LocalDateTime =
@@ -100,19 +103,26 @@ public class LocalDateTime private constructor(
     public fun minus(duration: Duration): LocalDateTime =
         minusSeconds(duration.seconds).minusNanos(duration.nano.toLong())
 
-    public fun minusYears(years: Long): LocalDateTime = plusYears(-years)
+    public fun minusYears(years: Long): LocalDateTime =
+        if (years == Long.MIN_VALUE) plusYears(Long.MAX_VALUE).plusYears(1L) else plusYears(-years)
 
-    public fun minusMonths(months: Long): LocalDateTime = plusMonths(-months)
+    public fun minusMonths(months: Long): LocalDateTime =
+        if (months == Long.MIN_VALUE) plusMonths(Long.MAX_VALUE).plusMonths(1L) else plusMonths(-months)
 
-    public fun minusWeeks(weeks: Long): LocalDateTime = plusWeeks(-weeks)
+    public fun minusWeeks(weeks: Long): LocalDateTime =
+        if (weeks == Long.MIN_VALUE) plusWeeks(Long.MAX_VALUE).plusWeeks(1L) else plusWeeks(-weeks)
 
-    public fun minusDays(days: Long): LocalDateTime = plusDays(-days)
+    public fun minusDays(days: Long): LocalDateTime =
+        if (days == Long.MIN_VALUE) plusDays(Long.MAX_VALUE).plusDays(1L) else plusDays(-days)
 
-    public fun minusHours(hours: Long): LocalDateTime = plusHours(-hours)
+    public fun minusHours(hours: Long): LocalDateTime =
+        minusTimeParts(javaTimeFloorDiv(hours, 24L), javaTimeFloorMod(hours, 24L) * javaTimeNanosPerHour)
 
-    public fun minusMinutes(minutes: Long): LocalDateTime = plusMinutes(-minutes)
+    public fun minusMinutes(minutes: Long): LocalDateTime =
+        minusTimeParts(javaTimeFloorDiv(minutes, 1_440L), javaTimeFloorMod(minutes, 1_440L) * javaTimeNanosPerMinute)
 
-    public fun minusSeconds(seconds: Long): LocalDateTime = plusSeconds(-seconds)
+    public fun minusSeconds(seconds: Long): LocalDateTime =
+        minusTimeParts(javaTimeFloorDiv(seconds, javaTimeSecondsPerDay), javaTimeFloorMod(seconds, javaTimeSecondsPerDay) * javaTimeNanosPerSecond)
 
     public fun minusNanos(nanos: Long): LocalDateTime =
         if (nanos == Long.MIN_VALUE) plusNanos(Long.MAX_VALUE).plusNanos(1L) else plusNanos(-nanos)

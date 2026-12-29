@@ -317,6 +317,7 @@ public inline operator fun <K, V> Map<out K, V>.plus(map: Map<out K, V>): Map<K,
 
 @Suppress("UNCHECKED_CAST")
 public operator fun <K, V> Map<out K, V>.plus(pairs: Iterable<Pair<K, V>>): Map<K, V> {
+    if (isEmpty()) return pairs.toMap()
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         result[entry.key] = entry.value
@@ -341,6 +342,7 @@ public operator fun <K, V> Map<out K, V>.plus(pairs: Sequence<Pair<K, V>>): Map<
 
 @Suppress("UNCHECKED_CAST")
 public operator fun <K, V> Map<out K, V>.plus(pairs: Array<out Pair<K, V>>): Map<K, V> {
+    if (isEmpty()) return pairs.toMap()
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         result[entry.key] = entry.value

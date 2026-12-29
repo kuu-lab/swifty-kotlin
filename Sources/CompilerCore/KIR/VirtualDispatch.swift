@@ -1,3 +1,5 @@
+import RuntimeABI
+
 private typealias VirtualDispatchOwnerKind = LeanBindings.VirtualDispatch.OwnerKind
 private typealias VirtualDispatchInterfaceReceiver = LeanBindings.VirtualDispatch.InterfaceReceiver
 
@@ -33,6 +35,18 @@ func resolveVirtualDispatchKind(
     guard let ownerID = sema.symbols.parentSymbol(for: callee),
           let owner = sema.symbols.symbol(ownerID)
     else { return nil }
+    // An inherited runtime ABI method on a final opaque factory handle has
+    // no Kotlin object vtable. Keep this decision in the shared resolver so
+    // ordinary/safe calls, callable references and imported bodies agree.
+    if let receiverTypeID,
+       case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverTypeID)),
+       ownerID != receiver.classSymbol,
+       let link = sema.symbols.externalLinkName(for: callee),
+       RuntimeABISpec.byName[link] != nil,
+       CallLowerer.isFinalRuntimeFactoryHandleNominal(receiver.classSymbol, sema: sema, interner: interner)
+    {
+        return nil
+    }
     let ownerKind = virtualDispatchOwnerKind(owner)
     let rangeOwner = ownerKind == .nominalClass
         && !privateMember && !unownedExtension && !rangeReceiver

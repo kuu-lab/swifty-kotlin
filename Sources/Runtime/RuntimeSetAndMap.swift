@@ -287,27 +287,39 @@ public func kk_collection_isEmpty(_ collRaw: Int) -> Int {
 
 @_cdecl("__kk_collection_containsAll")
 public func kk_collection_containsAll(_ collRaw: Int, _ elementsRaw: Int) -> Int {
+    kk_collection_containsAll_checked(collRaw, elementsRaw, nil)
+}
+
+@_cdecl("__kk_collection_containsAll_checked")
+public func kk_collection_containsAll_checked(
+    _ collRaw: Int,
+    _ elementsRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    var pins: [RuntimeForeignCallbackPin] = []
+    defer { withExtendedLifetime(pins) {} }
+    let argumentRunsUserCode = runtimeCollectionValues(from: elementsRaw) == nil
     let contains: (Int) -> Int
     if let range = runtimeRangeBox(from: collRaw) {
         contains = { runtimeRangeContains(range, $0) }
     } else if let list = runtimeListBox(from: collRaw) {
-        let membership = runtimeCollectionMembership(collRaw, values: list.values)
+        let values = list.values
+        if argumentRunsUserCode { pins = runtimePinValues(values) }
+        let membership = runtimeCollectionMembership(collRaw, values: values)
         contains = { membership($0) ? 1 : 0 }
     } else if let set = runtimeSetBox(from: collRaw) {
         contains = { set.contains(rawValue: $0) ? 1 : 0 }
     } else if let array = runtimeArrayBox(from: collRaw) {
+        if argumentRunsUserCode { pins = runtimePinValues(array.values) }
         let elementSet = Set(array.values.lazy.map { RuntimeElementKey(value: $0.legacyRawValue) })
         contains = { elementSet.contains(RuntimeElementKey(value: $0)) ? 1 : 0 }
     } else {
         contains = { _ in 0 }
     }
-    let iteratorRaw = kk_list_iterator(elementsRaw)
-    while kk_list_iterator_hasNext(iteratorRaw) != 0 {
-        if contains(kk_list_iterator_next(iteratorRaw)) == 0 {
-            return 0
-        }
+    let containsEvery = runtimeForEachArgumentValue(from: elementsRaw, outThrown: outThrown) {
+        contains($0.legacyRawValue) != 0
     }
-    return 1
+    return containsEvery ? 1 : 0
 }
 
 
@@ -420,42 +432,35 @@ private func runtimeMutableSetFilter(
         if runtimeThrowIfReadOnlySet(set, outThrown) {
             return 0
         }
-        if let collectionValues = runtimeCollectionValues(from: collectionRaw) {
-            let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-            let originalCount = set.count
-            _ = set.removeAll { contains($0.legacyRawValue) == removeMatches }
+        let originalCount = set.count
+        if removeMatches, !set.sorted, runtimeCollectionValues(from: collectionRaw) == nil,
+           let argumentSize = runtimeSourceCollectionSize(collectionRaw, outThrown: outThrown),
+           outThrown?.pointee ?? 0 == 0, originalCount > argumentSize
+        {
+            let completed = runtimeForEachArgumentValue(from: collectionRaw, outThrown: outThrown) { value in
+                _ = set.remove(rawValue: value.legacyRawValue)
+                return true
+            }
+            guard completed else { return 0 }
             return set.count != originalCount ? 1 : 0
         }
-
+        guard outThrown?.pointee ?? 0 == 0 else { return 0 }
         var thrown = 0
-        if removeMatches {
-            let destinationSize = set.count
-            guard let sourceSize = runtimeSourceCollectionSize(collectionRaw, outThrown: &thrown) else { return 0 }
-            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-            if destinationSize > sourceSize {
-                var modified = false
-                _ = try runtimeVisitSourceIterableValues(from: collectionRaw) { value in
-                    if set.remove(rawValue: value.legacyRawValue) { modified = true }
-                }
-                return modified ? 1 : 0
-            }
+        let values = set.values
+        let modCount = set.modCount
+        let mask = runtimeRejectionMask(
+            by: collectionRaw, count: values.count, retain: !removeMatches, thrown: &thrown,
+            valueAt: { values[$0] },
+            isModified: { set.count != originalCount || set.modCount != modCount }
+        )
+        if let mask, mask.contains(true) {
+            set.removeElements(values, mask: mask)
         }
-        var modified = false
-        var expectedModCount = set.modCount
-        for value in set.values {
-            guard let contains = runtimeSourceCollectionContains(collectionRaw, value: value, outThrown: &thrown) else {
-                return modified ? 1 : 0
-            }
-            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-            guard set.modCount == expectedModCount else {
-                throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
-            }
-            if contains == removeMatches, set.remove(rawValue: value.legacyRawValue) {
-                modified = true
-                expectedModCount = set.modCount
-            }
+        if mask == nil || thrown != 0 {
+            runtimePropagateFilterFailure(thrown, outThrown: outThrown)
+            return 0
         }
-        return modified ? 1 : 0
+        return set.count != originalCount ? 1 : 0
     }
 }
 

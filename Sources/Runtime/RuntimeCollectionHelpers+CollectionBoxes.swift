@@ -298,42 +298,17 @@ func runtimeCheckedCollectionConversionValues(
         return outThrown.pointee == 0 ? [] : nil
     }
     var values: [RuntimeValue] = []
+    var pins = [RuntimeForeignCallbackPin(root: iterator)]
+    defer { withExtendedLifetime(pins) {} }
     while true {
         let hasNext = kk_iterator_hasNext(iterator, outThrown)
         guard outThrown.pointee == 0 else { return nil }
         if hasNext == 0 { return values }
         let element = kk_iterator_next(iterator, outThrown)
         guard outThrown.pointee == 0 else { return nil }
+        pins.append(RuntimeForeignCallbackPin(root: element))
         values.append(runtimeSourceIteratorValue(element, iteratorRaw: iterator))
     }
-}
-
-func runtimeVisitSourceIterableValues(
-    from rawValue: Int, visit: (RuntimeValue) throws -> Void
-) throws -> Bool {
-    var thrown = 0
-    let iterator = runtimeSourceIterableIterator(rawValue, outThrown: &thrown)
-    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-    guard let iterator else { return false }
-    while true {
-        let hasNext = kk_iterator_hasNext(iterator, &thrown)
-        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-        if hasNext == 0 { return true }
-        let element = kk_iterator_next(iterator, &thrown)
-        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-        try visit(runtimeSourceIteratorValue(element, iteratorRaw: iterator))
-    }
-}
-
-func runtimeSourceListBulkValues(from rawValue: Int) throws -> [RuntimeValue]? {
-    var thrown = 0
-    guard runtimeSourceCollectionSize(rawValue, outThrown: &thrown) != nil else { return nil }
-    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-    var values: [RuntimeValue] = []
-    guard try runtimeVisitSourceIterableValues(from: rawValue, visit: { values.append($0) }) else {
-        return nil
-    }
-    return values
 }
 
 func runtimeIterableValues(from rawValue: Int) -> [RuntimeValue]? {
