@@ -207,7 +207,14 @@ extension BuildASTPhase {
         {
             oracle |= 8
         }
-        if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) { oracle |= 32 }
+        if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) {
+            switch first.kind {
+            case .keyword(.catch), .keyword(.finally):
+                if KotlinParser.endsWithOpenTryBlock(previousTail) { oracle |= 32 }
+            default:
+                oracle |= 32
+            }
+        }
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
