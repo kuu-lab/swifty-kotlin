@@ -236,13 +236,9 @@ struct ExplicitImportResolutionTests {
         """
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
-        let stdlibArtifact: String?
-        TestStdlibCache.shared.prepare()
-        stdlibArtifact = CompilerOptions.defaultStdlibLibraryPath
         let ctx = makeCompilationContext(
             inputs: [path],
             includeStdlib: false,
-            stdlibLibraryPath: stdlibArtifact,
             allowDefaultStdlibLibrary: false
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
@@ -304,7 +300,11 @@ struct ExplicitImportResolutionTests {
         """
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = try context(inputs: [path], useArtifact: true)
+        let ctx = makeCompilationContext(
+            inputs: [path],
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
         let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
