@@ -138,6 +138,16 @@ enum CLIParser {
         "--android-keystore", "--android-key-alias", "--android-store-pass", "--android-key-pass",
     ]
 
+    private static func removingRepeatedFiles(_ paths: [String]) -> [String] {
+        var seen: Set<String> = []
+        return paths.filter { path in
+            let url = URL(fileURLWithPath: path)
+            let fileNumber = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber
+            let normalizedPath = url.standardizedFileURL.path
+            return seen.insert("\(fileNumber?.stringValue ?? "")\0\(normalizedPath)").inserted
+        }
+    }
+
     static func parse(
         args: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -518,9 +528,11 @@ enum CLIParser {
             throw CLIParseError.androidOptionsRequireDEXOrAPK("\(flag) requires --emit dex or apk")
         }
 
+        android.javaSources = removingRepeatedFiles(android.javaSources)
+
         let options = CompilerOptions(
             moduleName: moduleName,
-            inputs: inputPaths,
+            inputs: removingRepeatedFiles(inputPaths),
             outputPath: outputPath,
             emit: emitMode,
             searchPaths: searchPaths,
