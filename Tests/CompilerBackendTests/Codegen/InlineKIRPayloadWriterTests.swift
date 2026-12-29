@@ -89,9 +89,12 @@ struct InlineKIRPayloadWriterTests {
                         at: library, includingPropertiesForKeys: [.isRegularFileKey]
                     ))
                     var files: [String: Data] = [:]
+                    let rootPrefix = library.resolvingSymlinksInPath().path + "/"
                     for case let file as URL in enumerator {
                         guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
-                        files[String(file.path.dropFirst(library.path.count + 1))] = try Data(contentsOf: file)
+                        let canonicalPath = file.resolvingSymlinksInPath().path
+                        try #require(canonicalPath.hasPrefix(rootPrefix))
+                        files[String(canonicalPath.dropFirst(rootPrefix.count))] = try Data(contentsOf: file)
                     }
                     let payloads = files.filter { $0.key.hasPrefix("inline-kir/") }.values
                     #expect(payloads.count == 4)
