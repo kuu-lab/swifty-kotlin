@@ -99,7 +99,7 @@ struct JVMClassReader {
     var classes: [Int: Int] = [:]
     var constants: [Int: JVMFieldConstant] = [:]
     var descriptorCache: JVMDescriptorCache?
-    struct Invalid: Error {}
+    typealias Invalid = JVMClassfileFormatError
 
     mutating func u1() throws -> UInt8 { UInt8(try readWord(.u1)) }
     mutating func u2() throws -> UInt16 { UInt16(try readWord(.u2)) }
@@ -1002,7 +1002,7 @@ final class JVMDescriptorCache {
         do {
             return try JVMDescriptor.parse(descriptor)
         } catch JVMDescriptorDecoder.Failure.malformed {
-            throw JVMClassReader.Invalid()
+            throw JVMClassfileFormatError()
         }
     }
 
