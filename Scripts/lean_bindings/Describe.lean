@@ -93,6 +93,7 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
         throwError "borrowedQueryScan requires a bounded scalar result"
       return (parameters, value.toString)
     | .app (.const io _) (.const value []) =>
+      if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
       unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit].contains value do
         throwError "borrowedQueryScan requires a bounded IO result"
       return (parameters, "IO " ++ value.toString)
@@ -110,7 +111,9 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       (parameters == ["USize", "UInt8", "USize", "USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "Bool", "UInt32", "UInt32"] && result == "Bool" &&
-      queryParameters == ["USize", "UInt8", "UInt32", "UInt32", "USize"] && queryResult == "UInt64") do
+      queryParameters == ["USize", "UInt8", "UInt32", "UInt32", "USize"] && queryResult == "UInt64") ||
+      (parameters == ["USize"] && result == "IO UInt64" &&
+      queryParameters == ["USize", "UInt8"] && queryResult == "BaseIO UInt8") do
     throwError "borrowedQueryScan requires an audited explicit operation/callback IO shape"
   let query := Json.mkObj [("function", toJson callbackName.toString),
     ("parameters", toJson queryParameters), ("result", toJson queryResult)]

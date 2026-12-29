@@ -150,6 +150,7 @@ def nextScope (context : USize) : BaseIO (Option (ScopeKind × Bool)) := do
     | 5 => some (.starImport, hasMatches)
     | _ => none
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.ClassifierLookupFFI.compute ParserProofs.Runtime.ClassifierLookupFFI.query
 @[export kswiftk_lean_classifier_lookup_compute]
 def compute (context : USize) : IO UInt64 := do
   let winner ← select {

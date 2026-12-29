@@ -771,17 +771,15 @@ extension LeanParser {
         case defaultImport = 5
     }
 
-    private typealias ClassifierQuery = @convention(c) (UnsafeRawPointer, UInt8) -> UInt8
-    private typealias ClassifierEntry = @convention(c) (UnsafeRawPointer, ClassifierQuery) -> UInt64
-    private static let classifierLookupEntry = featureSymbol(
-        "kswiftk_lean_parser_classifier_lookup", as: ClassifierEntry.self
+    private static let classifierLookupEntry = ClassifierLookupBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func classifierLookup(query: (ClassifierLookupQuery) -> UInt8) -> ClassifierLookupWinner? {
         guard let entry = classifierLookupEntry else { return nil }
         return withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { context in
-                let winner = entry(context) { context, operation in
+                let winner = entry.call(context) { context, operation in
                     let query = context.assumingMemoryBound(to: ((ClassifierLookupQuery) -> UInt8).self).pointee
                     return query(ClassifierLookupQuery(rawValue: operation)!)
                 }
