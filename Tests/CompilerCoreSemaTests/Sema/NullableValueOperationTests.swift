@@ -397,7 +397,7 @@ struct NullableLocalIncrementAssignmentTypeTests {
             value = C()
             --value
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -416,7 +416,7 @@ struct NullableLocalIncrementAssignmentTypeTests {
             var value: C = C()
             --value
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0303", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0303", atLeast: true)], includeStdlib: false)
 
         let incrementAssignmentErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0303")
         #expect(incrementAssignmentErrors.count == 2, "\(ctx.diagnostics.diagnostics)")
