@@ -23,7 +23,6 @@ public final class CompilationContext: @unchecked Sendable {
     public internal(set) var jvmProgram: JVMProgram?
     var stdlibSemaSnapshot: StdlibSemaSnapshot?
     var jvmImports: JVMClasspathIndex?
-    var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
     /// Injected JVM declarations eligible for the legacy text operation planner.
     package var jvmTextOperationFallbackFiles: Set<FileID> = []
     var jvmStdlibDeclarationFiles: Set<FileID> = []
