@@ -1483,6 +1483,7 @@ QUERY_RESULTS = {
     "IO UInt32": ("uint32_t", "UInt32", "lean_box_uint32"),
     "UInt64": ("uint64_t", "UInt64", None),
     "UInt8": ("uint8_t", "UInt8", None),
+    "Bool": ("uint8_t", "UInt8", None),
     "BaseIO UInt8": ("uint8_t", "UInt8", None),
 }
 
@@ -1728,6 +1729,16 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.TestSuiteHooksFFI.compute": (
+        "TestSuiteHooksBorrowedMultiQueryScan", "kswiftk_lean_parser_test_suite_hooks",
+        "kswiftk_lean_test_suite_hooks_compute", ["USize", "Bool"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.TestSuiteHooksFFI.readFlags", "kswiftk_lean_test_suite_hook_flags", ["USize"], "UInt8"),
+            ("ParserProofs.Runtime.TestSuiteHooksFFI.nameLT", "kswiftk_lean_test_suite_hook_name_lt", ["USize", "USize"], "Bool"),
+            ("ParserProofs.Runtime.TestSuiteHooksFFI.write", "kswiftk_lean_test_suite_hook_write", ["UInt64"], "IO Unit"),
+        ],
+        ["words", "arg0", "arg1", "state", "query1", "output", "capacity"], "UnsafeRawPointer", "const void *",
+    ),
     "ParserProofs.Runtime.LocalOperatorExtensionFFI.compute": (
         "LocalOperatorExtensionBorrowedMultiQueryScan", "kswiftk_lean_parser_local_operator_extension",
         "kswiftk_lean_local_operator_extension_compute", ["USize", "UInt8", "UInt8"], "IO UInt64",
@@ -1833,6 +1844,7 @@ BORROWED_WORD_QUERY_INPUTS = {
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.NominalLayoutOrderFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt32>", "UInt32"),
     "ParserProofs.Runtime.CallableReferenceTargetFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt32>?", "UInt32"),
+    "ParserProofs.Runtime.TestSuiteHooksFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt8>", "UInt8"),
 }
 
 # A buffer may have fixed-width rows followed by a second counted region.
@@ -1842,9 +1854,9 @@ BORROWED_WORD_QUERY_ROW_TAILS = {
 }
 
 def borrowed_word_query_names(word_type):
-    if word_type not in ("UInt32", "UInt64"):
+    if word_type not in ("UInt8", "UInt32", "UInt64"):
         raise ValueError(f"unsupported borrowed word type: {word_type}")
-    suffix = "_u32" if word_type == "UInt32" else ""
+    suffix = {"UInt8": "_u8", "UInt32": "_u32", "UInt64": ""}[word_type]
     return QUERY_C_TYPES[word_type], "kswiftk_borrowed_query_words" + suffix, "kswiftk_borrowed_query_read_word" + suffix
 
 
@@ -1863,6 +1875,7 @@ def borrowed_word_query_helper(word_type):
 # buffer. The final Lean count must agree with the number actually written.
 BORROWED_WORD_QUERY_OUTPUTS = {
     "ParserProofs.Runtime.LocalOperatorExtensionFFI.compute": (1, "UnsafeMutablePointer<UInt64>?"),
+    "ParserProofs.Runtime.TestSuiteHooksFFI.compute": (2, "UnsafeMutablePointer<UInt64>"),
 }
 
 BORROWED_WORD_OUTPUT_HELPER = [

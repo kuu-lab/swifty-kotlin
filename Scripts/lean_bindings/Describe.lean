@@ -173,7 +173,10 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
           shapes == #[(["USize", "USize"], "UInt32"), (["USize"], "IO UInt8"),
             (["USize", "UInt8", "UInt32"], "IO UInt8"), (["USize", "UInt32"], "IO Bool")] ||
           parameters == ["USize", "USize", "UInt8", "UInt8"] && result == "IO UInt64" &&
-          shapes == #[(["USize", "USize", "USize"], "UInt8"), (["USize", "UInt64"], "IO Unit")] do
+          shapes == #[(["USize", "USize", "USize"], "UInt8"), (["USize", "UInt64"], "IO Unit")] ||
+          parameters == ["USize", "USize", "Bool"] && result == "IO UInt64" &&
+          shapes == #[(["USize", "USize"], "UInt8"), (["USize", "USize", "USize"], "Bool"),
+            (["USize", "UInt64"], "IO Unit")] do
         throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
       pure []
     | some transform =>
@@ -204,7 +207,8 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
   if env.getModuleIdxFor? thirdName != env.getModuleIdxFor? operationName then
     throwError "borrowedMultiQueryScan transform or callback must belong to the operation's imported module"
   let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo thirdName).type
-  if inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool" then
+  if (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
+      (inputs == ["USize", "UInt64"] && output == "IO Unit") then
     describeBorrowedMultiQueries fn #[first, second, third] none
   else
     describeBorrowedMultiQueries fn #[first, second] (some third)
