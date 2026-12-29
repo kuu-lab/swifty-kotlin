@@ -591,6 +591,11 @@ enum WasmRuntimeHelpers {
     )
 
     private static let fixedArityHelpers: [String: Int] = [
+        "__kk_array_list_new_checked": 1,
+        "__kk_throwable_captureStackTrace": 1,
+        "__kk_array_new_same_component": 2,
+        "kk_array_op_cast": 3,
+        "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_string_codePointCount": 1,
@@ -789,6 +794,7 @@ enum WasmRuntimeHelpers {
             || kfunctionModifierFlagMasks[name] != nil || name == "kk_callable_ref_tag_kproperty"
             || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
+            || noOpRuntimeCallees.contains(name)
             || channelResultHelperArities[name] != nil
             || instantAccessorOffsets[name] != nil
             || ktypeParameterNameGetters.contains(name)
@@ -869,14 +875,17 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_iterable_element_at_or_null": .elementAtOrNull,
     ]
 
+    static let noOpRuntimeCallees: Set<String> = ["__kk_reflection_member_set_identity"]
+    static let identityRuntimeCallees: Set<String> = ["__kk_throwable_captureStackTrace"]
+
     static func emittedBody(
         for name: String,
         argumentCount: Int,
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         if name == "__kk_wasm_decimal_parse_exact" {
-            return WasmDecimalParserBody.bytes
+            return WasmFunctionBody(bytes: WasmDecimalParserBody.bytes)
         }
         if let mask = kclassMetadataFlagMasks[name] {
             guard argumentCount == 1 else {
@@ -888,6 +897,14 @@ enum WasmRuntimeHelpers {
             return finish(code: &code, extraLocals: 1)
         }
         var code = WasmCode()
+        if noOpRuntimeCallees.contains(name) {
+            code.i64Const(0)
+            return finish(code: &code, extraLocals: 0)
+        }
+        if identityRuntimeCallees.contains(name) {
+            code.localGet(0)
+            return finish(code: &code, extraLocals: 0)
+        }
         if let tag = charsetTags[name] {
             code.i64Const(Int64(tag))
             return finish(code: &code, extraLocals: 0)
@@ -946,7 +963,7 @@ enum WasmRuntimeHelpers {
 
     private typealias EmittedBodyGroup = (
         String, inout WasmCode, Int, WasmModuleContext, inout WasmStubReason, inout Bool
-    ) -> [UInt8]?
+    ) -> WasmFunctionBody?
 
     private static func emittedAllocationAndArrayBody(
         _ name: String,
@@ -955,7 +972,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "$__kk_wasm_alloc":
@@ -1040,6 +1057,29 @@ enum WasmRuntimeHelpers {
                 code.end()
             }
             emitArrayNewBody(&code, ctx: ctx)
+        case "__kk_array_list_new_checked":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Illegal Capacity: ")
+            code.localGet(0)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+            code.end()
+            emitNewMutableList(&code, ctx: ctx)
+        case "__kk_array_new_same_component":
+            extraLocals = 2
+            emitArrayNewSameComponentBody(&code, ctx: ctx)
+        case "kk_array_op_cast":
+            extraLocals = 0
+            emitArrayOpCastBody(&code, ctx: ctx, fallback: "kk_op_cast")
+        case "kk_array_op_safe_cast":
+            extraLocals = 0
+            emitArrayOpCastBody(&code, ctx: ctx, fallback: "kk_op_safe_cast")
         case "kk_array_of":
             extraLocals = 0
             code.localGet(0)
@@ -1261,7 +1301,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "__kk_bytearrayinputstream_new":
@@ -1420,7 +1460,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "__kk_string_writer_new_default":
@@ -1724,7 +1764,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "__kk_set_iterator_checked":
@@ -2131,7 +2171,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "kk_instant_from_epoch_seconds":
@@ -2484,7 +2524,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "kk_lazy_new":
@@ -3035,7 +3075,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
@@ -3283,7 +3323,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "__kk_wasm_string_upper", "__kk_wasm_string_lower",
@@ -3535,7 +3575,7 @@ enum WasmRuntimeHelpers {
         context ctx: WasmModuleContext,
         failureReason: inout WasmStubReason,
         isHandled: inout Bool
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
         case "kk_min_float", "kk_max_float", "kk_min_double", "kk_max_double":
@@ -3835,7 +3875,7 @@ enum WasmRuntimeHelpers {
 
     static func emittedSystemExitProcessBody(
         argumentCount: Int, context ctx: WasmModuleContext
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         guard ctx.isWASI, argumentCount == 1 else { return nil }
         var code = WasmCode()
         code.localGet(0)
@@ -3847,7 +3887,7 @@ enum WasmRuntimeHelpers {
         return finish(code: &code, extraLocals: 0)
     }
 
-    static func finish(code: inout WasmCode, extraLocals: Int) -> [UInt8] {
+    static func finish(code: inout WasmCode, extraLocals: Int) -> WasmFunctionBody {
         var body = WasmCode()
         if extraLocals > 0 {
             body.u(1)
@@ -3858,7 +3898,7 @@ enum WasmRuntimeHelpers {
         }
         body.append(code)
         body.op(WasmOpcode.end)
-        return body.bytes
+        return WasmFunctionBody(bytes: body.bytes, directCallees: body.directCallees)
     }
 
     /// IEEE remainder selects the nearest integer quotient, with ties to even.

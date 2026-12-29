@@ -141,11 +141,20 @@ enum WasmOpcode {
     static let blockVoid: UInt8 = 0x40
 }
 
+struct WasmFunctionBody {
+    var bytes: [UInt8]
+    var directCallees: [Int] = []
+}
+
 struct WasmCode {
     var bytes: [UInt8] = []
+    private(set) var directCallees: [Int] = []
 
     mutating func op(_ opcode: UInt8) { bytes.append(opcode) }
-    mutating func append(_ other: WasmCode) { bytes.append(contentsOf: other.bytes) }
+    mutating func append(_ other: WasmCode) {
+        bytes.append(contentsOf: other.bytes)
+        directCallees.append(contentsOf: other.directCallees)
+    }
 
     mutating func u(_ value: UInt64) {
         bytes.append(contentsOf: wasmUnsignedLEB128(value))
@@ -166,7 +175,11 @@ struct WasmCode {
         op(WasmOpcode.truncSatPrefix); u(WasmOpcode.memoryCopySubopcode); u(0); u(0)
     }
     mutating func i32Const(_ value: Int32) { op(WasmOpcode.i32Const); s(Int64(value)) }
-    mutating func call(_ index: Int) { op(WasmOpcode.call); u(UInt64(index)) }
+    mutating func call(_ index: Int) {
+        op(WasmOpcode.call)
+        u(UInt64(index))
+        directCallees.append(index)
+    }
     mutating func callIndirect(_ typeIndex: Int) {
         op(WasmOpcode.callIndirect); u(UInt64(typeIndex)); u(0)
     }
@@ -315,6 +328,7 @@ final class WasmModule {
     private var imports: [(module: String, name: String, typeIndex: Int)] = []
     private var functionEntries: [(typeIndex: Int, name: String)] = []
     private var bodyByLocalFunctionIndex: [Int: [UInt8]] = [:]
+    private var directCalleesByFunction: [Int: [Int]] = [:]
     private var globals: [(mutable: Bool, initValue: Int64, name: String)] = []
     private var globalIndexByName: [String: Int] = [:]
     private var exports: [(name: String, kind: WasmExternalKind, index: Int)] = []
@@ -347,8 +361,20 @@ final class WasmModule {
         return index
     }
 
-    func setBody(_ bytes: [UInt8], forFunctionIndex index: Int) {
-        bodyByLocalFunctionIndex[index - imports.count] = bytes
+    func setBody(_ body: WasmFunctionBody, forFunctionIndex index: Int) {
+        bodyByLocalFunctionIndex[index - imports.count] = body.bytes
+        directCalleesByFunction[index] = body.directCallees
+    }
+
+    func functionsReachedByDirectCalls(from roots: [Int]) -> Set<Int> {
+        var reached = Set(roots)
+        var pending = roots
+        while let index = pending.popLast() {
+            for callee in directCalleesByFunction[index] ?? [] where reached.insert(callee).inserted {
+                pending.append(callee)
+            }
+        }
+        return reached
     }
 
     func addGlobal(initialValue: Int64 = 0, name: String) -> Int {
