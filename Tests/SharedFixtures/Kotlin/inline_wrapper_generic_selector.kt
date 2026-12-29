@@ -12,6 +12,10 @@ inline fun piped(transform: (Int) -> Int): Int = 5.let(transform) + 1
 
 inline fun leastByName(selector: (Int) -> String): Int? = listOf(3, 1, 2).minByOrNull(selector)
 
+inline fun pipedNullable(t: (Int) -> Int?): Int? = 5.let(t)
+
+fun forwardedPipedNullable(t: (Int) -> Int?): Int? = pipedNullable(t)
+
 fun forwardedLeastBy(selector: (Int) -> Int): Int? = leastBy(selector)
 
 fun forwardedGreatestBy(selector: (Int) -> Long): Int? = greatestBy(selector)
@@ -40,4 +44,6 @@ fun main() {
     println(forwardedGreatestKey { it * 1.5 })
     println(forwardedPiped { it * 2 })
     println(leastByName { "k${5 - it}" })
+    println(forwardedPipedNullable { null })
+    println(forwardedPipedNullable { it * 3 })
 }
