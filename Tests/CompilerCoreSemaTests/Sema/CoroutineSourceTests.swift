@@ -626,3 +626,92 @@ struct CoroutineNameSourceTests {
         }
     }
 }
+
+
+@Suite
+struct CoroutineContextCancelDeclarationTests {
+    @Test
+    func bareContextDoesNotInventCancellationMembers() throws {
+        for imports in ["", "import kotlin.coroutines.cancellation.cancel"] {
+            let ctx = makeContextFromSource("""
+            import kotlin.coroutines.CoroutineContext
+            \(imports)
+            fun ordinary(ctx: CoroutineContext) { ctx.cancel() }
+            fun safe(ctx: CoroutineContext?) { ctx?.cancel() }
+            """, includeStdlib: false)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.hasError)
+            let sema = try #require(ctx.sema)
+            let owner = ["kotlin", "coroutines", "CoroutineContext", "cancel"].map(ctx.interner.intern)
+            #expect(sema.symbols.lookupAll(fqName: owner).isEmpty)
+            let package = ["kotlin", "coroutines", "cancellation", "cancel"].map(ctx.interner.intern)
+            #expect(!sema.symbols.lookupAll(fqName: package).contains {
+                sema.symbols.functionSignature(for: $0)?.receiverType != nil
+            })
+        }
+    }
+
+    @Test
+    func declaredContextExtensionOwnsOrdinaryAndSafeCalls() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.coroutines.CoroutineContext
+        fun CoroutineContext.cancel(): String = "custom"
+        fun CoroutineContext.cancel(reason: String): String = reason
+        fun ordinary(ctx: CoroutineContext): String = ctx.cancel()
+        fun safe(ctx: CoroutineContext?): String? = ctx?.cancel()
+        fun safeWithArgument(ctx: CoroutineContext?): String? = ctx?.cancel("reason")
+        """, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let extensions = sema.symbols.lookupAll(fqName: [ctx.interner.intern("cancel")])
+        let zero = try #require(extensions.first {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes.isEmpty == true
+        })
+        let one = try #require(extensions.first {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 1
+        })
+        for (name, selected) in [("ordinary", zero), ("safe", zero), ("safeWithArgument", one)] {
+            let function = try findKIRFunction(named: name, in: kir, interner: ctx.interner)
+            #expect(function.body.contains { instruction in
+                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbol == selected
+            })
+        }
+    }
+
+    @Test
+    func bundledContextCancellationUsesItsDeclaredExtension() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.coroutines.CoroutineContext
+        import kotlinx.coroutines.CancellationException
+        import kotlinx.coroutines.cancel
+        fun standard(ctx: CoroutineContext) { ctx.cancel() }
+        fun explicitCause(ctx: CoroutineContext, cause: CancellationException) { ctx.cancel(cause) }
+        fun nullable(ctx: CoroutineContext?) { ctx?.cancel() }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let package = ["kotlinx", "coroutines"].map(ctx.interner.intern)
+        let selected = try #require(sema.symbols.lookupAll(fqName: package + [ctx.interner.intern("cancel")]).first {
+            guard let receiver = sema.symbols.functionSignature(for: $0)?.receiverType,
+                  case let .classType(type) = sema.types.kind(of: receiver),
+                  let owner = sema.symbols.symbol(type.classSymbol) else { return false }
+            return owner.fqName == ["kotlin", "coroutines", "CoroutineContext"].map(ctx.interner.intern)
+        })
+        #expect(sema.symbols.isSourceBackedSymbol(selected))
+        let signature = try #require(sema.symbols.functionSignature(for: selected))
+        #expect(signature.valueParameterHasDefaultValues == [true])
+        let bindings = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: ctx) }
+        #expect(bindings.count == 3)
+        #expect(bindings.allSatisfy { $0.value.chosenCallee == selected })
+
+        let explicit = try findKIRFunction(named: "explicitCause", in: kir, interner: ctx.interner)
+        #expect(explicit.body.contains { instruction in
+            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+            return symbol == selected
+        })
+    }
+
+}

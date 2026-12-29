@@ -32,7 +32,6 @@ extension DataFlowSemaPhase {
         registerEmptyCoroutineContextStub(context: &context)
         registerCoroutineTestStubs(context: &context)
         registerCoroutineSyncStubs(context: &context)
-        registerCoroutineCancellationExtension(context: &context)
     }
 
 }

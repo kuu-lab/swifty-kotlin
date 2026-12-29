@@ -403,26 +403,6 @@ extension CallLowerer {
             return result
         }
 
-        if callee == "cancel",
-           let receiverType = sema.bindings.exprTypes[receiverExpr],
-           isCoroutineContextReceiverType(receiverType, sema: sema, interner: interner)
-        {
-            let receiverID = driver.lowerExpr(
-                receiverExpr,
-                shared: shared,
-                emit: &instructions
-            )
-            let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.unitType
-            let result = arena.appendTemporary(type: resultType
-            )
-            let loweredArgs: [KIRExprID] = args.count == 1
-                ? [driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)]
-                : []
-            let runtimeCallee = interner.intern(args.isEmpty ? "kk_context_cancel_no_cause" : "kk_context_cancel")
-            instructions.append(.call(callee: runtimeCallee, arguments: [receiverID] + loweredArgs, result: result, canThrow: false))
-            return result
-        }
-
         if let chosen = sema.bindings.callBindings[exprID]?.chosenCallee,
            sema.symbols.symbol(chosen)?.fqName == ["kotlin", "reflect", "full", "findAnnotation"].map(interner.intern),
            let receiverType = sema.bindings.exprTypes[receiverExpr],
