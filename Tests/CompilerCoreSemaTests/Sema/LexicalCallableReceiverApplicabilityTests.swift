@@ -99,9 +99,9 @@ struct LexicalCallableReceiverApplicabilityTests {
             val reduce: Sequence<Int>.((Int,Int)->Int)->String = { "right" }
             return xs.reduce { a:Int,b:Int -> a+b }
         }
-        fun declaration(xs:Sequence<Int>, reduce:Sequence<Int>.((Int,Int)->Int)->String):Int {
+        fun declaration(xs:Sequence<Int>, reduce:Sequence<Int>.((Int,Int)->Int)->String, operation:(Int,Int)->Int):Int {
             fun Sequence<Int>.reduce(op:(Int,Int)->Int):Int = op(1,2)
-            return xs.reduce { a,b -> a+b }
+            return xs.reduce(operation)
         }
         class RealMember {
             fun reduce(op:(Int,Int)->Int):Int=op(2,3)
