@@ -25,6 +25,33 @@ private fun caseDurationNegationBounds() {
     }
 }
 
+private fun printDurationProduct(seconds: Long, nanos: Long, multiplicand: Long) {
+    try {
+        val product = java.time.Duration.ofSeconds(seconds, nanos).multipliedBy(multiplicand)
+        println(product.getSeconds())
+        println(product.getNano())
+    } catch (_: ArithmeticException) {
+        println("arithmetic")
+    }
+}
+
+private fun caseDurationProductBounds() {
+    printDurationProduct(-3_074_457_345_618_258_603L, 999_999_999L, 3L)
+    printDurationProduct(0L, 999_999_999L, Long.MAX_VALUE)
+    printDurationProduct(0L, 999_999_999L, Long.MIN_VALUE)
+    printDurationProduct(-1L, 0L, Long.MIN_VALUE)
+    printDurationProduct(-1L, 1L, Long.MIN_VALUE)
+    printDurationProduct(-1L, 999_999_999L, Long.MIN_VALUE)
+    printDurationProduct(Long.MIN_VALUE, 1L, 2L)
+    printDurationProduct(Long.MAX_VALUE, 999_999_999L, 2L)
+    printDurationProduct(-4_611_686_018_427_387_904L, 0L, 2L)
+    printDurationProduct(-4_611_686_018_427_387_905L, 500_000_000L, 2L)
+    printDurationProduct(-4_611_686_018_427_387_905L, 499_999_999L, 2L)
+    printDurationProduct(4_611_686_018_427_387_903L, 500_000_000L, 2L)
+    printDurationProduct(1L, 500_000_000L, -3L)
+    printDurationProduct(-2L, 250_000_000L, 7L)
+}
+
 private fun caseJavaLangWrapperStaticSurface() {
     println("[java_lang_wrapper_static_surface]")
     println(java.lang.Float.parseFloat("1.5"))
@@ -249,6 +276,8 @@ fun main() {
     caseMathStarImport()
     println("[DurationSecondShifts]")
     caseDurationSecondShifts()
+    println("[DurationProductBounds]")
+    caseDurationProductBounds()
 }
 
 private fun printInstantFactoryNormalization(seconds: Long, nanos: Long) {
