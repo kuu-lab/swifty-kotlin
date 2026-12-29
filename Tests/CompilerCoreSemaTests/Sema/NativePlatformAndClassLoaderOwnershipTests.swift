@@ -171,7 +171,9 @@ struct NativeClassLoaderSourceOwnershipTests {
                     let signature = try #require(sema.symbols.functionSignature(for: method.id))
                     if arity == 0 {
                         #expect(method.fqName.map(ctx.interner.resolve) == ["java", "lang", "getSystemClassLoader"])
-                        #expect(signature.returnType == sema.symbols.propertyType(for: owner))
+                        #expect(sema.types.kind(of: signature.returnType) == .classType(ClassType(
+                            classSymbol: owner, args: [], nullability: .nonNull
+                        )))
                     } else {
                         #expect(sema.symbols.parentSymbol(for: method.id) == owner)
                         #expect(sema.types.nullability(of: signature.returnType) == .nullable)
