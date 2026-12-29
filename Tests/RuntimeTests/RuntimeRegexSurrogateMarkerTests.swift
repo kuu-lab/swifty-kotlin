@@ -29,7 +29,7 @@ struct RuntimeRegexSurrogateMarkerTests {
 
     private func findFirst(_ regexRaw: Int, units: [UInt16]) -> Int {
         withRuntimeTestScopedFlatString(kotlinString(units)) { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
         }
     }
 

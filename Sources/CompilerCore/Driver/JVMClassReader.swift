@@ -140,7 +140,7 @@ struct JVMClassReader {
         guard let signature, signature.first == "<", let colon = signature.firstIndex(of: ":"),
               method.result.referenceName != nil, !method.isConstructor else { return nil }
         let name = String(signature[signature.index(after: signature.startIndex)..<colon])
-        guard JVMProgramBuilder.isIdentifier(name) else { return nil }
+        guard JVMPortableIdentifier.accepts(name) else { return nil }
         let bound = method.result.descriptor
         let classType = "Ljava/lang/Class<T\(name);>;"
         for separator in [":", "::"] {

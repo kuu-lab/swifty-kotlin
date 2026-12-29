@@ -336,13 +336,13 @@ extension LeanParser {
         let profileWord = result.profile
         let reason: String
         switch code {
-        case 0, 1:
-            guard let version = Int(exactly: versionWord), version == 1 || version == 2 else {
+        case 1:
+            guard let version = Int(exactly: versionWord), version == 2 else {
                 preconditionFailure("Lean stdlib artifact compatibility evaluation returned an invalid version")
             }
             return LeanStdlibArtifactCompatibility.Outcome(formatVersion: version, reason: nil)
         case 2:
-            reason = "manifest formatVersion must be 1 or 2"
+            reason = "manifest formatVersion must be 2 (obsolete stdlib artifact; rebuild with a compatible compiler)"
         case 3:
             reason = "manifest moduleName must be KSwiftKStdlib"
         case 4:

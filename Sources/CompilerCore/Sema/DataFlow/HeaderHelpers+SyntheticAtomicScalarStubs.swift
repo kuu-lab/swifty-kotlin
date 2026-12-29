@@ -3,7 +3,7 @@ extension DataFlowSemaPhase {
     /// Prefer the source's actual mutable getter/setter pair. Imported
     /// accessor metadata may still be lazy; inspect only this matching member
     /// after materialization, never a whole package or a name-only match.
-    private func registerAtomicValuePropertyUnlessOwned(
+    func registerRuntimeBackedValuePropertyUnlessOwned(
         ownerSymbol: SymbolID,
         valueType: TypeID,
         getterLinkName: String,
@@ -30,7 +30,7 @@ extension DataFlowSemaPhase {
         }
         if !importedProperties.isEmpty,
            symbols.deferWorkUntilImportedMemberMaterializes(at: fqName, work: { [self] in
-               registerAtomicValuePropertyUnlessOwned(
+               registerRuntimeBackedValuePropertyUnlessOwned(
                    ownerSymbol: ownerSymbol, valueType: valueType, getterLinkName: getterLinkName,
                    symbols: symbols, interner: interner
                )
@@ -99,7 +99,7 @@ extension DataFlowSemaPhase {
         )
 
         if includeValueProperty {
-            registerAtomicValuePropertyUnlessOwned(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: symbol,
                 valueType: valueType,
                 getterLinkName: "\(prefix)_load",
@@ -326,7 +326,7 @@ extension DataFlowSemaPhase {
         )
 
         if includeValueProperty {
-            registerAtomicValuePropertyUnlessOwned(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: atomicRefSymbol,
                 valueType: typeParamType,
                 getterLinkName: "\(externalLinkPrefix)_load",
