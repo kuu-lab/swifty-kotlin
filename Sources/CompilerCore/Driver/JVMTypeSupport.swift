@@ -365,7 +365,7 @@ extension JVMProgramBuilder {
         }
         return try zip(symbols, declarations).map { symbol, decl in
             let name = context.interner.resolve(decl.name)
-            guard Self.isIdentifier(name) else { throw JVMFrontendError(message: "JVM type parameter needs an ASCII name.") }
+            guard JVMPortableIdentifier.accepts(name) else { throw JVMFrontendError(message: "JVM type parameter needs an ASCII name.") }
             let bounds = sema.symbols.typeParameterUpperBounds(for: symbol)
             let boundSignatures = try bounds.enumerated().map { index, bound in
                 let source = decl.upperBounds.count == bounds.count ? decl.upperBounds[index] : nil

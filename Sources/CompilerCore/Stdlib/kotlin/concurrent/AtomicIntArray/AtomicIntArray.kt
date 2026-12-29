@@ -7,6 +7,9 @@ import kotlin.internal.KsSymbolName
 @SinceKotlin("1.9")
 @ExperimentalStdlibApi
 public class AtomicIntArray private constructor() {
+    public val size: Int
+        get() = __kkAtomicIntArraySize(this)
+
     public fun loadAt(index: Int): Int {
         checkIndex(index)
         return __kk_load(index)
@@ -74,6 +77,9 @@ public class AtomicIntArray private constructor() {
         return builder.toString()
     }
 }
+
+@KsSymbolName("kk_atomic_int_array_size")
+private external fun __kkAtomicIntArraySize(array: AtomicIntArray): Int
 
 @KsSymbolName("__kk_atomic_int_array_load")
 private external fun AtomicIntArray.__kk_load(index: Int): Int

@@ -120,6 +120,32 @@ struct StringInternerTests {
         #expect(Array(interner.resolve(composedID).utf16) == Array(composed.utf16))
     }
 
+    @Test func testInternNonASCIINames() {
+        let interner = StringInterner()
+        let names = ["名前", "名称", "naïve", "naive", "𝒙", "𝒚", "a\u{0}b", "a\u{0}c"]
+        let ids = names.map(interner.intern)
+
+        #expect(Set(ids).count == names.count)
+        #expect(names.map(interner.intern) == ids)
+        #expect(ids.map(interner.resolve) == names)
+    }
+
+    @Test func testInternMatchesBridgedAndNativeStrings() {
+        func bridged(_ text: String) -> String {
+            let units = Array(text.utf16)
+            return NSString(characters: units, length: units.count) as String
+        }
+        let interner = StringInterner()
+        let text = "a longer non-ASCII name é"
+        let other = "a longer non-ASCII name è"
+
+        let bridgedID = interner.intern(bridged(text))
+
+        #expect(interner.intern(text) == bridgedID)
+        #expect(interner.intern(bridged(text)) == bridgedID)
+        #expect(interner.intern(bridged(other)) != bridgedID)
+    }
+
     @Test func testInternSpecialCharacters() {
         let interner = StringInterner()
         let input = "hello\nworld\ttab"

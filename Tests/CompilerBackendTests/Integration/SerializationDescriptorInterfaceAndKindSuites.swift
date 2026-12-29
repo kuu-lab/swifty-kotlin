@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct SerializationDescriptorTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -16,8 +15,7 @@ struct SerializationDescriptorTests {
 
     @Test
     func interfaceDefaultsOverridesAndIterablesMatchTheJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("descriptor.kt").path
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
@@ -28,16 +26,14 @@ struct SerializationDescriptorTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: output)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
 
     @Test
     func aSeparateLibraryPreservesInterfaceAndIteratorDispatch() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -90,8 +86,7 @@ struct SerializationDescriptorTests {
 
     @Test
     func capturedInterfacePropertiesUseTheSelectedReceiver() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appendingPathComponent("captured-property").path
         let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/captured_interface_property_receiver.kt").path
@@ -100,8 +95,7 @@ struct SerializationDescriptorTests {
             target: defaultTargetTriple(), optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: output)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "2:2:2:7:100\n4\n5\n9:9:9:7:100\n11\n12\n")
     }
@@ -110,8 +104,7 @@ struct SerializationDescriptorTests {
 @Suite(.serialized)
 struct SerializationKindsTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -120,8 +113,7 @@ struct SerializationKindsTests {
 
     @Test
     func allKindsMatchTheJVMReference() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("kinds.kt").path
         try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
@@ -132,16 +124,14 @@ struct SerializationKindsTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: output)
         #expect(result.exitCode == 0)
         #expect(result.stdout == (try fixture("expected")))
     }
 
     @Test
     func aSeparateLibraryPreservesKindIdentityDispatchAndType() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))

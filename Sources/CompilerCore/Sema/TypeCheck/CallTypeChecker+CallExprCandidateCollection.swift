@@ -339,12 +339,21 @@ extension CallTypeChecker {
                 // method against the lexical receiver that owns it.
                 for lexicalReceiverType in ctx.outerReceiverTypes.reversed().map(\.type) {
                     let outerType = sema.types.makeNonNullable(lexicalReceiverType)
-                    guard let outerClassSymbol = driver.helpers.nominalSymbol(
+                    let outerClassSymbol: SymbolID? = if let nominal = driver.helpers.nominalSymbol(
                         of: outerType,
                         types: sema.types
-                    ) else {
-                        continue
+                    ) {
+                        nominal
+                    } else if case .primitive = sema.types.kind(of: outerType) {
+                        // Primitive TypeIDs carry ordinary members on their
+                        // nominal compiler class anchors, not classType IDs.
+                        driver.helpers.allNominalSymbols(
+                            of: outerType, types: sema.types, symbols: sema.symbols, interner: interner
+                        ).first
+                    } else {
+                        nil
                     }
+                    guard let outerClassSymbol else { continue }
                     let outerCandidates = driver.helpers.collectMemberFunctionCandidates(
                         named: calleeName,
                         receiverType: outerType,

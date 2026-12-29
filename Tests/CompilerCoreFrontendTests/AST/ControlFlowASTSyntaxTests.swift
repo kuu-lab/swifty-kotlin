@@ -176,7 +176,7 @@ struct ControlFlowParenthesisRequirementTests {
                 && $0.message == "Expected parenthesized condition after '\(keyword)'."
         })
         let expectedToken = try #require(hasCurrentToken ? tokens.last : tokens.first)
-        #expect(diagnostic.range == expectedToken.range)
+        #expect(diagnostic.primaryRange == expectedToken.range)
     }
 
     @Test(arguments: [
@@ -218,7 +218,7 @@ struct ControlFlowParenthesisRequirementTests {
         let expectedToken = try #require(atClosingParenthesis
             ? tokens.last(where: { $0.kind == .symbol(.rParen) })
             : tokens.first)
-        #expect(diagnostic.range == expectedToken.range)
+        #expect(diagnostic.primaryRange == expectedToken.range)
     }
 
     @Test(arguments: [
@@ -446,6 +446,100 @@ struct CatchParameterLongTryTests {
         }
         #expect(clauses.map { $0.paramName.map { lexed.interner.resolve($0) } } == ["e"])
         #expect(clauses.first?.paramType != nil)
+    }
+}
+
+@Suite
+struct EmptyDoWhileBodyTests {
+    @Test(arguments: [
+        "do while (n++ < 3); while (n++ < 5) {}",
+        "do while (n++ < 3);\n while (n++ < 5) {}",
+        "do\n while (n++ < 3)\n while (n++ < 5)\n n++",
+        "do /* empty */\n\n while (n++ < 3)\n while (n++ < 5) {}",
+        "do { n++ } while (n < 3)\n while (n < 5) { n++ }",
+        "do {\n n++\n }\n while (n < 3)\n while (n < 5) n++",
+        "outer@ do { n++ } while (n < 3)\n while (n < 5) { n++ }",
+        "do n++ while (n < 3)\n while (n < 5) { n++ }",
+        "do\n n++\n while (n < 3)\n n++\n while (n < 5) { n++ }",
+        "run {\n do { n++ } while (n < 3)\n n++\n while (n < 5) { n++ }\n }",
+        "run {\n do n++ while (n < 1)\n while (n < 3)\n n++\n }",
+        "run {\n do { n++ } while (n < 3)\n while (n < 5) n++\n }",
+        "when (n) { 0 -> { do n++ while (n < 3)\n while (n < 5) n++ } }",
+        "do { n++ } while (n < 3); while (n < 5) { n++ }",
+        "do { n++ } while (n < 3)\n // c\n /* b */\n\n second@ while (n < 5) { n++ }",
+    ])
+    func emptyDoWhileBodyKeepsTheFollowingLoop(body: String) throws {
+        let (ast, context) = try buildASTModule(from: "fun demo() { var n = 0\n \(body) }", includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let counts = loopCounts(in: ast)
+        #expect(counts.doWhiles == 1)
+        #expect(counts.whiles == 1)
+    }
+
+    @Test(arguments: [
+        ("do { if (n < 9) while (n < 2) n++ } while (++m < 3)", 1, 1),
+        ("do { for (i in 0 until 2) while (n < 2) n++ }\n while (++m < 3)", 1, 1),
+        ("do { if (n > 9) n++ else while (n < 2) n++ } while (++m < 3)", 1, 1),
+        ("do { inner@ while (n < 2) n++ } while (++m < 3)", 1, 1),
+        ("do { do n++ while (n < 2) }\n while (++m < 3)", 2, 0),
+    ])
+    func bracedNestedDoWhileBodyKeepsTheFollowingLoop(statement: String, doWhiles: Int, whiles: Int) throws {
+        let code = "var n = 0\n var m = 0\n \(statement)\n while (n < 6) n++"
+        for body in [code, "run {\n \(code)\n }"] {
+            let (ast, context) = try buildASTModule(from: "fun demo() { \(body) }", includeStdlib: false)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let counts = loopCounts(in: ast)
+            #expect(counts.doWhiles == doWhiles, "\(body)")
+            #expect(counts.whiles == whiles + 1, "\(body)")
+        }
+    }
+
+    @Test(arguments: [
+        ("do if (n < 9) while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do for (i in 0 until 2) while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do if (n > 9) n++ else while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do if (n < 9) inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do @Suppress(\"UNUSED\") while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do do n++ while (n < 2)\n while (++m < 3)", 2, 0),
+        ("do for (i in 0 until 2) do n++ while (n < 2)\n while (++m < 3)", 2, 0),
+    ])
+    func unbracedLoopInDoBodyNeverDropsAStatement(statement: String, doWhiles: Int, whiles: Int) throws {
+        let code = "var n = 0\n var m = 0\n \(statement)\n while (n < 6) n++"
+        let (_, rejected) = try buildASTModule(from: "fun demo() { \(code) }", includeStdlib: false)
+        #expect(rejected.diagnostics.hasError, "\(code)")
+
+        let (ast, context) = try buildASTModule(from: "fun demo() { run {\n \(code)\n } }", includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let counts = loopCounts(in: ast)
+        #expect(counts.doWhiles == doWhiles, "\(code)")
+        #expect(counts.whiles == whiles + 1, "\(code)")
+    }
+
+    private func loopCounts(in ast: ASTModule) -> (doWhiles: Int, whiles: Int) {
+        var doWhiles: Set<String> = []
+        var whiles: Set<String> = []
+        for expr in ast.arena.exprs {
+            if case let .doWhileExpr(_, _, _, range) = expr { doWhiles.insert("\(range.start)") }
+            if case let .whileExpr(_, _, _, range) = expr { whiles.insert("\(range.start)") }
+        }
+        return (doWhiles.count, whiles.count)
+    }
+
+    @Test(arguments: [
+        ("do while (n++ < 3)", true),
+        ("do while (n++ < 3);", true),
+        ("do\n /* empty */\n while (n++ < 3)\n n++", true),
+        ("do while (n++ < 3); while (n++ < 5);", true),
+        ("do ; while (n++ < 3)", false),
+        ("do while (n++ < 3) while (n++ < 5)", false),
+        ("do while (n++ < 3) {} while (n++ < 5)", false),
+    ])
+    func validatesJVMEmptyDoWhileBody(body: String, accepted: Bool) throws {
+        let context = makeContextFromSource("fun demo() { var n = 0; \(body) }", emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 }
 #endif

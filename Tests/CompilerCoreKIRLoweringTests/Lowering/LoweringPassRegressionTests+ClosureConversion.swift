@@ -6,6 +6,21 @@ import Testing
 
 extension LoweringPassRegressionTests {
 
+    private func closureConversionFixture(
+        mainID: KIRDeclID, arena: KIRArena, types: TypeSystem,
+        interner: StringInterner, moduleName: String
+    ) -> (KIRModule, LambdaClosureConversionPass, KIRContext) {
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
+            arena: arena
+        )
+
+        let pass = LambdaClosureConversionPass()
+        let sema = makeSemaModule(types: types).ctx
+        let ctx = makeKIRContext(moduleName: moduleName, interner: interner, sema: sema)
+        return (module, pass, ctx)
+    }
+
     @Test(arguments: [false, true])
     func testClosureConversionDoesNotEmitWrapperForInlineOnlyCapture(hasMarker: Bool) throws {
         let interner = StringInterner()
@@ -176,17 +191,9 @@ extension LoweringPassRegressionTests {
 
         let mainID = arena.appendDecl(.function(mainFn))
         _ = arena.appendDecl(.function(lambdaFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "ClosureObjTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "ClosureObjTest"
         )
 
         #expect(pass.shouldRun(module: module, ctx: ctx))
@@ -378,17 +385,9 @@ extension LoweringPassRegressionTests {
 
         let mainID = arena.appendDecl(.function(mainFn))
         _ = arena.appendDecl(.function(lambdaFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "InvokeWrapperTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "InvokeWrapperTest"
         )
 
         #expect(pass.shouldRun(module: module, ctx: ctx))
@@ -526,17 +525,9 @@ extension LoweringPassRegressionTests {
 
         _ = arena.appendDecl(.function(lambdaFn))
         let mainID = arena.appendDecl(.function(mainFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "ExprIdBoundaryTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "ExprIdBoundaryTest"
         )
 
         #expect(pass.shouldRun(module: module, ctx: ctx))
@@ -612,17 +603,9 @@ extension LoweringPassRegressionTests {
 
         _ = arena.appendDecl(.function(lambdaFn))
         let mainID = arena.appendDecl(.function(mainFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "ThrowingLambdaTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "ThrowingLambdaTest"
         )
 
         // A pre-ABI `canThrow` bit is not proof the lambda cannot throw: source
@@ -724,17 +707,9 @@ extension LoweringPassRegressionTests {
 
         let mainID = arena.appendDecl(.function(mainFn))
         _ = arena.appendDecl(.function(lambdaFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "MultiCaptureTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "MultiCaptureTest"
         )
 
         #expect(pass.shouldRun(module: module, ctx: ctx))
@@ -846,17 +821,9 @@ extension LoweringPassRegressionTests {
 
         let mainID = arena.appendDecl(.function(mainFn))
         _ = arena.appendDecl(.function(lambdaFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "NonThrowingCalleeTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "NonThrowingCalleeTest"
         )
 
         try pass.run(module: module, ctx: ctx)
@@ -1033,17 +1000,9 @@ extension LoweringPassRegressionTests {
 
         _ = arena.appendDecl(.function(lambdaFn))
         let mainID = arena.appendDecl(.function(mainFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "SuspendFlagTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "SuspendFlagTest"
         )
 
         try pass.run(module: module, ctx: ctx)
@@ -1116,17 +1075,9 @@ extension LoweringPassRegressionTests {
 
         let mainID = arena.appendDecl(.function(mainFn))
         _ = arena.appendDecl(.function(lambdaFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
-
-        let pass = LambdaClosureConversionPass()
-        let sema = makeSemaModule(types: types).ctx
-        let ctx = makeKIRContext(
-            moduleName: "ClassIDTest",
-            interner: interner,
-            sema: sema
+        let (module, pass, ctx) = closureConversionFixture(
+            mainID: mainID, arena: arena, types: types, interner: interner,
+            moduleName: "ClassIDTest"
         )
 
         try pass.run(module: module, ctx: ctx)

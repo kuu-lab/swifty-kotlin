@@ -4,7 +4,7 @@ extension JVMForeignMethod {
         return parameters.count == receiverCount + 2
             && parameters[receiverCount].referenceName == JVMCompose.composer
             && parameters.last == .int
-            && annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" }
+            && ComposePlugin.hasJVMComposableAnnotation(annotations)
     }
 
     /// Compose appends a Composer, change masks and an optional default mask
@@ -12,7 +12,7 @@ extension JVMForeignMethod {
     /// distinguish this entry point from ordinary Kotlin functions.
     func composeABI(for function: JVMKotlinFunction) -> (changes: Int, defaults: Int)? {
         guard !function.isSuspend, function.descriptor == descriptor,
-              annotations.contains(where: { $0.descriptor == "Landroidx/compose/runtime/Composable;" }) else { return nil }
+              ComposePlugin.hasJVMComposableAnnotation(annotations) else { return nil }
         let firstHidden = function.parameters.count + function.leadingParameterCount
         guard parameters.indices.contains(firstHidden), parameters[firstHidden].referenceName == JVMCompose.composer
         else { return nil }
@@ -106,7 +106,7 @@ extension JVMFunctionBuilder {
         // object at the JVM boundary. Discard that carrier for a Unit call.
         let result = method.result == .unit || resultType == .unit
             ? nil : try value(foreignResultType(method.result, resolved: resultType))
-        let needsGroup = !method.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;" }
+        let needsGroup = !ComposePlugin.hasJVMReadOnlyComposableAnnotation(method.annotations)
         if needsGroup { try beginComposeGroup(composer, key: composeCallKey(at: id)) }
         instructions.append(.foreignCall(method, receiver: dispatch, arguments: prefix + explicit.values + hidden, result: result))
         if needsGroup { try endComposeCallGroup(composer) }

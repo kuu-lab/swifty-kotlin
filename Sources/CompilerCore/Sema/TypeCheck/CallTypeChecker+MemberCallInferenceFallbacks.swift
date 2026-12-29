@@ -446,10 +446,13 @@ extension CallTypeChecker {
         }
 
         let knownNames = KnownCompilerNames(interner: interner)
-        // The compatibility binder uses positional arguments. A visible declared
-        // overload must instead let ordinary resolution validate named arguments
-        // and compute the argument-to-parameter mapping (including reordering).
-        if args.contains(where: { $0.label != nil }),
+        // A visible source declaration owns applicability, parameter mapping
+        // and type inference for both named and positional composition calls.
+        // Keep compatibility when that declaration evidence is absent.
+        let isSelectorComposition = calleeName == knownNames.thenBy || calleeName == knownNames.thenByDescending
+        let isComparisonComposition = calleeName == knownNames.thenComparator || calleeName == knownNames.thenDescending
+        if (isSelectorComposition && (1 ... 2).contains(args.count))
+            || (isComparisonComposition && args.count == 1),
            ctx.filterByVisibility(ctx.cachedScopeLookupMergingChain(calleeName)).visible.contains(where: { candidate in
                guard sema.symbols.isSourceBackedSymbol(candidate),
                      !sema.symbols.isSyntheticStubSymbol(candidate),

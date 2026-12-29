@@ -40,8 +40,6 @@ enum LeanParser {
     ) -> UInt64
     typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
-    typealias PlaceWasmStaticData = @convention(c) (UInt64, UInt64) -> UInt64
-    typealias FinishWasmStaticData = @convention(c) (UInt64) -> UInt64
     typealias EncodeModifiedUTF8 = @convention(c) (
         UnsafePointer<UInt16>?, Int, UnsafeMutablePointer<UInt8>?, Int
     ) -> UInt64
@@ -61,7 +59,6 @@ enum LeanParser {
     typealias ComputeMemberCallBinding = @convention(c) (
         UInt64, UInt64, UInt8, UInt8, UInt64, UnsafeRawPointer, MemberCallBindingQuery
     ) -> UInt64
-    typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
 
     typealias Scan = @convention(c) (
@@ -142,8 +139,6 @@ enum LeanParser {
         let wasmBranchDepth: WasmBranchDepth
         let coroutineLiveness: CoroutineLiveness
         let recognizeIdentifier: RecognizeIdentifier
-        let placeWasmStaticData: PlaceWasmStaticData
-        let finishWasmStaticData: FinishWasmStaticData
         let encodeModifiedUTF8: EncodeModifiedUTF8
         let decodeModifiedUTF8: DecodeModifiedUTF8
         let computeTailrecPlan: ComputeTailrecPlan
@@ -152,8 +147,7 @@ enum LeanParser {
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
         let memberCallBinding: ComputeMemberCallBinding
-        let overrideDefaultProvider: ComputeOverrideDefaultProvider
-        let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
+        let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint
         let methodDescriptor: MethodDescriptor
         let lambdaParameterRanges: ScanLambdaParameterRanges
     }
@@ -456,8 +450,6 @@ enum LeanParser {
                   let wasmBranchDepth = dlsym(handle, "kswiftk_lean_parser_wasm_branch_depth"),
                   let coroutineLiveness = dlsym(handle, "kswiftk_lean_coroutine_liveness"),
                   let recognizeIdentifier = dlsym(handle, "kswiftk_lean_parser_identifier_recognition"),
-                  let placeWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_place"),
-                  let finishWasmStaticData = dlsym(handle, "kswiftk_lean_parser_wasm_static_data_finish"),
                   let encodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_encode"),
                   let decodeModifiedUTF8 = dlsym(handle, "kswiftk_lean_parser_jvm_mutf8_decode"),
                   let computeTailrecPlan = dlsym(handle, "kswiftk_lean_parser_tailrec"),
@@ -466,7 +458,7 @@ enum LeanParser {
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let memberCallBinding = dlsym(handle, "kswiftk_lean_parser_member_call_binding"),
-                  let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
+                  let overrideDefaultProviderBatch = dlsym(handle, "kswiftk_lean_batch_override_default_provider"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
@@ -491,8 +483,6 @@ enum LeanParser {
                 wasmBranchDepth: unsafeBitCast(wasmBranchDepth, to: WasmBranchDepth.self),
                 coroutineLiveness: unsafeBitCast(coroutineLiveness, to: CoroutineLiveness.self),
                 recognizeIdentifier: unsafeBitCast(recognizeIdentifier, to: RecognizeIdentifier.self),
-                placeWasmStaticData: unsafeBitCast(placeWasmStaticData, to: PlaceWasmStaticData.self),
-                finishWasmStaticData: unsafeBitCast(finishWasmStaticData, to: FinishWasmStaticData.self),
                 encodeModifiedUTF8: unsafeBitCast(encodeModifiedUTF8, to: EncodeModifiedUTF8.self),
                 decodeModifiedUTF8: unsafeBitCast(decodeModifiedUTF8, to: DecodeModifiedUTF8.self),
                 computeTailrecPlan: unsafeBitCast(computeTailrecPlan, to: ComputeTailrecPlan.self),
@@ -501,10 +491,7 @@ enum LeanParser {
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
                 memberCallBinding: unsafeBitCast(memberCallBinding, to: ComputeMemberCallBinding.self),
-                overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
-                overrideDefaultProviderBatch: dlsym(handle, "kswiftk_lean_batch_override_default_provider").map {
-                    unsafeBitCast($0, to: LeanBatchCall.EntryPoint.self)
-                },
+                overrideDefaultProviderBatch: unsafeBitCast(overrideDefaultProviderBatch, to: LeanBatchCall.EntryPoint.self),
                 methodDescriptor: unsafeBitCast(methodDescriptor, to: MethodDescriptor.self),
                 lambdaParameterRanges: unsafeBitCast(lambdaParameterRanges, to: ScanLambdaParameterRanges.self)
             )
@@ -730,11 +717,11 @@ enum LeanParser {
     }
 
     static func placeWasmStaticData(cursor: UInt64, length: UInt64) -> UInt64? {
-        bindings?.placeWasmStaticData(cursor, length)
+        runWordBatch([WasmStaticDataPlacementInput(cursor: cursor, length: length)])?.first?.packed
     }
 
     static func finishWasmStaticData(cursor: UInt64) -> UInt64? {
-        bindings?.finishWasmStaticData(cursor)
+        runWordBatch([WasmStaticDataFinishInput(cursor: cursor)])?.first?.packed
     }
 
     // The FFI returns output counts in the u2 range and rejection details above it.
@@ -1185,23 +1172,7 @@ enum LeanParser {
     }
 
     static func overrideDefaultProvider(_ input: [UInt64], rootCount: Int) -> [UInt64]? {
-        switch overrideDefaultProviderBatch(input, outputCapacity: rootCount) {
-        case let .success(output): return output
-        case .failure(.missingEntryPoint): break
-        case .failure: return nil
-        }
-        guard let bindings else { return nil }
-        var output = Array(repeating: UInt64.max, count: max(rootCount, 1))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                guard let source = inputBuffer.baseAddress, let destination = outputBuffer.baseAddress else {
-                    return UInt64.max
-                }
-                return bindings.overrideDefaultProvider(source, inputBuffer.count, destination, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        try? overrideDefaultProviderBatch(input, outputCapacity: rootCount).get()
     }
 
 

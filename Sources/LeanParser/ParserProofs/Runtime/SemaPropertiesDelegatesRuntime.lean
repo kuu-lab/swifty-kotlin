@@ -314,6 +314,7 @@ theorem delegateExpressionSpanReplaysFilter :
 
 /-- Scans one delegate-expression span starting at `start` and returns `endIndex + 1`.
     Zero is reserved for invalid inputs so the Swift side can fall back. -/
+-- @describe borrowedTokenScan TypeArguments.FFI.delegateSemicolonSpanFFI
 @[export kswiftk_lean_delegate_semicolon_span]
 def delegateSemicolonSpanFFI (context count start : USize) : IO UInt64 := do
   if start > count then return 0

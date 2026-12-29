@@ -35,7 +35,7 @@ public object Executors {
 private class PooledExecutorService(private val workerCount: Int) : ExecutorService {
     private val guard = SynchronizedObject()
     private val queue = ArrayDeque<Runnable>()
-    private val workerHandles = ArrayList<ParkingHandle>()
+    private val idleWorkers = ArrayList<ParkingHandle>()
     private val terminationWaiters = ArrayList<ParkingHandle>()
     private var shutdown = false
     private var terminated = false
@@ -43,17 +43,17 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
     private var exitedWorkers = 0
 
     override fun execute(command: Runnable) {
-        val wake: List<ParkingHandle>
+        val wake: ParkingHandle?
         guard.lock()
         try {
             if (shutdown) throw RejectedExecutionException("Executor is shutdown")
             queue.addLast(command)
             ensureStartedLocked()
-            wake = workerHandles.take(1)
+            wake = idleWorkers.removeLastOrNull()
         } finally {
             guard.unlock()
         }
-        jucUnparkAll(wake)
+        if (wake != null) ParkingSupport.unpark(wake)
     }
 
     private fun ensureStartedLocked() {
@@ -69,12 +69,6 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
 
     private fun workerLoop() {
         val handle = ParkingSupport.currentThreadHandle()
-        guard.lock()
-        try {
-            workerHandles.add(handle)
-        } finally {
-            guard.unlock()
-        }
         try {
             while (true) {
                 var task: Runnable? = null
@@ -82,6 +76,9 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
                 try {
                     if (queue.isNotEmpty()) {
                         task = queue.removeFirst()
+                    } else {
+                        if (shutdown) return
+                        idleWorkers.add(handle)
                     }
                 } finally {
                     guard.unlock()
@@ -90,19 +87,13 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
                     task.run()
                     continue
                 }
-                val keepGoing: Boolean
+                jucPark(-1L)
                 guard.lock()
                 try {
-                    when {
-                        shutdown && queue.isEmpty() -> return
-                        queue.isNotEmpty() -> keepGoing = true
-                        else -> keepGoing = false
-                    }
+                    idleWorkers.remove(handle)
                 } finally {
                     guard.unlock()
                 }
-                if (keepGoing) continue
-                jucPark(-1L)
             }
         } finally {
             workerExited()
@@ -131,7 +122,8 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
         try {
             if (shutdown) return
             shutdown = true
-            wake = ArrayList(workerHandles)
+            wake = ArrayList(idleWorkers)
+            idleWorkers.clear()
             if (!started) {
                 terminated = true
                 termRelease = ArrayList(terminationWaiters)
@@ -153,7 +145,8 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
         try {
             shutdown = true
             while (queue.isNotEmpty()) pending.add(queue.removeFirst())
-            wake = ArrayList(workerHandles)
+            wake = ArrayList(idleWorkers)
+            idleWorkers.clear()
         } finally {
             guard.unlock()
         }

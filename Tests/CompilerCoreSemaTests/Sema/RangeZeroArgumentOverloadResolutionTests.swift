@@ -52,28 +52,26 @@ struct RangeZeroArgumentOverloadResolutionTests {
         #expect(seen == 4)
     }
 
-    @Test
-    func bootstrapScalarRangeOperationsRequireADeclarationWhenUnwired() throws {
-        _ = try semaContext(from: """
+    @Test(arguments: [
+        ("bootstrapScalarRangeOperationsRequireADeclarationWhenUnwired", """
         fun intSorted() = (1..3).sorted()
         fun intFirst() = ((1..3) step 2).firstOrNull()
         fun uintCount() = (1u..3u).count()
         fun uintReverse() = (1u..3u).reversed()
         fun ulongSum() = (1uL..3uL).sum()
         fun ulongLast() = (1uL..3uL).lastOrNull()
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
-    }
-
-    @Test
-    func bootstrapRangeToListRetainsWiredSignedCallsOnly() throws {
-        _ = try semaContext(from: """
+        """, 6),
+        ("bootstrapRangeToListRetainsWiredSignedCallsOnly", """
         fun intRange() = (1..4).toList()
         fun intProgression() = (1..4 step 2).toList()
         fun uintRange() = (1u..4u).toList()
         fun uintProgression() = (1u..4u step 2).toList()
         fun ulongRange() = (1uL..4uL).toList()
         fun ulongProgression() = (1uL..4uL step 2L).toList()
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+        """, 4),
+    ])
+    func bootstrapZeroArgumentRangeOperationsRespectWiredDeclarations(caseName: String, source: String, count: Int) throws {
+        _ = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0024", count: count)], includeStdlib: false)
     }
 
     @Test

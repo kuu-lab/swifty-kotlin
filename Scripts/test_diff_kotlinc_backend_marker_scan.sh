@@ -8,9 +8,7 @@ trap 'rm -rf "$repo"' EXIT
 mkdir -p "$repo/Scripts" "$repo/bin" "$repo/cases" "$repo/jar/META-INF" "$repo/stdlib.kklib"
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-printf mock > "$repo/jar/HelloKt.class" # mocked Java only; entry must exist
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 printf '// DIFF_JVM\n// DIFF_SKIP_NATIVE\nfun main() {}\n' > "$repo/cases/a.kt"
 printf '// DIFF_JVM\nfun main() {}\n' > "$repo/cases/b.kt"
 export REAL_GREP="$(command -v grep)" PATH="$repo/bin:$PATH" TRACE="$repo/calls" MOCK_JAR="$repo/mock.jar" SCAN_COUNT="$repo/scan-count"
@@ -85,25 +83,15 @@ for backend in native jvm; do
     : > "$TRACE"
     rc=0
     run > "$repo/out" 2> "$repo/err" || rc=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$rc" == 0 ]]
-        if [[ "$backend" == native ]]; then grep -F 'Summary: total=2 failed=0 passed=2' "$repo/out"
-        else grep -F 'Summary: total=1 failed=0 passed=1 xfailed=0 skipped=1' "$repo/out"; fi
-    else
-        [[ "$rc" == 1 && ! -s "$TRACE" ]]
-        grep -F 'could not scan backend case marker' "$repo/err"
-    fi
+    [[ "$rc" == 1 && ! -s "$TRACE" ]]
+    grep -F 'could not scan backend case marker' "$repo/err"
     export FAIL_SCAN=2
     rm -f "$SCAN_COUNT"
     : > "$TRACE"
     rc=0
     run > "$repo/out" 2> "$repo/err" || rc=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$rc" == 0 ]]
-    else
-        [[ "$rc" == 1 && ! -s "$TRACE" ]]
-        grep -F 'could not scan backend case marker' "$repo/err"
-    fi
+    [[ "$rc" == 1 && ! -s "$TRACE" ]]
+    grep -F 'could not scan backend case marker' "$repo/err"
     export FAIL_SCAN=0
     : > "$TRACE"
     run > "$repo/out"

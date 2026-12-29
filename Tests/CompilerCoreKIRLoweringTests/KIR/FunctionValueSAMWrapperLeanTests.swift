@@ -126,17 +126,31 @@ struct FunctionValueSAMWrapperLeanTests {
             return function
         }
         let forward = try #require(functions.first { context.interner.resolve($0.name) == "forward" })
-        #expect(forward.body.contains {
-            if case let .call(_, callee, _, _, _, _, _, _) = $0 {
-                return context.interner.resolve(callee) == "take"
-            }
-            return false
-        })
+        let take = try #require(functions.first { context.interner.resolve($0.name) == "take" })
+        try #require(forward.params.count == 1)
+        let action = try #require(forward.params.first)
+        let takeCalls = forward.body.compactMap { instruction -> [KIRExprID]? in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                  symbol == take.symbol else { return nil }
+            return arguments
+        }
+        try #require(takeCalls.count == 1)
+        try #require(takeCalls[0].count == 1)
+        let argument = takeCalls[0][0]
+        #expect(kir.arena.expr(argument) == .symbolRef(action.symbol))
+        #expect(kir.arena.exprType(argument) == action.type)
         #expect(!forward.body.contains {
             if case .jumpIfNotNull = $0 { return true }
             return false
         })
-        #expect(!functions.contains { context.interner.resolve($0.name).hasPrefix("kk_sam_value_thunk_") })
+        // An unsupported invoke must not create even an unused suspend thunk
+        // carrying the original function value followed by its seven inputs.
+        #expect(!functions.contains { function in
+            guard function.isSuspend, function.params.count == 8,
+                  let capture = function.params.first,
+                  case let .functionType(type) = sema.types.kind(of: capture.type) else { return false }
+            return type.isSuspend && type.params.count == 7
+        })
     }
 }
 #endif

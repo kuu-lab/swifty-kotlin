@@ -468,6 +468,7 @@ theorem topLevelSemicolonSpanReplaysFilter :
 
 /-- End of the span starting at `start` up to the next semicolon at brace
 depth zero, encoded as `end + 1`. -/
+-- @describe borrowedTokenScan TypeArguments.FFI.topLevelSemicolonSpanFFI
 @[export kswiftk_lean_top_level_semicolon_span]
 def topLevelSemicolonSpanFFI (context count start : USize) : IO UInt64 :=
   let input := callbackInput context count

@@ -230,6 +230,7 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let nesting = 1000
         let prefix = String(repeating: "Q<", count: nesting)
@@ -290,6 +291,7 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let nesting = 1000
         let prefix = String(repeating: "Q<", count: nesting)
@@ -346,6 +348,7 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         // The leaf adds one parser call, so 63 wrappers exercise the 64-call limit.
         let nesting = 63
@@ -465,6 +468,7 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {

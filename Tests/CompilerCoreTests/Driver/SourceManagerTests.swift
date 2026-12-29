@@ -7,6 +7,45 @@ import Testing
 @Suite
 struct SourceManagerTests {
     @Test
+    func jvmDeclarationProvenanceFollowsFileIdentityAndSnapshot() {
+        let manager = SourceManager()
+        let contracts: [(JVMSourceProvenance, Bool, Bool)] = [
+            (.importedClassfile, true, true), (.importedProjection, true, true),
+            (.pluginGenerated, true, true), (.jdkPlatform, false, true),
+            (.jdkStreamPlatform, false, false),
+        ]
+        for (offset, contract) in contracts.enumerated() {
+            let path = "RenamedContract\(offset).kt"
+            let id = manager.addFile(path: path, contents: Data("contract".utf8),
+                                     origin: .residualStdlib, jvmProvenance: contract.0)
+            let snapshot = manager.makeSnapshotCopy()
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("contract".utf8),
+                                                       provenance: contract.0) == id)
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("different".utf8),
+                                                       provenance: contract.0) == nil)
+            #expect(manager.origin(of: id) == .residualStdlib)
+            #expect(manager.jvmProvenance(of: id)?.usesImportedDeclarationRules == contract.1)
+            #expect(manager.jvmProvenance(of: id)?.exposesStaticCompanionImports == contract.2)
+            #expect(manager.addFile(path: path, contents: Data("contract".utf8)) == id)
+            #expect(manager.jvmProvenance(of: id) == contract.0)
+            #expect(manager.addFile(path: path, contents: Data("replacement".utf8)) == id)
+            #expect(manager.jvmProvenance(of: id) == nil)
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("replacement".utf8),
+                                                       provenance: contract.0) == nil)
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("different".utf8),
+                                                       provenance: contract.0) == nil)
+            #expect(manager.contents(of: id) == Data("replacement".utf8))
+            #expect(snapshot.jvmProvenance(of: id) == contract.0)
+        }
+        let lookalike = manager.addFile(path: "<kswiftk-jvm-import>/user.kt", contents: Data())
+        let residual = manager.addFile(path: "<kswiftk-jvm>/platform/lookalike.kt", contents: Data(),
+                                        origin: .residualStdlib)
+        #expect(manager.jvmProvenance(of: lookalike) == nil)
+        #expect(manager.jvmProvenance(of: residual) == nil)
+        #expect(manager.jvmProvenance(of: FileID(rawValue: 1_000)) == nil)
+    }
+
+    @Test
     func testAddFileAndLookupByIDAndEnumeration() {
         let manager = SourceManager()
         let id = manager.addFile(path: "in-memory.kt", contents: Data("line1\nline2".utf8))
@@ -287,6 +326,7 @@ struct SourceManagerTests {
         let manager = SourceManager()
         let id = manager.addFile(path: "user.kt", contents: Data("fun main() {}".utf8))
         #expect(manager.origin(of: id) == .user)
+        #expect(manager.jvmProvenance(of: id) == nil)
     }
 
     @Test

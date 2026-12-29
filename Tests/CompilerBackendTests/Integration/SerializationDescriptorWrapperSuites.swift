@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct SerializationNullableDescriptorTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -16,8 +15,7 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func nullableContractsMatchPublishedJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("nullable.kt").path
         let output = directory.appendingPathComponent("nullable").path
@@ -34,8 +32,7 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func libraryPreservesNullableDescriptorDispatch() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
@@ -66,8 +63,7 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func internalNameCachePreservesIdentityAndSnapshots() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         // Relocate the three internal implementation bodies into a test-only
         // package so their visibility stays internal without colliding with
@@ -100,8 +96,7 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func implicitReceiverAndMultilineDelegationRegression() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/implicit_receiver_smartcast_delegation.kt").path
         let output = directory.appendingPathComponent("regression").path
@@ -117,8 +112,7 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func libraryDelegationPreservesOverriddenDefaultGetters() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
@@ -141,8 +135,7 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func libraryDelegationPreservesFutureMethodsAndExceptions() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
@@ -171,8 +164,7 @@ struct SerializationNullableDescriptorTests {
 
     @Test
     func delegatedSourceMethodPreservesParameterNames() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_parameter_names.kt").path
         let output = directory.appendingPathComponent("named-delegation").path
@@ -249,8 +241,7 @@ struct SerializationNullableDescriptorTests {
 @Suite(.serialized)
 struct SerializationWrappedDescriptorTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -259,8 +250,7 @@ struct SerializationWrappedDescriptorTests {
 
     @Test
     func renamedContractsMatchPublishedJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("renamed.kt").path
         let output = directory.appendingPathComponent("renamed").path
@@ -277,8 +267,7 @@ struct SerializationWrappedDescriptorTests {
 
     @Test
     func libraryPreservesRenamedDescriptorDispatch() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
@@ -334,8 +323,7 @@ struct SerializationWrappedDescriptorTests {
 
     @Test
     func hiddenClassMembersDoNotPolluteLibraryReceivers() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()

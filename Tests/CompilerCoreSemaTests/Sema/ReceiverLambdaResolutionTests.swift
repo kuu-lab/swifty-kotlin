@@ -176,7 +176,7 @@ struct ReceiverSAMOverloadRankingTests {
 struct ReceiverLambdaMemberExtensionTests {
     @Test
     func inapplicableSAMMemberFallsBackToGenericMemberExtension() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         fun interface Parser<out T> { fun parse(source: String): T }
         class State {
             fun <T> Parser<T>.parse(): T = parse("")
@@ -203,7 +203,7 @@ struct ReceiverLambdaMemberExtensionTests {
 
     @Test
     func applicableMemberKeepsPrecedenceInsideReceiverLambda() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         class Parser { fun parse(source: String): Int = 1 }
         class State { fun Parser.parse(source: String): Int = 2 }
         fun parser(block: State.() -> Int): Int = block(State())
@@ -221,7 +221,7 @@ struct ReceiverLambdaMemberExtensionTests {
 
     @Test
     func memberExtensionNotOperatorResolvesInsideSuspendReceiverLambda() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         class Context {
             var res: String = ""
             operator fun Any.not() { res = "OK" }
@@ -244,7 +244,7 @@ struct ReceiverLambdaMemberExtensionTests {
 
     @Test
     func memberExtensionNotOperatorResolvesInsideReceiverLambda() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         var res = "FAIL"
         class Context {
             operator fun Any.not() { res = "OK" }
@@ -267,7 +267,7 @@ struct ReceiverLambdaMemberExtensionTests {
 
     @Test
     func memberExtensionStillRequiresDispatchReceiver() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         fun interface Parser<out T> { fun parse(source: String): T }
         class State { fun <T> Parser<T>.parse(): T = parse("") }
         fun outside(p: Parser<Int>): Int = p.parse()
@@ -305,7 +305,7 @@ struct ReceiverLambdaMemberExtensionTests {
 
     @Test
     func memberExtensionGetResolvesInsideAnonymousObjectInReceiverLambda() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         fun <T, R> myWith(receiver: T, block: T.() -> R): R = receiver.block()
         object Foo2 { operator fun Any?.get(key: String) = "OK" }
         object Main {
@@ -332,7 +332,7 @@ struct ReceiverLambdaMemberExtensionTests {
 
     @Test
     func memberExtensionSetResolvesInsideAnonymousObjectInitInReceiverLambda() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         var result = "fail"
         fun <T, R> myWith(receiver: T, block: T.() -> R): R = receiver.block()
         object Foo2 {
@@ -359,13 +359,5 @@ struct ReceiverLambdaMemberExtensionTests {
             sema.symbols.memberExtensionOwnerSymbol(for: $0.chosenCallee)
         })
         #expect(sema.symbols.symbol(owner)?.name == ctx.interner.intern("Foo2"))
-    }
-
-    private func makeContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 }

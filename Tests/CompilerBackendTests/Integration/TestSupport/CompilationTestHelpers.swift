@@ -57,6 +57,11 @@ func assertCompilationSucceeded(
     }
 }
 
+func compileAndRunBackendExecutable(options: CompilerOptions, executable: String) throws -> CommandResult {
+    try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
+    return try CommandRunner.run(executable: executable, arguments: [])
+}
+
 func assertNoDiagnosticErrors(_ ctx: CompilationContext) throws {
     guard ctx.diagnostics.hasError else { return }
     throw TestCompilationFailure(

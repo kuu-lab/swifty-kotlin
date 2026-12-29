@@ -534,23 +534,7 @@ extension CallLowerer {
         let valueArity = functionType.contextReceivers.count
             + functionType.params.count
             + (functionType.receiver == nil ? 0 : 1)
-        let createCallee: InternedString
-        switch valueArity {
-        case 0:
-            createCallee = interner.intern("kk_function_create_0")
-        case 1:
-            createCallee = interner.intern("kk_function_create_1")
-        case 2:
-            createCallee = interner.intern("kk_function_create_2")
-        case 3:
-            createCallee = interner.intern("kk_function_create_3")
-        case 4:
-            createCallee = interner.intern("kk_function_create_4")
-        case 5:
-            createCallee = interner.intern("kk_function_create_5")
-        case 6:
-            createCallee = interner.intern("kk_function_create_6")
-        default:
+        guard let createCallee = functionValueCreationCallee(arity: valueArity, interner: interner) else {
             return loweredArgID
         }
 

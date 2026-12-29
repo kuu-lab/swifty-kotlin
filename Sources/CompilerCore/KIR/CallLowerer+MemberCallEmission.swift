@@ -1593,16 +1593,16 @@ extension CallLowerer {
                 )
                 instructions.append(.copy(from: value, to: result))
             } else if nonNullReceiver == sema.types.anyType {
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_member_to_string"),
-                    arguments: [receiver.loweredID], result: result, canThrow: false
-                ))
+                emitRethrowingToStringCall(
+                    "__kk_any_member_to_string_throwing", arguments: [receiver.loweredID], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             } else {
                 let tag = makeTag(receiverType, into: &instructions)
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_to_string"),
-                    arguments: [receiver.loweredID, tag], result: result, canThrow: false
-                ))
+                emitRethrowingToStringCall(
+                    "__kk_any_to_string_throwing", arguments: [receiver.loweredID, tag], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             }
         case ("kk_any_member_hashCode", 1, 0):
             let value = boxSentinelProneValueForAnyDispatch(

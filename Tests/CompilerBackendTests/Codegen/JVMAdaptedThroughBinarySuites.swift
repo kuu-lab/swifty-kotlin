@@ -8,8 +8,7 @@ import Testing
 struct JVMAdaptedReferenceTargetIRTests {
     @Test("adapted bound, unbound, and inner-constructor references emit the expected captures")
     func adaptedReferenceCaptureShapesInIR() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let root = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let input = root.appendingPathComponent("AdaptedReferenceCapture.kt")
         try """

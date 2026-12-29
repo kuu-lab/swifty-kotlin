@@ -65,13 +65,89 @@ struct ScriptModeTests {
         #expect(!diagnostics.contains { $0.code == "KSWIFTK-PARSE-0025" })
     }
 
-    @Test func testScriptTopLevelStatementsCompileToKIR() throws {
-        let source = """
+    @Test(arguments: [
+        ("testScriptTopLevelStatementsCompileToKIR", "ScriptTopLevelStmts", """
         println("hello from script")
         val x = 1 + 2
         println(x)
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptTopLevelStmts", fileExtension: "kts")
+        """),
+        ("testScriptLevelFunctionDefinitionAlongsideStatements", "ScriptHelperFun", """
+        fun double(n: Int): Int = n * 2
+        fun main() {
+            println(double(21))
+        }
+        """),
+        ("testScriptArithmeticExpressionCompilesToKIR", "ScriptArithLastExpr", """
+        val a = 3
+        val b = 7
+        a * b
+        """),
+        ("testScriptStringConcatenationCompilesToKIR", "ScriptStringConcat", """
+        println("hello" + " " + "world")
+        val greeting = "hi"
+        println(greeting + "!")
+        """),
+        ("testScriptMixedValAndExpressionStatementsCompileToKIR", "ScriptMixedValsAndExprs", """
+        val x = 10
+        println("start")
+        val y = x * 2
+        println(y)
+        val z = x + y
+        z
+        """),
+        ("testScriptTopLevelFunctionDeclarationAlongsideStatementCompilesToKIR", "ScriptTopLevelFunAlongsideStatement", """
+        fun greet(name: String): String {
+            return "Hello, " + name
+        }
+
+        fun add(a: Int, b: Int): Int = a + b
+
+        println(greet("World"))
+        println(add(5, 3))
+        """),
+        ("testScriptRecursiveTopLevelFunctionCompilesToKIR", "ScriptRecursiveTopLevelFun", """
+        fun factorial(n: Int): Int = if (n <= 1) 1 else n * factorial(n - 1)
+
+        println(factorial(5))
+        println(factorial(6))
+        """),
+        ("testScriptTopLevelDataClassAndExtensionFunctionsCompileToKIR", "ScriptTopLevelDataClassAndExtension", """
+        fun String.isPalindrome(): Boolean {
+            return this == this.reversed()
+        }
+
+        data class Person(val name: String, val age: Int)
+
+        fun Person.isAdult(): Boolean = age >= 18
+
+        val text = "level"
+        val person = Person("Alice", 25)
+
+        println("'" + text + "' is palindrome: " + text.isPalindrome())
+        println(person.name + " is adult: " + person.isAdult())
+        """),
+        ("testScriptTopLevelGenericExtensionAndVarargFunctionsCompileToKIR", "ScriptTopLevelGenericExtensionAndVararg", """
+        fun<T> List<T>.firstMatching(predicate: (T) -> Boolean): T? {
+            for (item in this) {
+                if (predicate(item)) return item
+            }
+            return null
+        }
+
+        fun printAll(vararg items: Any) {
+            items.forEach { println(it) }
+        }
+
+        fun calculate(base: Int, multiplier: Int = 2): Int = base * multiplier
+
+        println(listOf(1, 2, 3).firstMatching { it > 2 })
+        printAll("Hello", 42, true)
+        println(calculate(10))
+        println(calculate(10, 3))
+        """),
+    ])
+    func scriptCompilesToKIR(caseName: String, moduleName: String, source: String) throws {
+        try assertKotlinCompilesToKIR(source, moduleName: moduleName, fileExtension: "kts")
     }
 
     @Test func testScriptFrontendPipeline() throws {
@@ -146,15 +222,6 @@ struct ScriptModeTests {
     }
 
 
-    @Test func testScriptLevelFunctionDefinitionAlongsideStatements() throws {
-        let source = """
-        fun double(n: Int): Int = n * 2
-        fun main() {
-            println(double(21))
-        }
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptHelperFun", fileExtension: "kts")
-    }
 
     @Test func testParserRootKindIsScriptForExpressionStatements() throws {
         let source = """
@@ -176,35 +243,8 @@ struct ScriptModeTests {
     }
 
 
-    @Test func testScriptArithmeticExpressionCompilesToKIR() throws {
-        let source = """
-        val a = 3
-        val b = 7
-        a * b
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptArithLastExpr", fileExtension: "kts")
-    }
 
-    @Test func testScriptStringConcatenationCompilesToKIR() throws {
-        let source = """
-        println("hello" + " " + "world")
-        val greeting = "hi"
-        println(greeting + "!")
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptStringConcat", fileExtension: "kts")
-    }
 
-    @Test func testScriptMixedValAndExpressionStatementsCompileToKIR() throws {
-        let source = """
-        val x = 10
-        println("start")
-        val y = x * 2
-        println(y)
-        val z = x + y
-        z
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptMixedValsAndExprs", fileExtension: "kts")
-    }
 
 
     @Test func testParserRootKindIsScriptWhenFunDeclCoexistsWithStatement() throws {
@@ -227,71 +267,9 @@ struct ScriptModeTests {
     }
 
 
-    @Test func testScriptTopLevelFunctionDeclarationAlongsideStatementCompilesToKIR() throws {
-        let source = """
-        fun greet(name: String): String {
-            return "Hello, " + name
-        }
 
-        fun add(a: Int, b: Int): Int = a + b
 
-        println(greet("World"))
-        println(add(5, 3))
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptTopLevelFunAlongsideStatement", fileExtension: "kts")
-    }
 
-    @Test func testScriptRecursiveTopLevelFunctionCompilesToKIR() throws {
-        let source = """
-        fun factorial(n: Int): Int = if (n <= 1) 1 else n * factorial(n - 1)
-
-        println(factorial(5))
-        println(factorial(6))
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptRecursiveTopLevelFun", fileExtension: "kts")
-    }
-
-    @Test func testScriptTopLevelDataClassAndExtensionFunctionsCompileToKIR() throws {
-        let source = """
-        fun String.isPalindrome(): Boolean {
-            return this == this.reversed()
-        }
-
-        data class Person(val name: String, val age: Int)
-
-        fun Person.isAdult(): Boolean = age >= 18
-
-        val text = "level"
-        val person = Person("Alice", 25)
-
-        println("'" + text + "' is palindrome: " + text.isPalindrome())
-        println(person.name + " is adult: " + person.isAdult())
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptTopLevelDataClassAndExtension", fileExtension: "kts")
-    }
-
-    @Test func testScriptTopLevelGenericExtensionAndVarargFunctionsCompileToKIR() throws {
-        let source = """
-        fun<T> List<T>.firstMatching(predicate: (T) -> Boolean): T? {
-            for (item in this) {
-                if (predicate(item)) return item
-            }
-            return null
-        }
-
-        fun printAll(vararg items: Any) {
-            items.forEach { println(it) }
-        }
-
-        fun calculate(base: Int, multiplier: Int = 2): Int = base * multiplier
-
-        println(listOf(1, 2, 3).firstMatching { it > 2 })
-        printAll("Hello", 42, true)
-        println(calculate(10))
-        println(calculate(10, 3))
-        """
-        try assertKotlinCompilesToKIR(source, moduleName: "ScriptTopLevelGenericExtensionAndVararg", fileExtension: "kts")
-    }
 
 
 }

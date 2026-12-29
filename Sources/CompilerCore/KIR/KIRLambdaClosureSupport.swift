@@ -151,13 +151,8 @@ func wrapLateinitReadIfNeeded(
     return result
 }
 
-func deferredLocalCaptureCellSeedValue(
-    for type: TypeID,
-    sema: SemaModule,
-    arena: KIRArena,
-    instructions: inout [KIRInstruction]
-) -> KIRExprID {
-    let kind: KIRExprKind = switch sema.types.kind(of: type) {
+func defaultKIRStorageValueKind(for type: TypeID, sema: SemaModule) -> KIRExprKind {
+    switch sema.types.kind(of: type) {
     case .unit:
         .unit
     case .primitive(.boolean, _):
@@ -173,6 +168,15 @@ func deferredLocalCaptureCellSeedValue(
     case .error:
         .intLiteral(0)
     }
+}
+
+func deferredLocalCaptureCellSeedValue(
+    for type: TypeID,
+    sema: SemaModule,
+    arena: KIRArena,
+    instructions: inout [KIRInstruction]
+) -> KIRExprID {
+    let kind = defaultKIRStorageValueKind(for: type, sema: sema)
     let exprID = arena.appendExpr(kind, type: type)
     instructions.append(.constValue(result: exprID, value: kind))
     return exprID
