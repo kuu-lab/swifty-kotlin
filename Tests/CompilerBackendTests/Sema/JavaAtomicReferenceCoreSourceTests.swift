@@ -59,12 +59,26 @@ struct JavaAtomicReferenceCoreSourceTests {
             try #require(text.contains(printDeclaration))
             _ = ctx.sourceManager.addFile(path: console.path, contents: Data(
                 ("package kotlin.io\nimport kotlin.internal.KsSymbolName\n" + rawDeclaration + "\n" + printDeclaration).utf8), origin: .bundledStdlib)
+            // The callback exception probe needs only the genuine Throwable
+            // constructor; the stack-trace API would add unrelated stdlib
+            // dependencies to this otherwise isolated fixture.
+            let throwable = try #require(sources.first { $0.path == "__bundled_kotlin/Throwable.kt" })
+            let throwableText = try #require(String(data: throwable.contents, encoding: .utf8))
+            let throwableHeader = "public open class Throwable {"
+            let throwableConstructor = """
+                    @KsSymbolName("__kk_throwable_new")
+                    public constructor(message: String?)
+                """
+            try #require(throwableText.contains(throwableHeader))
+            try #require(throwableText.contains(throwableConstructor))
+            _ = ctx.sourceManager.addFile(path: throwable.path, contents: Data(
+                ("package kotlin\nimport kotlin.internal.KsSymbolName\n" + throwableHeader + "\n" + throwableConstructor + "\n}").utf8), origin: .bundledStdlib)
         }
     }
 
     private func context(
         mode: Mode, usage: String, emit: EmitMode, in directory: URL,
-        fixtureExtensions: String? = nil
+        legacyReferenceExtensions: String? = nil, fixtureExtensions: String? = nil
     ) throws -> CompilationContext {
         let library = directory.appendingPathComponent("JavaAtomicReferenceCore.kklib")
         if mode.imported {
@@ -75,6 +89,9 @@ struct JavaAtomicReferenceCoreSourceTests {
             try addFixture(to: producer, sourceOwned: mode.sourceOwned, includeConsole: emit == .executable)
             if let fixtureExtensions {
                 _ = producer.sourceManager.addFile(path: "__bundled_java/util/concurrent/atomic/FixtureExtensions.kt", contents: Data(fixtureExtensions.utf8), origin: .bundledStdlib)
+            }
+            if mode == .legacyArtifact, let legacyReferenceExtensions {
+                _ = producer.sourceManager.addFile(path: "__bundled_java/util/concurrent/atomic/LegacyReferenceExtensions.kt", contents: Data(legacyReferenceExtensions.utf8), origin: .bundledStdlib)
             }
             try runToLowering(producer)
             try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
@@ -108,6 +125,16 @@ struct JavaAtomicReferenceCoreSourceTests {
                 let expected = fixtureExtensions != nil && !mode.sourceOwned && contract.name == "get" ? 0 : 1
                 #expect(members.count == expected, "Missing or duplicate producer record: \(contract.name), mode \(mode)")
             }
+            if legacyReferenceExtensions != nil {
+                let package = ownerName.split(separator: ".").dropLast().joined(separator: ".")
+                for name in ["compareAndSet", "weakCompareAndSet", "lazySet", "getAndUpdate",
+                             "updateAndGet", "getAndAccumulate", "accumulateAndGet"] {
+                    let members = records.filter { $0.fqName == ownerName + "." + name && $0.kind == .function }
+                    let aliases = records.filter { $0.fqName == package + "." + name && $0.kind == .function }
+                    #expect(members.count == (mode.sourceOwned ? 1 : 0), "Producer ordinary member: \(name)")
+                    #expect(aliases.count == 1, "Producer compatibility alias: \(name)")
+                }
+            }
             if fixtureExtensions != nil {
                 let aliases = records.filter { $0.fqName == "java.util.concurrent.atomic.get" && $0.kind == .function }
                 #expect(aliases.count == 2, "Both fixture extensions must be exported by the actual producer")
@@ -131,78 +158,6 @@ struct JavaAtomicReferenceCoreSourceTests {
             }
         }
         return ctx
-    }
-
-    @Test
-    func ordinaryLexicalExtensionMemberPrecedenceControl() throws {
-        let directory = try makeBackendTestTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let usage = """
-            package ordinary
-            class Box<T> { fun choose(v: T): Int = 1; fun fallback(v: Int): Int = 4 }
-            fun <T> Box<T>.choose(v: T): Int = this.choose(v)
-            fun <T> Box<T>.other(v: T): Int = this.choose(v)
-            fun <T> Box<T>.fallback(v: String): Int = 3
-            fun <T> same(ref: Box<T>, v: T): Int = ref.choose(v)
-            fun probe(ref: Box<String>): Int = ref.fallback("a")
-            fun control(ref: Box<String>): Int = ref.fallback(4)
-            """
-        let ctx = try context(mode: .bare, usage: usage, emit: .kirDump, in: directory)
-        try runSema(ctx)
-        let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        func chosenNames(_ spelling: String) -> [String] {
-            memberCallExprIDs(named: spelling, in: ast, interner: ctx.interner).compactMap {
-                guard let chosen = sema.bindings.callBinding(for: $0)?.chosenCallee else { return nil }
-                return sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
-            }
-        }
-        #expect(chosenNames("choose") == Array(repeating: "ordinary.Box.choose", count: 3))
-        #expect(chosenNames("fallback").sorted() == ["ordinary.Box.fallback", "ordinary.fallback"])
-    }
-
-    @Test(arguments: [Mode.source, .artifact, .legacyArtifact])
-    func realAtomicMemberPrecedesLegacyPackageExtension(mode: Mode) throws {
-        let directory = try makeBackendTestTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let fixture = """
-            package java.util.concurrent.atomic
-            public fun <T> AtomicReference<T>.get(): T = this.load()
-            public fun <T> AtomicReference<T>.get(tag: String): String = tag
-            """
-        let usage = """
-            package java.util.concurrent.atomic
-            fun <T> direct(ref: AtomicReference<T>): T = ref.get()
-            fun <T> AtomicReference<T>.viaThis(): T = this.get()
-            fun <T> withTag(ref: AtomicReference<T>): String = ref.get("tag")
-            """
-        let ctx = try context(mode: mode, usage: usage, emit: .kirDump, in: directory,
-                              fixtureExtensions: fixture)
-        try runSema(ctx)
-        let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let calls = memberCallExprIDs(named: "get", in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
-        try #require(calls.count == 3)
-        for call in calls {
-            guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(call) else {
-                Issue.record("Expected explicit member or extension call")
-                continue
-            }
-            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-            let symbol = try #require(sema.symbols.symbol(chosen))
-            let name = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
-            // When the receiver has a real applicable member, it wins even
-            // within the extension package; the one-argument extension is
-            // still selected after the zero-argument member is inapplicable.
-            let expected = args.isEmpty && mode.sourceOwned
-                ? ownerName + ".get" : "java.util.concurrent.atomic.get"
-            #expect(name == expected)
-            if mode == .artifact && args.isEmpty {
-                #expect(sema.symbols.isImportedStdlibSymbol(chosen))
-            }
-        }
     }
 
     @Test(arguments: Mode.allCases, [false, true])
@@ -373,6 +328,417 @@ struct JavaAtomicReferenceCoreSourceTests {
         #expect(result.exitCode == 0)
         #expect(result.stderr.isEmpty)
         #expect(result.stdout == String(repeating: "true\n", count: 14))
+    }
+    #endif
+}
+
+extension JavaAtomicReferenceCoreSourceTests {
+    // Exact pre-migration Java-reference extension slice, used to produce a
+    // legal current-hash artifact with the legacy declaration representation.
+    private var oldReferenceExtensions: String {
+        """
+            package java.util.concurrent.atomic
+
+            public fun <T> AtomicReference<T>.compareAndSet(expectedValue: T, newValue: T): Boolean =
+                compareAndExchange(expectedValue, newValue) === expectedValue
+
+            public fun <T> AtomicReference<T>.weakCompareAndSet(expect: T, update: T): Boolean =
+                compareAndSet(expect, update)
+
+            public fun <T> AtomicReference<T>.lazySet(newValue: T): Unit = store(newValue)
+
+            public fun <T> AtomicReference<T>.getAndUpdate(transform: (T) -> T): T {
+                while (true) {
+                    val old = load()
+                    val newValue = transform(old)
+                    if (compareAndSet(old, newValue)) return old
+                }
+            }
+
+            public fun <T> AtomicReference<T>.updateAndGet(transform: (T) -> T): T {
+                while (true) {
+                    val old = load()
+                    val newValue = transform(old)
+                    if (compareAndSet(old, newValue)) return newValue
+                }
+            }
+
+            public fun <T> AtomicReference<T>.getAndAccumulate(x: T, accumulator: (T, T) -> T): T {
+                while (true) {
+                    val old = load()
+                    val newValue = accumulator(old, x)
+                    if (compareAndSet(old, newValue)) return old
+                }
+            }
+
+            public fun <T> AtomicReference<T>.accumulateAndGet(x: T, accumulator: (T, T) -> T): T {
+                while (true) {
+                    val old = load()
+                    val newValue = accumulator(old, x)
+                    if (compareAndSet(old, newValue)) return newValue
+                }
+            }
+            """
+    }
+
+    @Test(arguments: [Mode.source, .artifact, .legacyArtifact])
+    func javaCASAndCallbackMembersOwnTheSurfaceWithCompatibilityAliases(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let argument = mode.sourceOwned ? "Any" : "Any?"
+        let usage = """
+            import java.util.concurrent.atomic.AtomicReference
+            import java.util.concurrent.atomic.compareAndSet as aliasCAS
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            import java.util.concurrent.atomic.getAndUpdate as aliasOld
+            import java.util.concurrent.atomic.updateAndGet as aliasNew
+            import java.util.concurrent.atomic.getAndAccumulate as aliasAccOld
+            import java.util.concurrent.atomic.accumulateAndGet as aliasAccNew
+            fun probe(ref: AtomicReference<\(argument)>, aliasRef: AtomicReference<Any?>) {
+                ref.compareAndSet(expectedValue = null, newValue = null)
+                ref.weakCompareAndSet(expect = null, update = null)
+                ref.lazySet(newValue = null)
+                val old: Any? = ref.getAndUpdate(transform = { null })
+                val next: Any? = ref.updateAndGet(transform = { null })
+                val accOld: Any? = ref.getAndAccumulate(x = null, accumulator = { _, incoming -> incoming })
+                val accNew: Any? = ref.accumulateAndGet(x = null, accumulator = { _, incoming -> incoming })
+                aliasRef.aliasCAS(expectedValue = null, newValue = null)
+                aliasRef.aliasWeak(expect = null, update = null)
+                aliasRef.aliasLazy(newValue = null)
+                aliasRef.aliasOld(transform = { null })
+                aliasRef.aliasNew(transform = { null })
+                aliasRef.aliasAccOld(x = null, accumulator = { _, incoming -> incoming })
+                aliasRef.aliasAccNew(x = null, accumulator = { _, incoming -> incoming })
+            }
+            """
+        let ctx = try context(mode: mode, usage: usage, emit: .kirDump, in: directory,
+                              legacyReferenceExtensions: oldReferenceExtensions)
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let owner = try #require(ctx.symbol(ownerName))
+        let ownerFQName = ownerName.split(separator: ".").map { ctx.interner.intern(String($0)) }
+        let package = Array(ownerFQName.dropLast())
+        let rows = [("compareAndSet", "aliasCAS", ["expectedValue", "newValue"], 0),
+                    ("weakCompareAndSet", "aliasWeak", ["expect", "update"], 0),
+                    ("lazySet", "aliasLazy", ["newValue"], 0),
+                    ("getAndUpdate", "aliasOld", ["transform"], 1),
+                    ("updateAndGet", "aliasNew", ["transform"], 1),
+                    ("getAndAccumulate", "aliasAccOld", ["x", "accumulator"], 2),
+                    ("accumulateAndGet", "aliasAccNew", ["x", "accumulator"], 2)]
+        for (name, alias, labels, callbackArity) in rows {
+            let ordinary = sema.symbols.lookupAll(fqName: ownerFQName + [ctx.interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.kind == .function }
+            let aliases = sema.symbols.lookupAll(fqName: package + [ctx.interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.kind == .function }
+            #expect(ordinary.count == (mode.sourceOwned ? 1 : 0))
+            let aliasID = try #require(aliases.count == 1 ? aliases.first : nil)
+            let aliasSignature = try #require(sema.symbols.functionSignature(for: aliasID))
+            let aliasParameter = try #require(aliasSignature.typeParameterSymbols.first)
+            func expectStrictAliasT(_ type: TypeID) {
+                guard case let .typeParam(parameter) = sema.types.kind(of: type) else {
+                    Issue.record("Expected historical Kotlin type parameter for alias \(name)")
+                    return
+                }
+                #expect(parameter.symbol == aliasParameter)
+                #expect(parameter.nullability == .nonNull)
+            }
+            if callbackArity == 0 {
+                aliasSignature.parameterTypes.forEach(expectStrictAliasT)
+            } else {
+                if callbackArity == 2 { expectStrictAliasT(aliasSignature.parameterTypes[0]) }
+                let callback = try #require(aliasSignature.parameterTypes.last)
+                guard case let .functionType(function) = sema.types.kind(of: callback) else {
+                    Issue.record("Expected historical callback for alias \(name)")
+                    continue
+                }
+                #expect(function.params.count == callbackArity)
+                function.params.forEach(expectStrictAliasT)
+                expectStrictAliasT(function.returnType)
+                expectStrictAliasT(aliasSignature.returnType)
+            }
+            let member = mode.sourceOwned ? try #require(ordinary.first) : aliasID
+            for (spelling, expected) in [(name, member), (alias, aliasID)] {
+                let calls = memberCallExprIDs(named: spelling, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                let call = try #require(calls.count == 1 ? calls.first : nil)
+                #expect(sema.bindings.callBinding(for: call)?.chosenCallee == expected)
+            }
+            if mode.imported {
+                #expect(sema.symbols.isImportedStdlibSymbol(aliasID))
+                if mode.sourceOwned { #expect(sema.symbols.isImportedStdlibSymbol(member)) }
+            }
+            if mode == .source {
+                let aliasDeclaration = try #require(ast.sortedFiles.flatMap(\.topLevelDecls).first {
+                    sema.bindings.declSymbols[$0] == aliasID
+                })
+                guard case let .funDecl(function) = ast.arena.decl(aliasDeclaration),
+                      case let .expr(body, _) = function.body else {
+                    Issue.record("Expected one forwarding expression for \(name)")
+                    continue
+                }
+                let chosen = sema.bindings.callBinding(for: body)?.chosenCallee
+                #expect(chosen == member, "Alias must delegate to the ordinary member")
+            }
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            if mode.sourceOwned {
+                #expect(sema.symbols.parentSymbol(for: member) == owner)
+                #expect(!sema.symbols.isSyntheticStubSymbol(member))
+                let typeParameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+                func expectPlatformT(_ type: TypeID) {
+                    guard case let .typeParam(parameter) = sema.types.kind(of: type) else {
+                        Issue.record("Expected flexible class type parameter for \(name)")
+                        return
+                    }
+                    #expect(parameter.symbol == typeParameter)
+                    #expect(parameter.nullability == .platformType)
+                }
+                if callbackArity == 0 {
+                    signature.parameterTypes.forEach(expectPlatformT)
+                    #expect(signature.returnType == (name == "lazySet" ? sema.types.unitType : sema.types.booleanType))
+                } else {
+                    if callbackArity == 2 { expectPlatformT(signature.parameterTypes[0]) }
+                    let callback = try #require(signature.parameterTypes.last)
+                    guard case let .functionType(function) = sema.types.kind(of: callback) else {
+                        Issue.record("Missing ordinary callback type for \(name)")
+                        continue
+                    }
+                    #expect(function.params.count == callbackArity)
+                    function.params.forEach(expectPlatformT)
+                    expectPlatformT(function.returnType)
+                    expectPlatformT(signature.returnType)
+                }
+            }
+        }
+    }
+
+    @Test
+    func ordinaryLexicalExtensionMemberPrecedenceControl() throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let usage = """
+            package ordinary
+            class Box<T> { fun choose(v: T): Int = 1; fun fallback(v: Int): Int = 4 }
+            fun <T> Box<T>.choose(v: T): Int = this.choose(v)
+            fun <T> Box<T>.other(v: T): Int = this.choose(v)
+            fun <T> Box<T>.fallback(v: String): Int = 3
+            fun <T> same(ref: Box<T>, v: T): Int = ref.choose(v)
+            fun probe(ref: Box<String>): Int = ref.fallback("a")
+            fun control(ref: Box<String>): Int = ref.fallback(4)
+            """
+        let ctx = try context(mode: .bare, usage: usage, emit: .kirDump, in: directory)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        func chosenNames(_ spelling: String) -> [String] {
+            memberCallExprIDs(named: spelling, in: ast, interner: ctx.interner).compactMap {
+                guard let chosen = sema.bindings.callBinding(for: $0)?.chosenCallee else { return nil }
+                return sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            }
+        }
+        #expect(chosenNames("choose") == Array(repeating: "ordinary.Box.choose", count: 3))
+        #expect(chosenNames("fallback").sorted() == ["ordinary.Box.fallback", "ordinary.fallback"])
+    }
+
+    @Test(arguments: [Mode.source, .artifact, .legacyArtifact])
+    func realAtomicMemberPrecedesLegacyPackageExtension(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixture = """
+            package java.util.concurrent.atomic
+            public fun <T> AtomicReference<T>.get(): T = this.load()
+            public fun <T> AtomicReference<T>.get(tag: String): String = tag
+            """
+        let usage = """
+            package java.util.concurrent.atomic
+            fun <T> direct(ref: AtomicReference<T>): T = ref.get()
+            fun <T> AtomicReference<T>.viaThis(): T = this.get()
+            fun <T> withTag(ref: AtomicReference<T>): String = ref.get("tag")
+            """
+        let ctx = try context(mode: mode, usage: usage, emit: .kirDump, in: directory,
+                              fixtureExtensions: fixture)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let calls = memberCallExprIDs(named: "get", in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
+        try #require(calls.count == 3)
+        for call in calls {
+            guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(call) else {
+                Issue.record("Expected explicit member or extension call")
+                continue
+            }
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(chosen))
+            let name = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            // When the receiver has a real applicable member, it wins even
+            // within the extension package; the one-argument extension is
+            // still selected after the zero-argument member is inapplicable.
+            let expected = args.isEmpty && mode.sourceOwned
+                ? ownerName + ".get" : "java.util.concurrent.atomic.get"
+            #expect(name == expected)
+            if mode == .artifact && args.isEmpty {
+                #expect(sema.symbols.isImportedStdlibSymbol(chosen))
+            }
+        }
+    }
+
+    @Test(arguments: [Mode.source, .artifact, .legacyArtifact])
+    func atomicLexicalPackageGenericMemberPrecedence(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let usage = """
+            package java.util.concurrent.atomic
+            fun <T> genericProbe(ref: AtomicReference<T>, v: T): Boolean = ref.compareAndSet(v, v)
+            fun <T> AtomicReference<T>.genericOther(v: T): Boolean = this.compareAndSet(v, v)
+            """
+        let ctx = try context(mode: mode, usage: usage, emit: .kirDump, in: directory,
+                              legacyReferenceExtensions: oldReferenceExtensions)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let calls = memberCallExprIDs(named: "compareAndSet", in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
+        let chosenNames: [String] = calls.compactMap { id in
+            guard let chosen = sema.bindings.callBinding(for: id)?.chosenCallee else { return nil }
+                return sema.symbols.symbol(chosen)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
+        }
+        let expected = mode.sourceOwned ? ownerName + ".compareAndSet" : "java.util.concurrent.atomic.compareAndSet"
+        #expect(chosenNames == Array(repeating: expected, count: 2))
+    }
+
+    @Test
+    func genericDirectReferenceMemberPrecedence() throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let usage = """
+            import java.util.concurrent.atomic.AtomicReference
+            fun <T> genericProbe(ref: AtomicReference<T>, v: T): Boolean = ref.compareAndSet(v, v)
+            """
+        let ctx = try context(mode: .source, usage: usage, emit: .kirDump, in: directory)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = memberCallExprIDs(named: "compareAndSet", in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
+        let chosen = calls.first.flatMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(chosen.flatMap { sema.symbols.symbol($0)?.fqName.map(ctx.interner.resolve).joined(separator: ".") } == ownerName + ".compareAndSet")
+    }
+
+    @Test(arguments: [Mode.source, .artifact, .legacyArtifact])
+    func explicitCompatibilityAliasKeepsHistoricalStrictTypeArgument(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let usage = """
+            import java.util.concurrent.atomic.AtomicReference
+            import java.util.concurrent.atomic.compareAndSet as oldCAS
+            fun probe(ref: AtomicReference<Any>) {
+                ref.oldCAS(expectedValue = null, newValue = null)
+            }
+            """
+        let ctx = try context(mode: mode, usage: usage, emit: .kirDump, in: directory,
+                              legacyReferenceExtensions: oldReferenceExtensions)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" || $0.code == "KSWIFTK-SEMA-0002" },
+            "Explicit Kotlin compatibility aliases retained their strict T contract: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func javaReferenceCASAndCallbackSurfaceIsNotManufacturedWithoutSource() throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let usage = """
+            import java.util.concurrent.atomic.AtomicReference
+            fun probe(ref: AtomicReference<Any?>) {
+                ref.compareAndSet(null, null)
+                ref.weakCompareAndSet(null, null)
+                ref.lazySet(null)
+                ref.getAndUpdate { null }
+                ref.updateAndGet { null }
+                ref.getAndAccumulate(null) { _, incoming -> incoming }
+                ref.accumulateAndGet(null) { _, incoming -> incoming }
+            }
+            """
+        let ctx = try context(mode: .bare, usage: usage, emit: .kirDump, in: directory)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let owner = ownerName.split(separator: ".").map { ctx.interner.intern(String($0)) }
+        let package = Array(owner.dropLast())
+        #expect(ctx.diagnostics.hasError)
+        for name in ["compareAndSet", "weakCompareAndSet", "lazySet", "getAndUpdate",
+                     "updateAndGet", "getAndAccumulate", "accumulateAndGet"] {
+            #expect(sema.symbols.lookupAll(fqName: owner + [ctx.interner.intern(name)]).isEmpty)
+            #expect(sema.symbols.lookupAll(fqName: package + [ctx.interner.intern(name)]).isEmpty)
+        }
+    }
+
+    #if os(macOS)
+    @Test(arguments: [Mode.source, .artifact])
+    func nativeJavaReferenceCASAndCallbacksRetainNullAndIdentityRetry(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let usage = """
+            import java.util.concurrent.atomic.AtomicReference
+            import java.util.concurrent.atomic.compareAndSet as aliasCAS
+            import java.util.concurrent.atomic.getAndUpdate as aliasOld
+            data class EqualToken(val n: Int)
+            fun report(condition: Boolean) { println(if (condition) "true" else "false") }
+            fun main() {
+                val ref = AtomicReference<Any>(size = null)
+                report(ref.compareAndSet(null, null))
+                report(ref.weakCompareAndSet(null, null))
+                ref.lazySet(null)
+                report(ref.get() == null)
+                val first = EqualToken(7)
+                val equalDistinct = EqualToken(7)
+                val next = EqualToken(8)
+                ref.lazySet(first)
+                report(!ref.aliasCAS(equalDistinct, next))
+                report(ref.get() === first)
+                report(ref.compareAndSet(first, next))
+                report(ref.get() === next)
+                ref.set(null)
+                val aliasRef = AtomicReference<Any?>(size = null)
+                report(aliasRef.aliasOld { null } == null)
+                report(ref.updateAndGet { null } == null)
+                report(ref.getAndAccumulate(null) { _, incoming -> incoming } == null)
+                report(ref.accumulateAndGet(null) { _, incoming -> incoming } == null)
+                ref.set(first)
+                var calls = 0
+                var observedIdentity = true
+                val old = ref.getAndUpdate { current ->
+                    calls += 1
+                    if (calls == 1) ref.set(equalDistinct)
+                    observedIdentity = observedIdentity && (current === first || current === equalDistinct)
+                    next
+                }
+                report(calls == 2 && observedIdentity)
+                report(old === equalDistinct)
+                report(ref.get() === next)
+                ref.set(first)
+                var threw = false
+                try {
+                    ref.getAndUpdate { throw Throwable("callback") }
+                } catch (e: Throwable) {
+                    threw = true
+                }
+                report(threw && ref.get() === first)
+            }
+            """
+        let ctx = try context(mode: mode, usage: usage, emit: .executable, in: directory)
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try CodegenPhase().run(ctx)
+        try LinkPhase().run(ctx)
+        let result = try CommandRunner.run(executable: directory.appendingPathComponent("consumer").path, arguments: [])
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.isEmpty)
+        #expect(result.stdout == String(repeating: "true\n", count: 15))
     }
     #endif
 }
