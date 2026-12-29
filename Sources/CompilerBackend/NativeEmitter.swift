@@ -186,9 +186,13 @@ final class NativeEmitter {
         module: KIRModule,
         interner: StringInterner,
         typeSystem: TypeSystem?,
-        symbols: SymbolTable? = nil
+        symbols: SymbolTable? = nil,
+        libraryRawSymbols: Set<SymbolID>? = nil,
+        phaseTimer: PhaseTimer? = nil
     ) -> Set<SymbolID> {
-        let rawSymbols = collectRuntimeCallbackRawABISymbols(module: module, interner: interner, symbols: symbols)
+        let rawSymbols = libraryRawSymbols ?? collectRuntimeCallbackRawABISymbols(
+            module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer
+        )
         guard let typeSystem else { return [] }
         return Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
             guard case let .function(function) = declaration else { return nil }
@@ -201,11 +205,32 @@ final class NativeEmitter {
     static func collectRuntimeCallbackRawABISymbols(
         module: KIRModule,
         interner: StringInterner,
-        symbols: SymbolTable? = nil
+        symbols: SymbolTable? = nil,
+        phaseTimer: PhaseTimer? = nil,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
     ) -> Set<SymbolID> {
+        let canReuse = reportLibraryRawSymbols != nil && symbols?.hasLazySymbolMaterialization != true
+        let selection = PhaseTimer.measureSubPhase("runtime callback ABI discovery", timer: phaseTimer) {
+            discoverRuntimeCallbackRawABI(module: module, interner: interner, symbols: symbols)
+        }
+        if let reportLibraryRawSymbols {
+            // Native emission and library metadata share immutable names and
+            // symbols only after lazy discovery is gone. An unresolved name
+            // can become valid as later backend names are interned.
+            reportLibraryRawSymbols(canReuse && !selection.needsNameRescan && symbols?.hasLazySymbolMaterialization != true
+                ? selection.symbols : nil)
+        }
+        return selection.symbols
+    }
+
+    private static func discoverRuntimeCallbackRawABI(
+        module: KIRModule,
+        interner: StringInterner,
+        symbols: SymbolTable?
+    ) -> (symbols: Set<SymbolID>, needsNameRescan: Bool) {
         let callbackArgumentPositionsByCallee = runtimeCallbackArgumentPositionsByCallee(interner: interner)
         guard !callbackArgumentPositionsByCallee.isEmpty else {
-            return []
+            return ([], false)
         }
 
         let notNullCallee = interner.intern("kk_op_notnull")
@@ -354,7 +379,7 @@ final class NativeEmitter {
             rawSymbols.insert(function.symbol)
         }
 
-        return rawSymbols
+        return (rawSymbols, needsTopLevelNameRescan)
     }
 
     private static func valueAliasSources(
@@ -570,9 +595,12 @@ final class NativeEmitter {
         ].joined(separator: "\t"))
     }
 
-    func emitObject(outputPath: String, bitcodeOutputPath: String? = nil) throws {
+    func emitObject(
+        outputPath: String, bitcodeOutputPath: String? = nil,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
+    ) throws {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
-            try buildModule()
+            try buildModule(reportLibraryRawSymbols: reportLibraryRawSymbols)
         }
         defer { disposeBuiltModule(built) }
 
@@ -835,7 +863,7 @@ final class NativeEmitter {
         }
     }
 
-    func buildModule() throws -> BuiltModule {
+    func buildModule(reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil) throws -> BuiltModule {
         let usesReusableContext = reusableContext != nil
         guard let context = reusableContext ?? bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -857,7 +885,8 @@ final class NativeEmitter {
         }
         let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
-            module: module, interner: interner, symbols: symbols
+            module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer,
+            reportLibraryRawSymbols: reportLibraryRawSymbols
         )
         var partitionContexts: [LLVMCAPIBindings.LLVMContextRef] = []
 

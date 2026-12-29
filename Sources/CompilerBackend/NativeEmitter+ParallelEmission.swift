@@ -89,7 +89,8 @@ extension NativeEmitter {
         outputObjectsDir: String,
         moduleName: String,
         serial: Bool = false,
-        reportPlan: Bool = false
+        reportPlan: Bool = false,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
     ) throws -> [String] {
         guard CompilerOptions.isValidModuleName(moduleName) else {
             throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
@@ -97,7 +98,9 @@ extension NativeEmitter {
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
             module: module,
             interner: interner,
-            symbols: symbols
+            symbols: symbols,
+            phaseTimer: phaseTimer,
+            reportLibraryRawSymbols: reportLibraryRawSymbols
         )
         let (arenaOrderedNames, emittableFunctions) = PhaseTimer.measureSubPhase("IR/partition function catalog", timer: phaseTimer) {
             let names = emittableFunctionNames()
@@ -123,7 +126,7 @@ extension NativeEmitter {
             let objectPath = try NativeArtifactOutputPath.checked(
                 moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
             )
-            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil)
+            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil, reportLibraryRawSymbols: reportLibraryRawSymbols)
             return [relPath]
         }
 

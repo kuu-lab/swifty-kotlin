@@ -214,14 +214,16 @@ public final class CodegenPhase: CompilerPhase {
             bitcodePath = nil
         }
         let relativeObjectPaths: [String]
+        let runtimeCallbackRawSymbols: Set<SymbolID>?
         if ctx.options.target.isWasm {
             // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
             // native linking and `WasmEmitter` lowers directly from KIR), so
             // invoking LLVM to emit a wasm32 object file wastes gigabytes of
             // memory and several minutes for an unused binary.
             relativeObjectPaths = []
+            runtimeCallbackRawSymbols = nil
         } else {
-            relativeObjectPaths = try backend.emitLibraryObjects(
+            let emission = try backend.emitLibraryObjects(
                 module: module,
                 outputObjectsDir: objectsDir,
                 interner: ctx.interner,
@@ -240,6 +242,8 @@ public final class CodegenPhase: CompilerPhase {
                 reportPartitionPlan: ctx.options.frontendFlags.contains("report-native-partition-plan"),
                 bitcodeOutputPath: bitcodePath
             )
+            relativeObjectPaths = emission.paths
+            runtimeCallbackRawSymbols = emission.runtimeCallbackRawSymbols
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))
         }
 
@@ -292,7 +296,10 @@ public final class CodegenPhase: CompilerPhase {
         manifestString = manifestString.replacingOccurrences(of: "\" : \"", with: "\": \"")
 
         try withSubPhaseTiming("libraryMetadata", timer: ctx.phaseTimer) {
-            let metadata = makeMetadata(ctx: ctx, module: module, functionLinkInfo: functionLinkInfo)
+            let metadata = makeMetadata(
+                ctx: ctx, module: module, functionLinkInfo: functionLinkInfo,
+                runtimeCallbackRawSymbols: runtimeCallbackRawSymbols
+            )
             if ctx.options.stdlibOnly, metadata.bundledMemberIndex == nil {
                 throw CompilerPipelineError.invalidInput("Stdlib artifact requires Sema declaration metadata.")
             }
@@ -942,7 +949,8 @@ public final class CodegenPhase: CompilerPhase {
     private func makeMetadata(
         ctx: CompilationContext,
         module: KIRModule,
-        functionLinkInfo: FunctionLinkInfo
+        functionLinkInfo: FunctionLinkInfo,
+        runtimeCallbackRawSymbols: Set<SymbolID>?
     ) -> (data: Data, bundledMemberIndex: Data?) {
         guard let sema = ctx.sema else {
             return (MetadataEncoder().serializeCompactIndexed([]), nil)
@@ -959,7 +967,9 @@ public final class CodegenPhase: CompilerPhase {
             module: module,
             interner: ctx.interner,
             typeSystem: ctx.sema?.types,
-            symbols: ctx.sema?.symbols
+            symbols: ctx.sema?.symbols,
+            libraryRawSymbols: sema.symbols.hasLazySymbolMaterialization ? nil : runtimeCallbackRawSymbols,
+            phaseTimer: ctx.phaseTimer
         )
         var objectInitializerLinkNames: [SymbolID: String] = [:]
         var companionInitializerLinkNames: [SymbolID: String] = [:]
