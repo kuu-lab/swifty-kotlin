@@ -750,7 +750,7 @@ extension JVMClasspathIndex {
                 override external fun append(value: CharSequence?, startIndex: Int, endIndex: Int): PrintStream
             }
             """
-            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/io/PrintStream.kt", contents: Data(source.utf8), origin: .residualStdlib)
+            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/io/PrintStream.kt", contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .jdkPlatform)
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[printStreamName] = info
@@ -770,7 +770,7 @@ extension JVMClasspathIndex {
                 info.fields = ["ROOT", "US", "JAPAN", "JAPANESE", "ENGLISH"].map { JVMForeignField(name: $0, descriptor: "Ljava/util/Locale;", access: 0x0019) }
             }
             let path = "<kswiftk-jvm>/platform/" + name + ".kt"
-            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .jdkPlatform)
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[name] = info
@@ -834,7 +834,7 @@ extension JVMClasspathIndex {
             let info = JVMClassInfo(name: randomName, flags: 0x0001, superclass: "java/lang/Object",
                                     interfaces: ["java/io/Serializable"], methods: methods)
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/util/Random.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+                                                 contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .jdkPlatform)
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[randomName] = info
@@ -862,7 +862,7 @@ extension JVMClasspathIndex {
             let info = JVMClassInfo(name: instantName, flags: 0x0011, superclass: "java/lang/Object",
                                     interfaces: [], methods: methods)
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/time/Instant.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+                                                 contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .jdkPlatform)
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[instantName] = info
@@ -888,7 +888,7 @@ extension JVMClasspathIndex {
             let info = JVMClassInfo(name: durationName, flags: 0x0011, superclass: "java/lang/Object",
                                     interfaces: [], methods: methods)
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/time/Duration.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+                                                 contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .jdkPlatform)
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[durationName] = info

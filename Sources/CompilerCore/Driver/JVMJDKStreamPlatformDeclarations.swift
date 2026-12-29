@@ -348,7 +348,7 @@ extension JVMClasspathIndex {
             let info = JVMClassInfo(name: name, flags: flags, superclass: superclass, interfaces: interfaces, methods: methods)
             let path = "<kswiftk-jvm>/stream/" + name + ".kt"
             guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassReader.Invalid() }
-            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .jdkStreamPlatform)
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             if classes[name] == nil { classes[name] = info }

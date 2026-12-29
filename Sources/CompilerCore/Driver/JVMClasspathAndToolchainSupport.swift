@@ -246,7 +246,7 @@ extension JVMClasspathIndex {
             let info = JVMClassInfo(name: name, flags: flags, superclass: "java/lang/Object", interfaces: [], methods: methods)
             let file = context.sourceManager.addFile(
                 path: "<kswiftk-jvm>/platform/" + name + ".kt",
-                contents: Data(source.utf8), origin: .residualStdlib
+                contents: Data(source.utf8), origin: .residualStdlib, jvmProvenance: .jdkPlatform
             )
             context.jvmJDKPlatformDeclarationFiles.insert(file)
             classes[name] = info

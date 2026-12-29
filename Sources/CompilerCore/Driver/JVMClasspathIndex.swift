@@ -1675,7 +1675,8 @@ final class JVMClasspathIndex {
         if let (_, getter) = contextIsActive {
             let source = "package kotlinx.coroutines\nval kotlin.coroutines.CoroutineContext.isActive: Boolean get() = null!!\n"
             let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+                                                 contents: Data(source.utf8), origin: .residualStdlib,
+                                                 jvmProvenance: .importedProjection)
             kotlinFacadeGetters[file] = [getter]
             projectsCoroutineContextIsActive = true
         }
@@ -1817,7 +1818,8 @@ final class JVMClasspathIndex {
             }
             let path = "<kswiftk-jvm-import>/" + info.name + ".kt"
             guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassReader.Invalid() }
-            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib,
+                                                 jvmProvenance: .importedClassfile)
             sourceClasses[file] = info
             declarationFiles.insert(file)
             if info.isKotlinFileFacade == true {

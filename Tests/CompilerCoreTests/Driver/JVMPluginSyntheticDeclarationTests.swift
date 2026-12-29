@@ -56,6 +56,8 @@ struct JVMPluginSyntheticDeclarationTests {
         #expect(sourceManager.path(of: workFile) == "<kswiftk-jvm-import>/workmanager-builder.kt")
         #expect(sourceManager.origin(of: glanceFile) == .residualStdlib)
         #expect(sourceManager.origin(of: workFile) == .residualStdlib)
+        #expect(sourceManager.jvmProvenance(of: glanceFile) == .pluginGenerated)
+        #expect(sourceManager.jvmProvenance(of: workFile) == .pluginGenerated)
         #expect(String(decoding: sourceManager.contents(of: glanceFile), as: UTF8.self) == """
         package androidx.glance.action
         inline fun <reified T : android.app.Activity> actionStartActivity(
