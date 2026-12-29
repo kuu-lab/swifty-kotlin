@@ -392,5 +392,37 @@ struct JVMNominalReachabilityTests {
                 == "<kswiftk-jvm>/sequence-grouping-by-common.kt"
         })
     }
+
+    @Test
+    func catalogExtensionsUsePropertyGetterJvmName() throws {
+        let result = frontend("fun answer(): Int = 42")
+        let context = result.context
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let builder = try JVMProgramBuilder(context: context)
+        try builder.prepareTextLibrary()
+        let expected = [
+            "java": ("getJavaClass", "(Lkotlin/reflect/KClass;)Ljava/lang/Class;"),
+            "kotlin": ("getKotlinClass", "(Ljava/lang/Class;)Lkotlin/reflect/KClass;"),
+            "javaObjectType": ("getJavaObjectType", "(Lkotlin/reflect/KClass;)Ljava/lang/Class;"),
+        ]
+        var found: Set<String> = []
+        for file in ast.files where context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .propertyDecl(property) = ast.arena.decl(id),
+                      let symbol = sema.bindings.declSymbol(for: id),
+                      let entry = builder.textLibraryProperties[symbol],
+                      entry.owner == "kotlin/jvm/JvmClassMappingKt"
+                else { continue }
+                let name = context.interner.resolve(property.name)
+                guard let contract = expected[name] else { continue }
+                #expect(entry.name == contract.0)
+                #expect(entry.descriptor == contract.1)
+                #expect(entry.isStatic)
+                found.insert(name)
+            }
+        }
+        #expect(found == Set(expected.keys))
+    }
 }
 #endif

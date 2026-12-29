@@ -23,6 +23,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register": 14,
         "__kk_kcallable_register_return_type": 15,
         "__kk_kcallable_register_annotation_factory": 16,
+        "__kk_kcallable_set_visibility": 19,
     ]
 
     static let wasiClockBridgeArities = [
@@ -207,7 +208,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_elem_eq",
         "kk_any_member_hashCode",
         "kk_any_member_equals",
-        "kk_any_member_to_string",
+        "kk_any_member_to_string", "__kk_any_member_to_string_throwing",
         "__kk_wasm_identity_eq",
         "__kk_wasm_identity_hash",
         "__kk_wasm_obj_to_string",
@@ -312,6 +313,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register",
         "__kk_kcallable_register_return_type",
         "__kk_kcallable_register_annotation_factory",
+        "__kk_kcallable_set_visibility",
         "kk_enum_box_ordinal",
         "kk_enum_register_values",
         "kk_enum_values_for_token",
@@ -424,6 +426,7 @@ enum WasmRuntimeHelpers {
         "kk_function_value_fn_ptr", "kk_function_value_closure_raw",
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
+        "__kk_function_value_set_forwarded_identity",
         "__kk_function_set_enclosing_class",
         "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
@@ -589,6 +592,7 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers: [String: Int] = [
         "$__kk_wasm_trunc_remainder": 2,
+        "__kk_ktypeprojection_create_checked": 2,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
@@ -1776,6 +1780,12 @@ enum WasmRuntimeHelpers {
             extraLocals = 0
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_obj_to_string", 1)
+        case "__kk_any_member_to_string_throwing":
+            extraLocals = 0
+            code.i64Const(0)
+            code.globalSet(ctx.thrownGlobal)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_obj_to_string", 1)
         case "__kk_wasm_identity_eq":
             extraLocals = 0
             emitIdentityEqBody(&code)
@@ -2941,6 +2951,7 @@ enum WasmRuntimeHelpers {
             emitFunctionValueResolveBody(&code, ctx: ctx, wantClosure: true)
         case "kk_function_value_tag_arity",
              "__kk_function_copy_description",
+             "__kk_function_value_set_forwarded_identity",
              "__kk_function_set_enclosing_class":
             extraLocals = 0
             code.i64Const(0)

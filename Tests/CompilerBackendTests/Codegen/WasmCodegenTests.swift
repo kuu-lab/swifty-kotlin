@@ -9,6 +9,27 @@ struct WasmCodegenTests {
     let interner = StringInterner()
 
     @Test
+    func everyEmittedHelperCaseLabelIsRegistered() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { root.deleteLastPathComponent() }
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/CompilerBackend/Wasm/WasmEmitter+Runtime.swift"),
+            encoding: .utf8
+        )
+        var labels: [String] = []
+        var insideLabel = false
+        for line in source.split(separator: "\n") {
+            if line.hasPrefix("        case \"") { insideLabel = true }
+            guard insideLabel else { continue }
+            let quoted = line.split(separator: "\"", omittingEmptySubsequences: false)
+            labels += quoted.indices.filter { $0 % 2 == 1 }.map { String(quoted[$0]) }
+            insideLabel = !line.hasSuffix(":")
+        }
+        #expect(labels.count > 500)
+        #expect(labels.filter { !WasmRuntimeHelpers.isEmittedHelperName($0) } == [])
+    }
+
+    @Test
     func targetTripleClassifiesWasm() {
         #expect(TargetTriple.wasmWASI.isWasm)
         #expect(TargetTriple.wasmWASI.isWASI)
@@ -19,6 +40,32 @@ struct WasmCodegenTests {
         #expect(!TargetTriple.hostDefault().isWasm)
         #expect(TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasip1", osVersion: nil).isWASI)
         #expect(TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi-p2", osVersion: nil).isWASI)
+    }
+
+    @Test
+    func callableVisibilityRegistrationIsNotStubbed() throws {
+        let arena = KIRArena()
+        let main = SymbolID(rawValue: 1)
+        let handle = arena.appendExpr(.intLiteral(1))
+        let visibility = arena.appendExpr(.intLiteral(3))
+        let body: [KIRInstruction] = [
+            .constValue(result: handle, value: .intLiteral(1)),
+            .constValue(result: visibility, value: .intLiteral(3)),
+            .call(
+                callee: interner.intern("__kk_kcallable_set_visibility"),
+                arguments: [handle, visibility], result: nil, canThrow: false
+            ),
+            .returnUnit,
+        ]
+        let declaration = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
+        for target in [TargetTriple.wasmWASI, .wasmJS] {
+            let wasm = try WasmEmitter().emitModule(
+                module: module, interner: interner, symbols: nil, types: nil, entrySymbol: main,
+                target: target, diagnostics: nil
+            )
+            #expect(wasm.stubbedCallees == [])
+        }
     }
 
     @Test
@@ -757,10 +804,7 @@ struct WasmCodegenTests {
             module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
             target: .wasmJS, diagnostics: nil
         )
-        #expect(Set(js.stubbedCallees) == [
-            "kk_clock_system_now", "kk_instant_epoch_seconds",
-            "kk_instant_nano_of_second", "__kk_time_mark_now_reading_nanos",
-        ])
+        #expect(Set(js.stubbedCallees) == ["kk_clock_system_now", "__kk_time_mark_now_reading_nanos"])
         #expect(!String(decoding: js.bytes, as: UTF8.self).contains("clock_time_get"))
     }
 
@@ -3754,7 +3798,6 @@ struct WasmCodegenTests {
     @Test
     func emptyStringSplitProducesUTF16FieldsAndBoundaryEmpties() throws {
         let arena = KIRArena(), type = TypeSystem().anyType
-        let interner = StringInterner()
         var declarations: [KIRDeclID] = []
         func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
             let result = arena.appendExpr(.unit)

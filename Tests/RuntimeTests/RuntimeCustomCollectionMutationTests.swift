@@ -1,0 +1,201 @@
+@testable import Runtime
+import RuntimeABI
+import Testing
+
+private let customBulkCollectionSize: KKFunctionEntryPoint1 = { receiver, thrown in
+    let box = tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self)!
+    box.elements[1] += 1
+    if box.elements[8] != 0 {
+        _ = kk_mutable_list_removeAt(box.elements[8], 0, thrown)
+    }
+    thrown?.pointee = box.elements[6]
+    return kk_collection_size(box.elements[0])
+}
+
+private let customBulkCollectionIterator: KKFunctionEntryPoint1 = { receiver, thrown in
+    let box = tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self)!
+    box.elements[2] += 1
+    thrown?.pointee = box.elements[5]
+    return kk_list_iterator(box.elements[0])
+}
+
+private let customBulkCollectionContains: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, value, thrown in
+    let box = tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self)!
+    box.elements[3] += 1
+    if box.elements[7] != 0, value == 3 {
+        _ = kk_mutable_list_removeAt(box.elements[7], 0, thrown)
+    }
+    if box.elements[4] != 0 && value == 3 {
+        thrown?.pointee = box.elements[4]
+        return 0
+    }
+    thrown?.pointee = 0
+    return kk_op_contains(box.elements[0], value)
+}
+
+private func makeCustomBulkCollection(
+    _ values: [Int], containsFailure: Int = 0, iteratorFailure: Int = 0,
+    sizeFailure: Int = 0, reentrantList: Int = 0, reentrantSizeList: Int = 0
+) -> (Int, RuntimeObjectBox) {
+    let raw = kk_object_new(9, 0)
+    let box = tryCast(UnsafeMutableRawPointer(bitPattern: raw)!, to: RuntimeObjectBox.self)!
+    box.elements[0] = runtimeTestMakeList(values)
+    box.elements[4] = containsFailure
+    box.elements[5] = iteratorFailure
+    box.elements[6] = sizeFailure
+    box.elements[7] = reentrantList
+    box.elements[8] = reentrantSizeList
+    let collection = runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")
+    let iterable = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable")
+    _ = kk_object_register_itable_iface(raw, Int(collection), 0)
+    _ = kk_object_register_itable_method(raw, 0, RuntimeCollectionInterfaceSlots.Collection.size, unsafeBitCast(customBulkCollectionSize, to: Int.self))
+    _ = kk_object_register_itable_method(raw, 0, RuntimeCollectionInterfaceSlots.Collection.contains, unsafeBitCast(customBulkCollectionContains, to: Int.self))
+    _ = kk_object_register_itable_iface(raw, Int(iterable), 1)
+    _ = kk_object_register_itable_method(raw, 1, 0, unsafeBitCast(customBulkCollectionIterator, to: Int.self))
+    return (raw, box)
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeCustomCollectionMutationTests {
+    @Test
+    func listsReadSourceIteratorForInsertionAndContainsForFiltering() throws {
+        let list = registerRuntimeObject(RuntimeListBox(elements: [1, 3]))
+        let box = try #require(runtimeListBox(from: list))
+        let (input, source) = makeCustomBulkCollection([2])
+        var thrown = -1
+        #expect(kk_unbox_bool(kk_mutable_list_addAll_checked(list, input, &thrown)) == 1)
+        #expect(box.elements == [1, 3, 2])
+        #expect(kk_unbox_bool(kk_mutable_list_addAll_at(list, 1, input, &thrown)) == 1)
+        #expect(box.elements == [1, 2, 3, 2])
+        #expect(Array(source.elements[1...3]) == [2, 2, 0])
+        #expect(kk_unbox_bool(kk_mutable_list_removeAll_checked(list, input, &thrown)) == 1)
+        #expect(box.elements == [1, 3])
+        #expect(kk_unbox_bool(kk_mutable_list_retainAll_checked(list, input, &thrown)) == 1)
+        #expect(box.elements.isEmpty)
+        #expect(Array(source.elements[1...3]) == [2, 2, 6])
+        #expect(thrown == 0)
+    }
+
+    @Test
+    func setsAndMapKeysChooseTheSourceCollectionOperation() throws {
+        let set = registerRuntimeObject(RuntimeSetBox(elements: [1, 2, 3]))
+        let setBox = try #require(runtimeSetBox(from: set))
+        let (input, source) = makeCustomBulkCollection([2, 4])
+        var thrown = -1
+        #expect(kk_unbox_bool(kk_mutable_collection_addAll_throwing(set, input, &thrown)) == 1)
+        #expect(setBox.elements == [1, 2, 3, 4])
+        #expect(Array(source.elements[1...3]) == [0, 1, 0])
+        #expect(kk_mutable_set_removeAll(set, input, &thrown) == 1)
+        #expect(setBox.elements == [1, 3])
+        #expect(Array(source.elements[1...3]) == [1, 2, 0])
+        #expect(kk_mutable_set_removeAll(set, input, &thrown) == 0)
+        #expect(Array(source.elements[1...3]) == [2, 2, 2])
+
+        let map = registerRuntimeObject(RuntimeMapBox(keys: [1, 2, 3], values: [10, 20, 30]))
+        let mapBox = try #require(runtimeMapBox(from: map))
+        let keys = kk_map_keys(map)
+        #expect(kk_mutable_collection_removeAll_throwing(keys, input, &thrown) != 0)
+        #expect(mapBox.keys == [1, 3])
+        #expect(kk_mutable_collection_retainAll_throwing(keys, input, &thrown) != 0)
+        #expect(mapBox.keys.isEmpty)
+        #expect(thrown == 0)
+    }
+
+    @Test
+    func sourceExceptionsAreNotSwallowedAndEarlierRemovalsRemain() throws {
+        let failure = runtimeAllocateIllegalStateException(message: "custom collection")
+        let list = registerRuntimeObject(RuntimeListBox(elements: [1, 2, 3, 4]))
+        let box = try #require(runtimeListBox(from: list))
+        let (badIterator, _) = makeCustomBulkCollection([5], iteratorFailure: failure)
+        var thrown = -1
+        #expect(kk_mutable_list_addAll_checked(list, badIterator, &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(box.elements == [1, 2, 3, 4])
+        let (badContains, source) = makeCustomBulkCollection([2], containsFailure: failure)
+        #expect(kk_mutable_list_removeAll_checked(list, badContains, &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(box.elements == [1, 3, 4])
+        #expect(source.elements[3] == 3)
+    }
+
+    @Test
+    func sourceSizeFailureStopsBeforeIteratorAndReentrantFilterCannotUseStaleIndices() throws {
+        let failure = runtimeAllocateIllegalStateException(message: "size")
+        let list = registerRuntimeObject(RuntimeListBox(elements: [1, 2, 3, 4]))
+        let box = try #require(runtimeListBox(from: list))
+        let (badSize, sizeSource) = makeCustomBulkCollection([5], sizeFailure: failure)
+        var thrown = -1
+        #expect(kk_mutable_list_addAll_checked(list, badSize, &thrown) == 0)
+        #expect(thrown == failure)
+        #expect(Array(sizeSource.elements[1...3]) == [1, 0, 0])
+        #expect(box.elements == [1, 2, 3, 4])
+
+        let (reentrant, _) = makeCustomBulkCollection([2], reentrantList: list)
+        #expect(kk_mutable_list_removeAll_checked(list, reentrant, &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeConcurrentModificationExceptionBox.self))
+        #expect(box.elements == [2, 3, 4])
+    }
+
+    @Test
+    func indexedInsertionRejectsReentrantSourceSizeMutation() throws {
+        let list = registerRuntimeObject(RuntimeListBox(elements: [1, 2, 3]))
+        let box = try #require(runtimeListBox(from: list))
+        let (input, source) = makeCustomBulkCollection([7], reentrantSizeList: list)
+        var thrown = -1
+        #expect(kk_mutable_list_addAll_at(list, 1, input, &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeConcurrentModificationExceptionBox.self))
+        #expect(box.elements == [2, 3])
+        #expect(Array(source.elements[1...3]) == [1, 1, 0])
+    }
+
+    @Test
+    func sourceContainsReceivesTypedCharABI() throws {
+        let list = registerRuntimeObject(RuntimeListBox(values: [
+            RuntimeValue(charScalar: 65), RuntimeValue(charScalar: 66),
+        ]))
+        let box = try #require(runtimeListBox(from: list))
+        let (input, source) = makeCustomBulkCollection([kk_box_char(65)])
+        var thrown = -1
+        #expect(kk_unbox_bool(kk_mutable_list_removeAll_checked(list, input, &thrown)) == 1)
+        #expect(thrown == 0)
+        #expect(box.values.count == 1)
+        let remaining = try #require(box.values.first)
+        #expect(remaining.tag == RuntimeValue.charTag)
+        #expect(remaining.payload0 == 66)
+        #expect(source.elements[3] == 2)
+    }
+
+    @Test
+    func checksFixedSizeAndReadOnlyBeforeMutatingAndWritesThroughLiveSubList() throws {
+        let (present, source) = makeCustomBulkCollection([2])
+        let (absent, _) = makeCustomBulkCollection([5])
+        let fixed = kk_array_asList(runtimeTestMakeArray([1, 2, 3]))
+        var thrown = -1
+        #expect(kk_unbox_bool(kk_mutable_list_removeAll_checked(fixed, absent, &thrown)) == 0)
+        #expect(thrown == 0)
+        #expect(kk_mutable_list_removeAll_checked(fixed, present, &thrown) == 0)
+        let unsupported = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(unsupported, RuntimeUnsupportedOperationExceptionBox.self))
+        #expect(runtimeListBox(from: fixed)?.elements == [1, 2, 3])
+
+        let frozen = __kk_builder_list_new(1)
+        _ = kk_mutable_list_add(frozen, 2, nil)
+        _ = __kk_builder_list_freeze(frozen)
+        let accessesBefore = Array(source.elements[1...3])
+        #expect(kk_mutable_list_removeAll_checked(frozen, present, &thrown) == 0)
+        #expect(thrown != 0)
+        #expect(Array(source.elements[1...3]) == accessesBefore)
+        #expect(runtimeListBox(from: frozen)?.elements == [2])
+
+        let base = registerRuntimeObject(RuntimeListBox(elements: [1, 2, 3, 4]))
+        let view = kk_list_subList(base, 1, 3, &thrown)
+        #expect(kk_unbox_bool(kk_mutable_list_removeAll_checked(view, present, &thrown)) == 1)
+        #expect(thrown == 0)
+        #expect(runtimeListBox(from: base)?.elements == [1, 3, 4])
+        #expect(runtimeListBox(from: view)?.elements == [3])
+    }
+
+}

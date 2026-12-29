@@ -108,7 +108,7 @@ extension JVMKotlinClassMetadata {
         }
         let typeAliases = try message.messages(isClass ? 11 : 5).compactMap { alias -> JVMKotlinTypeAliasInfo? in
             let name = try decoder.name(alias.integer(2))
-            guard JVMProgramBuilder.isIdentifier(name) else { return nil }
+            guard JVMPortableIdentifier.accepts(name) else { return nil }
             let typeParameters = try alias.messages(3).map(decoder.typeParameter)
             let underlyingType = try decoder.type(alias, field: 4, indexField: 5)
             let expandedType = try decoder.type(alias, field: 6, indexField: 7)
