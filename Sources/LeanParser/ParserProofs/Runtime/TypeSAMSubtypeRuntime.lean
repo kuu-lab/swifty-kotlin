@@ -35,10 +35,10 @@ namespace ParserProofs.Runtime.FunctionValueSAMFFI
 open ParserProofs.FunctionValueSAM
 
 @[extern "kswiftk_lean_function_value_sam_query"]
-private opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
+opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
 
 @[extern "kswiftk_lean_function_value_sam_write_binding"]
-private opaque writeBinding (context : USize) (function interface : UInt64) : IO Unit
+opaque writeBinding (context : USize) (function interface : UInt64) : IO Unit
 
 private def ask (context : USize) : Ask UInt64 IO := fun request =>
   let read := query context
@@ -61,6 +61,7 @@ private def ask (context : USize) : Ask UInt64 IO := fun request =>
   | .isClassWhenNonNullable source => flag 12 source 0
   | .isSubtype source target => flag 13 source target
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionValueSAMFFI.plan ParserProofs.Runtime.FunctionValueSAMFFI.query ParserProofs.Runtime.FunctionValueSAMFFI.writeBinding
 @[export kswiftk_lean_function_value_sam_plan]
 def plan (context : USize) (operation : UInt8) (input : UInt64) : IO UInt64 := do
   match operation with

@@ -416,15 +416,8 @@ extension LeanParser {
 
     typealias FunctionValueSamFacts = (FunctionValueSamQuery) -> FunctionValueSamAnswer
 
-    private typealias SamQueryCallback = @convention(c) (UnsafeRawPointer, UInt8, UInt64, UInt64) -> UInt64
-    private typealias SamPlan = @convention(c) (
-        UInt8, UInt64, UnsafeRawPointer, SamQueryCallback, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>
-    ) -> UInt64
-
-    private static let functionValueSamPlan = featureSymbol(
-        "kswiftk_lean_parser_function_value_sam_plan_v1",
-        as: SamPlan.self
-    )
+    private static let functionValueSamPlan =
+        FunctionValueSAMBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func functionValueSamExpectedType(_ parameter: TypeID, query: FunctionValueSamFacts) -> TypeID {
         let result = runFunctionValueSamPlan(operation: 0, input: encodeSamType(parameter), query: query)
@@ -457,7 +450,7 @@ extension LeanParser {
         var interface: UInt64 = 0
         let tag = withoutActuallyEscaping(query) { scopedQuery in
             withUnsafePointer(to: scopedQuery) { pointer in
-                plan(operation, input, pointer, { context, code, first, second in
+                plan.call(operation, input, pointer, { context, code, first, second in
                     let facts = context.assumingMemoryBound(to: FunctionValueSamFacts.self).pointee
                     return facts(FunctionValueSamQuery(code: code, first: first, second: second)).word
                 }, &function, &interface)

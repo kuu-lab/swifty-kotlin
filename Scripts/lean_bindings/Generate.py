@@ -1528,7 +1528,7 @@ def borrowed_product_callback(context, symbol, field, args, result):
     ]
 
 
-def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=()):
+def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=(), lazy=False):
     if result in QUERY_PRODUCT_RESULTS:
         if transform or guards:
             raise ValueError("product callback cannot also use a transform")
@@ -1551,6 +1551,10 @@ def borrowed_query_callback(context, symbol, field, args, result, transform=None
     if guards:
         guard_return = "lean_io_result_mk_ok(lean_box(0))" if result == "IO Unit" else "0"
         guard_setup = [f"    if ({' || '.join(guards)}) {{ callbacks->words.valid = false; return {guard_return}; }}"]
+    if lazy:
+        if not box:
+            raise ValueError("lazy callback requires an IO result")
+        guard_setup.append(f'    if (!callbacks->{field}) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing borrowed query callback")));')
     const = "" if guards else "const "
     return [
         f"{callback_c_type}{symbol}(size_t context{declarations}) {{",
@@ -1686,6 +1690,15 @@ def borrowed_query_scans(operations):
 # Explicit ordered operation and callback ABI. The shared query callback
 # renderer handles each result representation, including parameterless loaders.
 MULTI_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (
+        "FunctionValueSAMBorrowedMultiQueryScan", "kswiftk_lean_parser_function_value_sam_plan_v1",
+        "kswiftk_lean_function_value_sam_plan", ["UInt8", "UInt64"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.FunctionValueSAMFFI.query", "kswiftk_lean_function_value_sam_query", ["UInt8", "UInt64", "UInt64"], "IO UInt64"),
+            ("ParserProofs.Runtime.FunctionValueSAMFFI.writeBinding", "kswiftk_lean_function_value_sam_write_binding", ["UInt64", "UInt64"], "IO Unit"),
+        ],
+        ["arg0", "arg1", "state", "query0", "out0", "out1"], "UnsafeRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": (
         "ConstraintSolutionBorrowedMultiQueryScan", "kswiftk_lean_parser_select_constraint_solutions",
         "kswiftk_lean_constraint_solution_compute", ["USize", "UInt32"], "IO Bool",
@@ -1986,6 +1999,13 @@ BORROWED_WORD_OUTPUT_HELPER = [
 ]
 
 
+# Some legacy ABIs expose individual result destinations. Validate them only
+# when Lean writes; operations that do not produce a binding leave them intact.
+MULTI_QUERY_DIRECT_OUTPUTS = {
+    "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (1, ("UInt64", "UInt64")),
+}
+
+
 def borrowed_multi_query_scan(op):
     function = op["function"]
     transform = MULTI_QUERY_TRANSFORMS.get(function)
@@ -2053,6 +2073,16 @@ def borrowed_multi_query_scan(op):
                 raise ValueError(f"unsupported callback count: {function}")
             fields.append(f"size_t {arg};")
             initializers.append(f".{arg} = {arg}")
+    direct_output = MULTI_QUERY_DIRECT_OUTPUTS.get(function)
+    if direct_output:
+        direct_index, types = direct_output
+        for j, ty in enumerate(types):
+            key = f"out{j}"
+            c_decls[key] = f"{QUERY_C_TYPES[ty]} *{key}"
+            swift_types[key] = f"UnsafeMutablePointer<{QUERY_RESULTS['IO ' + ty][1]}>"
+            swift_decls[key] = f"_ {key}: {swift_types[key]}"
+            fields.append(c_decls[key] + ";")
+            initializers.append(f".{key} = {key}")
     word_output = BORROWED_WORD_QUERY_OUTPUTS.get(function)
     if word_output:
         writer_index, swift_output = word_output
@@ -2064,6 +2094,20 @@ def borrowed_multi_query_scan(op):
         fields.append("kswiftk_borrowed_query_output output;")
         initializers.append(".output = {output, capacity, 0, true}")
     for i, (_, query, params, output) in enumerate(callbacks):
+        if direct_output and i == direct_index:
+            if tuple(params) != types or output != "IO Unit":
+                raise ValueError(f"unsupported direct output shape: {function}")
+            decls = "".join(f", {QUERY_C_TYPES[ty]} value{j}" for j, ty in enumerate(types))
+            missing = " || ".join(f"!callbacks->out{j}" for j in range(len(types)))
+            adapters.extend([
+                f"lean_object *{query}(size_t context{decls}) {{",
+                f"    const {context} *callbacks = (const {context} *)context;",
+                f'    if ({missing}) return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Missing borrowed query output")));',
+                *[f"    *callbacks->out{j} = value{j};" for j in range(len(types))],
+                "    return lean_io_result_mk_ok(lean_box(0));",
+                "}",
+            ])
+            continue
         if word_output and i == writer_index:
             if params != ["UInt64"] or output != "IO Unit":
                 raise ValueError(f"unsupported borrowed word writer shape: {function}")
@@ -2116,7 +2160,7 @@ def borrowed_multi_query_scan(op):
             else:
                 raise ValueError(f"unsupported callback bound: {function}")
         adapters.extend(borrowed_query_callback(context, query, field,
-                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform, guards))
+                          [(ty, f"input{j}") for j,ty in enumerate(params)], output, query_transform, guards, lazy=bool(direct_output)))
         alias = f"Query{i}"
         callback_state = "UnsafeRawPointer" if i in MULTI_QUERY_SWIFT_CONST_CALLBACKS.get(function, ()) else swift_state
         aliases.append(f"    typealias {alias} = @convention(c) ({callback_state}{swift_args}) -> {swift_result}")
@@ -2164,7 +2208,10 @@ def borrowed_multi_query_scan(op):
     if word_input:
         callback_guards.insert(0, f"({extent} != 0 && !words)")
     preparation = []
-    if fixed_rows:
+    if direct_output:
+        callback_guards = []
+        preparation = [f"    if (!kswiftk_lean_bridge_prepare_thread()) return {failure};"]
+    elif fixed_rows:
         preparation = [f"    if (!kswiftk_lean_bridge_prepare_thread()) return {failure};"]
         callback_guards.insert(0, "!state")
     else:
@@ -2176,7 +2223,7 @@ def borrowed_multi_query_scan(op):
         f"{c_result} {entry}({', '.join(c_decls[key] for key in order)}) {{",
         *preparation,
         *extent_checks,
-        f"    if ({' || '.join(callback_guards)}) return {failure};",
+        *([f"    if ({' || '.join(callback_guards)}) return {failure};"] if callback_guards else []),
         *(["    if (capacity != 0 && !output) return UINT64_MAX;"] if word_output else []),
         f"    {context} callbacks = {{ {', '.join(initializers)} }};",
         *completion,
