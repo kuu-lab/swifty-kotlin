@@ -1,6 +1,7 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Testing
+import Foundation
 
 @Suite
 struct NarrowCharConversionDeprecationTests {
@@ -32,100 +33,118 @@ struct NarrowCharConversionDeprecationTests {
 
     @Test(arguments: [false, true])
     func suppressedConversionsSelectActualDeclaration(bundled: Bool) throws {
-        // Source declarations are represented as package extensions today.
-        // Preserve their existing no-shadow behavior and separately pin the
-        // explicit shadow cases; the implicit source priority is a distinct
-        // prerequisite. Bare nominal members must win all six forms.
-        let shadow = bundled ? "" : """
-        fun Byte.toChar(): String = "non-null shadow"
-        fun Byte?.toChar(): String = "nullable extension"
-        """
-        let lexical = bundled ? "" : "fun lexical(x: Byte?): String = x.toChar()"
         let source = """
         @file:Suppress("DEPRECATION_ERROR")
-        \(shadow)
-        """ + "\n" + Self.conversions + "\n" + lexical
+        fun Byte.toChar(): String = "non-null shadow"
+        fun Byte?.toChar(): String = "nullable extension"
+        """ + "\n" + Self.conversions + """
+        \nfun lexical(x: Byte?): String = x.toChar()
+        fun byteRef(x: Byte): () -> Char = x::toChar
+        fun shortRef(x: Short): () -> Char = x::toChar
+        """
         let ctx = try semaContext(from: source, includeStdlib: bundled)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         #expect(!ctx.diagnostics.hasError)
         var narrowCalls = 0
         var lexicalCalls = 0
+        var references = 0
         for (index, expr) in ast.arena.exprs.enumerated() {
             let id = ExprID(rawValue: Int32(index))
             guard let range = ast.arena.exprRange(id),
                   ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
             else { continue }
+            let chosen: SymbolID
             switch expr {
-            case .memberCall, .safeMemberCall, .call: break
+            case .memberCall, .safeMemberCall, .call:
+                chosen = try #require(sema.bindings.callBindings[id]).chosenCallee
+                narrowCalls += 1
+            case .callableRef:
+                chosen = try #require(sema.bindings.callableReferenceBinding(for: id)?.chosenCallee
+                    ?? sema.bindings.identifierSymbol(for: id))
+                references += 1
             default: continue
             }
-            let binding = try #require(sema.bindings.callBindings[id])
-            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let symbol = try #require(sema.symbols.symbol(chosen))
             let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
             if signature.returnType == sema.types.stringType {
                 #expect(symbol.declSite?.start.file == range.start.file)
                 #expect(signature.receiverType == sema.types.makeNullable(sema.types.byteType))
                 lexicalCalls += 1
+                narrowCalls -= 1
                 continue
             }
             #expect(signature.returnType == sema.types.charType)
             #expect(signature.receiverType == sema.types.byteType || signature.receiverType == sema.types.shortType)
             let annotations = sema.symbols.annotations(for: symbol.id)
-            #expect(annotations.contains { $0.annotationFQName == "kotlin.Deprecated" })
-            #expect(annotations.contains { $0.annotationFQName == "kotlin.DeprecatedSinceKotlin" })
+            #expect(annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) })
+            #expect(annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) })
+            #expect(symbol.flags.contains(.compilerDefinedMember))
+            let owner = try #require(sema.symbols.parentSymbol(for: symbol.id))
+            let ownerInfo = try #require(sema.symbols.symbol(owner))
+            let ownerName = signature.receiverType == sema.types.byteType ? "Byte" : "Short"
+            #expect(ownerInfo.fqName == ["kotlin", ownerName].map(ctx.interner.intern))
+            #expect(sema.symbols.children(of: owner, named: ctx.interner.intern("toChar")).contains(symbol.id))
             if bundled {
                 #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
                 #expect(!sema.symbols.isSyntheticStubSymbol(symbol.id))
+                #expect(symbol.fqName == ["kotlin", "toChar"].map(ctx.interner.intern))
+                #expect(sema.symbols.lookupAll(fqName: symbol.fqName).contains(symbol.id))
+                #expect(!sema.symbols.declaredChildren(of: owner).contains(symbol.id))
+                #expect(!sema.symbols.lookupAll(fqName: ["kotlin", ownerName, "toChar"].map(ctx.interner.intern)).contains {
+                    sema.symbols.functionSignature(for: $0)?.receiverType == signature.receiverType
+                })
             } else {
-                #expect(symbol.flags.contains(.compilerDefinedMember))
                 #expect(sema.symbols.externalLinkName(for: symbol.id) == "kk_int_to_char")
+                #expect(symbol.fqName == ["kotlin", ownerName, "toChar"].map(ctx.interner.intern))
             }
-            narrowCalls += 1
         }
         #expect(narrowCalls == 6)
-        #expect(lexicalCalls == (bundled ? 0 : 1))
-    }
-    @Test
-    func sourceExplicitNarrowConversionsKeepMemberPriority() throws {
-        let ctx = try semaContext(from: """
-        @file:Suppress("DEPRECATION_ERROR")
-        fun Byte.toChar(): String = "shadow"
-        fun Byte?.toChar(): String = "nullable"
-        fun direct(x: Byte): Char = x.toChar()
-        fun safe(x: Byte?): Char? = x?.toChar()
-        fun lexical(x: Byte?): String = x.toChar()
-        """, includeStdlib: true)
-        let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
-        var count = 0
-        var lexicalCount = 0
-        for (index, expr) in ast.arena.exprs.enumerated() {
-            let id = ExprID(rawValue: Int32(index))
-            guard let range = ast.arena.exprRange(id),
-                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
-            else { continue }
-            switch expr {
-            case .memberCall, .safeMemberCall: break
-            default: continue
-            }
-            let binding = try #require(sema.bindings.callBindings[id])
-            let sig = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
-            if sig.returnType == sema.types.stringType {
-                #expect(sig.receiverType == sema.types.makeNullable(sema.types.byteType))
-                lexicalCount += 1
-                continue
-            }
-            #expect(sig.receiverType == sema.types.byteType)
-            #expect(sig.returnType == sema.types.charType)
-            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
-            #expect(sema.symbols.annotations(for: binding.chosenCallee).contains {
-                $0.annotationFQName == "kotlin.Deprecated"
-            })
-            count += 1
-        }
-        #expect(count == 2)
-        #expect(lexicalCount == 1)
+        #expect(references == 2)
+        #expect(lexicalCalls == 1)
     }
 
+    @Test
+    func unrelatedBundledPrimitiveExtensionRemainsLexical() throws {
+        let source = """
+        fun Byte.decorated(): String = "user"
+        fun direct(x: Byte): String = x.decorated()
+        fun Byte.implicitDecorated(): String = decorated()
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let bundled = """
+            package kotlin
+            fun Byte.decorated(): String = "bundled"
+            """
+            _ = ctx.sourceManager.addFile(
+                path: "__bundled_kotlin/PrimitiveExtensionControl.kt",
+                contents: Data(bundled.utf8), origin: .bundledStdlib
+            )
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError)
+            let sema = try #require(ctx.sema)
+            let authored = try #require(sema.symbols.lookup(fqName: ["kotlin", "decorated"].map(ctx.interner.intern)))
+            let symbol = try #require(sema.symbols.symbol(authored))
+            #expect(!symbol.flags.contains(.compilerDefinedMember))
+            let owner = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "Byte"].map(ctx.interner.intern)))
+            #expect(!sema.symbols.children(of: owner, named: ctx.interner.intern("decorated")).contains(authored))
+            let ast = try #require(ctx.ast)
+            var calls = 0
+            for (index, expr) in ast.arena.exprs.enumerated() {
+                let id = ExprID(rawValue: Int32(index))
+                guard let range = ast.arena.exprRange(id), ctx.sourceManager.path(of: range.start.file) == path else { continue }
+                switch expr {
+                case .memberCall, .call: break
+                default: continue
+                }
+                let chosen = try #require(sema.bindings.callBindings[id]).chosenCallee
+                let selected = try #require(sema.symbols.symbol(chosen))
+                #expect(selected.declSite?.start.file == range.start.file)
+                #expect(chosen != authored)
+                calls += 1
+            }
+            #expect(calls == 2)
+        }
+    }
 }

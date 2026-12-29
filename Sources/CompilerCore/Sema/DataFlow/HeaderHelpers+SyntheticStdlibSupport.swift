@@ -94,6 +94,65 @@ extension DataFlowSemaPhase {
         }
     }
 
+    private struct BootstrapPrimitiveMemberContract {
+        let ownerName: String
+        let receiverType: TypeID
+        let name: String
+        let returnType: TypeID
+        let link: String
+    }
+
+    private func deprecatedNarrowCharConversionContracts(types: TypeSystem) -> [BootstrapPrimitiveMemberContract] {
+        [("Byte", types.byteType), ("Short", types.shortType)].map { owner, receiver in
+            BootstrapPrimitiveMemberContract(
+                ownerName: owner, receiverType: receiver, name: "toChar",
+                returnType: types.charType, link: "kk_int_to_char"
+            )
+        }
+    }
+
+    private func matchesAuthoredPrimitiveMember(
+        _ symbol: SymbolID, contract: BootstrapPrimitiveMemberContract,
+        symbols: SymbolTable, interner: StringInterner
+    ) -> Bool {
+        guard let info = symbols.symbol(symbol), info.kind == .function, info.visibility == .public,
+              info.fqName == [interner.intern("kotlin"), interner.intern(contract.name)],
+              !symbols.isSyntheticStubSymbol(symbol),
+              let signature = symbols.functionSignature(for: symbol),
+              signature.receiverType == contract.receiverType,
+              signature.parameterTypes.isEmpty, signature.returnType == contract.returnType,
+              signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.isSuspend
+        else { return false }
+        return true
+    }
+
+    private func adoptAuthoredPrimitiveMember(
+        _ symbol: SymbolID, contract: BootstrapPrimitiveMemberContract,
+        symbols: SymbolTable, interner: StringInterner
+    ) {
+        let kotlinPkg = [interner.intern("kotlin")]
+        let owner = ensureClassSymbol(named: contract.ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
+        // Keep the original package FQName, body/ABI link and annotations.
+        // Only canonical compiler-owned members can enter nominal lookup.
+        symbols.setParentSymbol(owner, for: symbol)
+        symbols.insertFlags(.compilerDefinedMember, for: symbol)
+    }
+
+    // The source header already contains the genuine body and metadata. Match
+    // that exact declaration to the same primitive contract used for bootstrap,
+    // without creating a second member or claiming arbitrary primitive extensions.
+    func adoptBundledPrimitiveMemberIfOwned(
+        _ symbol: SymbolID, receiverType: TypeID,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let contract = deprecatedNarrowCharConversionContracts(types: types)
+            .first(where: { $0.receiverType == receiverType }),
+            matchesAuthoredPrimitiveMember(symbol, contract: contract, symbols: symbols, interner: interner)
+        else { return }
+        adoptAuthoredPrimitiveMember(symbol, contract: contract, symbols: symbols, interner: interner)
+    }
+
     // Numbers.kt owns these deprecated declarations whenever its source or
     // compiled stdlib metadata is present. Bare compilation still has the
     // Kotlin primitive members, including their source availability contract.
@@ -104,7 +163,6 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString],
         sourceIndex: BundledDeclarationIndex
     ) {
-        let name = interner.intern("toChar")
         let annotations = [
             MetadataAnnotationRecord(
                 annotationFQName: "kotlin.Deprecated",
@@ -118,31 +176,28 @@ extension DataFlowSemaPhase {
                 arguments: ["warningSince = \"1.5\"", "errorSince = \"2.3\""]
             ),
         ]
-        for (ownerName, receiver) in [("Byte", types.byteType), ("Short", types.shortType)] {
-            let ownerFQName = kotlinPkg + [interner.intern(ownerName)]
+        for contract in deprecatedNarrowCharConversionContracts(types: types) {
+            let ownerFQName = kotlinPkg + [interner.intern(contract.ownerName)]
+            let name = interner.intern(contract.name)
             guard !sourceIndex.containsSourceTopLevelFunctionExtension(
                 ownerFQName: ownerFQName, name: name, arity: 0
             ) else { continue }
-            // An imported source extension keeps its authored body and metadata.
-            // A package member with an unrelated receiver/shape is not authority.
-            let hasImportedDeclaration = symbols.lookupAll(fqName: kotlinPkg + [name]).contains { candidate in
-                guard symbols.isImportedStdlibSymbol(candidate),
-                      !symbols.isSyntheticStubSymbol(candidate),
-                      let signature = symbols.functionSignature(for: candidate)
-                else { return false }
-                return signature.receiverType == receiver
-                    && signature.parameterTypes.isEmpty && signature.returnType == types.charType
+            if let imported = symbols.lookupAll(fqName: kotlinPkg + [name]).first(where: {
+                symbols.isImportedStdlibSymbol($0)
+                    && matchesAuthoredPrimitiveMember($0, contract: contract, symbols: symbols, interner: interner)
+            }) {
+                adoptAuthoredPrimitiveMember(imported, contract: contract, symbols: symbols, interner: interner)
+                continue
             }
-            guard !hasImportedDeclaration else { continue }
-            let owner = ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
+            let owner = ensureClassSymbol(named: contract.ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
             registerSyntheticFunctionStub(
-                named: "toChar",
+                named: contract.name,
                 ownerFQName: ownerFQName,
                 parentSymbol: owner,
-                receiverType: receiver,
+                receiverType: contract.receiverType,
                 parameters: [],
-                returnType: types.charType,
-                externalLinkName: "kk_int_to_char",
+                returnType: contract.returnType,
+                externalLinkName: contract.link,
                 annotations: annotations,
                 flags: [.synthetic, .compilerDefinedMember],
                 matchReturnType: true,

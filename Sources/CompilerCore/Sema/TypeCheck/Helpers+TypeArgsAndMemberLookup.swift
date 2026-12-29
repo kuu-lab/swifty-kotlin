@@ -525,6 +525,13 @@ extension TypeCheckHelpers {
             return filtered.isEmpty ? candidates : filtered
         }
 
+        // Authored compiler-owned primitive members retain their original
+        // package FQName for source-body linkage, but are exact real children of
+        // the primitive nominal. Read only that owner's indexed name bucket.
+        let primitiveOwner: SymbolID? = if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+            nominalRoots.first
+        } else { nil }
+
         func appendCandidates(
             owner: SymbolID,
             ownerFQName: [InternedString],
@@ -533,7 +540,19 @@ extension TypeCheckHelpers {
             acceptsSymbol: (SemanticSymbol) -> Bool = { _ in true }
         ) {
             let memberFQName = ownerFQName + [calleeName]
-            for candidate in sema.symbols.lookupAll(fqName: memberFQName) {
+            var members = sema.symbols.lookupAll(fqName: memberFQName)
+            if owner == primitiveOwner {
+                members.append(contentsOf: sema.symbols.children(of: owner, named: calleeName).filter { candidate in
+                    guard let symbol = sema.symbols.symbol(candidate),
+                          symbol.fqName != memberFQName,
+                          symbol.flags.contains(.compilerDefinedMember),
+                          sema.symbols.isSourceBackedSymbol(candidate),
+                          !sema.symbols.isSyntheticStubSymbol(candidate)
+                    else { return false }
+                    return true
+                })
+            }
+            for candidate in members {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function, acceptsSymbol(symbol),
                       let signature = sema.symbols.functionSignature(for: candidate),
