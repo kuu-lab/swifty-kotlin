@@ -1,4 +1,23 @@
 
+private func runtimeSequenceAppending(
+    _ step: @autoclosure () -> SequenceStepKind,
+    to seqRaw: Int,
+    caller: StaticString
+) -> Int {
+    guard let seq = runtimeSequenceBox(from: seqRaw) else {
+        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
+        let newSeq = RuntimeSequenceBox(steps: [
+            .source(elements: sourceElements),
+            step(),
+        ])
+        return registerRuntimeObject(newSeq)
+    }
+    var newSteps = seq.steps
+    newSteps.append(step())
+    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
+    return registerRuntimeObject(newSeq)
+}
+
 @_cdecl("kk_sequence_map")
 public func kk_sequence_map(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
     guard let seq = runtimeSequenceBox(from: seqRaw) else {
@@ -34,18 +53,7 @@ public func kk_sequence_take(_ seqRaw: Int, _ count: Int, _ outThrown: UnsafeMut
             )
             return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
         }
-        guard let seq = runtimeSequenceBox(from: seqRaw) else {
-            let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            let newSeq = RuntimeSequenceBox(steps: [
-                .source(elements: sourceElements),
-                .takeStep(count: count),
-            ])
-            return registerRuntimeObject(newSeq)
-        }
-        var newSteps = seq.steps
-        newSteps.append(.takeStep(count: count))
-        let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-        return registerRuntimeObject(newSeq)
+        return runtimeSequenceAppending(.takeStep(count: count), to: seqRaw, caller: #function)
     }
 }
 
@@ -58,18 +66,7 @@ public func kk_sequence_drop(_ seqRaw: Int, _ count: Int, _ outThrown: UnsafeMut
             )
             return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
         }
-        guard let seq = runtimeSequenceBox(from: seqRaw) else {
-            let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            let newSeq = RuntimeSequenceBox(steps: [
-                .source(elements: sourceElements),
-                .dropStep(count: count),
-            ])
-            return registerRuntimeObject(newSeq)
-        }
-        var newSteps = seq.steps
-        newSteps.append(.dropStep(count: count))
-        let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-        return registerRuntimeObject(newSeq)
+        return runtimeSequenceAppending(.dropStep(count: count), to: seqRaw, caller: #function)
     }
 }
 
@@ -110,18 +107,7 @@ public func kk_sequence_distinctBy(
 
 @_cdecl("kk_sequence_takeWhile")
 public func kk_sequence_takeWhile(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .takeWhileStep(fnPtr: fnPtr, closureRaw: closureRaw),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.takeWhileStep(fnPtr: fnPtr, closureRaw: closureRaw))
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.takeWhileStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_filterNot")
@@ -139,18 +125,7 @@ public func kk_sequence_filterNot(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int
 
 @_cdecl("kk_sequence_dropWhile")
 public func kk_sequence_dropWhile(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .dropWhileStep(fnPtr: fnPtr, closureRaw: closureRaw),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.dropWhileStep(fnPtr: fnPtr, closureRaw: closureRaw))
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.dropWhileStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
 }
 
 
@@ -162,18 +137,7 @@ public func kk_sequence_mapNotNull(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let seq = runtimeSequenceBox(from: seqRaw) else {
-            let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            let newSeq = RuntimeSequenceBox(steps: [
-                .source(elements: sourceElements),
-                .mapNotNullStep(fnPtr: fnPtr, closureRaw: closureRaw),
-            ])
-            return registerRuntimeObject(newSeq)
-        }
-        var newSteps = seq.steps
-        newSteps.append(.mapNotNullStep(fnPtr: fnPtr, closureRaw: closureRaw))
-        let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-        return registerRuntimeObject(newSeq)
+        return runtimeSequenceAppending(.mapNotNullStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
     }
 }
 
@@ -264,34 +228,12 @@ public func kk_sequence_firstNotNullOfOrNull(
 
 @_cdecl("kk_sequence_filterNotNull")
 public func kk_sequence_filterNotNull(_ seqRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .filterNotNullStep,
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.filterNotNullStep)
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.filterNotNullStep, to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_requireNoNulls")
 public func kk_sequence_requireNoNulls(_ seqRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .requireNoNullsStep,
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.requireNoNullsStep)
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.requireNoNullsStep, to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_mapIndexed")
@@ -302,18 +244,7 @@ public func kk_sequence_mapIndexed(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let seq = runtimeSequenceBox(from: seqRaw) else {
-            let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            let newSeq = RuntimeSequenceBox(steps: [
-                .source(elements: sourceElements),
-                .mapIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw),
-            ])
-            return registerRuntimeObject(newSeq)
-        }
-        var newSteps = seq.steps
-        newSteps.append(.mapIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw))
-        let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-        return registerRuntimeObject(newSeq)
+        return runtimeSequenceAppending(.mapIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
     }
 }
 
@@ -325,18 +256,7 @@ public func kk_sequence_mapIndexedNotNull(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let seq = runtimeSequenceBox(from: seqRaw) else {
-            let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            let newSeq = RuntimeSequenceBox(steps: [
-                .source(elements: sourceElements),
-                .mapIndexedNotNullStep(fnPtr: fnPtr, closureRaw: closureRaw),
-            ])
-            return registerRuntimeObject(newSeq)
-        }
-        var newSteps = seq.steps
-        newSteps.append(.mapIndexedNotNullStep(fnPtr: fnPtr, closureRaw: closureRaw))
-        let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-        return registerRuntimeObject(newSeq)
+        return runtimeSequenceAppending(.mapIndexedNotNullStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
     }
 }
 
@@ -348,18 +268,7 @@ public func kk_sequence_filterIndexed(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let seq = runtimeSequenceBox(from: seqRaw) else {
-            let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            let newSeq = RuntimeSequenceBox(steps: [
-                .source(elements: sourceElements),
-                .filterIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw),
-            ])
-            return registerRuntimeObject(newSeq)
-        }
-        var newSteps = seq.steps
-        newSteps.append(.filterIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw))
-        let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-        return registerRuntimeObject(newSeq)
+        return runtimeSequenceAppending(.filterIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
     }
 }
 
@@ -371,35 +280,13 @@ public func kk_sequence_onEachIndexed(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let seq = runtimeSequenceBox(from: seqRaw) else {
-            let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-            let newSeq = RuntimeSequenceBox(steps: [
-                .source(elements: sourceElements),
-                .onEachIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw),
-            ])
-            return registerRuntimeObject(newSeq)
-        }
-        var newSteps = seq.steps
-        newSteps.append(.onEachIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw))
-        let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-        return registerRuntimeObject(newSeq)
+        return runtimeSequenceAppending(.onEachIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
     }
 }
 
 @_cdecl("kk_sequence_withIndex")
 public func kk_sequence_withIndex(_ seqRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .withIndexStep,
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.withIndexStep)
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.withIndexStep, to: seqRaw, caller: #function)
 }
 
 
@@ -435,34 +322,12 @@ public func kk_sequence_zipWithNextTransform(_ seqRaw: Int, _ fnPtr: Int, _ clos
 
 @_cdecl("kk_sequence_flatMap")
 public func kk_sequence_flatMap(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .flatMapStep(fnPtr: fnPtr, closureRaw: closureRaw),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.flatMapStep(fnPtr: fnPtr, closureRaw: closureRaw))
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.flatMapStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_flatMapIndexed")
 public func kk_sequence_flatMapIndexed(_ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .flatMapIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.flatMapIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw))
-    let newSeq = RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState)
-    return registerRuntimeObject(newSeq)
+    return runtimeSequenceAppending(.flatMapIndexedStep(fnPtr: fnPtr, closureRaw: closureRaw), to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_to_list")
@@ -584,30 +449,10 @@ public func kk_sequence_sortedDescending(_ seqRaw: Int) -> Int {
 
 @_cdecl("kk_sequence_shuffled")
 public func kk_sequence_shuffled(_ seqRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .shuffledStep(randomRaw: nil),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.shuffledStep(randomRaw: nil))
-    return registerRuntimeObject(RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState))
+    return runtimeSequenceAppending(.shuffledStep(randomRaw: nil), to: seqRaw, caller: #function)
 }
 
 @_cdecl("kk_sequence_shuffled_random")
 public func kk_sequence_shuffled_random(_ seqRaw: Int, _ randomRaw: Int) -> Int {
-    guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let newSeq = RuntimeSequenceBox(steps: [
-            .source(elements: sourceElements),
-            .shuffledStep(randomRaw: randomRaw),
-        ])
-        return registerRuntimeObject(newSeq)
-    }
-    var newSteps = seq.steps
-    newSteps.append(.shuffledStep(randomRaw: randomRaw))
-    return registerRuntimeObject(RuntimeSequenceBox(steps: newSteps, constrainOnceState: seq.constrainOnceState))
+    return runtimeSequenceAppending(.shuffledStep(randomRaw: randomRaw), to: seqRaw, caller: #function)
 }
