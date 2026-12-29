@@ -537,6 +537,18 @@ extension CollectionLiteralConstructionLoweringPass {
         return sema.symbols.isSourceBackedSymbol(symbol)
     }
 
+    func isNonStdlibDeclaration(
+        symbol: SymbolID?,
+        ctx: KIRContext
+    ) -> Bool {
+        guard let symbol,
+              let decl = ctx.sema?.symbols.symbol(symbol)
+        else {
+            return false
+        }
+        return decl.fqName.first != ctx.interner.intern("kotlin")
+    }
+
     func sequenceExtensionSimpleName(
         symbol: SymbolID?,
         sema: SemaModule?,
