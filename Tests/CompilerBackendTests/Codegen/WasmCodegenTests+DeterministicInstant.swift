@@ -153,7 +153,8 @@ extension WasmCodegenTests {
             }
         }
         for (bytes, prelude) in [(js.bytes, jsPrelude), (wasi.bytes, wasiPrelude)] {
-            let output = try #require(runUnderNode(bytes, script: prelude + script))
+            let run = try runUnderNode(bytes, script: prelude + script)
+            let output = try #require(run)
             #expect(output.status == 0, Comment(rawValue: output.stderr))
             #expect(output.stdout == expected.joined(separator: "\n") + "\n")
         }
