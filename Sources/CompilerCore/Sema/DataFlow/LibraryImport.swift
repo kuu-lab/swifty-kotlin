@@ -21,6 +21,7 @@ extension DataFlowSemaPhase {
         let isValid: Bool
         var topLevelInitializerLinkName: String? = nil
         var sourceArrayComponentABI: Bool = false
+        var isCurrentProjectArtifact: Bool = false
         var runtimeReflectionMetadataScope: String? = nil
         var hasPrecomputedSyntheticStubs: Bool = false
         var hasPrecomputedReflectionRecords: Bool = false
@@ -275,7 +276,8 @@ extension DataFlowSemaPhase {
             isKlib: Bool = false,
             materializeBody: (() -> ImportedLibrarySymbolRecord?)? = nil,
             hasCompleteInitializerInfo: Bool = false,
-            moduleFQN: InternedString?
+            moduleFQN: InternedString?,
+            projectProviderModule: InternedString? = nil
         ) -> SymbolID? {
             guard !record.fqName.isEmpty else { return nil }
             if activeLibraryMetadataPath != metadataPath {
@@ -419,6 +421,9 @@ extension DataFlowSemaPhase {
                 return symbol
             }
             boundSymbolOrigins[symbol] = (origin: origin, metadataPath: metadataPath)
+            if let projectProviderModule {
+                symbols.markImportedProjectProvider(projectProviderModule, for: symbol)
+            }
             if isStdlibArtifact { symbols.markImportedStdlibSymbol(symbol) }
             if let scope = runtimeReflectionScopesByMetadataPath[metadataPath] {
                 symbols.markImportedRuntimeReflectionMetadata(scope, for: symbol)
@@ -748,7 +753,8 @@ extension DataFlowSemaPhase {
                         )
                     },
                     hasCompleteInitializerInfo: entry.hasCompleteInitializerInfo,
-                    moduleFQN: libraryModuleFQN
+                    moduleFQN: libraryModuleFQN,
+                    projectProviderModule: manifestInfo.isCurrentProjectArtifact ? libraryModuleFQN : nil
                 ) else { return nil }
                 guard boundSymbolOrigins[symbol]?.metadataPath == metadataPath else {
                     return symbol
