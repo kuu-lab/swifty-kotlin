@@ -8,15 +8,15 @@ struct ParserControlFlowBoundaryTests {}
 extension ParserControlFlowBoundaryTests {
 
     @Test(arguments: [
-        "try |1 finally {}",
-        "try {} catch(e: Exception) |1",
-        "try {} finally |1",
-        "try {} finally|",
-        "try {} finally {}",
-        "try {} catch(e: Exception) {} finally {}",
-        "try {}",
+        ("try |1 finally {}", false),
+        ("try {} catch(e: Exception) |1", false),
+        ("try {} finally |1", false),
+        ("try {} finally|", false),
+        ("try {} finally {}", false),
+        ("try {} catch(e: Exception) {} finally {}", false),
+        ("try {}", true),
     ])
-    func tryClausesRequireBlockBodies(markedSource: String) throws {
+    func tryClausesRequireBlockBodies(markedSource: String, expectsMissingHandler: Bool) throws {
         let marker = markedSource.firstIndex(of: "|")
         let expectedOffset = marker.map { markedSource[..<$0].utf8.count }
         var source = markedSource
@@ -36,7 +36,7 @@ extension ParserControlFlowBoundaryTests {
             let diagnostic = try #require(blockDiagnostics.first)
             #expect(diagnostic.severity == .error)
             #expect(diagnostic.primaryRange?.start.offset == expectedOffset)
-        } else if source == "try {}" {
+        } else if expectsMissingHandler {
             #expect(lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0016" })
         } else {
             #expect(lexed.diagnostics.diagnostics.isEmpty)
@@ -172,14 +172,14 @@ extension ParserControlFlowBoundaryTests {
 #if canImport(Testing)
 extension ParserControlFlowBoundaryTests {
     @Test(arguments: [
-        ("when { else -> }", true),
-        ("when (x) { 1 -> }", true),
-        ("when { else ->", true),
-        ("when { else }", false),
-        ("when { else -> {} }", false),
-        ("when (x) { 1 -> 2; else -> 3 }", false),
+        ("when { else -> }", true, false),
+        ("when (x) { 1 -> }", true, false),
+        ("when { else ->", true, false),
+        ("when { else }", false, true),
+        ("when { else -> {} }", false, false),
+        ("when (x) { 1 -> 2; else -> 3 }", false, false),
     ])
-    func missingWhenBranchBodyAfterExplicitArrow(source: String, expected: Bool) throws {
+    func missingWhenBranchBodyAfterExplicitArrow(source: String, expected: Bool, expectsMissingArrow: Bool) throws {
         let lexed = lex(source)
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
         let node = parser.parseWhenStatement(inBlock: true)
@@ -196,7 +196,7 @@ extension ParserControlFlowBoundaryTests {
             #expect(diagnostic.severity == .error)
             #expect(diagnostic.primaryRange == lexed.tokens[arrow + 1].range)
         }
-        if source == "when { else }" {
+        if expectsMissingArrow {
             #expect(lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0010" })
         } else if !expected {
             #expect(lexed.diagnostics.diagnostics.isEmpty)
@@ -310,13 +310,12 @@ extension ParserControlFlowBoundaryTests {
         #expect(parser.modifierDeclarationLookahead[1] == nil)
     }
 
-    @Test(arguments: [("when", false), ("when }", true), ("when {}", false), ("when (x) {}", false)])
-    func subjectlessWhenRequiresBodyAtBoundary(source: String, inBlock: Bool) {
+    @Test(arguments: [("when", false, true), ("when }", true, true), ("when {}", false, false), ("when (x) {}", false, false)])
+    func subjectlessWhenRequiresBodyAtBoundary(source: String, inBlock: Bool, missing: Bool) {
         let lexed = lex(source)
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
         let node = parser.parseStatement(inBlock: inBlock)
         #expect(parser.arena.node(node).kind == .whenExpr)
-        let missing = source == "when" || source == "when }"
         #expect(parser.stream.peek().kind == (inBlock ? .symbol(.rBrace) : .eof))
         #expect(parser.diagnostics.diagnostics.map(\.code) == (missing ? ["KSWIFTK-PARSE-0004"] : []))
         #expect(parser.diagnostics.diagnostics.first?.primaryRange == (missing ? parser.stream.peek().range : nil))
