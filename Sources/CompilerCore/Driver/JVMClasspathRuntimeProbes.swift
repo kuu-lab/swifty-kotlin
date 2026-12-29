@@ -62,14 +62,6 @@ struct JVMClasspathRuntimeProbe: Sendable {
             ],
             lazyPackagePrefix: "androidx/compose/"
         ),
-        .init(
-            capability: .metro,
-            classifiers: [
-                .init(name: JVMMetro.facade, kind: .present),
-                .init(name: JVMMetro.package + "DependencyGraph", kind: .annotation),
-                .init(name: JVMMetro.package + "DependencyGraph$Factory", kind: .annotation),
-            ],
-            lazyPackagePrefix: JVMMetro.package
-        ),
+        MetroPlugin.runtimeProbe,
     ]
 }

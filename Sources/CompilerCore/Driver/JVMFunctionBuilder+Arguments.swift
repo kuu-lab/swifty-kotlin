@@ -208,7 +208,6 @@ extension JVMFunctionBuilder {
     func sourceCall(_ args: [CallArgument], receiver: ExprID? = nil, receiverValue: JVMValue? = nil, id: ExprID, expectedResult: JVMValueType? = nil) throws -> JVMIntrinsicResult? {
         let binding = program.sema.bindings.callBinding(for: id)
         guard let symbol = binding?.chosenCallee ?? program.sema.bindings.identifierSymbol(for: id) else { return nil }
-        if let binding, let metro = try importedMetroCall(binding, id: id) { return metro }
         if let binding, let lowered = try JVMFrameworkClasspathExposureRules.lowerCall(
             JVMPluginCallLoweringContext(builder: self, binding: binding, arguments: args, expression: id,
                                          receiver: receiver, receiverValue: receiverValue, expectedResult: expectedResult)

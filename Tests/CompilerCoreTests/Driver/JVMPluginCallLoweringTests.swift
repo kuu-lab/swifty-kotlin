@@ -4,7 +4,7 @@ import Testing
 struct JVMPluginCallLoweringTests {
     private enum Stop: Error { case expected }
     private let pluginIDs = [
-        "androidx.glance", "androidx.work", "androidx.context-service",
+        "dev.zacsweers.metro", "androidx.glance", "androidx.work", "androidx.context-service",
         "androidx.activity-viewmodel", "androidx.hilt-viewmodel",
     ]
 
@@ -24,7 +24,7 @@ struct JVMPluginCallLoweringTests {
         }
         #expect(first != nil)
         #expect(first?.value == nil)
-        #expect(visited == ["androidx.glance"])
+        #expect(visited == ["dev.zacsweers.metro"])
 
         for (index, handledPlugin) in pluginIDs.enumerated() {
             visited.removeAll()
