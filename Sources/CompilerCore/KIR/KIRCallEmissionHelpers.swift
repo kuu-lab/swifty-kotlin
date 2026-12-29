@@ -40,6 +40,36 @@ extension RuntimeABIFunctionSpec {
     }
 }
 
+/// Resolve a property token using the actual result type and the ordinary
+/// receiver substitution; shared by direct/safe reads and typed references.
+func resolvedRuntimePropertyGetterTypeToken(
+    descriptor: RuntimePropertyResultTypeArgumentToken,
+    property: SymbolID,
+    resultType: TypeID,
+    receiverType: TypeID?,
+    receiverDeclaration: SymbolID?,
+    sema: SemaModule,
+    interner: StringInterner
+) -> Int64? {
+    // Safe-call storage may intentionally be erased to Any? for a property
+    // declared as an owner type parameter. Recover its logical result through
+    // the ordinary member-property substitution, not the erased ABI slot.
+    let projected = descriptor.projectedType(from: resultType, sema: sema, interner: interner) ?? {
+        guard let receiverType,
+              let owner = sema.symbols.parentSymbol(for: property),
+              let declaredType = sema.symbols.propertyType(for: property)
+        else { return nil }
+        let instantiated = TypeCheckHelpers().resolveMemberPropertyType(
+            declaredType, receiverType: receiverType, receiverDeclaration: receiverDeclaration,
+            ownerSymbol: owner, sema: sema
+        )
+        return descriptor.projectedType(from: instantiated, sema: sema, interner: interner)
+    }()
+    return projected.map {
+        RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
+    }
+}
+
 func appendRuntimePropertyGetterResultTypeToken(
     to arguments: inout [KIRExprID],
     linkName: String,
@@ -56,23 +86,11 @@ func appendRuntimePropertyGetterResultTypeToken(
     guard let descriptor = RuntimeABISpec.byName[linkName]?.propertyGetterResultTypeToken else {
         return
     }
-    // Safe-call storage may intentionally be erased to Any? for a property
-    // declared as an owner type parameter. Recover its logical result through
-    // the ordinary member-property substitution, not the erased ABI slot.
-    let projected = descriptor.projectedType(from: resultType, sema: sema, interner: interner) ?? {
-        guard let receiverType,
-              let owner = sema.symbols.parentSymbol(for: property),
-              let declaredType = sema.symbols.propertyType(for: property)
-        else { return nil }
-        let instantiated = TypeCheckHelpers().resolveMemberPropertyType(
-            declaredType, receiverType: receiverType, receiverDeclaration: receiverDeclaration,
-            ownerSymbol: owner, sema: sema
-        )
-        return descriptor.projectedType(from: instantiated, sema: sema, interner: interner)
-    }()
-    let encoded = projected.map {
-        RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
-    } ?? 0
+    let encoded = resolvedRuntimePropertyGetterTypeToken(
+        descriptor: descriptor, property: property, resultType: resultType,
+        receiverType: receiverType, receiverDeclaration: receiverDeclaration,
+        sema: sema, interner: interner
+    ) ?? 0
     if encoded & RuntimeTypeCheckToken.baseMask != RuntimeTypeCheckToken.nominalBase,
        let declaration = sema.symbols.symbol(property),
        declaration.declSite != nil,

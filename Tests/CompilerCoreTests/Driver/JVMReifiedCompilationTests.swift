@@ -1,9 +1,29 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import CompilerJVMABI
 import Foundation
 import Testing
 
 struct JVMReifiedClonesTests {
+    @Test func sharedReifiedCarriersKeepCoreTypeIdentityAndAnalysis() throws {
+        let body: CompilerJVMABI.JVMReifiedBody = Self.body([0xb1])
+        let coreBody: CompilerCore.JVMReifiedBody = body
+        let analyzed: CompilerCore.JVMReifiedBody.Analysis = try coreBody.analyze()
+        let code: CompilerJVMABI.JVMRawCode = analyzed.code
+        #expect(code.maxStack == 4)
+        #expect(code.code == [0xb1])
+        #expect(!code.stackMapHasNull)
+        #expect(analyzed.sites.isEmpty)
+
+        let clone = CompilerCore.JVMReifiedClone(
+            name: "clone", descriptor: "()V", body: body,
+            patches: [.init(start: 0, end: 1, operation: .ldcClass("java/lang/String"))]
+        )
+        let coreClone: CompilerCore.JVMReifiedClone = clone
+        #expect(coreClone.body.classBytes == body.classBytes)
+        #expect(coreClone.patches.first?.start == 0)
+    }
+
     private static func body(_ instructions: [UInt8]) -> JVMReifiedBody {
         func utf8(_ text: String) -> [UInt8] {
             [1, 0, UInt8(text.utf8.count)] + Array(text.utf8)

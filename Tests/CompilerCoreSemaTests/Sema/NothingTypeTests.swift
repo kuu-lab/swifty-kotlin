@@ -499,12 +499,17 @@ struct NothingOperandOperatorTests {
             f.compareTo(TODO())
             d.compareTo(TODO())
         }
+        fun acceptedInfix(i: Int, b: Byte, u: UInt) {
+            i compareTo TODO()
+            b compareTo TODO()
+            u compareTo TODO()
+        }
         fun accepted(u: UInt, c: Char, str: String) {
             u.compareTo(TODO())
             c.compareTo(TODO())
             str.compareTo(TODO())
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
+        """, expecting: [.error("KSWIFTK-SEMA-0003", count: 6)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0003"
         }
