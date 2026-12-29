@@ -2,6 +2,27 @@
 import Testing
 @testable import CompilerTestSupport
 
+private let schedulerSourcePath = "__bundled_kotlinx/coroutines/test/TestCoroutineScheduler.kt"
+private let testScopeSourcePath = "__bundled_kotlinx/coroutines/test/TestScope.kt"
+
+private func addTestScopeSources(to ctx: CompilationContext, includeScope: Bool = false) throws {
+    let sources = try BundledStdlib.collectBundledStdlibSources()
+    var required = [
+        schedulerSourcePath,
+        "__bundled_kotlinx/coroutines/Annotations.kt",
+        "__bundled_kotlin/internal/Annotations.kt",
+        "__bundled_kotlin/Exceptions.kt",
+        "__bundled_kotlin/RuntimeException/Stdlib.kt",
+        "__bundled_kotlin/Throwable.kt",
+        "__bundled_java/lang/StackTraceElement.kt",
+    ]
+    if includeScope { required.append(testScopeSourcePath) }
+    for path in required {
+        let source = try #require(sources.first { $0.path == path })
+        _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+    }
+}
+
 @Suite
 struct TestScopeClockSourceOwnershipTests {
     @Test
@@ -126,20 +147,14 @@ struct TestScopeClockSourceOwnershipTests {
         @OptIn(ExperimentalCoroutinesApi::class)
         fun clock(scope: TestScope): Long = scope.currentTime
         """, includeStdlib: false)
-        let sources = try BundledStdlib.collectBundledStdlibSources()
-        let path = "__bundled_kotlinx/coroutines/test/TestScope.kt"
-        for required in [path, "__bundled_kotlinx/coroutines/test/TestCoroutineScheduler.kt",
-                         "__bundled_kotlinx/coroutines/Annotations.kt", "__bundled_kotlin/internal/Annotations.kt"] {
-            let source = try #require(sources.first { $0.path == required })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
+        try addTestScopeSources(to: ctx, includeScope: true)
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let kir = try #require(ctx.kir)
         let property = try #require(sema.symbols.lookup(fqName: ["kotlinx", "coroutines", "test", "currentTime"].map(ctx.interner.intern)))
         let info = try #require(sema.symbols.symbol(property))
-        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == path)
+        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == testScopeSourcePath)
         let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
         let function = try findKIRFunction(named: "clock", in: kir, interner: ctx.interner)
         #expect(function.body.contains { instruction in
@@ -157,13 +172,8 @@ struct TestSchedulerConstructorSourceOwnershipTests {
         import kotlinx.coroutines.test.TestCoroutineScheduler
         fun makeScheduler(): TestCoroutineScheduler = TestCoroutineScheduler()
         """)
-        let schedulerPath = "__bundled_kotlinx/coroutines/test/TestCoroutineScheduler.kt"
         if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            for path in [schedulerPath, "__bundled_kotlinx/coroutines/Annotations.kt", "__bundled_kotlin/internal/Annotations.kt"] {
-                let source = try #require(sources.first { $0.path == path })
-                _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-            }
+            try addTestScopeSources(to: ctx)
         }
         if !bundled {
             try runSema(ctx)
@@ -187,7 +197,7 @@ struct TestSchedulerConstructorSourceOwnershipTests {
         let info = try #require(sema.symbols.symbol(constructor))
         #expect(sema.symbols.parentSymbol(for: constructor) == owner)
         #expect(info.visibility == .public)
-        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == schedulerPath)
+        #expect(info.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == schedulerSourcePath)
         #expect(sema.symbols.externalLinkName(for: constructor) == "kk_test_scheduler_new")
         #expect(sema.symbols.functionSignature(for: constructor)?.parameterTypes.isEmpty == true)
         let scopeScheduler = try #require(sema.symbols.lookup(fqName: ["kotlinx", "coroutines", "test", "TestScope", "testScheduler"].map(ctx.interner.intern)))
