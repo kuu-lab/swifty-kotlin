@@ -991,16 +991,16 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func localAnnotationClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { annotation class A(val x: Int) }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0429", in: ctx)
     }
 
     @Test func localObjectUsesStandaloneObjectName() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { inner object I1 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc calls named objects 'standalone object' even when local.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
@@ -1009,9 +1009,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func localObjectVisibilityIsPositional() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { private object P1; internal object I1; protected object R1 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc: visibility on local objects is "not applicable inside
         // 'function'", not a kind conflict.
         let inside = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0401")
@@ -1029,9 +1029,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func localEnumReportsKindConflictsAsLocalClass() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { inner enum class E { A } }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc: 'inner' and 'enum' to 'local class' — no positional
         // inside-function diagnostic for kind-invalid `inner`.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
@@ -1041,9 +1041,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func localEnumSuppressesModalityAndData() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { open enum class O { A }; abstract enum class B { C }; data enum class D { E } }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc reports only 'enum to local class' for each; modality and
         // `data` modifiers are subsumed by the misplaced-enum error.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
@@ -1052,9 +1052,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func localAnnotationClassKeepsKindName() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { final annotation class F1; private annotation class P1 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc: kind-forbidden modifiers report 'annotation class' (not
         // 'local class'), visibility is positional, 0429 still fires.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
@@ -1070,9 +1070,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func annotationEnumClassIsTreatedAsEnum() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { annotation enum class N { A } }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // `annotation enum class` is an enum with an invalid modifier —
         // kotlinc reports 'annotation'/'enum' to 'local class' only.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
