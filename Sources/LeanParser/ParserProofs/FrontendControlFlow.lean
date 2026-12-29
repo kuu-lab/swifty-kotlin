@@ -363,7 +363,7 @@ Oracle bits (LSB first):
 - 1: endsWithControlFlowCondition
 - 2: endsWithUnattachedAnnotation
 - 3: isContextualAnonymousFunctionContinuation
-- 4: retired (formerly isDoWhileExpressionPrefix; now scanned from token classes)
+- 4: doStatementHasItsCondition (the leading `do` already has its `while`)
 - 5: continuesExpressionBeforeNewline(nextFirst)
 - 6: isDeclarationAssignmentContinuation
 - 7: canAcceptTrailingLambda
@@ -467,7 +467,7 @@ def cbDecideWithUnclosed (prevLast prevPrev : Nat) (hasUnclosed isDoWhilePrefix 
   else if cbBit oracle 8 && (prevLast % 256) == 7 && (nextFirst == 14 || nextFirst == 15) && cbBit oracle 3 then
     true
   -- 7. do-while prefix.
-  else if nextFirst == 3 && isDoWhilePrefix then
+  else if nextFirst == 3 && isDoWhilePrefix && !cbBit oracle 4 then
     true
   -- 8. A label starting the next line is a hard boundary.
   else if (nextFirst % 256) == 11 && nextSecond == 1 then

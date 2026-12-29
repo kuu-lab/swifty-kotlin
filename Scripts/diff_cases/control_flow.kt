@@ -160,6 +160,20 @@ private fun caseEmptySemicolonLoopBodies() {
         println(doWhileCount)
     println(doWhileCount)
 
+    var bracedCount = 0
+    do { bracedCount++ } while (bracedCount < 3)
+    while (bracedCount < 5) { bracedCount++ }
+    println(bracedCount)
+
+    run {
+        do {
+            bracedCount++
+        } while (bracedCount < 7)
+        bracedCount++
+        while (bracedCount < 10) bracedCount++
+    }
+    println(bracedCount)
+
     var whileCount = 0
     while (whileCount++ < 5);
     println(whileCount)

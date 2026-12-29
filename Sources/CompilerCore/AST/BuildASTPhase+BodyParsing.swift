@@ -211,6 +211,7 @@ extension BuildASTPhase {
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
+        if nextArray.first?.kind == .keyword(.while), doStatementHasItsCondition(previousTail) { oracle |= 16 }
         guard let decision = LeanParser.runScan(ContinuationBoundaryInput(
             previous: previous,
             nextFirst: nextArray.count > 0 ? encoded(nextArray[0].kind) : 0,
@@ -221,6 +222,41 @@ extension BuildASTPhase {
             return false
         }
         return decision
+    }
+
+    private static func doStatementHasItsCondition(_ tokens: some Collection<Token>) -> Bool {
+        let kinds = tokens.map(\.kind)
+        var start = 0
+        while start + 1 < kinds.count, classifyContinuationToken(kinds[start]) == 11, kinds[start + 1] == .symbol(.at) {
+            start += 2
+        }
+        let body = start + 1
+        guard body < kinds.count, kinds[start] == .keyword(.do), kinds[body] != .keyword(.do) else { return false }
+
+        var depth = 0
+        var whileIndex: Int?
+        for index in body ..< kinds.count {
+            switch kinds[index] {
+            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace), .templateExprStart:
+                depth += 1
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace), .templateExprEnd:
+                depth -= 1
+                guard depth == 0 else { continue }
+                if kinds[body] == .symbol(.lBrace), kinds[index] == .symbol(.rBrace) {
+                    return index + 1 < kinds.count
+                }
+                if whileIndex == body {
+                    if index + 1 == kinds.count { return true }
+                    whileIndex = nil
+                }
+            case .keyword(.while) where depth == 0:
+                if index > body { return true }
+                whileIndex = index
+            default:
+                break
+            }
+        }
+        return false
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {
