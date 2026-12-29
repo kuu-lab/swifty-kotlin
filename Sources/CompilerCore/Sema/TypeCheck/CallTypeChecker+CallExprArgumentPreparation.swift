@@ -105,15 +105,8 @@ extension CallTypeChecker {
                 else {
                     return nil
                 }
-                let parameterType = applyReceiverBoundFunctionTypeArgs(
-                    to: applyReceiverClassTypeArgs(
-                        to: declaredParameterType,
-                        signature: signature,
-                        candidate: candidate,
-                        receiverType: receiverType,
-                        classTypeParametersOnly: true,
-                        sema: ctx.sema
-                    ),
+                let parameterType = applyContextualReceiverTypeArgs(
+                    to: declaredParameterType,
                     signature: signature,
                     candidate: candidate,
                     receiverType: receiverType,
@@ -399,15 +392,8 @@ extension CallTypeChecker {
                     else {
                         continue
                     }
-                    let parameterType = applyReceiverBoundFunctionTypeArgs(
-                        to: applyReceiverClassTypeArgs(
-                            to: declaredParameterType,
-                            signature: signature,
-                            candidate: candidate,
-                            receiverType: receiverType,
-                            classTypeParametersOnly: true,
-                            sema: ctx.sema
-                        ),
+                    let parameterType = applyContextualReceiverTypeArgs(
+                        to: declaredParameterType,
                         signature: signature,
                         candidate: candidate,
                         receiverType: receiverType,
