@@ -51,4 +51,76 @@ struct CollectionJoinDeclarationResolutionTests {
             #expect(!sema.symbols.isSyntheticStubSymbol(chosen))
         }
     }
+
+    @Test
+    func stockSourceJoinResolvesAndLowersThroughDeclarations() throws {
+        let ctx = makeContextFromSource("""
+        fun list(xs:List<Int>) = xs.joinToString()
+        fun listNamed(xs:List<Int>) = xs.joinToString(prefix="<",postfix=">")
+        fun listLambda(xs:List<Int>) = xs.joinToString { (it+1).toString() }
+        fun listTyped(xs:List<Int>, fn:(Int)->String) = xs.joinToString(transform=fn)
+        fun listSafe(xs:List<Int>?) = xs?.joinToString(separator=":")
+        fun genericIterable(xs:Iterable<String>) = xs.joinToString { it.uppercase() }
+        fun sequence(xs:Sequence<Int>) = xs.joinToString(limit=2) { (it+1).toString() }
+        fun objectArray(xs:Array<String>) = xs.joinToString { it.uppercase() }
+        fun primitiveArray(xs:IntArray) = xs.joinToString { (it+1).toString() }
+        fun chars(xs:List<Char>) = xs.joinToString()
+        fun range() = (1..4).joinToString { it.toString() }
+        fun local(xs:List<Int>): String {
+            fun List<Int>.joinToString(label: Int): String = label.toString()
+            return xs.joinToString(label=2)
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.filter { $0.severity == .error })")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var selected: Set<SymbolID> = []
+        var bundledCount = 0
+        var userCount = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let callee: InternedString
+            let range: SourceRange
+            let safe: Bool
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, _, site)?:
+                (callee, range, safe) = (name, site, false)
+            case let .safeMemberCall(_, name, _, _, site)?:
+                (callee, range, safe) = (name, site, true)
+            default:
+                continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ctx.interner.resolve(callee) == "joinToString" else { continue }
+            let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(chosen))
+            let file = try #require(sema.symbols.sourceFileID(for: chosen) ?? symbol.declSite?.start.file)
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+            #expect(!sema.symbols.isSyntheticStubSymbol(chosen))
+            #expect(sema.bindings.exprType(for: id) == (safe ? sema.types.makeNullable(sema.types.stringType) : sema.types.stringType))
+            if ctx.sourceManager.origin(of: file) == .user { userCount += 1 }
+            else { bundledCount += 1 }
+            selected.insert(chosen)
+        }
+        #expect(bundledCount == 11)
+        #expect(userCount == 1)
+
+        let kir = try #require(ctx.kir)
+        let userJoinCalls = kir.arena.declarations.flatMap { decl -> [SymbolID?] in
+            guard case let .function(fn) = decl,
+                  let range = fn.sourceRange, ctx.sourceManager.origin(of: range.start.file) == .user
+            else { return [] }
+            return fn.body.compactMap { instruction in
+                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                      ctx.interner.resolve(callee) == "joinToString" else { return nil }
+                return .some(symbol)
+            }
+        }
+        #expect(userJoinCalls.count == 12)
+        #expect(userJoinCalls.allSatisfy { $0.map(selected.contains) == true })
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.filter { $0.severity == .error })")
+        #expect(KIRVerifier.verify(module: kir, symbols: sema.symbols, interner: ctx.interner).isEmpty)
+    }
 }
