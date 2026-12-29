@@ -34,6 +34,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     case contextFunctionTypeParams = "kotlin.ContextFunctionTypeParams"
     case unsafeVariance = "kotlin.UnsafeVariance"
     case ksSymbolName = "kotlin.internal.KsSymbolName"
+    case ksCharSequenceGet = "kotlin.internal.KsCharSequenceGet"
     case nativeThreadLocal = "kotlin.native.concurrent.ThreadLocal"
     case inlineOnly = "kotlin.internal.InlineOnly"
     case retention = "kotlin.annotation.Retention"

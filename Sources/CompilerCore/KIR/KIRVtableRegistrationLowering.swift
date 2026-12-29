@@ -54,7 +54,12 @@ final class KIRNominalDispatchCache {
         if let cached = itableImplementationsByNominal[nominalSymbol]?[interfaceMethod] {
             return cached
         }
-        let resolved = kirFindOverrideMethod(
+        let resolved = kirCharSequenceGetImplementation(
+            for: interfaceMethod,
+            in: nominalSymbol,
+            sema: sema,
+            interner: interner
+        ) ?? kirFindOverrideMethod(
             for: interfaceMethod,
             in: nominalSymbol,
             sema: sema,
@@ -1805,6 +1810,25 @@ func kirTransitiveInterfaceSupertypes(
     }
 
     return interfaces.sorted { $0.rawValue < $1.rawValue }
+}
+
+private func kirCharSequenceGetImplementation(
+    for interfaceMethod: SymbolID,
+    in nominalSymbol: SymbolID,
+    sema: SemaModule,
+    interner: StringInterner
+) -> SymbolID? {
+    guard sema.symbols.symbol(interfaceMethod)?.fqName == ["kotlin", "CharSequence", "get"].map({ interner.intern($0) }),
+          let owner = sema.symbols.symbol(nominalSymbol)
+    else {
+        return nil
+    }
+    return sema.symbols.children(ofFQName: owner.fqName).first { candidate in
+        sema.symbols.parentSymbol(for: candidate) == nominalSymbol
+            && sema.symbols.annotations(for: candidate).contains {
+                KnownCompilerAnnotation.ksCharSequenceGet.matches($0.annotationFQName)
+            }
+    }
 }
 
 func kirFindOverrideMethod(
