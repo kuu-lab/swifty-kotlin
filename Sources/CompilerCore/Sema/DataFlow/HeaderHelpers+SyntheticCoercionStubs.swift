@@ -158,29 +158,29 @@ extension DataFlowSemaPhase {
                 ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
             ]
             let ulongOwner = kotlinPkg + [interner.intern("ULong")]
-            let ubyteOwner = kotlinPkg + [interner.intern("UByte")]
-            let ushortOwner = kotlinPkg + [interner.intern("UShort")]
-            let uintOwner = kotlinPkg + [interner.intern("UInt")]
+            let unsignedOwnerNames = [
+                types.ubyteType: "UByte", types.ushortType: "UShort",
+                types.uintType: "UInt", types.ulongType: "ULong",
+            ]
             for stub in unsignedConversionStubs {
-                if stub.receiver == types.ulongType,
-                   nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
-                }
-                if stub.receiver == types.ubyteType,
-                   nativeSourceIndex.contains(owner: ubyteOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
-                }
-                if stub.receiver == types.ushortType,
-                   nativeSourceIndex.contains(owner: ushortOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
-                }
-                if stub.receiver == types.uintType,
-                   nativeSourceIndex.contains(owner: uintOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
+                if let ownerName = unsignedOwnerNames[stub.receiver] {
+                    let owner = kotlinPkg + [interner.intern(ownerName)]
+                    guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
+                        continue
+                    }
+                    // Native's exact linked declarations own these conversions.
+                    // Source-absent narrow unsigned types use their genuine
+                    // primitive member instead of a package extension.
+                    if stub.receiver == types.ubyteType || stub.receiver == types.ushortType {
+                        registerSyntheticFunctionStub(
+                            named: stub.name, ownerFQName: owner,
+                            parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
+                            receiverType: stub.receiver, parameters: [], returnType: stub.result,
+                            externalLinkName: stub.link, flags: [.synthetic, .compilerDefinedMember],
+                            matchReturnType: true, types: types, symbols: symbols, interner: interner
+                        )
+                        continue
+                    }
                 }
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
             }
