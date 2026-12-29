@@ -48,22 +48,27 @@ struct OverrideModifierInheritanceTests {
         // append symbols, but the current matched snapshot still observes the
         // old values and never visits non-function decoys or new IDs.
         var visited: [SymbolID] = []
-        let (matching, matchingReads) = symbols.collectOverloadReads {
+        let (filtered, matchingReads) = symbols.collectOverloadReads {
             symbols.symbolRecords(ofKind: .function, matching: { record in
                 visited.append(record.id)
-                if record.id == first {
-                    _ = symbols.functionSignature(for: imported)
-                    symbols.insertFlags(.infixFunction, for: last)
-                }
-                return !record.flags.contains(.infixFunction)
+                return !record.flags.contains(.importedLibrary)
             })
         }
         #expect(visited == [first, imported, last])
+        #expect(filtered.map(\.id) == [first, last])
+        #expect(matchingReads.symbolVersions.isEmpty)
+        visited.removeAll()
+        let matching = symbols.symbolRecords(ofKind: .function, matching: { record in
+            visited.append(record.id)
+            if record.id == first {
+                _ = symbols.functionSignature(for: imported)
+                symbols.insertFlags(.infixFunction, for: last)
+            }
+            return !record.flags.contains(.infixFunction)
+        })
+        #expect(visited == [first, imported, last])
         #expect(matching.map(\.id) == [first, imported, last])
         #expect(matching.map(\.flags) == snapshot.map(\.flags))
-        // Only the explicit lazy signature lookup above may record an overload
-        // dependency; the bulk snapshot itself records no per-symbol reads.
-        #expect(!matchingReads.symbolVersions.keys.contains(last))
         let lateID = try #require(late)
         #expect(loaded == [imported])
         #expect(snapshot.map(\.id) == [first, imported, last])
