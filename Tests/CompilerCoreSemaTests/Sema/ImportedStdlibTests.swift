@@ -37,6 +37,27 @@ struct ImportedStdlibIndexMergeTests {
             symbols.markImportedStdlibSymbol(symbol)
             symbolsByPath[path] = symbol
         }
+        let opaqueHandlePaths = [["kotlinx", "cinterop", "Arena"], ["kotlinx", "cinterop", "MemScope"]]
+        for path in opaqueHandlePaths {
+            let owner = symbols.define(
+                kind: .class,
+                name: interner.intern(path.last!),
+                fqName: path.map(interner.intern),
+                declSite: nil,
+                visibility: .public,
+                flags: [.synthetic, .importedLibrary]
+            )
+            symbols.markImportedStdlibSymbol(owner)
+            symbolsByPath[path] = owner
+        }
+        let unrelated = symbols.define(
+            kind: .class,
+            name: interner.intern("Arena"),
+            fqName: ["user", "Arena"].map(interner.intern),
+            declSite: nil,
+            visibility: .public,
+            flags: []
+        )
         var loadedSymbols: [SymbolID] = []
         let importedSymbols = Set(symbolsByPath.values)
         symbols.setLazyImportedMetadataLoader(
@@ -52,6 +73,11 @@ struct ImportedStdlibIndexMergeTests {
             interner: interner
         ))
         #expect(loadedSymbols.isEmpty)
+        for path in opaqueHandlePaths {
+            let owner = try #require(symbolsByPath[path])
+            #expect(symbols.symbol(owner)?.flags.contains(.opaqueRuntimeHandle) == true)
+        }
+        #expect(symbols.symbol(unrelated)?.flags.contains(.opaqueRuntimeHandle) == false)
         #expect(types.anyClassSymbol == symbolsByPath[["kotlin", "Any"]])
         #expect(types.annotationInterfaceSymbol == symbolsByPath[["kotlin", "Annotation"]])
         #expect(types.comparableInterfaceSymbol == symbolsByPath[["kotlin", "Comparable"]])
