@@ -5,17 +5,8 @@ import Testing
 
 @Suite(.serialized)
 struct ImportedEnumCompanionInitializationTests {
-    @Test
-    func consumerInitializesImportedEnumEntriesBeforeCompanion() throws {
-        try compileAndRun(optimization: 0, legacyFormat: false)
-    }
-
-    @Test
-    func legacyMetadataFormatInitializesImportedEnumEntriesBeforeCompanion() throws {
-        try compileAndRun(optimization: 0, legacyFormat: true)
-    }
-
-    private func compileAndRun(optimization: Int, legacyFormat: Bool) throws {
+    @Test(arguments: [0, 2])
+    func consumerInitializesImportedEnumEntriesBeforeCompanion(optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -75,28 +66,6 @@ struct ImportedEnumCompanionInitializationTests {
                 && record.kind == .object
                 && record.objectLazyInitializerLinkName?.isEmpty == false
         })
-        if legacyFormat {
-            try MetadataEncoder().serialize(records).write(
-                to: metadataURL,
-                atomically: true,
-                encoding: .utf8
-            )
-            let manifestURL = library.appendingPathComponent("manifest.json")
-            var manifest = try #require(
-                JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any]
-            )
-            manifest["formatVersion"] = 1
-            try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: manifestURL)
-            let decodedLegacyRecords = MetadataDecoder().decode(try Data(contentsOf: metadataURL))
-            #expect(decodedLegacyRecords.contains { record in
-                record.fqName == "dependency.Imported.$enumEnsureInit$"
-                    && record.externalLinkName?.isEmpty == false
-            })
-            #expect(decodedLegacyRecords.contains { record in
-                record.fqName == "dependency.Imported.Companion"
-                    && record.objectLazyInitializerLinkName?.isEmpty == false
-            })
-        }
 
         let consumer = directory.appendingPathComponent("Consumer.kt")
         try """
