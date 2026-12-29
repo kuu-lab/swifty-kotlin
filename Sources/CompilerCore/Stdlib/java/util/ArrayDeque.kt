@@ -111,7 +111,7 @@ public class ArrayDeque<E> private constructor(
 }
 
 private fun <E> newArrayDeque(initialCapacity: Int): kotlin.collections.ArrayDeque<E> {
-    if (initialCapacity < 0) throw IllegalArgumentException()
+    // Java accepts negative capacity hints; this storage does not preallocate from the hint.
     return kotlin.collections.ArrayDeque<E>()
 }
 

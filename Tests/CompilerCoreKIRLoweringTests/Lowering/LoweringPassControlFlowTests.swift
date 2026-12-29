@@ -41,6 +41,13 @@ extension LoweringPassRegressionTests {
         ]
 
         let lean = pass.computeLiveSetsByInstruction(instructions, arena: arena)
+        #expect(pass.computeLiveOutByInstruction(instructions, arena: arena) == lean.liveOut)
+        let zeroWidth: [KIRInstruction] = [.nop, .returnUnit]
+        let zeroWidthFull = pass.computeLiveSetsByInstruction(zeroWidth, arena: arena)
+        #expect(zeroWidthFull.liveIn == [0: [], 1: []])
+        #expect(zeroWidthFull.liveOut == [0: [], 1: []])
+        #expect(pass.computeLiveOutByInstruction(zeroWidth, arena: arena) == zeroWidthFull.liveOut)
+        #expect(pass.computeLiveOutByInstruction([], arena: arena).isEmpty)
         // The branch target needs only expression64; the loop carries expression63,
         // the closure, and its capture across the suspension. The initial definitions
         // kill the corresponding incoming values. Pin both complete fixed-point
@@ -74,11 +81,47 @@ extension LoweringPassRegressionTests {
         )
         #expect(spillPlan.exprsByTransitionSource[5]?.contains(captured) == true)
 
+        let empty = pass.computeLiveSetsByInstruction([], arena: arena)
+        #expect(empty.liveIn.isEmpty && empty.liveOut.isEmpty)
+        let invalid = KIRExprID.invalid
+        let negative = KIRExprID(rawValue: -2)
+        let distant = KIRExprID(rawValue: Int32.max)
+        let defsOnly = KIRExprID(rawValue: Int32.min)
+        let duplicates: [KIRInstruction] = [
+            .constValue(result: defsOnly, value: .intLiteral(0)),
+            .call(callee: interner.intern("probe"), arguments: [invalid, invalid, closure, closure],
+                  result: distant, canThrow: true, thrownResult: negative),
+            .virtualCall(callee: interner.intern("probe"), receiver: distant, arguments: [distant, invalid],
+                         result: nil, canThrow: false, dispatch: .vtable(slot: 0)),
+            .copy(from: distant, to: captured),
+            .returnValue(negative),
+        ]
+        let edgeCase = pass.computeLiveSetsByInstruction(duplicates, arena: arena)
+        let initial: Set<KIRExprID> = [invalid, closure, captured]
+        let beforeVirtual: Set<KIRExprID> = [distant, invalid, negative]
+        let beforeCopy: Set<KIRExprID> = [distant, negative]
+        #expect(edgeCase.liveIn == [0: initial, 1: initial, 2: beforeVirtual, 3: beforeCopy, 4: [negative]])
+        #expect(edgeCase.liveOut == [0: initial, 1: beforeVirtual, 2: beforeCopy, 3: [negative], 4: []])
     }
 
 }
 
 extension LoweringPassRegressionTests {
+    @Test(arguments: [0, 1, 63, 64, 65, 129], [false, true])
+    func testCoroutineLivenessDecodesSparseAndDenseWordsInAscendingOrder(variableCount: Int, dense: Bool) throws {
+        let selected = dense ? Array(0..<variableCount) : [0, 63, 64, 128].filter { $0 < variableCount }
+        let killed = Array(selected.suffix(1))
+        let remaining = Array(selected.dropLast())
+        let rows = try #require(LeanCoroutineLivenessPlanner.solve(
+            successors: [[1], [2], []],
+            uses: [[], [], Array(selected.reversed()) + killed],
+            defs: [[], killed, []],
+            variableCount: variableCount
+        ))
+        #expect(rows.liveIn == [remaining, remaining, selected])
+        #expect(rows.liveOut == [remaining, selected, []])
+    }
+
     @Test
     func testElvisLowersToShortCircuitBranchInsteadOfStrictRuntimeCall() throws {
         let source = """
@@ -131,6 +174,67 @@ extension LoweringPassRegressionTests {
         )
         #expect(fallbackIndex > branchIndex,
                 "the fallback must be evaluated only on the null path; body: \(body)")
+    }
+}
+
+extension LoweringPassRegressionTests {
+    @Test(arguments: [false, true], [false, true])
+    func directSuspendContinuationKeepsStagedArgumentsAndCallerRoute(suspendCaller: Bool, hasArguments: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let type = fixture.types.intType
+        let caller = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["caller"])
+        let child = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["child"])
+        let args = hasArguments ? [arena.appendExpr(.intLiteral(41), type: type),
+                                   arena.appendExpr(.intLiteral(82), type: type)] : []
+        let params = args.indices.map { index in
+            KIRParameter(symbol: defineSemanticSymbol(in: fixture, kind: .valueParameter,
+                                                      fqName: ["child", "param\(index)"]), type: type)
+        }
+        let result = arena.appendTemporary(type: type)
+        let thrown = arena.appendTemporary(type: fixture.types.nullableAnyType)
+        let childFn = KIRFunction(symbol: child, name: fixture.interner.intern("child"), params: params,
+                                  returnType: type, body: [.returnValue(arena.appendExpr(.intLiteral(7), type: type))],
+                                  isSuspend: true, isInline: false)
+        let callerFn = KIRFunction(
+            symbol: caller, name: fixture.interner.intern("caller"), params: [], returnType: type,
+            body: [.call(symbol: child, callee: childFn.name, arguments: args, result: result,
+                         canThrow: true, thrownResult: thrown), .returnValue(result)],
+            isSuspend: suspendCaller, isInline: false
+        )
+        let callerID = arena.appendDecl(.function(callerFn))
+        let childID = arena.appendDecl(.function(childFn))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID, childID])], arena: arena)
+        let ctx = makeKIRContext(moduleName: "DirectSuspendContinuation", interner: fixture.interner, sema: fixture.sema)
+        try CoroutineLoweringPass().run(module: module, ctx: ctx)
+        #expect(!ctx.diagnostics.hasError)
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        }
+        let target = runtime(suspendCaller ? "coroutine_call_direct_suspend" : "coroutine_call_suspend_wrapper")
+        let body = try #require(arena.declarations.compactMap { declaration -> [KIRInstruction]? in
+            guard case let .function(function) = declaration,
+                  kirCalls(in: function.body).contains(where: { $0.callee == target }) else { return nil }
+            return function.body
+        }.first)
+        let calls = kirCalls(in: body)
+        let launch = try #require(calls.first { $0.callee == target })
+        try #require(launch.arguments.count == (suspendCaller ? 3 : 2))
+        let continuation = launch.arguments[1]
+        let factory = try #require(calls.first { $0.callee == runtime("coroutine_continuation_new") && $0.result == continuation })
+        let slots = calls.filter { $0.callee == runtime("coroutine_launcher_arg_set") && $0.arguments.first == continuation }
+        try #require(slots.allSatisfy { $0.arguments.count == 3 })
+        #expect(slots.map { $0.arguments[2] } == args)
+        #expect(slots.map { arena.expr($0.arguments[1]) } == args.indices.map { .intLiteral(Int64($0)) })
+        #expect(factory.index < launch.index && slots.allSatisfy { factory.index < $0.index && $0.index < launch.index })
+        #expect(launch.canThrow == !suspendCaller && launch.thrownResult == thrown)
+        if !suspendCaller { #expect(launch.result == result) }
+        guard case let .symbolRef(entry)? = arena.expr(launch.arguments[0]) else {
+            Issue.record("expected direct suspend entry")
+            return
+        }
+        let entryFn = try #require(arena.function(for: entry))
+        #expect(entryFn.params.count == 1)
     }
 }
 
@@ -208,6 +312,71 @@ extension LoweringPassRegressionTests {
 }
 
 extension LoweringPassRegressionTests {
+    @Test(arguments: [0, 1, 2], [false, true])
+    func coroutineBuilderSelectsOnlyOneDistinctInnerProducer(mode: Int, iterator: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let type = fixture.types.intType
+        func symbol(_ name: String) -> SymbolID {
+            defineSemanticSymbol(in: fixture, kind: .function, fqName: [name])
+        }
+        let caller = symbol("caller"), adapter = symbol("adapter")
+        let first = symbol("firstProducer"), second = symbol("secondProducer")
+        func parameter(_ name: String) -> KIRParameter {
+            KIRParameter(symbol: defineSemanticSymbol(in: fixture, kind: .valueParameter,
+                                                      fqName: [name, "scope"]), type: type)
+        }
+        let adapterParam = parameter("adapter")
+        let scope = arena.appendExpr(.symbolRef(adapterParam.symbol), type: type)
+        let targets = mode == 0 ? [] : mode == 1 ? [first, first] : [first, first, second]
+        let body = targets.map { target in
+            KIRInstruction.call(symbol: target,
+                                callee: fixture.interner.intern(target == first ? "firstProducer" : "secondProducer"),
+                                arguments: [scope], result: nil, canThrow: false)
+        } + [.returnUnit]
+        let adapterFn = KIRFunction(symbol: adapter, name: fixture.interner.intern("adapter"),
+                                    params: [adapterParam], returnType: fixture.types.unitType,
+                                    body: body, isSuspend: true, isInline: false)
+        let block = arena.appendExpr(.symbolRef(adapter))
+        let environment = arena.appendExpr(.intLiteral(19), type: type)
+        let result = arena.appendTemporary(type: fixture.types.nullableAnyType)
+        func runtime(_ operation: String) -> InternedString {
+            LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        }
+        let builder = iterator ? "iterator_builder_build" : "sequence_builder_build"
+        let callerFn = KIRFunction(
+            symbol: caller, name: fixture.interner.intern("caller"), params: [], returnType: fixture.types.nullableAnyType,
+            body: [.call(callee: runtime(builder), arguments: [block, environment], result: result, canThrow: false),
+                   .returnValue(result)], isSuspend: false, isInline: false
+        )
+        let producerFns = [(first, "firstProducer"), (second, "secondProducer")].map { producer, name in
+            KIRFunction(symbol: producer, name: fixture.interner.intern(name), params: [parameter(name)],
+                        returnType: fixture.types.unitType, body: [.returnUnit], isSuspend: true, isInline: false)
+        }
+        let ids = ([callerFn, adapterFn] + producerFns).map { arena.appendDecl(.function($0)) }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: ids)], arena: arena)
+        let ctx = makeKIRContext(moduleName: "BuilderDistinctProducer", interner: fixture.interner, sema: fixture.sema)
+        try CoroutineLoweringPass().run(module: module, ctx: ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let rewritten = try #require(arena.function(for: caller))
+        let launch = try #require(kirCalls(in: rewritten.body).first { $0.callee == runtime(builder + "_coro") })
+        try #require(launch.arguments.count == 3)
+        #expect(launch.arguments[2] == environment && launch.result == result && !launch.canThrow)
+        let expectedProducer = !iterator && mode == 1 ? first : adapter
+        let wrapper = try #require(arena.function(for: expectedProducer))
+        let factory = try #require(kirCalls(in: wrapper.body).first { $0.callee == runtime("coroutine_continuation_new") })
+        let functionID = try #require(factory.arguments.first)
+        #expect(arena.expr(launch.arguments[1]) == arena.expr(functionID))
+        guard case let .symbolRef(entry)? = arena.expr(launch.arguments[0]) else {
+            Issue.record("expected builder entry point")
+            return
+        }
+        let entryFn = try #require(arena.function(for: entry))
+        #expect(entryFn.params.count == 1)
+    }
+}
+
+extension LoweringPassRegressionTests {
     @Test
     func testStringEncodingRangeDefaultKeepsSelectedOverload() throws {
         let source = """
@@ -222,5 +391,35 @@ extension LoweringPassRegressionTests {
         let charsetCallees = extractCallees(from: charset.body, interner: ctx.interner)
         #expect(indexCallees.contains { $0.contains("encodeToByteArray") && $0.contains("$default") })
         #expect(charsetCallees == ["encodeToByteArray"], "Callees: \(charsetCallees)")
+    }
+}
+
+extension LoweringPassRegressionTests {
+    @Test
+    func testCoroutineSpillRowsExcludeOwnResultButKeepEarlierResults() {
+        let first = KIRExprID(rawValue: 9)
+        let second = KIRExprID(rawValue: 2)
+        let shared = KIRExprID(rawValue: 7)
+        let ignored = KIRExprID(rawValue: 1)
+        let plan = CoroutineLoweringPass().buildSpillPlan(
+            transitionSourceIndexes: [5, 9, 12, 15],
+            liveOutByInstruction: [
+                5: [first, shared, second], 9: [first, second],
+                15: [shared], 77: [ignored],
+            ],
+            transitionsByResumeLabel: [
+                1: .init(sourceInstructionIndex: 5, callResultExpr: first, suspendingInstructionCallInfo: nil),
+                2: .init(sourceInstructionIndex: 9, callResultExpr: second, suspendingInstructionCallInfo: nil),
+                3: .init(sourceInstructionIndex: 12, callResultExpr: nil, suspendingInstructionCallInfo: nil),
+                4: .init(sourceInstructionIndex: 15, callResultExpr: ignored, suspendingInstructionCallInfo: nil),
+            ]
+        )
+        #expect(plan.exprsByTransitionSource == [5: [second, shared], 9: [first], 12: [], 15: [shared]])
+        #expect(plan.slotByExpr == [second: 0, shared: 1, first: 2])
+        let empty = CoroutineLoweringPass().buildSpillPlan(
+            transitionSourceIndexes: [], liveOutByInstruction: [77: [ignored]], transitionsByResumeLabel: [:]
+        )
+        #expect(empty.exprsByTransitionSource.isEmpty)
+        #expect(empty.slotByExpr.isEmpty)
     }
 }

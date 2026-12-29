@@ -4,6 +4,7 @@ single:one:one:1
 single-list-readonly
 copies:x, x, x
 copies-readonly
+copies-random-access:true:true:true
 reverse-order:1:1
 sort:1, 2, 3, 4:2:-5
 sort-reverse:4, 3, 2, 1:2
@@ -15,6 +16,11 @@ fill:8, 8, 8
 copy:4, 5, 8
 copy-widened:a, b
 swap:8, 5, 4
+swap-trace:G0,S2:10,S0:12:12,11,10
+swap-same-trace:G1,S1:11,S1:11:12,11,10
+swap-null:7,null
+swap-invalid
+swap-readonly
 rotate:5, 4, 8
 reverse:8, 4, 5
 replace:true:false:8, 4, 7
@@ -24,6 +30,10 @@ add-all-empty-readonly:false
 shuffle:2, 3, 4, 5, 1
 enumeration:true:a, b:false
 empty-iterators:false:0:false
+empty-iterator-errors:IllegalStateException:NoSuchElementException:IllegalStateException
+empty-list-iterator-errors:IllegalStateException:IllegalStateException:UnsupportedOperationException:NoSuchElementException:NoSuchElementException:IllegalStateException:IllegalStateException
+empty-list-iterator-state:false:false:0:-1
+unmodifiable-empty-errors:UnsupportedOperationException:UnsupportedOperationException:UnsupportedOperationException:UnsupportedOperationException
 checked-add
 checked-set
 synchronized:0, 1, 2, 3:0, 1

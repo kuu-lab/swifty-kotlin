@@ -45,6 +45,17 @@ fun main() {
     println(erased is MutableSet<*>)
     println(first == setOf(Kind.TWO))
 
+    val cloneSource = EnumSet.of(Kind.ONE, Kind.THREE)
+    val cloneCopy: EnumSet<Kind> = cloneSource.clone()
+    println("clone-distinct:${cloneSource !== cloneCopy}:${cloneSource == cloneCopy}")
+    cloneCopy.remove(Kind.ONE)
+    cloneSource.add(Kind.TWO)
+    println("clone-detached:${cloneSource.joinToString(",")}:${cloneCopy.joinToString(",")}")
+    val cloneEmptySource = EnumSet.noneOf(type)
+    val cloneEmptyCopy: EnumSet<Kind> = cloneEmptySource.clone()
+    cloneEmptyCopy.add(Kind.TWO)
+    println("clone-empty:${cloneEmptySource.isEmpty()}:${cloneEmptyCopy.joinToString(",")}")
+
     @Suppress("UNCHECKED_CAST")
     val unsafe = first as MutableSet<Any?>
     try {
@@ -83,4 +94,18 @@ fun main() {
     println(keys[Kind.ONE])
     println(keys.remove(Kind.ONE))
     println(keys[Kind.ONE])
+
+    val emptyCollection: Collection<Kind> = EnumSet.noneOf(type)
+    val copiedEmpty = EnumSet.copyOf(emptyCollection)
+    println("enum-copy-empty:${copiedEmpty.isEmpty()}:${copiedEmpty.add(Kind.TWO)}:${emptyCollection.isEmpty()}:${copiedEmpty.joinToString(",")}")
+    val nonemptyCollection: MutableCollection<Kind> = EnumSet.of(Kind.THREE, Kind.ONE)
+    val copiedNonempty = EnumSet.copyOf(nonemptyCollection)
+    nonemptyCollection.clear()
+    println("enum-copy-nonempty:${copiedNonempty.joinToString(",")}:${nonemptyCollection.isEmpty()}")
+    val ordinaryList: Collection<Kind> = listOf(Kind.TWO, Kind.ONE, Kind.TWO)
+    println("enum-copy-list:${EnumSet.copyOf(ordinaryList).joinToString(",")}")
+    try {
+        EnumSet.copyOf(emptyList<Kind>())
+        println("enum-copy-empty-list:missing")
+    } catch (e: IllegalArgumentException) { println("enum-copy-empty-list:${e.message}") }
 }

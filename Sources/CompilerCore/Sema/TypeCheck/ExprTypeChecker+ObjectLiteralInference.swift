@@ -110,25 +110,9 @@ extension ExprTypeChecker {
         let directSuperSymbols = sema.symbols.directSupertypes(for: objectSymbol)
         let inheritance = DataFlowSemaPhase()
 
-        var lexicalEnclosingFQNames: [[InternedString]] = []
-        var lexicalScope: Scope? = ctx.scope
-        while let scope = lexicalScope as? BaseScope {
-            if let memberScope = scope as? ClassMemberScope,
-               let owner = sema.symbols.symbol(memberScope.owner) {
-                lexicalEnclosingFQNames.append(owner.fqName)
-            }
-            lexicalScope = scope.parent
-        }
+        let lexicalEnclosingFQNames = localNominalLexicalEnclosingFQNames(ctx: ctx)
         let enclosingClassScopes = Array(lexicalEnclosingFQNames.reversed())
-        var lexicalReceiverSymbols = Set(ctx.outerReceiverTypes.compactMap(\.symbol))
-        lexicalReceiverSymbols.formUnion(ctx.implicitReceiverStack.map(\.symbol))
-        if let implicitReceiverType = ctx.implicitReceiverType,
-           let receiverSymbol = driver.helpers.nominalSymbol(
-               of: sema.types.makeNonNullable(implicitReceiverType),
-               types: sema.types
-           ) {
-            lexicalReceiverSymbols.insert(receiverSymbol)
-        }
+        let lexicalReceiverSymbols = localNominalLexicalReceiverSymbols(ctx: ctx)
         for superSymbol in directSuperSymbols {
             inheritance.validateInnerClassSupertypeReceiver(
                 resolvedSymbol: superSymbol,
@@ -428,32 +412,9 @@ extension ExprTypeChecker {
             )
         }
 
-        var pendingNestedNominalDecls = objectDecl.nestedClasses + objectDecl.nestedObjects
-        var nestedNominalSymbols: [SymbolID] = []
-        while let nestedDeclID = pendingNestedNominalDecls.popLast() {
-            guard let nestedSymbol = sema.bindings.declSymbols[nestedDeclID],
-                  let nestedDecl = ast.arena.decl(nestedDeclID)
-            else {
-                continue
-            }
-            nestedNominalSymbols.append(nestedSymbol)
-            switch nestedDecl {
-            case let .classDecl(nestedClass):
-                pendingNestedNominalDecls.append(contentsOf: nestedClass.nestedClasses + nestedClass.nestedObjects)
-                if let companionObject = nestedClass.companionObject {
-                    pendingNestedNominalDecls.append(companionObject)
-                }
-            case let .interfaceDecl(nestedInterface):
-                pendingNestedNominalDecls.append(contentsOf: nestedInterface.nestedClasses + nestedInterface.nestedObjects)
-                if let companionObject = nestedInterface.companionObject {
-                    pendingNestedNominalDecls.append(companionObject)
-                }
-            case let .objectDecl(nestedObject):
-                pendingNestedNominalDecls.append(contentsOf: nestedObject.nestedClasses + nestedObject.nestedObjects)
-            default:
-                break
-            }
-        }
+        let nestedNominalSymbols = localNominalNestedSymbols(
+            objectDecl.nestedClasses + objectDecl.nestedObjects, ast: ast, sema: sema
+        )
         DataFlowSemaPhase().synthesizeNominalLayouts(
             for: nestedNominalSymbols,
             symbols: sema.symbols,
@@ -994,6 +955,24 @@ extension ExprTypeChecker {
         sema: SemaModule
     ) -> Set<SymbolID> {
         var capturedSymbols: Set<SymbolID> = []
+        func captureBody(_ body: FunctionBody) {
+            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
+                inBody: body,
+                ast: ast,
+                sema: sema,
+                outerSymbols: captureOuterSymbols,
+                skipNestedClosures: false
+            ))
+        }
+        func captureExpr(_ expr: ExprID) {
+            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
+                in: expr,
+                ast: ast,
+                sema: sema,
+                outerSymbols: captureOuterSymbols,
+                skipNestedClosures: false
+            ))
+        }
         for propertyDeclID in memberProperties {
             guard let decl = ast.arena.decl(propertyDeclID),
                   case let .propertyDecl(propertyDecl) = decl
@@ -1004,13 +983,7 @@ extension ExprTypeChecker {
                 guard let accessorBody, accessorBody != .unit else {
                     continue
                 }
-                capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                    inBody: accessorBody,
-                    ast: ast,
-                    sema: sema,
-                    outerSymbols: captureOuterSymbols,
-                    skipNestedClosures: false
-                ))
+                captureBody(accessorBody)
             }
             if includePropertyInitializers {
                 let initializerRoots = [
@@ -1018,37 +991,19 @@ extension ExprTypeChecker {
                     propertyDecl.delegateExpression,
                 ].compactMap { $0 }
                 for initializer in initializerRoots {
-                    capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                        in: initializer,
-                        ast: ast,
-                        sema: sema,
-                        outerSymbols: captureOuterSymbols,
-                        // These roots lower inside `<init>`, so an outer local
-                        // referenced only from a nested lambda/init-block body
-                        // still needs a capture field for the lambda to load
-                        // (KUU-2944: `{ x + y }` on `val x by Delegate()`).
-                        skipNestedClosures: false
-                    ))
+                    // These roots lower inside `<init>`, so an outer local
+                    // referenced only from a nested lambda/init-block body
+                    // still needs a capture field for the lambda to load
+                    // (KUU-2944: `{ x + y }` on `val x by Delegate()`).
+                    captureExpr(initializer)
                 }
             }
         }
         for body in extraBodies {
-            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                inBody: body,
-                ast: ast,
-                sema: sema,
-                outerSymbols: captureOuterSymbols,
-                skipNestedClosures: false
-            ))
+            captureBody(body)
         }
         for exprID in extraExprRoots {
-            capturedSymbols.formUnion(driver.captureAnalyzer.collectCapturedOuterSymbols(
-                in: exprID,
-                ast: ast,
-                sema: sema,
-                outerSymbols: captureOuterSymbols,
-                skipNestedClosures: false
-            ))
+            captureExpr(exprID)
         }
         return capturedSymbols
     }
@@ -1102,7 +1057,7 @@ extension ExprTypeChecker {
         capturedSymbols: Set<SymbolID>,
         directSuperSymbols: [SymbolID],
         declRange: SourceRange,
-        subjectDescription: String = "Object expression",
+        subjectDescription: String,
         ctx: TypeInferenceContext
     ) {
         let ast = ctx.ast
@@ -1145,6 +1100,11 @@ extension ExprTypeChecker {
         var fieldOffsets = inheritedLayout?.fieldOffsets ?? [:]
         let objectHeaderWords = inheritedLayout?.objectHeaderWords ?? 2
         var nextFieldOffset = (fieldOffsets.values.max() ?? (objectHeaderWords - 1)) + 1
+        func assignFieldOffsetIfAbsent(_ symbol: SymbolID) {
+            guard fieldOffsets[symbol] == nil else { return }
+            fieldOffsets[symbol] = nextFieldOffset
+            nextFieldOffset += 1
+        }
         for propertyDeclID in memberPropertyDecls {
             guard let propertySymbol = propertySymbolsByDecl[propertyDeclID] else {
                 continue
@@ -1152,25 +1112,16 @@ extension ExprTypeChecker {
             let storageSymbol = sema.symbols.delegateStorageSymbol(for: propertySymbol)
                 ?? sema.symbols.backingFieldSymbol(for: propertySymbol)
                 ?? propertySymbol
-            guard fieldOffsets[storageSymbol] == nil else {
-                continue
-            }
-            fieldOffsets[storageSymbol] = nextFieldOffset
-            nextFieldOffset += 1
+            assignFieldOffsetIfAbsent(storageSymbol)
         }
         let delegationFields = sema.symbols.delegatedInterfaces(forClass: ownerSymbol).compactMap {
             sema.symbols.classDelegationField(forClass: ownerSymbol, interface: $0)
         }
-        for fieldSymbol in delegationFields where fieldOffsets[fieldSymbol] == nil {
-            fieldOffsets[fieldSymbol] = nextFieldOffset
-            nextFieldOffset += 1
+        for fieldSymbol in delegationFields {
+            assignFieldOffsetIfAbsent(fieldSymbol)
         }
         for capturedSymbol in capturedSymbols.sorted(by: { $0.rawValue < $1.rawValue }) {
-            guard fieldOffsets[capturedSymbol] == nil else {
-                continue
-            }
-            fieldOffsets[capturedSymbol] = nextFieldOffset
-            nextFieldOffset += 1
+            assignFieldOffsetIfAbsent(capturedSymbol)
         }
 
         let inheritedFieldCount = inheritedLayout?.instanceFieldCount ?? 0
@@ -1369,38 +1320,47 @@ extension ExprTypeChecker {
                 functionScope.insert(typeParameterSymbol)
             }
 
-            var parameterTypes: [TypeID] = []
-            var parameterSymbols: [SymbolID] = []
-            for param in functionDecl.valueParams {
-                let paramType: TypeID = if let typeRefID = param.type {
-                    driver.helpers.resolveTypeRef(
-                        typeRefID,
-                        ast: ast,
-                        sema: sema,
-                        interner: interner,
-                        scope: functionScope,
-                        diagnostics: ctx.sema.diagnostics,
-                        inferenceContext: ctx,
-                        usageRange: functionDecl.range
-                    )
-                } else {
-                    sema.types.anyType
-                }
-                parameterTypes.append(paramType)
+            func declareParameters(
+                _ parameters: [ValueParamDecl],
+                fqName: (ValueParamDecl) -> [InternedString]
+            ) -> (types: [TypeID], symbols: [SymbolID]) {
+                var parameterTypes: [TypeID] = []
+                var parameterSymbols: [SymbolID] = []
+                for param in parameters {
+                    let paramType: TypeID = if let typeRefID = param.type {
+                        driver.helpers.resolveTypeRef(
+                            typeRefID,
+                            ast: ast,
+                            sema: sema,
+                            interner: interner,
+                            scope: functionScope,
+                            diagnostics: ctx.sema.diagnostics,
+                            inferenceContext: ctx,
+                            usageRange: functionDecl.range
+                        )
+                    } else {
+                        sema.types.anyType
+                    }
+                    parameterTypes.append(paramType)
 
-                let paramSymbol = sema.symbols.define(
-                    kind: .valueParameter,
-                    name: param.name,
-                    fqName: memberFQNamePrefix + [functionDecl.name, param.name],
-                    declSite: functionDecl.range,
-                    visibility: .private,
-                    flags: []
-                )
-                sema.symbols.setParentSymbol(memberSymbol, for: paramSymbol)
-                sema.symbols.setPropertyType(paramType, for: paramSymbol)
-                parameterSymbols.append(paramSymbol)
+                    let paramSymbol = sema.symbols.define(
+                        kind: .valueParameter,
+                        name: param.name,
+                        fqName: fqName(param),
+                        declSite: functionDecl.range,
+                        visibility: .private,
+                        flags: []
+                    )
+                    sema.symbols.setParentSymbol(memberSymbol, for: paramSymbol)
+                    sema.symbols.setPropertyType(paramType, for: paramSymbol)
+                    parameterSymbols.append(paramSymbol)
+                }
+                return (parameterTypes, parameterSymbols)
             }
 
+            let values = declareParameters(functionDecl.valueParams) { param in
+                memberFQNamePrefix + [functionDecl.name, param.name]
+            }
             let contextReceiverTypes = functionDecl.contextReceivers.compactMap { contextReceiver in
                 driver.helpers.resolveTypeRef(
                     contextReceiver.type,
@@ -1413,41 +1373,13 @@ extension ExprTypeChecker {
                     usageRange: functionDecl.range
                 )
             }
-            var contextParameterTypes: [TypeID] = []
-            var contextParameterSymbols: [SymbolID] = []
-            for param in DataFlowSemaPhase().contextParameterValueDeclarations(
-                functionDecl.contextReceivers,
-                interner: interner
-            ) {
-                let paramType: TypeID = if let typeRefID = param.type {
-                    driver.helpers.resolveTypeRef(
-                        typeRefID,
-                        ast: ast,
-                        sema: sema,
-                        interner: interner,
-                        scope: functionScope,
-                        diagnostics: ctx.sema.diagnostics,
-                        inferenceContext: ctx,
-                        usageRange: functionDecl.range
-                    )
-                } else {
-                    sema.types.anyType
-                }
-                contextParameterTypes.append(paramType)
-
-                let paramSymbol = sema.symbols.define(
-                    kind: .valueParameter,
-                    name: param.name,
-                    fqName: memberFQNamePrefix + [
-                        functionDecl.name, interner.intern("$context"), param.name,
-                    ],
-                    declSite: functionDecl.range,
-                    visibility: .private,
-                    flags: []
+            let contexts = declareParameters(
+                DataFlowSemaPhase().contextParameterValueDeclarations(
+                    functionDecl.contextReceivers,
+                    interner: interner
                 )
-                sema.symbols.setParentSymbol(memberSymbol, for: paramSymbol)
-                sema.symbols.setPropertyType(paramType, for: paramSymbol)
-                contextParameterSymbols.append(paramSymbol)
+            ) { param in
+                memberFQNamePrefix + [functionDecl.name, interner.intern("$context"), param.name]
             }
 
             let returnType: TypeID
@@ -1531,12 +1463,12 @@ extension ExprTypeChecker {
                 FunctionSignature(
                     receiverType: receiverType,
                     contextReceiverTypes: contextReceiverTypes,
-                    contextParameterSymbols: contextParameterSymbols,
-                    contextParameterTypes: contextParameterTypes,
-                    parameterTypes: parameterTypes,
+                    contextParameterSymbols: contexts.symbols,
+                    contextParameterTypes: contexts.types,
+                    parameterTypes: values.types,
                     returnType: returnType,
                     isSuspend: functionDecl.isSuspend,
-                    valueParameterSymbols: parameterSymbols,
+                    valueParameterSymbols: values.symbols,
                     valueParameterHasDefaultValues: functionDecl.valueParams.map(\.hasDefaultValue),
                     valueParameterIsVararg: functionDecl.valueParams.map(\.isVararg),
                     typeParameterSymbols: memberClassTypeParameterSymbols + typeParamResult.typeParameterSymbols,
@@ -1572,7 +1504,7 @@ extension ExprTypeChecker {
                     kind: .function,
                     name: functionDecl.name,
                     ownerSymbol: objectSymbol,
-                    parameterTypes: parameterTypes,
+                    parameterTypes: values.types,
                     declBySymbol: declBySymbolCache ?? [:],
                     ast: ast,
                     symbols: sema.symbols,

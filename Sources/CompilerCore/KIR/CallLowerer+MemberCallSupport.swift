@@ -640,54 +640,42 @@ extension CallLowerer {
 
         let targetType = sema.types.make(.classType(targetClass))
         let result = arena.appendTemporary(type: targetType)
-        if let valueClassSymbol = nullableUnderlyingValueClassSymbol(
+        var valueClassSymbol = nullableUnderlyingValueClassSymbol(
             of: sema.types.kind(of: targetType), types: sema.types, symbols: sema.symbols
-        ) {
-            emitValueClassUnboxCall(
-                value: value,
-                classSymbol: valueClassSymbol,
-                result: result,
-                types: sema.types,
-                symbols: sema.symbols,
-                interner: interner,
-                arena: arena,
-                into: &instructions
-            )
-            return result
-        }
-
-        let targetKind = resolveValueClassKind(
-            sema.types.kind(of: targetType), types: sema.types, symbols: sema.symbols
         )
-        if case .primitive(_, .nonNull) = targetKind,
-           let unboxCallee = BoxingCalleeTable(interner: interner).unboxCallee(
-               for: targetKind, requireNonNull: true, preferStaticPrimitive: true
-           )
-        {
-            instructions.append(.call(
-                callee: unboxCallee,
-                arguments: [value],
-                result: result,
-                canThrow: false
-            ))
-            return result
-        }
-        if let valueClassSymbol = referenceBackedValueClassSymbol(
-            of: sema.types.kind(of: targetType), types: sema.types, symbols: sema.symbols
-        ) {
-            emitValueClassUnboxCall(
-                value: value,
-                classSymbol: valueClassSymbol,
-                result: result,
-                types: sema.types,
-                symbols: sema.symbols,
-                interner: interner,
-                arena: arena,
-                into: &instructions
+        if valueClassSymbol == nil {
+            let targetKind = resolveValueClassKind(
+                sema.types.kind(of: targetType), types: sema.types, symbols: sema.symbols
             )
-            return result
+            if case .primitive(_, .nonNull) = targetKind,
+               let unboxCallee = BoxingCalleeTable(interner: interner).unboxCallee(
+                   for: targetKind, requireNonNull: true, preferStaticPrimitive: true
+               )
+            {
+                instructions.append(.call(
+                    callee: unboxCallee,
+                    arguments: [value],
+                    result: result,
+                    canThrow: false
+                ))
+                return result
+            }
+            valueClassSymbol = referenceBackedValueClassSymbol(
+                of: sema.types.kind(of: targetType), types: sema.types, symbols: sema.symbols
+            )
         }
-        return nil
+        guard let valueClassSymbol else { return nil }
+        emitValueClassUnboxCall(
+            value: value,
+            classSymbol: valueClassSymbol,
+            result: result,
+            types: sema.types,
+            symbols: sema.symbols,
+            interner: interner,
+            arena: arena,
+            into: &instructions
+        )
+        return result
     }
 
     private func smartcastStorageNeedsNullablePrimitiveAlias(
@@ -783,6 +771,23 @@ extension CallLowerer {
         return converted
     }
 
+    // Both runtime-conversion null guards allocate labels before the null literal.
+    private func beginRuntimeNullableStringConversion(
+        valueID: KIRExprID, converted: KIRExprID, stringType: TypeID,
+        arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+    ) -> Int32 {
+        let nonNullLabel = driver.ctx.makeLoopLabel()
+        let endLabel = driver.ctx.makeLoopLabel()
+        let nullStr = interner.intern("null")
+        let nullStrID = arena.appendExpr(.stringLiteral(nullStr), type: stringType)
+        instructions.append(.constValue(result: nullStrID, value: .stringLiteral(nullStr)))
+        instructions.append(.jumpIfNotNull(value: valueID, target: nonNullLabel))
+        instructions.append(.copy(from: nullStrID, to: converted))
+        instructions.append(.jump(endLabel))
+        instructions.append(.label(nonNullLabel))
+        return endLabel
+    }
+
     func emitRuntimeStringConversion(
         valueID: KIRExprID,
         valueType: TypeID,
@@ -853,15 +858,10 @@ extension CallLowerer {
                 emitToStringCall(into: converted)
                 return converted
             }
-            let nonNullLabel = driver.ctx.makeLoopLabel()
-            let endLabel = driver.ctx.makeLoopLabel()
-            let nullStr = interner.intern("null")
-            let nullStrID = arena.appendExpr(.stringLiteral(nullStr), type: stringType)
-            instructions.append(.constValue(result: nullStrID, value: .stringLiteral(nullStr)))
-            instructions.append(.jumpIfNotNull(value: valueID, target: nonNullLabel))
-            instructions.append(.copy(from: nullStrID, to: converted))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(nonNullLabel))
+            let endLabel = beginRuntimeNullableStringConversion(
+                valueID: valueID, converted: converted, stringType: stringType,
+                arena: arena, interner: interner, instructions: &instructions
+            )
             let innerConverted = arena.appendTemporary(type: stringType)
             emitToStringCall(into: innerConverted)
             instructions.append(.copy(from: innerConverted, to: converted))
@@ -922,15 +922,10 @@ extension CallLowerer {
             ))
             return converted
         }
-        let nonNullLabel = driver.ctx.makeLoopLabel()
-        let endLabel = driver.ctx.makeLoopLabel()
-        let nullStr = interner.intern("null")
-        let nullStrID = arena.appendExpr(.stringLiteral(nullStr), type: stringType)
-        instructions.append(.constValue(result: nullStrID, value: .stringLiteral(nullStr)))
-        instructions.append(.jumpIfNotNull(value: valueID, target: nonNullLabel))
-        instructions.append(.copy(from: nullStrID, to: converted))
-        instructions.append(.jump(endLabel))
-        instructions.append(.label(nonNullLabel))
+        let endLabel = beginRuntimeNullableStringConversion(
+            valueID: valueID, converted: converted, stringType: stringType,
+            arena: arena, interner: interner, instructions: &instructions
+        )
         let innerConverted = arena.appendTemporary(type: stringType)
         instructions.append(.call(callee: interner.intern("kk_any_to_string"), arguments: [valueID, tagID], result: innerConverted, canThrow: false))
         instructions.append(.copy(from: innerConverted, to: converted))
@@ -969,7 +964,7 @@ extension CallLowerer {
         "isEmpty", "first", "last", "indexOf", "lastIndexOf", "indexOfFirst", "indexOfLast",
         "count", "iterator",
         "map", "filter", "filterNot", "mapNotNull", "mapIndexedNotNullTo", "flatMapIndexedTo", "flatMapIndexed", "firstNotNullOf", "firstNotNullOfOrNull", "filterNotNull", "requireNoNulls", "forEach", "flatMap",
-        "map", "filter", "filterNot", "mapNotNull", "mapIndexedNotNullTo", "flatMapTo", "firstNotNullOf", "firstNotNullOfOrNull", "filterNotNull", "requireNoNulls", "forEach", "flatMap",
+        "flatMapTo",
         "any", "none", "all",
         "fold", "foldIndexed", "foldRight", "foldRightIndexed",
         "reduce", "reduceRight", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "reduceIndexed", "reduceIndexedOrNull",

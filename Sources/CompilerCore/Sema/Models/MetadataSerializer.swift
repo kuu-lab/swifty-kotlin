@@ -313,7 +313,7 @@ final class IndexedMetadataFile {
 
     private let data: Data
     private let bodyStart: Int
-    private var decodedRecords: [Int: MetadataRecord] = [:]
+    private var decodedRecords: [Range<Int>: MetadataRecord] = [:]
     private lazy var entriesSortedByFQName = entries.indices.sorted {
         let left = entries[$0].fqName
         let right = entries[$1].fqName
@@ -405,6 +405,7 @@ final class IndexedMetadataFile {
             let decoder = MetadataDecoder()
             while let range = readLine() {
                 if Self.stringMarkerMatches(range, bytes: bytes, marker: "body") {
+                    guard entries.count == recordCount else { return nil }
                     return (entries, cursor)
                 }
                 if range.isEmpty, recordCount == 0 { continue }
@@ -461,14 +462,36 @@ final class IndexedMetadataFile {
         return lower
     }
 
-    func fQNameRange(matching fqName: String) -> Range<Int> {
-        let sorted = entriesSortedByFQName
-        let lower = lowerBound(in: sorted, key: fqName) { entries[$0].fqName }
-        var upper = lower
-        while upper < sorted.count, entries[sorted[upper]].fqName == fqName {
-            upper += 1
+    private func equalRange<Key: Comparable>(
+        in sorted: [Int], key: Key, value: (Int) -> Key
+    ) -> Range<Int> {
+        let lower = lowerBound(in: sorted, key: key, value: value)
+        guard lower < sorted.count, value(sorted[lower]) == key else { return lower ..< lower }
+
+        // Exact equal keys are contiguous in these sorted indexes. Probe near
+        // the first match before widening the search for large overload sets.
+        var last = lower
+        var step = 1
+        while step < sorted.count - last, value(sorted[last + step]) == key {
+            last += step
+            let remaining = sorted.count - last
+            step = step > remaining / 2 ? remaining : step * 2
         }
-        return lower ..< upper
+        var left = last + 1
+        var right = last + min(step, sorted.count - last)
+        while left < right {
+            let middle = left + (right - left) / 2
+            if value(sorted[middle]) == key {
+                left = middle + 1
+            } else {
+                right = middle
+            }
+        }
+        return lower ..< left
+    }
+
+    func fQNameRange(matching fqName: String) -> Range<Int> {
+        equalRange(in: entriesSortedByFQName, key: fqName) { entries[$0].fqName }
     }
 
     func fQNamePrefixRange(_ prefix: String) -> Range<Int> {
@@ -490,27 +513,13 @@ final class IndexedMetadataFile {
     }
 
     func shortNameRange(matching name: String) -> Range<Int> {
-        let sorted = entriesSortedByShortName
-        let lower = lowerBound(in: sorted, key: Substring(name)) { Self.shortName(entries[$0].fqName) }
-        var upper = lower
-        while upper < sorted.count, Self.shortName(entries[sorted[upper]].fqName) == Substring(name) {
-            upper += 1
-        }
-        return lower ..< upper
+        equalRange(in: entriesSortedByShortName, key: Substring(name)) { Self.shortName(entries[$0].fqName) }
     }
 
     func receiverOwnerRange(matching ownerFQName: String) -> Range<Int> {
-        let sorted = entriesSortedByReceiverOwner
-        let lower = lowerBound(in: sorted, key: ownerFQName) {
+        equalRange(in: entriesSortedByReceiverOwner, key: ownerFQName) {
             entries[$0].compactRecord!.receiverOwnerFQName!
         }
-        var upper = lower
-        while upper < sorted.count,
-              entries[sorted[upper]].compactRecord!.receiverOwnerFQName == ownerFQName
-        {
-            upper += 1
-        }
-        return lower ..< upper
     }
 
     func entryIndex(sortedByReceiverOwnerAt position: Int) -> Int {
@@ -529,18 +538,19 @@ final class IndexedMetadataFile {
         guard entry.offset >= 0, entry.offset <= data.count - bodyStart,
               entry.length > 0, entry.length <= data.count - bodyStart - entry.offset
         else { return nil }
-        if let cached = decodedRecords[entry.offset] {
-            return cached
-        }
         let start = bodyStart + entry.offset
         let end = start + entry.length
+        let extent = start ..< end
+        if let cached = decodedRecords[extent] {
+            return cached
+        }
         let record = data.withUnsafeBytes { rawBytes -> MetadataRecord? in
             let bytes = rawBytes.bindMemory(to: UInt8.self)
             let line = UnsafeBufferPointer(rebasing: bytes[start ..< end])
             return MetadataDecoder().decodeIndexRecordLine(line)
         }
         if let record {
-            decodedRecords[entry.offset] = record
+            decodedRecords[extent] = record
         }
         return record
     }

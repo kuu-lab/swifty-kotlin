@@ -11,6 +11,11 @@ public class Clock private constructor(
 
     public fun withZone(zone: ZoneId): Clock = Clock(zone)
 
+    override fun equals(other: Any?): Boolean =
+        other is Clock && zone == other.zone
+
+    override fun hashCode(): Int = zone.hashCode() + 1
+
     override fun toString(): String = "SystemClock[" + zone.id + "]"
 
     public companion object {

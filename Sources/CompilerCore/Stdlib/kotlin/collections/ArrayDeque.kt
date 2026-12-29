@@ -217,34 +217,10 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
     }
 
     @IgnorableReturnValue
-    public override fun removeAll(elements: Collection<E>): Boolean {
-        var modified = false
-        var index = 0
-        while (index < __kkArrayDequeSize(this)) {
-            if (elements.contains(this[index])) {
-                removeAt(index)
-                modified = true
-            } else {
-                index += 1
-            }
-        }
-        return modified
-    }
+    public override fun removeAll(elements: Collection<E>): Boolean = removeByMembership(elements, true)
 
     @IgnorableReturnValue
-    public override fun retainAll(elements: Collection<E>): Boolean {
-        var modified = false
-        var index = 0
-        while (index < __kkArrayDequeSize(this)) {
-            if (!elements.contains(this[index])) {
-                removeAt(index)
-                modified = true
-            } else {
-                index += 1
-            }
-        }
-        return modified
-    }
+    public override fun retainAll(elements: Collection<E>): Boolean = removeByMembership(elements, false)
 
     public override fun clear() {
         while (isNotEmpty()) {
@@ -274,8 +250,8 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
     @Suppress("UNCHECKED_CAST")
     public override fun <T> toArray(array: Array<T>): Array<T> {
         val currentSize = __kkArrayDequeSize(this)
-        val resultSize = if (array.size >= currentSize) array.size else currentSize
-        val result = if (array.size >= currentSize) {
+        val destinationSize = array.size
+        val result = if (destinationSize >= currentSize) {
             array
         } else {
             array.copyOf(currentSize) as Array<T>
@@ -286,7 +262,7 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
             writable[index] = this[index]
             index += 1
         }
-        if (resultSize > currentSize) {
+        if (destinationSize > currentSize) {
             writable[currentSize] = null
         }
         return result
@@ -327,4 +303,18 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
         builder.append("]")
         return builder.toString()
     }
+}
+
+private fun <E> ArrayDeque<E>.removeByMembership(elements: Collection<E>, membershipToRemove: Boolean): Boolean {
+    var modified = false
+    var index = 0
+    while (index < __kkArrayDequeSize(this)) {
+        if (elements.contains(this[index]) == membershipToRemove) {
+            removeAt(index)
+            modified = true
+        } else {
+            index += 1
+        }
+    }
+    return modified
 }

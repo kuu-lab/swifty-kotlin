@@ -22,6 +22,27 @@ struct NativeVTableRootABIMigrationTests {
     }
 
     @Test
+    func selectionPreservesSignedInputRejectionAndMaximumDistance() {
+        let eligible = candidate(slot: 0, distance: 0, symbol: 0)
+        #expect(NativeVTableRootABIPlanner.selectionIndex(slot: -1, candidates: [eligible]) == nil)
+        #expect(NativeVTableRootABIPlanner.selectionIndex(slot: 0, candidates: []) == nil)
+        #expect(NativeVTableRootABIPlanner.selectionIndex(slot: 0, candidates: [eligible]) == 0)
+        for invalid in [
+            candidate(slot: -1, distance: 0, symbol: 0),
+            candidate(slot: 0, distance: -1, symbol: 0),
+            candidate(slot: 0, distance: 0, symbol: -1),
+        ] {
+            #expect(NativeVTableRootABIPlanner.selectionIndex(slot: 0, candidates: [eligible, invalid]) == nil)
+        }
+        let boundary = [
+            candidate(slot: Int.max, distance: Int.max - 1, symbol: Int32.max),
+            candidate(slot: Int.max, distance: Int.max, symbol: 0),
+            candidate(slot: Int.max, distance: Int.max, symbol: Int32.max),
+        ]
+        #expect(NativeVTableRootABIPlanner.selectionIndex(slot: Int.max, candidates: boundary) == 2)
+    }
+
+    @Test
     func slotABIPresenceAndSymbolIDBreakTies() {
         let candidates = [
             candidate(slot: 4, distance: 3, symbol: 8),

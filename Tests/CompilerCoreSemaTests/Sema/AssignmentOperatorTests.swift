@@ -187,6 +187,28 @@ struct CompoundAssignContextualArgumentTests {
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let assignments = try userAssignments(in: ctx)
+        #expect(assignments.count == 3)
+        var mapSelections = 0
+        var intSelections = 0
+        for id in assignments {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.parameterTypes.count == 1)
+            #expect(signature.returnType == sema.types.unitType)
+            let parameter = try #require(signature.parameterTypes.first)
+            if parameter == sema.types.intType {
+                intSelections += 1
+            } else if case let .classType(map) = sema.types.kind(of: parameter) {
+                #expect(map.args == [.invariant(sema.types.stringType), .invariant(sema.types.booleanType)])
+                mapSelections += 1
+            } else {
+                Issue.record("Expected the Int or contextual MutableMap plusAssign overload")
+            }
+        }
+        #expect(mapSelections == 2)
+        #expect(intSelections == 1)
     }
 
     @Test

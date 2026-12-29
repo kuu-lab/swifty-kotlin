@@ -30,10 +30,10 @@ final class TailrecLoweringPass: LoweringPass {
         module.arena.transformFunctions { function in
             guard function.isTailrec, failure == nil else { return function }
 
-            let maxExistingLabel = function.body.compactMap { instruction -> Int32? in
-                if case let .label(id) = instruction { return id }
-                return nil
-            }.max() ?? (tailrecLoopLabelBase - 1)
+            let maxExistingLabel = function.body.reduce(nil as Int32?) { maximum, instruction in
+                guard case let .label(id) = instruction else { return maximum }
+                return maximum.map { max($0, id) } ?? id
+            } ?? (tailrecLoopLabelBase - 1)
 
             let loopLabel = max(nextLoopLabel, maxExistingLabel + 1)
             nextLoopLabel = loopLabel + 1

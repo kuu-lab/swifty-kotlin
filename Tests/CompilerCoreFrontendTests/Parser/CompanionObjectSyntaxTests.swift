@@ -98,7 +98,27 @@ struct CompanionAfterBodylessFunctionTests {
         fun call(): Int = 1 companion object {}
         """
         let context = try semaContext(from: source, includeStdlib: false)
+        try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        ("infix fun Int.companion(other: Any): Int = this\nfun call(): Int = 1 companion object {}", true),
+        ("fun call(): Int = 1 companion 2", true),
+        ("fun call(): Int = 1 companion (2)", true),
+        ("fun call(): Int = value().companion(2)", true),
+        ("class C { val x = 1\ncompanion object {} }", true),
+        ("class C { val x = 1; companion object {} }", true),
+        ("fun call(): Int = value()companion object {}", false),
+        ("fun call(): Int = 1 companion", false),
+        ("fun call(): Int = 1\ncompanion 2", false),
+        ("fun call(): Int = 1 get 2", false),
+    ])
+    func validatesJVMCompanionInfixWithoutAbsorbingDeclarations(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 
     @Test

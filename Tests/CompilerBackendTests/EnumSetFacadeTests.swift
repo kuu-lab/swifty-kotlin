@@ -44,6 +44,9 @@ struct EnumSetFacadeTests {
         true
         true
         true
+        clone-distinct:true:true
+        clone-detached:ONE,TWO,THREE:THREE
+        clone-empty:true:TWO
         wrong enum
         null element
         false
@@ -57,6 +60,10 @@ struct EnumSetFacadeTests {
         one
         one
         null
+        enum-copy-empty:true:true:true:TWO
+        enum-copy-nonempty:ONE,THREE:true
+        enum-copy-list:ONE,TWO
+        enum-copy-empty-list:Collection is empty
 
         """
         let accepted = [

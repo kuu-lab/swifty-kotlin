@@ -169,14 +169,6 @@ private enum PrimitiveUpperBoundNullability: UInt8 {
         case .platformType: self = .platform
         }
     }
-
-    var typeNullability: Nullability {
-        switch self {
-        case .nonNull: .nonNull
-        case .nullable: .nullable
-        case .platform: .platformType
-        }
-    }
 }
 
 private func resolvePrimitiveUpperBound(
@@ -485,8 +477,8 @@ extension TypeCheckDriver {
             return function
         }
 
-        func receiverWord(_ symbol: SymbolID?) -> UInt64 {
-            symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0
+        func optionalReceiverWord(_ symbol: SymbolID?) -> UInt64? {
+            symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 }
         }
 
         for id in callSuspensionContexts.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
@@ -506,7 +498,7 @@ extension TypeCheckDriver {
                 let type = functionType(sema.bindings.exprType(for: lambda))
                 let receiver = type?.receiver.map { _ in SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambda) }
                 lambdaWords.append(contentsOf: [
-                    receiverWord(receiver),
+                    optionalReceiverWord(receiver) ?? 0,
                     isScope(type?.receiver) ? 1 : 0,
                     type?.isSuspend == true ? 1 : 0,
                     suspendLambdaArguments.contains(lambda) ? 1 : 0,
@@ -545,9 +537,6 @@ extension TypeCheckDriver {
             }
 
             let position = UInt64(UInt32(bitPattern: id.rawValue)) + 1
-            func optionalReceiverWord(_ symbol: SymbolID?) -> UInt64? {
-                symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 }
-            }
             guard let result = LeanParser.runScan(JVMSequenceSuspensionInput(
                 lambdaWords: lambdaWords,
                 position: position,

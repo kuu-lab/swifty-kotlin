@@ -17,12 +17,16 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let candidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
-            isSyntheticStringMemberCandidate(
+            guard isSyntheticStringMemberCandidate(
                 candidate,
                 named: calleeName,
                 receiverType: receiverType,
                 sema: sema,
                 interner: interner
+            ), let symbol = ctx.cachedSymbol(candidate) else { return false }
+            // Do not resurrect a declaration rejected by ordinary visibility.
+            return ctx.visibilityChecker.isAccessible(
+                symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
             )
         }
         guard !candidates.isEmpty else {
@@ -318,19 +322,7 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner,
         ctx: TypeInferenceContext) -> TypeID {
-        let directElementType = getCollectionElementType(receiverType, sema: sema, interner: interner)
-        if directElementType != sema.types.anyType {
-            return directElementType
-        }
-        guard let receiverExpr = ctx.ast.arena.expr(receiverID) else {
-            return directElementType
-        }
-        switch receiverExpr {
-        case .call:
-            return directElementType
-        default:
-            return directElementType
-        }
+        getCollectionElementType(receiverType, sema: sema, interner: interner)
     }
 
     func mutableCollectionDestinationExpectedType(
@@ -494,6 +486,27 @@ extension CallTypeChecker {
             })
         }
 
+        func bindComparatorResult(
+            chosen: SymbolID,
+            substitutedTypeArguments: [TypeID],
+            parameterMapping: [Int: Int]
+        ) -> TypeID {
+            sema.bindings.bindCall(
+                id,
+                binding: CallBinding(
+                    chosenCallee: chosen,
+                    substitutedTypeArguments: substitutedTypeArguments,
+                    parameterMapping: parameterMapping
+                )
+            )
+            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+
+            let resultType = sema.types.makeNonNullable(receiverType)
+            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
+            sema.bindings.bindExprType(id, type: finalType)
+            return finalType
+        }
+
         // Comparator-valued operands and stored function values belong to
         // ordinary overload resolution. Only the established syntactic
         // lambda/callable-reference thenDescending path remains here.
@@ -531,20 +544,10 @@ extension CallTypeChecker {
                 return nil
             }
 
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [comparatorElementType, keyType],
-                    parameterMapping: [0: 0, 1: 1]
-                )
+            return bindComparatorResult(
+                chosen: chosen, substitutedTypeArguments: [comparatorElementType, keyType],
+                parameterMapping: [0: 0, 1: 1]
             )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-            let resultType = sema.types.makeNonNullable(receiverType)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
         }
 
         guard args.count == 1 else {
@@ -582,19 +585,9 @@ extension CallTypeChecker {
             return nil
         }
 
-        sema.bindings.bindCall(
-            id,
-            binding: CallBinding(
-                chosenCallee: chosen,
-                substitutedTypeArguments: [],
-                parameterMapping: [0: 0]
-            )
+        return bindComparatorResult(
+            chosen: chosen, substitutedTypeArguments: [],
+            parameterMapping: [0: 0]
         )
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-        let resultType = sema.types.makeNonNullable(receiverType)
-        let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
     }
 }

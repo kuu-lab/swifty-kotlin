@@ -5,6 +5,7 @@ This is a static linkage check. Execution tests remain necessary to verify
 behavior and virtual dispatch, especially implementations of JDK interfaces.
 """
 import argparse
+import os
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -39,6 +40,11 @@ class Reader:
         self.offset += size
         return result
 
+    def skip(self, size):
+        if size < 0 or size > len(self.data) - self.offset:
+            raise ValueError("Truncated class file")
+        self.offset += size
+
     def u1(self):
         return self.take(1)[0]
 
@@ -53,9 +59,18 @@ def decode_constant_utf8(data):
     # CONSTANT_Utf8 uses Java modified UTF-8: NUL is encoded as C0 80
     # and supplementary characters as pairs of encoded UTF-16 surrogates.
     # Preserve isolated surrogate code units in string/metadata constants.
-    if data.isascii():
-        return data.decode("ascii")
-    text = data.replace(b"\xc0\x80", b"\x00").decode("utf-8", errors="surrogatepass")
+    ascii_only = data.isascii()
+    text = (data.decode("ascii") if ascii_only else
+            data.replace(b"\xc0\x80", b"\x00").decode("utf-8", errors="surrogatepass"))
+    # JVM modified UTF-8 excludes raw NUL and standard four-byte forms.
+    # Check after decoding so other malformed-sequence errors are unchanged,
+    # and before combining the valid encoded UTF-16 surrogate units.
+    if b"\x00" in data:
+        raise ValueError("Invalid modified UTF-8 constant: raw NUL byte")
+    if ascii_only:
+        return text
+    if re.search(rb"[\xf0-\xff]", data):
+        raise ValueError("Invalid modified UTF-8 constant: four-byte UTF-8 sequence")
     return text.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le", errors="surrogatepass")
 
 
@@ -63,7 +78,7 @@ def read_class(data):
     r = Reader(data)
     if r.u4() != 0xCAFEBABE:
         raise ValueError("Invalid class magic")
-    r.take(4)
+    r.skip(4)
     pool = [None] * r.u2()
     index = 1
     while index < len(pool):
@@ -71,16 +86,16 @@ def read_class(data):
         if tag == 1:
             pool[index] = (tag, decode_constant_utf8(r.take(r.u2())))
         elif tag in (3, 4):
-            r.take(4)
+            r.skip(4)
         elif tag in (5, 6):
-            r.take(8)
+            r.skip(8)
             index += 1
         elif tag in (7, 8, 16, 19, 20):
             pool[index] = (tag, r.u2())
         elif tag in (9, 10, 11, 12, 17, 18):
             pool[index] = (tag, r.u2(), r.u2())
         elif tag == 15:
-            r.take(3)
+            r.skip(3)
         else:
             raise ValueError(f"Unsupported constant pool tag {tag}")
         index += 1
@@ -122,18 +137,18 @@ def read_class(data):
         # carries the descriptor and element values.
         target = r.u1()
         if target in (0x00, 0x01, 0x16):
-            r.take(1)
+            r.skip(1)
         elif target in (0x10, 0x11, 0x12, 0x17, 0x42, 0x43, 0x44, 0x45, 0x46):
-            r.take(2)
+            r.skip(2)
         elif target in (0x13, 0x14, 0x15):
             pass
         elif target in (0x40, 0x41):
-            r.take(6 * r.u2())
+            r.skip(6 * r.u2())
         elif 0x47 <= target <= 0x4b:
-            r.take(3)
+            r.skip(3)
         else:
             raise ValueError(f"Invalid type annotation target {target:#x}")
-        r.take(2 * r.u1())
+        r.skip(2 * r.u1())
         annotation()
 
     def attributes():
@@ -162,13 +177,13 @@ def read_class(data):
                 for _ in range(r.u2()):
                     type_annotation()
             elif attribute == "Code":
-                r.take(4)  # max_stack, max_locals
-                r.take(r.u4())
-                r.take(8 * r.u2())  # exception table
+                r.skip(4)  # max_stack, max_locals
+                r.skip(r.u4())
+                r.skip(8 * r.u2())  # exception table
                 attributes()  # includes code-local type annotations
             if r.offset > end:
                 raise ValueError("Invalid attribute size")
-            r.take(end - r.offset)
+            r.skip(end - r.offset)
 
     is_interface = bool(r.u2() & 0x0200)  # ACC_INTERFACE
     name = classname(r.u2())
@@ -177,12 +192,16 @@ def read_class(data):
     parents += [classname(r.u2()) for _ in range(r.u2())]
 
     noninherited = set()
+    duplicate_member = None
 
-    def declarations(interface_methods=False):
+    def declarations(kind, interface_methods=False):
+        nonlocal duplicate_member
         result = set()
         for _ in range(r.u2()):
             flags = r.u2()
             member_name, descriptor = utf8(r.u2()), utf8(r.u2())
+            if duplicate_member is None and (member_name, descriptor) in result:
+                duplicate_member = (kind, member_name, descriptor)
             result.add((member_name, descriptor))
             # Static and private interface methods are not inherited by
             # implementing classes or subinterfaces.
@@ -192,8 +211,8 @@ def read_class(data):
             attributes()
         return result
 
-    fields = declarations()
-    methods = declarations(is_interface)
+    fields = declarations("field")
+    methods = declarations("method", is_interface)
     attributes()
     if r.offset != len(data):
         raise ValueError(f"Trailing data after class file {name}")
@@ -217,6 +236,11 @@ def read_class(data):
             members.append((entry[0], classname(entry[1]), utf8(pair[1]), utf8(pair[2])))
     for descriptor in descriptors:
         references.update(re.findall(r"L(kotlin/[^;<>()\[\s]+)(?=[;<])", descriptor))
+    # Preserve existing parse/descriptor errors before rejecting a duplicate
+    # declaration in an otherwise successfully consumed class file.
+    if duplicate_member is not None:
+        kind, member_name, descriptor = duplicate_member
+        raise ValueError(f"Duplicate {kind} declaration {member_name}{descriptor} in class {name}")
     return ClassInfo(name, parents, methods, fields, references, members, noninherited, is_interface)
 
 
@@ -230,11 +254,28 @@ def class_at_entry(data, entry, artifact):
 
 def classes_in(path):
     if path.is_dir():
+        def fail_discovery(error):
+            raise error
+
+        # Unlike rglob, report an unreadable subtree rather than silently
+        # validating only the visible part of the class directory.
+        paths = sorted(
+            Path(directory) / name
+            for directory, dirs, files in os.walk(path, onerror=fail_discovery)
+            for name in dirs + files
+            if os.path.normcase(name).endswith(".class")
+        )
         return [class_at_entry(p.read_bytes(), p.relative_to(path).as_posix(), path)
-                for p in sorted(path.rglob("*.class"))]
+                for p in paths]
     with zipfile.ZipFile(path) as archive:
-        return [class_at_entry(archive.read(name), name, path) for name in sorted(archive.namelist())
-                if name.endswith(".class") and not name.startswith("META-INF/")]
+        names = sorted(name for name in archive.namelist()
+                       if name.endswith(".class") and not name.startswith("META-INF/"))
+        previous = None
+        for name in names:
+            if name == previous:
+                raise ValueError(f"{path}: duplicate class entry {name!r}")
+            previous = name
+        return [class_at_entry(archive.read(name), name, path) for name in names]
 
 
 def main():
@@ -307,6 +348,12 @@ def main():
             return False
         return any(contains(parent, name, descriptor, field, seen, inherited=True) for parent in info.parents)
 
+    # Cache only complete top-level lookups. Recursive calls share a traversal
+    # seen set, so caching those partial results would change resolution.
+    @lru_cache(maxsize=4096)
+    def contains_reference(owner, name, descriptor, field):
+        return contains(owner, name, descriptor, field)
+
     failures = set()
     references = 0
     for info in classes.values():
@@ -322,7 +369,7 @@ def main():
             elif tag in (10, 11) and classes[owner].is_interface != (tag == 11):
                 expected = "interface" if tag == 11 else "class"
                 failures.add(f"{info.name}: method reference expects {expected} {owner}.{name}{descriptor}")
-            elif not contains(owner, name, descriptor, tag == 9):
+            elif not contains_reference(owner, name, descriptor, tag == 9):
                 failures.add(f"{info.name}: missing {'field' if tag == 9 else 'method'} {owner}.{name}{descriptor}")
     for failure in sorted(failures):
         print(failure, file=sys.stderr)

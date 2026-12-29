@@ -211,7 +211,7 @@ public final class SemaModule {
     public var composeComposerSymbol: SymbolID?
     public var composeComposerType: TypeID?
 
-    public init(
+    public convenience init(
         symbols: SymbolTable,
         types: TypeSystem,
         bindings: BindingTable,
@@ -220,15 +220,11 @@ public final class SemaModule {
         nameBasedDestructuringMode: NameBasedDestructuringMode = .disabled,
         importedInlineFunctions: ImportedInlineFunctionStore = ImportedInlineFunctionStore()
     ) {
-        self.symbols = symbols
-        self.types = types
-        self.bindings = bindings
-        self.diagnostics = diagnostics
-        self.nameBasedDestructuringMode = nameBasedDestructuringMode
-        self.interner = interner
-        self.importedInlineFunctions = importedInlineFunctions
-        self.bundledIndex = .empty
-        self.wellKnownSymbols = .empty
+        self.init(
+            symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics,
+            interner: interner, importedInlineFunctions: importedInlineFunctions,
+            nameBasedDestructuringMode: nameBasedDestructuringMode, bundledIndex: .empty
+        )
     }
 
     /// Not `public` because `BundledDeclarationIndex` itself is internal to

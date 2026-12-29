@@ -6,6 +6,26 @@ final class MemberLowerer {
         self.driver = driver
     }
 
+    private func nestedInitializerDecls(of decl: Decl) -> (members: [DeclID], companion: DeclID?)? {
+        let companion: DeclID?
+        var members: [DeclID]
+        switch decl {
+        case let .classDecl(nested):
+            companion = nested.companionObject
+            members = nested.nestedClasses + nested.nestedObjects
+        case let .interfaceDecl(nested):
+            companion = nested.companionObject
+            members = nested.nestedClasses + nested.nestedObjects
+        case let .objectDecl(nested):
+            companion = nil
+            members = nested.nestedClasses + nested.nestedObjects
+        default:
+            return nil
+        }
+        if let companion { members.append(companion) }
+        return (members, companion)
+    }
+
     private func synthesizeNestedCompanionInitializers(
         _ declIDs: [DeclID],
         shared: KIRLoweringSharedContext
@@ -15,21 +35,7 @@ final class MemberLowerer {
             guard let decl = shared.ast.arena.decl(declID),
                   let symbol = shared.sema.bindings.declSymbols[declID]
             else { continue }
-            let companionDeclID: DeclID?
-            var nestedDecls: [DeclID]
-            switch decl {
-            case let .classDecl(nested):
-                companionDeclID = nested.companionObject
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            case let .interfaceDecl(nested):
-                companionDeclID = nested.companionObject
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            case let .objectDecl(nested):
-                companionDeclID = nil
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            default: continue
-            }
-            if let companionDeclID { nestedDecls.append(companionDeclID) }
+            guard let (nestedDecls, companionDeclID) = nestedInitializerDecls(of: decl) else { continue }
             initializers.append(contentsOf: synthesizeNestedCompanionInitializers(nestedDecls, shared: shared))
             guard let companionDeclID,
                   let companionSymbol = shared.sema.bindings.declSymbols[companionDeclID],
@@ -50,23 +56,7 @@ final class MemberLowerer {
         for declID in declIDs {
             guard let decl = shared.ast.arena.decl(declID) else { continue }
 
-            var nestedDecls: [DeclID]
-            switch decl {
-            case let .classDecl(nested):
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-                if let companionDeclID = nested.companionObject {
-                    nestedDecls.append(companionDeclID)
-                }
-            case let .interfaceDecl(nested):
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-                if let companionDeclID = nested.companionObject {
-                    nestedDecls.append(companionDeclID)
-                }
-            case let .objectDecl(nested):
-                nestedDecls = nested.nestedClasses + nested.nestedObjects
-            default:
-                continue
-            }
+            guard let (nestedDecls, _) = nestedInitializerDecls(of: decl) else { continue }
             initializers.append(contentsOf: synthesizeNestedObjectInitializers(
                 nestedDecls, shared: shared
             ))
@@ -99,21 +89,17 @@ final class MemberLowerer {
         memberProperties: [DeclID],
         nestedClasses: [DeclID],
         nestedObjects: [DeclID],
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        shared: KIRLoweringSharedContext,
         compilationCtx: CompilationContext? = nil,
         isInterfaceContext: Bool = false
     ) -> (directMembers: [KIRDeclID], allDecls: [KIRDeclID]) {
+        let ast = shared.ast
+        let sema = shared.sema
+        let arena = shared.arena
+        let interner = shared.interner
+        let propertyConstantInitializers = shared.propertyConstantInitializers
         var directMembers: [KIRDeclID] = []
         var allDecls: [KIRDeclID] = []
-
-        let shared = KIRLoweringSharedContext(
-            ast: ast, sema: sema, arena: arena, interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers
-        )
         let nestedDecls = nestedClasses + nestedObjects
         allDecls.append(contentsOf: synthesizeNestedCompanionInitializers(
             nestedDecls, shared: shared
@@ -124,8 +110,7 @@ final class MemberLowerer {
 
         for declID in memberFunctions {
             lowerSingleMemberFunction(
-                declID: declID, ast: ast, sema: sema, arena: arena,
-                interner: interner, propertyConstantInitializers: propertyConstantInitializers,
+                declID: declID, shared: shared,
                 directMembers: &directMembers, allDecls: &allDecls
             )
         }
@@ -148,12 +133,12 @@ final class MemberLowerer {
             // slot, corrupting adjacent globals (including the delegate storage).
             let hasExplicitBackingField = propertyDecl.explicitBackingField != nil
             let isAbstractProperty = sema.symbols.symbol(symbol)?.flags.contains(.abstractType) == true
+            let isDelegateProperty = propertyDecl.delegateExpression != nil
             let isGetterOnlyComputed = propertyDecl.getter != nil
                 && propertyDecl.setter == nil
                 && propertyDecl.initializer == nil
-                && propertyDecl.delegateExpression == nil
+                && !isDelegateProperty
                 && !hasExplicitBackingField
-            let isDelegateProperty = propertyDecl.delegateExpression != nil
 
             if !isInterfaceContext, !isAbstractProperty, !isGetterOnlyComputed, !isDelegateProperty {
                 let kirID = arena.appendDecl(.global(KIRGlobal(symbol: symbol, type: propType)))
@@ -209,7 +194,6 @@ final class MemberLowerer {
             // it a vtable slot, so no call site ever looks for this accessor.
             let hasCustomGetterBody = (propertyDecl.getter?.body).map { $0 != .unit } ?? false
             let hasCustomSetterBody = (propertyDecl.setter?.body).map { $0 != .unit } ?? false
-            let hasDelegate = propertyDecl.delegateExpression != nil
             let propFlags = sema.symbols.symbol(symbol)?.flags
             let needsVirtualAccessor = propFlags.map {
                 $0.contains(.overrideMember) || $0.contains(.openType) || $0.contains(.abstractType)
@@ -223,7 +207,7 @@ final class MemberLowerer {
             } else {
                 (getter: false, setter: false)
             }
-            if !hasCustomGetterBody, !hasDelegate,
+            if !hasCustomGetterBody, !isDelegateProperty,
                let ownerSymbol = sema.symbols.parentSymbol(for: symbol)
             {
                 let isExternalLinked = sema.symbols.externalLinkName(for: symbol).map { !$0.isEmpty } ?? false
@@ -247,7 +231,7 @@ final class MemberLowerer {
                     )
                 }
             }
-            if !hasCustomSetterBody, !hasDelegate,
+            if !hasCustomSetterBody, !isDelegateProperty,
                propFlags?.contains(.mutable) == true,
                let ownerSymbol = sema.symbols.parentSymbol(for: symbol)
             {
@@ -273,7 +257,7 @@ final class MemberLowerer {
                 }
             }
 
-            if !isInterfaceContext, propertyDecl.delegateExpression != nil {
+            if !isInterfaceContext, isDelegateProperty {
                 let delegateStorageSymbol: SymbolID
                 if let existingStorage = sema.symbols.delegateStorageSymbol(for: symbol) {
                     delegateStorageSymbol = existingStorage
@@ -346,35 +330,21 @@ final class MemberLowerer {
                     memberProperties: nested.memberProperties,
                     nestedClasses: nested.nestedClasses,
                     nestedObjects: nestedAllObjects,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
+                    shared: shared,
                     compilationCtx: compilationCtx
                 )
                 var nestedAllDecls = nestedAll
                 if sema.symbols.symbol(symbol)?.kind == .enumClass {
                     nestedAllDecls.append(contentsOf: lowerEnumEntryBodyMembers(
                         classDecl: nested,
-                        shared: KIRLoweringSharedContext(
-                            ast: ast,
-                            sema: sema,
-                            arena: arena,
-                            interner: interner,
-                            propertyConstantInitializers: propertyConstantInitializers
-                        ),
+                        shared: shared,
                         compilationCtx: compilationCtx
                     ))
                 }
-                let shared = KIRLoweringSharedContext(
-                    ast: ast, sema: sema, arena: arena, interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers
-                )
                 let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                    classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                    classSymbol: symbol, shared: shared
                 ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                    classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                    classSymbol: symbol, shared: shared
                 )
                 let kirID = arena.appendDecl(.nominalType(KIRNominalType(
                     symbol: symbol, memberDecls: nestedDirect + forwardingDecls
@@ -406,11 +376,7 @@ final class MemberLowerer {
                     memberProperties: nestedInterface.memberProperties,
                     nestedClasses: nestedInterface.nestedClasses,
                     nestedObjects: nestedInterfaceAllObjects,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
+                    shared: shared,
                     compilationCtx: compilationCtx,
                     isInterfaceContext: true
                 )
@@ -435,21 +401,13 @@ final class MemberLowerer {
                 memberProperties: nested.memberProperties,
                 nestedClasses: nested.nestedClasses,
                 nestedObjects: nested.nestedObjects,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
+                shared: shared,
                 compilationCtx: compilationCtx
             )
-            let shared = KIRLoweringSharedContext(
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                classSymbol: symbol, shared: shared
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                classSymbol: symbol, shared: shared
             )
             let kirID = arena.appendDecl(.nominalType(KIRNominalType(
                 symbol: symbol, memberDecls: nestedDirect + forwardingDecls
@@ -493,14 +451,15 @@ final class MemberLowerer {
 
     private func lowerSingleMemberFunction(
         declID: DeclID,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        shared: KIRLoweringSharedContext,
         directMembers: inout [KIRDeclID],
         allDecls: inout [KIRDeclID]
     ) {
+        let ast = shared.ast
+        let sema = shared.sema
+        let arena = shared.arena
+        let interner = shared.interner
+        let propertyConstantInitializers = shared.propertyConstantInitializers
         guard let decl = ast.arena.decl(declID),
               case let .funDecl(function) = decl,
               let symbol = sema.bindings.declSymbols[declID]
@@ -683,8 +642,6 @@ final class MemberLowerer {
             allDecls.append(stubID)
         }
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-        driver.ctx.clearImplicitReceiver()
-        driver.ctx.setCurrentFunctionSymbol(nil)
     }
 
     func lowerDelegateAccessor(

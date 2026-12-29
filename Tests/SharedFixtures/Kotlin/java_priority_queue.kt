@@ -113,4 +113,25 @@ fun main() {
     println(charIterator.next().code)
     charIterator.remove()
     println(chars.isEmpty())
+
+    val comparisonTrace = mutableListOf<String>()
+    var throwOnCompare = false
+    val traceComparator = Comparator<Int> { a, b ->
+        comparisonTrace.add("$a:$b")
+        if (throwOnCompare) throw IllegalArgumentException("$a:$b")
+        a.compareTo(b)
+    }
+    val observed = PriorityQueue<Int>(traceComparator)
+    for (value in 0..4) observed.offer(value)
+    comparisonTrace.clear()
+    println("poll-trace:${observed.poll()}:${comparisonTrace.joinToString(",")}")
+    val rejected = PriorityQueue<Int>(traceComparator)
+    for (value in 0..4) rejected.offer(value)
+    throwOnCompare = true
+    try {
+        rejected.poll()
+        println("poll-throw:missing")
+    } catch (e: IllegalArgumentException) {
+        println("poll-throw:${e.message}")
+    }
 }

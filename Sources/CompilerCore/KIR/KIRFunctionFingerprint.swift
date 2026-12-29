@@ -94,10 +94,19 @@ final class KIRCanonicalizer {
         // of different classes once ID-derived name parts are normalized).
         // Number them in definition order so they stay distinguishable, which
         // can only over-invalidate.
-        let peers = candidates(fqName: symbol.fqName, shortName: symbol.name)
-            .filter { baseKey(ofID: $0) == base }
-            .sorted { $0.rawValue < $1.rawValue }
-        guard peers.count > 1, let ordinal = peers.firstIndex(of: id) else { return base }
+        var matchingCount = 0
+        var includesID = false
+        var ordinal = 0
+        for candidate in candidates(fqName: symbol.fqName, shortName: symbol.name) {
+            guard baseKey(ofID: candidate) == base else { continue }
+            matchingCount += 1
+            if candidate == id {
+                includesID = true
+            } else if candidate.rawValue < id.rawValue {
+                ordinal += 1
+            }
+        }
+        guard matchingCount > 1, includesID else { return base }
         return "\(base)#\(ordinal)"
     }
 
@@ -357,6 +366,19 @@ final class KIRCanonicalizer {
             }
         }
 
+        // First-use expression numbering follows this order even for virtual calls,
+        // whose receiver is annotated later in their instruction-specific text.
+        private mutating func renderCallOperands(
+            arguments: [KIRExprID],
+            result: KIRExprID?,
+            thrownResult: KIRExprID?
+        ) -> (String, String, String) {
+            let args = arguments.map { annotatedExpr($0) }.joined(separator: ",")
+            let ret = result.map { annotatedExpr($0) } ?? "_"
+            let thrown = thrownResult.map { annotatedExpr($0) } ?? "_"
+            return (args, ret, thrown)
+        }
+
         private mutating func describe(_ instruction: KIRInstruction) -> String {
             switch instruction {
             case .nop: return "nop"
@@ -375,14 +397,10 @@ final class KIRCanonicalizer {
             case let .nullAssert(operand, result):
                 return "nullAssert \(expr(operand)) -> \(annotatedExpr(result))"
             case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
-                let args = arguments.map { annotatedExpr($0) }.joined(separator: ",")
-                let ret = result.map { annotatedExpr($0) } ?? "_"
-                let thrown = thrownResult.map { annotatedExpr($0) } ?? "_"
+                let (args, ret, thrown) = renderCallOperands(arguments: arguments, result: result, thrownResult: thrownResult)
                 return "call \(resolve(callee)) sym=\(optionalSymbol(symbol)) args=[\(args)] ret=\(ret) canThrow=\(canThrow) thrown=\(thrown) super=\(isSuperCall) qsuper=\(optionalSymbol(qualifiedSuperType))"
             case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
-                let args = arguments.map { annotatedExpr($0) }.joined(separator: ",")
-                let ret = result.map { annotatedExpr($0) } ?? "_"
-                let thrown = thrownResult.map { annotatedExpr($0) } ?? "_"
+                let (args, ret, thrown) = renderCallOperands(arguments: arguments, result: result, thrownResult: thrownResult)
                 return "virtualCall \(resolve(callee)) sym=\(optionalSymbol(symbol)) recv=\(annotatedExpr(receiver)) args=[\(args)] ret=\(ret) canThrow=\(canThrow) thrown=\(thrown) dispatch=\(dispatchKey(dispatch))"
             case let .jumpIfNotNull(value, target):
                 return "jumpIfNotNull \(expr(value)) -> \(label(target))"

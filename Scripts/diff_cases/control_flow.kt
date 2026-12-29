@@ -509,12 +509,36 @@ private fun nestedFinally(): Int {
     return count
 }
 
+private var repeatFactoryEvaluations = 0
+private fun makeRepeatProbeAction(): (Int) -> Unit {
+    repeatFactoryEvaluations += 1
+    return { index -> println("unexpected callback:$index") }
+}
+
 private fun caseInlineLambdaBreakContinue() {
+    repeatFactoryEvaluations = 0
+    repeat(0, makeRepeatProbeAction())
+    println("repeat_zero_factory=$repeatFactoryEvaluations")
+    repeat(-1, makeRepeatProbeAction())
+    println("repeat_negative_factory=$repeatFactoryEvaluations")
+    var count = 0
+    repeat(count, if (count == 0) { count = 2; makeRepeatProbeAction() } else makeRepeatProbeAction())
+    println("repeat_count_snapshot=$repeatFactoryEvaluations:$count")
+    var literal = 0
+    repeat(3) { literal += it }
+    println("repeat_literal_control=$literal")
     println(breakFromInline())
     println(continueFromNestedInline())
     println(continueThroughFinally())
     println(breakThroughFinally())
     println(nestedFinally())
+    var namedRepeatTrace = 0
+    repeat(action = { namedRepeatTrace = namedRepeatTrace * 10 + it }, times = if (true) { namedRepeatTrace = 1; 3 } else 0)
+    println("repeat_reversed_named=$namedRepeatTrace")
+    repeat(action = { namedRepeatTrace = -1 }, times = 0)
+    println("repeat_reversed_zero=$namedRepeatTrace")
+    repeat(times = 2, action = { namedRepeatTrace = namedRepeatTrace * 10 + it })
+    println("repeat_named_control=$namedRepeatTrace")
 }
 
 private inline fun run2(block: () -> Unit) = block()
@@ -796,6 +820,16 @@ private fun caseDeepRecursiveTrampolineSum() {
     }
     println(sumTo(20_000))
 }
+private fun caseIntRangeFirstBoundSnapshot() {
+    var start = 1
+    var sum = 0
+    for (i in start..(if (start == 1) { start = 3; 4 } else 0)) sum = sum * 10 + i
+    println("direct_range_first=$sum:$start")
+    var stable = 0
+    for (i in start..4) stable = stable * 10 + i
+    println("direct_range_first_control=$stable:$start")
+}
+
 private fun caseClosedRangeDoubleIteratorForIn() {
     var sum = 0.0
     for (value in 0.0..1.0) sum += value
@@ -1028,7 +1062,15 @@ private fun nextFloatForSafeNullablePrimitiveArithmetic(): Float {
     return 1f
 }
 
+private fun printNullableJumpBranches(text: String?, number: Int?) {
+    println(text?.length)
+    println(number?.plus(1))
+}
+
 private fun caseSafeNullablePrimitiveArithmetic() {
+    printNullableJumpBranches(null, null)
+    printNullableJumpBranches("", 0)
+    printNullableJumpBranches("hello", -1)
     val f: Float? = 1.5f
     val noFloat: Float? = null
     val d: Double? = -3.5
@@ -1120,6 +1162,26 @@ private fun caseWhenExpressionBodyInfixTo() {
 
 private fun inputWhenTypedSubject(): Int? = 7
 private fun caseWhenTypedSubjects() {
+    var outer = 10
+    val namedBody = when (val saved = outer) {
+        10 -> { outer = 20; saved }
+        else -> -1
+    }
+    println("named_when_body=$namedBody:$outer")
+
+    outer = 10
+    val namedLater = when (val saved = outer) {
+        if (outer == 10) { outer = 20; 15 } else 0 -> -1
+        10 -> saved
+        20 -> -2
+        else -> -3
+    }
+    println("named_when_later=$namedLater:$outer")
+
+    val namedElse = when (val saved = outer) { else -> { outer = 30; saved } }
+    println("named_when_else=$namedElse:$outer")
+    println(when (val saved = outer) { 30 -> saved; else -> 0 })
+
     println(when (val missing: Int? = null) {
         null -> "literal"
         else -> "other"
@@ -1145,6 +1207,23 @@ private fun caseWhenTypedSubjects() {
         in 40L..45L -> value
         else -> 0L
     })
+    var subject = 10
+    val first = when (subject) {
+        if (subject == 10) { subject = 20; 10 } else 0 -> "first"
+        20 -> "late"
+        else -> "other"
+    }
+    println("plain_when_first=$first:$subject")
+
+    subject = 10
+    val later = when (subject) {
+        if (subject == 10) { subject = 20; 15 } else 0 -> "other"
+        10 -> "saved"
+        20 -> "late"
+        else -> "other"
+    }
+    println("plain_when_later=$later:$subject")
+    println(when (subject) { 20 -> "stable"; else -> "other" })
 }
 
 fun main() {
@@ -1168,6 +1247,8 @@ fun main() {
     caseDeepRecursiveFunctionBasics()
     caseDeepRecursiveTrampolineException()
     caseDeepRecursiveTrampolineSum()
+    println("[direct_int_range_first_bound]")
+    caseIntRangeFirstBoundSnapshot()
     println("[closed_range_double_iterator_for_in]")
     caseClosedRangeDoubleIteratorForIn()
     println("[break_continue_finally_once]")

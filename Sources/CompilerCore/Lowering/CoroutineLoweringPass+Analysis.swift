@@ -58,7 +58,6 @@ extension CoroutineLoweringPass {
             }
             let transition = SuspendTransition(
                 sourceInstructionIndex: tailInstruction.sourceIndex,
-                callResultExpr: callInfo.result,
                 suspendingInstructionCallInfo: callInfo
             )
             transitionsByResumeLabel[nextResumeLabel] = transition
@@ -159,10 +158,6 @@ extension CoroutineLoweringPass {
         }
         guard validateBlockAssignments(assignments, totalBlocks: totalBlocks) else { return nil }
 
-        var groupedIndexes: [[Int]] = Array(repeating: [], count: totalBlocks)
-        for (index, block) in assignments.enumerated() {
-            groupedIndexes[block].append(index)
-        }
         var successorLists: [[Int]] = Array(repeating: [], count: totalBlocks)
         let edgeBase = 2 + instructions.count
         for edgeIndex in 0..<edgeCount {
@@ -173,13 +168,16 @@ extension CoroutineLoweringPass {
             successorLists[source].append(target)
         }
 
-        return groupedIndexes.enumerated().map { blockID, indexes in
-            CFGBlock(
-                instructions: indexes.map { index in
-                    IndexedInstruction(sourceIndex: index, instruction: instructions[index])
-                },
-                successors: successorLists[blockID]
+        // All assignments and edges have been validated. Build the final
+        // instruction groups directly, without an intermediate index array.
+        var groupedInstructions: [[IndexedInstruction]] = Array(repeating: [], count: totalBlocks)
+        for (index, block) in assignments.enumerated() {
+            groupedInstructions[block].append(
+                IndexedInstruction(sourceIndex: index, instruction: instructions[index])
             )
+        }
+        return groupedInstructions.enumerated().map { blockID, group in
+            CFGBlock(instructions: group, successors: successorLists[blockID])
         }
     }
 
@@ -236,7 +234,8 @@ extension CoroutineLoweringPass {
         liveOutByInstruction: [Int: Set<KIRExprID>],
         transitionsByResumeLabel: [Int64: SuspendTransition]
     ) -> SpillPlan {
-        var transitionSourceToExprs: [Int: Set<KIRExprID>] = [:]
+        var exprsByTransitionSource: [Int: [KIRExprID]] = [:]
+        exprsByTransitionSource.reserveCapacity(transitionSourceIndexes.count)
         var allSpilledExprs: Set<KIRExprID> = []
 
         // Each suspend point's own call result is retrieved via
@@ -247,7 +246,7 @@ extension CoroutineLoweringPass {
         // e.g. `a.await() + b.await()` returning wrong value).
         var ownResultBySource: [Int: KIRExprID] = [:]
         for transition in transitionsByResumeLabel.values {
-            if let expr = transition.callResultExpr {
+            if let expr = transition.suspendingInstructionCallInfo.result {
                 ownResultBySource[transition.sourceInstructionIndex] = expr
             }
         }
@@ -257,8 +256,10 @@ extension CoroutineLoweringPass {
             if let ownResult = ownResultBySource[sourceIndex] {
                 spillExprs.remove(ownResult)
             }
-            transitionSourceToExprs[sourceIndex] = spillExprs
             allSpilledExprs.formUnion(spillExprs)
+            exprsByTransitionSource[sourceIndex] = spillExprs.sorted { lhs, rhs in
+                lhs.rawValue < rhs.rawValue
+            }
         }
 
         let sortedSpilledExprs = allSpilledExprs.sorted { lhs, rhs in
@@ -268,14 +269,6 @@ extension CoroutineLoweringPass {
         slotByExpr.reserveCapacity(sortedSpilledExprs.count)
         for (slot, expr) in sortedSpilledExprs.enumerated() {
             slotByExpr[expr] = Int64(slot)
-        }
-
-        var exprsByTransitionSource: [Int: [KIRExprID]] = [:]
-        exprsByTransitionSource.reserveCapacity(transitionSourceToExprs.count)
-        for (sourceIndex, exprs) in transitionSourceToExprs {
-            exprsByTransitionSource[sourceIndex] = exprs.sorted { lhs, rhs in
-                lhs.rawValue < rhs.rawValue
-            }
         }
 
         return SpillPlan(
@@ -288,12 +281,13 @@ extension CoroutineLoweringPass {
         _ instructions: [KIRInstruction],
         arena: KIRArena
     ) -> [Int: Set<KIRExprID>] {
-        computeLiveSetsByInstruction(instructions, arena: arena).liveOut
+        computeLiveSetsByInstruction(instructions, arena: arena, decodeLiveIn: false).liveOut
     }
 
     func computeLiveSetsByInstruction(
         _ instructions: [KIRInstruction],
-        arena: KIRArena
+        arena: KIRArena,
+        decodeLiveIn: Bool = true
     ) -> (liveIn: [Int: Set<KIRExprID>], liveOut: [Int: Set<KIRExprID>]) {
         guard !instructions.isEmpty else {
             return ([:], [:])
@@ -309,6 +303,7 @@ extension CoroutineLoweringPass {
         var successorsByInstruction = Array(repeating: [Int](), count: instructions.count)
         var useByInstruction = Array(repeating: Set<KIRExprID>(), count: instructions.count)
         var defByInstruction = Array(repeating: Set<KIRExprID>(), count: instructions.count)
+        var expressionIDSet: Set<KIRExprID> = []
 
         for (index, instruction) in instructions.enumerated() {
             let successors = instructionSuccessors(
@@ -343,11 +338,13 @@ extension CoroutineLoweringPass {
                 break
             }
             useByInstruction[index] = uses
-            defByInstruction[index] = definedExprIDs(in: instruction)
+            let defs = definedExprIDs(in: instruction)
+            defByInstruction[index] = defs
+            expressionIDSet.formUnion(uses)
+            expressionIDSet.formUnion(defs)
         }
 
-        let expressionIDs = Set(useByInstruction.flatMap { $0 } + defByInstruction.flatMap { $0 })
-            .sorted { $0.rawValue < $1.rawValue }
+        let expressionIDs = expressionIDSet.sorted { $0.rawValue < $1.rawValue }
         var denseIndexByExprID: [KIRExprID: UInt] = [:]
         for (index, expressionID) in expressionIDs.enumerated() {
             denseIndexByExprID[expressionID] = UInt(index)
@@ -361,7 +358,8 @@ extension CoroutineLoweringPass {
             defs: defByInstruction.map { set in
                 set.sorted { $0.rawValue < $1.rawValue }.compactMap { denseIndexByExprID[$0] }
             },
-            variableCount: expressionIDs.count
+            variableCount: expressionIDs.count,
+            decodeLiveIn: decodeLiveIn
         )
         guard let result else {
             preconditionFailure("Lean coroutine liveness is unavailable")

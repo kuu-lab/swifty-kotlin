@@ -385,37 +385,36 @@ extension CallLowerer {
                 name: calleeName
             )
         }()
-        if isFlowReceiver, !hasBundledFlowDeclaration {
-            if callee == "transform", args.count == 1,
-               !(sema.bindings.callBindings[exprID].map { binding in
-                   sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
-                       && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
-               } ?? false)
-            {
-                let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-                let result = arena.appendTemporary(type: boundType
-                )
-                let loweredReceiver = driver.lowerExpr(
-                    receiverExpr,
-                    shared: shared,
-                    emit: &instructions
-                )
-                let loweredLambda = driver.lowerExpr(
-                    args[0].expr,
-                    shared: shared,
-                    emit: &instructions
-                )
-                let transformTag: Int64 = 11
-                let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
-                instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
-                instructions.append(.call(
-                    callee: interner.intern("kk_flow_emit"),
-                    arguments: [loweredReceiver, loweredLambda, tagExpr],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
+        if isFlowReceiver, !hasBundledFlowDeclaration,
+           callee == "transform", args.count == 1,
+           !(sema.bindings.callBindings[exprID].map { binding in
+               sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
+                   && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
+           } ?? false)
+        {
+            let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
+            let result = arena.appendTemporary(type: boundType
+            )
+            let loweredReceiver = driver.lowerExpr(
+                receiverExpr,
+                shared: shared,
+                emit: &instructions
+            )
+            let loweredLambda = driver.lowerExpr(
+                args[0].expr,
+                shared: shared,
+                emit: &instructions
+            )
+            let transformTag: Int64 = 11
+            let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
+            instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
+            instructions.append(.call(
+                callee: interner.intern("kk_flow_emit"),
+                arguments: [loweredReceiver, loweredLambda, tagExpr],
+                result: result,
+                canThrow: false
+            ))
+            return result
         }
 
         if callee == "cancel",
@@ -430,21 +429,9 @@ extension CallLowerer {
             let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.unitType
             let result = arena.appendTemporary(type: resultType
             )
-            let loweredArgs: [KIRExprID]
-            switch args.count {
-            case 0:
-                loweredArgs = []
-            case 1:
-                loweredArgs = [
-                    driver.lowerExpr(
-                        args[0].expr,
-                        shared: shared,
-                        emit: &instructions
-                    ),
-                ]
-            default:
-                loweredArgs = []
-            }
+            let loweredArgs: [KIRExprID] = args.count == 1
+                ? [driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)]
+                : []
             let runtimeCallee = interner.intern(args.isEmpty ? "kk_context_cancel_no_cause" : "kk_context_cancel")
             instructions.append(.call(callee: runtimeCallee, arguments: [receiverID] + loweredArgs, result: result, canThrow: false))
             return result
@@ -572,8 +559,46 @@ extension CallLowerer {
                     propertyConstantInitializers: propertyConstantInitializers,
                     instructions: &instructions.instructions
                 ) {
-                    let loweredArgIDs = args.map { argument in
-                        driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                    let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
+                        let raw = driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                        // A later argument may overwrite an earlier local
+                        // primitive before this stored callable consumes it.
+                        guard argumentIndex + 1 < args.count,
+                              !sema.symbols.isRecordingOverloadReads,
+                              needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                              anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                              sema.symbols.isSourceBackedSymbol(localSym),
+                              !sema.symbols.isSyntheticStubSymbol(localSym),
+                              let owner = sema.symbols.parentSymbol(for: localSym),
+                              sema.symbols.symbol(owner)?.kind == .class,
+                              sema.symbols.extensionPropertyReceiverType(for: localSym) == nil,
+                              case let .classType(receiverClass) = sema.types.kind(of: receiverExprType),
+                              receiverClass.nullability == .nonNull,
+                              let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+                              receiverSymbol.kind == .class,
+                              !receiverSymbol.flags.contains(.valueType),
+                              fnType.nullability == .nonNull,
+                              !fnType.isSuspend,
+                              fnType.receiver == nil,
+                              fnType.contextReceivers.isEmpty,
+                              callableBinding.extensionCallableExpr == nil,
+                              callableBinding.implicitInvokeReceiverExpr == nil,
+                              callableBinding.contextArgumentCount == 0,
+                              callableBinding.receiverArgumentOffset == 0,
+                              callableBinding.parameterMapping[argumentIndex] == argumentIndex,
+                              fnType.params.indices.contains(argumentIndex),
+                              let argumentType = sema.bindings.exprTypes[argument.expr],
+                              argumentType == fnType.params[argumentIndex],
+                              arena.exprType(raw) == argumentType,
+                              case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                              driver.ctx.callableValueInfo(for: raw) == nil,
+                              arena.callableValueInfo(for: raw) == nil,
+                              arena.platformNullAssertMessages[raw] == nil,
+                              !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+                        else { return raw }
+                        let snapshot = arena.appendTemporary(type: arena.exprType(raw))
+                        instructions.append(.copy(from: raw, to: snapshot))
+                        return snapshot
                     }
                     var invokeArgs = normalizedCallableValueArguments(
                         providedArguments: loweredArgIDs,

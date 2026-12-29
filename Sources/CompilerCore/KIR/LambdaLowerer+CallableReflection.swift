@@ -409,8 +409,7 @@ extension LambdaLowerer {
                   signature.reifiedTypeParameterIndices.isEmpty,
                   !driver.callLowerer.kirIsRuntimeBridgedCallee(targetSymbol, sema: sema)
             else { return nil }
-            if unboundMemberFunction { return targetSymbol }
-            guard signature.valueParameterIsVararg.contains(true) else { return nil }
+            guard unboundMemberFunction || signature.valueParameterIsVararg.contains(true) else { return nil }
             return targetSymbol
         }()
         let packsValueVarargs = packedConstructorVarargs || packedFunctionTarget != nil
@@ -429,22 +428,18 @@ extension LambdaLowerer {
                         && signature?.valueParameterIsVararg[$0] == true
                 } == true
                 let storageType: TypeID
-                let keepsArray: Bool
                 if isVararg, let signature, let valueIndex {
                     let declarationType = signature.parameterTypes[valueIndex]
                     if targetSymbol.flatMap({ sema.symbols.symbol($0) })?.flags.contains(.localFunction) == true {
                         storageType = primitiveVarargArrayType(elementType: declarationType, sema: sema, interner: interner)
                             ?? referenceVarargArrayType(elementType: declarationType, sema: sema, interner: interner) ?? type
-                        keepsArray = true
                     } else {
                         storageType = driver.constructorParameterStorageType(
                             at: valueIndex, signature: signature, sema: sema, interner: interner
                         )
-                        keepsArray = true
                     }
                 } else {
                     storageType = type
-                    keepsArray = false
                 }
                 func normalizedValue() -> KIRExprID {
                     guard isVararg else {
@@ -452,16 +447,11 @@ extension LambdaLowerer {
                                                                interner: interner, instructions: &body)
                     }
                     let packed = arena.appendTemporary(type: storageType)
-                    if keepsArray {
-                        body.append(.copy(from: raw, to: packed))
-                    } else {
-                        body.append(.call(callee: interner.intern("__kk_array_toList"),
-                                          arguments: [raw], result: packed, canThrow: false))
-                    }
+                    body.append(.copy(from: raw, to: packed))
                     return packed
                 }
                 // callBy places zero in an omitted optional slot. In
-                // particular, do not array-to-List or unbox that placeholder.
+                // particular, do not unbox that placeholder.
                 guard packsValueVarargs, let valueIndex, valueIndex < 30,
                       signature?.valueParameterHasDefaultValues.indices.contains(valueIndex) == true,
                       signature?.valueParameterHasDefaultValues[valueIndex] == true
@@ -522,6 +512,27 @@ extension LambdaLowerer {
             }
             return words
         }
+        func emitDefaultAwareCall(target: SymbolID, normalCall: () -> Void) {
+            let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+            body.append(.constValue(result: zero, value: .intLiteral(0)))
+            let normal = driver.ctx.makeLoopLabel()
+            let done = driver.ctx.makeLoopLabel()
+            body.append(.jumpIfEqual(lhs: refs[2], rhs: zero, target: normal))
+            let owner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: target, sema: sema)
+            let ownerName = callableTargetName(for: owner, sema: sema, interner: interner)
+            let masks = reflectionMaskWords(
+                first: refs[2],
+                parameterCount: signature?.parameterTypes.count ?? parameterTypes.count,
+                into: &body
+            )
+            body.append(.call(symbol: driver.callSupportLowerer.defaultStubSymbol(for: owner),
+                              callee: interner.intern(interner.resolve(ownerName) + "$default"),
+                              arguments: arguments + masks, result: result, canThrow: true))
+            body.append(.jump(done))
+            body.append(.label(normal))
+            normalCall()
+            body.append(.label(done))
+        }
         if let packedFunctionTarget {
             let targetName = callableTargetName(for: packedFunctionTarget, sema: sema, interner: interner)
             func emitNormalPackedCall() {
@@ -561,25 +572,7 @@ extension LambdaLowerer {
                 }
             }
             if signature?.valueParameterHasDefaultValues.contains(true) == true {
-                let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                body.append(.constValue(result: zero, value: .intLiteral(0)))
-                let normal = driver.ctx.makeLoopLabel()
-                let done = driver.ctx.makeLoopLabel()
-                body.append(.jumpIfEqual(lhs: refs[2], rhs: zero, target: normal))
-                let owner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: packedFunctionTarget, sema: sema)
-                let ownerName = callableTargetName(for: owner, sema: sema, interner: interner)
-                let masks = reflectionMaskWords(
-                    first: refs[2],
-                    parameterCount: signature?.parameterTypes.count ?? parameterTypes.count,
-                    into: &body
-                )
-                body.append(.call(symbol: driver.callSupportLowerer.defaultStubSymbol(for: owner),
-                                  callee: interner.intern(interner.resolve(ownerName) + "$default"),
-                                  arguments: arguments + masks, result: result, canThrow: true))
-                body.append(.jump(done))
-                body.append(.label(normal))
-                emitNormalPackedCall()
-                body.append(.label(done))
+                emitDefaultAwareCall(target: packedFunctionTarget, normalCall: emitNormalPackedCall)
             } else {
                 emitNormalPackedCall()
             }
@@ -624,26 +617,10 @@ extension LambdaLowerer {
                               result: result, canThrow: true))
         } else if let targetSymbol, signature?.valueParameterHasDefaultValues.contains(true) == true,
            sema.symbols.symbol(targetSymbol)?.kind != .constructor {
-            let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            body.append(.constValue(result: zero, value: .intLiteral(0)))
-            let normal = driver.ctx.makeLoopLabel()
-            let done = driver.ctx.makeLoopLabel()
-            body.append(.jumpIfEqual(lhs: refs[2], rhs: zero, target: normal))
-            let owner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: targetSymbol, sema: sema)
-            let targetName = callableTargetName(for: owner, sema: sema, interner: interner)
-            let masks = reflectionMaskWords(
-                first: refs[2],
-                parameterCount: signature?.parameterTypes.count ?? parameterTypes.count,
-                into: &body
-            )
-            body.append(.call(symbol: driver.callSupportLowerer.defaultStubSymbol(for: owner),
-                              callee: interner.intern(interner.resolve(targetName) + "$default"),
-                              arguments: arguments + masks, result: result, canThrow: true))
-            body.append(.jump(done))
-            body.append(.label(normal))
-            body.append(.call(symbol: callableSymbol, callee: callableName, arguments: arguments,
-                              result: result, canThrow: true))
-            body.append(.label(done))
+            emitDefaultAwareCall(target: targetSymbol) {
+                body.append(.call(symbol: callableSymbol, callee: callableName, arguments: arguments,
+                                  result: result, canThrow: true))
+            }
         } else {
             body.append(.call(symbol: callableSymbol, callee: callableName, arguments: arguments,
                               result: result, canThrow: true))

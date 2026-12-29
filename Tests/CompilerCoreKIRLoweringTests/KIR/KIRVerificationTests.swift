@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import RuntimeABI
 @testable import CompilerTestSupport
 
 struct KIRVerifierTests {
@@ -104,24 +105,23 @@ struct KIRVerifierTests {
         #expect(failures.contains { $0.kind == .instructionLocationCountMismatch })
     }
 
-    @Test
-    func testUnresolvableCalleeIsReported() {
+    @Test(arguments: [false, true])
+    func testUnresolvableCalleeIsReported(shift: Bool) throws {
         let interner = StringInterner()
+        if shift { _ = interner.intern("unrelated_module_name") }
         let arena = KIRArena()
-        let unknownRuntimeName = interner.intern(
-            interner.resolve(KIRRuntimeFunction.unboxInt.name(in: interner)) + "_unresolvable"
-        )
-        let module = makeModule(arena: arena, interner: interner, body: [
-            .call(
-                callee: unknownRuntimeName,
-                arguments: [],
-                result: nil,
-                canThrow: false
-            ),
-            .returnUnit,
-        ])
-        let failures = KIRVerifier.verify(module: module, symbols: nil, interner: interner)
-        #expect(failures.contains { $0.kind == .unresolvableCallee })
+        let registered = interner.resolve(KIRRuntimeFunction.unboxInt.name(in: interner))
+        let unknown = registered + "_unresolvable"
+        let intrinsic = try #require(RuntimeABISpec.compilerInternalNonThrowingCalleeNames.sorted().first)
+        let builtin = try #require(RuntimeABISpec.compilerInternalBuiltinCalleeNames.sorted().first)
+        let body = [registered, unknown, intrinsic, builtin].map {
+            KIRInstruction.call(callee: interner.intern($0), arguments: [], result: nil, canThrow: false)
+        } + [.returnUnit]
+        let module = makeModule(arena: arena, interner: interner, body: body)
+        #expect(KIRVerifier.verify(module: module, symbols: nil, interner: interner) == [.init(
+            kind: .unresolvableCallee,
+            message: "main: call to '\(unknown)' does not resolve to a module function, an external link name, or a runtime ABI function"
+        )])
     }
 
     @Test

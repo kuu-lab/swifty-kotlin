@@ -32,17 +32,7 @@ enum JVMSerialKind: UInt8, CaseIterable {
     }
 
     var nullableType: JVMValueType {
-        switch self {
-        case .boolean: .reference("java/lang/Boolean", nullable: true)
-        case .byte: .reference("java/lang/Byte", nullable: true)
-        case .short: .reference("java/lang/Short", nullable: true)
-        case .char: .reference("java/lang/Character", nullable: true)
-        case .int: .reference("java/lang/Integer", nullable: true)
-        case .long: .reference("java/lang/Long", nullable: true)
-        case .float: .reference("java/lang/Float", nullable: true)
-        case .double: .reference("java/lang/Double", nullable: true)
-        case .string: .reference("java/lang/String", nullable: true)
-        }
+        .reference(primitive.boxName ?? "java/lang/String", nullable: true)
     }
 
     var serializerClass: String { "kotlinx/serialization/internal/" + stem + "Serializer" }
@@ -98,29 +88,23 @@ extension JVMProgramBuilder {
         symbol.fqName.map(context.interner.resolve).joined(separator: ".")
     }
 
-    private enum SerialNameOverride {
-        case absent
-        case literal(String)
-        case unsupported
-    }
-
-    private func serialNameOverride(_ annotations: [MetadataAnnotationRecord]) -> SerialNameOverride {
-        guard let annotation = annotations.first(where: { $0.annotationFQName == KnownCompilerAnnotation.serializationSerialName.qualifiedName }) else { return .absent }
-        guard annotation.arguments.count == 1 else { return .unsupported }
+    private func resolvedSerialName(_ annotations: [MetadataAnnotationRecord], default name: String) -> String? {
+        guard let annotation = annotations.first(where: { $0.annotationFQName == KnownCompilerAnnotation.serializationSerialName.qualifiedName }) else { return name }
+        guard annotation.arguments.count == 1 else { return nil }
         var argument = annotation.arguments[0].trimmingCharacters(in: .whitespacesAndNewlines)
         if argument.hasPrefix("value") {
             let rest = argument.dropFirst("value".count).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard rest.hasPrefix("=") else { return .unsupported }
+            guard rest.hasPrefix("=") else { return nil }
             argument = rest.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        guard argument.count >= 2, argument.hasPrefix("\""), argument.hasSuffix("\"") else { return .unsupported }
+        guard argument.count >= 2, argument.hasPrefix("\""), argument.hasSuffix("\"") else { return nil }
         let body = String(argument.dropFirst().dropLast())
         let scalars = Array(body.unicodeScalars)
         for (index, scalar) in scalars.enumerated() {
-            if scalar == "\"" || scalar == "\\" || scalar.value < 0x20 || scalar.value == 0x7F { return .unsupported }
-            if scalar == "$", index + 1 < scalars.count { return .unsupported }
+            if scalar == "\"" || scalar == "\\" || scalar.value < 0x20 || scalar.value == 0x7F { return nil }
+            if scalar == "$", index + 1 < scalars.count { return nil }
         }
-        return .literal(body)
+        return body
     }
 
     private func hasUnsupportedSerializationAnnotation(_ annotations: [MetadataAnnotationRecord]) -> Bool {
@@ -279,12 +263,7 @@ extension JVMProgramBuilder {
                       propertyType, hasDefault: parameter.hasDefaultValue, defaultExpression: parameter.defaultValue
                   )
             else { return nil }
-            var serialName = name
-            switch serialNameOverride(symbols.annotations(for: property.symbol)) {
-            case .absent: break
-            case let .literal(value): serialName = value
-            case .unsupported: return nil
-            }
+            guard let serialName = resolvedSerialName(symbols.annotations(for: property.symbol), default: name) else { return nil }
             elements.append(JVMSerialElement(
                 propertyName: name,
                 serialName: serialName,
@@ -295,12 +274,8 @@ extension JVMProgramBuilder {
         }
         guard elements.count == propertiesByName.count else { return nil }
 
-        var classSerialName = serialFQName(classSymbol)
-        switch serialNameOverride(classAnnotations) {
-        case .absent: break
-        case let .literal(value): classSerialName = value
-        case .unsupported: return nil
-        }
+        let defaultClassSerialName = serialFQName(classSymbol)
+        guard let classSerialName = resolvedSerialName(classAnnotations, default: defaultClassSerialName) else { return nil }
 
         return JVMSerializationPlan(
             serialName: classSerialName,
@@ -401,19 +376,6 @@ extension JVMProgramBuilder {
         return function
     }
 
-    private func serialCall(
-        _ b: JVMFunctionBuilder,
-        _ owner: String,
-        _ name: String,
-        _ parameters: [JVMValueType],
-        _ result: JVMValueType,
-        receiver: JVMValue? = nil,
-        arguments: [JVMValue] = [],
-        interface: Bool = false
-    ) throws -> JVMValue? {
-        try b.jdkCall(owner, name, parameters, result, receiver: receiver, arguments: arguments, interface: interface)
-    }
-
     private func intConstant(_ b: JVMFunctionBuilder, _ value: Int) throws -> JVMValue {
         try b.constant(.int(Int32(value)), .int)
     }
@@ -443,23 +405,23 @@ extension JVMProgramBuilder {
         let encoder = b.locals[1], value = b.locals[2]
         let desc = try b.value(Self.serialDescriptorType)
         b.instructions.append(.getStatic(descriptor, desc))
-        let composite = try serialCall(b, "kotlinx/serialization/encoding/Encoder", "beginStructure", [Self.serialDescriptorType], Self.compositeEncoderType, receiver: encoder, arguments: [desc], interface: true)!
-        _ = try serialCall(b, plan.name, "write$Self", [classType, Self.compositeEncoderType, Self.serialDescriptorType], .unit, arguments: [value, composite, desc])
-        _ = try serialCall(b, "kotlinx/serialization/encoding/CompositeEncoder", "endStructure", [Self.serialDescriptorType], .unit, receiver: composite, arguments: [desc], interface: true)
+        let composite = try b.jdkCall("kotlinx/serialization/encoding/Encoder", "beginStructure", [Self.serialDescriptorType], Self.compositeEncoderType, receiver: encoder, arguments: [desc], interface: true)!
+        _ = try b.jdkCall(plan.name, "write$Self", [classType, Self.compositeEncoderType, Self.serialDescriptorType], .unit, arguments: [value, composite, desc])
+        _ = try b.jdkCall("kotlinx/serialization/encoding/CompositeEncoder", "endStructure", [Self.serialDescriptorType], .unit, receiver: composite, arguments: [desc], interface: true)
         b.instructions.append(.returnValue(nil))
         return serialFinish(b, access: 0x11)
     }
 
     private func serializeBridge(_ helper: JVMClassPlan, classType: JVMValueType) throws -> JVMFunction {
         let b = try nominalBuilder(helper, name: "serialize", parameters: [Self.encoderType, Self.anyOrNull], result: .unit)
-        _ = try serialCall(b, helper.name, "serialize", [Self.encoderType, classType], .unit, receiver: b.thisValue, arguments: [b.locals[1], b.locals[2]])
+        _ = try b.jdkCall(helper.name, "serialize", [Self.encoderType, classType], .unit, receiver: b.thisValue, arguments: [b.locals[1], b.locals[2]])
         b.instructions.append(.returnValue(nil))
         return serialFinish(b, access: 0x1041)
     }
 
     private func deserializeBridge(_ helper: JVMClassPlan, classType: JVMValueType) throws -> JVMFunction {
         let b = try nominalBuilder(helper, name: "deserialize", parameters: [Self.decoderType], result: Self.anyOrNull)
-        let result = try serialCall(b, helper.name, "deserialize", [Self.decoderType], classType, receiver: b.thisValue, arguments: [b.locals[1]])!
+        let result = try b.jdkCall(helper.name, "deserialize", [Self.decoderType], classType, receiver: b.thisValue, arguments: [b.locals[1]])!
         b.instructions.append(.returnValue(try b.convert(result, to: Self.anyOrNull)))
         return serialFinish(b, access: 0x1041)
     }
@@ -479,8 +441,7 @@ extension JVMProgramBuilder {
         for (index, element) in serialization.elements.enumerated() {
             var serializer = try strategy(b, element, as: Self.kSerializerType)
             if element.isNullable {
-                serializer = try serialCall(
-                    b,
+                serializer = try b.jdkCall(
                     "kotlinx/serialization/builtins/BuiltinSerializersKt",
                     "getNullable",
                     [Self.kSerializerType],
@@ -516,7 +477,7 @@ extension JVMProgramBuilder {
         for element in serialization.elements {
             let elementName = try b.constant(.string(element.serialName), .string)
             let optional = try b.constant(.boolean(element.defaultValue != nil), .boolean)
-            _ = try serialCall(b, Self.generatedDescriptorName, "addElement", [.string, .boolean], .unit, receiver: builder, arguments: [elementName, optional])
+            _ = try b.jdkCall(Self.generatedDescriptorName, "addElement", [.string, .boolean], .unit, receiver: builder, arguments: [elementName, optional])
         }
         b.instructions.append(.putStatic(descriptor, try b.convert(builder, to: Self.serialDescriptorType)))
         b.instructions.append(.returnValue(nil))
@@ -543,7 +504,7 @@ extension JVMProgramBuilder {
             b.instructions.append(.getField(field, this, current))
             let position = try intConstant(b, index)
             if let defaultValue = element.defaultValue {
-                let forced = try serialCall(b, "kotlinx/serialization/encoding/CompositeEncoder", "shouldEncodeElementDefault", [Self.serialDescriptorType, .int], .boolean, receiver: output, arguments: [desc, position], interface: true)!
+                let forced = try b.jdkCall("kotlinx/serialization/encoding/CompositeEncoder", "shouldEncodeElementDefault", [Self.serialDescriptorType, .int], .boolean, receiver: output, arguments: [desc, position], interface: true)!
                 b.instructions.append(.jumpIfFalse(forced, compare))
                 b.jump(encode)
                 b.mark(compare)
@@ -555,8 +516,7 @@ extension JVMProgramBuilder {
                 case let .constant(constant):
                     if element.kind == .string || element.isNullable {
                         let literal = try b.constant(constant, element.kind.primitive)
-                        let equal = try serialCall(
-                            b,
+                        let equal = try b.jdkCall(
                             "java/util/Objects",
                             "equals",
                             [Self.anyOrNull, Self.anyOrNull],
@@ -565,10 +525,10 @@ extension JVMProgramBuilder {
                         )!
                         b.instructions.append(.unary(.not, equal, differs))
                     } else {
-                        let literal = try b.constant(constant, element.kind.primitive == .byte || element.kind.primitive == .short || element.kind.primitive == .char ? .int : element.kind.primitive)
-                        let widened = element.kind.primitive == .byte || element.kind.primitive == .short || element.kind.primitive == .char
-                            ? try b.convert(current, to: .int)
-                            : current
+                        let type = element.kind.primitive
+                        let widens = type == .byte || type == .short || type == .char
+                        let literal = try b.constant(constant, widens ? .int : type)
+                        let widened = widens ? try b.convert(current, to: .int) : current
                         b.instructions.append(.binary(.notEqual, widened, literal, differs))
                     }
                 }
@@ -577,8 +537,7 @@ extension JVMProgramBuilder {
             }
             if element.isNullable {
                 let boxed = try b.convert(current, to: Self.anyOrNull)
-                _ = try serialCall(
-                    b,
+                _ = try b.jdkCall(
                     "kotlinx/serialization/encoding/CompositeEncoder",
                     "encodeNullableSerializableElement",
                     [Self.serialDescriptorType, .int, Self.serializationStrategyType, Self.anyOrNull],
@@ -588,8 +547,7 @@ extension JVMProgramBuilder {
                     interface: true
                 )
             } else {
-                _ = try serialCall(
-                    b,
+                _ = try b.jdkCall(
                     "kotlinx/serialization/encoding/CompositeEncoder",
                     "encode" + element.kind.stem + "Element",
                     [Self.serialDescriptorType, .int, element.kind.primitive],
@@ -617,8 +575,7 @@ extension JVMProgramBuilder {
         let position = try intConstant(b, index)
         let decoded: JVMValue
         if element.isNullable {
-            let raw = try serialCall(
-                b,
+            let raw = try b.jdkCall(
                 "kotlinx/serialization/encoding/CompositeDecoder",
                 "decodeNullableSerializableElement",
                 [Self.serialDescriptorType, .int, Self.deserializationStrategyType, Self.anyOrNull],
@@ -629,8 +586,7 @@ extension JVMProgramBuilder {
             )!
             decoded = try b.convert(raw, to: element.storageType)
         } else {
-            decoded = try serialCall(
-                b,
+            decoded = try b.jdkCall(
                 "kotlinx/serialization/encoding/CompositeDecoder",
                 "decode" + element.kind.stem + "Element",
                 [Self.serialDescriptorType, .int],
@@ -662,9 +618,9 @@ extension JVMProgramBuilder {
         let seen = try intConstant(b, 0)
         var variables: [JVMValue] = []
         for element in serialization.elements { variables.append(try b.zero(element.storageType)) }
-        let composite = try serialCall(b, "kotlinx/serialization/encoding/Decoder", "beginStructure", [Self.serialDescriptorType], Self.compositeDecoderType, receiver: decoder, arguments: [desc], interface: true)!
+        let composite = try b.jdkCall("kotlinx/serialization/encoding/Decoder", "beginStructure", [Self.serialDescriptorType], Self.compositeDecoderType, receiver: decoder, arguments: [desc], interface: true)!
 
-        let sequential = try serialCall(b, "kotlinx/serialization/encoding/CompositeDecoder", "decodeSequentially", [], .boolean, receiver: composite, interface: true)!
+        let sequential = try b.jdkCall("kotlinx/serialization/encoding/CompositeDecoder", "decodeSequentially", [], .boolean, receiver: composite, interface: true)!
         let loop = b.label(), done = b.label()
         b.instructions.append(.jumpIfFalse(sequential, loop))
         for (index, element) in serialization.elements.enumerated() {
@@ -675,7 +631,7 @@ extension JVMProgramBuilder {
         b.mark(loop)
         let head = b.label()
         b.mark(head)
-        let current = try serialCall(b, "kotlinx/serialization/encoding/CompositeDecoder", "decodeElementIndex", [Self.serialDescriptorType], .int, receiver: composite, arguments: [desc], interface: true)!
+        let current = try b.jdkCall("kotlinx/serialization/encoding/CompositeDecoder", "decodeElementIndex", [Self.serialDescriptorType], .int, receiver: composite, arguments: [desc], interface: true)!
         let terminator = try b.constant(.int(-1), .int)
         let finished = try b.value(.boolean)
         b.instructions.append(.binary(.equal, current, terminator, finished))
@@ -696,7 +652,7 @@ extension JVMProgramBuilder {
         b.instructions.append(.throwValue(unknown))
         b.mark(done)
 
-        _ = try serialCall(b, "kotlinx/serialization/encoding/CompositeDecoder", "endStructure", [Self.serialDescriptorType], .unit, receiver: composite, arguments: [desc], interface: true)
+        _ = try b.jdkCall("kotlinx/serialization/encoding/CompositeDecoder", "endStructure", [Self.serialDescriptorType], .unit, receiver: composite, arguments: [desc], interface: true)
 
         let masks = serialization.leanMasks
         let required = masks.required
@@ -708,7 +664,7 @@ extension JVMProgramBuilder {
             b.instructions.append(.binary(.notEqual, present, mask, missing))
             let complete = b.label()
             b.instructions.append(.jumpIfFalse(missing, complete))
-            _ = try serialCall(b, "kotlinx/serialization/internal/PluginExceptionsKt", "throwMissingFieldException", [.int, .int, Self.serialDescriptorType], .unit, arguments: [seen, mask, desc])
+            _ = try b.jdkCall("kotlinx/serialization/internal/PluginExceptionsKt", "throwMissingFieldException", [.int, .int, Self.serialDescriptorType], .unit, arguments: [seen, mask, desc])
             b.mark(complete)
         }
 
@@ -723,16 +679,7 @@ extension JVMProgramBuilder {
             b.instructions.append(.binary(.bitwiseAnd, absent, optional, defaults))
             let marker = JVMValueType.reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)
             let parameters = primaryMethod.parameters + [.int, marker]
-            let target = JVMForeignMethod(
-                owner: plan.name,
-                name: "<init>",
-                descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
-                parameters: parameters,
-                result: classType,
-                isStatic: false,
-                isInterface: false,
-                isAbstract: false
-            )
+            let target = JVMForeignMethod.constructor(of: plan.name, parameters: parameters)
             let null = try b.constant(.null, marker)
             b.instructions.append(.foreignCall(target, receiver: object, arguments: variables + [defaults, null], result: nil))
         } else {

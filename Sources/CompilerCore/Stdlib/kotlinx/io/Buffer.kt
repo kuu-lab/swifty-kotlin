@@ -66,9 +66,7 @@ public class Buffer : Source, Sink {
 
     override fun require(byteCount: Long) {
         checkByteCount(byteCount)
-        if (size < byteCount) {
-            throw EOFException("Buffer doesn't contain required number of bytes (size: $size, required: $byteCount)")
-        }
+        if (size < byteCount) throwEof(byteCount)
     }
 
     override fun request(byteCount: Long): Boolean {

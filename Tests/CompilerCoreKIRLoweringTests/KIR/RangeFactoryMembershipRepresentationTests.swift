@@ -84,6 +84,60 @@ struct RuntimeRangeFactoryTests {
         #expect(RuntimeRangeFactory(rawValue: "__kk_range_first") == nil)
     }
 
+    @Test func rangeBoxOwnerKeepsBothNameAndFQNameFallbacks() {
+        let names = ["IntRange", "LongRange", "CharRange", "UIntRange", "ULongRange",
+                     "IntProgression", "LongProgression", "CharProgression", "UIntProgression", "ULongProgression"]
+        let controls = names.flatMap { name in
+            [(name, ["kotlin", "ranges", name], true), ("Other", ["kotlin", "ranges", name], true),
+             (name, ["kotlin", "ranges", "Other"], true), (name, ["user", "ranges", name], false)]
+        } + [("ClosedRange", ["kotlin", "ranges", "ClosedRange"], false),
+             ("Other", ["kotlin", "ranges", "Other"], false), ("IntRange", ["kotlin", "IntRange"], false),
+             ("IntRange", ["kotlin", "ranges", "nested", "IntRange"], false)]
+        for (name, fqName, direct) in controls {
+            let f = makeKIRDirectLoweringFixture()
+            let owner = f.symbols.define(kind: .class, name: f.interner.intern(name),
+                fqName: fqName.map(f.interner.intern), declSite: nil, visibility: .public, flags: [.openType])
+            let method = defineSemanticSymbol(in: f, kind: .function, fqName: fqName + ["member"])
+            f.symbols.setParentSymbol(owner, for: method)
+            f.symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: f.types.unitType), for: method)
+            f.symbols.setNominalLayout(NominalLayout(objectHeaderWords: 2, instanceFieldCount: 0, instanceSizeWords: 2,
+                vtableSlots: [method: 3], itableSlots: [:], superClass: nil), for: owner)
+            let dispatch = resolveVirtualDispatchKind(callee: method, receiverTypeID: nil, sema: f.sema, interner: f.interner)
+            #expect(dispatch == (direct ? nil : .vtable(slot: 3)), "\(name): \(fqName)")
+        }
+    }
+
+    @Test
+    func rawClosedAndOpenRangeFactoriesKeepResultAndNominalRegistration() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let intRange = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "ranges", "IntRange"])
+        let sourceRange = makeRange()
+        let lhs = appendTypedExpr(.intLiteral(1, sourceRange), type: fixture.types.intType, fixture: fixture)
+        let rhs = appendTypedExpr(.intLiteral(4, sourceRange), type: fixture.types.intType, fixture: fixture)
+        let cases: [(BinaryOp, RuntimeRangeFactory)] = [(.rangeTo, .intClosed), (.rangeUntil, .intOpen)]
+        for (op, factory) in cases {
+            let expr = appendTypedExpr(
+                .binary(op: op, lhs: lhs, rhs: rhs, range: sourceRange),
+                type: fixture.types.intType, fixture: fixture
+            )
+            var body = KIRLoweringEmitContext()
+            let result = fixture.driver.callLowerer.lowerBinaryExpr(
+                expr, op: op, lhs: lhs, rhs: rhs, shared: fixture.makeShared(), emit: &body
+            )
+            let calls = kirCalls(in: body.instructions).filter {
+                $0.callee == fixture.interner.intern(factory.rawValue)
+            }
+            try #require(calls.count == 1)
+            #expect(calls[0].arguments.count == 2)
+            #expect(calls[0].result == result)
+            #expect(!calls[0].canThrow)
+            let type = try #require(fixture.kirArena.exprType(result))
+            #expect(fixture.types.kind(of: type) == .classType(ClassType(
+                classSymbol: intRange, args: [], nullability: .nonNull
+            )))
+        }
+    }
+
     @Test
     func ordinaryUntilDeclarationsKeepNominalRangeResults() throws {
         let ctx = try kirContext(from: """

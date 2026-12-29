@@ -328,8 +328,8 @@ struct LoweringPassRegressionTests {
         #expect(!loweredEmpty.body.isEmpty)
     }
 
-    @Test
-    func testCoroutineLoweringRewritesOverloadedSuspendCallsByNameAndArity() throws {
+    @Test(arguments: [0, 1, 2])
+    func testCoroutineLoweringRewritesOverloadedSuspendCallsByNameAndArity(extraNoArgCount: Int) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
@@ -338,60 +338,58 @@ struct LoweringPassRegressionTests {
         let suspendNoArgSymbol = SymbolID(rawValue: 951)
         let suspendOneArgSymbol = SymbolID(rawValue: 952)
         let suspendOneArgParam = SymbolID(rawValue: 953)
+        let suspendName = interner.intern("susp")
 
         let argValue = arena.appendExpr(.temporary(0))
         let noArgResult = arena.appendExpr(.temporary(1))
         let oneArgResult = arena.appendExpr(.temporary(2))
 
         let caller = KIRFunction(
-            symbol: callerSymbol,
-            name: interner.intern("main"),
-            params: [],
-            returnType: types.unitType,
+            symbol: callerSymbol, name: interner.intern("main"), params: [], returnType: types.unitType,
             body: [
                 .constValue(result: argValue, value: .intLiteral(42)),
-                .call(callee: interner.intern("susp"), arguments: [], result: noArgResult, canThrow: false),
-                .call(callee: interner.intern("susp"), arguments: [argValue], result: oneArgResult, canThrow: false),
+                .call(callee: suspendName, arguments: [], result: noArgResult, canThrow: false),
+                .call(callee: suspendName, arguments: [argValue], result: oneArgResult, canThrow: false),
                 .returnUnit,
             ],
-            isSuspend: false,
-            isInline: false
+            isSuspend: false, isInline: false
         )
         let suspendNoArg = KIRFunction(
-            symbol: suspendNoArgSymbol,
-            name: interner.intern("susp"),
-            params: [],
-            returnType: types.unitType,
-            body: [.returnUnit],
-            isSuspend: true,
-            isInline: false
+            symbol: suspendNoArgSymbol, name: suspendName, params: [], returnType: types.unitType,
+            body: [.returnUnit], isSuspend: true, isInline: false
         )
         let suspendOneArg = KIRFunction(
-            symbol: suspendOneArgSymbol,
-            name: interner.intern("susp"),
+            symbol: suspendOneArgSymbol, name: suspendName,
             params: [KIRParameter(symbol: suspendOneArgParam, type: types.make(.primitive(.int, .nonNull)))],
-            returnType: types.unitType,
-            body: [.returnUnit],
-            isSuspend: true,
-            isInline: false
+            returnType: types.unitType, body: [.returnUnit], isSuspend: true, isInline: false
         )
 
         let callerID = arena.appendDecl(.function(caller))
         _ = arena.appendDecl(.function(suspendNoArg))
         _ = arena.appendDecl(.function(suspendOneArg))
+        for offset in 0..<extraNoArgCount {
+            _ = arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: 954 + Int32(offset)), name: suspendName, params: [],
+                returnType: types.unitType, body: [.returnUnit], isSuspend: true, isInline: false
+            )))
+        }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID])], arena: arena)
 
         try runLowering(module: module, interner: interner, moduleName: "CoroutineOverloadRewrite")
 
         let loweredCaller = try requireTestValue(module.arena.decl(callerID)?.function, "expected lowered caller function")
 
-        let rawSuspendCalls = loweredCaller.body.contains { instruction in
+        let rawSuspendCalls = loweredCaller.body.filter { instruction in
             guard case let .call(_, callee, _, _, _, _, _, _) = instruction else {
                 return false
             }
-            return callee == interner.intern("susp")
+            return callee == suspendName
         }
-        #expect(!rawSuspendCalls)
+        #expect(rawSuspendCalls.count == (extraNoArgCount > 0 ? 1 : 0))
+        #expect(rawSuspendCalls.allSatisfy { instruction in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction else { return false }
+            return symbol == nil && arguments.isEmpty
+        })
 
         let loweredTargets = try [suspendNoArg, suspendOneArg].map { original in
             let wrapper = try #require(findAllKIRFunctions(in: module).first { $0.symbol == original.symbol })
@@ -408,10 +406,10 @@ struct LoweringPassRegressionTests {
             }
             return validEntryPoints.contains(entryPoint) ? entryPoint : nil
         }
-        #expect(rewrittenSuspendCalls.count == 2)
+        #expect(rewrittenSuspendCalls.count == (extraNoArgCount == 0 ? 2 : 1))
 
         let entryPoints = Set(rewrittenSuspendCalls)
-        #expect(entryPoints.contains(loweredTargets[0].symbol))
+        #expect(entryPoints.contains(loweredTargets[0].symbol) == (extraNoArgCount == 0))
         #expect(thunks.count == 1)
         let thunk = try #require(thunks.first)
         #expect(entryPoints.contains(thunk.symbol))

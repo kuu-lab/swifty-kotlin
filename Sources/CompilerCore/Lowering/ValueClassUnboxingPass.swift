@@ -362,6 +362,7 @@ final class ValueClassUnboxingPass: LoweringPass {
         let elidableClassIDExprs = classIDExprs.subtracting(keptClassIDExprs)
 
         func registersElidedClass(_ callee: InternedString, arguments: [KIRExprID]) -> Bool {
+            guard !elidableClassIDExprs.isEmpty else { return false }
             let name = interner.resolve(callee)
             guard name.hasPrefix("kk_type_register_") else { return false }
             guard arguments.count >= 1 else { return false }
@@ -377,15 +378,19 @@ final class ValueClassUnboxingPass: LoweringPass {
         }
 
         var typeRegisterConstExprs: Set<KIRExprID> = []
-        for instruction in body {
-            if case let .call(_, callee, arguments, result, _, _, _, _) = instruction,
-               let result, registersElidedClass(callee, arguments: arguments)
-            {
-                typeRegisterConstExprs.insert(result)
-                if arguments.count >= 2 {
-                    typeRegisterConstExprs.insert(arguments[1])
+        // No registration can match when this function has no elided class IDs.
+        // Avoid a full body scan (and callee name resolutions) in that case.
+        if !elidableClassIDExprs.isEmpty {
+            for instruction in body {
+                if case let .call(_, callee, arguments, result, _, _, _, _) = instruction,
+                   let result, registersElidedClass(callee, arguments: arguments)
+                {
+                    typeRegisterConstExprs.insert(result)
+                    if arguments.count >= 2 {
+                        typeRegisterConstExprs.insert(arguments[1])
+                    }
+                    typeRegisterConstExprs.insert(arguments[0])
                 }
-                typeRegisterConstExprs.insert(arguments[0])
             }
         }
 

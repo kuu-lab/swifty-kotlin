@@ -217,23 +217,88 @@ struct CollectionDeclarationPrecedenceTests {
         fun ownLambda(): String = listOf(1,2).sum { it*2 }
         fun standardSum(): Int = listOf(1,2).sum()
         fun standardAverage(): Double = listOf(1,2).average()
-        """, includeStdlib: true)
+        fun Sequence<Int>.sum(f: (Int)->Int): String = "sum:" + f(2)
+        fun Sequence<Int>.average(f: (Int)->Int): String = "avg:" + f(2)
+        fun ownSequenceSum(values: Sequence<Int>): String = values.sum { it*2 }
+        fun ownSequenceAverage(values: Sequence<Int>): String = values.average { it*2 }
+        fun standardSequenceSum(values: Sequence<Int>): Int = values.sum()
+        fun standardSequenceAverage(values: Sequence<Int>): Double = values.average()
+        fun badSequenceSum(badValues: Sequence<Int>) = badValues.sum(1)
+        fun badSequenceAverage(badValues: Sequence<Int>) = badValues.average(1)
+        fun Sequence<Int>.sumOf(marker: Int, selector: (Int)->Int): String = "sumOf:" + selector(marker)
+        fun ownSequenceSumOf(values: Sequence<Int>): String = values.sumOf(2) { it*2 }
+        fun standardSequenceSumOf(values: Sequence<Int>): Int = values.sumOf { it*2 }
+        fun badSequenceSumOfEmpty(badValues: Sequence<Int>) = badValues.sumOf()
+        fun badSequenceSumOfMany(badValues: Sequence<Int>) = badValues.sumOf(1, 2)
+        fun Sequence<Int>.sumOf(marker: Int): String = marker.toString()
+        fun ownScalarSequenceSumOf(scalarValues: Sequence<Int>): String = scalarValues.sumOf(7)
+        fun standardNamedSequenceSumOf(values: Sequence<Int>, selector: (Int) -> Int): Int = values.sumOf(selector)
+        fun badScalarSequenceSumOf(badValues: Sequence<Int>) = badValues.sumOf(true)
+        fun Sequence<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+        fun namedSequenceSumOf(namedValues: Sequence<Int>, operation: (Int, Int) -> Int): String = namedValues.sumOf(operation)
+        fun badNamedSequenceSumOf(badValues: Sequence<Int>, operation: () -> Int) = badValues.sumOf(operation)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var targets: [String] = []
+        var invalidRanges: [SourceRange] = []
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+            guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
-                  ["sum", "average"].contains(ctx.interner.resolve(name))
+                  ["sum", "average", "sumOf"].contains(ctx.interner.resolve(name))
             else { continue }
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(receiverName) == "badValues" {
+                invalidRanges.append(range)
+                #expect(ctx.errorDiagnostics.contains { error in
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                })
+                continue
+            }
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ["scalarValues", "namedValues"].contains(ctx.interner.resolve(receiverName)) {
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", "sumOf"])
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                let receiverType = try #require(signature.receiverType)
+                guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                    Issue.record("Expected nominal Sequence receiver")
+                    continue
+                }
+                let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
+            }
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(receiverName) == "values", !arguments.isEmpty {
+                if ctx.interner.resolve(name) == "sumOf" {
+                    if arguments.count == 1 {
+                        #expect(binding.parameterMapping == [0: 0])
+                        #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                    } else {
+                        #expect(binding.parameterMapping == [0: 0, 1: 1])
+                        #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                    }
+                } else {
+                    #expect(binding.parameterMapping == [0: 0])
+                    #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                }
+            }
         }
+        #expect(invalidRanges.count == 6)
+        #expect(ctx.errorDiagnostics.allSatisfy { error in
+            guard let range = error.primaryRange else { return false }
+            return invalidRanges.contains { $0.contains(range.start.offset) }
+        })
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
-            "probe.average", "probe.sum", "probe.sum",
+            "kotlin.sequences.average", "kotlin.sequences.sum", "kotlin.sequences.sumOf", "kotlin.sequences.sumOf",
+            "probe.average", "probe.average", "probe.sum", "probe.sum", "probe.sum", "probe.sumOf", "probe.sumOf", "probe.sumOf",
         ])
     }
 }

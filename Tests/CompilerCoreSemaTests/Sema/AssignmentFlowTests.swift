@@ -306,8 +306,8 @@ struct MutableNullAssertionTests {
         "var node = head; if (flag) { node = Node(1, null) }; if (flag || node!!.value > 0) { return 0 } else { return read(node) }",
         // `x!!` on the left of `&&` always runs: narrowed in both bodies.
         "var node = head; if (flag) { node = Node(1, null) }; if (node!!.value > 0 && flag) { return read(node) } else { return read(node) }",
-        // `x!!` as a call argument on the right of `&&`.
-        "var node = head; if (flag) { node = Node(1, null) }; if (flag && read(node!!) > 0) { return read(node) }; return 0",
+        // `x!!` as a call argument on the right of `&&`, directly and nested in a string template.
+        #"var other = head; if (flag) { other = Node(1, null) }; if (flag && "${read(other!!)}" != "") { read(other) }; var node = head; if (flag) { node = Node(1, null) }; if (flag && read(node!!) > 0) { return read(node) }; return 0"#,
         // `x!!` on the left of `||` always runs: narrowed after the if too.
         "var node = head; if (flag) { node = Node(1, null) }; if (node!!.value > 0 || flag) { }; return read(node)",
         // `&&` RHS `!!` narrows the while-body the same way.
@@ -414,6 +414,12 @@ struct MutableLocalAssignmentFlowRefinementTests {
                 array[0] = array[1]
                 array[1] = temp
             }
+        }
+
+        fun <T : Comparable<T>> firstValAssignment(array: Array<T>) {
+            val temp: Comparable<T>
+            temp = array[0]
+            array[1] = temp
         }
         """)
         try runSema(ctx)

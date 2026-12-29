@@ -58,9 +58,9 @@ public class URI(private val spec: String) : Comparable<URI> {
 
     public val rawSchemeSpecificPart: String?
         get() {
-            val end = uriFragmentStart(spec).let { if (it < 0) spec.length else it }
+            val end = uriBodyEnd(spec)
             val start = uriSchemeEnd(spec) + 1
-            return spec.substring(if (start == 0) 0 else start, end)
+            return spec.substring(start, end)
         }
 
     public val schemeSpecificPart: String?
@@ -150,8 +150,7 @@ public class URI(private val spec: String) : Comparable<URI> {
         val mergedPath = if (referencePath.startsWith("/")) {
             referencePath
         } else {
-            val slash = basePath.lastIndexOf('/')
-            val directory = if (slash < 0) "" else basePath.substring(0, slash + 1)
+            val directory = uriDirectory(basePath)
             if (this.rawAuthority != null && basePath.isEmpty()) {
                 "/" + referencePath
             } else {
@@ -178,10 +177,7 @@ public class URI(private val spec: String) : Comparable<URI> {
         }
         val basePath = this.rawPath ?: ""
         val targetPath = target.rawPath ?: ""
-        val directory = if (basePath.endsWith("/")) basePath else {
-            val slash = basePath.lastIndexOf('/')
-            if (slash < 0) "" else basePath.substring(0, slash + 1)
-        }
+        val directory = uriDirectory(basePath)
         if (!targetPath.startsWith(directory)) return target
         val relativePath = targetPath.substring(directory.length)
         return URI(buildRawURI(null, null, relativePath, target.rawQuery, target.rawFragment))
@@ -205,7 +201,7 @@ public class URI(private val spec: String) : Comparable<URI> {
 private fun uriSchemeEnd(value: String): Int {
     val colon = value.indexOf(':')
     if (colon <= 0) return -1
-    val end = uriFragmentStart(value).let { if (it < 0) value.length else it }
+    val end = uriBodyEnd(value)
     if (colon >= end) return -1
     val firstDelimiter = uriFirstDelimiter(value, 0, end, '/', '?')
     if (firstDelimiter >= 0 && colon > firstDelimiter) return -1
@@ -222,6 +218,12 @@ private fun uriSchemeEnd(value: String): Int {
 
 private fun uriFragmentStart(value: String): Int = value.indexOf('#')
 
+private fun uriBodyEnd(value: String): Int =
+    uriFragmentStart(value).let { if (it < 0) value.length else it }
+
+private fun uriDirectory(path: String): String =
+    path.substring(0, path.lastIndexOf('/') + 1)
+
 private fun uriFirstDelimiter(value: String, start: Int, end: Int, first: Char, second: Char): Int {
     for (index in start until end) {
         if (value[index] == first || value[index] == second) return index
@@ -230,7 +232,7 @@ private fun uriFirstDelimiter(value: String, start: Int, end: Int, first: Char, 
 }
 
 private fun uriRawAuthority(value: String): String? {
-    val fragmentStart = uriFragmentStart(value).let { if (it < 0) value.length else it }
+    val fragmentStart = uriBodyEnd(value)
     val schemeEnd = uriSchemeEnd(value)
     val bodyStart = if (schemeEnd < 0) 0 else schemeEnd + 1
     if (bodyStart + 1 >= fragmentStart || value[bodyStart] != '/' || value[bodyStart + 1] != '/') return null
@@ -242,11 +244,10 @@ private fun uriRawAuthority(value: String): String? {
 private fun uriRawPath(value: String): String? {
     val schemeEnd = uriSchemeEnd(value)
     val bodyStart = if (schemeEnd < 0) 0 else schemeEnd + 1
-    if (schemeEnd >= 0 && bodyStart < value.length && value[bodyStart] != '/'
-        && !(value[bodyStart] == '/' && bodyStart + 1 < value.length && value[bodyStart + 1] == '/')) {
+    if (schemeEnd >= 0 && bodyStart < value.length && value[bodyStart] != '/') {
         return null
     }
-    val fragmentEnd = uriFragmentStart(value).let { if (it < 0) value.length else it }
+    val fragmentEnd = uriBodyEnd(value)
     var pathStart = bodyStart
     if (pathStart + 1 < fragmentEnd && value[pathStart] == '/' && value[pathStart + 1] == '/') {
         val authorityEnd = uriFirstDelimiter(value, pathStart + 2, fragmentEnd, '/', '?')
@@ -259,7 +260,7 @@ private fun uriRawPath(value: String): String? {
 
 private fun uriRawQuery(value: String): String? {
     if (uriSchemeEnd(value) >= 0 && uriRawPath(value) == null) return null
-    val fragmentEnd = uriFragmentStart(value).let { if (it < 0) value.length else it }
+    val fragmentEnd = uriBodyEnd(value)
     val start = value.indexOf('?')
     return if (start < 0 || start >= fragmentEnd) null else value.substring(start + 1, fragmentEnd)
 }
@@ -361,16 +362,11 @@ private fun buildHierarchicalURI(
     query: String?,
     fragment: String?
 ): String {
-    var result = if (scheme == null) "" else scheme + ":"
-    if (authority != null) result += "//" + authority
     var pathValue = path ?: ""
     if (authority != null && pathValue.isNotEmpty() && !pathValue.startsWith("/")) {
         pathValue = "/" + pathValue
     }
-    result += pathValue
-    if (query != null) result += "?" + query
-    if (fragment != null) result += "#" + fragment
-    return result
+    return buildRawURI(scheme, authority, pathValue, query, fragment)
 }
 
 private fun buildRawURI(
@@ -408,6 +404,5 @@ private fun normalizeURIPath(path: String): String {
     }
     var result = (if (absolute) "/" else "") + segments.joinToString("/")
     if (trailingSlash && result.isNotEmpty() && !result.endsWith("/")) result += "/"
-    if (absolute && result.isEmpty()) return "/"
     return result
 }

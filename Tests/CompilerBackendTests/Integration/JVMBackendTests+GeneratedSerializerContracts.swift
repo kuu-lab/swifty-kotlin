@@ -166,7 +166,7 @@ extension JVMBackendTests {
 
                 @Serializable
                 @SerialName("value=class")
-                class Literal(val enabled: Boolean)
+                class Literal(val enabled: Boolean, val count: Int = 2)
 
                 @Serializable
                 @SerialName("total$")
@@ -199,6 +199,9 @@ extension JVMBackendTests {
             let code = try jvmTool("javap", ["-p", "-c", "-constants", "-cp", "hello.jar", "Literal$$serializer"], root: root)
             try #require(code.exitCode == 0, "\(code.stderr)")
             #expect(code.stdout.contains("String value=class"))
+            #expect(code.stdout.split(separator: "\n").contains {
+                $0.contains("invokespecial") && $0.contains("(ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V")
+            })
             let dollar = try jvmTool("javap", ["-p", "-c", "-constants", "-cp", "hello.jar", "Dollar$$serializer"], root: root)
             #expect(dollar.stdout.contains("String total$"))
         }

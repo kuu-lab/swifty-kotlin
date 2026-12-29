@@ -157,21 +157,25 @@ extension CallTypeChecker {
                     callInvisible = []
                 }
             }
-            if locals[calleeName] == nil,
-               let receiverType = ctx.implicitReceiverType
-            {
-                var memberCandidates = driver.helpers.collectMemberFunctionCandidates(
+            func ordinaryMembers(of receiverType: TypeID) -> [SymbolID] {
+                var members = driver.helpers.collectMemberFunctionCandidates(
                     named: calleeName, receiverType: receiverType, sema: sema, interner: interner
                 )
-                if memberCandidates.isEmpty {
-                    memberCandidates = collectWorkerMemberCandidates(
+                if members.isEmpty {
+                    members = collectWorkerMemberCandidates(
                         named: calleeName, receiverType: receiverType, sema: sema, interner: interner
                     )
                 }
-                let sourceMembers = memberCandidates.filter {
+                return members.filter {
                     !scopeSelection.excludedMembers.contains($0)
                         && isOrdinaryImplicitMember($0, sema: sema)
                 }
+            }
+
+            if locals[calleeName] == nil,
+               let receiverType = ctx.implicitReceiverType
+            {
+                let sourceMembers = ordinaryMembers(of: receiverType)
                 let visibleMembers = ctx.filterByVisibility(sourceMembers).visible
                 if !visibleMembers.isEmpty {
                     let scopeProvidedNoCandidates = candidates.isEmpty
@@ -249,24 +253,7 @@ extension CallTypeChecker {
                 {
                     var membersAtLevel: [[SymbolID]] = []
                     for entry in towerEntries {
-                        var members = driver.helpers.collectMemberFunctionCandidates(
-                            named: calleeName,
-                            receiverType: entry.type,
-                            sema: sema,
-                            interner: interner
-                        )
-                        if members.isEmpty {
-                            members = collectWorkerMemberCandidates(
-                                named: calleeName,
-                                receiverType: entry.type,
-                                sema: sema,
-                                interner: interner
-                            )
-                        }
-                        membersAtLevel.append(members.filter {
-                            !scopeSelection.excludedMembers.contains($0)
-                                && isOrdinaryImplicitMember($0, sema: sema)
-                        })
+                        membersAtLevel.append(ordinaryMembers(of: entry.type))
                     }
                     for levelIndex in 0..<nearestScopeLevel {
                         var levelCandidates: [SymbolID] = membersAtLevel[levelIndex]
@@ -583,21 +570,26 @@ extension CallTypeChecker {
                 // file-level imports and package declarations. Constructors
                 // still go through normal visibility and hidden-deprecation
                 // handling below.
-                let scopedClassSymbols = ctx.scope.lookupClassifier(calleeName, matching: { candidate in
-                    guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-                    return symbol.kind == .class || symbol.kind == .interface || symbol.kind == .enumClass
-                        || symbol.kind == .annotationClass || symbol.kind == .object
-                }).filter { candidate in
-                    guard let symbol = ctx.cachedSymbol(candidate),
-                          symbol.flags.contains(.expectDeclaration)
-                    else { return true }
-                    return sema.symbols.actualSymbol(for: candidate) == nil
+                func isScopedClassifierKind(_ kind: SymbolKind, includeInterfaces: Bool) -> Bool {
+                    kind == .class || (includeInterfaces && kind == .interface) || kind == .enumClass
+                        || kind == .annotationClass || kind == .object
                 }
+                func scopedClassifiers(includeInterfaces: Bool) -> [SymbolID] {
+                    ctx.scope.lookupClassifier(calleeName, matching: { candidate in
+                        guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                        return isScopedClassifierKind(symbol.kind, includeInterfaces: includeInterfaces)
+                    }).filter { candidate in
+                        guard let symbol = ctx.cachedSymbol(candidate),
+                              symbol.flags.contains(.expectDeclaration)
+                        else { return true }
+                        return sema.symbols.actualSymbol(for: candidate) == nil
+                    }
+                }
+                let scopedClassSymbols = scopedClassifiers(includeInterfaces: true)
                 let inheritedClassSymbols = inheritedNestedClassifiers(named: calleeName, in: ctx)
                 let localClassSymbol = locals[calleeName].flatMap { local -> SymbolID? in
                     guard let symbol = ctx.cachedSymbol(local.symbol),
-                          symbol.kind == .class || symbol.kind == .interface || symbol.kind == .enumClass
-                            || symbol.kind == .annotationClass || symbol.kind == .object
+                          isScopedClassifierKind(symbol.kind, includeInterfaces: true)
                     else { return nil }
                     return local.symbol
                 }
@@ -621,16 +613,7 @@ extension CallTypeChecker {
                     // tier; do not let it hide a visible outer classifier's
                     // constructor. Keep lexical interfaces and inherited
                     // concrete classes on their existing resolution paths.
-                    let outerClassSymbols = ctx.scope.lookupClassifier(calleeName, matching: { candidate in
-                        guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-                        return symbol.kind == .class || symbol.kind == .enumClass
-                            || symbol.kind == .annotationClass || symbol.kind == .object
-                    }).filter { candidate in
-                        guard let symbol = ctx.cachedSymbol(candidate),
-                              symbol.flags.contains(.expectDeclaration)
-                        else { return true }
-                        return sema.symbols.actualSymbol(for: candidate) == nil
-                    }
+                    let outerClassSymbols = scopedClassifiers(includeInterfaces: false)
                     if let outerClassSymbol = outerClassSymbols.first {
                         classSym = outerClassSymbol
                     }

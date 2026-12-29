@@ -343,11 +343,9 @@ internal fun String.toJsonQuotedString(): String = buildString {
             '\t' -> append("\\t")
             else -> {
                 if (character < ' ') {
-                    append("\\u")
-                    appendHexDigit((character.code shr 12) and 0xF)
-                    appendHexDigit((character.code shr 8) and 0xF)
-                    appendHexDigit((character.code shr 4) and 0xF)
-                    appendHexDigit(character.code and 0xF)
+                    append("\\u00")
+                    append("0123456789abcdef"[character.code shr 4])
+                    append("0123456789abcdef"[character.code and 0xF])
                 } else {
                     append(character)
                 }
@@ -355,8 +353,4 @@ internal fun String.toJsonQuotedString(): String = buildString {
         }
     }
     append('"')
-}
-
-private fun StringBuilder.appendHexDigit(value: Int) {
-    append("0123456789abcdef"[value])
 }

@@ -228,6 +228,10 @@ public struct FunctionSignature: Hashable, Sendable, Codable {
         self.classTypeParameterCount = classTypeParameterCount
     }
 
+    func upperBounds(at index: Int) -> [TypeID] {
+        typeParameterUpperBoundsList.indices.contains(index) ? typeParameterUpperBoundsList[index] : []
+    }
+
     func replacingReturnType(_ returnType: TypeID) -> FunctionSignature {
         copy(receiverType: receiverType, returnType: returnType)
     }

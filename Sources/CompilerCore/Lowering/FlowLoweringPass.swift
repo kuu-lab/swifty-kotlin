@@ -82,31 +82,30 @@ final class FlowLoweringPass: LoweringPass {
                 continue
             }
             var symbolByExprRaw: [Int32: SymbolID] = [:]
-            for instruction in function.body {
-                if case let .constValue(result, .symbolRef(symbol)) = instruction {
-                    symbolByExprRaw[result.rawValue] = symbol
-                }
-            }
+            var builderArguments: [KIRExprID] = []
             for instruction in function.body {
                 switch instruction {
+                case let .constValue(result, .symbolRef(symbol)):
+                    symbolByExprRaw[result.rawValue] = symbol
                 case let .call(_, callee, arguments, _, _, _, _, _), let .virtualCall(_, callee, _, arguments, _, _, _, _):
-                    guard callee == flowName,
-                          arguments.count == 1
-                    else {
-                        continue
+                    if callee == flowName, arguments.count == 1 {
+                        builderArguments.append(arguments[0])
                     }
-                    let lambdaArg = arguments[0]
-                    if let symbol = symbolByExprRaw[lambdaArg.rawValue] {
-                        flowBuilderFunctionSymbols.insert(symbol)
-                        if let lambdaName = functionNameBySymbol[symbol] {
-                            flowBuilderFunctionNames.insert(lambdaName)
-                        }
-                    }
-                    let fallbackLambdaName = interner.intern("kk_lambda_\(lambdaArg.rawValue)")
-                    flowBuilderFunctionNames.insert(fallbackLambdaName)
                 default:
-                    continue
+                    break
                 }
+            }
+            // Replay the builder arguments in body order only after all
+            // symbol writes are known, including writes after the call.
+            for lambdaArg in builderArguments {
+                if let symbol = symbolByExprRaw[lambdaArg.rawValue] {
+                    flowBuilderFunctionSymbols.insert(symbol)
+                    if let lambdaName = functionNameBySymbol[symbol] {
+                        flowBuilderFunctionNames.insert(lambdaName)
+                    }
+                }
+                let fallbackLambdaName = interner.intern("kk_lambda_\(lambdaArg.rawValue)")
+                flowBuilderFunctionNames.insert(fallbackLambdaName)
             }
         }
 

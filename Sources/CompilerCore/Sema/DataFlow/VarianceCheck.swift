@@ -105,11 +105,23 @@ extension DataFlowSemaPhase {
         }
         switch decl {
         case let .classDecl(classDecl):
-            validateVarianceForClassDecl(classDecl, env: env, outerVarianceMap: outerVarianceMap,
-                                         outerVarianceSymbolMap: outerVarianceSymbolMap, phase: phase)
+            validateVarianceForNominal(
+                typeParams: classDecl.typeParams, superTypeRefs: classDecl.superTypeEntries.map(\.typeRef),
+                range: classDecl.range, memberFunctions: classDecl.memberFunctions,
+                memberProperties: classDecl.memberProperties, nestedClasses: classDecl.nestedClasses,
+                nestedObjects: classDecl.nestedObjects, companionObject: classDecl.companionObject,
+                env: env, outerVarianceMap: outerVarianceMap,
+                outerVarianceSymbolMap: outerVarianceSymbolMap, phase: phase
+            )
         case let .interfaceDecl(interfaceDecl):
-            validateVarianceForInterfaceDecl(interfaceDecl, env: env, outerVarianceMap: outerVarianceMap,
-                                             outerVarianceSymbolMap: outerVarianceSymbolMap, phase: phase)
+            validateVarianceForNominal(
+                typeParams: interfaceDecl.typeParams, superTypeRefs: interfaceDecl.superTypes,
+                range: interfaceDecl.range, memberFunctions: interfaceDecl.memberFunctions,
+                memberProperties: interfaceDecl.memberProperties, nestedClasses: interfaceDecl.nestedClasses,
+                nestedObjects: interfaceDecl.nestedObjects, companionObject: interfaceDecl.companionObject,
+                env: env, outerVarianceMap: outerVarianceMap,
+                outerVarianceSymbolMap: outerVarianceSymbolMap, phase: phase
+            )
         case let .objectDecl(objectDecl):
             validateVarianceForObjectDecl(objectDecl, env: env, outerVarianceMap: outerVarianceMap,
                                           outerVarianceSymbolMap: outerVarianceSymbolMap, phase: phase)
@@ -146,14 +158,15 @@ extension DataFlowSemaPhase {
         return map
     }
 
-    private func validateVarianceForClassDecl(
-        _ classDecl: ClassDecl, env: VarianceCheckEnv,
-        outerVarianceMap: [InternedString: TypeVariance] = [:],
-        outerVarianceSymbolMap: [SymbolID: TypeVariance] = [:],
-        phase: VarianceCheckPhase
+    private func validateVarianceForNominal(
+        typeParams: [TypeParamDecl], superTypeRefs: @autoclosure () -> [TypeRefID],
+        range: SourceRange, memberFunctions: [DeclID], memberProperties: [DeclID],
+        nestedClasses: [DeclID], nestedObjects: [DeclID], companionObject: DeclID?,
+        env: VarianceCheckEnv, outerVarianceMap: [InternedString: TypeVariance],
+        outerVarianceSymbolMap: [SymbolID: TypeVariance], phase: VarianceCheckPhase
     ) {
         var varianceMap = outerVarianceMap
-        for typeParam in classDecl.typeParams {
+        for typeParam in typeParams {
             if typeParam.variance != .invariant {
                 varianceMap[typeParam.name] = typeParam.variance
             } else {
@@ -161,75 +174,31 @@ extension DataFlowSemaPhase {
             }
         }
         let varianceSymbolMap = phase == .inferred
-            ? varianceSymbolMap(typeParams: classDecl.typeParams,
+            ? varianceSymbolMap(typeParams: typeParams,
                                 outerVarianceSymbolMap: outerVarianceSymbolMap, env: env)
             : [:]
         if phase == .explicit {
-            validateSuperTypesAndBounds(classDecl.typeParams,
-                                        superTypeRefs: classDecl.superTypeEntries.map(\.typeRef),
-                                        declRange: classDecl.range,
+            validateSuperTypesAndBounds(typeParams,
+                                        superTypeRefs: superTypeRefs(),
+                                        declRange: range,
                                         varianceMap: varianceMap, env: env)
         }
-        validateMemberFunctions(classDecl.memberFunctions, varianceMap: varianceMap,
+        validateMemberFunctions(memberFunctions, varianceMap: varianceMap,
                                 varianceSymbolMap: varianceSymbolMap, env: env, phase: phase)
-        validateMemberProperties(classDecl.memberProperties, varianceMap: varianceMap,
+        validateMemberProperties(memberProperties, varianceMap: varianceMap,
                                  varianceSymbolMap: varianceSymbolMap, env: env, phase: phase)
 
-        for nestedDeclID in classDecl.nestedClasses {
+        for nestedDeclID in nestedClasses {
             let nestedIsInner = nestedClassIsInner(nestedDeclID, env: env)
             let outerMap = nestedIsInner ? varianceMap : [:]
             let outerSymbolMap = nestedIsInner ? varianceSymbolMap : [:]
             validateVarianceForDecl(declID: nestedDeclID, env: env, outerVarianceMap: outerMap,
                                     outerVarianceSymbolMap: outerSymbolMap, phase: phase)
         }
-        for nestedDeclID in classDecl.nestedObjects {
+        for nestedDeclID in nestedObjects {
             validateVarianceForDecl(declID: nestedDeclID, env: env, outerVarianceMap: [:], phase: phase)
         }
-        if let companionID = classDecl.companionObject {
-            validateVarianceForDecl(declID: companionID, env: env, outerVarianceMap: [:], phase: phase)
-        }
-    }
-
-    private func validateVarianceForInterfaceDecl(
-        _ iface: InterfaceDecl, env: VarianceCheckEnv,
-        outerVarianceMap: [InternedString: TypeVariance] = [:],
-        outerVarianceSymbolMap: [SymbolID: TypeVariance] = [:],
-        phase: VarianceCheckPhase
-    ) {
-        var varianceMap = outerVarianceMap
-        for typeParam in iface.typeParams {
-            if typeParam.variance != .invariant {
-                varianceMap[typeParam.name] = typeParam.variance
-            } else {
-                varianceMap.removeValue(forKey: typeParam.name)
-            }
-        }
-        let varianceSymbolMap = phase == .inferred
-            ? varianceSymbolMap(typeParams: iface.typeParams,
-                                outerVarianceSymbolMap: outerVarianceSymbolMap, env: env)
-            : [:]
-        if phase == .explicit {
-            validateSuperTypesAndBounds(iface.typeParams,
-                                        superTypeRefs: iface.superTypes,
-                                        declRange: iface.range,
-                                        varianceMap: varianceMap, env: env)
-        }
-        validateMemberFunctions(iface.memberFunctions, varianceMap: varianceMap,
-                                varianceSymbolMap: varianceSymbolMap, env: env, phase: phase)
-        validateMemberProperties(iface.memberProperties, varianceMap: varianceMap,
-                                 varianceSymbolMap: varianceSymbolMap, env: env, phase: phase)
-
-        for nestedDeclID in iface.nestedClasses {
-            let nestedIsInner = nestedClassIsInner(nestedDeclID, env: env)
-            let outerMap = nestedIsInner ? varianceMap : [:]
-            let outerSymbolMap = nestedIsInner ? varianceSymbolMap : [:]
-            validateVarianceForDecl(declID: nestedDeclID, env: env, outerVarianceMap: outerMap,
-                                    outerVarianceSymbolMap: outerSymbolMap, phase: phase)
-        }
-        for nestedDeclID in iface.nestedObjects {
-            validateVarianceForDecl(declID: nestedDeclID, env: env, outerVarianceMap: [:], phase: phase)
-        }
-        if let companionID = iface.companionObject {
+        if let companionID = companionObject {
             validateVarianceForDecl(declID: companionID, env: env, outerVarianceMap: [:], phase: phase)
         }
     }
@@ -424,17 +393,12 @@ extension DataFlowSemaPhase {
             checkNamedTypeVariance(typeRefID: typeRefID, path: namedType.path, typeArgs: namedType.args, position: position,
                                    varianceMap: varianceMap, env: env, memberRange: memberRange)
         case let .functionType(contextReceiverTypeRefs, receiverTypeRef, paramTypeRefs, returnTypeRef, _, _):
-            for contextReceiverTypeRef in contextReceiverTypeRefs {
-                checkTypeRefVariance(contextReceiverTypeRef, position: position.flipped,
+            visitFunctionInputs(contextReceivers: contextReceiverTypeRefs, receiver: receiverTypeRef, params: paramTypeRefs) { input in
+                checkTypeRefVariance(input, position: position.flipped,
                                      varianceMap: varianceMap, env: env, memberRange: memberRange)
             }
-            if let receiverTypeRef {
-                checkTypeRefVariance(receiverTypeRef, position: position.flipped,
-                                     varianceMap: varianceMap, env: env, memberRange: memberRange)
-            }
-            checkFunctionTypeVariance(params: paramTypeRefs, ret: returnTypeRef,
-                                      position: position, varianceMap: varianceMap,
-                                      env: env, memberRange: memberRange)
+            checkTypeRefVariance(returnTypeRef, position: position,
+                                 varianceMap: varianceMap, env: env, memberRange: memberRange)
         case let .intersection(parts):
             for partRef in parts {
                 checkTypeRefVariance(partRef, position: position,
@@ -534,16 +498,8 @@ extension DataFlowSemaPhase {
                 }
             }
         case let .functionType(function):
-            for contextReceiver in function.contextReceivers {
-                checkTypeIDVariance(contextReceiver, position: position.flipped,
-                                    varianceSymbolMap: varianceSymbolMap, env: env, memberRange: memberRange, depth: depth + 1)
-            }
-            if let receiver = function.receiver {
-                checkTypeIDVariance(receiver, position: position.flipped,
-                                    varianceSymbolMap: varianceSymbolMap, env: env, memberRange: memberRange, depth: depth + 1)
-            }
-            for param in function.params {
-                checkTypeIDVariance(param, position: position.flipped,
+            visitFunctionInputs(contextReceivers: function.contextReceivers, receiver: function.receiver, params: function.params) { input in
+                checkTypeIDVariance(input, position: position.flipped,
                                     varianceSymbolMap: varianceSymbolMap, env: env, memberRange: memberRange, depth: depth + 1)
             }
             checkTypeIDVariance(function.returnType, position: position,
@@ -572,20 +528,18 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func checkFunctionTypeVariance(
-        params: [TypeRefID],
-        ret: TypeRefID,
-        position: VariancePosition,
-        varianceMap: [InternedString: TypeVariance],
-        env: VarianceCheckEnv,
-        memberRange: SourceRange
+    private func visitFunctionInputs<Input>(
+        contextReceivers: [Input], receiver: Input?, params: [Input], visit: (Input) -> Void
     ) {
-        for paramRef in params {
-            checkTypeRefVariance(paramRef, position: position.flipped,
-                                 varianceMap: varianceMap, env: env, memberRange: memberRange)
+        for contextReceiver in contextReceivers {
+            visit(contextReceiver)
         }
-        checkTypeRefVariance(ret, position: position,
-                             varianceMap: varianceMap, env: env, memberRange: memberRange)
+        if let receiver {
+            visit(receiver)
+        }
+        for param in params {
+            visit(param)
+        }
     }
 
     private func emitVarianceViolation(

@@ -29,69 +29,12 @@ extension CoroutineLoweringPass {
         }
 
         let dispatcherExpr = call.arguments[0]
-        let extraArgs = blockLauncherArguments(
-            for: call,
-            referencedSymbol: referencedSymbol,
-            functionValueInfoByExprRaw: functionValueInfoByExprRaw,
-            using: rewrite
+        return launchScopeBlock(
+            call: call, referencedSymbol: referencedSymbol, loweredTarget: loweredTarget,
+            runtimeCallee: rewrite.runtimeWithContextCallee, leadingArgument: dispatcherExpr,
+            prefix: [], mismatchCode: "KSWIFTK-CORO-0004", mismatchMessage: "withContext block capture arity mismatch.",
+            functionValueInfoByExprRaw: functionValueInfoByExprRaw, using: rewrite
         )
-        let targetArity = rewrite.suspendFunctionArityBySymbol[referencedSymbol] ?? 0
-        guard extraArgs.count == targetArity else {
-            rewrite.ctx.diagnostics.error(
-                "KSWIFTK-CORO-0004",
-                "withContext block capture arity mismatch.",
-                range: nil
-            )
-            return [call.instruction]
-        }
-
-        let entryTarget: LoweredSuspendFunction
-        var rewritten: [KIRInstruction] = []
-        let continuationFunctionID = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? rewrite.anyType
-        )
-
-        if extraArgs.isEmpty {
-            entryTarget = loweredTarget
-        } else {
-            guard let thunk = rewrite.launcherThunkByOriginalSymbol[referencedSymbol] else {
-                return [call.instruction]
-            }
-            entryTarget = thunk
-        }
-
-        rewritten.append(.constValue(
-            result: continuationFunctionID,
-            value: .intLiteral(Int64(loweredTarget.symbol.rawValue))
-        ))
-        rewritten.append(.call(callee: rewrite.continuationFactory, arguments: [continuationFunctionID], result: continuationExpr, canThrow: false))
-
-        for (index, argExpr) in extraArgs.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index)),
-                type: rewrite.intType
-            )
-            rewritten.append(.call(
-                callee: rewrite.launcherArgSetCallee,
-                arguments: [continuationExpr, slotExpr, argExpr],
-                result: nil,
-                canThrow: false
-            ))
-        }
-
-        let entryPointExpr = rewrite.module.arena.appendExpr(
-            .symbolRef(entryTarget.symbol),
-            type: rewrite.intType
-        )
-        rewritten.append(.call(
-            callee: rewrite.runtimeWithContextCallee,
-            arguments: [dispatcherExpr, entryPointExpr, continuationExpr],
-            result: call.result,
-            canThrow: call.canThrow,
-            thrownResult: call.thrownResult
-        ))
-        return rewritten
     }
 
     func rewriteWithTimeoutCall(
@@ -168,6 +111,26 @@ extension CoroutineLoweringPass {
         else {
             return nil
         }
+        return launchScopeBlock(
+            call: call, referencedSymbol: referencedSymbol, loweredTarget: loweredTarget,
+            runtimeCallee: runtimeCallee, leadingArgument: timeMillisExpr,
+            prefix: rewritten, mismatchCode: "KSWIFTK-CORO-0005", mismatchMessage: "withTimeout block capture arity mismatch.",
+            functionValueInfoByExprRaw: functionValueInfoByExprRaw, using: rewrite
+        )
+    }
+
+    private func launchScopeBlock(
+        call: CallRewriteInput,
+        referencedSymbol: SymbolID,
+        loweredTarget: LoweredSuspendFunction,
+        runtimeCallee: InternedString,
+        leadingArgument: KIRExprID,
+        prefix: [KIRInstruction],
+        mismatchCode: String,
+        mismatchMessage: String,
+        functionValueInfoByExprRaw: [Int32: KIRCallableValueInfo],
+        using rewrite: SuspendRewriteContext
+    ) -> [KIRInstruction] {
         let extraArgs = blockLauncherArguments(
             for: call,
             referencedSymbol: referencedSymbol,
@@ -177,14 +140,15 @@ extension CoroutineLoweringPass {
         let targetArity = rewrite.suspendFunctionArityBySymbol[referencedSymbol] ?? 0
         guard extraArgs.count == targetArity else {
             rewrite.ctx.diagnostics.error(
-                "KSWIFTK-CORO-0005",
-                "withTimeout block capture arity mismatch.",
+                mismatchCode,
+                mismatchMessage,
                 range: nil
             )
             return [call.instruction]
         }
 
         let entryTarget: LoweredSuspendFunction
+        var rewritten = prefix
         let continuationFunctionID = rewrite.module.arena.appendTemporary(type: rewrite.intType
         )
         let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? rewrite.anyType
@@ -224,7 +188,7 @@ extension CoroutineLoweringPass {
         )
         rewritten.append(.call(
             callee: runtimeCallee,
-            arguments: [timeMillisExpr, entryPointExpr, continuationExpr],
+            arguments: [leadingArgument, entryPointExpr, continuationExpr],
             result: call.result,
             canThrow: call.canThrow,
             thrownResult: call.thrownResult

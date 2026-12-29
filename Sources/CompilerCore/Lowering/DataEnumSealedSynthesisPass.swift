@@ -4,6 +4,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
     static let requiredStage: KIRStage = .propertyLowered
     static let producedStage: KIRStage = .propertyLowered
 
+    typealias EnumGlobalInventory = (symbols: Set<SymbolID>, scannedDeclarationCount: Int)
+
     func run(module: KIRModule, ctx: KIRContext) throws {
         module.arena.transformFunctions { function in
             var updated = function
@@ -29,20 +31,21 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         )
 
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        let existingFunctionSymbols = Set(module.arena.declarations.compactMap { decl -> SymbolID? in
-            guard case let .function(function) = decl else {
-                return nil
+        var existingFunctionSymbols: Set<SymbolID> = []
+        var nominalSymbols: [SymbolID] = []
+        for decl in module.arena.declarations {
+            switch decl {
+            case let .function(function):
+                existingFunctionSymbols.insert(function.symbol)
+            case let .nominalType(nominal):
+                nominalSymbols.append(nominal.symbol)
+            default:
+                break
             }
-            return function.symbol
-        })
-        let nominalSymbols = module.arena.declarations.compactMap { decl -> SymbolID? in
-            guard case let .nominalType(nominal) = decl else {
-                return nil
-            }
-            return nominal.symbol
         }
 
         var enumStaticInitCallees: [(name: InternedString, symbol: SymbolID, owner: SymbolID)] = []
+        var enumGlobalInventory: EnumGlobalInventory = ([], 0)
 
         for nominalSymbolID in nominalSymbols {
             guard let nominalSymbol = sema.symbols.symbol(nominalSymbolID) else {
@@ -57,7 +60,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 synthesizeEnumHelpers(
                     nominalSymbol: nominalSymbol, intType: intType,
                     module: module, sema: sema,
-                    existingFunctionSymbols: existingFunctionSymbols, ctx: ctx
+                    existingFunctionSymbols: existingFunctionSymbols,
+                    globalInventory: &enumGlobalInventory, ctx: ctx
                 )
                 let initName = ctx.interner.intern("__enum_static_init_\(ctx.interner.resolve(nominalSymbol.name))")
                 if let initSymbol = sema.symbols.lookup(fqName: nominalSymbol.fqName + [initName]) {
@@ -73,9 +77,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             }
             if nominalSymbol.flags.contains(.valueType) {
                 let toStringName = ctx.interner.intern("toString")
-                let syntheticToString = sema.symbols.lookupAll(
-                    fqName: nominalSymbol.fqName + [toStringName]
-                ).first { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+                let syntheticToString = syntheticMember(toStringName, of: nominalSymbol, sema: sema)
                 appendSyntheticDataClassToStringIfNeeded(
                     name: toStringName, owner: nominalSymbol,
                     properties: dataClassPropertySymbols(owner: nominalSymbol, symbols: sema.symbols),
@@ -88,9 +90,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 // == falls back to reference equality and hashCode to identity.
                 if sema.symbols.valueClassImplementsInterface(nominalSymbol.id) {
                     let equalsName = ctx.interner.intern("equals")
-                    let syntheticEquals = sema.symbols.lookupAll(
-                        fqName: nominalSymbol.fqName + [equalsName]
-                    ).first { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+                    let syntheticEquals = syntheticMember(equalsName, of: nominalSymbol, sema: sema)
                     appendSyntheticDataClassEqualsIfNeeded(
                         owner: nominalSymbol,
                         properties: dataClassPropertySymbols(owner: nominalSymbol, symbols: sema.symbols),
@@ -98,9 +98,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                         existingFunctionSymbols: existingFunctionSymbols, interner: ctx.interner
                     )
                     let hashCodeName = ctx.interner.intern("hashCode")
-                    let syntheticHashCode = sema.symbols.lookupAll(
-                        fqName: nominalSymbol.fqName + [hashCodeName]
-                    ).first { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+                    let syntheticHashCode = syntheticMember(hashCodeName, of: nominalSymbol, sema: sema)
                     appendSyntheticDataClassHashCodeIfNeeded(
                         owner: nominalSymbol, existingSymbol: syntheticHashCode,
                         module: module, sema: sema,
@@ -263,6 +261,20 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         let ownMemberNames: [String]
         let companionMemberNames: [String]
         let checksExprTypes: Bool
+
+        init(
+            pathSegments: [String],
+            requiresSourceBacked: Bool = true,
+            ownMemberNames: [String] = ["values"],
+            companionMemberNames: [String] = ["entries", "valueOf"],
+            checksExprTypes: Bool = true
+        ) {
+            self.pathSegments = pathSegments
+            self.requiresSourceBacked = requiresSourceBacked
+            self.ownMemberNames = ownMemberNames
+            self.companionMemberNames = companionMemberNames
+            self.checksExprTypes = checksExprTypes
+        }
     }
 
     private struct BundledEnumProbe {
@@ -277,20 +289,8 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         interner: StringInterner
     ) {
         let specs: [BundledEnumSpec] = [
-            BundledEnumSpec(
-                pathSegments: ["kotlinx", "serialization", "EncodeDefault", "Mode"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
+            BundledEnumSpec(pathSegments: ["kotlinx", "serialization", "EncodeDefault", "Mode"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"]),
             BundledEnumSpec(
                 pathSegments: ["kotlin", "native", "MemoryModel"],
                 requiresSourceBacked: false,
@@ -298,48 +298,12 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 companionMemberNames: [],
                 checksExprTypes: false
             ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "native", "OsFamily"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "reflect", "KVariance"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "reflect", "KParameter", "Kind"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "text", "CharCategory"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "text", "CharDirectionality"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
-            BundledEnumSpec(
-                pathSegments: ["kotlin", "native", "CpuArchitecture"],
-                requiresSourceBacked: true,
-                ownMemberNames: ["values"],
-                companionMemberNames: ["entries", "valueOf"],
-                checksExprTypes: true
-            ),
+            BundledEnumSpec(pathSegments: ["kotlin", "native", "OsFamily"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "reflect", "KVariance"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "reflect", "KParameter", "Kind"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "text", "CharCategory"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "text", "CharDirectionality"]),
+            BundledEnumSpec(pathSegments: ["kotlin", "native", "CpuArchitecture"]),
         ]
 
         var probes: [BundledEnumProbe] = []
@@ -494,26 +458,27 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         module: KIRModule,
         sema: SemaModule,
         existingFunctionSymbols: Set<SymbolID>,
+        globalInventory: inout EnumGlobalInventory,
         ctx: KIRContext
     ) {
         let entries = enumEntrySymbols(owner: nominalSymbol, symbols: sema.symbols)
         let helperName = ctx.interner.intern("\(ctx.interner.resolve(nominalSymbol.name))$enumValuesCount")
-        appendSyntheticCountFunctionIfNeeded(
-            name: helperName, owner: nominalSymbol, value: Int64(entries.count),
+        appendSyntheticConstantFunctionIfNeeded(
+            name: helperName, owner: nominalSymbol, value: .intLiteral(Int64(entries.count)),
             returnType: intType, module: module, sema: sema,
             existingFunctionSymbols: existingFunctionSymbols
         )
         let stringType = sema.types.stringType
         for (ordinal, entry) in entries.enumerated() {
-            appendSyntheticCountFunctionIfNeeded(
+            appendSyntheticConstantFunctionIfNeeded(
                 name: NameMangler.enumEntryOrdinalHelperName(for: entry, interner: ctx.interner),
-                owner: nominalSymbol, value: Int64(ordinal),
+                owner: nominalSymbol, value: .intLiteral(Int64(ordinal)),
                 returnType: intType, module: module, sema: sema,
                 existingFunctionSymbols: existingFunctionSymbols
             )
-            appendSyntheticStringFunctionIfNeeded(
+            appendSyntheticConstantFunctionIfNeeded(
                 name: NameMangler.enumEntryNameHelperName(for: entry, interner: ctx.interner),
-                owner: nominalSymbol, value: entry.name,
+                owner: nominalSymbol, value: .stringLiteral(entry.name),
                 returnType: stringType, module: module, sema: sema,
                 existingFunctionSymbols: existingFunctionSymbols
             )
@@ -577,6 +542,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             module: module,
             sema: sema,
             existingFunctionSymbols: existingFunctionSymbols,
+            globalInventory: &globalInventory,
             interner: ctx.interner
         )
     }
@@ -591,11 +557,17 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
     ) {
         let subtypeCount = Int64(sema.symbols.directSubtypes(of: nominalSymbol.id).count)
         let helperName = ctx.interner.intern("\(ctx.interner.resolve(nominalSymbol.name))$sealedSubtypeCount")
-        appendSyntheticCountFunctionIfNeeded(
-            name: helperName, owner: nominalSymbol, value: subtypeCount,
+        appendSyntheticConstantFunctionIfNeeded(
+            name: helperName, owner: nominalSymbol, value: .intLiteral(subtypeCount),
             returnType: intType, module: module, sema: sema,
             existingFunctionSymbols: existingFunctionSymbols
         )
+    }
+
+    private func syntheticMember(_ name: InternedString, of owner: SemanticSymbol, sema: SemaModule) -> SymbolID? {
+        sema.symbols.lookupAll(fqName: owner.fqName + [name]).first {
+            sema.symbols.symbol($0)?.flags.contains(.synthetic) == true
+        }
     }
 
     private func synthesizeDataHelpers(
@@ -606,9 +578,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         ctx: KIRContext
     ) {
         let copyName = ctx.interner.intern("copy")
-        let existingCopySymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [copyName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingCopySymbol = syntheticMember(copyName, of: nominalSymbol, sema: sema)
         appendSyntheticDataCopyIfNeeded(
             name: copyName,
             owner: nominalSymbol, module: module, sema: sema,
@@ -618,9 +588,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             cache: ctx.nominalDispatchCache
         )
         let hashCodeName = ctx.interner.intern("hashCode")
-        let existingHashCodeSymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [hashCodeName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingHashCodeSymbol = syntheticMember(hashCodeName, of: nominalSymbol, sema: sema)
         if nominalSymbol.kind == .object {
             appendSyntheticDataObjectHashCodeIfNeeded(
                 owner: nominalSymbol, objectName: nominalSymbol.name,
@@ -643,13 +611,9 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             ctx: ctx
         )
         let toStringName = ctx.interner.intern("toString")
-        let existingToStringSymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [toStringName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingToStringSymbol = syntheticMember(toStringName, of: nominalSymbol, sema: sema)
         let equalsName = ctx.interner.intern("equals")
-        let existingEqualsSymbol = sema.symbols.lookupAll(fqName: nominalSymbol.fqName + [equalsName]).first {
-            sema.symbols.symbol($0).map { $0.flags.contains(.synthetic) } ?? false
-        }
+        let existingEqualsSymbol = syntheticMember(equalsName, of: nominalSymbol, sema: sema)
 
         if nominalSymbol.kind == .object {
             appendSyntheticDataObjectToStringIfNeeded(
@@ -688,32 +652,43 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             return []
         }
 
-        let propertiesByName = Dictionary(
-            symbols.children(of: owner.id)
-                .compactMap { symbols.symbol($0) }
-                .filter {
-                    $0.kind == .property
-                        && !$0.flags.contains(.synthetic)
-                        && !symbols.hasExtensionPropertyReceiver($0.id)
-                }
-                .map { ($0.name, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let childProperties = symbols.children(of: owner.id).compactMap { childID -> SemanticSymbol? in
+            guard let symbol = symbols.symbol(childID),
+                  symbol.kind == .property, !symbol.flags.contains(.synthetic)
+            else { return nil }
+            return symbol
+        }
+        let propertiesByName = firstStoredPropertiesByName(childProperties, symbols: symbols)
         return primaryConstructorParamNames.compactMap { propertiesByName[$0] }
     }
 
     func primaryConstructorSymbol(owner: SemanticSymbol, symbols: SymbolTable) -> SemanticSymbol? {
-        symbols.children(of: owner.id)
-            .compactMap { symbols.symbol($0) }
-            .filter { $0.kind == .constructor }
-            .min { lhs, rhs in
-                let lhsOffset = lhs.declSite?.start.offset ?? Int.max
-                let rhsOffset = rhs.declSite?.start.offset ?? Int.max
-                if lhsOffset != rhsOffset {
-                    return lhsOffset < rhsOffset
+        var earliest: SemanticSymbol?
+        for childID in symbols.children(of: owner.id) {
+            guard let candidate = symbols.symbol(childID), candidate.kind == .constructor else { continue }
+            if let current = earliest {
+                let candidateOffset = candidate.declSite?.start.offset ?? Int.max
+                let currentOffset = current.declSite?.start.offset ?? Int.max
+                if candidateOffset < currentOffset
+                    || (candidateOffset == currentOffset && candidate.id.rawValue < current.id.rawValue)
+                {
+                    earliest = candidate
                 }
-                return lhs.id.rawValue < rhs.id.rawValue
+            } else {
+                earliest = candidate
             }
+        }
+        return earliest
+    }
+
+    private func firstStoredPropertiesByName(
+        _ properties: [SemanticSymbol], symbols: SymbolTable
+    ) -> [InternedString: SemanticSymbol] {
+        var result: [InternedString: SemanticSymbol] = [:]
+        for property in properties where !symbols.hasExtensionPropertyReceiver(property.id) {
+            result.merge(CollectionOfOne((property.name, property))) { first, _ in first }
+        }
+        return result
     }
 
     private func synthesizeDataClassComponentN(
@@ -772,38 +747,32 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             let resultExpr = module.arena.appendTemporary(type: returnType
             )
 
+            let fieldOffset: Int?
             if let layout = layout,
                propertyIndex < propertySymbols.count,
                let propertySymbol = propertySymbols[propertyIndex]
             {
                 let backingField = sema.symbols.backingFieldSymbol(for: propertySymbol.id) ?? propertySymbol.id
-                if let fieldOffset = layout.fieldOffsets[backingField] ?? layout.fieldOffsets[propertySymbol.id] {
-                    let offsetExpr = module.arena.appendExpr(
-                        .intLiteral(Int64(fieldOffset)),
-                        type: sema.types.make(.primitive(.int, .nonNull))
-                    )
-                    body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-                    body.append(.call(
-                        callee: interner.intern("kk_array_get_inbounds"),
-                        arguments: [selfRef, offsetExpr],
-                        result: resultExpr,
-                        canThrow: false
-                    ))
-                    body.append(.returnValue(resultExpr))
-                    appendSyntheticFunctionWithSymbol(
-                        functionSymbol: functionSymbol,
-                        name: componentName,
-                        module: module,
-                        sema: sema,
-                        signature: signature,
-                        params: [selfParam],
-                        body: body
-                    )
-                    continue
-                }
+                fieldOffset = layout.fieldOffsets[backingField] ?? layout.fieldOffsets[propertySymbol.id]
+            } else {
+                fieldOffset = nil
             }
 
-            body.append(.call(callee: interner.intern("kk_abort_unreachable"), arguments: [], result: resultExpr, canThrow: false))
+            if let fieldOffset {
+                let offsetExpr = module.arena.appendExpr(
+                    .intLiteral(Int64(fieldOffset)),
+                    type: sema.types.make(.primitive(.int, .nonNull))
+                )
+                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                body.append(.call(
+                    callee: interner.intern("kk_array_get_inbounds"),
+                    arguments: [selfRef, offsetExpr],
+                    result: resultExpr,
+                    canThrow: false
+                ))
+            } else {
+                body.append(.call(callee: interner.intern("kk_abort_unreachable"), arguments: [], result: resultExpr, canThrow: false))
+            }
             body.append(.returnValue(resultExpr))
 
             appendSyntheticFunctionWithSymbol(
@@ -865,25 +834,20 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             }
         // A member extension can share the constructor property's name, but it
         // is not the stored property represented by that constructor parameter.
-        let propertiesByName = Dictionary(
-            childProperties
-                .filter { !sema.symbols.hasExtensionPropertyReceiver($0.id) }
-                .map { ($0.name, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let propertiesByName = firstStoredPropertiesByName(childProperties, symbols: sema.symbols)
 
-        guard let primaryCtorSymbol = sema.symbols.children(of: owner.id)
-            .compactMap({ childID -> SymbolID? in
-                guard let symbol = sema.symbols.symbol(childID),
-                      symbol.kind == .constructor,
-                      symbol.declSite == owner.declSite
-                else {
-                    return nil
-                }
-                return childID
-            })
-            .first,
-            let primaryCtorSignature = sema.symbols.functionSignature(for: primaryCtorSymbol)
+        var primaryCtorSymbol: SymbolID?
+        for childID in sema.symbols.children(of: owner.id) {
+            guard let symbol = sema.symbols.symbol(childID),
+                  symbol.kind == .constructor,
+                  symbol.declSite == owner.declSite
+            else { continue }
+            if primaryCtorSymbol == nil {
+                primaryCtorSymbol = childID
+            }
+        }
+        guard let primaryCtorSymbol,
+              let primaryCtorSignature = sema.symbols.functionSignature(for: primaryCtorSymbol)
         else {
             return []
         }
@@ -900,10 +864,10 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         symbols.orderedEnumEntrySymbols(owner: owner.id)
     }
 
-    private func appendSyntheticCountFunctionIfNeeded(
+    private func appendSyntheticConstantFunctionIfNeeded(
         name: InternedString,
         owner: SemanticSymbol,
-        value: Int64,
+        value: KIRExprKind,
         returnType: TypeID,
         module: KIRModule,
         sema: SemaModule,
@@ -913,35 +877,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         let resultExpr = module.arena.appendTemporary(type: returnType
         )
         let body: [KIRInstruction] = [
-            .constValue(result: resultExpr, value: .intLiteral(value)),
-            .returnValue(resultExpr),
-        ]
-        appendSyntheticFunctionIfNeeded(
-            name: name,
-            owner: owner,
-            module: module,
-            sema: sema,
-            signature: signature,
-            params: [],
-            body: body,
-            existingFunctionSymbols: existingFunctionSymbols
-        )
-    }
-
-    private func appendSyntheticStringFunctionIfNeeded(
-        name: InternedString,
-        owner: SemanticSymbol,
-        value: InternedString,
-        returnType: TypeID,
-        module: KIRModule,
-        sema: SemaModule,
-        existingFunctionSymbols: Set<SymbolID>
-    ) {
-        let signature = FunctionSignature(parameterTypes: [], returnType: returnType, isSuspend: false)
-        let resultExpr = module.arena.appendTemporary(type: returnType
-        )
-        let body: [KIRInstruction] = [
-            .constValue(result: resultExpr, value: .stringLiteral(value)),
+            .constValue(result: resultExpr, value: value),
             .returnValue(resultExpr),
         ]
         appendSyntheticFunctionIfNeeded(

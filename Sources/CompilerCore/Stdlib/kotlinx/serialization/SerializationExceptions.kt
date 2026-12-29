@@ -40,12 +40,7 @@ public class MissingFieldException private constructor(
     public constructor(
         missingField: String,
         serialName: String
-    ) : this(
-        missingFields = listOf(missingField),
-        serialName = serialName,
-        message = "Field '$missingField' is required for type with serial name '$serialName', but it was missing",
-        cause = null
-    )
+    ) : this(listOf<String>(missingField), serialName)
 
     @Deprecated("Use constructor which accepts serialName parameter", ReplaceWith("MissingFieldException(missingFields, descriptor.serialName, message, cause)"), level = DeprecationLevel.ERROR)
     public constructor(

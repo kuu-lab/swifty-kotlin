@@ -125,6 +125,51 @@ struct DataFlowAnalyzerTests {
         #expect(branch1 == branch2)
     }
 
+    @Test
+    func testNullComparisonAndBooleanLiteralNegationPreserveBranchFacts() {
+        let analyzer = DataFlowAnalyzer()
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let range = makeRange()
+        let name = interner.intern("value")
+        let symbol = symbols.define(kind: .local, name: name, fqName: [name], declSite: nil, visibility: .private)
+        let nullableInt = types.makeNullable(types.intType)
+        let locals: LocalBindings = [name: (nullableInt, symbol, false, true)]
+        let arena = ASTArena()
+        let reference = arena.appendExpr(.nameRef(name, range))
+        let null = arena.appendExpr(.nullLiteral(range))
+        let condition = arena.appendExpr(.binary(op: .equal, lhs: reference, rhs: null, range: range))
+        sema.bindings.bindExprType(condition, type: types.booleanType)
+        let ast = ASTModule(files: [], arena: arena, declarationCount: 0, tokenCount: 0)
+        let scope = FunctionScope(parent: nil, symbols: symbols)
+
+        func branch(_ id: ExprID) -> ConditionBranch {
+            analyzer.branchOnCondition(id, base: DataFlowState(), locals: locals,
+                                       ast: ast, sema: sema, interner: interner, scope: scope)
+        }
+        let original = branch(condition)
+        #expect(original.trueState.variables[symbol]?.valueFacts.possibleValues == [.null])
+        #expect(original.falseState.variables[symbol]?.nullability == .nonNull)
+        #expect(original.falseState.variables[symbol]?.valueFacts.excludedValues.contains(.null) == true)
+        let negation = branch(arena.appendExpr(.unaryExpr(op: .not, operand: condition, range: range)))
+        #expect(negation.trueState == original.falseState)
+        #expect(negation.falseState == original.trueState)
+
+        let comparisons: [(BinaryOp, Bool, Bool)] = [
+            (.equal, true, true), (.equal, false, false),
+            (.notEqual, true, false), (.notEqual, false, true),
+            (.identityEqual, true, true), (.identityEqual, false, false),
+            (.notIdentityEqual, true, false), (.notIdentityEqual, false, true),
+        ]
+        for (op, value, keepsOriginal) in comparisons {
+            let literal = arena.appendExpr(.boolLiteral(value, range))
+            for (lhs, rhs) in [(condition, literal), (literal, condition)] {
+                let result = branch(arena.appendExpr(.binary(op: op, lhs: lhs, rhs: rhs, range: range)))
+                #expect(result.trueState == (keepsOriginal ? original.trueState : original.falseState))
+                #expect(result.falseState == (keepsOriginal ? original.falseState : original.trueState))
+            }
+        }
+    }
+
     // MARK: - Merge
 
     @Test
@@ -230,6 +275,21 @@ struct DataFlowAnalyzerTests {
 
         let withNull = WhenBranchSummary(coveredSymbols: [], hasElse: false, hasNullCase: true, hasTrueCase: true, hasFalseCase: true)
         #expect(analyzer.isWhenExhaustive(subjectType: nullableBool, branches: withNull, sema: sema))
+        #expect(analyzer.isWhenExhaustive(
+            subjectType: nullableBool, branches: withoutNull, sema: sema,
+            valueFacts: DataFlowValueFacts(excludedValues: [.null])
+        ))
+        let trueOnly = WhenBranchSummary(coveredSymbols: [], hasElse: false, hasTrueCase: true, hasFalseCase: false)
+        #expect(analyzer.isWhenExhaustive(
+            subjectType: nullableBool, branches: trueOnly, sema: sema,
+            valueFacts: DataFlowValueFacts(possibleValues: [.boolean(true)])
+        ))
+        #expect(!analyzer.isWhenExhaustive(
+            subjectType: nullableBool, branches: trueOnly, sema: sema,
+            valueFacts: DataFlowValueFacts(possibleValues: [.boolean(true), .boolean(false)])
+        ))
+        let platformBool = types.make(.primitive(.boolean, .platformType))
+        #expect(!analyzer.isWhenExhaustive(subjectType: platformBool, branches: withNull, sema: sema))
     }
 
     @Test
@@ -312,6 +372,10 @@ struct DataFlowAnalyzerTests {
         // All entries and null case
         let withNull = WhenBranchSummary(coveredSymbols: [okName], hasElse: false, hasNullCase: true)
         #expect(analyzer.isWhenExhaustive(subjectType: nullableEnumType, branches: withNull, sema: sema))
+        #expect(analyzer.isWhenExhaustive(
+            subjectType: nullableEnumType, branches: withoutNull, sema: sema,
+            valueFacts: DataFlowValueFacts(excludedValues: [.null])
+        ))
     }
 
     @Test

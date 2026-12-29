@@ -77,6 +77,8 @@ extension BundledStdlibExecutionTests {
             true
             256
             true
+            poll-trace:0:1:2,4:1,4:3
+            poll-throw:1:2
 
             """,
             moduleName: "KUU1897PriorityQueueContracts",

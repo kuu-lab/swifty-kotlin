@@ -79,7 +79,7 @@ final class EnumEntriesLoweringPass: LoweringPass {
         sema: SemaModule,
         entriesGetName: InternedString
     ) -> SymbolID? {
-        guard let enumClassSymbol = findOwnerEnumClass(for: propertySymbol, sema: sema),
+        guard let enumClassSymbol = sema.symbols.nearestEnumClassAncestor(of: propertySymbol),
               let classSym = sema.symbols.symbol(enumClassSymbol)
         else {
             return nil
@@ -110,15 +110,17 @@ final class EnumEntriesLoweringPass: LoweringPass {
         arena.replaceExpr(result, with: .temporary(result.rawValue))
         return result
     }
+}
 
-    private func findOwnerEnumClass(for symbol: SymbolID, sema: SemaModule) -> SymbolID? {
+extension SymbolTable {
+    func nearestEnumClassAncestor(of symbol: SymbolID) -> SymbolID? {
         var current: SymbolID? = symbol
         while let candidate = current {
-            guard let info = sema.symbols.symbol(candidate) else { return nil }
+            guard let info = self.symbol(candidate) else { return nil }
             if info.kind == .enumClass {
                 return candidate
             }
-            current = sema.symbols.parentSymbol(for: candidate)
+            current = parentSymbol(for: candidate)
         }
         return nil
     }

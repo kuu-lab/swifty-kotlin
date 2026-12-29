@@ -52,10 +52,6 @@ extension JVMFunctionBuilder {
         let receiver = try convert(source, to: .reference("java/lang/Object", nullable: false))
         return try jdkCall("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false), receiver: receiver)!
     }
-    func runtimeJavaClass(_ value: JVMValue) throws -> JVMValue? {
-        let receiver = try convert(value, to: .reference("java/lang/Object", nullable: false))
-        return try jdkCall("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false), receiver: receiver)
-    }
 
     func lazyGetValueReference(_ id: ExprID, receiver: ExprID?, unbound: Bool) throws -> JVMValue {
         guard let function = functionType(id), function.contextReceivers.isEmpty,
@@ -128,11 +124,12 @@ extension JVMFunctionBuilder {
     }
 
     func javaClass(_ type: JVMValueType) throws -> JVMValue {
-        let result = try value(.reference("java/lang/Class", nullable: false))
+        let classType: JVMValueType = .reference("java/lang/Class", nullable: false)
         let wrappers: [JVMValueType: String] = [.byte: "Byte", .short: "Short", .char: "Character", .int: "Integer", .long: "Long", .float: "Float", .double: "Double", .boolean: "Boolean", .unit: "Void"]
         if let wrapper = wrappers[type] {
-            instructions.append(.getStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: result.type, access: 0x19), result)); return result
+            return try loadStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: classType, access: 0x19))
         }
+        let result = try value(classType)
         instructions.append(.classLiteral(type.unsignedName ?? type.referenceName!, result))
         return result
     }
@@ -142,8 +139,7 @@ extension JVMFunctionBuilder {
             throw fail("Missing JVM class literal type.", id)
         }
         if program.sema.bindings.boundClassRefExprs.contains(id), let receiver {
-            let object = try convert(requireValue(receiver), to: .reference("java/lang/Object", nullable: false))
-            return try jdkCall("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false), receiver: object)!
+            return try runtimeClass(of: requireValue(receiver))
         }
         if let token = try runtimeReifiedToken(semantic) { return token.klass }
         if let name = program.reifiedUse(semantic) {
@@ -438,7 +434,7 @@ extension JVMFunctionBuilder {
         let own = JVMValue(slot: 0, type: receiverType)
         var locals = [own], slot = 1
         for type in types { locals.append(JVMValue(slot: slot, type: type)); slot += type.width }
-        let superMethod = JVMForeignMethod(owner: "kotlin/jvm/internal/FunctionReferenceImpl", name: "<init>", descriptor: "(" + types.map(\.descriptor).joined() + ")V", parameters: types, result: .reference("kotlin/jvm/internal/FunctionReferenceImpl", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
+        let superMethod = JVMForeignMethod.constructor(of: "kotlin/jvm/internal/FunctionReferenceImpl", parameters: types)
         let ctor = program.rawFunction(generated, name: "<init>", parameters: types, result: .unit, access: 1, locals: locals, instructions: [.foreignCall(superMethod, receiver: own, arguments: Array(locals.dropFirst()), result: nil), .returnValue(nil)], constructor: true)
         let b = JVMFunctionBuilder(program: program, declaration: FunDecl(range: arena.exprRange(id)!, name: context.interner.intern("invoke"), modifiers: [], body: .unit), reference: JVMFunctionReference(name: "invoke", parameters: Array(repeating: .reference("java/lang/Object", nullable: true), count: arity), result: .reference("java/lang/Object", nullable: true)))
         b.thisValue = try b.value(receiverType)
@@ -460,8 +456,10 @@ extension JVMFunctionBuilder {
         b.instructions.append(.throwValue(cause))
         b.handlers.append(JVMExceptionHandler(start: start, end: end, handler: handler, type: "java/lang/reflect/InvocationTargetException"))
         var invoke = b.finish(); invoke.owner = generated; invoke.access = 0x11; invoke.parameterCount = arity + 1
-        var declaration = JVMClass(name: generated, superclass: "kotlin/jvm/internal/FunctionReferenceImpl", interfaces: ["kotlin/jvm/functions/Function" + String(arity)], access: 0x1031, functions: [ctor, invoke], properties: [])
-        declaration.emitMetadata = false; program.closureClasses.append(declaration)
+        let declaration = program.rawClass(generated, superclass: "kotlin/jvm/internal/FunctionReferenceImpl",
+                                           interfaces: ["kotlin/jvm/functions/Function" + String(arity)],
+                                           access: 0x1031, functions: [ctor, invoke])
+        program.closureClasses.append(declaration)
         return try constructJDK(generated, parameters: types, arguments: values)
     }
     private func privateFacadeExtensionReference(
@@ -604,7 +602,7 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try jdkCall("kotlin/jvm/JvmClassMappingKt", "getJavaClass", [sourceType], .reference("java/lang/Class", nullable: false), arguments: [requireValue(receiverID)]))
         }
         if name == "javaClass", args.isEmpty {
-            return JVMIntrinsicResult(value: try runtimeJavaClass(requireValue(receiverID)))
+            return JVMIntrinsicResult(value: try runtimeClass(of: requireValue(receiverID)))
         }
         if ownerName == "java/lang/Class", name == "kotlin", args.isEmpty { return JVMIntrinsicResult(value: try jdkCall("kotlin/jvm/JvmClassMappingKt", "getKotlinClass", [sourceType], .reference("kotlin/reflect/KClass", nullable: false), arguments: [requireValue(receiverID)])) }
         if isClass, let method = program.sema.bindings.callBinding(for: id)
@@ -683,29 +681,26 @@ extension JVMFunctionBuilder {
                 return JVMIntrinsicResult(value: try jdkCall(ownerName, "getEnumConstants", [], result,
                     receiver: receiver, resolved: program.expressionType(id)))
             }
-            if let propertyOwner, name == "getter", ["kotlin/reflect/KProperty0", "kotlin/reflect/KMutableProperty0"].contains(propertyOwner) {
-                let type = JVMValueType.reference("kotlin/reflect/KProperty0", nullable: false)
-                let getter = JVMValueType.reference("kotlin/reflect/KProperty0$Getter", nullable: false)
-                let receiver = try requireValue(receiverID)
-                return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KProperty0", "getGetter", [], getter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
+            let accessorOwner: String? = switch (name, propertyOwner ?? "") {
+            case ("getter", "kotlin/reflect/KProperty0"), ("getter", "kotlin/reflect/KMutableProperty0"):
+                "kotlin/reflect/KProperty0"
+            case ("getter", "kotlin/reflect/KProperty"), ("getter", "kotlin/reflect/KMutableProperty"),
+                 ("getter", "kotlin/reflect/KProperty1"), ("getter", "kotlin/reflect/KMutableProperty1"):
+                "kotlin/reflect/KProperty"
+            case ("setter", "kotlin/reflect/KMutableProperty0"):
+                "kotlin/reflect/KMutableProperty0"
+            case ("setter", "kotlin/reflect/KMutableProperty"), ("setter", "kotlin/reflect/KMutableProperty1"):
+                "kotlin/reflect/KMutableProperty"
+            default:
+                nil
             }
-            if let propertyOwner, name == "getter", ["kotlin/reflect/KProperty", "kotlin/reflect/KMutableProperty", "kotlin/reflect/KProperty1", "kotlin/reflect/KMutableProperty1"].contains(propertyOwner) {
-                let type = JVMValueType.reference("kotlin/reflect/KProperty", nullable: false)
-                let getter = JVMValueType.reference("kotlin/reflect/KProperty$Getter", nullable: false)
+            if let accessorOwner {
+                let kind = name == "getter" ? "Getter" : "Setter"
+                let type = JVMValueType.reference(accessorOwner, nullable: false)
+                let accessor = JVMValueType.reference(accessorOwner + "$" + kind, nullable: false)
                 let receiver = try requireValue(receiverID)
-                return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KProperty", "getGetter", [], getter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
-            }
-            if propertyOwner == "kotlin/reflect/KMutableProperty0", name == "setter" {
-                let type = JVMValueType.reference("kotlin/reflect/KMutableProperty0", nullable: false)
-                let setter = JVMValueType.reference("kotlin/reflect/KMutableProperty0$Setter", nullable: false)
-                let receiver = try requireValue(receiverID)
-                return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KMutableProperty0", "getSetter", [], setter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
-            }
-            if let propertyOwner, name == "setter", ["kotlin/reflect/KMutableProperty", "kotlin/reflect/KMutableProperty1"].contains(propertyOwner) {
-                let type = JVMValueType.reference("kotlin/reflect/KMutableProperty", nullable: false)
-                let setter = JVMValueType.reference("kotlin/reflect/KMutableProperty$Setter", nullable: false)
-                let receiver = try requireValue(receiverID)
-                return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KMutableProperty", "getSetter", [], setter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
+                return JVMIntrinsicResult(value: try jdkCall(accessorOwner, "get" + kind, [], accessor,
+                    receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
             }
             let callableProperties = ["name", "parameters", "returnType", "isInline", "isOperator", "isSuspend", "isLateinit", "isConst"]
             let classProperties = ["simpleName", "qualifiedName", "members", "constructors", "nestedClasses", "objectInstance", "isFinal", "isOpen", "isAbstract", "isSealed", "isData", "isInner", "isCompanion", "isFun", "isValue"]

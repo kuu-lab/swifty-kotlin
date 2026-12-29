@@ -74,8 +74,14 @@ public fun Source.readCodePointValue(): Int {
 @OptIn(InternalIoApi::class)
 public fun Source.readLine(): String? {
     if (!this.request(1)) return null
-    var lfIndex = this.indexOf(10.toByte())
+    val lfIndex = this.indexOf(10.toByte())
     if (lfIndex == -1L) return this.readString()
+    return this.readLineEndingAt(lfIndex)
+}
+
+@OptIn(InternalIoApi::class)
+private fun Source.readLineEndingAt(index: Long): String {
+    var lfIndex = index
     var skipBytes = 1L
     if (lfIndex > 0L && this.buffer[lfIndex - 1L] == 13.toByte()) {
         lfIndex -= 1L
@@ -90,17 +96,8 @@ public fun Source.readLine(): String? {
 public fun Source.readLineStrict(limit: Long = Long.MAX_VALUE): String {
     if (limit < 0L) throw IllegalArgumentException("limit ($limit) < 0")
     this.require(1)
-    var lfIndex = this.indexOf(10.toByte(), 0L, limit)
-    if (lfIndex >= 0L) {
-        var skipBytes = 1L
-        if (lfIndex > 0L && this.buffer[lfIndex - 1L] == 13.toByte()) {
-            lfIndex -= 1L
-            skipBytes += 1L
-        }
-        val result = this.readString(lfIndex)
-        this.skip(skipBytes)
-        return result
-    }
+    val lfIndex = this.indexOf(10.toByte(), 0L, limit)
+    if (lfIndex >= 0L) return this.readLineEndingAt(lfIndex)
     if (this.buffer.size < limit || limit == Long.MAX_VALUE || !this.request(limit + 1L)) throw EOFException()
     val b = this.buffer[limit]
     if (b == 10.toByte()) {
@@ -178,20 +175,10 @@ private fun Buffer.commonReadUtf8CodePoint(): Int {
 
     skip(byteCount.toLong())
 
-    return when {
-        codePoint > 0x10ffff -> {
-            REPLACEMENT_CODE_POINT
-        }
-
-        codePoint in 0xd800..0xdfff -> {
-            REPLACEMENT_CODE_POINT
-        }
-
-        codePoint < min -> {
-            REPLACEMENT_CODE_POINT
-        }
-
-        else -> codePoint
+    return if (codePoint > 0x10ffff || codePoint in 0xd800..0xdfff || codePoint < min) {
+        REPLACEMENT_CODE_POINT
+    } else {
+        codePoint
     }
 }
 

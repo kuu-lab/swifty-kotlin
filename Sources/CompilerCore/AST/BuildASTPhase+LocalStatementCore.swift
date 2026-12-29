@@ -4,8 +4,6 @@ extension BuildASTPhase {
         let interner: StringInterner
         let astArena: ASTArena
         let parseExpression: (ArraySlice<Token>) -> ExprID?
-        let parseTypeReference: ([Token]) -> TypeRefID?
-        let resolveDeclarationName: (Token, StringInterner) -> InternedString?
         let diagnostics: DiagnosticEngine?
     }
 
@@ -29,51 +27,29 @@ extension BuildASTPhase {
 
     enum LocalStatementCore {
         static func parseLocalDeclaration(
-            from statementTokens: [Token],
-            context: LocalStatementCoreContext,
-            options: LocalStatementCoreOptions
-        ) -> ExprID? {
-            parseLocalDeclaration(from: statementTokens[...], context: context, options: options)
-        }
-
-        static func parseLocalDeclaration(
             from statementTokens: ArraySlice<Token>,
             context: LocalStatementCoreContext,
+            parseTypeReference: ([Token]) -> TypeRefID?,
+            resolveDeclarationName: (Token, StringInterner) -> InternedString?,
             options: LocalStatementCoreOptions
         ) -> ExprID? {
             guard !statementTokens.isEmpty else {
                 return nil
             }
 
-            var isLateinit = false
-            var startIndex = statementTokens.startIndex
-            while startIndex < statementTokens.endIndex,
-                  case let .keyword(keyword) = statementTokens[startIndex].kind,
-                  BuildASTPhase.isLocalStatementModifierKeyword(keyword)
-            {
-                if keyword == .lateinit { isLateinit = true }
-                startIndex = statementTokens.index(after: startIndex)
-            }
-            guard startIndex < statementTokens.endIndex else {
+            guard let propertyHead = BuildASTPhase.localPropertyHead(statementTokens) else {
                 return nil
             }
-
+            let startIndex = propertyHead.index
             let head = statementTokens[startIndex]
-            let isMutable: Bool
-            switch head.kind {
-            case .keyword(.val):
-                isMutable = false
-            case .keyword(.var):
-                isMutable = true
-            default:
-                return nil
-            }
+            let isMutable = propertyHead.isMutable
+            let isLateinit = propertyHead.isLateinit
 
             var nameIndex: Int?
             var name: InternedString?
             var lookup = statementTokens.index(after: startIndex)
             while lookup < statementTokens.endIndex {
-                if let resolved = context.resolveDeclarationName(statementTokens[lookup], context.interner) {
+                if let resolved = resolveDeclarationName(statementTokens[lookup], context.interner) {
                     nameIndex = lookup
                     name = resolved
                     break
@@ -93,7 +69,7 @@ extension BuildASTPhase {
 
             var typeAnnotation: TypeRefID?
             if let annotation = plan.annotation {
-                typeAnnotation = context.parseTypeReference(Array(tail[annotation.tokens]))
+                typeAnnotation = parseTypeReference(Array(tail[annotation.tokens]))
                 if typeAnnotation == nil {
                     context.diagnostics?.error(
                         "KSWIFTK-PARSE-0020",
@@ -137,14 +113,6 @@ extension BuildASTPhase {
                 isLateinit: isLateinit,
                 range: range
             ))
-        }
-
-        static func parseLocalAssignment(
-            from statementTokens: [Token],
-            context: LocalStatementCoreContext,
-            options: LocalStatementCoreOptions
-        ) -> ExprID? {
-            parseLocalAssignment(from: statementTokens[...], context: context, options: options)
         }
 
         static func parseLocalAssignment(
@@ -201,29 +169,9 @@ extension BuildASTPhase {
                 return nil
             }
 
-            let lhsTokens = stripSemicolons(statementTokens[statementTokens.startIndex ..< assignIndex])
-            guard !lhsTokens.isEmpty else {
-                return nil
-            }
-
-            let valueStart = statementTokens.index(after: assignIndex)
-            let valueTokens = stripSemicolons(statementTokens[valueStart ..< statementTokens.endIndex])
-            guard !valueTokens.isEmpty else {
-                return nil
-            }
-
-            guard let lhsExpr = context.parseExpression(lhsTokens[...]),
-                  let lhs = context.astArena.expr(lhsExpr),
-                  let lhsRange = context.astArena.exprRange(lhsExpr),
-                  let valueExpr = context.parseExpression(valueTokens[...])
-            else {
-                return nil
-            }
-
-            let end = context.astArena.exprRange(valueExpr)?.end
-                ?? statementTokens.last?.range.end
-                ?? lhsRange.end
-            let range = SourceRange(start: lhsRange.start, end: end)
+            guard let (lhsExpr, lhs, valueExpr, range) = assignmentOperands(
+                of: statementTokens, at: assignIndex, context: context
+            ) else { return nil }
 
             let assignment: ExprID?
             switch lhs {
@@ -467,17 +415,11 @@ extension BuildASTPhase {
             return assignment
         }
 
-        private static func parseCompoundAssignment(
-            from statementTokens: ArraySlice<Token>,
-            context: LocalStatementCoreContext,
-            options: LocalStatementCoreOptions
-        ) -> ExprID? {
-            guard let (assignIndex, op) = LeanParser.scanCompoundAssignment(
-                statementTokens, diagnostics: context.diagnostics
-            ), assignIndex > statementTokens.startIndex else {
-                return nil
-            }
-
+        private static func assignmentOperands(
+            of statementTokens: ArraySlice<Token>,
+            at assignIndex: Int,
+            context: LocalStatementCoreContext
+        ) -> (lhsExpr: ExprID, lhs: Expr, valueExpr: ExprID, range: SourceRange)? {
             let lhsTokens = stripSemicolons(statementTokens[statementTokens.startIndex ..< assignIndex])
             guard !lhsTokens.isEmpty else {
                 return nil
@@ -501,6 +443,23 @@ extension BuildASTPhase {
                 ?? statementTokens.last?.range.end
                 ?? lhsRange.end
             let range = SourceRange(start: lhsRange.start, end: end)
+            return (lhsExpr, lhs, valueExpr, range)
+        }
+
+        private static func parseCompoundAssignment(
+            from statementTokens: ArraySlice<Token>,
+            context: LocalStatementCoreContext,
+            options: LocalStatementCoreOptions
+        ) -> ExprID? {
+            guard let (assignIndex, op) = LeanParser.scanCompoundAssignment(
+                statementTokens, diagnostics: context.diagnostics
+            ), assignIndex > statementTokens.startIndex else {
+                return nil
+            }
+
+            guard let (lhsExpr, lhs, valueExpr, range) = assignmentOperands(
+                of: statementTokens, at: assignIndex, context: context
+            ) else { return nil }
 
             let nullAssertedOperand: Expr?
             if case let .nullAssert(inner, _) = lhs {

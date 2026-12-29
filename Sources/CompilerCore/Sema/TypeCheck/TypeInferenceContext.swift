@@ -126,9 +126,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     /// capturable for explicit `this@Outer.x`. Marking the matching receiver
     /// demotes it below its companion block in the lookup tower.
     var companionDemotedReceiverSymbols: Set<SymbolID> = []
-    var isBuilderLambdaScope: Bool = false
     var suppressPlatformReturnWarning: Bool = false
-    var builderKind: BuilderDSLKind?
     var isFlowBuilderLambdaScope: Bool = false
     var flowBuilderInference: FlowBuilderInferenceSession?
     var isCoroutineBuilderLambdaScope: Bool = false
@@ -374,8 +372,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     }
 
     func enumEntryReceiverSymbol(forQualifiedThisLabel label: InternedString) -> SymbolID? {
-        guard resolveQualifiedThis(label: label) != nil,
-              let enumSymbol = resolveQualifiedThisReceiverSymbol(label: label),
+        guard let enumSymbol = resolveQualifiedThisReceiverSymbol(label: label),
               let enumInfo = sema.symbols.symbol(enumSymbol),
               enumInfo.kind == .enumClass
         else {

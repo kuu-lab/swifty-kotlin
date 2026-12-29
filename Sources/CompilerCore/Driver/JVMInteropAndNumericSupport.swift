@@ -66,13 +66,11 @@ extension JVMFunctionBuilder {
             guard let field = program.metroFactoryFields[nominal.classSymbol] ?? imports.metroFactoryInstance(name) else {
                 throw fail(missingArtifact, id)
             }
-            let instance = try value(field.type)
-            instructions.append(.getStatic(field, instance))
+            let instance = try loadStatic(field)
             return JVMIntrinsicResult(value: try convert(instance, to: resultType))
         case .createGraph:
             guard let (field, method) = imports.metroGraphInvoker(name) else { throw fail(missingArtifact, id) }
-            let companion = try value(field.type)
-            instructions.append(.getStatic(field, companion))
+            let companion = try loadStatic(field)
             return JVMIntrinsicResult(value: try jdkCall(
                 method.owner, method.name, [], method.result, receiver: companion, resolved: resultType
             ))
@@ -221,7 +219,7 @@ extension JVMFunctionBuilder {
             guard arguments.isEmpty else { throw fail("JVM static field access takes no arguments.") }
             let (_, type) = try JVMDescriptor.parse("()" + operation.descriptor)
             let field = JVMField(owner: operation.owner, name: operation.name, type: type, access: 0x19)
-            let value = try value(type); instructions.append(.getStatic(field, value)); return try convert(value, to: result)
+            let loaded = try loadStatic(field); return try convert(loaded, to: result)
         }
         let (parameters, returns) = try JVMDescriptor.parse(operation.descriptor)
         let instance = operation.kind != "static"

@@ -386,6 +386,9 @@ struct TokenStreamTests {
         #expect(stream.peek(0) == first)
         #expect(stream.peek(1) == second)
         #expect(stream.peek(2).kind == .eof)
+        _ = stream.advance()
+        #expect(stream.peek() == second)
+        #expect(stream.peek(Int.max) == TokenStream([]).peek())
     }
 
     @Test
@@ -396,7 +399,7 @@ struct TokenStreamTests {
         #expect(stream.advance() == token)
         #expect(stream.index == 1)
         #expect(stream.advance().kind == .eof)
-        #expect(stream.index == 1)
+        #expect(stream.index == 1 && stream.peek(Int.max) == TokenStream([]).peek())
     }
 
     @Test
@@ -434,13 +437,13 @@ struct TokenStreamTests {
 
     @Test
     func testPeekConsecutivePositiveOffsetsOutOfRange() {
-        let interner = StringInterner()
-        let token = makeToken(kind: .identifier(interner.intern("only")))
+        let token = makeToken(kind: .eof, start: 3, end: 3)
         let stream = TokenStream([token])
+        let syntheticEOF = TokenStream([]).peek()
 
         #expect(stream.peek(0) == token)
-        for offset in 1 ... 5 {
-            #expect(stream.peek(offset).kind == .eof, "peek(\(offset)) should return EOF for a single-element stream")
+        for offset in [1, 2, 3, 4, 5, Int.min, Int.max] {
+            #expect(stream.peek(offset) == syntheticEOF, "peek(\(offset)) should return synthetic EOF")
         }
     }
 

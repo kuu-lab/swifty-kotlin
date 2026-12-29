@@ -7,6 +7,75 @@ import Testing
 @Suite(.serialized)
 struct AnnotationRetentionMetadataTests {
     @Test
+    func syntheticMetaAnnotationRegistrationKeepsPairOrderAndExistingMetadata() throws {
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        for preexisting in [false, true] {
+            let phase = DataFlowSemaPhase()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let interner = StringInterner()
+            types.symbolTable = symbols
+            BundledSyntheticStubRegistration.bundledIndex = .empty
+            BundledSyntheticStubRegistration.types = types
+            BundledSyntheticStubRegistration.skippedCount = 0
+            let packageFQName = phase.ensurePackage(path: ["kotlin", "annotation"], symbols: symbols, interner: interner)
+            let packageSymbol = try #require(symbols.lookup(fqName: packageFQName))
+            let existingMarker = MetadataAnnotationRecord(annotationFQName: "ExistingMarker")
+            let targetRecord = MetadataAnnotationRecord(
+                annotationFQName: "kotlin.annotation.Target", arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
+            )
+            var existingTarget: SymbolID?
+            if preexisting {
+                let name = interner.intern("Target")
+                let id = symbols.define(
+                    kind: .annotationClass, name: name, fqName: packageFQName + [name],
+                    declSite: nil, visibility: .private, flags: []
+                )
+                symbols.setAnnotations([existingMarker], for: id)
+                existingTarget = id
+            }
+            var previousIDs: [SymbolID] = []
+            for _ in 0 ..< 2 {
+                phase.registerSyntheticKotlinAnnotationStubs(symbols: symbols, types: types, interner: interner)
+                var ids: [SymbolID] = []
+                for name in ["Target", "MustBeDocumented", "Repeatable", "Retention"] {
+                    let path = packageFQName + [interner.intern(name)]
+                    let candidates = symbols.lookupAll(fqName: path)
+                    try #require(candidates.count == 1)
+                    let id = try #require(candidates.first)
+                    let info = try #require(symbols.symbol(id))
+                    #expect(info.kind == .annotationClass)
+                    #expect(info.flags == (id == existingTarget ? [] : [.synthetic]))
+                    #expect(info.visibility == (id == existingTarget ? .private : .public))
+                    #expect(symbols.parentSymbol(for: id) == packageSymbol)
+                    #expect(symbols.annotations(for: id) == (id == existingTarget ? [existingMarker, targetRecord] : [targetRecord]))
+                    ids.append(id)
+                }
+                for name in ["AnnotationTarget", "AnnotationRetention"] {
+                    let id = try #require(symbols.lookup(fqName: packageFQName + [interner.intern(name)]))
+                    #expect(symbols.symbol(id)?.kind == .enumClass)
+                    ids.append(id)
+                }
+                #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
+                if let existingTarget {
+                    #expect(ids.first == existingTarget)
+                }
+                if !previousIDs.isEmpty {
+                    #expect(ids == previousIDs)
+                }
+                previousIDs = ids
+            }
+        }
+    }
+
+    @Test
     func optionalRetentionMetadataRoundTripsAlongsideLegacyRecords() throws {
         let annotations = [
             MetadataAnnotationRecord(annotationFQName: "Legacy"),
@@ -201,6 +270,13 @@ struct AnnotationFactoryResolvedClassifierTests {
         class Forbidden @hidden.Hidden constructor(value: Int) {
             @hidden.Hidden constructor() : this(1)
         }
+        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_MEMBER", "")
+        fun rangeProbe(): Int =
+            1
+        @Suppress("INVISIBLE_MEMBER")
+        val getterProbe: Int
+            get() = 1
+        fun unsuppressedProbe(): Int = 1
         """
         let ctx = try semaContext(from: [definition, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         let usageFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(1)))
@@ -216,6 +292,32 @@ struct AnnotationFactoryResolvedClassifierTests {
                 && !$0.message.contains("$annotationResolved")
                 && $0.primaryRange?.start.file == usageFile
         }, "\(errors)")
+
+        let ast = try #require(ctx.ast)
+        var checked: Set<String> = []
+        for rawID in 0 ..< ast.arena.declCount {
+            guard let declaration = ast.arena.decl(DeclID(rawValue: Int32(rawID))) else { continue }
+            let name: String
+            let body: FunctionBody
+            switch declaration {
+            case let .funDecl(function) where function.range.start.file == usageFile:
+                name = ctx.interner.resolve(function.name)
+                body = function.body
+            case let .propertyDecl(property) where property.range.start.file == usageFile:
+                guard let getter = property.getter else { continue }
+                name = ctx.interner.resolve(property.name)
+                body = getter.body
+            default:
+                continue
+            }
+            guard ["rangeProbe", "getterProbe", "unsuppressedProbe"].contains(name),
+                  case let .expr(_, bodyRange) = body else { continue }
+            #expect(ctx.diagnostics.isSuppressed(
+                code: "KSWIFTK-SEMA-0040", range: bodyRange, severity: .error
+            ) == (name != "unsuppressedProbe"))
+            checked.insert(name)
+        }
+        #expect(checked == ["rangeProbe", "getterProbe", "unsuppressedProbe"])
     }
 }
 

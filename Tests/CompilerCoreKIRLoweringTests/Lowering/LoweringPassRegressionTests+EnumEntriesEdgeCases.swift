@@ -244,35 +244,24 @@ extension LoweringPassRegressionTests {
 
         let entryNames = ["ALPHA", "BETA", "GAMMA"]
         let (module, _, _) = try makeEnumModule(
-            enumName: "Greek",
-            entryNames: entryNames,
-            interner: interner,
-            symbols: symbols,
-            sema: sema,
-            moduleName: "EnumPerEntryHelpers"
+            enumName: "Greek", entryNames: entryNames, interner: interner,
+            symbols: symbols, sema: sema, moduleName: "EnumPerEntryHelpers"
         )
 
         let greekSuffix = NameMangler.enumClassNameSuffix(for: [interner.intern("test"), interner.intern("Greek")], interner: interner)
 
-        let functionNames = findAllKIRFunctions(in: module).map { fn in
-            interner.resolve(fn.name)
-        }
-
-        for name in entryNames {
-            #expect(functionNames.contains("\(name)$enumOrdinal$\(greekSuffix)"),
-                    "Missing \(name)$enumOrdinal$\(greekSuffix); got: \(functionNames)")
-            #expect(functionNames.contains("\(name)$enumName$\(greekSuffix)"),
-                    "Missing \(name)$enumName$\(greekSuffix); got: \(functionNames)")
-        }
-
-        for name in entryNames {
-            let nameFn = try findKIRFunction(named: "\(name)$enumName$\(greekSuffix)", in: module, interner: interner)
-            let nameConsts = nameFn.body.compactMap { inst -> InternedString? in
-                guard case let .constValue(_, value) = inst, case let .stringLiteral(s) = value else { return nil }
-                return s
+        for (ordinal, name) in entryNames.enumerated() {
+            let expected: [(String, KIRExprKind, TypeID)] = [
+                ("\(name)$enumOrdinal$\(greekSuffix)", .intLiteral(Int64(ordinal)), types.intType),
+                ("\(name)$enumName$\(greekSuffix)", .stringLiteral(interner.intern(name)), types.stringType),
+            ]
+            for (helper, value, type) in expected {
+                let fn = try findKIRFunction(named: helper, in: module, interner: interner)
+                guard case let .returnValue(result)? = fn.body.first(where: { if case .returnValue = $0 { return true }; return false }) else { Issue.record("Missing return in \(helper)"); continue }
+                #expect(fn.params.isEmpty && fn.returnType == type)
+                #expect(fn.body.contains(.constValue(result: result, value: value)))
+                #expect(module.arena.exprType(result) == type)
             }
-            #expect(nameConsts.contains(interner.intern(name)),
-                    "\(name)$enumName$\(greekSuffix) should return \"\(name)\"")
         }
     }
 
@@ -330,6 +319,8 @@ extension LoweringPassRegressionTests {
         enum class Color { RED, GREEN }
 
         fun useEntries() = enumEntries<Color>()
+        fun lookupDirect() = enumValueOf<Color>("RED")
+        fun lookupQualified() = kotlin.enumValueOf<Color>("GREEN")
         """
         let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
 
@@ -342,6 +333,19 @@ extension LoweringPassRegressionTests {
 
         #expect(!callees.contains(RuntimeCall.enumMakeValuesArray.name),
                 "enumEntries<Color>() must not call kk_enum_make_values_array; callees: \(callees)")
+
+        let sema = try #require(ctx.sema)
+        for name in ["lookupDirect", "lookupQualified"] {
+            let lookup = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let valueOf = try #require(kirCalls(in: lookup).first { call in
+                call.symbol.flatMap { sema.symbols.name(of: $0) } == ctx.interner.intern("valueOf")
+            })
+            try #require(valueOf.arguments.count == 2)
+            let result = try #require(valueOf.result)
+            let type = try #require(module.arena.exprType(result))
+            let (_, symbol) = try #require(resolveClassTypeSymbol(type, sema: sema))
+            #expect(ctx.interner.resolve(symbol.name) == "Color")
+        }
     }
 
     @Test

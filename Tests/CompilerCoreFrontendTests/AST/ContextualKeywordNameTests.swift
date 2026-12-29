@@ -360,12 +360,12 @@ struct SoftKeywordLocalDeclarationNameTests {
         )
     }
 
-    @Test
-    func setterParameterNamedOutIsBound() throws {
+    @Test(arguments: ["out", "out,", "out: Int", "out: Int,"])
+    func setterParameterNamedOutIsBound(parameter: String) throws {
         let (ast, ctx) = try buildAST(from: """
         class C {
             var x: Int = 0
-                set(out) { field = out + 1 }
+                set(\(parameter)) { field = out + 1 }
         }
         """)
         let property = ast.arena.declarations().compactMap { decl -> PropertyDecl? in
@@ -376,6 +376,7 @@ struct SoftKeywordLocalDeclarationNameTests {
         let setter = try #require(propertyDecl.setter)
         let parameterName = try #require(setter.parameterName, "the setter lost its parameter name")
         #expect(parameterName == ctx.interner.intern(SoftKeyword.out.rawValue))
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test

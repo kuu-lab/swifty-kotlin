@@ -53,7 +53,7 @@ public enum SyntheticSymbolScheme {
     private static func makeSymbolWithLean(kind: Kind, original: SymbolID) -> SymbolID? {
         let raw = original.rawValue
         let sign = raw >= 0 ? 0 : 1
-        let magnitude = raw >= 0 ? UInt64(raw) : Int64(raw).magnitude
+        let magnitude = UInt64(raw.magnitude)
         guard let encodedMagnitude = LeanParser.syntheticSymbolEncode(
             kind: Int(kind.rawValue),
             originalSign: sign,
@@ -63,13 +63,9 @@ public enum SyntheticSymbolScheme {
     }
 
     private static func decode(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
-        decodeWithLean(symbol)
-    }
-
-    private static func decodeWithLean(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
         let raw = symbol.rawValue
         let sign = raw < 0 ? 1 : 0
-        let magnitude = raw < 0 ? Int64(raw).magnitude : UInt64(raw)
+        let magnitude = UInt64(raw.magnitude)
         guard let decoded = LeanParser.syntheticSymbolDecode(sign: sign, magnitude: magnitude),
               let kind = Kind(rawValue: Int32(decoded.kind))
         else { return nil }
@@ -186,12 +182,7 @@ public enum SyntheticSymbolScheme {
     }
 
     static func isLikelySyntheticPropertyAccessor(_ symbol: SymbolID) -> Bool {
-        switch decode(symbol)?.kind {
-        case .getter, .setter:
-            true
-        default:
-            false
-        }
+        decodedPropertyAccessor(symbol) != nil
     }
 
     public static func isLikelySyntheticSetterAccessor(_ symbol: SymbolID) -> Bool {

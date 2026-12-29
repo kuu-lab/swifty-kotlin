@@ -82,8 +82,49 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Add)
         code.i32Load8U()
         code.i64ExtendFromComparison()
+        code.localTee(d)
+        code.i64Const(0x80)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf(result: .i64)
+        code.localGet(d)
         code.i64Const(0x30)
         code.op(WasmOpcode.i64Sub)
+        code.elseBranch()
+        // Kotlin's decimal parser visits UTF-16 Char values. Decode one
+        // non-ASCII WTF-8 scalar, reject malformed bytes and supplementary
+        // scalars, then reuse the existing Char digit (not numeric-value) map.
+        code.localGet(data)
+        code.localGet(len)
+        code.localGet(i)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_read_wtf8_scalar", 3)
+        code.localTee(d)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        emitParseFail(&code, ctx: ctx, orNull: orNull)
+        code.end()
+        code.localGet(d)
+        code.i64Const(0xFFFF_FFFF)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(0xFFFF)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        emitParseFail(&code, ctx: ctx, orNull: orNull)
+        code.end()
+        // The loop tail still advances by one byte. For a valid multibyte
+        // digit, skip the remaining bytes here.
+        code.localGet(i)
+        code.localGet(d)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(i)
+        code.localGet(d)
+        code.i64Const(0xFFFF_FFFF)
+        code.op(WasmOpcode.i64And)
+        emitHelperCall(&code, ctx: ctx, "__kk_char_digit_value", 1)
+        code.end()
         code.localTee(d)
         code.i64Const(9)
         code.op(WasmOpcode.i64GtU)
@@ -183,6 +224,12 @@ extension WasmRuntimeHelpers {
             code.end()
         }
         code.localGet(acc)
+        if wide && orNull {
+            // A valid Long.MIN_VALUE has the same bits as the failure
+            // sentinel. The existing non-null helper boxes only that value.
+            // Parse failures return before this successful result boundary.
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_long_sentinel", 1)
+        }
     }
 
     static func emitStringToBooleanBody(
@@ -315,8 +362,48 @@ extension WasmRuntimeHelpers {
         code.i64Const(-1)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
+        // The exact decimal converter intentionally accepts only decimal
+        // syntax. Recognize the three unpadded infinity spellings here,
+        // after its scratch has been released. A length guard precedes
+        // every byte read; no new allocation or parser ABI is needed.
+        for (spelling, negative) in [("Infinity", false), ("+Infinity", false), ("-Infinity", true)] {
+            code.openBlock()
+            code.localGet(len)
+            code.i64Const(Int64(spelling.utf8.count))
+            code.op(WasmOpcode.i64Ne)
+            code.brIf(0)
+            for (index, byte) in spelling.utf8.enumerated() {
+                code.localGet(data)
+                code.op(WasmOpcode.i32WrapI64)
+                code.i32Const(Int32(index))
+                code.op(WasmOpcode.i32Add)
+                code.i32Load8U()
+                code.i32Const(Int32(byte))
+                code.op(WasmOpcode.i32Eq)
+                code.op(WasmOpcode.i32Eqz)
+                code.brIf(0)
+            }
+            let doubleBits: UInt64 = negative ? 0xFFF0_0000_0000_0000 : 0x7FF0_0000_0000_0000
+            let floatBits: Int64 = negative ? 0xFF80_0000 : 0x7F80_0000
+            code.i64Const(wide ? Int64(bitPattern: doubleBits) : floatBits)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         emitParseFail(&code, ctx: ctx, orNull: orNull)
         code.end()
+        if wide && orNull {
+            // Successful -0.0 has the raw nullable sentinel bits. The
+            // scratch has already been released; preserve the value in
+            // the existing non-null Double box rather than returning null.
+            code.localGet(bits)
+            code.i64Const(L.nullSentinel)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(bits)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_double", 1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(bits)
     }
 
@@ -577,6 +664,17 @@ extension WasmRuntimeHelpers {
             code.localSet(sB)
             emitSCopy()
         }
+        // Repeated copies of a single Char cannot create a new surrogate
+        // pair internally. Only the source/padding seam needs normalization.
+        code.localGet(i)
+        code.localGet(sBytes)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(need)
+        emitCanonicalizeConcatBoundary(
+            &code, ctx: ctx, buffer: buf,
+            leftBytes: start ? need : sBytes, rightBytes: start ? sBytes : need,
+            total: i, cursor: j, high: padB, low: sB, scalar: sD
+        )
         code.localGet(buf)
         code.localGet(i)
         emitHelperCall(&code, ctx: ctx, "__kk_string_literal_from_utf8", 2)
@@ -617,13 +715,7 @@ extension WasmRuntimeHelpers {
         code.i32Load8U()
         code.i64ExtendFromComparison()
         code.localSet(e)
-        code.localGet(e)
-        code.i64Const(0x0A)
-        code.op(WasmOpcode.i64Eq)
-        code.localGet(e)
-        code.i64Const(0x0D)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32Or)
+        code.equalsAny(e, [0x0A, 0x0D])
         code.openIf()
         code.localGet(dst)
         code.localGet(0)
@@ -718,6 +810,7 @@ extension WasmRuntimeHelpers {
         code.localSet(mask)
         for (arg, bit, fallback, dstL) in [
             (1, 0, ", ", sepObj), (3, 2, "", postObj), (5, 4, "...", truncObj),
+            (2, 1, "", res),
         ] {
             code.localGet(mask)
             code.i64Const(Int64(1 << bit))
@@ -730,16 +823,6 @@ extension WasmRuntimeHelpers {
             code.end()
             code.localSet(dstL)
         }
-        code.localGet(mask)
-        code.i64Const(2)
-        code.op(WasmOpcode.i64And)
-        code.i64Truthy()
-        code.openIf(result: .i64)
-        emitLiteralString(&code, ctx: ctx, "")
-        code.elseBranch()
-        code.localGet(2)
-        code.end()
-        code.localSet(res)
         code.localGet(mask)
         code.i64Const(8)
         code.op(WasmOpcode.i64And)
@@ -851,13 +934,11 @@ extension WasmRuntimeHelpers {
                                   "An operation is not implemented: ")
                 code.localGet(0)
                 emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_not_implemented_error_new_message")
             } else {
                 code.i64Const(0)
-                emitThrow(&code, ctx: ctx,
-                          ctorName: "__kk_not_implemented_error_new_message")
             }
+            emitThrow(&code, ctx: ctx,
+                      ctorName: "__kk_not_implemented_error_new_message")
         } else {
             code.localGet(0)
             code.op(WasmOpcode.i64Eqz)

@@ -199,12 +199,9 @@ public open class HttpURLConnection : URLConnection {
 
     public val responseCode: Int
         get() {
-            getInputStreamIfNeeded()
-            return responseCodeOrZero()
+            connect()
+            return netUrlConnectionResponseCode(handle)
         }
-
-
-    private fun responseCodeOrZero(): Int = netUrlConnectionResponseCode(handle)
 
     public fun getResponseMessage(): String? {
         connect()
@@ -217,12 +214,8 @@ public open class HttpURLConnection : URLConnection {
         return netUrlConnectionInputStream(handle)
     }
 
-    private fun getInputStreamIfNeeded() {
-        connect()
-    }
-
     override fun getInputStream(): InputStream {
-        val code = try { connect(); responseCodeOrZero() } catch (e: Throwable) { throw e }
+        val code = responseCode
         if (code >= 400) {
             throw java.io.IOException("Server returned HTTP response code: " + code + " for URL: " + url.toExternalForm())
         }

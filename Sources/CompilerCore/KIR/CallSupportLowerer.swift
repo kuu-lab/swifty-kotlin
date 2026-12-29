@@ -109,6 +109,21 @@ final class CallSupportLowerer {
         return mapping
     }
 
+    private func defaultExpressions(_ parameters: [ValueParamDecl]) -> [ExprID?]? {
+        for (index, parameter) in parameters.enumerated() {
+            guard let firstDefault = parameter.defaultValue else { continue }
+            var defaults: [ExprID?] = []
+            defaults.reserveCapacity(parameters.count)
+            defaults.append(contentsOf: repeatElement(ExprID?.none, count: index))
+            defaults.append(firstDefault)
+            for remaining in parameters[(index + 1)...] {
+                defaults.append(remaining.defaultValue)
+            }
+            return defaults
+        }
+        return nil
+    }
+
     func collectFunctionDefaults(
         _ declID: DeclID,
         ast: ASTModule,
@@ -119,8 +134,7 @@ final class CallSupportLowerer {
         switch decl {
         case let .funDecl(function):
             guard let symbol = sema.bindings.declSymbols[declID] else { return }
-            let defaults = function.valueParams.map(\.defaultValue)
-            if defaults.contains(where: { $0 != nil }) {
+            if let defaults = defaultExpressions(function.valueParams) {
                 mapping[symbol] = defaults
             }
         case let .classDecl(classDecl):
@@ -153,8 +167,7 @@ final class CallSupportLowerer {
         sema: SemaModule,
         mapping: inout [SymbolID: [ExprID?]]
     ) {
-        let primaryDefaults = classDecl.primaryConstructorParams.map(\.defaultValue)
-        if primaryDefaults.contains(where: { $0 != nil }) {
+        if let primaryDefaults = defaultExpressions(classDecl.primaryConstructorParams) {
             let ctorSymbols = sema.symbols.symbols(atDeclSite: classDecl.range).compactMap { sema.symbols.symbol($0) }.filter {
                 $0.kind == .constructor
             }
@@ -163,8 +176,7 @@ final class CallSupportLowerer {
             }
         }
         for secondaryCtor in classDecl.secondaryConstructors {
-            let secDefaults = secondaryCtor.valueParams.map(\.defaultValue)
-            if secDefaults.contains(where: { $0 != nil }) {
+            if let secDefaults = defaultExpressions(secondaryCtor.valueParams) {
                 let secCtorSymbols = sema.symbols.symbols(atDeclSite: secondaryCtor.range).compactMap { sema.symbols.symbol($0) }.filter {
                     $0.kind == .constructor
                 }
@@ -203,6 +215,24 @@ final class CallSupportLowerer {
               let base = sema.symbols.overrideDefaultsBaseSymbol(for: owner) {
             owner = base
         }
+        return owner
+    }
+
+    func selectedDefaultStubOwnerSymbol(
+        for chosenCallee: SymbolID?,
+        hasOmittedDefaultArguments: @autoclosure () -> Bool,
+        sema: SemaModule,
+        callBinding: CallBinding?
+    ) -> SymbolID? {
+        // Resolve the owner before checking omission or loading link metadata,
+        // as both call emission routes did before selecting their stub branch.
+        let owner = chosenCallee.map { defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding) }
+        guard hasOmittedDefaultArguments(),
+              let chosenCallee,
+              let owner,
+              (sema.symbols.externalLinkName(for: chosenCallee)?.isEmpty ?? true ||
+               sema.symbols.externalLinkName(for: defaultStubSymbol(for: owner)) != nil)
+        else { return nil }
         return owner
     }
 
@@ -334,22 +364,13 @@ final class CallSupportLowerer {
         var effectiveParameterTypes: [TypeID] = []
         effectiveParameterTypes.reserveCapacity(paramCount)
         for (index, (paramSymbol, paramType)) in zip(signature.valueParameterSymbols, signature.parameterTypes).enumerated() {
-            let effectiveType: TypeID
-            if index < isVararg.count, isVararg[index] {
-                if let list = runtimeReferenceVarargListType(
+            let effectiveType = isVararg[index]
+                ? runtimeReferenceVarargListType(
                     at: index, functionSymbol: originalSymbol, signature: signature, sema: sema, interner: interner
-                ) {
-                    effectiveType = list
-                } else if let primitiveArray = primitiveVarargArrayType(elementType: paramType, sema: sema, interner: interner) {
-                    effectiveType = primitiveArray
-                } else {
-                    effectiveType = referenceVarargArrayType(
-                        elementType: paramType, sema: sema, interner: interner
-                    ) ?? paramType
-                }
-            } else {
-                effectiveType = paramType
-            }
+                ) ?? primitiveVarargArrayType(elementType: paramType, sema: sema, interner: interner)
+                    ?? referenceVarargArrayType(elementType: paramType, sema: sema, interner: interner)
+                    ?? paramType
+                : paramType
             effectiveParameterTypes.append(effectiveType)
             params.append(KIRParameter(symbol: paramSymbol, type: effectiveType))
         }
@@ -392,10 +413,6 @@ final class CallSupportLowerer {
             driver.ctx.setLocalValue(token, for: tokenSymbol)
             driver.ctx.setLocalDeclaredType(intType, for: tokenSymbol)
         }
-        if let dispatchReceiverBinding {
-            body.append(.constValue(result: dispatchReceiverBinding.exprID, value: .symbolRef(dispatchReceiverBinding.symbol)))
-        }
-
         if let dispatchReceiverBinding {
             body.append(.constValue(result: dispatchReceiverBinding.exprID, value: .symbolRef(dispatchReceiverBinding.symbol)))
         }
@@ -811,7 +828,7 @@ final class CallSupportLowerer {
         if isSourceBackedPrimitiveArrayFactory {
             let argIndices = argIndicesByParameter[0] ?? []
             let hasAnySpread = argIndices.contains { idx in
-                idx < spreadFlags.count && spreadFlags[idx]
+                spreadFlags[idx]
             }
             guard hasAnySpread else {
                 return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
@@ -837,18 +854,11 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: [packed], defaultMask: 0)
         }
 
-        let hasOutOfRangeMapping = argIndicesByParameter.keys.contains(where: { $0 < 0 || $0 >= parameterCount })
-        let hasMergedParameterMapping = argIndicesByParameter.values.contains(where: { $0.count > 1 })
-        if hasOutOfRangeMapping {
+        guard argIndicesByParameter.allSatisfy({ paramIndex, argIndices in
+            (0 ..< parameterCount).contains(paramIndex)
+                && (argIndices.count <= 1 || isVararg[paramIndex])
+        }) else {
             return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
-        }
-        if hasMergedParameterMapping {
-            let allMergedAreVararg = argIndicesByParameter.allSatisfy { paramIndex, argIndices in
-                argIndices.count <= 1 || isVararg[paramIndex]
-            }
-            if !allMergedAreVararg {
-                return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
-            }
         }
 
         if (externalLinkName == "kk_array_of" || externalLinkName == "__kk_immutable_blob_of"),
@@ -904,7 +914,7 @@ final class CallSupportLowerer {
                 for argIndex in argIndices {
                     guard argIndex < boxedArguments.count,
                           argIndex < sourceArgExprs.count,
-                          !(argIndex < spreadFlags.count && spreadFlags[argIndex]),
+                          !spreadFlags[argIndex],
                           let materialized = driver.callLowerer.materializeCollectionFactoryFunctionValueElementIfNeeded(
                               boxedArguments[argIndex],
                               sourceArgExprID: sourceArgExprs[argIndex],
@@ -947,7 +957,7 @@ final class CallSupportLowerer {
             }
 
             let hasAnySpread = argIndices.contains { idx in
-                idx < spreadFlags.count && spreadFlags[idx]
+                spreadFlags[idx]
             }
             let countExpr: KIRExprID
             if hasAnySpread {
@@ -980,6 +990,14 @@ final class CallSupportLowerer {
                 typeVarBySymbol: variables
             )
         }
+        func referenceArrayType(_ index: Int) -> TypeID? {
+            guard !driver.callLowerer.kirIsRuntimeBridgedCallee(chosenCallee, sema: sema) else {
+                return nil
+            }
+            return referenceVarargArrayType(
+                elementType: allocatedElementType(index), sema: sema, interner: interner
+            )
+        }
         var normalized: [KIRExprID] = []
         normalized.reserveCapacity(parameterCount)
         let intType = sema.types.make(.primitive(.int, .nonNull))
@@ -990,7 +1008,7 @@ final class CallSupportLowerer {
                 if isVararg[paramIndex] {
                     for argIndex in argIndices
                         where sourceArgExprs.indices.contains(argIndex)
-                        && (!spreadFlags.indices.contains(argIndex) || !spreadFlags[argIndex])
+                        && !spreadFlags[argIndex]
                     {
                         boxedArguments[argIndex] = driver.callLowerer.adaptSuspendFunctionValueArgument(
                             providedArguments[argIndex],
@@ -1005,21 +1023,13 @@ final class CallSupportLowerer {
                         sema: sema,
                         interner: interner
                     )
-                    let localReferenceVarargArrayType = primitiveArrayType == nil
-                        && !driver.callLowerer.kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
-                        ? referenceVarargArrayType(
-                            elementType: allocatedElementType(paramIndex),
-                            sema: sema,
-                            interner: interner
-                        )
-                        : nil
-                    let packedArrayType = primitiveArrayType ?? localReferenceVarargArrayType
+                    let packedArrayType = primitiveArrayType ?? referenceArrayType(paramIndex)
                     if (externalLinkName == nil || externalLinkName?.hasPrefix("kk_fn_") == true),
                        case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(signature.parameterTypes[paramIndex]))
                     {
                         for argIndex in argIndices {
                             guard sourceArgExprs.indices.contains(argIndex),
-                                  !(argIndex < spreadFlags.count && spreadFlags[argIndex])
+                                  !spreadFlags[argIndex]
                             else { continue }
                             boxedArguments[argIndex] = driver.callLowerer.materializeFunctionValueArgument(
                                 loweredArgID: boxedArguments[argIndex],
@@ -1088,15 +1098,7 @@ final class CallSupportLowerer {
                     interner: interner,
                     intType: intType,
                     anyType: sema.types.anyType,
-                    resultType: primitiveArrayType ?? (
-                        !driver.callLowerer.kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
-                            ? referenceVarargArrayType(
-                                elementType: allocatedElementType(paramIndex),
-                                sema: sema,
-                                interner: interner
-                            )
-                            : nil
-                    ),
+                    resultType: primitiveArrayType ?? referenceArrayType(paramIndex),
                     instructions: &instructions
                 )
                 let typedEmptyArray = appendRuntimeArrayComponentTag(
@@ -1205,9 +1207,12 @@ final class CallSupportLowerer {
             guard !isSpread else { continue }
             arguments[argIndex] = boxVarargElementIfNeeded(
                 arguments[argIndex],
+                types: sema.types,
+                symbols: sema.symbols,
                 sema: sema,
                 arena: arena,
                 interner: interner,
+                anyType: sema.types.anyType,
                 instructions: &instructions
             )
         }
@@ -1218,29 +1223,6 @@ final class CallSupportLowerer {
         if case .classType = elementKind { return true }
         if case .typeParam = elementKind { return true }
         return false
-    }
-
-    private func boxVarargElementIfNeeded(
-        _ argID: KIRExprID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        guard let argType = arena.exprType(argID) else {
-            return argID
-        }
-        return boxValueForAnySlot(
-            argID,
-            sourceType: argType,
-            types: sema.types,
-            symbols: sema.symbols,
-            interner: interner,
-            arena: arena,
-            sema: sema,
-            cache: driver.ctx.nominalDispatchCache,
-            into: &instructions
-        )
     }
 
     private func isStdlibCollectionFactory(

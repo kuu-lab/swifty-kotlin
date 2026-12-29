@@ -8,8 +8,16 @@ import Foundation
 struct AbstractMemberDelegationTests {
     @Test func delegationMatchesSpecializedSuspendMemberExtension() throws {
         _ = try semaContext(from: """
-        interface Provided<R> { suspend fun R.read(index: Int): String }
-        interface Required { suspend fun String.read(index: Int): String }
+        interface Provided<R> {
+            suspend fun R.read(index: Int): String
+            val R.label: String
+            var R.value: Int
+        }
+        interface Required {
+            suspend fun String.read(index: Int): String
+            val String.label: String
+            var String.value: Int
+        }
         class Delegating(delegate: Provided<String>) : Provided<String> by delegate, Required
         """, includeStdlib: false)
     }

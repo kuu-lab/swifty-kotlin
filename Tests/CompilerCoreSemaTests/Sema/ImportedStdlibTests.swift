@@ -71,6 +71,37 @@ struct ImportedStdlibIndexMergeTests {
     }
 
     @Test
+    func syntheticBuiltinAnchorsUseTheCanonicalPackageAndUnitObject() throws {
+        let phase = DataFlowSemaPhase()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let kotlin = phase.ensureKotlinPackage(symbols: symbols, interner: interner)
+        phase.registerSyntheticAnyStub(symbols: symbols, types: types, interner: interner, kotlinPkg: kotlin)
+        let any = try #require(types.anyClassSymbol)
+        #expect(symbols.symbol(any)?.fqName == kotlin + [interner.intern("Any")])
+        phase.resolveNumberClassSymbol(symbols: symbols, types: types, interner: interner)
+        let number = try #require(types.numberClassSymbol)
+        #expect(symbols.symbol(number)?.fqName == kotlin + [interner.intern("Number")])
+        #expect(symbols.directSupertypes(for: number) == [any])
+        phase.resolveNumberClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.numberClassSymbol == number)
+
+        phase.resolveUnitClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.unitClassSymbol == nil)
+        let unitName = interner.intern("Unit")
+        let unitPath = kotlin + [unitName]
+        let factory = symbols.define(kind: .function, name: unitName, fqName: unitPath, declSite: nil, visibility: .public)
+        phase.resolveUnitClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.unitClassSymbol == nil)
+        let unit = symbols.define(kind: .object, name: unitName, fqName: unitPath, declSite: nil, visibility: .public)
+        phase.resolveUnitClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.unitClassSymbol == unit)
+        #expect(unit != factory)
+    }
+
+    @Test
     func precomputedMemberIndexPreservesMemberAndAliasLookups() throws {
         let interner = StringInterner()
         let records = [

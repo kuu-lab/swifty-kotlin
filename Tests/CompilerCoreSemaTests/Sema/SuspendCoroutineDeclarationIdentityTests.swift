@@ -45,5 +45,32 @@ struct SuspendCoroutineDeclarationIdentityTests {
         }
         #expect(functions == 1)
         #expect(values == 1)
+
+        let intrinsicFQName = ["kotlin", "coroutines", "intrinsics", "suspendCoroutineUninterceptedOrReturn"]
+            .map(ctx.interner.intern)
+        let intrinsic = try #require(sema.symbols.lookupAll(fqName: intrinsicFQName).first { id in
+            sema.symbols.symbol(id)?.kind == .function
+        })
+        let info = try #require(sema.symbols.symbol(intrinsic))
+        #expect(info.flags.contains([.inlineFunction, .suspendFunction]))
+        let signature = try #require(sema.symbols.functionSignature(for: intrinsic))
+        #expect(signature.isSuspend)
+        let parameter = try #require(signature.typeParameterSymbols.first)
+        #expect(sema.types.kind(of: signature.returnType) == .typeParam(TypeParamType(
+            symbol: parameter, nullability: .nonNull
+        )))
+        let block = try #require(signature.parameterTypes.first)
+        guard case let .functionType(blockType) = sema.types.kind(of: block) else {
+            Issue.record("Expected the intrinsic's continuation callback type")
+            return
+        }
+        let continuation = try #require(sema.symbols.lookupNominal(
+            fqName: ["kotlin", "coroutines", "Continuation"].map(ctx.interner.intern)
+        ))
+        let continuationArgument = try #require(blockType.params.first)
+        #expect(sema.types.kind(of: continuationArgument) == .classType(ClassType(
+            classSymbol: continuation, args: [.invariant(signature.returnType)], nullability: .nonNull
+        )))
+        #expect(blockType.returnType == sema.types.nullableAnyType)
     }
 }

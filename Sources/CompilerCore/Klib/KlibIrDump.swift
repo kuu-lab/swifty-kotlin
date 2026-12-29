@@ -41,17 +41,17 @@ package enum KlibIrDump {
             out += "\(indent)class \(name(cls.nameIndex, module: module, fileIndex: fileIndex))"
             out += " kind=\(flags.classKind) \(flags.visibility) \(flags.modality)"
             if !supertypes.isEmpty { out += " : \(supertypes.joined(separator: ", "))" }
-            out += "\(try symbolSuffix(cls.base, module: module, fileIndex: fileIndex))\n"
+            out += "\(symbolSuffix(cls.base, module: module, fileIndex: fileIndex))\n"
             for member in cls.declarations {
                 try dumpDeclaration(member, module: module, fileIndex: fileIndex, indent: indent + "  ", into: &out)
             }
         case .constructor(let ctor):
             let base = ctor.base
-            out += "\(indent)constructor(\(try parameterSummary(base)))\(try symbolSuffix(base.base, module: module, fileIndex: fileIndex)) body=\(base.bodyIndex.map(String.init) ?? "-")\n"
+            out += "\(indent)constructor(\(parameterSummary(base)))\(symbolSuffix(base.base, module: module, fileIndex: fileIndex)) body=\(base.bodyIndex.map(String.init) ?? "-")\n"
         case .enumEntry(let entry):
-            out += "\(indent)enum-entry \(name(entry.nameIndex, module: module, fileIndex: fileIndex))\(try symbolSuffix(entry.base, module: module, fileIndex: fileIndex))\n"
+            out += "\(indent)enum-entry \(name(entry.nameIndex, module: module, fileIndex: fileIndex))\(symbolSuffix(entry.base, module: module, fileIndex: fileIndex))\n"
         case .field(let field):
-            out += "\(indent)field \(try module.nameAndTypeDescription(field.nameType, fileIndex: fileIndex))\(try symbolSuffix(field.base, module: module, fileIndex: fileIndex))\n"
+            out += "\(indent)field \(try module.nameAndTypeDescription(field.nameType, fileIndex: fileIndex))\(symbolSuffix(field.base, module: module, fileIndex: fileIndex))\n"
         case .function(let function):
             try dumpFunction(function.base, label: "fun", module: module, fileIndex: fileIndex, indent: indent, into: &out)
             for override in function.overridden {
@@ -62,9 +62,9 @@ package enum KlibIrDump {
             out += property.backingField != nil ? " +field" : ""
             out += property.getter != nil ? " +getter" : ""
             out += property.setter != nil ? " +setter" : ""
-            out += "\(try symbolSuffix(property.base, module: module, fileIndex: fileIndex))\n"
+            out += "\(symbolSuffix(property.base, module: module, fileIndex: fileIndex))\n"
             if let field = property.backingField {
-                out += "\(indent)  .field \(try module.nameAndTypeDescription(field.nameType, fileIndex: fileIndex))\(try symbolSuffix(field.base, module: module, fileIndex: fileIndex))\n"
+                out += "\(indent)  .field \(try module.nameAndTypeDescription(field.nameType, fileIndex: fileIndex))\(symbolSuffix(field.base, module: module, fileIndex: fileIndex))\n"
             }
             if let getter = property.getter {
                 try dumpFunction(getter.base, label: ".get", module: module, fileIndex: fileIndex, indent: indent + "  ", into: &out)
@@ -81,7 +81,7 @@ package enum KlibIrDump {
         case .localDelegatedProperty(let delegated):
             out += "\(indent)local-delegated-property \(try module.nameAndTypeDescription(delegated.nameType, fileIndex: fileIndex))\n"
         case .typeAlias(let alias):
-            out += "\(indent)typealias \(try module.nameAndTypeDescription(alias.nameType, fileIndex: fileIndex))\(try symbolSuffix(alias.base, module: module, fileIndex: fileIndex))\n"
+            out += "\(indent)typealias \(try module.nameAndTypeDescription(alias.nameType, fileIndex: fileIndex))\(symbolSuffix(alias.base, module: module, fileIndex: fileIndex))\n"
         }
     }
 
@@ -101,15 +101,15 @@ package enum KlibIrDump {
         if flags.isOperator { out += " operator" }
         if flags.isInfix { out += " infix" }
         if flags.isExternalFunction { out += " external" }
-        out += " params=(\(try parameterSummary(function)))"
+        out += " params=(\(parameterSummary(function)))"
         if !function.typeParameters.isEmpty {
             out += " typeParams=\(function.typeParameters.count)"
         }
         out += " body=\(function.bodyIndex.map(String.init) ?? "-")"
-        out += "\(try symbolSuffix(function.base, module: module, fileIndex: fileIndex))\n"
+        out += "\(symbolSuffix(function.base, module: module, fileIndex: fileIndex))\n"
     }
 
-    private static func parameterSummary(_ function: KlibFunctionBase) throws -> String {
+    private static func parameterSummary(_ function: KlibFunctionBase) -> String {
         "\(function.regularParameters.count) value, \(function.contextParameters.count) ctx, ext=\(function.extensionReceiver != nil), dispatch=\(function.dispatchReceiver != nil)"
     }
 
@@ -117,25 +117,18 @@ package enum KlibIrDump {
         (try? module.string(index, fileIndex: fileIndex)) ?? "<bad-string:\(index)>"
     }
 
-    private static func symbolSuffix(_ base: KlibDeclBase, module: KlibIrModule, fileIndex: Int) throws -> String {
+    private static func symbolSuffix(_ base: KlibDeclBase, module: KlibIrModule, fileIndex: Int) -> String {
         let description = (try? module.symbolDescription(base.symbol, fileIndex: fileIndex)) ?? "?"
         return " | \(base.symbol.kind) sig[\(base.symbol.signatureIndex)]=\(description)"
     }
 
     private static func typeSummary(_ type: KlibIrType, module: KlibIrModule, fileIndex: Int) throws -> String {
+        let named: (classifier: KlibSymbolRef, arguments: [KlibTypeArgument], nullable: Bool)
         switch type {
         case .simple(let classifier, let nullability, let arguments, _):
-            var text = try module.symbolDescription(classifier, fileIndex: fileIndex)
-            if !arguments.isEmpty {
-                text += "<\(arguments.count) args>"
-            }
-            if nullability == .markedNullable { text += "?" }
-            return text
+            named = (classifier, arguments, nullability == .markedNullable)
         case .legacySimple(let classifier, let nullable, let arguments, _):
-            var text = try module.symbolDescription(classifier, fileIndex: fileIndex)
-            if !arguments.isEmpty { text += "<\(arguments.count) args>" }
-            if nullable { text += "?" }
-            return text
+            named = (classifier, arguments, nullable)
         case .dynamic:
             return "dynamic"
         case .error:
@@ -143,5 +136,11 @@ package enum KlibIrDump {
         case .definitelyNotNull(let types):
             return "dnn[\(types.map(String.init).joined(separator: ","))]"
         }
+        var text = try module.symbolDescription(named.classifier, fileIndex: fileIndex)
+        if !named.arguments.isEmpty {
+            text += "<\(named.arguments.count) args>"
+        }
+        if named.nullable { text += "?" }
+        return text
     }
 }

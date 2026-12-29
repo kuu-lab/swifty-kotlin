@@ -4,11 +4,11 @@ import Testing
 
 @Suite
 struct LocalDestructuringLeanTests {
-    @Test
-    func preservesSourceOrderAndLayoutInTheFunctionBody() throws {
+    @Test(arguments: [false, true])
+    func preservesSourceOrderAndLayoutInTheFunctionBody(trailingComma: Bool) throws {
         let (ast, ctx) = try buildASTModule(from: """
         fun sample(pair: Pair<Int, Int>) {
-            val (_, second) = pair;
+            val (_, second\(trailingComma ? "," : "")) = pair;
             val [left = first, right = second] = pair;
             [val item = first, var other = second] = pair;
             done
@@ -227,6 +227,35 @@ struct LocalPropertyNewlineLambdaParsingTests {
 #if canImport(Testing)
 @Suite
 struct ASTDeclarationModifierPrefixLeanTests {
+
+    @Test(arguments: [
+        ("name: Int", false, false),
+        ("val name: Int", true, false),
+        ("var name: Int", true, true),
+        ("val val name: Int", true, false),
+        ("var var name: Int", true, true),
+        ("val var name: Int", true, true),
+        ("var val name: Int", true, true),
+        ("private var name: Int", true, true),
+    ])
+    func constructorPropertyFlagsUseBothPrefixMarkers(
+        _ source: String, _ isProperty: Bool, _ isMutable: Bool
+    ) throws {
+        // Direct parameter builder test: even invalid repeated and mixed
+        // modifiers retain their original flags for subsequent diagnostics.
+        let lexed = lex(source)
+        let phase = BuildASTPhase(diagnostics: lexed.diagnostics)
+        var parameters: [ValueParamDecl] = []
+        phase.appendValueParameter(
+            from: Array(lexed.tokens.dropLast()), into: &parameters,
+            interner: lexed.interner, astArena: ASTArena(), site: .primaryConstructor
+        )
+        try #require(parameters.count == 1)
+        let parameter = try #require(parameters.first)
+        #expect(lexed.interner.resolve(parameter.name) == "name")
+        #expect(parameter.isProperty == isProperty)
+        #expect(parameter.isMutableProperty == isMutable)
+    }
 
     @Test
     func funInterfaceKeepsPrivateAndFunInTheAST() throws {

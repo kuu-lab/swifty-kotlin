@@ -25,8 +25,15 @@ final class JVMClasspathIndex {
     var composeStaticContracts: [FileID: (method: JVMForeignMethod, composable: JVMCompose.ImportedCall?)] = [:]
     var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] = [:]
     var importedComposableSymbols: Set<SymbolID> = []
-    var glanceActivityFile: FileID?
-    var oneTimeWorkRequestBuilderFile: FileID?
+    private var pluginFileState: [JVMPluginFileStateKey: FileID] = [:]
+
+    func pluginFile(for key: JVMPluginFileStateKey) -> FileID? {
+        pluginFileState[key]
+    }
+
+    func setPluginFile(_ file: FileID, for key: JVMPluginFileStateKey) {
+        pluginFileState[key] = file
+    }
     var contextServiceFile: FileID?
     var hiltViewModelFile: FileID?
     var activityViewModelFile: FileID?
@@ -278,8 +285,8 @@ final class JVMClasspathIndex {
                 facade.methods[index].kotlinSuspendFunction = part.kotlinSuspendFunction
             }
 
-            var inheritedMethods: [String: JVMForeignMethod] = [:]
-            var inheritedMethodOrder: [String] = []
+            var facadeSignatures = Set(facade.methods.filter(\.isStatic).map { $0.name + $0.descriptor })
+            var inheritedMethods: [JVMForeignMethod] = []
             var visitedSuperclasses: Set<String> = [facade.name]
             var nextSuperclass = facade.superclass
             while let superclassName = nextSuperclass,
@@ -289,19 +296,16 @@ final class JVMClasspathIndex {
                     for method in superclass.methods where method.isStatic
                         && (method.kotlinFunction != nil || method.kotlinSuspendFunction != nil) {
                         let signature = method.name + method.descriptor
-                        if inheritedMethods[signature] == nil {
-                            inheritedMethodOrder.append(signature)
-                            inheritedMethods[signature] = method
+                        if facadeSignatures.insert(signature).inserted {
+                            inheritedMethods.append(method)
                         }
                     }
                 }
                 nextSuperclass = superclass.superclass
             }
 
-            var facadeSignatures = Set(facade.methods.filter(\.isStatic).map { $0.name + $0.descriptor })
             var defaultArgumentSignatures = Set(facade.defaultArgumentMethods.map { $0.name + $0.descriptor })
-            for signature in inheritedMethodOrder where facadeSignatures.insert(signature).inserted {
-                guard let method = inheritedMethods[signature] else { continue }
+            for method in inheritedMethods {
                 facade.methods.append(method.withOwner(facade.name))
                 guard let part = hierarchyClasses[method.owner],
                       let defaultMethod = defaultArgumentMethod(for: method, in: part) else { continue }
@@ -362,6 +366,28 @@ final class JVMClasspathIndex {
                   $0.name == "Companion" && $0.isStatic && $0.isPublic && $0.descriptor == "L\(name);"
               }) else { return nil }
         return companion
+    }
+
+    // Top-level and nested projections keep their distinct Comparable
+    // eligibility; companion projections use narrower rules and stay separate.
+    private func nominalSupertypeClause(_ info: JVMClassInfo, permitsMetadataComparable: Bool) -> String {
+        var parents: [String] = []
+        if !info.isInterface, let base = info.superclass,
+           (classes[base] != nil || coveredSourceSupertype(base) || sourceClassNames.contains(base) || mappedJavaException(base) != nil),
+           let mapped = superclassReference(base, child: info) {
+            parents.append(mapped)
+        }
+        parents += info.interfaces.filter {
+            classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
+                || info.kotlinReadOnlyCollectionSupertypes[$0] != nil
+                || permitsMetadataComparable && $0 == "java/lang/Comparable" && info.kotlinComparableSupertype != nil
+                || $0 == "java/util/List"
+        }.compactMap { supertypeReference($0, child: info) }
+        parents = uniqueSupertypes(parents)
+        var source = parents.isEmpty ? "" : " : " + parents.joined(separator: ", ")
+        let bounds = classTypeParameterBounds(info).bounds
+        if !bounds.isEmpty { source += " where " + bounds.joined(separator: ", ") }
+        return source
     }
 
     private func nestedClassDeclarations(of owner: String, indentation: String = "    ") -> String {
@@ -430,20 +456,7 @@ final class JVMClasspathIndex {
                 } ? "()" : " private constructor()"
                 source += indentation + visibility + (isInner ? "inner " : "") + classKind + "`\(name)`\(typeParameters)" + constructor
             }
-            var parents: [String] = []
-            if !info.isInterface, let base = info.superclass,
-               (classes[base] != nil || coveredSourceSupertype(base) || sourceClassNames.contains(base) || mappedJavaException(base) != nil),
-               let mapped = superclassReference(base, child: info) {
-                parents.append(mapped)
-            }
-            parents += info.interfaces.filter {
-                classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
-                    || info.kotlinReadOnlyCollectionSupertypes[$0] != nil || $0 == "java/util/List"
-            }.compactMap { supertypeReference($0, child: info) }
-            parents = uniqueSupertypes(parents)
-            if !parents.isEmpty { source += " : " + parents.joined(separator: ", ") }
-            let bounds = classTypeParameterBounds(info).bounds
-            if !bounds.isEmpty { source += " where " + bounds.joined(separator: ", ") }
+            source += nominalSupertypeClause(info, permitsMetadataComparable: false)
             source += " {\n"
             // Kotlin forbids companion objects inside inner (non-static
             // member) classes; their statics are unreachable anyway.
@@ -456,6 +469,13 @@ final class JVMClasspathIndex {
         return source
     }
 
+    private func genericFieldAccessor(_ field: JVMForeignField, in info: JVMClassInfo, type: JVMValueType) -> JVMForeignMethod {
+        var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
+            parameters: [], result: type, isStatic: field.isStatic, isInterface: info.isInterface, isAbstract: false)
+        accessor.genericSignature = field.genericSignature.map { "()" + $0 }
+        return accessor
+    }
+
     private func staticFieldDeclarations(_ info: JVMClassInfo, excluding: Set<String> = []) -> String {
         info.fields.compactMap { field -> String? in
             guard !excluding.contains(field.name),
@@ -465,9 +485,7 @@ final class JVMClasspathIndex {
                   field.descriptor != "L\(info.name)$\(field.name);",
                   expose(type) || field.isFinal && type.referenceName.map(Self.jdkToKotlinTypeNames.keys.contains) == true
             else { return nil }
-            var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
-                parameters: [], result: type, isStatic: true, isInterface: info.isInterface, isAbstract: false)
-            accessor.genericSignature = field.genericSignature.map { "()" + $0 }
+            let accessor = genericFieldAccessor(field, in: info, type: type)
             let sourceType = javaGenericTypes(accessor, forceJavaSignature: true)?.result ?? kotlinType(type)
             let setter = field.isFinal ? "" : " set(value) {}"
             return (field.isFinal ? "val " : "var ") + "`\(field.name)`: " + sourceType + " get() = null!!\(setter)\n"
@@ -712,7 +730,7 @@ final class JVMClasspathIndex {
         // Erased function interfaces require Kotlin function-type metadata;
         // their raw Java signatures are not importable declarations.
         if name.hasPrefix("kotlin/jvm/functions/Function") { return false }
-        if name.hasPrefix("["), let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 { return expose(element) }
+        if let element = arrayElementType(name) { return expose(element) }
         return name == "java/lang/String" || name == "java/lang/Object" || name == "java/lang/Class"
             || name == "java/io/InputStream"
             || name == "kotlin/coroutines/Continuation" || classes[name] != nil || sourceClassNames.contains(name)
@@ -721,7 +739,7 @@ final class JVMClasspathIndex {
     func exposeSuspendType(_ type: JVMValueType) -> Bool {
         guard let name = type.referenceName else { return true }
         if name.hasPrefix("kotlin/jvm/functions/Function") { return false }
-        if name.hasPrefix("["), let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 {
+        if let element = arrayElementType(name) {
             return exposeSuspendType(element)
         }
         return expose(type) || activeCoveredNames.contains(name) || Self.jdkToKotlinTypeNames[name] != nil
@@ -756,7 +774,7 @@ final class JVMClasspathIndex {
            JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
-        if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }
+        if isExcludedByFrameworkClasspathRules(method) { return false }
         // Reified ContextService and Hilt entry shapes are reserved only
         // for Kotlin-origin classfiles, as in the classfile access planner.
         if classes[method.owner]?.hasKotlinMetadata == true {
@@ -841,19 +859,26 @@ final class JVMClasspathIndex {
 
     /// Java `ConcurrentMap` is Kotlin's mutable-map surface; its JDK classes
     /// still come from classfiles, but their stubs must satisfy `MutableMap`.
-    func isJavaConcurrentMapClass(_ name: String) -> Bool {
+    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap }
+
+    private static func reachesJavaHierarchy(_ name: String, in classes: [String: JVMClassInfo], target: JavaHierarchyTarget) -> Bool {
         var visited: Set<String> = []
         var pending = [name]
         while let current = pending.popLast() {
+            // Collection/Map names count even without loaded class info.
+            if target == .collectionOrMap, current == "java/util/Collection" || current == "java/util/Map" { return true }
             guard visited.insert(current).inserted, let info = classes[current] else { continue }
-            if current == "java/util/concurrent/ConcurrentMap"
-                || info.interfaces.contains("java/util/concurrent/ConcurrentMap") {
-                return true
-            }
+            // ConcurrentMap requires loaded info or a declared interface edge.
+            if target == .concurrentMap, current == "java/util/concurrent/ConcurrentMap"
+                || info.interfaces.contains("java/util/concurrent/ConcurrentMap") { return true }
             if let superclass = info.superclass { pending.append(superclass) }
             pending.append(contentsOf: info.interfaces)
         }
         return false
+    }
+
+    func isJavaConcurrentMapClass(_ name: String) -> Bool {
+        Self.reachesJavaHierarchy(name, in: classes, target: .concurrentMap)
     }
 
     private(set) var projectsCoroutineContextIsActive = false
@@ -936,7 +961,7 @@ final class JVMClasspathIndex {
         case .string: return "kotlin.String"
         case let .reference(name, _, _):
             let base: String
-            if name.hasPrefix("["), let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 {
+            if let element = arrayElementType(name) {
                 if let primitive = Self.primitiveArrays.first(where: { $0.value == element }) { return "kotlin." + primitive.key }
                 return "kotlin.Array<" + kotlinType(element) + ">"
             }
@@ -1148,12 +1173,18 @@ final class JVMClasspathIndex {
         return types.filter { seen.insert($0).inserted }
     }
 
-    private func javaSignatureClassBase(_ binary: String) -> String {
-        Self.classMap.signatureBases[binary] ?? Self.dottedTypeName(binary)
-    }
-
-    private func javaSignatureClassIsMapped(_ binary: String) -> Bool {
-        Self.classMap.signatureBases[binary] != nil
+    /// Skip only a leading formal parameter list, preserving failure on an unclosed list.
+    private func indexAfterFormalTypeParameters(_ scalars: [Character]) -> Int? {
+        guard scalars.first == "<" else { return 0 }
+        var depth = 0
+        for (index, scalar) in scalars.enumerated() {
+            if scalar == "<" { depth += 1 }
+            else if scalar == ">" {
+                depth -= 1
+                if depth == 0 { return index + 1 }
+            }
+        }
+        return nil
     }
 
     private func javaSignatureType(_ scalars: [Character], _ index: inout Int) -> (source: String, referencedClasses: Set<String>)? {
@@ -1191,8 +1222,9 @@ final class JVMClasspathIndex {
         while index < scalars.count, scalars[index] != "<", scalars[index] != ";" { index += 1 }
         let binary = String(scalars[nameStart..<index])
         guard !binary.isEmpty else { return nil }
-        var referencedClasses: Set<String> = javaSignatureClassIsMapped(binary) ? [] : [binary]
-        var source = javaSignatureClassBase(binary)
+        let mapped = Self.classMap.signatureBases[binary]
+        var referencedClasses: Set<String> = mapped != nil ? [] : [binary]
+        var source = mapped ?? Self.dottedTypeName(binary)
         if index < scalars.count, scalars[index] == "<" {
             index += 1
             var arguments: [String] = []
@@ -1218,21 +1250,7 @@ final class JVMClasspathIndex {
     private func javaSignatureSupertypes(_ signature: String?) -> [(binary: String, source: String, referencedClasses: Set<String>)] {
         guard let signature, !signature.isEmpty else { return [] }
         let scalars = Array(signature)
-        var index = 0
-        if index < scalars.count, scalars[index] == "<" {
-            var depth = 0
-            while index < scalars.count {
-                if scalars[index] == "<" { depth += 1 }
-                else if scalars[index] == ">" {
-                    depth -= 1
-                    index += 1
-                    if depth == 0 { break }
-                    continue
-                }
-                index += 1
-            }
-            guard depth == 0 else { return [] }
-        }
+        guard var index = indexAfterFormalTypeParameters(scalars) else { return [] }
         var result: [(binary: String, source: String, referencedClasses: Set<String>)] = []
         while index < scalars.count {
             let referenceStart = index
@@ -1267,21 +1285,7 @@ final class JVMClasspathIndex {
     private func coveredSuperclassReference(_ name: String, child: JVMClassInfo) -> String? {
         guard let signature = child.genericSignature else { return nil }
         let scalars = Array(signature)
-        var index = 0
-        if index < scalars.count, scalars[index] == "<" {
-            var depth = 0
-            while index < scalars.count {
-                if scalars[index] == "<" { depth += 1 }
-                else if scalars[index] == ">" {
-                    depth -= 1
-                    index += 1
-                    if depth == 0 { break }
-                    continue
-                }
-                index += 1
-            }
-            guard depth == 0 else { return nil }
-        }
+        guard var index = indexAfterFormalTypeParameters(scalars) else { return nil }
         guard index < scalars.count, scalars[index] == "L",
               let parsed = signatureClassType(scalars, &index), parsed.binary == name
         else { return nil }
@@ -1331,13 +1335,8 @@ final class JVMClasspathIndex {
     }
 
     private func superclassReference(_ name: String, child: JVMClassInfo) -> String? {
-        let workBuilder = "androidx/work/OneTimeWorkRequest$Builder"
-        let workParent = "androidx/work/WorkRequest$Builder"
-        let workRequest = "androidx/work/OneTimeWorkRequest"
-        if name == workParent, child.name == workBuilder,
-           child.genericSignature?.contains("L\(workParent)<L\(workBuilder);L\(workRequest);>;") == true {
-            return Self.dottedTypeName(workParent) + "<" + Self.dottedTypeName(workBuilder)
-                + ", " + Self.dottedTypeName(workRequest) + ">()"
+        if let rewritten = frameworkSuperclassReference(name, child: child) {
+            return rewritten
         }
         // Covered Kotlin superclasses keep their Kotlin constructor instead of
         // the placeholder no-argument constructor used by ordinary JVM stubs.
@@ -1413,7 +1412,7 @@ final class JVMClasspathIndex {
         case let .reference(name, _, _):
             if let annotation = Self.classMap.annotationTypes[name] { return annotation }
             if name.hasPrefix("[") {
-                guard let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 else { return nil }
+                guard let element = arrayElementType(name) else { return nil }
                 if element.isNumeric || element == .boolean { return kotlinType(type) }
                 guard let elementName = element.referenceName else { return nil }
                 let elementType = Self.classMap.annotationTypes[elementName] ?? kotlinType(element)
@@ -1434,9 +1433,7 @@ final class JVMClasspathIndex {
     }
 
     private func annotationVarargElementKotlinType(_ type: JVMValueType) -> String? {
-        guard let name = type.referenceName, name.hasPrefix("["),
-              let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1
-        else { return nil }
+        guard let name = type.referenceName, let element = arrayElementType(name) else { return nil }
         if element.isNumeric || element == .boolean { return kotlinType(element) }
         guard let elementName = element.referenceName else { return nil }
         return Self.classMap.annotationTypes[elementName] ?? kotlinType(element)
@@ -1578,7 +1575,7 @@ final class JVMClasspathIndex {
             if classes[internalName]?.classTypeParameterNames.isEmpty == false { return "null!!" }
             return annotationInstanceSource(annotation, depth: depth + 1)
         case let .array(elements):
-            guard let elementType = annotationArrayElementType(type) else { return nil }
+            guard let name = type.referenceName, let elementType = arrayElementType(name) else { return nil }
             var rendered: [String] = []
             for element in elements {
                 guard let source = annotationValueSource(element, type: elementType, depth: depth + 1) else { return nil }
@@ -1588,11 +1585,9 @@ final class JVMClasspathIndex {
         }
     }
 
-    private func annotationArrayElementType(_ type: JVMValueType) -> JVMValueType? {
-        guard let name = type.referenceName, name.hasPrefix("["),
-              let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1
-        else { return nil }
-        return element
+    private func arrayElementType(_ name: String) -> JVMValueType? {
+        guard name.hasPrefix("[") else { return nil }
+        return try? JVMDescriptor.parse("()" + String(name.dropFirst())).1
     }
 
     private func annotationInstanceSource(_ annotation: JVMAnnotation, depth: Int) -> String? {
@@ -1719,8 +1714,9 @@ final class JVMClasspathIndex {
         activeCoveredNames = covered
         defer { overrideSignaturesByOwner.removeAll() }
         injectComposeUIContracts(into: ctx)
-        injectGlanceActivityAction(into: ctx)
-        injectOneTimeWorkRequestBuilder(into: ctx)
+        JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
+        )
         injectContextService(into: ctx)
         injectActivityViewModel(into: ctx)
         injectHiltViewModel(into: ctx)
@@ -1855,21 +1851,10 @@ final class JVMClasspathIndex {
             } else {
                 if info.flags & 0x2000 != 0 {
                     source += annotationClassDeclaration(info, short: short)
-                } else if info.flags & 0x4000 != 0 {
-                    let entries = info.fields.compactMap { field -> String? in
-                        guard field.isPublic, field.isStatic, field.isFinal,
-                              field.access & 0x4000 != 0,
-                              field.descriptor == "L\(info.name);",
-                              JVMProgramBuilder.isIdentifier(field.name)
-                        else { return nil }
-                        return "`\(field.name)`"
-                    }
-                    let body = entries.isEmpty ? "{ }" : "{ " + entries.joined(separator: ", ") + " }"
-                    source += "enum class `\(short)`\(body)\n"
                 } else {
                 let isNonCancellable = info.name == "kotlinx/coroutines/NonCancellable" && info.isKotlinObject
                     && info.superclass == "kotlin/coroutines/AbstractCoroutineContextElement"
-                let isObjectStub = isNonCancellable || info.isKotlinObject
+                let isObjectStub = info.isKotlinObject
                 if isObjectStub {
                     source += "object `\(short)`"
                 } else if info.isInterface {
@@ -1884,22 +1869,7 @@ final class JVMClasspathIndex {
                     source += own.contains(where: { $0.isConstructor && $0.parameters.isEmpty && !$0.isProtected })
                         ? "()" : "protected constructor()"
                 }
-                var parents: [String] = []
-                if !info.isInterface, let base = info.superclass,
-                   (classes[base] != nil || coveredSourceSupertype(base) || sourceClassNames.contains(base) || mappedJavaException(base) != nil),
-                   let mapped = superclassReference(base, child: info) {
-                    parents.append(mapped)
-                }
-                parents += info.interfaces.filter {
-                    classes[$0] != nil || coveredSourceSupertype($0) || sourceClassNames.contains($0)
-                        || info.kotlinReadOnlyCollectionSupertypes[$0] != nil
-                        || $0 == "java/lang/Comparable" && info.kotlinComparableSupertype != nil
-                        || $0 == "java/util/List"
-                }.compactMap { supertypeReference($0, child: info) }
-                parents = uniqueSupertypes(parents)
-                if !parents.isEmpty { source += " : " + parents.joined(separator: ", ") }
-                let bounds = classTypeParameterBounds(info).bounds
-                if !bounds.isEmpty { source += " where " + bounds.joined(separator: ", ") }
+                source += nominalSupertypeClause(info, permitsMetadataComparable: true)
                 source += " {\n"
                 source += memberDeclarations(info: info, members: info.methods, allowsCompanion: !isNonCancellable, projectsKotlinObject: isObjectStub)
                 for alias in typeAliases {
@@ -1950,15 +1920,7 @@ final class JVMClasspathIndex {
     /// Whether the classfile hierarchy reaches `java.util.Collection` or
     /// `java.util.Map`, the contracts Kotlin exposes with a `size` property.
     func isJavaCollectionOrMapClass(_ name: String) -> Bool {
-        var visited: Set<String> = []
-        var stack = [name]
-        while let current = stack.popLast() {
-            if current == "java/util/Collection" || current == "java/util/Map" { return true }
-            guard visited.insert(current).inserted, let info = hierarchyClasses[current] else { continue }
-            if let superclass = info.superclass { stack.append(superclass) }
-            stack.append(contentsOf: info.interfaces)
-        }
-        return false
+        Self.reachesJavaHierarchy(name, in: hierarchyClasses, target: .collectionOrMap)
     }
 
     /// Member declarations shared by top-level stubs and nested-class shells:
@@ -2096,12 +2058,11 @@ final class JVMClasspathIndex {
                         matchesSetter($0, name: setterName, type: kotlinType(method.result))
                     }
                 } ?? false
-                if var existing = requiredProps[shape.name] {
-                    existing.isVar = existing.isVar || isVar
-                    requiredProps[shape.name] = existing
-                } else {
-                    requiredProps[shape.name] = PropertyRequirement(type: kotlinType(method.result), isVar: isVar)
-                }
+                let known = requiredProps[shape.name]
+                requiredProps[shape.name] = PropertyRequirement(
+                    type: known?.type ?? kotlinType(method.result),
+                    isVar: known?.isVar == true || isVar
+                )
             }
             for parent in iinfo.interfaces { collectRequiredProperties(parent) }
         }
@@ -2508,11 +2469,16 @@ final class JVMClasspathIndex {
             guard let type = runtimeStaticFieldType(field, in: info) else { return nil }
             let keyword = field.isFinal ? "val" : "var"
             let setter = field.isFinal ? "" : " set(value) {}"
-            var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
-                parameters: [], result: type, isStatic: true, isInterface: info.isInterface, isAbstract: false)
-            accessor.genericSignature = field.genericSignature.map { "()" + $0 }
+            let accessor = genericFieldAccessor(field, in: info, type: type)
             let sourceType = javaGenericTypes(accessor)?.result ?? kotlinType(type)
             return "\(keyword) `\(field.name)`: \(sourceType) get() = null!!\(setter)\n"
+        }
+        func appendKotlinStaticProperties() {
+            for (name, property) in info.kotlinStaticProperties.sorted(by: { $0.key < $1.key })
+                where isExposed(property.getter) {
+                let type = kotlinType(property.getter.result) + (property.isNullable ? "?" : "")
+                source += "val `\(name)`: \(type) get() = null!!\n"
+            }
         }
         if !allowsCompanion, info.isKotlinObject {
             for declaration in constantFields { source += declaration }
@@ -2535,11 +2501,7 @@ final class JVMClasspathIndex {
             source += " {\n"
             for declaration in constantFields { source += declaration }
             for declaration in runtimeFields { source += declaration }
-            for (name, property) in info.kotlinStaticProperties.sorted(by: { $0.key < $1.key })
-                where isExposed(property.getter) {
-                let type = kotlinType(property.getter.result) + (property.isNullable ? "?" : "")
-                source += "val `\(name)`: \(type) get() = null!!\n"
-            }
+            appendKotlinStaticProperties()
             for method in statics {
                 if let companion, let instance = companion.methods.first(where: {
                     !$0.isStatic && $0.name == method.name && $0.descriptor == method.descriptor
@@ -2601,11 +2563,7 @@ final class JVMClasspathIndex {
         if projectsKotlinObject {
             for declaration in constantFields { source += declaration }
             for declaration in runtimeFields { source += declaration }
-            for (name, property) in info.kotlinStaticProperties.sorted(by: { $0.key < $1.key })
-                where isExposed(property.getter) {
-                let type = kotlinType(property.getter.result) + (property.isNullable ? "?" : "")
-                source += "val `\(name)`: \(type) get() = null!!\n"
-            }
+            appendKotlinStaticProperties()
             for method in statics {
                 source += "external " + functionDeclaration(method) + "\n"
             }
@@ -2919,7 +2877,7 @@ final class JVMClasspathIndex {
             if let metadata = kotlinMetadata(info) {
                 for alias in metadata.typeAliases where alias.isPublic || alias.isProtected {
                     if let type = typeAliasExpandedSource(alias, metadata: metadata) {
-                        markSourceTypes([type.replacingOccurrences(of: "`", with: "")])
+                        markSourceTypes([type.source.replacingOccurrences(of: "`", with: "")])
                     }
                 }
             }
@@ -3021,11 +2979,8 @@ final class JVMClasspathIndex {
                 where lazyClassNames.contains(ref) && isInjected(ref) {
                     markNeeded(ref)
                 }
-                if let signature = field.genericSignature {
-                    var accessor = JVMForeignMethod(owner: info.name, name: field.name, descriptor: "()" + field.descriptor,
-                                                    parameters: [], result: type, isStatic: field.isStatic,
-                                                    isInterface: info.isInterface, isAbstract: false)
-                    accessor.genericSignature = "()" + signature
+                if field.genericSignature != nil {
+                    let accessor = genericFieldAccessor(field, in: info, type: type)
                     for name in javaGenericTypes(accessor)?.referencedClasses ?? [] { markNeeded(name) }
                 }
             }
@@ -3264,25 +3219,23 @@ final class JVMClasspathIndex {
         return (generics, whereClause)
     }
 
-    private func typeAliasExpandedSource(_ alias: JVMKotlinTypeAliasInfo, metadata: JVMKotlinClassMetadata?) -> String? {
+    private func typeAliasExpandedSource(_ alias: JVMKotlinTypeAliasInfo, metadata: JVMKotlinClassMetadata?) -> (source: String, names: [Int: String])? {
         guard let expanded = alias.expandedType ?? alias.underlyingType else { return nil }
         let typeParameters = (metadata?.typeParameters ?? []) + alias.typeParameters
         let names = Dictionary(typeParameters.map { ($0.id, $0.name) }, uniquingKeysWith: { _, name in name })
-        return kotlinSourceType(expanded, parameters: names)
+        return (kotlinSourceType(expanded, parameters: names), names)
     }
 
     private func typeAliasDeclaration(_ alias: JVMKotlinTypeAliasInfo, metadata: JVMKotlinClassMetadata?) -> String? {
         guard alias.isPublic || (alias.isProtected && metadata?.isPackage == false),
               let expanded = typeAliasExpandedSource(alias, metadata: metadata) else { return nil }
         let parameters = alias.typeParameters.map { parameter in
-            let typeParameters = (metadata?.typeParameters ?? []) + alias.typeParameters
-            let names = Dictionary(typeParameters.map { ($0.id, $0.name) }, uniquingKeysWith: { _, name in name })
-            let bound = parameter.bounds.first.map { ": " + kotlinSourceType($0, parameters: names) } ?? ""
+            let bound = parameter.bounds.first.map { ": " + kotlinSourceType($0, parameters: expanded.names) } ?? ""
             return "`\(parameter.name)`" + bound
         }.joined(separator: ", ")
         let visibility = alias.isProtected && metadata?.isPackage == false ? "protected " : ""
         return visibility + "typealias `\(alias.name)`" + (parameters.isEmpty ? "" : "<\(parameters)>")
-            + " = " + expanded + "\n"
+            + " = " + expanded.source + "\n"
     }
 
     private func parameters(_ method: JVMForeignMethod, droppingReceiver: Bool = false, javaTypes: [String]? = nil, classTypeVariables: (parameters: [Int: String], result: String?)? = nil) -> String {
@@ -3316,8 +3269,7 @@ final class JVMClasspathIndex {
                 parameterType = "java.lang.Class<`\(generic.name)`>"
             } else if let variable = classTypeVariables?.parameters[index] ?? classTypeVariableSubstitution(for: method)?.parameters[index] {
                 parameterType = "`\(variable)`"
-            } else if isVararg, let name = parameter.referenceName, name.hasPrefix("["),
-               let element = try? JVMDescriptor.parse("()" + String(name.dropFirst())).1 {
+            } else if isVararg, let name = parameter.referenceName, let element = arrayElementType(name) {
                 parameterType = kotlinType(element)
             } else {
                 parameterType = javaTypes?[index + (droppingReceiver ? 1 : 0)] ?? kotlinType(parameter)

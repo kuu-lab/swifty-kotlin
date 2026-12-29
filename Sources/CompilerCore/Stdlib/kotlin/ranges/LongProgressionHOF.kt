@@ -53,19 +53,22 @@ public fun LongProgression.filter(predicate: (Long) -> Boolean): List<Long> {
 
 public fun LongProgression.toList(): List<Long> {
     val result = mutableListOf<Long>()
-    if (step > 0) {
+    val stride = step
+    if (stride > 0) {
         var current = first
-        while (current <= last) {
+        val end = last
+        while (current <= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
-    } else if (step < 0) {
+    } else if (stride < 0) {
         var current = first
-        while (current >= last) {
+        val end = last
+        while (current >= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
     }
     return result
@@ -73,12 +76,13 @@ public fun LongProgression.toList(): List<Long> {
 
 public fun LongProgression.take(n: Int): List<Long> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
+    if (n == 0) return emptyList()
     val result = mutableListOf<Long>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }
@@ -86,13 +90,32 @@ public fun LongProgression.take(n: Int): List<Long> {
 public fun LongProgression.drop(n: Int): List<Long> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     val result = mutableListOf<Long>()
-    var skipped = 0
-    for (element in this) {
-        if (skipped < n) {
-            skipped++
-            continue
+    val stride = step
+    if (stride == 0L) return result
+    val start = first
+    val end = last
+    val forward = stride > 0L
+    if (forward && start > end || !forward && start < end) return result
+
+    // The distance between signed endpoints can fill all 64 unsigned bits.
+    // Bound the skip by the quotient before multiplying its magnitude.
+    val distance = if (forward) end.toULong() - start.toULong() else start.toULong() - end.toULong()
+    val magnitude = if (forward) stride.toULong() else 0uL - stride.toULong()
+    val skipped = n.toULong()
+    if (skipped > distance / magnitude) return result
+    val offset = skipped * magnitude
+    var current = if (forward) (start.toULong() + offset).toLong() else (start.toULong() - offset).toLong()
+
+    // Retain the progression iterator's signed wrap and endpoint checks.
+    while (true) {
+        result.add(current)
+        val next = current + stride
+        if (forward) {
+            if (next <= current || next > end) break
+        } else {
+            if (next >= current || next < end) break
         }
-        result.add(element)
+        current = next
     }
     return result
 }

@@ -74,32 +74,24 @@ public fun <E, R> ReceiveChannel<E>.onReceiveCatching(block: suspend (ChannelRes
 
 public fun <E, R> Channel<E>.onSend(element: E, block: suspend (Channel<E>) -> R) {
     currentSelectBuilder<R>().registerClause({ token ->
-        val status = __kkSelectPollSend(this, token, element)
-        if (status == 1 || status == 2) throw IllegalStateException("Channel was closed")
-        status == 0
+        selectSendReady(__kkSelectPollSend(this, token, element))
     }) { block(this) }
 }
 
 public fun <E, R> SendChannel<E>.onSend(element: E, block: suspend (SendChannel<E>) -> R) {
     currentSelectBuilder<R>().registerClause({ token ->
-        val status = __kkSelectPollSend(this, token, element)
-        if (status == 1 || status == 2) throw IllegalStateException("Channel was closed")
-        status == 0
+        selectSendReady(__kkSelectPollSend(this, token, element))
     }) { block(this) }
 }
 
 public val Channel<*>.onSend: SelectClause2<Any?, Channel<*>>
     get() = SelectClause2Impl({ token, value ->
-        val status = __kkSelectPollSend(this, token, value)
-        if (status == 1 || status == 2) throw IllegalStateException("Channel was closed")
-        status == 0
+        selectSendReady(__kkSelectPollSend(this, token, value))
     }, { this })
 
 public val SendChannel<*>.onSend: SelectClause2<Any?, SendChannel<*>>
     get() = SelectClause2Impl({ token, value ->
-        val status = __kkSelectPollSend(this, token, value)
-        if (status == 1 || status == 2) throw IllegalStateException("Channel was closed")
-        status == 0
+        selectSendReady(__kkSelectPollSend(this, token, value))
     }, { this })
 
 public val Deferred<*>.onAwait: SelectClause1<Any?>

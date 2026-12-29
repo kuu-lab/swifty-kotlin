@@ -51,9 +51,13 @@ struct MutableMapMemberSourceContractTests {
             guard let range = ast.arena.exprRange(id),
                   !ctx.sourceManager.path(of: range.start.file).hasPrefix("__bundled_"),
                   case let .memberCall(_, name, _, _, _) = expr,
-                  ["put", "putAll", "remove", "clear"].contains(ctx.interner.resolve(name)),
-                  let binding = sema.bindings.callBinding(for: id)
+                  ["put", "putAll", "remove", "clear"].contains(ctx.interner.resolve(name))
             else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            if ctx.interner.resolve(name) == "remove" {
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.parameterTypes.count == 1)
+            }
             #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == owner)
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
             calls.insert(ctx.interner.resolve(name))

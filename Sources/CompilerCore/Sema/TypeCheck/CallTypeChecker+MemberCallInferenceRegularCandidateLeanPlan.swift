@@ -25,7 +25,14 @@ extension CallTypeChecker {
             : []
 
         var catalog = candidates
-        for candidate in genericRangeCandidates where !catalog.contains(candidate) {
+        // Retain duplicate original rows, and encode every reference to the
+        // first occurrence just as firstIndex(of:) did.
+        var firstCatalogIndices: [SymbolID: Int] = [:]
+        for (index, candidate) in candidates.enumerated() where firstCatalogIndices[candidate] == nil {
+            firstCatalogIndices[candidate] = index
+        }
+        for candidate in genericRangeCandidates where firstCatalogIndices[candidate] == nil {
+            firstCatalogIndices[candidate] = catalog.count
             catalog.append(candidate)
         }
 
@@ -41,8 +48,8 @@ extension CallTypeChecker {
             UInt64(catalog.count),
         ]
         words.append(contentsOf: floatingRangeArguments.map { $0 ? 1 : 0 })
-        words.append(contentsOf: candidates.map { UInt64(catalog.firstIndex(of: $0)!) })
-        words.append(contentsOf: genericRangeCandidates.map { UInt64(catalog.firstIndex(of: $0)!) })
+        words.append(contentsOf: candidates.map { UInt64(firstCatalogIndices[$0]!) })
+        words.append(contentsOf: genericRangeCandidates.map { UInt64(firstCatalogIndices[$0]!) })
 
         for candidate in catalog {
             let symbols = request.sema.symbols

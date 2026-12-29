@@ -5,6 +5,66 @@ import Testing
 @Suite
 struct RangeMembershipOverloadResolutionTests {
     @Test
+    func declarationValueMarkPropagationRetainsIndividualFacts() {
+        let bindings = BindingTable()
+        let types = TypeSystem()
+        let complete = ExprID(rawValue: 0)
+        let symbol = SymbolID(rawValue: 1)
+        bindings.markRangeExpr(complete)
+        bindings.markCharRangeExpr(complete)
+        bindings.markUIntRangeExpr(complete)
+        bindings.markULongRangeExpr(complete)
+        bindings.bindFloatingPointRangeElementType(types.doubleType, forExpr: complete, endExclusive: true)
+        bindings.markCollectionExpr(complete)
+        bindings.bindFlowElementType(types.intType, forExpr: complete)
+        bindings.bindDeferredElementType(types.stringType, forExpr: complete)
+
+        bindings.propagateValueMarks(from: complete, to: symbol)
+        #expect(bindings.isRangeSymbol(symbol))
+        #expect(bindings.isCharRangeSymbol(symbol))
+        #expect(bindings.isUIntRangeSymbol(symbol))
+        #expect(bindings.isULongRangeSymbol(symbol))
+        #expect(bindings.isFloatingPointRangeSymbol(symbol))
+        #expect(bindings.isOpenFloatingPointRangeSymbol(symbol))
+        #expect(bindings.floatingPointRangeElementType(forSymbol: symbol) == types.doubleType)
+        #expect(bindings.isCollectionSymbol(symbol))
+        #expect(bindings.isFlowSymbol(symbol))
+        #expect(bindings.flowElementType(forSymbol: symbol) == types.intType)
+        #expect(bindings.deferredElementType(forSymbol: symbol) == types.stringType)
+
+        let incomplete = ExprID(rawValue: 2)
+        let unmarked = SymbolID(rawValue: 3)
+        bindings.markCharRangeExpr(incomplete)
+        bindings.markFloatingPointRangeExpr(incomplete)
+        bindings.markFlowExpr(incomplete)
+        bindings.propagateValueMarks(from: incomplete, to: unmarked)
+        #expect(!bindings.isRangeSymbol(unmarked))
+        #expect(!bindings.isCharRangeSymbol(unmarked))
+        #expect(!bindings.isFloatingPointRangeSymbol(unmarked))
+        #expect(bindings.isFlowSymbol(unmarked))
+        #expect(bindings.flowElementType(forSymbol: unmarked) == nil)
+        #expect(!bindings.isCollectionSymbol(unmarked))
+        #expect(bindings.deferredElementType(forSymbol: unmarked) == nil)
+
+        bindings.propagateValueMarks(from: incomplete, to: unmarked, treatAsRange: true)
+        #expect(bindings.isRangeSymbol(unmarked))
+        #expect(bindings.isCharRangeSymbol(unmarked))
+        #expect(bindings.isFloatingPointRangeSymbol(unmarked))
+        #expect(bindings.floatingPointRangeElementType(forSymbol: unmarked) == nil)
+
+        bindings.propagateValueMarks(from: incomplete, to: symbol, treatAsRange: true)
+        #expect(bindings.isOpenFloatingPointRangeSymbol(symbol))
+        #expect(bindings.floatingPointRangeElementType(forSymbol: symbol) == types.doubleType)
+        #expect(bindings.flowElementType(forSymbol: symbol) == types.intType)
+        #expect(bindings.deferredElementType(forSymbol: symbol) == types.stringType)
+
+        bindings.bindFloatingPointRangeElementType(types.floatType, forExpr: incomplete)
+        bindings.propagateValueMarks(from: incomplete, to: symbol, treatAsRange: true)
+        #expect(!bindings.isOpenFloatingPointRangeSymbol(symbol))
+        #expect(bindings.floatingPointRangeElementType(forSymbol: symbol) == types.floatType)
+    }
+
+    @Test
     func contextualizesUnsignedLiteralsForTheNominalMemberWithoutDiscardingCrossWidthOverloads() throws {
         let ctx = try semaContext(from: [
             """
@@ -39,11 +99,20 @@ struct RangeMembershipOverloadResolutionTests {
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             let parameterType = try #require(signature.parameterTypes.first)
             #expect(binding.parameterMapping == [0: 0])
+            #expect(signature.returnType == sema.types.booleanType)
+            let expectedResult: TypeID
+            if case .safeMemberCall = expression {
+                expectedResult = sema.types.makeNullable(sema.types.booleanType)
+            } else {
+                expectedResult = sema.types.booleanType
+            }
+            #expect(sema.bindings.exprType(for: id) == expectedResult)
             parameterTypes.append(parameterType)
             let parameterSymbol = try #require(signature.valueParameterSymbols.first)
             let parameter = try #require(sema.symbols.symbol(parameterSymbol))
             parameterNames.append(ctx.interner.resolve(parameter.name))
         }
+        #expect(parameterTypes.count == 4)
         #expect(parameterTypes.filter { $0 == sema.types.ulongType }.count == 2)
         #expect(parameterTypes.filter { $0 == sema.types.uintType }.count == 2)
         #expect(parameterNames.filter { $0 == "marker" }.count == 1)
@@ -68,6 +137,7 @@ struct RangeMembershipOverloadResolutionTests {
         let ast = try #require(ctx.ast)
         let name = ctx.interner.intern("contains")
         var boundParameters: [String: TypeID] = [:]
+        var boundCount = 0
         for (index, expression) in ast.arena.exprs.enumerated() {
             guard case let .memberCall(_, callee, _, _, _) = expression, callee == name else { continue }
             let id = ExprID(rawValue: Int32(index))
@@ -77,8 +147,13 @@ struct RangeMembershipOverloadResolutionTests {
             let parameterSymbol = try #require(signature.valueParameterSymbols.first)
             let parameter = try #require(sema.symbols.symbol(parameterSymbol))
             #expect(binding.parameterMapping == [0: 0])
+            #expect(signature.returnType == sema.types.booleanType)
             boundParameters[ctx.interner.resolve(parameter.name)] = parameterType
+            #expect(signature.parameterTypes == [parameterType])
+            #expect(sema.bindings.exprType(for: id) == sema.types.booleanType)
+            boundCount += 1
         }
+        #expect(boundCount == 2)
         #expect(boundParameters == ["marker": sema.types.intType, "value": sema.types.longType])
     }
 

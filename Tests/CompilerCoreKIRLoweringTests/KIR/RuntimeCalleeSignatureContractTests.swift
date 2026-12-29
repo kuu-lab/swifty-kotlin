@@ -54,6 +54,44 @@ struct RuntimeFactorySignatureTests {
         #expect(!lowerer.runtimeExternalOmitsObjectReceiver(constructor, sema: fixture.sema))
     }
 
+    @Test(arguments: ["list", "primitive", "reference", "missing", "nonVararg", "bridgeWithoutList"])
+    func defaultStubVarargSlotKeepsSelectedStorageAndForwarding(route: String) throws {
+        let f = makeKIRDirectLoweringFixture()
+        let function = defineSemanticSymbol(in: f, kind: .function, fqName: ["probe"])
+        let parameter = defineSemanticSymbol(in: f, kind: .valueParameter, fqName: ["probe", "values"])
+        let input = route == "primitive" ? f.types.intType : f.types.stringType
+        var expected = input
+        if route == "primitive" || route == "list" || route == "bridgeWithoutList" {
+            f.symbols.setExternalLinkName("external_probe", for: function)
+        }
+        if route == "primitive" {
+            _ = defineSemanticSymbol(in: f, kind: .interface, fqName: ["kotlin", "collections", "List"])
+            _ = defineSemanticSymbol(in: f, kind: .class, fqName: ["kotlin", "Array"])
+            let array = defineSemanticSymbol(in: f, kind: .class, fqName: ["kotlin", "IntArray"])
+            expected = f.types.make(.classType(ClassType(classSymbol: array)))
+        } else if route == "reference" || route == "nonVararg" || route == "bridgeWithoutList" {
+            let array = defineSemanticSymbol(in: f, kind: .class, fqName: ["kotlin", "Array"])
+            if route != "nonVararg" { expected = f.types.make(.classType(ClassType(classSymbol: array, args: [.out(input)]))) }
+        } else if route == "list" {
+            _ = defineSemanticSymbol(in: f, kind: .class, fqName: ["kotlin", "Array"])
+            let list = defineSemanticSymbol(in: f, kind: .interface, fqName: ["kotlin", "collections", "List"])
+            expected = f.types.make(.classType(ClassType(classSymbol: list, args: [.invariant(input)])))
+        }
+        let signature = FunctionSignature(parameterTypes: [input], returnType: f.types.unitType,
+            valueParameterSymbols: [parameter], valueParameterIsVararg: route == "nonVararg" ? [] : [true])
+        f.symbols.setFunctionSignature(signature, for: function)
+        let id = f.driver.callSupportLowerer.generateDefaultStubFunction(originalSymbol: function,
+            originalName: f.interner.intern("probe"), signature: signature, defaultExpressions: [],
+            ast: f.ast, sema: f.sema, arena: f.kirArena, interner: f.interner, propertyConstantInitializers: [:])
+        guard case let .function(stub)? = f.kirArena.decl(id) else { Issue.record("Expected a default stub"); return }
+        let slot = try #require(stub.params.first)
+        #expect(slot.symbol == parameter && slot.type == expected)
+        let call = try #require(kirCalls(in: stub.body).first { $0.symbol == function })
+        let argument = try #require(call.arguments.first)
+        #expect(call.arguments.count == 1 && f.kirArena.exprType(argument) == expected)
+        #expect(f.kirArena.expr(argument) == .symbolRef(parameter))
+    }
+
     @Test
     func emittedCallsOmitOnlyTheReceiversAbsentFromTheABI() throws {
         let context = try semaContext(from: """

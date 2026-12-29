@@ -56,7 +56,10 @@ def main():
             manifest = json.loads(args.manifest.read_text(encoding="utf-8"),
                                   object_pairs_hook=unique_manifest_keys)
             pins.append(manifest["master"])
-            for node in manifest["nodes"]:
+            nodes = manifest["nodes"]
+            if not isinstance(nodes, list) or not nodes:
+                raise ValueError("nodes must be a nonempty list")
+            for node in nodes:
                 pins.extend(node[key] for key in ("parent_head", "head", "merge_base"))
             if not all(isinstance(oid, str) and OID.fullmatch(oid) for oid in pins):
                 raise ValueError("manifest pins must be full lowercase object IDs")

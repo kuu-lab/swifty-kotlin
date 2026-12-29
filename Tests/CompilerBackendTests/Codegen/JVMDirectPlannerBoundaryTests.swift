@@ -2,6 +2,27 @@
 import Testing
 
 @Suite
+struct JVMOverloadsPartitionTests {
+    @Test
+    func allSmallDefaultPatternsPreserveOrderedPartitions() throws {
+        for count in 0 ... 4 {
+            for mask in 0 ..< (1 << count) {
+                let defaults = (0 ..< count).map { mask & (1 << $0) != 0 }
+                let plans = try #require(LeanParser.jvmOverloadsPlans(defaults: defaults))
+                let positions = defaults.indices.filter { defaults[$0] }
+                let thresholds = Array(positions.reversed())
+                try #require(plans.count == thresholds.count)
+                for (plan, threshold) in zip(plans, thresholds) {
+                    let omitted = positions.filter { $0 >= threshold }
+                    #expect(plan.omitted == omitted)
+                    #expect(plan.kept == defaults.indices.filter { !omitted.contains($0) })
+                }
+            }
+        }
+    }
+}
+
+@Suite
 struct JVMClasspathDefaultTests {
     private func method(
         count: Int = 1, isStatic: Bool = false, receiver: Bool = false,
@@ -120,6 +141,47 @@ struct JVMContextResolutionTests {
     func missingValueExhaustsOnlyApplicableCandidates() {
         expectResolution(bound: false, available: [], probes: [.implicit(2), .implicit(1), .implicit(0)],
                          winner: nil)
+    }
+
+    @Test
+    func implicitReceiverAndPropertyRawDecisionsPreserveWireTags() {
+        typealias Planner = LeanJVMImplicitReceiverProperty
+        let receivers: [Planner.ReceiverDecision] = [
+            .none, .runtimeClass, .contextual, .extensionReceiver, .instance, .missingReceiver,
+        ]
+        let actions: [Planner.ActionDecision] = [
+            .none, .runtimeJavaClass, .textLength, .characterCode, .arraySize, .mapSize, .collectionSize,
+        ]
+        for raw in UInt8.min ... UInt8.max {
+            let index = Int(raw)
+            let receiver = Planner.ReceiverDecision(rawValue: raw)
+            let action = Planner.ActionDecision(rawValue: raw)
+            #expect(receiver == (receivers.indices.contains(index) ? receivers[index] : nil))
+            #expect(action == (actions.indices.contains(index) ? actions[index] : nil))
+        }
+
+        let receiverMasks = [127, 126, 120, 104, 72, 8]
+        for (mask, expected) in zip(receiverMasks, receivers) {
+            #expect(Planner.receiver(
+                localShadow: mask & 1 != 0, specialJavaClass: mask & 2 != 0,
+                specialReceiverAvailable: mask & 4 != 0, memberNameMatches: mask & 8 != 0,
+                contextualReceiverAvailable: mask & 16 != 0, extensionReceiverAvailable: mask & 32 != 0,
+                thisReceiverAvailable: mask & 64 != 0
+            ) == expected)
+        }
+        let propertyCases: [(String, Planner.JavaClassDeclaration, Int)] = [
+            ("javaClass", .other, 0), ("javaClass", .canonical, 0),
+            ("length", .unknown, 1), ("code", .unknown, 2),
+            ("size", .unknown, 28), ("size", .unknown, 24), ("size", .unknown, 16),
+        ]
+        for ((property, declaration, mask), expected) in zip(propertyCases, actions) {
+            #expect(Planner.action(
+                property: property, javaClassDeclaration: declaration,
+                receiverIsText: mask & 1 != 0, receiverIsChar: mask & 2 != 0,
+                receiverIsArray: mask & 4 != 0, receiverIsMap: mask & 8 != 0,
+                receiverIsCollection: mask & 16 != 0
+            ) == expected)
+        }
     }
 
     private func expectResolution(
@@ -336,5 +398,43 @@ struct JVMUnsignedConversionPolicyTests {
                 for: use, valueType: boxedArray, hasInlineContinuation: inlineContinuation
             ) == nil)
         }
+    }
+}
+
+@Suite
+struct JVMOverloadsPlannerBoundaryTests {
+    @Test
+    func mixedDefaultsKeepRequiredParametersAndWrapperOrder() throws {
+        let plans = try #require(LeanParser.jvmOverloadsPlans(defaults: [true, false, true, false, true]))
+        let kept = plans.map { $0.kept }
+        let omitted = plans.map { $0.omitted }
+        #expect(kept == [[0, 1, 2, 3], [0, 1, 3], [1, 3]])
+        #expect(omitted == [[4], [2, 4], [0, 2, 4]])
+        #expect(LeanParser.jvmOverloadsPlans(defaults: [])?.isEmpty == true)
+        #expect(LeanParser.jvmOverloadsPlans(defaults: [false, false])?.isEmpty == true)
+    }
+
+    @Test
+    func plannerCapacityAtMaximumValueParameterCount() throws {
+        let parameterCount = 255
+        let plans = try #require(LeanParser.jvmOverloadsPlans(
+            defaults: Array(repeating: true, count: parameterCount)
+        ))
+        try #require(plans.count == parameterCount)
+        for (index, plan) in plans.enumerated() {
+            let threshold = parameterCount - 1 - index
+            #expect(plan.kept == Array(0 ..< threshold))
+            #expect(plan.omitted == Array(threshold ..< parameterCount))
+        }
+        let noDefaults = try #require(LeanParser.jvmOverloadsPlans(
+            defaults: Array(repeating: false, count: parameterCount)
+        ))
+        #expect(noDefaults.isEmpty)
+    }
+
+    @Test(arguments: [256, 1_000])
+    func rejectsExcessiveValueParameterCounts(count: Int) {
+        #expect(LeanParser.jvmOverloadsPlans(defaults: Array(repeating: true, count: count)) == nil)
+        #expect(LeanParser.jvmOverloadsPlans(defaults: Array(repeating: false, count: count)) == nil)
     }
 }

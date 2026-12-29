@@ -41,9 +41,7 @@ extension CallTypeChecker {
         var resultType: TypeID
         var sourceBackedSequenceAggregateTypeArguments: [TypeID]?
         var sourceBackedIterableAggregateTypeArguments: [TypeID]?
-        var sourceBackedIterableAggregateMatchingParameterTypes: [TypeID]?
         var didReturnNil = false
-        var foldAccumulatorType: TypeID?
 
         init(
             checker: CallTypeChecker,
@@ -209,15 +207,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             boundType: boundType,
             sema: sema
         )
-    }
-
-    func bindCallAndResolveReturnType(
-        _ id: ExprID,
-        chosen: SymbolID,
-        resolved: ResolvedCall,
-        sema: SemaModule
-    ) -> TypeID {
-        checker.bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
     }
 
     func isCollectionLikeType(

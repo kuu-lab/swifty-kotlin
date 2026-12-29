@@ -149,8 +149,7 @@ struct TypeCheckHelpers {
                     return false
                 }
             }
-            .sorted { $0.rawValue < $1.rawValue }
-        guard let symbolID = candidates.first else {
+        guard let symbolID = candidates.min(by: { $0.rawValue < $1.rawValue }) else {
             return nil
         }
         // Source-backed Deferred is generic (`Deferred<out T>`). An empty
@@ -219,6 +218,29 @@ struct TypeCheckHelpers {
         }
     }
 
+    private enum DirectRangeKind {
+        case interface
+        case concrete
+    }
+
+    private func directRangeKind(
+        named name: InternedString,
+        knownNames: KnownCompilerNames
+    ) -> DirectRangeKind? {
+        switch name {
+        case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange:
+            return .interface
+        case knownNames.intRange, knownNames.intProgression,
+             knownNames.longRange, knownNames.longProgression,
+             knownNames.uintRange, knownNames.uintProgression,
+             knownNames.ulongRange, knownNames.ulongProgression,
+             knownNames.charRange, knownNames.charProgression:
+            return .concrete
+        default:
+            return nil
+        }
+    }
+
     func isRangeLikeType(
         _ type: TypeID,
         sema: SemaModule,
@@ -231,17 +253,7 @@ struct TypeCheckHelpers {
         guard symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] else {
             return false
         }
-        switch symbol.name {
-        case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange,
-             knownNames.intRange, knownNames.intProgression,
-             knownNames.longRange, knownNames.longProgression,
-             knownNames.uintRange, knownNames.uintProgression,
-             knownNames.ulongRange, knownNames.ulongProgression,
-             knownNames.charRange, knownNames.charProgression:
-            return true
-        default:
-            return false
-        }
+        return directRangeKind(named: symbol.name, knownNames: knownNames) != nil
     }
 
     func rangeLikeDeclaredElementType(
@@ -372,18 +384,12 @@ struct TypeCheckHelpers {
             return false
         }
         let knownNames = KnownCompilerNames(interner: interner)
-        if symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] {
-            switch symbol.name {
-            case knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange:
-                return true
-            case knownNames.intRange, knownNames.intProgression,
-                 knownNames.longRange, knownNames.longProgression,
-                 knownNames.uintRange, knownNames.uintProgression,
-                 knownNames.ulongRange, knownNames.ulongProgression,
-                 knownNames.charRange, knownNames.charProgression:
-                return false
-            default:
-                break
+        if symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name],
+           let kind = directRangeKind(named: symbol.name, knownNames: knownNames)
+        {
+            switch kind {
+            case .interface: return true
+            case .concrete: return false
             }
         }
         for interface in [knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange] {
@@ -409,17 +415,11 @@ struct TypeCheckHelpers {
         if isRangeExpr, isCharRangeExpr, iterableType == sema.types.intType {
             return sema.types.charType
         }
-        if isRangeExpr, iterableType == sema.types.intType {
-            return sema.types.intType
-        }
-        if isRangeExpr, iterableType == sema.types.longType {
-            return sema.types.longType
-        }
-        if isRangeExpr, iterableType == sema.types.uintType {
-            return sema.types.uintType
-        }
-        if isRangeExpr, iterableType == sema.types.ulongType {
-            return sema.types.ulongType
+        if isRangeExpr,
+           iterableType == sema.types.intType || iterableType == sema.types.longType
+               || iterableType == sema.types.uintType || iterableType == sema.types.ulongType
+        {
+            return iterableType
         }
         if let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner) {
             return element
@@ -827,6 +827,12 @@ struct TypeCheckHelpers {
         guard let typeRef = ast.arena.typeRef(typeRefID) else {
             return sema.types.errorType
         }
+        func resolveChild(_ ref: TypeRefID) -> TypeID {
+            resolveTypeRef(
+                ref, ast: ast, sema: sema, interner: interner, scope: scope,
+                diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange
+            )
+        }
         switch typeRef {
         case .named, .qualifiedNamed:
             guard let namedType = typeRef.namedType else {
@@ -1143,12 +1149,10 @@ struct TypeCheckHelpers {
 
         case let .functionType(contextReceiverRefIDs, receiverRefID, paramRefIDs, returnRefID, isSuspend, nullable):
             let nullability: Nullability = nullable ? .nullable : .nonNull
-            let contextReceiverTypes = contextReceiverRefIDs.map {
-                resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange)
-            }
-            let receiverType: TypeID? = receiverRefID.flatMap { resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange) }
-            let paramTypes = paramRefIDs.map { resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange) }
-            let returnType = resolveTypeRef(returnRefID, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange)
+            let contextReceiverTypes = contextReceiverRefIDs.map(resolveChild)
+            let receiverType: TypeID? = receiverRefID.map(resolveChild)
+            let paramTypes = paramRefIDs.map(resolveChild)
+            let returnType = resolveChild(returnRefID)
             return sema.types.make(.functionType(FunctionType(
                 contextReceivers: contextReceiverTypes,
                 receiver: receiverType,
@@ -1159,11 +1163,11 @@ struct TypeCheckHelpers {
             )))
 
         case let .intersection(partRefs):
-            let partTypes = partRefs.map { resolveTypeRef($0, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange) }
+            let partTypes = partRefs.map(resolveChild)
             return sema.types.make(.intersection(partTypes))
 
         case let .annotated(base, annotations):
-            let baseType = resolveTypeRef(base, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange)
+            let baseType = resolveChild(base)
             return ExtensionFunctionTypeSupport.normalizeAnnotatedType(
                 baseType: baseType,
                 annotations: annotations,
@@ -1234,14 +1238,20 @@ struct TypeCheckHelpers {
         inferenceContext: TypeInferenceContext? = nil,
         usageRange: SourceRange? = nil
     ) -> [TypeArg] {
-        argRefs.map { argRef in
+        func resolveChild(_ ref: TypeRefID) -> TypeID {
+            resolveTypeRef(
+                ref, ast: ast, sema: sema, interner: interner, scope: scope,
+                diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange
+            )
+        }
+        return argRefs.map { argRef in
             switch argRef {
             case let .invariant(innerRef):
-                .invariant(resolveTypeRef(innerRef, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange))
+                .invariant(resolveChild(innerRef))
             case let .out(innerRef):
-                .out(resolveTypeRef(innerRef, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange))
+                .out(resolveChild(innerRef))
             case let .in(innerRef):
-                .in(resolveTypeRef(innerRef, ast: ast, sema: sema, interner: interner, scope: scope, diagnostics: diagnostics, inferenceContext: inferenceContext, usageRange: usageRange))
+                .in(resolveChild(innerRef))
             case .star:
                 .star
             }

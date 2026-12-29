@@ -101,6 +101,39 @@ struct CaptureAnalyzer {
             }
         }
 
+        func visitMembers(
+            functions: [DeclID],
+            properties: [DeclID],
+            includingDelegateExpressions: Bool
+        ) {
+            for memberFunctionID in functions {
+                guard let memberDecl = ast.arena.decl(memberFunctionID),
+                      case let .funDecl(memberFunction) = memberDecl
+                else {
+                    continue
+                }
+                visitBody(memberFunction.body)
+            }
+            for propertyID in properties {
+                guard let propertyDecl = ast.arena.decl(propertyID),
+                      case let .propertyDecl(property) = propertyDecl
+                else {
+                    continue
+                }
+                if let initializer = property.initializer {
+                    visit(initializer)
+                }
+                if includingDelegateExpressions, let delegateExpression = property.delegateExpression {
+                    visit(delegateExpression)
+                }
+                for accessorBody in [property.getter?.body, property.setter?.body, property.delegateBody] {
+                    if let accessorBody {
+                        visitBody(accessorBody)
+                    }
+                }
+            }
+        }
+
         /// KUU-555: a named local nominal's captured outer locals are
         /// stored into instance fields at its construction site —
         /// which runs in whatever enclosing scope contains this decl —
@@ -141,29 +174,11 @@ struct CaptureAnalyzer {
             for argExpr in constructorArgExprs {
                 visit(argExpr)
             }
-            for memberFunctionID in memberFunctionDecls {
-                guard let memberDecl = ast.arena.decl(memberFunctionID),
-                      case let .funDecl(memberFunction) = memberDecl
-                else {
-                    continue
-                }
-                visitBody(memberFunction.body)
-            }
-            for propertyID in memberPropertyDecls {
-                guard let propertyDecl = ast.arena.decl(propertyID),
-                      case let .propertyDecl(property) = propertyDecl
-                else {
-                    continue
-                }
-                if let initializer = property.initializer {
-                    visit(initializer)
-                }
-                for accessorBody in [property.getter?.body, property.setter?.body, property.delegateBody] {
-                    if let accessorBody {
-                        visitBody(accessorBody)
-                    }
-                }
-            }
+            visitMembers(
+                functions: memberFunctionDecls,
+                properties: memberPropertyDecls,
+                includingDelegateExpressions: false
+            )
             for initBlock in initBlocks {
                 visitBody(initBlock)
             }
@@ -454,32 +469,11 @@ struct CaptureAnalyzer {
                 for delegateExpr in objectDecl.superTypeEntries.compactMap(\.delegateExpression) {
                     visit(delegateExpr)
                 }
-                for memberFunctionID in objectDecl.memberFunctions {
-                    guard let memberDecl = ast.arena.decl(memberFunctionID),
-                          case let .funDecl(memberFunction) = memberDecl
-                    else {
-                        continue
-                    }
-                    visitBody(memberFunction.body)
-                }
-                for propertyID in objectDecl.memberProperties {
-                    guard let propertyDecl = ast.arena.decl(propertyID),
-                          case let .propertyDecl(property) = propertyDecl
-                    else {
-                        continue
-                    }
-                    if let initializer = property.initializer {
-                        visit(initializer)
-                    }
-                    if let delegateExpression = property.delegateExpression {
-                        visit(delegateExpression)
-                    }
-                    for accessorBody in [property.getter?.body, property.setter?.body, property.delegateBody] {
-                        if let accessorBody {
-                            visitBody(accessorBody)
-                        }
-                    }
-                }
+                visitMembers(
+                    functions: objectDecl.memberFunctions,
+                    properties: objectDecl.memberProperties,
+                    includingDelegateExpressions: true
+                )
                 for initBlock in objectDecl.initBlocks {
                     visitBody(initBlock)
                 }

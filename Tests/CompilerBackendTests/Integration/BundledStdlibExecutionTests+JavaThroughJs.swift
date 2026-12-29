@@ -16,6 +16,9 @@ extension BundledStdlibExecutionTests {
             [x,y,z]
             3
             1;2.3;4
+            joiner-charseq:true:[ab|abc|null|]
+            joiner-trace:one,two:2:0
+            joiner-throw:trace:one,two:3:0
 
             """,
             allowDefaultStdlibLibrary: false

@@ -164,4 +164,58 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             bad.unlink()
 PYFILES
+# Self aliases must not recursively invoke the harness. A Bash startup
+# depth guard makes the old failure finite even in parallel mode.
+python3 - "$scripts" <<'PYSELF'
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    own = root / "test_all.sh"
+    shutil.copy(Path(sys.argv[1]) / "test_all.sh", own)
+    alias = root / "test_self_alias.sh"
+    alias.symlink_to(own)
+    (root / "test_01_good.sh").write_text("echo first-output\n")
+    (root / "good-target").write_text("echo linked-output\n")
+    (root / "test_02_link.sh").symlink_to(root / "good-target")
+    guard = root / "depth-guard"
+    trace = root / "trace"
+    guard.write_text(
+        'export RECURSION_DEPTH=$((${RECURSION_DEPTH:-0}+1))\n'
+        'printf "%s:%s\\n" "$RECURSION_DEPTH" "$0" >> "$TRACE"\n'
+        'if ((RECURSION_DEPTH > 3)); then exit 23; fi\n'
+    )
+    expected = ("=== test_01_good.sh\nfirst-output\n"
+                "=== test_02_link.sh\nlinked-output\n"
+                "\nSummary: passed=2 failed=0\n")
+    for entry in (own, alias):
+        for jobs in (1, 2):
+            trace.write_text("")
+            with subprocess.Popen(
+                ["bash", str(entry)],
+                env={**os.environ, "BASH_ENV": str(guard), "TRACE": str(trace),
+                     "RECURSION_DEPTH": "0", "KSWIFTK_SCRIPT_TEST_JOBS": str(jobs), "LC_ALL": "C"},
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, start_new_session=True,
+            ) as child:
+                try:
+                    output, _ = child.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.communicate()
+                    raise AssertionError("runner self alias blocked") from None
+            events = trace.read_text().splitlines()
+            assert (child.returncode, output) == (0, expected), (jobs, entry, output, events)
+            assert len(events) == 3 and events[0] == "1:" + str(entry), events
+            assert set(events[1:]) == {
+                "2:" + str(root / "test_01_good.sh"), "2:" + str(root / "test_02_link.sh")
+            }, events
+print("PASS only the runner's own identity is excluded in both modes and alias entry")
+PYSELF
 echo 'test_all regression runner: PASS'

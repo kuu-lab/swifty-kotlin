@@ -23,7 +23,8 @@ public class StackTraceElement(
     public override fun toString(): String {
         val text = frameText
         if (text != null) return text
-        val location = if (fileNameValue == null) "Unknown Source"
+        val location = if (lineNumberValue == -2) "Native Method"
+        else if (fileNameValue == null) "Unknown Source"
         else if (lineNumberValue >= 0) fileNameValue + ":" + lineNumberValue
         else fileNameValue
         return declaringClassName + "." + methodNameValue + "(" + location + ")"

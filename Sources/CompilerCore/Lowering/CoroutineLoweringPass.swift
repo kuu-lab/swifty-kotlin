@@ -15,6 +15,19 @@ final class CoroutineLoweringPass: LoweringPass {
         }
     }
 
+    private struct UniqueSuspendTargets<Key: Hashable> {
+        private(set) var targets: [Key: LoweredSuspendFunction] = [:]
+        private var ambiguous: Set<Key> = []
+
+        mutating func insert(_ target: LoweredSuspendFunction, for key: Key) {
+            guard !ambiguous.contains(key) else { return }
+            if targets.updateValue(target, forKey: key) != nil {
+                targets.removeValue(forKey: key)
+                ambiguous.insert(key)
+            }
+        }
+    }
+
     func shouldRun(module: KIRModule, ctx: KIRContext) -> Bool {
         module.ensureFeaturesScanned()
         if module.features.contains(.hasSuspendFunction) { return true }
@@ -204,8 +217,8 @@ final class CoroutineLoweringPass: LoweringPass {
         var interceptionTransparentSymbols: Set<SymbolID> = []
         var continuationTypeByLoweredSymbol: [SymbolID: TypeID] = [:]
         var suspendFunctionArityBySymbol: [SymbolID: Int] = [:]
-        var loweredByNameBuckets: [InternedString: [(name: InternedString, symbol: SymbolID)]] = [:]
-        var loweredByNameArityBuckets: [SuspendCallLookupKey: [(name: InternedString, symbol: SymbolID)]] = [:]
+        var uniqueByName = UniqueSuspendTargets<InternedString>()
+        var uniqueByNameArity = UniqueSuspendTargets<SuspendCallLookupKey>()
         var existingSymbolFQNames: Set<[InternedString]> = Set(ctx.sema?.symbols.allSymbols().lazy.map(\.fqName) ?? [])
 
         for suspendFunction in suspendFunctions {
@@ -308,9 +321,9 @@ final class CoroutineLoweringPass: LoweringPass {
             loweredBySymbol[suspendFunction.symbol] = lowered
             continuationTypeByLoweredSymbol[loweredSymbol] = continuationType
             suspendFunctionArityBySymbol[loweredSymbol] = suspendFunction.params.count
-            loweredByNameBuckets[suspendFunction.name, default: []].append(lowered)
+            uniqueByName.insert(lowered, for: suspendFunction.name)
             let byNameArityKey = SuspendCallLookupKey(name: suspendFunction.name, arity: suspendFunction.params.count)
-            loweredByNameArityBuckets[byNameArityKey, default: []].append(lowered)
+            uniqueByNameArity.insert(lowered, for: byNameArityKey)
             if let loweredSemaSymbol {
                 updateLoweredFunctionSignatureIfPossible(
                     loweredSymbol: loweredSemaSymbol,
@@ -346,22 +359,12 @@ final class CoroutineLoweringPass: LoweringPass {
             using: launcherThunkContext
         )
 
-        let loweredByUniqueName = loweredByNameBuckets.reduce(into: [InternedString: (name: InternedString, symbol: SymbolID)]()) { partial, entry in
-            guard entry.value.count == 1, let value = entry.value.first else {
-                return
-            }
-            partial[entry.key] = value
-        }
+        let loweredByUniqueName = uniqueByName.targets
         var originalByLoweredName: [InternedString: (original: SymbolID, lowered: LoweredSuspendFunction)] = [:]
         for (original, lowered) in loweredBySymbol {
             originalByLoweredName[lowered.name] = (original: original, lowered: lowered)
         }
-        let loweredByUniqueNameArity = loweredByNameArityBuckets.reduce(into: [SuspendCallLookupKey: (name: InternedString, symbol: SymbolID)]()) { partial, entry in
-            guard entry.value.count == 1, let value = entry.value.first else {
-                return
-            }
-            partial[entry.key] = value
-        }
+        let loweredByUniqueNameArity = uniqueByNameArity.targets
         let continuationFactory = ctx.interner.intern("kk_coroutine_continuation_new")
         let runtimeCreateCoroutineUninterceptedCallee = ctx.interner.intern("kk_create_coroutine_unintercepted")
         let runtimeStartCoroutineUninterceptedOrReturnCallee = ctx.interner.intern("kk_start_coroutine_unintercepted_or_return")

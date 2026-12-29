@@ -1,9 +1,14 @@
+import java.math.MathContext
+import java.math.RoundingMode
 import java.util.Random as JavaRandom
+import kotlin.concurrent.getOrSet
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.random.Random
 import kotlin.random.asJavaRandom
+import java.util.EnumSet
+import java.util.EnumSet as ModifierSet
 import kotlin.random.asKotlinRandom
 import kotlin.random.nextUBytes
 import kotlin.random.nextUInt
@@ -12,8 +17,26 @@ import kotlin.ranges.UIntRange
 import kotlin.ranges.ULongRange
 import kotlin.time.Instant
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.milliseconds
+import java.util.StringJoiner
+import java.util.Properties
+
+// KUU-3400: primitive numeric conversions to BigDecimal.
+private fun case_kuu3400_primitive_to_big_decimal() {
+    println(Int.MIN_VALUE.toBigDecimal())
+    println(Int.MAX_VALUE.toBigDecimal())
+    println(Long.MIN_VALUE.toBigDecimal())
+    println(Long.MAX_VALUE.toBigDecimal())
+    println(1.5.toBigDecimal())
+    println(0.1.toBigDecimal())
+    println(12345.toBigDecimal(MathContext(3, RoundingMode.HALF_UP)))
+    println(12345L.toBigDecimal(MathContext(3, RoundingMode.DOWN)))
+    println(1.235.toBigDecimal(MathContext(3, RoundingMode.HALF_EVEN)))
+    println(999.toBigDecimal(MathContext(2, RoundingMode.HALF_UP)))
+    println(0.1.toBigDecimal(MathContext.UNLIMITED))
+}
 
 private fun case_kuu1142_private_use_surrogate_collision() {
     println(StringBuilder("\uE000")[0].code)
@@ -49,6 +72,62 @@ private fun case_kuu1142_private_use_surrogate_collision() {
     println("\uD800\uE000".replaceFirst("\uE000", "z")[0].code)
 }
 
+private fun case_kuu2018_thread_local_initial_value() {
+ val local = object : ThreadLocal<String>() { override fun initialValue(): String = "value" }
+ println(local.get())
+ println(local.get())
+}
+
+class Value {
+    fun reset(): String = "reset"
+}
+
+class ProtectedLocal : ThreadLocal<String>() {
+    protected override fun initialValue(): String = "protected"
+}
+
+private fun case_kuu2018_thread_local_contracts() {
+    var calls = 0
+    val local: ThreadLocal<String> = object : ThreadLocal<String>() {
+        override fun initialValue(): String {
+            calls++
+            return "value"
+        }
+    }
+    println(local.get())
+    println(local.get())
+    println(local.getOrSet { "unused" })
+    println(calls)
+    println(ProtectedLocal().get())
+
+    var nullCalls = 0
+    val nullable = object : ThreadLocal<String>() {
+        override fun initialValue(): String? {
+            nullCalls++
+            return null
+        }
+    }
+    println(nullable.get())
+    println(nullable.get())
+    println(nullCalls)
+    println(nullable.getOrSet { "fallback" })
+    println(nullable.get())
+    println(nullCalls)
+
+    val direct = ThreadLocal<String>()
+    println(direct.get())
+    println(direct.getOrSet { "direct" })
+    println(direct.getOrSet { "unused" })
+    val ints = ThreadLocal<Int>()
+    println(ints.getOrSet { 42 })
+    println(ints.get())
+    println(ints.getOrSet { 99 })
+    val values = object : ThreadLocal<Value>() {
+        override fun initialValue() = Value()
+    }
+    println(values.get().reset())
+}
+
 // KUU-1110: CharDirectionality uses the standard enum API.
 private fun caseKuu1110CharDirectionalityEnumAPI() {
     println('a'.directionality)
@@ -70,6 +149,90 @@ private fun caseKuu1110CharDirectionalityEnumAPI() {
         CharDirectionality.WHITESPACE -> "space"
         else -> "other"
     })
+}
+
+// KUU-2067: KotlinPoet's accessor modifier set needs EnumSet.noneOf(Class<E>).
+
+enum class Kind { ONE, TWO, THREE }
+enum class Other { ONE }
+class Plain
+
+fun empty(type: java.lang.Class<Kind>): MutableSet<Kind> = EnumSet.noneOf(type)
+
+private fun case_kuu2067_enum_set_none_of() {
+    val type: java.lang.Class<Kind> = Kind.ONE.javaClass
+    val set = empty(type)
+    println(set.size)
+    println(set.isEmpty())
+    println(set.add(Kind.THREE))
+    println(set.add(Kind.ONE))
+    println(set.add(Kind.THREE))
+    println(set.addAll(listOf(Kind.TWO, Kind.ONE)))
+    println(set.joinToString(","))
+    println(set.contains(Kind.TWO))
+    println(set.remove(Kind.TWO))
+    println(set.joinToString(","))
+    println(set.retainAll(setOf(Kind.THREE)))
+    println(set.joinToString(","))
+    set.add(Kind.ONE)
+    val iterator = set.iterator()
+    println(iterator.next())
+    iterator.remove()
+    println(set.joinToString(","))
+    println(set.removeAll(setOf(Kind.THREE)))
+    println(set.isEmpty())
+    set.add(Kind.TWO)
+    set.clear()
+    println(set.size)
+
+    val first: ModifierSet<Kind> = ModifierSet.noneOf(type)
+    val second = EnumSet.noneOf(type)
+    println(first === second)
+    first.add(Kind.TWO)
+    println(second.size)
+    val erased: Any = first
+    println(erased is EnumSet<*>)
+    println(erased is MutableSet<*>)
+    println(first == setOf(Kind.TWO))
+
+    @Suppress("UNCHECKED_CAST")
+    val unsafe = first as MutableSet<Any?>
+    try {
+        unsafe.add(Other.ONE)
+    } catch (_: ClassCastException) {
+        println("wrong enum")
+    }
+    try {
+        unsafe.add(null)
+    } catch (_: NullPointerException) {
+        println("null element")
+    }
+    println(unsafe.contains(Other.ONE))
+    println(unsafe.remove(null))
+    println(first.joinToString(","))
+
+    val absentType: java.lang.Class<Kind>? = null
+    try {
+        EnumSet.noneOf(absentType)
+    } catch (_: NullPointerException) {
+        println("null class")
+    }
+    @Suppress("UNCHECKED_CAST")
+    val wrongType = Plain().javaClass as java.lang.Class<Kind>
+    try {
+        EnumSet.noneOf(wrongType)
+    } catch (_: ClassCastException) {
+        println("non-enum class")
+    }
+    val control = HashSet<Kind>()
+    control.add(Kind.ONE)
+    println(control.contains(Kind.ONE))
+    println(control.remove(Kind.ONE))
+    println(control.contains(Kind.ONE))
+    val keys = hashMapOf(Kind.ONE to "one", Kind.TWO to "two")
+    println(keys[Kind.ONE])
+    println(keys.remove(Kind.ONE))
+    println(keys[Kind.ONE])
 }
 
 // KUU-1326: Throwable API parity with Kotlin/JVM.
@@ -291,6 +454,18 @@ private fun case_kuu4026_mutable_collection_remove_if() {
     val typed: MutableCollection<Int> = mutableListOf(5, 6, 7)
     println(typed.removeIf { it < 7 })
     println(typed)
+    val failureSet: MutableCollection<Int?> = linkedSetOf(null, 1, 2, 3)
+    val removeVisits = mutableListOf<Int?>()
+    try {
+        failureSet.removeIf { value ->
+            removeVisits.add(value)
+            if (value == 2) error("removeIf stop")
+            value == null
+        }
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(removeVisits)
+    println(failureSet)
+    println(failureSet.removeIf { it == null })
 }
 
 private fun case_kuu4100_tocollection_arraydeque_destination() {
@@ -647,6 +822,11 @@ private fun case_kuu_2072_result_equals_hashcode() {
 
     println(success == equalSuccess)
     println(success.equals(equalSuccess))
+    println(success.equals(Int.MAX_VALUE))
+    println(success.equals(872415232))
+    println(success.equals(Int.MIN_VALUE))
+    println(success.equals(null))
+    println(failure.equals(Int.MAX_VALUE))
     println(successAsAny == equalSuccessAsAny)
     println(success != differentSuccess)
     println(success != failure)
@@ -656,6 +836,17 @@ private fun case_kuu_2072_result_equals_hashcode() {
     println(Result.success("abc").hashCode())
     println(Result.success<Int?>(null).hashCode())
     println(failure.hashCode() == exception.hashCode())
+    val failedAsAny: Any = failure
+    val equalFailedAsAny: Any = equalFailure
+    val differentFailedAsAny: Any = differentFailure
+    println(successAsAny != failedAsAny)
+    println(failedAsAny == equalFailedAsAny)
+    println(failedAsAny != differentFailedAsAny)
+    val emptySuccess: Any = Result.success<Int?>(null)
+    val equalEmptySuccess: Any = Result.success<Int?>(null)
+    println(emptySuccess == equalEmptySuccess)
+    println(emptySuccess != failedAsAny)
+    println(listOf(successAsAny).contains(equalSuccessAsAny))
 }
 
 // KUU-2852: boxed floating-point equality treats NaN payload variants as equal.
@@ -748,6 +939,74 @@ private fun caseImplicitAndNullableUnsignedNarrowing() {
         "${highBits.narrowUnsignedImplicitly()}|${ULong.MAX_VALUE.narrowUnsignedImplicitly()}|" +
         "${(-1L).narrowSignedImplicitly()}|${narrowNullableUnsigned(highBits)}|" +
         "${narrowNullableUnsigned(null)}")
+}
+
+private fun caseKuu4450StringJoinerMerge() {
+    // ticket repro: different delimiters -> other's content joins with ITS delimiter
+    val sj = StringJoiner(", ")
+    sj.add("a"); sj.add("b")
+    val sj2 = StringJoiner(",", "[", "]")
+    sj2.add("x"); sj2.add("y")
+    println(sj.merge(sj2).toString())
+
+    // same delimiter still collapses to one element
+    val s1 = StringJoiner("|").add("p").add("q")
+    val s2 = StringJoiner("|").add("r").add("s")
+    println(s1.merge(s2).toString())
+
+    // single-element other merges as that element
+    val t1 = StringJoiner("-").add("m")
+    val t2 = StringJoiner("-").add("n")
+    println(t1.merge(t2).toString())
+
+    // empty other is a no-op, even with emptyValue set
+    val e1 = StringJoiner(",").add("keep")
+    val e2 = StringJoiner(",").setEmptyValue("EMPTY")
+    println(e1.merge(e2).toString())
+
+    // merging into an empty jointer with emptyValue: content wins over emptyValue
+    val v1 = StringJoiner(",").setEmptyValue("EMPTY")
+    val v2 = StringJoiner("+", "<", ">").add("i").add("j")
+    println(v1.merge(v2).toString())
+
+    // other remains usable and its toString is unchanged after merge
+    println(sj2.toString())
+    sj2.add("z")
+    println(sj2.toString())
+
+    // length() reflects merged content
+    val l1 = StringJoiner(", ")
+    l1.merge(StringJoiner(",", "[", "]").add("x").add("y"))
+    println(l1.length())
+
+    // three-way merge chains
+    val c1 = StringJoiner(";").add("1")
+    c1.merge(StringJoiner(".").add("2").add("3"))
+    c1.merge(StringJoiner("/").add("4"))
+    println(c1.toString())
+}
+
+fun pick(p: Properties, key: String, fallback: String): String = p.getProperty(key) ?: fallback
+
+private fun caseKuu4451PropertiesGetProperty() {
+    val p = Properties()
+    p.setProperty("k", "v")
+    // Missing key with default: JVM returns the default, not NPE (KUU-4451).
+    println(p.getProperty("x", "d"))
+    println(p.getProperty("x"))
+    println(p.getProperty("k", "d"))
+    // Defaults chain: key absent from both maps still yields the default.
+    val p3 = Properties()
+    val p2 = Properties(p3)
+    println(p2.getProperty("x", "d"))
+    p3.setProperty("x", "inherited")
+    println(p2.getProperty("x", "d"))
+    println(p.getOrDefault("x", "d"))
+    // Same platform-typed elvis LHS shape on another java.util surface.
+    val q = java.util.ArrayDeque<String>()
+    val s: String = q.poll() ?: "empty"
+    println(s)
+    println(pick(p, "x", "fb"))
 }
 
 private fun case_kuu_2869_unsigned_small_ranges() {
@@ -868,6 +1127,50 @@ private fun case_kuu_3232_control_flow_class_name_companion() {
     println(d.MAX_VALUE)
     val di = if (false) UInt else UInt
     println(di.MAX_VALUE)
+}
+
+// KUU-2002: CharArray Int selectors and the original Day14 score shape.
+
+class CharArraySumOfGrid {
+    private fun Array<CharArray>.score(): Int =
+        mapIndexed { y, row ->
+            row.sumOf { c -> if (c == 'O') size - y else 0 }
+        }.sum()
+
+    private fun Array<CharArray>.explicitScore(): Int =
+        this.mapIndexed { y, row ->
+            row.sumOf { c -> if (c == 'O') size - y else 0 }
+        }.sum()
+
+    fun score(): Int = arrayOf(charArrayOf('O', '.'), charArrayOf('O', 'O')).score()
+    fun explicitScore(): Int = arrayOf(charArrayOf('O', '.'), charArrayOf('O', 'O')).explicitScore()
+}
+
+private fun caseCharArraySumOfIntDay14() {
+    println(charArrayOf('O', '.', 'O').sumOf { c -> if (c == 'O') 2 else 0 })
+    var calls = 0
+    println(charArrayOf().sumOf { c -> calls++; c.code })
+    println(calls)
+    println(charArrayOf('a', 'b', 'c').sumOf { c -> -(c.code - 96) })
+
+    val selector: (Char) -> Int = { c -> c.code }
+    println(charArrayOf('A', 'Z').sumOf(selector))
+    val visited = mutableListOf<Int>()
+    println(charArrayOf('C', 'A', 'B').sumOf { c -> visited.add(c.code); 1 })
+    println(visited.joinToString(","))
+    println(charArrayOf('a', 'b').sumOf { c -> if (c == 'a') Int.MAX_VALUE else 1 })
+
+    println(charArrayOf('\u0000', '\uD83D', '\uDE00', '\uFFFF').sumOf { it.code })
+
+    // Existing overloads and the isolated outer mapIndexed control.
+    println(charArrayOf('O', '.', 'O').toList().sumOf { c -> if (c == 'O') 2 else 0 })
+    println(arrayOf('O', '.', 'O').sumOf { c -> if (c == 'O') 2 else 0 })
+    val grid = arrayOf(charArrayOf('O', '.'), charArrayOf('O', 'O'))
+    println(grid.mapIndexed { y, row -> row.size - y }.sum())
+    println(grid.mapIndexed { y, row -> row.sumOf { c -> if (c == 'O') grid.size - y else 0 } }.sum())
+    println(grid.mapIndexed { y: Int, row: CharArray -> row.sumOf { c: Char -> if (c == 'O') grid.size - y else 0 } }.sum())
+    println(CharArraySumOfGrid().score())
+    println(CharArraySumOfGrid().explicitScore())
 }
 
 // KUU-3395: resolve a scope-function call inside an explicit sumOf selector lambda.
@@ -1219,6 +1522,20 @@ private fun caseMinOfFloatNaNMultiArg() {
     println(minOf(2.0f, Float.NaN, 1.0f))
     println(minOf(1.0f, Float.NaN, 2.0f, 3.0f))
     println(minOf(0.0f, -0.0f, 0.0f, 0.0f))
+
+    var operand = 10
+    val min = minOf(operand, if (operand == 10) { operand = 20; 15 } else 0)
+    println("fixed_min_snapshot=$min:$operand")
+
+    operand = 10
+    val max = maxOf(5, operand, if (operand == 10) { operand = 0; 7 } else 0)
+    println("fixed_max_snapshot=$max:$operand")
+    println("fixed_control=${minOf(operand, 5)}")
+
+    var first = 1.0f
+    var second = 2.0f
+    val floating = minOf(first, second, if (first == 1.0f) { first = 4.0f; second = 5.0f; 3.0f } else 0.0f)
+    println("fixed_float_snapshot=$floating:$first:$second")
 }
 
 private fun caseMinOfFloatVararg() {
@@ -1583,6 +1900,18 @@ private fun case_kuu_753_fqn_kotlin_members() {
 private fun kuDurationDivideCaptured(duration: Duration, scale: Double): Duration {
     val operation: () -> Duration = { duration / scale }
     return operation()
+}
+
+private fun caseMonotonicTimeSourceToString() {
+    println(TimeSource.Monotonic)
+    println(TimeSource.Monotonic.toString())
+    val source: TimeSource = TimeSource.Monotonic
+    println(source)
+    println(source.toString())
+    val erased: Any = TimeSource.Monotonic
+    println(erased)
+    println(erased.toString())
+    println("$erased")
 }
 
 private fun caseDurationCapturedNegativeZero() {
@@ -2268,6 +2597,15 @@ private fun casePrimitiveCompareTo() {
     println(cmpFloat(1.0f, 9.0f))
     // Boolean (false < true)
     println(false.compareTo(true))
+
+    var receiver = 10
+    val direct = receiver.compareTo(if (receiver == 10) { receiver = 20; 15 } else 0)
+    println("compare_receiver=$direct:$receiver")
+
+    receiver = 10
+    val mixed = receiver.compareTo(if (receiver == 10) { receiver = 20; 15.5 } else 0.0)
+    println("mixed_compare_receiver=$mixed:$receiver")
+    println("compare_receiver_control=${receiver.compareTo(15)}")
 }
 
 private fun case_kuu_999_closed_floating_point_range_members() {
@@ -2567,6 +2905,20 @@ private fun caseDataClassDoubleHash() {
     println(values.contains(DoubleHashValue(Double.NaN)))
 }
 
+// KUU-2069: an Any smart cast must unbox a primitive extension receiver.
+fun show(value: Any) {
+    when (value) {
+        is Float -> println(value.toRawBits())
+        is Double -> println(value.toRawBits())
+    }
+}
+private fun caseSmartCastFloatingRawBits() {
+    println(1.25f.toRawBits())
+    println(1.25.toRawBits())
+    show(1.25f)
+    show(1.25)
+}
+
 private fun caseMigratedPrimitiveEquals() {
     println(1.equals(1L))
     println(1L.equals(1))
@@ -2637,6 +2989,8 @@ private fun caseBuildMapDay21CountSteps() {
 fun main() {
     println("[migrated_primitive_equals]")
     caseMigratedPrimitiveEquals()
+    println("[smart_cast_floating_raw_bits]")
+    caseSmartCastFloatingRawBits()
 
     println("[RandomNextBitsMember]")
     caseRandomNextBitsMember()
@@ -2662,6 +3016,8 @@ fun main() {
     caseRandomAsJavaRandom()
     println("[java_random_constructor_and_members]")
     caseJavaRandomConstructorAndMembers()
+    println("[kuu3400_primitive_to_big_decimal]")
+    case_kuu3400_primitive_to_big_decimal()
     println("[kuu4593_definitely_null_assertion_member]")
     case_codegen_kuu4593_definitely_null_assertion_member()
     println("[kuu1142_private_use_surrogate_collision]")
@@ -2682,6 +3038,8 @@ fun main() {
     case_kuu1326_throwable_suppressed_array()
     println("[kuu1366_arraydeque_list_hierarchy]")
     case_kuu1366_arraydeque_list_hierarchy()
+    println("[kuu2067_enum_set_none_of]")
+    case_kuu2067_enum_set_none_of()
     println("[kuu1390_hexformat_number_dsl]")
     case_kuu1390_hexformat_number_dsl()
     println("[kuu3907_filterto_arraylist_capacity_destination]")
@@ -2704,6 +3062,10 @@ fun main() {
     case_kuu4593_definitely_null_assertion_npe()
     println("[kuu4595_local_class_member_return_inference]")
     case_kuu4595_local_class_member_return_inference()
+    println("[kuu2018_thread_local_initial_value]")
+    case_kuu2018_thread_local_initial_value()
+    println("[kuu2018_thread_local_contracts]")
+    case_kuu2018_thread_local_contracts()
     println("[kuu3597_inner_local_capture_with_outer_field] ${caseKuu3597InnerLocalCaptureWithOuterField()}")
     println("[kuu626_string_compareto_utf16_surrogate_order]")
     case_kuu626_string_compareto_utf16_surrogate_order()
@@ -2726,6 +3088,10 @@ fun main() {
     caseDataClassEqualsOverSuperclass()
     println("[kuu_2852_boxed_nan_equals]")
     case_kuu_2852_boxed_nan_equals()
+    println("[kuu4450_stringjoiner_merge]")
+    caseKuu4450StringJoinerMerge()
+    println("[kuu4451_properties_getproperty]")
+    caseKuu4451PropertiesGetProperty()
     println("[kuu_2869_unsigned_small_ranges]")
     case_kuu_2869_unsigned_small_ranges()
     caseImplicitAndNullableUnsignedNarrowing()
@@ -2739,6 +3105,8 @@ fun main() {
     case_kuu_3232_control_flow_class_name_companion()
     println("[kuu_3395_sumof_run_inside_selector]")
     case_kuu_3395_sumof_run_inside_selector()
+    println("[chararray_sumof_int_day14]")
+    caseCharArraySumOfIntDay14()
 
     println("[kuu_3490_boolean_compareto]")
     case_kuu_3490_boolean_compareto()
@@ -2808,6 +3176,8 @@ fun main() {
     case_kuu_753_fqn_kotlin_members()
     println("[duration_captured_negative_zero]")
     caseDurationCapturedNegativeZero()
+    println("[time_source_monotonic_to_string]")
+    caseMonotonicTimeSourceToString()
     println("[duration_infinity_arithmetic]")
     caseDurationInfinityArithmetic()
     println("[duration_infinity_undefined_arithmetic]")
@@ -2876,6 +3246,8 @@ fun main() {
     caseMigratedComparableCharLocalEscapeAnalysis()
     println("[kuu_999_closed_floating_point_range_members]")
     case_kuu_999_closed_floating_point_range_members()
+    println("[kuu_2918_contains_any_abstract_set]")
+    caseKuu2918ContainsAnyAbstractSet()
     println("[kuu_range_progression_step1_equality]")
     case_kuu_range_progression_step1_equality()
     println("[kuu_range_until_empty_step]")
@@ -2929,4 +3301,27 @@ private fun caseBufferedOutputStreamBoundaries() {
     b.write(9)
     b.close()
     println(sink.toByteArray().joinToString(","))
+}
+
+// KUU-2918: Collection.contains bridges return false for an incompatible erased value.
+class MySet<K, V, E : Map.Entry<K, V>> : AbstractSet<E>() {
+    override fun contains(element: E): Boolean = element.key !== null
+    override val size: Int get() = 0
+    override fun isEmpty(): Boolean = false
+    override fun containsAll(elements: Collection<E>) = false
+    override fun iterator(): Iterator<E> = TODO()
+}
+
+private class TestEntry<K, V>(
+    override val key: K,
+    override val value: V
+) : Map.Entry<K, V>
+
+private fun caseKuu2918ContainsAnyAbstractSet() {
+    val set = MySet<Int, Int, Map.Entry<Int, Int>>()
+    println(set.contains(object {} as Any?))
+
+    val erased: Collection<Any?> = set
+    println(erased.contains(object {} as Any?))
+    println(erased.contains(TestEntry(1, 2)))
 }

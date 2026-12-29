@@ -5,6 +5,22 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite struct ImplicitReceiverMemberScopeFallbackTests {
+    @Test func outerExtensionGroupingPreservesFirstReceiverAndDuplicateSymbols() {
+        let a = TypeID(rawValue: 42)
+        let b = TypeID(rawValue: 7)
+        let c = TypeID(rawValue: 19)
+        let one = SymbolID(rawValue: 11)
+        let two = SymbolID(rawValue: 12)
+        let three = SymbolID(rawValue: 13)
+        #expect(CallTypeChecker.groupOuterExtensionCandidates([]).isEmpty)
+        let groups = CallTypeChecker.groupOuterExtensionCandidates([
+            (one, a), (two, b), (three, a), (one, c),
+            (one, a), (one, b), (three, c),
+        ])
+        #expect(groups.map(\.receiverType) == [a, b, c])
+        #expect(groups.map(\.symbols) == [[one, three, one], [two, one], [one, three]])
+    }
+
     private func makeIsolatedContext(_ source: String) -> CompilationContext {
         makeIsolatedContext([source])
     }
@@ -113,15 +129,23 @@ import Testing
         interface S { fun pick(value: Any): Int }
         fun pick(value: String): String = value
         fun S.read(): Int = pick("ok")
+        fun S.readName(value: String): Int = pick(value)
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let call = try #require(nameRefCallExprID(named: "pick", in: ast, interner: ctx.interner))
-        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
-        #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
-        #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .call(target, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(target) else { return false }
+            return ctx.interner.resolve(name) == "pick"
+        }
+        #expect(calls.count == 2)
+        for call in calls {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
+            #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
+        }
     }
 
     @Test func conditionalIntegerArgumentRetainsMemberContext() throws {
@@ -129,6 +153,15 @@ import Testing
         interface S { fun pick(value: Long): Int }
         fun pick(value: Int): String = "outer"
         fun S.read(): Int = pick(if (true) 1 else 2)
+        class A
+        class B
+        class GroupOwner {
+            fun A.groupPick(value: Int): Int = value
+            fun A.groupPick(value: Boolean): String = "A"
+            fun B.groupPick(value: Boolean): Int = 1
+            fun A.readA(): String = groupPick(true)
+            fun B.readB(): Int = groupPick(true)
+        }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -137,6 +170,34 @@ import Testing
         let call = try #require(nameRefCallExprID(named: "pick", in: ast, interner: ctx.interner))
         let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
+
+        let groupOwner = try #require(ctx.symbol("GroupOwner"))
+        let a = try #require(ctx.symbol("A"))
+        let b = try #require(ctx.symbol("B"))
+        let groupCalls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("groupPick")
+        }
+        #expect(groupCalls.count == 2)
+        var receiverSymbols = Set<SymbolID>()
+        for binding in groupCalls {
+            #expect(sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee) == groupOwner)
+            #expect(binding.parameterMapping == [0: 0])
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.parameterTypes == [sema.types.booleanType])
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected a nominal member extension receiver")
+                continue
+            }
+            receiverSymbols.insert(receiverClass.classSymbol)
+            if receiverClass.classSymbol == a {
+                #expect(signature.returnType == sema.types.stringType)
+            } else {
+                #expect(receiverClass.classSymbol == b)
+                #expect(signature.returnType == sema.types.intType)
+            }
+        }
+        #expect(receiverSymbols == Set([a, b]))
     }
 
     @Test func nestedCallRetainsMemberExpectedReceiverType() throws {
@@ -157,6 +218,10 @@ import Testing
         #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
         let length = try lambdaLengthExpr(in: ast)
         #expect(sema.bindings.implicitReceiverOuterReceiver(for: length) == nil)
+        let property = try #require(sema.bindings.identifierSymbol(for: length))
+        #expect(sema.symbols.symbol(property)?.fqName.map { ctx.interner.resolve($0) } == ["Text", "length"])
+        #expect(sema.bindings.implicitReceiverMemberNames[length] == ctx.interner.intern("length"))
+        #expect(sema.bindings.exprType(for: length) == sema.types.intType)
     }
 
     private func lambdaLengthExpr(in ast: ASTModule) throws -> ExprID {
@@ -243,7 +308,7 @@ import Testing
         fun S.read() { pick(null, null) }
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" })
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0003"], "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func incompatibleExpectedReturnTypeDoesNotSelectTopLevelFunction() throws {

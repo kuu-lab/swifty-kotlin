@@ -508,13 +508,7 @@ extension LeanParser {
                   rangeStart == UInt64(inputRange?.start.offset ?? 0),
                   rangeEnd == UInt64(inputRange?.end.offset ?? 0)
             else { return nil }
-            let range = inputRange.map {
-                SourceRange(
-                    start: SourceLocation(file: $0.start.file, offset: Int(rangeStart)),
-                    end: SourceLocation(file: $0.start.file, offset: Int(rangeEnd))
-                )
-            }
-            decisions.append(LeanAnnotationTypeArgumentDecision(action: action, range: range))
+            decisions.append(LeanAnnotationTypeArgumentDecision(action: action, range: inputRange))
         }
 
         return LeanAnnotationTypeArgumentPlan(

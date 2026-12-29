@@ -72,6 +72,34 @@ for name in pinned plain warning; do
 done
 verify rc 2.4.20-RC
 echo 'PASS exact release and explicitly requested prerelease tokens'
+
+# GNU sha256sum escapes filenames containing a backslash or LF, even when
+# only its first output field is consumed. The pinned digest is for bytes.
+for name in 'back\slash' $'line\nbreak'; do
+    cp "$tmp/pinned.zip" "$tmp/$name.zip"
+    verify "$name" 2.4.20
+    [[ -x "$tmp/install/kotlinc/bin/kotlinc" ]]
+done
+echo 'PASS pinned archive bytes independent of filename escaping'
+
+# A genuine digest command failure must still stop before replacing the
+# existing installation; partial digest output is not a checksum mismatch.
+mkdir "$tmp/hash-error-bin"
+cat > "$tmp/hash-error-bin/sha256sum" <<'HASHFAIL'
+#!/usr/bin/env bash
+printf '%064d  -\n' 0
+exit 19
+HASHFAIL
+chmod +x "$tmp/hash-error-bin/sha256sum"
+verify pinned 2.4.20
+printf prior > "$tmp/install/prior-marker"
+status=0
+PATH="$tmp/hash-error-bin:$PATH" verify pinned 2.4.20 > "$tmp/hash-error.log" 2>&1 || status=$?
+[[ "$status" == 19 && -x "$tmp/install/kotlinc/bin/kotlinc" && -f "$tmp/install/prior-marker" ]]
+if grep -Fq 'checksum mismatch' "$tmp/hash-error.log"; then
+    echo 'FAIL hash execution error was treated as a mismatch' >&2; exit 1
+fi
+echo 'PASS checksum read failure preserves prior installation'
 reject() {
     local name="$1" message="$2"
     if verify "$name" 2.4.20 > "$tmp/rejected.log" 2>&1; then

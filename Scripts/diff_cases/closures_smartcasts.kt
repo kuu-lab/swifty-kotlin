@@ -3,11 +3,76 @@ import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty
+import kotlin.properties.Delegates
 import kotlin.coroutines.Continuation
 import kotlinx.coroutines.channels.*
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import java.security.MessageDigest
+
+// KUU-2949: a local delegated variable captured by an anonymous object must
+// keep dispatching getValue/setValue through the delegate instance stored in
+// the object's capture field (JetBrains delegatedProperty/local/kt13557.kt).
+class IntProp(var backing: Int) {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = backing
+    operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) {
+        backing = value
+    }
+}
+
+fun notNullWrite(): String {
+    var foo: String by Delegates.notNull()
+    object { fun baz() { foo = "OK" } }.baz()
+    return foo
+}
+
+fun lazyRead(): Int {
+    val x: Int by lazy { 42 }
+    return object { fun baz(): Int = x }.baz()
+}
+
+fun customVarWriteRead(): Int {
+    var v: Int by IntProp(1)
+    val o = object {
+        fun bump() { v += 6 }
+        fun read(): Int = v
+    }
+    o.bump()
+    return o.read() + v
+}
+
+fun observableWrite(): String {
+    var log = ""
+    var v: Int by Delegates.observable(0) { _, old, new -> log += "$old->$new;" }
+    object { fun set() { v = 9 } }.set()
+    return "$v|$log"
+}
+
+fun localClassWrite(): String {
+    var foo: String by Delegates.notNull()
+    class Local {
+        fun baz() { foo = "LC" }
+    }
+    Local().baz()
+    return foo
+}
+
+fun lazyValInLocalClass(): Int {
+    val x: Int by lazy { 11 }
+    class Local {
+        fun read(): Int = x
+    }
+    return Local().read()
+}
+
+private fun case_kuu2949_local_delegate_object_capture() {
+    println(notNullWrite())
+    println(lazyRead())
+    println(customVarWriteRead())
+    println(observableWrite())
+    println(localClassWrite())
+    println(lazyValInLocalClass())
+}
 
 private class ReceiverBuilder { var value: Int = 0 }
 private fun build(vararg values: Int, action: ReceiverBuilder.() -> Unit = {}): Int {
@@ -89,6 +154,11 @@ private fun caseUnitUpperboundLambdaReturnType() {
 private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
     println(ScopePropertyProbeA().test())
     println(ScopePropertyProbereceiverMismatchKeepsExtension())
+    val lexicalAction: Int.(Int) -> Int = { delta -> this * 100 + delta }
+    var n = 10
+    println(n.lexicalAction(if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    println(n.lexicalAction(1))
 }
 
 private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }
@@ -160,6 +230,66 @@ private fun caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtensio
     with(ScopePropertyProbeOuter(9)) { println(apply()) }
     with(ScopePropertyProbeScope()) { println(apply()) }
     with(ScopePropertyProbeOuter(9)) { println(apply { }.seed) }
+}
+
+interface Reader { fun read(): Int }
+
+fun String.codes(): Sequence<Int> = object : Sequence<Int> {
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private var index = 0
+        override fun hasNext(): Boolean = index < 2
+        override fun next(): Int = get(index++).code
+    }
+}
+
+fun String.firstCode(): Int = get(0).code
+fun String.extensionReader(): Reader = object : Reader {
+    override fun read(): Int = firstCode()
+}
+fun String.explicitReader(): Reader = object : Reader {
+    override fun read(): Int = this@explicitReader.get(0).code
+}
+fun String.decoratedReader(extra: Int): Reader {
+    val suffix = extra
+    return object : Reader {
+        private fun bias(): Int = suffix
+        override fun read(): Int = get(0).code + bias()
+    }
+}
+fun String.ownReader(): Reader = object : Reader {
+    fun get(index: Int): Char = 'Z'
+    override fun read(): Int = get(0).code
+}
+fun String.nearerReader(): Reader = with("K") {
+    object : Reader {
+        override fun read(): Int = get(0).code
+    }
+}
+fun String.nullableShadowReader(): Reader = with(null as String?) {
+    object : Reader {
+        override fun read(): Int = firstCode()
+    }
+}
+fun <T> T.receiverCode(): Int = if (this == null) 1 else 2
+fun String.nullableGenericCode(): Int = with(null as String?) { receiverCode() }
+
+private fun caseKuu2050NestedStringReceiver() {
+    val a = "AB".codes().iterator()
+    val b = "CD".codes().iterator()
+    println(a.hasNext())
+    println(a.next())
+    println(b.next())
+    println(a.next())
+    println(b.next())
+    println(a.hasNext())
+    println("E".extensionReader().read())
+    println("F".explicitReader().read())
+    println("G".decoratedReader(3).read())
+    println("H".firstCode())
+    println("I".ownReader().read())
+    println("J".nearerReader().read())
+    println("L".nullableShadowReader().read())
+    println("M".nullableGenericCode())
 }
 
 private fun caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox() {
@@ -1260,6 +1390,56 @@ private fun caseUnitReturnSingleton() {
     println(unitReturnSingletonFoo(Unit))
 }
 
+interface CountSource { val count: Int }
+class Counter(var value: Int) : CountSource {
+    override val count: Int get() = value
+}
+interface CountReader { fun read(): Int }
+val CountSource.reader: CountReader
+    get() = object : CountReader { override fun read(): Int = count }
+val CountSource.readerFactory: () -> CountReader
+    get() = { object : CountReader { override fun read(): Int = count } }
+val CountSource.readCount: () -> Int
+    get() = { count }
+val CountSource.shadowed: CountReader
+    get() = object : CountReader {
+        val count: Int get() = 100
+        override fun read(): Int = count
+    }
+fun caseKuu1740CapturedInterfacePropertyReceiver() {
+    val counter = Counter(2)
+    val source: CountSource = counter
+    val reader = source.reader
+    val factory = source.readerFactory
+    val callback = source.readCount
+    val other: CountSource = Counter(7)
+    val otherFactory = other.readerFactory
+    val otherReader = otherFactory()
+    val shadowed = source.shadowed
+    val nestedFactory: CountSource.() -> CountReader = {
+        val inner: String.() -> CountReader = {
+            object : CountReader { override fun read(): Int = count + length }
+        }
+        inner("xx")
+    }
+    val nested = source.nestedFactory()
+    val localFactory: CountSource.() -> CountReader = {
+        val inner: String.() -> CountReader = {
+            class Reader : CountReader { override fun read(): Int = count + length }
+            Reader()
+        }
+        inner("xxx")
+    }
+    val local = source.localFactory()
+    println("${reader.read()}:${factory().read()}:${callback()}:${otherReader.read()}:${shadowed.read()}")
+    println(nested.read())
+    println(local.read())
+    counter.value = 9
+    println("${reader.read()}:${factory().read()}:${callback()}:${otherReader.read()}:${shadowed.read()}")
+    println(nested.read())
+    println(local.read())
+}
+
 private fun caseCapturedReceiverDispatch() {
     val t: CapturedReceiverCodec<String> = capturedReceiverCodec({ y })
     val ctx = object : CapturedDecodeContext { override val y = "OK" }
@@ -2307,6 +2487,8 @@ fun main() {
     caseCallableReferenceBoxedArguments()
     println("[migrated_outer_local_capture]")
     caseMigratedOuterLocalCapture()
+    println("[kuu2949_local_delegate_object_capture]")
+    case_kuu2949_local_delegate_object_capture()
     println("[receiver_lambda_parse]")
     caseReceiverLambdaMemberExtension0()
     println("[receiver_lambda_state_separator]")
@@ -2379,6 +2561,8 @@ fun main() {
     caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension()
     println("[vararg_trailing_receiver_lambda]")
     caseVarargTrailingReceiverLambda()
+    println("[object_literal_nested_string_receiver]")
+    caseKuu2050NestedStringReceiver()
     println("[local_function_captures_boxed_function_value]")
     caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox()
     println("[unbraced_if_assignments]")
@@ -2411,6 +2595,8 @@ fun main() {
     caseObjectLiteralCaptureIndependentInstancesExecution()
     println("[recursive_local_function_captures]")
     caseRecursiveCaptureMigration0()
+    println("[kuu2931_local_function_local_class_chain]")
+    caseKuu2931LocalFunctionLocalClassChain()
     println("[recursive_local_function_capture_controls]")
     caseRecursiveCaptureMigration1()
     println("[three_level_recursive_local_functions]")
@@ -2474,6 +2660,8 @@ fun main() {
     caseCheckLambdaMultiCaptureMember()
     println("[kuu_3183_bound_reference]")
     caseKuu3183BoundReference()
+    println("[kuu1740_captured_interface_property_receiver]")
+    caseKuu1740CapturedInterfacePropertyReceiver()
     println("[captured_receiver_dispatch]")
     caseCapturedReceiverDispatch()
     println("[unit_return_singleton]")
@@ -2633,6 +2821,24 @@ private fun caseRecursiveCaptureMigration0() {
     println(RecursiveCaptureSearch(2).traverse { place -> if (place < 2) listOf(place + 1 to 1) else emptyList() })
 }
 
+
+// KUU-2931: a local function must forward captures needed to construct a local class.
+fun box(): String {
+    var a = 0
+    fun <T> local(xx: T): T {
+        class A {
+            val b = 0
+            fun id(x: T): T { a = b; return x }
+        }
+        fun local2(): T = A().id(xx)
+        return local2()
+    }
+    return local("OK")
+}
+
+private fun caseKuu2931LocalFunctionLocalClassChain() {
+    println(box())
+}
 
 fun recursiveCapturePlain(): Int {
     fun factorial(n: Int): Int = if (n <= 1) 1 else n * factorial(n - 1)

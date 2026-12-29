@@ -55,27 +55,22 @@ extension DataFlowSemaPhase {
         }
 
         let jobMembers = coroutineMemberRows(of: jobSymbol, type: jobType, symbols: symbols, interner: interner)
-        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern("start"), arity: 0) {
-            jobMembers.fn("start", "kk_job_start", ret: types.booleanType)
+        func jobMember(
+            _ name: String, _ link: String, arity: Int,
+            parameters: @autoclosure () -> [(name: String, type: TypeID)],
+            ret: @autoclosure () -> TypeID
+        ) {
+            if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern(name), arity: arity) {
+                jobMembers.fn(name, link, parameters(), ret: ret())
+            }
         }
-        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern("cancel"), arity: 0) {
-            jobMembers.fn("cancel", "kk_job_cancel", ret: types.unitType)
-        }
-        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern("cancel"), arity: 1) {
-            jobMembers.fn("cancel", "kk_job_cancel_with_cause", [(name: "cause", type: types.nullableAnyType)], ret: types.unitType)
-        }
-        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern("join"), arity: 0) {
-            jobMembers.fn("join", "kk_job_join", ret: types.unitType)
-        }
-        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern("awaitCompletion"), arity: 0) {
-            jobMembers.fn("awaitCompletion", "kk_job_await_completion", ret: types.unitType)
-        }
-        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern("complete"), arity: 0) {
-            jobMembers.fn("complete", "kk_job_complete", [(name: "value", type: types.anyType)], ret: types.booleanType)
-        }
-        if !bundledIndex.contains(ownerFQName: coroutinesPkg + [interner.intern("Job")], name: interner.intern("completeExceptionally"), arity: 1) {
-            jobMembers.fn("completeExceptionally", "kk_job_complete_exceptionally", [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
-        }
+        jobMember("start", "kk_job_start", arity: 0, parameters: [], ret: types.booleanType)
+        jobMember("cancel", "kk_job_cancel", arity: 0, parameters: [], ret: types.unitType)
+        jobMember("cancel", "kk_job_cancel_with_cause", arity: 1, parameters: [(name: "cause", type: types.nullableAnyType)], ret: types.unitType)
+        jobMember("join", "kk_job_join", arity: 0, parameters: [], ret: types.unitType)
+        jobMember("awaitCompletion", "kk_job_await_completion", arity: 0, parameters: [], ret: types.unitType)
+        jobMember("complete", "kk_job_complete", arity: 0, parameters: [(name: "value", type: types.anyType)], ret: types.booleanType)
+        jobMember("completeExceptionally", "kk_job_complete_exceptionally", arity: 1, parameters: [(name: "exception", type: types.nullableAnyType)], ret: types.booleanType)
 
         registerSyntheticCoroutineTopLevelProperty(
             named: "isActive",

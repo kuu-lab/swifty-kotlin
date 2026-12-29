@@ -429,10 +429,19 @@ struct SupertypeConstructorCallValidationTests {
             interface IFoo
             val o = object : IFoo() {}
             """)
-        #expect(
-            ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0481" },
-            "\(ctx.diagnostics.diagnostics)"
-        )
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0481")
+        #expect(!diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let literal = try #require(ast.arena.decls.compactMap { declaration -> ObjectDecl? in
+            guard case let .objectDecl(object) = declaration,
+                  object.superTypeEntries.count == 1,
+                  object.superTypeEntries[0].hasConstructorCallSyntax
+            else { return nil }
+            return object
+        }.first)
+        let entry = literal.superTypeEntries[0]
+        #expect(diagnostics.allSatisfy { $0.primaryRange == (entry.range ?? literal.range) })
+
     }
 
     @Test

@@ -21,29 +21,25 @@ internal fun String.normalizeLineSeparators(): String {
     return sb.toString()
 }
 internal fun String.splitIntoLines(): List<String> {
-    val src = normalizeLineSeparators()
     val result = mutableListOf<String>()
-    var start = 0
-    while (start <= src.length) {
-        val idx = src.indexOf("\n", start)
-        if (idx == -1) {
-            result.add(src.substring(start))
-            break
+    val line = StringBuilder()
+    val length = this.length
+    var index = 0
+    while (index < length) {
+        val character = this[index]
+        if (character == '\r' || character == '\n') {
+            result.add(line.toString())
+            line.clear()
+            if (character == '\r' && index + 1 < length && this[index + 1] == '\n') {
+                index++
+            }
+        } else {
+            line.append(character)
         }
-        result.add(src.substring(start, idx))
-        start = idx + 1
+        index++
     }
+    result.add(line.toString())
     return result
-}
-
-private fun String.leadingWhitespaceCount(): Int {
-    var count = 0
-    while (count < length) {
-        val c = this[count]
-        if (!c.isWhitespace()) break
-        count++
-    }
-    return count
 }
 
 private fun String.trimBlankEdges(): List<String> {
@@ -65,11 +61,9 @@ public fun String.replaceIndent(newIndent: String = ""): String {
 
     var minimumIndent = Int.MAX_VALUE
     for (line in lines) {
-        if (!line.isBlank()) {
-            val indent = line.leadingWhitespaceCount()
-            if (indent < minimumIndent) {
-                minimumIndent = indent
-            }
+        val indent = line.indexOfFirst { !it.isWhitespace() }
+        if (indent >= 0 && indent < minimumIndent) {
+            minimumIndent = indent
         }
     }
     if (minimumIndent == Int.MAX_VALUE) {
