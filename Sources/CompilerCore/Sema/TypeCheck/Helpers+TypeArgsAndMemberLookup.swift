@@ -449,6 +449,7 @@ extension TypeCheckHelpers {
             alignedMethodParameters: [SymbolID],
             nominalAbstractInterfaces: Bool = false
         ) -> [(symbol: SymbolID, owner: SymbolID, depth: Int)] {
+            guard candidates.count > 1 else { return candidates }
             let intersectionParts: [TypeID]?
             switch sema.types.kind(of: receiverType) {
             case .classType where nominalAbstractInterfaces:
@@ -475,7 +476,6 @@ extension TypeCheckHelpers {
             default:
                 return candidates
             }
-            guard candidates.count > 1 else { return candidates }
 
             let returnTypes: [(symbol: SymbolID, type: TypeID)] = candidates.compactMap { candidate in
                 guard let signature = sema.symbols.functionSignature(for: candidate.symbol) else {
