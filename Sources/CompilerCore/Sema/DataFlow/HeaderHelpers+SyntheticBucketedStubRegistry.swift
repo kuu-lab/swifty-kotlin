@@ -51,9 +51,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "KFunctionParametersPatch") { phase, symbols, types, interner, _ in
-            phase.patchKFunctionParametersType(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
         },
         SyntheticDelegateStubRegistryEntry(name: "Comparable") { phase, symbols, types, interner, _ in
