@@ -100,11 +100,14 @@ enum CompactMetadataIndex {
     // text. Printable ASCII and tabs cannot contain a newline. Any other
     // control or non-ASCII byte takes the original Character-based splitter,
     // including CRLF, Unicode line separators, and empty fragments.
-    static func bodyFragments(in line: String) -> [Substring] {
+    static func forEachBodyFragment(in line: String, _ consume: (Substring) -> Void) {
         if line.utf8.contains(where: { $0 >= 0x7f || ($0 < 0x20 && $0 != 0x09) }) {
-            return line.split(whereSeparator: \.isNewline)
+            for fragment in line.split(whereSeparator: \.isNewline) {
+                consume(fragment)
+            }
+        } else if !line.isEmpty {
+            consume(line[...])
         }
-        return line.isEmpty ? [] : [line[...]]
     }
 
     static func appendBodyLine(_ line: Substring, to body: inout Data) -> (offset: Int, length: Int) {
@@ -321,10 +324,6 @@ extension MetadataEncoder {
         // record, even for fields containing newlines. Keep the original
         // zip/truncation order while rendering only the fragments needed by
         // the current row; no complete String and Substring arrays are held.
-        let lines = records.lazy.flatMap {
-            CompactMetadataIndex.bodyFragments(in: self.serializedMetadataLine($0))
-        }
-        let rows = zip(records, lines)
         let strings = LeanParser.compactMetadataStrings(records.lazy.flatMap { Self.compactStringFields($0) })
         var body = Data()
         var table = Data()
@@ -335,7 +334,13 @@ extension MetadataEncoder {
         var stringIndexOffset = 0
         var requests: [CompactMetadataRecordEncodeInput] = []
         requests.reserveCapacity(min(records.count, CompactMetadataIndex.recordBatchSize))
-        for (record, line) in rows {
+        var recordIndex = 0
+        func appendBodyFragment(_ line: Substring) {
+            // Legacy zip consumes a single record for every fragment, not
+            // every original line. Ignore extra fragments after the last row.
+            guard recordIndex < records.count else { return }
+            let record = records[recordIndex]
+            recordIndex += 1
             let callable = record.kind == .function || record.kind == .constructor
             let property = record.kind == .property || record.kind == .field
             let nominal = Self.nominalKinds.contains(record.kind)
@@ -380,6 +385,12 @@ extension MetadataEncoder {
                 CompactMetadataIndex.appendRecords(requests, to: &table)
                 requests.removeAll(keepingCapacity: true)
             }
+        }
+        for record in records {
+            guard recordIndex < records.count else { break }
+            CompactMetadataIndex.forEachBodyFragment(
+                in: serializedMetadataLine(record), appendBodyFragment
+            )
         }
         CompactMetadataIndex.appendRecords(requests, to: &table)
         var result = CompactMetadataIndex.magic

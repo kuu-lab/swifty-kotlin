@@ -141,7 +141,10 @@ extension CompactMetadataIndexTests {
         for serialized in cases {
             let expected = (serialized.joined(separator: "\n") + "\n")
                 .split(whereSeparator: \.isNewline).dropFirst()
-            let actual = serialized.dropFirst().flatMap { CompactMetadataIndex.bodyFragments(in: $0) }
+            var actual: [Substring] = []
+            for line in serialized.dropFirst() {
+                CompactMetadataIndex.forEachBodyFragment(in: line) { actual.append($0) }
+            }
             #expect(actual.map { Array($0.utf8) } == expected.map { Array($0.utf8) })
             var body = Data()
             var expectedBody = Data()
