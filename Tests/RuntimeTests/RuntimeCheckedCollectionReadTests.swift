@@ -264,7 +264,7 @@ struct RuntimeCheckedListSizeTests {
     }
 
     @Test
-    func nativeListAndViewPreserveCountAndRejectStaleView() {
+    func nativeListAndViewPreserveCountAndRejectStaleView() throws {
         let list = registerRuntimeObject(RuntimeListBox(elements: [11, 13, 17]), typeID: arrayListRuntimeTypeID)
         var thrown = 99
         #expect(kk_list_size_checked(list, &thrown) == 3)
@@ -278,15 +278,17 @@ struct RuntimeCheckedListSizeTests {
         #expect(kk_list_size_checked(list, &thrown) == 4)
         #expect(thrown == 0)
         #expect(kk_list_size_checked(view, &thrown) == 0)
-        #expect(runtimeThrowableBoxHasExactType(thrown, RuntimeConcurrentModificationExceptionBox.self))
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeConcurrentModificationExceptionBox.self))
     }
 
     @Test
-    func missingSizeContractSignalsFailure() {
+    func missingSizeContractSignalsFailure() throws {
         let receiver = kk_object_new(0, 0)
         var thrown = 0
         #expect(kk_list_size_checked(receiver, &thrown) == 0)
-        #expect(runtimeThrowableBoxHasExactType(thrown, RuntimeIllegalStateExceptionBox.self))
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeIllegalStateExceptionBox.self))
     }
 }
 
