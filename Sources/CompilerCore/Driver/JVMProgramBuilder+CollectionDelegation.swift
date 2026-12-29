@@ -84,9 +84,53 @@ extension JVMProgramBuilder {
             } == true
         }
         if name == "size", !subtype("AbstractSet"), !subtype("AbstractList"),
-           subtype("Collection") || (!context.options.stdlibOnly && subtype("Map")) { return "size" }
+           subtype("Collection") || (!context.options.stdlibOnly && subtype("Map")) {
+            // The ordinary Kotlin getter is the override point when a real
+            // inherited final Java size bridge already delegates to it.
+            // Do not shadow that bridge with a second mapped getter.
+            if inheritsFinalCollectionSizeBridge(plan.symbol) { return nil }
+            return "size"
+        }
         if !context.options.stdlibOnly, subtype("Map") { return ["keys": "keySet", "values": "values", "entries": "entrySet"][name] }
         return nil
+    }
+
+    private func inheritsFinalCollectionSizeBridge(_ owner: SymbolID) -> Bool {
+        guard !context.options.stdlibOnly, let imports = context.jvmImports else { return false }
+        let symbols = sema.symbols
+        var visited: Set<SymbolID> = [owner]
+        var visitedClassfiles: Set<String> = []
+        var semantic = symbols.directSupertypes(for: owner)
+        var physical: [String] = []
+        func declaresFinalBridge(_ info: JVMClassInfo) -> Bool {
+            func isFinalSize(_ method: JVMForeignMethod) -> Bool {
+                method.owner == info.name && method.name == "size" && method.descriptor == "()I"
+                    && !method.isStatic && method.isFinal && !method.isPackagePrivate
+                    && !method.isHiddenByDeprecation
+            }
+            // Official Kotlin marks the bridge ACC_BRIDGE; an owned producer
+            // may emit the same final dispatch contract as an ordinary method.
+            let bridge = info.bridgeMethods.contains(where: isFinalSize)
+                || info.methods.contains(where: isFinalSize)
+            let getter = info.methods.contains {
+                $0.owner == info.name && $0.name == "getSize" && $0.descriptor == "()I"
+                    && !$0.isStatic && !$0.isFinal && !$0.isPackagePrivate
+            }
+            return bridge && getter
+        }
+        while let parent = semantic.popLast() {
+            guard visited.insert(parent).inserted, let nominal = symbols.symbol(parent),
+                  nominal.kind == .class else { continue }
+            if let name = try? className(parent) { physical.append(name) }
+            semantic.append(contentsOf: symbols.directSupertypes(for: parent))
+        }
+        while let name = physical.popLast() {
+            guard visitedClassfiles.insert(name).inserted,
+                  let info = imports.hierarchyClassInfo(name), !info.isInterface else { continue }
+            if declaresFinalBridge(info) { return true }
+            if let superclass = info.superclass { physical.append(superclass) }
+        }
+        return false
     }
 
     func prepareCollectionInterfaces() throws {

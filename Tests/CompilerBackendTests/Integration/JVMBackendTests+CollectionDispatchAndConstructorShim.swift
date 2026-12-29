@@ -97,6 +97,87 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func inheritedFinalSizeBridgeKeepsOrdinaryKotlinGetter() throws {
+        let source = """
+        open class SizeReadOnly(private val values: List<Int>) : AbstractCollection<Int>() {
+            open override val size: Int get() = values.size
+            override fun iterator(): Iterator<Int> = values.iterator()
+        }
+        class IndirectSize(values: List<Int>) : SizeReadOnly(values) {
+            override val size: Int get() = 17
+        }
+        class DirectSize(private val values: List<Int>) : Collection<Int> {
+            override val size: Int get() = values.size
+            override fun contains(element: Int): Boolean = values.contains(element)
+            override fun containsAll(elements: Collection<Int>): Boolean = values.containsAll(elements)
+            override fun isEmpty(): Boolean = values.isEmpty()
+            override fun iterator(): Iterator<Int> = values.iterator()
+        }
+        fun main() {
+            val direct = SizeReadOnly(listOf(1, 2))
+            val inherited: SizeReadOnly = IndirectSize(listOf(3))
+            val collection: Collection<Int> = inherited
+            val ordinary: Collection<Int> = DirectSize(listOf(4, 5, 6))
+            println(direct.size)
+            println(inherited.size)
+            println(collection.size)
+            println(ordinary.size)
+        }
+        """
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let (exitCode, diagnostics) = try compile(
+                source, root: root, classpath: runtime.components(separatedBy: ":")
+            )
+            try #require(exitCode == 0, "\(diagnostics)")
+            let classes = root.appendingPathComponent("classes")
+            for owner in ["SizeReadOnly", "IndirectSize"] {
+                let inspected = try javap(["-p", "-s", "-classpath", classes.path, owner])
+                #expect(inspected.exitCode == 0, "\(inspected.stderr)")
+                #expect(inspected.stdout.contains("int getSize();"))
+                #expect(!inspected.stdout.contains("int size();"))
+            }
+            let direct = try javap(["-p", "-s", "-classpath", classes.path, "DirectSize"])
+            #expect(direct.stdout.contains("int size();"))
+            let executed = try java(["-Xverify:all", "-cp", classes.path + ":" + runtime, "HelloKt"])
+            #expect(executed.exitCode == 0, "\(executed.stderr)")
+            #expect(executed.stdout == "2\n17\n17\n3\n")
+            #expect(executed.stderr.isEmpty)
+            let javaSource = root.appendingPathComponent("RawSizeConsumer.java")
+            try """
+            import java.util.*;
+            public final class RawSizeConsumer {
+                public static void main(String[] args) {
+                    SizeReadOnly direct = new SizeReadOnly(Arrays.asList(1, 2));
+                    SizeReadOnly indirect = new IndirectSize(Arrays.asList(3));
+                    Collection<Integer> mapped = indirect;
+                    Collection<Integer> ordinary = new DirectSize(Arrays.asList(4, 5, 6));
+                    System.out.println(direct.size());
+                    System.out.println(indirect.size());
+                    System.out.println(mapped.size());
+                    System.out.println(ordinary.size());
+                    try { mapped.add(77); System.out.println("unexpected-add"); }
+                    catch (UnsupportedOperationException expected) { System.out.println("add-unsupported"); }
+                    try { mapped.remove(3); System.out.println("unexpected-remove"); }
+                    catch (UnsupportedOperationException expected) { System.out.println("remove-unsupported"); }
+                    try { mapped.clear(); System.out.println("unexpected-clear"); }
+                    catch (UnsupportedOperationException expected) { System.out.println("clear-unsupported"); }
+                }
+            }
+            """.write(to: javaSource, atomically: true, encoding: .utf8)
+            let classpath = classes.path + ":" + runtime
+            let compiled = try javac(["-cp", classpath, "-d", classes.path, javaSource.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let raw = try java(["-Xverify:all", "-cp", classpath, "RawSizeConsumer"])
+            #expect(raw.exitCode == 0, "\(raw.stderr)")
+            #expect(raw.stdout == "2\n17\n17\n3\nadd-unsupported\nremove-unsupported\nclear-unsupported\n")
+            #expect(raw.stderr.isEmpty)
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
     func collectionMemberDispatchGaps() throws {
         let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath)
