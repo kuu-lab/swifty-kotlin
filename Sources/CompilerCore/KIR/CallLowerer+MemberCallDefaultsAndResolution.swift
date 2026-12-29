@@ -201,7 +201,8 @@ extension CallLowerer {
               let owner = symbols.symbol(ownerID), owner.kind == .interface,
               case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
               receiver.classSymbol == ownerID,
-              !member.flags.contains(.synthetic), !owner.flags.contains(.synthetic),
+              !symbols.isSyntheticStubSymbol(chosenCallee),
+              !symbols.isSyntheticStubSymbol(ownerID),
               !kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
         else { return true }
 
