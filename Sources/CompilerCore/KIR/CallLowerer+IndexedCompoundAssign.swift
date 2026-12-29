@@ -102,8 +102,21 @@ extension CallLowerer {
             ? (genericArrayElementType(of: receiverBoundType, sema: sema) ?? sema.bindings.exprTypes[valueExpr])
             : nil
 
-        let rawGetResult = arena.appendTemporary(type: sema.types.anyType)
-        instructions.append(.call(callee: interner.intern("kk_array_get"), arguments: [receiverID, indexID], result: rawGetResult, canThrow: false))
+        let unsignedElementTypes = [sema.types.ubyteType, sema.types.ushortType, sema.types.uintType]
+        let rawGetType = receiverElementType.flatMap {
+            !compoundReceiverIsGenericArray && unsignedElementTypes.contains($0) ? $0 : nil
+        } ?? sema.types.anyType
+        let rawGetResult = arena.appendTemporary(type: rawGetType)
+        UnsignedElementRead.append(
+            callee: "kk_array_get",
+            arguments: [receiverID, indexID],
+            receiverType: receiverBoundType,
+            result: rawGetResult,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
         let checkedRawGetResult = driver.exprLowerer.checkedErasedGenericCallResult(
             rawGetResult,
             exprID: exprID,
