@@ -21,15 +21,22 @@ struct PrecomputedBundledMemberIndex: Sendable {
     private let entries: [Entry]
     private let interner: StringInterner
 
-    init?(data: Data, interner: StringInterner) {
+    static func entryCount(in data: Data, totalByteCount: UInt64) -> UInt32? {
         guard data.count >= Self.headerSize,
               Array(data[0 ..< 4]) == Self.magic,
               Self.readUInt32(data, at: 4) == Self.version,
               let rawCount = Self.readUInt32(data, at: 8),
-              rawCount <= UInt32(Self.maximumEntryCount)
+              rawCount <= UInt32(Self.maximumEntryCount),
+              totalByteCount >= UInt64(Self.headerSize) + UInt64(rawCount) * 12,
+              rawCount != 0 || totalByteCount == UInt64(Self.headerSize)
         else {
             return nil
         }
+        return rawCount
+    }
+
+    init?(data: Data, interner: StringInterner) {
+        guard let rawCount = Self.entryCount(in: data, totalByteCount: UInt64(data.count)) else { return nil }
 
         var cursor = Self.headerSize
         var decodedEntries: [Entry] = []

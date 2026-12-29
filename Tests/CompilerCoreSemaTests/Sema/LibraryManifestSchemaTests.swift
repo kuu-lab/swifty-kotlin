@@ -68,6 +68,20 @@ struct LibraryManifestSchemaTests {
         #expect(result.diagnostics.isEmpty)
     }
 
+    @Test(arguments: [1, 2])
+    func obsoleteStdlibWithoutOwnershipIndexRejectedBeforeImport(format: Int) throws {
+        let result = try load([
+            "formatVersion": format,
+            "moduleName": "ManifestExample",
+            "kotlinLanguageVersion": "2.4.20",
+            "target": targetSpelling,
+            "libraryKind": "stdlib",
+            "stdlibManifestHash": BundledStdlib.manifestHash(),
+        ], stdlibProfile: .full, includeOwnershipIndex: false)
+        #expect(!result.imported)
+        #expect(result.diagnostics.contains { $0.code == "KSWIFTK-LIB-0024" && $0.message.contains("rebuild") })
+    }
+
     @Test
     func missingStdlibTargetAndHashReject() throws {
         let result = try load([
@@ -120,7 +134,8 @@ struct LibraryManifestSchemaTests {
 
     private func load(
         _ schemaFields: [String: Any],
-        stdlibProfile: StdlibProfile? = nil
+        stdlibProfile: StdlibProfile? = nil,
+        includeOwnershipIndex: Bool = true
     ) throws -> (imported: Bool, diagnostics: [Diagnostic]) {
         let fm = FileManager.default
         let library = fm.temporaryDirectory.appendingPathComponent("manifest-\(UUID()).kklib")
@@ -131,12 +146,17 @@ struct LibraryManifestSchemaTests {
         fields["metadata"] = "metadata.bin"
         fields["inlineKIRDir"] = "inline-kir"
         fields["objects"] = ["library.o"]
-        try JSONSerialization.data(withJSONObject: fields).write(to: library.appendingPathComponent("manifest.json"))
         try Data().write(to: library.appendingPathComponent("library.o"))
 
         let records = [
             MetadataRecord(kind: .function, mangledName: "manifest_example", fqName: "manifest.example", typeSignature: "F0<I>"),
         ]
+        if stdlibProfile != nil, fields["formatVersion"] as? Int == 2, includeOwnershipIndex {
+            fields["bundledMemberIndex"] = "bundled-members.bin"
+            try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+                .write(to: library.appendingPathComponent("bundled-members.bin"))
+        }
+        try JSONSerialization.data(withJSONObject: fields).write(to: library.appendingPathComponent("manifest.json"))
         let encoder = MetadataEncoder()
         let metadata = (fields["formatVersion"] as? Int) == 2
             ? encoder.serializeCompactIndexed(records)

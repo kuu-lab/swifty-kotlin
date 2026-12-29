@@ -1225,7 +1225,8 @@ hard error; the compiler does not fall back to injecting bundled sources.
 * inline `reified` 関数では、呼び出し側が hidden type-token 引数を追加するため、metadata に reified 型パラメータのインデックス（`reified=...`）も含める。
 
 新規 `.kklib` は manifest `formatVersion=2` と binary indexed metadata v3 を出力する。
-reader は manifest 1 と legacy v1 / text indexed v2 も引き続き受け付ける。
+通常の外部ライブラリの reader は manifest 1 と legacy v1 / text indexed v2 も引き続き受け付ける。
+明示指定またはキャッシュされた bundled stdlib artifact は manifest 2 / binary indexed metadata v3 と現行の bundled-member index を必須とする。旧 stdlib artifact は再ビルドする。公式の Kotlin `.klib` reader は別経路のため、この制約の対象外である。
 旧 reader は manifest 2 を拒否するため、binary index を legacy text と誤認しない。
 
 v3 の byte layout（全整数は little-endian、alignment 非依存）:

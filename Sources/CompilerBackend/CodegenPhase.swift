@@ -293,6 +293,9 @@ public final class CodegenPhase: CompilerPhase {
 
         try withSubPhaseTiming("libraryMetadata", timer: ctx.phaseTimer) {
             let metadata = makeMetadata(ctx: ctx, module: module, functionLinkInfo: functionLinkInfo)
+            if ctx.options.stdlibOnly, metadata.bundledMemberIndex == nil {
+                throw CompilerPipelineError.invalidInput("Stdlib artifact requires Sema declaration metadata.")
+            }
             try metadata.data.write(to: URL(fileURLWithPath: metadataPath), options: .atomic)
             if let bundledMemberIndex = metadata.bundledMemberIndex {
                 try bundledMemberIndex.write(
