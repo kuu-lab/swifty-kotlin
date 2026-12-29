@@ -92,7 +92,7 @@ extension JVMBackendTests {
             val String.doubled: Int get() = length * 2
             val ordinary: Int get() = 9
             """
-            let compilation = try compile(provider, root: root, mode: .jvmJar, inputName: "Provider.kt", classpath: [runtime])
+            let compilation = try compile(provider, root: root, mode: .jvmJar, inputName: "Provider.kt", classpath: runtime.components(separatedBy: ":"))
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
             _ = try jvmTool("kotlinc", ["Provider.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             try """
@@ -191,6 +191,28 @@ extension JVMBackendTests {
             #expect(candidate.stderr.isEmpty)
             #expect(oracle.stdout.split(separator: "\n").count == 10)
             #expect(candidate.stdout == oracle.stdout)
+        }
+    }
+
+    @Test
+    func bundledClassMappingGetterNamesLinkAgainstOfficialRuntime() throws {
+        let runtime = try m11Runtime().components(separatedBy: ":")
+        let source = """
+            fun main() {
+                println(arrayOf("x")::class.java.simpleName)
+                println(String::class.java.simpleName)
+                println(Int::class.java.name)
+                println(String::class.java.kotlin.java.simpleName)
+            }
+            """
+        for mode in [EmitMode.jvmClass, .jvmJar] {
+            try withWorkspace { root in
+                try assertJVMOutputInWorkspace(
+                    source, root: root, expected: "String[]\nString\nint\nString\n",
+                    mode: mode, runtimeClasspath: runtime, useJarLauncher: false,
+                    javaOptions: ["-Xverify:all"]
+                )
+            }
         }
     }
 }
