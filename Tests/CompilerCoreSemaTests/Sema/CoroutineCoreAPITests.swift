@@ -135,6 +135,8 @@ struct CoroutineAPIShapeTests {
         fun plusDirect(dispatcher: CoroutineDispatcher, context: CoroutineContext): CoroutineContext =
             dispatcher.plus(context)
         """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try LoweringPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         for (name, methodName, link) in [("direct", "interceptContinuation", "kk_continuation_interceptor_intercept_continuation"),
@@ -277,30 +279,24 @@ struct CoroutineAPIShapeTests {
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
-        for (name, link) in [("direct", "kk_continuation_interceptor_intercept_continuation"),
-                             ("implicit", "kk_continuation_interceptor_intercept_continuation"),
-                             ("plusDirect", "kk_context_plus")] {
-            let function = try #require(functions.first { function in
+        func userFunction(_ name: String) throws -> KIRFunction {
+            try #require(functions.first { function in
                 ctx.interner.resolve(function.name) == name && function.sourceRange.map {
                     ctx.sourceManager.origin(of: $0.start.file) == .user
                 } == true
             })
+        }
+        for (name, link) in [("direct", "kk_continuation_interceptor_intercept_continuation"),
+                             ("implicit", "kk_continuation_interceptor_intercept_continuation"),
+                             ("plusDirect", "kk_context_plus")] {
+            let function = try userFunction(name)
             let calls = function.body.filter {
                 if case let .call(_, callee, _, _, _, _, _, _) = $0 {
                     return ctx.interner.resolve(callee) == link
                 }
                 return false
             }
-            let actualCalls = function.body.compactMap { instruction -> String? in
-                switch instruction {
-                case let .call(symbol, callee, arguments, _, canThrow, thrown, _, _):
-                    return "direct \(ctx.interner.resolve(callee)) symbol=\(String(describing: symbol)) args=\(arguments.count) throw=\(canThrow) thrown=\(String(describing: thrown))"
-                case let .virtualCall(symbol, callee, _, arguments, _, canThrow, thrown, dispatch):
-                    return "virtual \(ctx.interner.resolve(callee)) symbol=\(String(describing: symbol)) args=\(arguments.count) throw=\(canThrow) thrown=\(String(describing: thrown)) dispatch=\(dispatch)"
-                default: return nil
-                }
-            }
-            #expect(calls.count == 1, "\(name): \(actualCalls)")
+            #expect(calls.count == 1, "\(name): \(function.body)")
             if let call = calls.first,
                case let .call(_, _, arguments, result, canThrow, thrown, _, _) = call {
                 #expect(arguments.count == 2)
@@ -309,11 +305,7 @@ struct CoroutineAPIShapeTests {
         }
         for (name, link, slot) in [("inherited", "kk_continuation_interceptor_intercept_continuation", 0),
                                    ("plusInherited", "kk_context_plus", 1)] {
-            let function = try #require(functions.first { function in
-                ctx.interner.resolve(function.name) == name && function.sourceRange.map {
-                    ctx.sourceManager.origin(of: $0.start.file) == .user
-                } == true
-            })
+            let function = try userFunction(name)
             let calls = function.body.filter {
                 if case let .virtualCall(_, callee, _, _, _, _, _, _) = $0 {
                     return ctx.interner.resolve(callee) == link
@@ -326,11 +318,7 @@ struct CoroutineAPIShapeTests {
                 #expect(dispatch == .vtable(slot: slot))
             }
         }
-        let indirect = try #require(functions.first { function in
-            ctx.interner.resolve(function.name) == "indirect" && function.sourceRange.map {
-                ctx.sourceManager.origin(of: $0.start.file) == .user
-            } == true
-        })
+        let indirect = try userFunction("indirect")
         let indirectCalls = indirect.body.filter {
             if case let .virtualCall(symbol, _, _, _, _, _, _, _) = $0 { return symbol == contract }
             return false
