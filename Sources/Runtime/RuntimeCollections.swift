@@ -444,6 +444,23 @@ public func kk_list_size(_ listRaw: Int) -> Int {
     return runtimeSourceCollectionSize(listRaw) ?? 0
 }
 
+/// Checked List.size respects a real source override before native backing.
+@_cdecl("__kk_list_size_checked")
+public func kk_list_size_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceCollectionSize(listRaw, outThrown: $0) },
+        native: {
+            guard let list = runtimeListBox(from: listRaw) else { return nil }
+            guard list.isValidView else {
+                throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+            }
+            return list.count
+        },
+        missingMessage: "List.size is unavailable"
+    )
+}
+
 @_cdecl("__kk_list_check_modification")
 public func kk_list_check_modification(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
@@ -682,9 +699,10 @@ public func kk_list_iterator(_ listRaw: Int) -> Int {
 
 @_cdecl("__kk_list_iterator_checked")
 public func kk_list_iterator_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeCheckedCollectionIterator(
-        listRaw, outThrown: outThrown,
-        hasNativeBacking: { runtimeListBox(from: listRaw) != nil },
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceIterableIterator(listRaw, outThrown: $0) },
+        native: { runtimeListBox(from: listRaw) == nil ? nil : kk_list_iterator(listRaw) },
         missingMessage: "List.iterator is unavailable"
     )
 }

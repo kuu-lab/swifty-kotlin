@@ -733,25 +733,27 @@ func runtimeSourceIterableIterator(
     return iterRaw
 }
 
-/// Checked concrete collection iterator acquisition: prefer the ordinary
-/// source implementation, including on a source object with native backing.
-func runtimeCheckedCollectionIterator(
-    _ raw: Int,
+/// Checked collection read: prefer the ordinary source implementation,
+/// including on a source object with native backing. A thrown source
+/// implementation must never fall through to the backing operation.
+@inline(__always)
+func runtimeCheckedCollectionRead(
     outThrown: UnsafeMutablePointer<Int>?,
-    hasNativeBacking: () -> Bool,
+    source: (UnsafeMutablePointer<Int>) -> Int?,
+    native: () throws -> Int?,
     missingMessage: String
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
+    runtimeThrowingBridge(outThrown) {
         var thrown = 0
-        let iterator = runtimeSourceIterableIterator(raw, outThrown: &thrown)
+        let value = source(&thrown)
         if thrown != 0 {
             throw RuntimeThrownHandle(thrown)
         }
-        if let iterator { return iterator }
-        guard hasNativeBacking() else {
+        if let value { return value }
+        guard let value = try native() else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: missingMessage))
         }
-        return kk_list_iterator(raw)
+        return value
     }
 }
 

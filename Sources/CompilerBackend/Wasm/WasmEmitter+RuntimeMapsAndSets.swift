@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
     static func emitContainsAllBody(
@@ -314,6 +315,19 @@ extension WasmRuntimeHelpers {
             interfaceName: "kotlin.collections.Iterable", methodSlot: 0,
             fallbackTypeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
             fallbackHelper: "kk_list_iterator", missingMessage: "List.iterator is unavailable"
+        )
+    }
+
+    static func emitCheckedListSizeBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Collection", methodSlot: Int64(RuntimeCollectionInterfaceSlots.Collection.size),
+            fallbackTypeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+            fallbackHelper: "__kk_list_size", missingMessage: "List.size is unavailable"
         )
     }
 

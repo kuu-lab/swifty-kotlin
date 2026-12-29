@@ -170,10 +170,17 @@ struct RuntimeCheckedMapSizeTests {
 private let collectionSizeTypeID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")
 
 // Mirrors the compiler's C ABI for an ordinary Collection<Int>.size getter.
-private let collectionSizeGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in 7 }
+private let collectionSizeGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, _ in
+    if let pointer = UnsafeMutableRawPointer(bitPattern: receiver),
+       let box = tryCast(pointer, to: RuntimeObjectBox.self) {
+        box.elements[1] += 1
+    }
+    return 7
+}
 private let collectionSizeThrowingGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, outThrown in
     if let pointer = UnsafeMutableRawPointer(bitPattern: receiver),
        let box = tryCast(pointer, to: RuntimeObjectBox.self) {
+        box.elements[1] += 1
         runtimeSetThrown(outThrown, box.elements[0])
     }
     return 99
@@ -181,15 +188,22 @@ private let collectionSizeThrowingGetter: @convention(c) (Int, UnsafeMutablePoin
 
 private func makeSizeCollection(
     _ getter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int,
-    exception: Int = 0
+    exception: Int = 0,
+    withListBacking: Bool = false
 ) -> Int {
-    let receiver = kk_object_new(1, 0)
+    let receiver = kk_object_new(2, 0)
+    if withListBacking {
+        _ = kk_array_list_init(receiver)
+        _ = kk_mutable_list_add(receiver, 3, nil)
+    }
     if let pointer = UnsafeMutableRawPointer(bitPattern: receiver),
        let box = tryCast(pointer, to: RuntimeObjectBox.self) {
         box.elements[0] = exception
+        box.elements[1] = 0
     }
     _ = kk_object_register_itable_iface(receiver, Int(collectionSizeTypeID), 0)
-    _ = kk_object_register_itable_method(receiver, 0, 4, unsafeBitCast(getter, to: Int.self))
+    _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Collection.size,
+                                         unsafeBitCast(getter, to: Int.self))
     return receiver
 }
 
@@ -216,6 +230,63 @@ struct RuntimeCheckedCollectionSizeTests {
         var thrown = 0
         #expect(kk_collection_size_checked(receiver, &thrown) == 0)
         #expect(thrown == exception)
+    }
+}
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeCheckedListSizeTests {
+    @Test(arguments: [false, true])
+    func sourceSizeWinsOverAttachedNativeBacking(backed: Bool) throws {
+        let receiver = makeSizeCollection(collectionSizeGetter, withListBacking: backed)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self))
+        var thrown = 99
+        if backed {
+            // Legacy entry points retain their backing-first ABI behavior.
+            #expect(kk_list_size(receiver) == 1)
+            #expect(kk_collection_size(receiver) == 1)
+            #expect(kk_collection_size_checked(receiver, &thrown) == 1)
+            #expect(box.elements[1] == 0)
+        }
+        #expect(kk_list_size_checked(receiver, &thrown) == 7)
+        #expect(thrown == 0)
+        #expect(box.elements[1] == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func sourceSizeForwardsOriginalExceptionWithoutFallback(backed: Bool) throws {
+        let exception = runtimeAllocateIllegalStateException(message: "List.size")
+        let receiver = makeSizeCollection(collectionSizeThrowingGetter, exception: exception, withListBacking: backed)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self))
+        var thrown = 99
+        #expect(kk_list_size_checked(receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(box.elements[1] == 1)
+    }
+
+    @Test
+    func nativeListAndViewPreserveCountAndRejectStaleView() {
+        let list = registerRuntimeObject(RuntimeListBox(elements: [11, 13, 17]), typeID: arrayListRuntimeTypeID)
+        var thrown = 99
+        #expect(kk_list_size_checked(list, &thrown) == 3)
+        #expect(thrown == 0)
+        let view = kk_list_subList(list, 1, 3, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_list_size_checked(view, &thrown) == 2)
+        #expect(thrown == 0)
+        _ = kk_mutable_list_add(list, 19, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_list_size_checked(list, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(kk_list_size_checked(view, &thrown) == 0)
+        #expect(runtimeThrowableBoxHasExactType(thrown, RuntimeConcurrentModificationExceptionBox.self))
+    }
+
+    @Test
+    func missingSizeContractSignalsFailure() {
+        let receiver = kk_object_new(0, 0)
+        var thrown = 0
+        #expect(kk_list_size_checked(receiver, &thrown) == 0)
+        #expect(runtimeThrowableBoxHasExactType(thrown, RuntimeIllegalStateExceptionBox.self))
     }
 }
 

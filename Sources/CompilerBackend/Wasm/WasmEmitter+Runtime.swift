@@ -168,7 +168,7 @@ enum WasmRuntimeHelpers {
         "__kk_array_list_of",
         "__kk_array_list_is_read_only", "__kk_builder_list_freeze",
         "__kk_emptyList",
-        "__kk_list_size",
+        "__kk_list_size", "__kk_list_size_checked",
         "__kk_list_check_modification",
         "kk_list_subList",
         "__kk_wasm_list_modcount",
@@ -1599,6 +1599,9 @@ enum WasmRuntimeHelpers {
         case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
             extraLocals = 0
             emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
+        case "__kk_list_size_checked":
+            extraLocals = 1
+            emitCheckedListSizeBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_list_size", "__kk_set_size":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)

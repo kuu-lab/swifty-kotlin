@@ -40,6 +40,7 @@ public extension RuntimeABISpec {
         collectionABI.nt("__kk_emptyList"),
         collectionABI.nt("__kk_array_list_is_read_only", "listRaw"),
         collectionABI.nt("__kk_list_size", "listRaw"),
+        collectionABI.th("__kk_list_size_checked", "listRaw outThrown"),
         bridgeListGetSpec,
         collectionABI.th("__kk_list_index_of", "listRaw element outThrown"),
         collectionABI.th("__kk_list_lastIndexOf", "listRaw element outThrown"),
