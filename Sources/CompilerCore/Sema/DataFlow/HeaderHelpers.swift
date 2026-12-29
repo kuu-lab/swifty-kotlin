@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 extension DataFlowSemaPhase {
     func declarationRangeIncludingAnnotationTokens(
@@ -121,7 +122,7 @@ extension DataFlowSemaPhase {
         }
         symbols.setAnnotations(records, for: symbol)
 
-        if let ksSymbolName = astAnnotations.first(where: { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }) {
+        if astAnnotations.contains(where: { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }) {
             if !isBundledSourceFile(sourceFileID, sourceManager: sourceManager) {
                 diagnostics.error(
                     "KSWIFTK-SEMA-0007",
@@ -130,7 +131,13 @@ extension DataFlowSemaPhase {
                 )
             }
             let symbolKind = symbols.symbol(symbol)?.kind
+            // A property link denotes its getter; a setter-targeted
+            // annotation can never supply that value, regardless of order.
             if (symbolKind == .function || symbolKind == .constructor || symbolKind == .property || symbolKind == .object),
+               let ksSymbolName = astAnnotations.first(where: {
+                   KnownCompilerAnnotation.ksSymbolName.matches($0.name)
+                       && (symbolKind != .property || $0.useSiteTarget?.lowercased() != "set")
+               }),
                let linkName = ksSymbolName.arguments.first.map(Self.annotationStringArgumentValue(_:)),
                !linkName.isEmpty
             {
@@ -173,6 +180,57 @@ extension DataFlowSemaPhase {
             "The external modifier is reserved for bundled stdlib declarations.",
             range: function.range
         )
+    }
+
+    /// An explicitly linked, storage-free ordinary external var can use the
+    /// existing imported property accessor representation. This initial
+    /// contract covers word-sized nonthrowing ABI members with no hidden
+    /// type arguments, not generic/reified accessor token injection.
+    func linkedExternalMutableMemberAccessors(
+        _ property: PropertyDecl,
+        owner: SemanticSymbol?,
+        hasClassTypeParameters: Bool,
+        sourceFileID: FileID,
+        sourceManager: SourceManager?,
+        diagnostics: DiagnosticEngine
+    ) -> (getter: String, setter: String)? {
+        guard property.isVar, property.modifiers.contains(.external),
+              isBundledSourceFile(sourceFileID, sourceManager: sourceManager)
+        else { return nil }
+        let annotated = property.annotations.filter { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }
+        guard annotated.contains(where: {
+            let target = $0.useSiteTarget?.lowercased()
+            return target == "get" || target == "set"
+        }) else { return nil }
+
+        let getter = annotated.first { $0.useSiteTarget?.lowercased() == "get" }
+        let setter = annotated.first { $0.useSiteTarget?.lowercased() == "set" }
+        guard annotated.count == 2,
+              let owner, owner.kind == .class,
+              owner.flags.intersection([.openType, .abstractType, .sealedType, .valueType]).isEmpty,
+              property.modifiers.intersection([.open, .abstract, .override]).isEmpty,
+              !hasClassTypeParameters, property.typeParams.isEmpty,
+              property.receiverType == nil, property.contextReceivers.isEmpty,
+              property.initializer == nil, property.getter == nil, property.setter == nil,
+              property.delegateExpression == nil, property.explicitBackingField == nil,
+              let getterLink = getter?.arguments.first.map(Self.annotationStringArgumentValue(_:)),
+              let setterLink = setter?.arguments.first.map(Self.annotationStringArgumentValue(_:)),
+              let read = RuntimeABISpec.byName[getterLink],
+              let write = RuntimeABISpec.byName[setterLink],
+              !read.isThrowing, !write.isThrowing,
+              read.parameters.map(\.type) == [.intptr],
+              write.parameters.map(\.type) == [.intptr, .intptr],
+              read.returnType == .intptr,
+              write.returnType == .intptr || write.returnType == .void
+        else {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0007",
+                "An ordinary linked external var requires explicit @get and @set RuntimeABI links, a final non-generic class and no backing storage or accessor bodies.",
+                range: property.range
+            )
+            return nil
+        }
+        return (getterLink, setterLink)
     }
 
     private func isBundledSourceFile(_ fileID: FileID?, sourceManager: SourceManager?) -> Bool {
