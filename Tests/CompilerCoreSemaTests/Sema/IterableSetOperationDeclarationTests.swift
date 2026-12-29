@@ -312,8 +312,7 @@ struct IterableSetOperationDeclarationTests {
             switch ast.arena.expr(id) {
             case let .memberCall(r, n, _, _, sr), let .safeMemberCall(r, n, _, _, sr):
                 (receiver, name, range) = (r, n, sr)
-            default:
-                continue
+            default: continue
             }
             guard ctx.sourceManager.origin(of: range.start.file) == .user,
                   ["sum", "average"].contains(ctx.interner.resolve(name)),
@@ -331,20 +330,17 @@ struct IterableSetOperationDeclarationTests {
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             #expect(binding.parameterMapping.isEmpty)
-            let target = symbol.fqName.map(ctx.interner.resolve)
             let expected = if case .safeMemberCall = ast.arena.expr(id) {
                 sema.types.makeNullable(signature.returnType)
-            } else {
-                signature.returnType
-            }
+            } else { signature.returnType }
             #expect(sema.bindings.exprType(for: id) == expected)
             if ctx.interner.resolve(receiverName) == "lexical" {
-                #expect(!sema.symbols.isSourceBackedSymbol(symbol.id) || target.first == "probe")
+                #expect(signature.returnType == sema.types.stringType)
                 lexical.append(ctx.interner.resolve(symbol.name))
                 continue
             }
             #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
-            #expect(target == ["kotlin", "collections", ctx.interner.resolve(name)])
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ctx.interner.resolve(name)])
             let receiverType = try #require(signature.receiverType)
             guard case let .classType(classType) = sema.types.kind(of: receiverType),
                   let owner = sema.symbols.symbol(classType.classSymbol),
