@@ -306,16 +306,48 @@ struct IterableSetOperationDeclarationTests {
             fun badCollectionWordAverage(badValues: Collection<String>) = badValues.average()
             fun badMutableWordSum(badValues: MutableCollection<Boolean>) = badValues.sum()
             fun badMutableWordAverage(badValues: MutableCollection<String>) = badValues.average()
+            fun badCollectionAnyAverage(badValues: Collection<Any>) = badValues.average()
+            fun badCollectionNullableAnyAverage(badValues: Collection<Any?>) = badValues.average()
+            fun badCollectionUnsignedAverage(badValues: Collection<UInt>) = badValues.average()
+            fun badMutableAnyAverage(badValues: MutableCollection<Any>) = badValues.average()
+            fun badMutableUnsignedAverage(badValues: MutableCollection<UInt>) = badValues.average()
+            fun badCollectionAnySum(badValues: Collection<Any>) = badValues.sum()
+            fun badMutableNullableAnySum(badValues: MutableCollection<Any?>) = badValues.sum()
+            fun byteAverage(values: Collection<Byte>): Double = values.average()
+            fun shortAverage(mutableValues: MutableCollection<Short>): Double = mutableValues.average()
+            fun intAverage(values: Collection<Int>): Double = values.average()
+            fun longAverage(mutableValues: MutableCollection<Long>): Double = mutableValues.average()
+            fun floatAverage(values: Collection<Float>): Double = values.average()
+            fun longSum(values: Collection<Long>): Long = values.sum()
+            fun floatSum(mutableValues: MutableCollection<Float>): Float = mutableValues.sum()
+            fun doubleSum(values: Collection<Double>): Double = values.sum()
+            fun unsignedSum(values: Collection<UInt>): UInt = values.sum()
+            fun unsignedLongSum(mutableValues: MutableCollection<ULong>): ULong = mutableValues.sum()
+            fun safeAverage(mutableValues: MutableCollection<Long>?): Double? = mutableValues?.average()
+            fun Collection<Byte>.sum(): String = "byte lexical"
+            fun MutableCollection<Float>.average(): String = "float lexical"
+            fun ownByteSum(lexical: Collection<Byte>): String = lexical.sum()
+            fun ownFloatAverage(lexical: MutableCollection<Float>): String = lexical.average()
             """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var targets: [String] = []
         var invalidRanges: [SourceRange] = []
         var zeroArgumentCollectionCalls = 0
+        var numericCollectionReceivers: [String] = []
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
-                  ctx.sourceManager.origin(of: range.start.file) == .user,
+            let receiver: ExprID
+            let name: InternedString
+            let arguments: [CallArgument]
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(r, n, _, a, sr), let .safeMemberCall(r, n, _, a, sr):
+                (receiver, name, arguments, range) = (r, n, a, sr)
+            default:
+                continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
                   ["sum", "average"].contains(ctx.interner.resolve(name))
             else { continue }
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver) {
@@ -329,8 +361,29 @@ struct IterableSetOperationDeclarationTests {
                     continue
                 }
                 if ["values", "mutableValues"].contains(receiverText), arguments.isEmpty {
-                    let expected = ctx.interner.resolve(name) == "sum" ? sema.types.intType : sema.types.doubleType
-                    #expect(sema.bindings.exprType(for: id) == expected)
+                    let binding = try #require(sema.bindings.callBinding(for: id))
+                    let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                    let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                    #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
+                    #expect(binding.parameterMapping.isEmpty)
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ctx.interner.resolve(name)])
+                    let receiverType = try #require(signature.receiverType)
+                    guard case let .classType(classType) = sema.types.kind(of: receiverType),
+                          let owner = sema.symbols.symbol(classType.classSymbol),
+                          case let .invariant(element)? = classType.args.first
+                    else {
+                        Issue.record("Expected concrete inherited numeric receiver")
+                        continue
+                    }
+                    #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Iterable"])
+                    let result = try #require(sema.bindings.exprType(for: id))
+                    let expected = if case .safeMemberCall = ast.arena.expr(id) {
+                        sema.types.makeNullable(signature.returnType)
+                    } else {
+                        signature.returnType
+                    }
+                    #expect(result == expected)
+                    numericCollectionReceivers.append(ctx.interner.resolve(name) + ":" + sema.types.renderType(element))
                     zeroArgumentCollectionCalls += 1
                     continue
                 }
@@ -369,11 +422,16 @@ struct IterableSetOperationDeclarationTests {
         }
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
-            "probe.average", "probe.average", "probe.average", "probe.average", "probe.average",
-            "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum",
+            "probe.average", "probe.average", "probe.average", "probe.average", "probe.average", "probe.average",
+            "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum",
         ])
-        #expect(zeroArgumentCollectionCalls == 4)
-        #expect(invalidRanges.count == 8)
+        #expect(zeroArgumentCollectionCalls == 15)
+        #expect(numericCollectionReceivers.sorted() == [
+            "average:Byte", "average:Double", "average:Double", "average:Float",
+            "average:Int", "average:Long", "average:Long", "average:Short",
+            "sum:Double", "sum:Float", "sum:Int", "sum:Int", "sum:Long", "sum:UInt", "sum:ULong",
+        ])
+        #expect(invalidRanges.count == 15)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(range.start.offset) }

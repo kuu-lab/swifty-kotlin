@@ -11153,6 +11153,8 @@ fun main() {
     caseIterableMinusBulkMembershipOrder()
     println("[fixture_collections_list_sum]")
     caseFixtureCollectionsListSum()
+    println("[declared_collection_numeric_aggregates]")
+    caseDeclaredCollectionNumericAggregates()
     println("[iterable_minus_element_virtual_size]")
     caseIterableMinusElementVirtualSize()
     println("[fixture_collections_map_hof]")
@@ -12402,6 +12404,57 @@ private fun caseIterableMinusElementVirtualSize() {
 private fun caseFixtureCollectionsListSum() {
     println(listOf(1, 2, 3, 4).sum())
     println(emptyList<Int>().sum())
+}
+
+private fun declaredCollectionSafeAverage(xs: MutableCollection<Long>?): Double? = xs?.average()
+private fun caseDeclaredCollectionNumericAggregates() {
+    val bytes = mutableListOf<Byte>()
+    bytes.add(1)
+    bytes.add(2)
+    val byteView: Collection<Byte> = bytes
+    println(byteView.sum())
+    println(byteView.average())
+    val shorts: MutableCollection<Short> = mutableListOf<Short>()
+    shorts.add(1)
+    shorts.add(2)
+    println(shorts.sum())
+    println(shorts.average())
+    val ints = mutableListOf<Int>()
+    ints.add(1)
+    ints.add(2)
+    val intView: Collection<Int> = ints
+    println(intView.sum())
+    println(intView.average())
+    val longs: MutableCollection<Long> = mutableListOf<Long>()
+    longs.add(4294967297L)
+    longs.add(4294967299L)
+    println(longs.sum())
+    println(longs.average())
+    val floats = mutableListOf<Float>()
+    floats.add(1.0f)
+    floats.add(2.5f)
+    val floatView: Collection<Float> = floats
+    println(floatView.sum())
+    println(floatView.average())
+    val doubles: MutableCollection<Double> = mutableListOf<Double>()
+    doubles.add(1.0)
+    doubles.add(2.5)
+    println(doubles.sum())
+    println(doubles.average())
+    val uints = mutableListOf<UInt>()
+    uints.add(4294967295u)
+    uints.add(2u)
+    val uintView: Collection<UInt> = uints
+    println(uintView.sum().toString())
+    val ulongs: MutableCollection<ULong> = mutableListOf<ULong>()
+    ulongs.add(18446744073709551615uL)
+    ulongs.add(2uL)
+    println(ulongs.sum().toString())
+    println(if (declaredCollectionSafeAverage(null) == null) "null" else "unexpected")
+    println(declaredCollectionSafeAverage(longs)!!)
+    val empty: Collection<Int> = mutableListOf<Int>()
+    println(empty.average())
+    println(empty.sum())
 }
 
 private fun caseFixtureCollectionsMapHof() {
