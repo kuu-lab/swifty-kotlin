@@ -83,6 +83,7 @@ struct BundledLinkedConcreteExtensionSignature: Hashable, Sendable {
 
     init?(declaration: DeclID, packageFQName: [InternedString], ast: ASTModule) {
         guard case let .funDecl(function)? = ast.arena.decl(declaration),
+              function.modifiers.contains(.external), function.modifiers.contains(.public),
               let receiverRef = function.receiverType,
               let receiver = BundledLinkedNominalType(fullyQualified: receiverRef, ast: ast),
               let shape = BundledLinkedConcreteFunctionShape(function: function, ast: ast) else {
