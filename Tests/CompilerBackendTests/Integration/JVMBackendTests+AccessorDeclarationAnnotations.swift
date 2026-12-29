@@ -159,7 +159,7 @@ extension JVMBackendTests {
                 @Mark("extval") val Meter.z: Int get() = distance
             }
             """
-            let compiled = try compile(source, root: root, mode: .jvmJar, inputName: "Provider.kt", classpath: [runtime])
+            let compiled = try compile(source, root: root, mode: .jvmJar, inputName: "Provider.kt", classpath: runtime.components(separatedBy: ":"))
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
             _ = try jvmTool("kotlinc", ["Provider.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             try """
