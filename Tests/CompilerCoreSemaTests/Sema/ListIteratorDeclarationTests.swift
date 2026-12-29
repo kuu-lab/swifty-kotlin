@@ -59,10 +59,14 @@ struct ListIteratorDeclarationTests {
             }
             for name in ["direct", "safe", "implicit", "loop"] {
                 let reader = try #require(functions.first { ctx.interner.resolve($0.name) == name })
+                // Bare for-loops have no source iterator binding and use the
+                // pre-existing generic Iterable acquisition with its throw channel.
+                let loopFallback = !includeStdlib && name == "loop"
+                let expectedCall = loopFallback ? "kk_iterable_iterator" : expected
                 #expect(reader.body.contains { inst in
                     guard case let .call(_, callee, args, _, canThrow, _, _, _) = inst else { return false }
-                    return ctx.interner.resolve(callee) == expected && args.count == 1
-                        && (!includeStdlib || canThrow)
+                    return ctx.interner.resolve(callee) == expectedCall && args.count == 1
+                        && (!(includeStdlib || loopFallback) || canThrow)
                 }, Comment(rawValue: name))
                 if includeStdlib {
                     #expect(!reader.body.contains { inst in
