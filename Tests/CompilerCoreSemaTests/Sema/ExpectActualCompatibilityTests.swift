@@ -503,8 +503,9 @@ struct ExpectActualCompatibilityTests {
             }
             fun useNativeOrder(): ByteOrder = ByteOrder.nativeOrder()
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -1020,8 +1021,9 @@ struct ExpectActualCompatibilityTests {
                 override val id: Int = 1
             }
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
@@ -1043,8 +1045,9 @@ struct ExpectActualCompatibilityTests {
                 actual companion object { actual val ZERO = 0 }
             }
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: false)
 
+        assertBareLinkedActualContext(ctx)
         let unresolved = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-MPP-UNRESOLVED"
         }
@@ -1052,6 +1055,7 @@ struct ExpectActualCompatibilityTests {
             unresolved.count == 1,
             "An inferred actual property type must be checked against its expect declaration: \(ctx.diagnostics.diagnostics)"
         )
+        #expect(ctx.errorDiagnostics.count == 1, "Unexpected additional errors: \(ctx.errorDiagnostics)")
     }
 
     /// KUU-3774: the expect exemption propagates through nested nominal
