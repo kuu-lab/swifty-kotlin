@@ -76,19 +76,14 @@ export DIFF_BACKEND=native DIFF_STDLIB_LIBRARY="$repo/stdlib.kklib"
 unset DIFF_KSWIFTC_FLAGS KOTLINC_CLASSPATH
 run() { bash "$repo/Scripts/diff_kotlinc.sh" "$1"; }
 stages=(find sort)
-if [[ ${1:-} != old-witness ]]; then stages+=(truncated); fi
+stages+=(truncated)
 for stage in "${stages[@]}"; do
     export FAIL_STAGE="$stage"
     : > "$TRACE"
     rc=0
     run "$repo/cases with spaces" > "$repo/out" 2> "$repo/err" || rc=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$rc" == 0 && "$(cat "$TRACE")" == $'stock\ncandidate' ]]
-        grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-    else
-        [[ "$rc" == 1 && ! -s "$TRACE" ]]
-        grep -F 'Failed to discover .kt cases' "$repo/err"
-    fi
+    [[ "$rc" == 1 && ! -s "$TRACE" ]]
+    grep -F 'Failed to discover .kt cases' "$repo/err"
 done
 export FAIL_STAGE=none
 : > "$TRACE"
@@ -107,7 +102,6 @@ grep -F 'No .kt files found' "$repo/err"
 export FAIL_STAGE=find
 run "$repo/cases with spaces/compile_fail/a.kt" > "$repo/out"
 grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-if [[ ${1:-} == old-witness ]]; then exit 0; fi
 # Preserve C byte ordering and literal bytes for existing unusual names.
 export FAIL_STAGE=none
 ordinary_dir="$repo/ordinary/compile_fail"

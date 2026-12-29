@@ -10,11 +10,15 @@ public fun <T> Iterator<T>.asSequence(): Sequence<T> {
         override fun iterator(): Iterator<T> = source
     }.constrainOnce()
 }
+private fun newUsedFlag(): Any = __jvmAtomicFlag()
+
+private fun claimUsedFlag(flag: Any): Boolean = __jvmCompareFlag(flag, false, true)
+
 private class ConstrainedOnceSequence<T>(private val source: Sequence<T>) : Sequence<T> {
-    private val used = __jvmAtomicFlag()
+    private val used = newUsedFlag()
 
     override fun iterator(): Iterator<T> {
-        if (!__jvmCompareFlag(used, false, true)) throw IllegalStateException("This sequence can be consumed only once.")
+        if (!claimUsedFlag(used)) throw IllegalStateException("This sequence can be consumed only once.")
         return source.iterator()
     }
 }

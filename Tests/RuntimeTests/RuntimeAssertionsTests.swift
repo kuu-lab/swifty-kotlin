@@ -2,14 +2,6 @@ import Foundation
 @testable import Runtime
 import Testing
 
-private func makeRuntimeString(_ value: String) -> Int {
-    value.withCString { cstr in
-        cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in
-            Int(bitPattern: kk_string_from_utf8(pointer, Int32(value.utf8.count)))
-        }
-    }
-}
-
 private func runtimeBox<T: AnyObject>(from raw: Int, as type: T.Type) -> T? {
     guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
     return tryCast(pointer, to: type)
@@ -146,7 +138,7 @@ struct RuntimeAssertionsTests {
 
     @Test
     func testNoWhenBranchMatchedExceptionRuntimeConstructors() throws {
-        let messageRaw = makeRuntimeString("missing")
+        let messageRaw = runtimeString("missing")
         let messageOnly = kk_no_when_branch_matched_exception_new_message(messageRaw)
         let noArg = kk_no_when_branch_matched_exception_new()
         let withCause = kk_no_when_branch_matched_exception_new_message_cause(messageRaw, noArg)
@@ -191,7 +183,7 @@ struct RuntimeAssertionsTests {
 
     @Test
     func testConcurrentModificationExceptionRuntimeConstructors() throws {
-        let messageRaw = makeRuntimeString("modified")
+        let messageRaw = runtimeString("modified")
         let messageOnly = kk_concurrent_modification_exception_new_message(messageRaw)
         let noArg = kk_concurrent_modification_exception_new()
         let withCause = kk_concurrent_modification_exception_new_message_cause(messageRaw, noArg)
@@ -224,7 +216,7 @@ struct RuntimeAssertionsTests {
 
     @Test
     func testInvalidMutabilityExceptionRuntimeConstructor() throws {
-        let messageRaw = makeRuntimeString("mutation blocked")
+        let messageRaw = runtimeString("mutation blocked")
         let raw = kk_invalid_mutability_exception_new_message(messageRaw)
         let box = try #require(
             runtimeBox(from: raw, as: RuntimeInvalidMutabilityExceptionBox.self),
@@ -249,7 +241,7 @@ struct RuntimeAssertionsTests {
 
     @Test
     func testIllegalStateExceptionCauseOnlyUsesJVMExceptionFQName() throws {
-        let messageRaw = makeRuntimeString("root")
+        let messageRaw = runtimeString("root")
         let runtimeCause = kk_illegal_argument_exception_new_message(messageRaw)
         let runtimeWrapped = try #require(
             runtimeBox(from: kk_illegal_state_exception_new_cause(runtimeCause), as: RuntimeIllegalStateExceptionBox.self)
@@ -271,7 +263,7 @@ struct RuntimeAssertionsTests {
 
     @Test
     func testArrayIndexOutOfBoundsExceptionRuntimeConstructors() throws {
-        let messageRaw = makeRuntimeString("bad index")
+        let messageRaw = runtimeString("bad index")
         let messageOnly = kk_array_index_out_of_bounds_exception_new_message(messageRaw)
         let noArg = kk_array_index_out_of_bounds_exception_new()
 
@@ -292,7 +284,7 @@ struct RuntimeAssertionsTests {
     func testStringIndexOutOfBoundsExceptionRuntimeConstructors() throws {
         let cases: [(Int, String?)] = [
             (kk_string_index_out_of_bounds_exception_new(), nil),
-            (kk_string_index_out_of_bounds_exception_new_message(makeRuntimeString("bad index")), "bad index"),
+            (kk_string_index_out_of_bounds_exception_new_message(runtimeString("bad index")), "bad index"),
             (kk_string_index_out_of_bounds_exception_new_message(runtimeNullSentinelInt), nil),
         ]
         for (raw, message) in cases {
@@ -304,7 +296,7 @@ struct RuntimeAssertionsTests {
 
     @Test
     func testNegativeArraySizeExceptionRuntimeConstructors() throws {
-        let messageRaw = makeRuntimeString("-1")
+        let messageRaw = runtimeString("-1")
         let messageOnly = kk_negative_array_size_exception_new_message(messageRaw)
         let noArg = kk_negative_array_size_exception_new()
 

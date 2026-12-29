@@ -23,10 +23,12 @@ public final class CompilationContext: @unchecked Sendable {
     public internal(set) var jvmProgram: JVMProgram?
     var stdlibSemaSnapshot: StdlibSemaSnapshot?
     var jvmImports: JVMClasspathIndex?
-    var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
     /// Injected JVM declarations eligible for the legacy text operation planner.
     package var jvmTextOperationFallbackFiles: Set<FileID> = []
     var jvmStdlibDeclarationFiles: Set<FileID> = []
+    /// Explicit facade and residual member bindings captured on actual catalog
+    /// injection. Do not reconstruct ownership from virtual source filenames.
+    var jvmTextLibraryBindings: [FileID: JVMStdlibCatalog.Declaration] = [:]
     /// Injected declaration files whose accessor bodies are owned by a runtime facade.
     package var externalJVMFacadeFiles: Set<FileID> = []
     /// Manifest-owned JVM facade for each injected common producer file.
@@ -54,6 +56,14 @@ public final class CompilationContext: @unchecked Sendable {
     public var jvmImportedClassFileNames: Set<String> {
         Set(jvmImports?.classes.keys.map { $0 + ".class" } ?? [])
     }
+    /// Bundled JVM and eager JDK declarations need early nominal headers,
+    /// as do the real classfile-backed coroutine imports. Keep the caller's
+    /// AST file order unchanged; no source path supplies this authority.
+    func needsEarlyJVMNominalHeaders(for file: FileID) -> Bool {
+        jvmStdlibDeclarationFiles.contains(file) || jvmJDKPlatformDeclarationFiles.contains(file)
+            || jvmImports?.sourceClasses[file]?.name.hasPrefix("kotlinx/coroutines/") == true
+    }
+
     public internal(set) var generatedObjectPath: String?
     public internal(set) var generatedObjectPaths: [String] = []
     public internal(set) var generatedLLVMIRPath: String?

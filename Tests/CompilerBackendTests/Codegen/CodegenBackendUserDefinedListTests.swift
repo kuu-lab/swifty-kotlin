@@ -109,9 +109,7 @@ struct CodegenBackendUserDefinedListTests {
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-
-            let result = try CommandRunner.run(executable: outputPath, arguments: [])
+            let result = try compileAndRunBackendExecutable(options: options, executable: outputPath)
             #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
             #expect(result.stdout == expected)
         }

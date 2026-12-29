@@ -183,10 +183,16 @@ extension KotlinLexer {
             offset += 1
         }
 
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: false)
+    }
+
+    private func finishUnterminatedString(
+        _ tokens: inout [Token], start: Int, segmentStart: Int, isRaw: Bool
+    ) -> [Token] {
         if stoppedForUnavailableScanner { return [] }
         diagnostics.error(
             "KSWIFTK-LEX-0002",
-            "Unterminated string literal.",
+            isRaw ? "Unterminated raw string literal." : "Unterminated string literal.",
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
@@ -253,15 +259,7 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if stoppedForUnavailableScanner { return [] }
-        diagnostics.error(
-            "KSWIFTK-LEX-0002",
-            "Unterminated raw string literal.",
-            range: makeRange(start: start, end: byteCount())
-        )
-        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-        offset = byteCount()
-        return tokens
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: true)
     }
 
     /// Replays the Lean template-scan event stream: gaps between events are
@@ -614,15 +612,7 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if stoppedForUnavailableScanner { return [] }
-        diagnostics.error(
-            "KSWIFTK-LEX-0002",
-            "Unterminated string literal.",
-            range: makeRange(start: start, end: byteCount())
-        )
-        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-        offset = byteCount()
-        return tokens
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: false)
     }
 
     private func scanDollarInterpolation(dollarCount: Int, segmentStart: inout Int, tokens: inout [Token]) {
@@ -779,15 +769,7 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if stoppedForUnavailableScanner { return [] }
-        diagnostics.error(
-            "KSWIFTK-LEX-0002",
-            "Unterminated raw string literal.",
-            range: makeRange(start: start, end: byteCount())
-        )
-        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-        offset = byteCount()
-        return tokens
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: true)
     }
 
     private func scanRawStringQuoteRun(segmentStart: Int, quoteKind: TokenKind, tokens: inout [Token]) -> Bool {

@@ -212,24 +212,6 @@ extension CallTypeChecker {
             }
         }
 
-        if request.calleeName == request.knownNames.toString,
-           request.args.isEmpty
-        {
-            let intType = request.sema.types.make(.primitive(.int, .nonNull))
-            let longType = request.sema.types.make(.primitive(.long, .nonNull))
-            let byteType = request.sema.types.byteType
-            let shortType = request.sema.types.shortType
-            let stringType = request.sema.types.stringType
-            let receiverForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == byteType || receiverForCheck == shortType {
-                let finalType = request.safeCall ? request.sema.types.makeNullable(stringType) : stringType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         let anyFallbackReceiverType = request.safeCall
             ? request.sema.types.makeNonNullable(lookupReceiverType)
             : lookupReceiverType

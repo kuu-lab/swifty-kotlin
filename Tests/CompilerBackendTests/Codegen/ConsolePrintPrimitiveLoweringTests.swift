@@ -81,10 +81,7 @@ struct ConsolePrintPrimitiveLoweringTests {
                 emit: .executable, target: .hostDefault(), optLevel: optimization == "O2" ? .O2 : .O0,
                 includeStdlib: false
             )
-            let ctx = CompilationContext(
-                options: options, sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(), interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
             try runToKIR(ctx)
             let arena = try #require(ctx.kir?.arena)
             let types = try #require(ctx.sema?.types)

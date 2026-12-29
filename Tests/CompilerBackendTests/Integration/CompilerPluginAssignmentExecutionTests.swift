@@ -7,8 +7,7 @@ struct CompilerPluginAssignmentExecutionTests {
 
     @Test
     func assignmentPluginExecutesOverloadedAssignAtRuntime() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let source = """
@@ -54,9 +53,7 @@ struct CompilerPluginAssignmentExecutionTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-
-        let result = try CommandRunner.run(executable: outputPath, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: outputPath)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "42")
     }

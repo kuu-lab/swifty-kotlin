@@ -20,8 +20,7 @@ struct InheritedInterfaceDefaultArtifactTests {
 
     @Test(arguments: [0, 2])
     func separateProducerAndConsumerPreserveDefaultOwner(optimization: Int) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()

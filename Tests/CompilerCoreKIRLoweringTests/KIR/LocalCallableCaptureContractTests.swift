@@ -77,6 +77,33 @@ struct CompletionCallbackCaptureContractTests {
 }
 
 struct LambdaCaptureEligibilityTests {
+
+    @Test
+    func deferredCaptureSeedPreservesTypedStorageDefaults() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let cases: [(TypeKind, KIRExprKind)] = [
+            (.unit, .unit), (.nullableUnit, .null), (.platformUnit, .null),
+            (.primitive(.boolean, .nonNull), .boolLiteral(false)),
+            (.primitive(.float, .nullable), .floatLiteral(0)),
+            (.primitive(.double, .platformType), .doubleLiteral(0)),
+            (.primitive(.int, .nonNull), .intLiteral(0)),
+            (.nothing(.nonNull), .intLiteral(0)), (.nothing(.nullable), .null),
+            (.stringStruct(.nonNull), .null), (.any(.nullable), .null),
+            (.error, .intLiteral(0)),
+        ]
+        for (kind, expected) in cases {
+            let type = fixture.types.make(kind)
+            #expect(defaultKIRStorageValueKind(for: type, sema: fixture.sema) == expected)
+            var instructions: [KIRInstruction] = []
+            let seed = deferredLocalCaptureCellSeedValue(
+                for: type, sema: fixture.sema, arena: fixture.kirArena, instructions: &instructions
+            )
+            #expect(fixture.kirArena.exprType(seed) == type)
+            #expect(fixture.kirArena.expr(seed) == expected)
+            #expect(instructions == [.constValue(result: seed, value: expected)])
+        }
+    }
+
     @Test
     func receiverLambdaCapturesOnlyTheEnclosingParameter() throws {
         let context = try kirContext(from: """

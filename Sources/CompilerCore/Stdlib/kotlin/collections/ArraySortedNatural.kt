@@ -7,15 +7,12 @@
 
 package kotlin.collections
 
-import kotlin.comparisons.naturalOrder
-import kotlin.comparisons.reverseOrder
-
 @SinceKotlin("2.4")
 public fun <T : Comparable<@kotlin.jvm.JvmWildcard T>> Array<out T>.isSorted(): Boolean {
-    return isSortedWith(naturalOrder<T>())
+    return isSortedWith(Comparator<T> { first, second -> first.compareTo(second) })
 }
 
 @SinceKotlin("2.4")
 public fun <T : Comparable<@kotlin.jvm.JvmWildcard T>> Array<out T>.isSortedDescending(): Boolean {
-    return isSortedWith(reverseOrder<T>())
+    return isSortedWith(Comparator<T> { first, second -> second.compareTo(first) })
 }

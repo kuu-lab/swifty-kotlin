@@ -209,15 +209,19 @@ struct IncrementDecrementDesugaringTests {
         }
     }
 
-    @Test(arguments: ["(1 + 2)++", "++factory()", "owner().value()++", "--owner().value()"])
-    func rejectsNonAssignableTargets(_ source: String) {
+    @Test(arguments: [
+        ("(1 + 2)++", "KSWIFTK-PARSE-0018"),
+        ("++factory()", "KSWIFTK-PARSE-0001"),
+        ("owner().value()++", "KSWIFTK-PARSE-0018"),
+        ("--owner().value()", "KSWIFTK-PARSE-0001"),
+    ])
+    func rejectsNonAssignableTargets(_ source: String, code: String) {
         let lexed = lex(source)
         let parser = BuildASTPhase.ExpressionParser(
             tokens: lexed.tokens.dropLast(), interner: lexed.interner,
             astArena: ASTArena(), diagnostics: lexed.diagnostics
         )
         _ = parser.parse()
-        let code = source.hasPrefix("++") || source.hasPrefix("--") ? "KSWIFTK-PARSE-0001" : "KSWIFTK-PARSE-0018"
         #expect(lexed.diagnostics.diagnostics.map(\.code) == [code])
     }
 

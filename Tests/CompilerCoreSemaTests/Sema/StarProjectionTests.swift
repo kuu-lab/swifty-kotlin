@@ -60,7 +60,7 @@ struct ContravariantMemberPropertyReadTests {
 @Suite
 struct StarProjectedMemberPropertyReadTests {
     @Test func boundedCovariantPropertyReadKeepsDeclaredUpperBound() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         open class LockFreeLinkedListNode(val s: String)
         private class SendBuffered(s: String) : LockFreeLinkedListNode(s)
         open class AddLastDesc2<out T : LockFreeLinkedListNode>(val node: T)
@@ -102,7 +102,7 @@ struct StarProjectedMemberPropertyReadTests {
     }
 
     @Test func starProjectedPropertyReadKeepsIntersectionOfUpperBounds() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         interface Named { val label: Int }
         open class Node(val s: Int)
         class Box<out T>(val node: T) where T : Node, T : Named
@@ -138,7 +138,7 @@ struct StarProjectedMemberPropertyReadTests {
     }
 
     @Test func starProjectedPropertyStillRejectsWrites() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         open class Node(val s: Int)
         class Box<T : Node>(var node: T)
         fun writeConcrete(box: Box<Node>, value: Node) { box.node = value }
@@ -151,7 +151,7 @@ struct StarProjectedMemberPropertyReadTests {
     }
 
     @Test func starProjectedReadDoesNotExposeUnrelatedOrNullableMembers() throws {
-        let unrelated = makeContextWithoutStdlib("""
+        let unrelated = makeContextFromSource("""
         open class Node(val s: Int)
         class Other(val unrelated: Int)
         class Box<out T : Node>(val node: T)
@@ -160,7 +160,7 @@ struct StarProjectedMemberPropertyReadTests {
         try runSema(unrelated)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: unrelated)
 
-        let nullable = makeContextWithoutStdlib("""
+        let nullable = makeContextFromSource("""
         open class Node(val s: Int)
         class NullableBoundBox<T : Node?>(val node: T)
         class Box<out T : Node>(val node: T)
@@ -178,7 +178,7 @@ struct StarProjectedMemberPropertyReadTests {
     // two positions at once — `Captured[Nothing..Any]` must unify with itself
     // (Kodein-DI `DI.Key(ctx.anyType, ..., ctx.value)` pattern).
     @Test func starProjectedMembersShareCaptureAcrossReads() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         interface TT<T>
         interface Ctx<C : Any> { val type: TT<in C>; val value: C }
         interface Cont { fun <C : Any> f(t: TT<in C>, v: C): C }
@@ -191,7 +191,7 @@ struct StarProjectedMemberPropertyReadTests {
     // The shared capture still enforces its bounds: `ctx.type` is a
     // `TT<in C>` nominal, not a `C`, and cannot feed the `v: C` position.
     @Test func starProjectedMembersRejectUnrelatedShape() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         interface TT<T>
         interface Ctx<C : Any> { val type: TT<in C>; val value: C }
         interface Cont { fun <C : Any> f(t: TT<in C>, v: C): C }
@@ -204,7 +204,7 @@ struct StarProjectedMemberPropertyReadTests {
     // KUU-4505: equal receiver types do not make captures from distinct
     // declarations identical. kotlinc rejects independent star projections.
     @Test func starProjectedMembersOnDifferentReceiversDoNotShareCapture() throws {
-        let ctx = makeContextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         interface TT<T>
         interface Ctx<C : Any> { val type: TT<in C>; val value: C }
         interface Cont { fun <C : Any> f(t: TT<in C>, v: C): C }
@@ -216,14 +216,6 @@ struct StarProjectedMemberPropertyReadTests {
             errors.contains { $0.code == "KSWIFTK-TYPE-0001" },
             "Expected independent captures to conflict: \(errors)"
         )
-    }
-
-    private func makeContextWithoutStdlib(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 }
 

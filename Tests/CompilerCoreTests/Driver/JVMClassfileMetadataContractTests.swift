@@ -94,6 +94,38 @@ struct JVMClassSignatureLeanTests {
 }
 
 @Suite struct JVMValueGenericSignatureTests {
+    @Test func sharedScalarABIPreservesCoreTypeContracts() {
+        let scalars: [(PrimitiveType, String, Int, JVMValueType, String)] = [
+            (.boolean, "Z", 1, .boolean, "java/lang/Boolean"), (.char, "C", 1, .int, "java/lang/Character"),
+            (.int, "I", 1, .int, "java/lang/Integer"), (.long, "J", 2, .long, "java/lang/Long"),
+            (.float, "F", 1, .float, "java/lang/Float"), (.double, "D", 2, .double, "java/lang/Double"),
+            (.uint, "I", 1, .int, "kotlin/UInt"), (.ulong, "J", 2, .long, "kotlin/ULong"),
+            (.ubyte, "B", 1, .int, "kotlin/UByte"), (.ushort, "S", 1, .int, "kotlin/UShort"),
+            (.byte, "B", 1, .int, "java/lang/Byte"), (.short, "S", 1, .int, "java/lang/Short"),
+        ]
+        for (primitive, descriptor, width, carrier, box) in scalars {
+            let type = CompilerCore.JVMValueType.primitive(primitive)
+            #expect(type.descriptor == descriptor)
+            #expect(type.width == width)
+            #expect(type.stackType == carrier)
+            #expect(type.boxName == box)
+            #expect(!type.isNullable)
+            #expect(!type.isPlatform)
+        }
+        let array = CompilerCore.JVMValueType.unsignedArray(.uint, nullable: true)
+        #expect(array.descriptor == "[I")
+        #expect(array.referenceName == "[I")
+        #expect(array.boxName == "kotlin/UIntArray")
+        #expect(array.isNullable)
+        let platform = CompilerCore.JVMValueType.reference("java/lang/Integer", nullable: true, platform: true)
+        #expect(platform.descriptor == "Ljava/lang/Integer;")
+        #expect(platform.numericCarrier == .int)
+        #expect(platform.isPlatform)
+        #expect(platform.isNullable)
+        #expect(CompilerCore.JVMValueType.unit.width == 0)
+        #expect(CompilerCore.JVMValueType.unit.withBoxedUnit == .reference("kotlin/Unit", nullable: false))
+    }
+
     private let wrapper = JVMValueType.reference("Box", nullable: false)
     private let list = JVMValueType.reference("java/util/List", nullable: false)
     private let object = JVMValueType.reference("java/lang/Object", nullable: false)

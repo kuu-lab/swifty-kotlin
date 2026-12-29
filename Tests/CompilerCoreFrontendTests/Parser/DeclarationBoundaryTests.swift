@@ -6,17 +6,17 @@ import Testing
 @Suite
 struct DeclarationBoundaryTests {
     @Test(arguments: [
-        "fun f() = 8",
-        "val k = 3; fun f() = k",
-        "companion object { fun f() = 8 }",
+        ("fun f() = 8", 0, 0),
+        ("val k = 3; fun f() = k", 1, 0),
+        ("companion object { fun f() = 8 }", 0, 1),
     ])
-    func sameLineMemberAfterInitBlockStartsNewDeclaration(member: String) {
+    func sameLineMemberAfterInitBlockStartsNewDeclaration(member: String, expectedProperties: Int, expectedObjects: Int) {
         let parsed = parse("class D { init { } \(member) }")
 
         #expect(parsed.diagnostics.diagnostics.isEmpty)
         #expect(nodeCount(in: parsed.arena, kind: .funDecl) == 1)
-        #expect(nodeCount(in: parsed.arena, kind: .propertyDecl) == (member.contains("val") ? 1 : 0))
-        #expect(nodeCount(in: parsed.arena, kind: .objectDecl) == (member.contains("companion") ? 1 : 0))
+        #expect(nodeCount(in: parsed.arena, kind: .propertyDecl) == expectedProperties)
+        #expect(nodeCount(in: parsed.arena, kind: .objectDecl) == expectedObjects)
     }
 
     @Test

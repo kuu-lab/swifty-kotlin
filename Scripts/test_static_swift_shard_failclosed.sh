@@ -43,14 +43,8 @@ for stage in discovery assignment; do
     : > "$TRACE"
     rc=0
     run > "$tmp/out" 2> "$tmp/err" || rc=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$rc" == 0 && -s "$TRACE" ]]
-        grep -F 'SuiteA' "$TRACE"
-        if grep -Fq SuiteB "$TRACE"; then exit 1; fi
-    else
-        [[ "$rc" == 1 && ! -s "$TRACE" ]]
-        grep -F "static suite $stage failed." "$tmp/err"
-    fi
+    [[ "$rc" == 1 && ! -s "$TRACE" ]]
+    grep -F "static suite $stage failed." "$tmp/err"
 done
 export FAIL_STAGE=none
 : > "$TRACE"

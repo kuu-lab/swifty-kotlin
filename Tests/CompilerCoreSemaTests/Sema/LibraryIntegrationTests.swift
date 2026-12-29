@@ -11,6 +11,7 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -73,6 +74,7 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -131,6 +133,7 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -198,6 +201,7 @@ extension LibMetadataImportIntegrationTests {
         let baseDir1 = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir1 = baseDir1.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir1, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir1) }
 
         let manifest1 = """
         {
@@ -224,6 +228,7 @@ extension LibMetadataImportIntegrationTests {
         let baseDir2 = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir2 = baseDir2.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir2, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir2) }
 
         let manifest2 = """
         {
@@ -288,6 +293,7 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -355,6 +361,7 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {

@@ -63,6 +63,61 @@ struct CodegenBackendBug222ObjectToStringTests {
         #expect(hasJvmIdentityShape(lines[2]), "stdout: \(output)")
     }
 
+    @Test
+    func testToStringCallPropagatesOverrideException() throws {
+        let source = """
+        class Bad {
+            override fun toString(): String = throw IllegalStateException("boom")
+        }
+        enum class E { A }
+        fun viaAny(x: Any): String = x.toString()
+        fun <T> viaGeneric(x: T): String = x.toString()
+        fun viaNullable(x: Any?): String? = x?.toString()
+
+        fun probe(block: () -> Any?) {
+            val result = try { "returned " + block() } catch (e: IllegalStateException) { "threw " + e.message }
+            println(result)
+        }
+
+        fun main() {
+            probe { viaAny(Bad()) }
+            probe { viaGeneric(Bad()) }
+            probe { viaNullable(Bad()) }
+            probe { viaNullable(null) }
+            probe { viaAny(E.A) }
+            probe { (E.A as Any).toString() }
+        }
+        """
+
+        let output = try runKotlinOutput(source, moduleName: "Bug27094ThrowingToString")
+        #expect(output.split(separator: "\n").map(String.init) == [
+            "threw boom",
+            "threw boom",
+            "threw boom",
+            "returned null",
+            "returned A",
+            "returned A",
+        ], "stdout: \(output)")
+    }
+
+    @Test
+    func testToStringCallPropagatesThrowableOverrideException() throws {
+        let source = """
+        class BadError : Throwable() {
+            override fun toString(): String = throw IllegalStateException("error")
+        }
+        fun viaAny(x: Any): String = x.toString()
+
+        fun main() {
+            val result = try { "returned " + viaAny(BadError()) } catch (e: IllegalStateException) { "threw " + e.message }
+            println(result)
+        }
+        """
+
+        let output = try runKotlinOutput(source, moduleName: "Bug27094ThrowingThrowableToString")
+        #expect(output == "threw error\n", "stdout: \(output)")
+    }
+
     private func hasJvmIdentityShape(_ value: Substring) -> Bool {
         let parts = value.split(separator: "@", omittingEmptySubsequences: false)
         return parts.count == 2

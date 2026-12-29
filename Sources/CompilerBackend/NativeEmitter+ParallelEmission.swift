@@ -478,7 +478,7 @@ extension NativeEmitter {
             let end = min(start + chunkSize, functions.count)
             let result: Result<PartitionModule, any Error>
             do {
-                result = .success(try emitter.emitFunctionPartitionModule(
+                result = .success(try emitter.makePartitionEmitter().emitFunctionPartitionModule(
                     functions: functions[start ..< end],
                     runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
                 ))
@@ -582,6 +582,7 @@ extension NativeEmitter {
         }
 
         func runPartitionWorker(at index: Int, workerIndex: Int) {
+            let emitter = self.emitter.makePartitionEmitter()
             do {
                 let partition = try emitter.emitFunctionPartitionModule(
                     functions: ArraySlice(buckets[index]),

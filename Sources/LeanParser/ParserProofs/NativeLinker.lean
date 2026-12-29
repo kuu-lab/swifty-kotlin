@@ -580,10 +580,8 @@ inductive Instruction where
 
 def assignedTargets : Instruction → List UInt32
   | .other => []
-  | .result target => [target]
-  | .call result thrownResult => result.toList ++ thrownResult.toList
-  | .virtualCall result thrownResult => result.toList ++ thrownResult.toList
-  | .copy target => [target]
+  | .result target | .copy target => [target]
+  | .call result thrownResult | .virtualCall result thrownResult => result.toList ++ thrownResult.toList
 
 private def appendFirst (state : Std.HashSet UInt32 × List UInt32) (target : UInt32) :
     Std.HashSet UInt32 × List UInt32 :=
