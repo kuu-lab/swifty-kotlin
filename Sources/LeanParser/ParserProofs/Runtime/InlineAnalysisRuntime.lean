@@ -213,6 +213,7 @@ opaque readEdge (context index : USize) : IO UInt64
 opaque emitSymbol (context : USize) (symbol : UInt32) : IO Unit
 
 -- Dependency words store the Int32 bit pattern above a low-bit type tag.
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute ParserProofs.Runtime.InlineMetadataDependenciesFFI.readRoot ParserProofs.Runtime.InlineMetadataDependenciesFFI.loadRow ParserProofs.Runtime.InlineMetadataDependenciesFFI.readEdge ParserProofs.Runtime.InlineMetadataDependenciesFFI.emitSymbol
 @[export kswiftk_lean_inline_metadata_dependencies_compute]
 def compute (context rootCount : USize) : IO Unit := do
   let roots := (Array.range rootCount.toNat).map fun index => readRoot context index.toUSize
