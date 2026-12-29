@@ -7,7 +7,8 @@ import Testing
 
 @Suite
 struct NativeMergedContextTests {
-    @Test func bitcodeRemapOwnsItsDestinationContextAfterSourceAndBufferDisposal() throws {
+    @Test(.enabled(if: LLVMCAPIBindings.loadUsable()?.supportsBitcodeContextRemapping == true))
+    func bitcodeRemapOwnsItsDestinationContextAfterSourceAndBufferDisposal() throws {
         let bindings = try #require(LLVMCAPIBindings.loadUsable())
         try #require(bindings.supportsBitcodeContextRemapping)
         let verify = try #require(bindings.verifyModuleFn)
@@ -44,7 +45,7 @@ struct NativeMergedContextTests {
         #expect(ir.contains("ret i64 42"))
     }
 
-    @Test(arguments: [2, 4])
+    @Test(.enabled(if: LLVMCAPIBindings.loadUsable()?.supportsBitcodeContextRemapping == true), arguments: [2, 4])
     func mergedOptimizedIRAndObjectVerifyAndRun(jobs: Int) throws {
         try withTemporaryFile(contents: """
         var total = 40

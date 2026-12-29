@@ -887,9 +887,7 @@ final class NativeEmitter {
                 : nil
 
             do {
-                if canEmitFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count),
-                   bindings.supportsBitcodeContextRemapping
-                {
+                if canEmitMergedFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
                     try emitFunctionBodiesInParallel(
                         emittableFunctions: declared.emittableFunctions,
                         runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,

@@ -2,6 +2,11 @@
 import CompilerCore
 import Foundation
 import Testing
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 @Suite
 struct LLVMCAPIBindingsLoadingTests {
@@ -113,6 +118,32 @@ struct LLVMCAPIBindingsLoadingTests {
             return
         }
         #expect(missing.names == ["LLVMDisposeTargetData"])
+    }
+
+    @Test(arguments: ["LLVMWriteBitcodeToMemoryBuffer", "LLVMParseBitcodeInContext2", "LLVMDisposeMemoryBuffer"])
+    func missingOptionalBitcodeSymbolDisablesOnlyMergedWorkers(symbol: String) throws {
+        let actual = try #require(LLVMCAPIBindings.loadUsable())
+        let handle = try #require(dlopen(actual.libraryPath, RTLD_NOW | RTLD_LOCAL))
+        let filtered: LLVMCAPIBindings
+        switch LLVMCAPIBindings.makeBindings(
+            handle: handle, libraryPath: actual.libraryPath,
+            lookup: { $0 == symbol ? nil : dlsym(handle, $0) }
+        ) {
+        case let .success(bindings): filtered = bindings // owns the handle
+        case let .failure(error):
+            dlclose(handle)
+            throw error
+        }
+        let emitter = NativeEmitter(
+            target: .hostDefault(), optLevel: .O2, debugInfo: false, bindings: filtered,
+            module: KIRModule(files: [], arena: KIRArena()), interner: StringInterner(),
+            parallelJobs: 2
+        )
+        #expect(!filtered.supportsBitcodeContextRemapping)
+        #expect(!emitter.canEmitMergedFunctionBodiesInParallel(emittableCount: 2))
+        // Object partitions do not merge contexts and therefore keep their
+        // existing eligibility independent of the missing bitcode API.
+        #expect(emitter.canEmitFunctionBodiesInParallel(emittableCount: 2) == (filtered.linkModules2Fn != nil))
     }
 
     @Test

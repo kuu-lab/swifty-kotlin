@@ -24,6 +24,10 @@ extension NativeEmitter {
             && symbols?.hasLazySymbolMaterialization != true
     }
 
+    func canEmitMergedFunctionBodiesInParallel(emittableCount: Int) -> Bool {
+        canEmitFunctionBodiesInParallel(emittableCount: emittableCount) && bindings.supportsBitcodeContextRemapping
+    }
+
     /// Per-partition private globals (e.g. `str_lit_*` string literals) can
     /// collide by name; LLVM renames them when modules merge. Because the
     /// merge order is fixed, the resulting module — and therefore the object
