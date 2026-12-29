@@ -493,3 +493,27 @@ extension PrimitiveOuterReceiverScopeTests {
         #expect(ctx.diagnostics.hasError)
     }
 }
+
+extension PrimitiveOuterReceiverScopeTests {
+    @Test
+    func incompatibleExtensionMustNotSupplyOuterMemberLambdaInputTypes() throws {
+        // The ordinary late fallback cannot recover once the wrong extension
+        // has supplied String as the implicit lambda input type.
+        let ctx = try semaContext(from: """
+            package receiverprobe
+            class Empty
+            class Other
+            class Outer { fun route(block: (Int) -> Int): Int = block(1) }
+            fun Other.route(block: (String) -> String): String = block("x")
+            fun Outer.probe(): Empty.() -> Int = { route { it + 1 } }
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "route", in: ast, interner: ctx.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["receiverprobe", "Outer", "route"])
+        let function = try #require(sema.symbols.lookupAll(fqName: ["receiverprobe", "probe"].map(ctx.interner.intern)).first)
+        #expect(sema.bindings.implicitReceiverOuterReceiver(for: call) == SyntheticSymbolScheme.receiverParameterSymbol(for: function))
+    }
+}
