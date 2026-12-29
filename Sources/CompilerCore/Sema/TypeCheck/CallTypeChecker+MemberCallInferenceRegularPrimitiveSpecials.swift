@@ -308,7 +308,28 @@ extension CallTypeChecker {
             case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toUByte: (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toUShort: (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case request.knownNames.toChar: (request.sema.types.charType, receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toChar: {
+                // Bare primitive declarations now own their deprecation and ABI.
+                // Keep the authored source-extension route until its ordinary
+                // member priority is represented without a synthetic duplicate.
+                let narrow = receiverForCheck == byteType || receiverForCheck == shortType
+                let ownsDeclaration = narrow && driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName, receiverType: receiverForCheck,
+                    sema: request.sema, interner: request.interner
+                ).contains { candidate in
+                    guard request.sema.symbols.symbol(candidate)?.flags.contains(.compilerDefinedMember) == true,
+                          request.sema.symbols.externalLinkName(for: candidate) == "kk_int_to_char",
+                          let signature = request.sema.symbols.functionSignature(for: candidate),
+                          signature.receiverType == receiverForCheck,
+                          signature.parameterTypes.isEmpty,
+                          signature.returnType == request.sema.types.charType
+                    else { return false }
+                    let annotations = request.sema.symbols.annotations(for: candidate)
+                    return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
+                        && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
+                }
+                return (request.sema.types.charType, narrow && !ownsDeclaration)
+            }()
             default: (request.sema.types.errorType, false)
             }
             if matches {
