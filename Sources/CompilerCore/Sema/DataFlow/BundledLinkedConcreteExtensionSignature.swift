@@ -185,3 +185,37 @@ extension DataFlowSemaPhase {
         )
     }
 }
+
+
+// A concrete invariant extension receiver cannot shadow a different
+// instantiation of the same nominal just because its erased owner matches.
+// Stay conservative for projections, generic parameters and nested owners.
+extension TypeSystem {
+    func areDistinctConcreteInvariantExtensionReceivers(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
+        func invariantArguments(_ nominal: ClassType) -> Bool {
+            nominal.enclosingTypeArgs.isEmpty
+                && nominalTypeParameterVariances(for: nominal.classSymbol).allSatisfy { $0 == .invariant }
+                && nominal.args.allSatisfy { argument in
+                    guard case let .invariant(type) = argument else { return false }
+                    return concrete(type)
+                }
+        }
+        func concrete(_ type: TypeID) -> Bool {
+            switch kind(of: type) {
+            case let .classType(nominal): return invariantArguments(nominal)
+            case .primitive, .stringStruct, .unit, .nullableUnit, .platformUnit, .any, .nothing: return true
+            default: return false
+            }
+        }
+
+        let left = makeNonNullable(lhs)
+        let right = makeNonNullable(rhs)
+        guard case let .classType(lhsType) = kind(of: left),
+              case let .classType(rhsType) = kind(of: right),
+              lhsType.classSymbol == rhsType.classSymbol,
+              !lhsType.args.isEmpty, lhsType.args.count == rhsType.args.count,
+              invariantArguments(lhsType), invariantArguments(rhsType)
+        else { return false }
+        return !isSubtype(left, right) && !isSubtype(right, left)
+    }
+}

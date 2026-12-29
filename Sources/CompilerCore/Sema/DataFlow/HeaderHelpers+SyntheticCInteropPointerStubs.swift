@@ -247,35 +247,35 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        // ByteVar is a typealias for ByteVarOf<Byte>, so the concrete nominal
-        // must be used here — a ClassType built on the alias symbol cannot
-        // satisfy bound checks or member lookups.
-        let toKString = interner.intern("toKString")
-        let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
-        let bundled = BundledSyntheticStubRegistration.bundledIndex
-        if !bundled.contains(ownerFQName: pointerOwner, name: toKString, arity: 0),
-           !bundled.contains(ownerFQName: cinteropPkg, name: toKString, arity: 0) {
-            let byteVarTypeForToKString = types.make(.classType(ClassType(
-                classSymbol: byteVarOfSymbol,
-                args: [.invariant(types.byteType)],
-                nullability: .nonNull
-            )))
-            let toKStringByteVarReceiverType = types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.invariant(byteVarTypeForToKString)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKString",
+        // Match the authored alias spelling in the source index and the
+        // expanded ByteVarOf<Byte> receiver in imported metadata.
+        let byteVarType = types.make(.classType(ClassType(
+            classSymbol: byteVarOfSymbol,
+            args: [.invariant(types.byteType)],
+            nullability: .nonNull
+        )))
+        let receiverType = types.make(.classType(ClassType(
+            classSymbol: cPointerSymbol,
+            args: [.invariant(byteVarType)],
+            nullability: .nonNull
+        )))
+        registerLinkedConcreteExtensionFallback(
+            BundledLinkedConcreteExtensionSignature(
                 packageFQName: cinteropPkg,
-                receiverType: toKStringByteVarReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKString",
-                symbols: symbols,
-                interner: interner
-            )
-        }
+                name: interner.intern("toKString"),
+                receiver: BundledLinkedNominalType(
+                    cinteropPkg + [interner.intern("CPointer")],
+                    arguments: [BundledLinkedNominalType(cinteropPkg + [interner.intern("ByteVar")])]
+                ),
+                result: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("String")]),
+                link: "kk_cpointer_toKString"
+            ),
+            receiverType: receiverType,
+            resultType: types.stringType,
+            bundledIndex: BundledSyntheticStubRegistration.bundledIndex,
+            symbols: symbols,
+            interner: interner
+        )
         return cPointerStarType
     }
 
