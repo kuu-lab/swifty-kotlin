@@ -61,12 +61,6 @@ for split in 0 1; do
         cp "$TRACE" "$tmp/trace-$split-$index"
     done
 done
-if [[ ${1:-} == old-witness ]]; then
-    grep -F 'found 3 candidate suite/class names' "$tmp/log-1-0"
-    grep -F 'SuiteA|SuiteA' "$tmp/trace-1-1"
-    echo 'Old sharder duplicated SuiteA across batches'
-    exit
-fi
 for index in 0 1; do
     grep -F 'found 2 candidate suite/class names with estimated test weight 10.' "$tmp/log-0-$index"
     grep -F 'found 2 candidate suite/class names with estimated test weight 10.' "$tmp/log-1-$index"

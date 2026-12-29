@@ -659,12 +659,7 @@ enum LeanBundledPredeclareDeclKind: UInt8 {
 enum LeanBundledPredeclareOwnerKind: UInt64 {
     case none = 0
     case skipFile = 1
-    case basenameNominal = 2
-}
-
-struct LeanBundledPredeclareBasenameNominal: Equatable {
-    let basename: String
-    let nominal: String
+    case nominal = 2
 }
 
 /// One early-predeclare target: source files whose top-level nominals must own
@@ -675,7 +670,8 @@ struct LeanBundledPredeclareRowInput: Equatable {
     let kind: LeanBundledPredeclareRowKind
     let names: [String]
     let paths: [String]
-    let basenameNominals: [LeanBundledPredeclareBasenameNominal]
+    /// Matching top-level owner names in ordinary bundled source, in query order.
+    let ownerNominals: [String]
     let bundledStdlibOnly: Bool
     let skipFileIfDefined: [String]
     /// Skips the whole sweep when this FQ name is already owned. Looked up once,
@@ -690,7 +686,7 @@ struct LeanBundledPredeclareRowInput: Equatable {
         kind: LeanBundledPredeclareRowKind = .any,
         names: [String] = [],
         paths: [String] = [],
-        basenameNominals: [LeanBundledPredeclareBasenameNominal] = [],
+        ownerNominals: [String] = [],
         bundledStdlibOnly: Bool = false,
         skipFileIfDefined: [String] = [],
         skipSweepIfDefined: [String] = [],
@@ -701,7 +697,7 @@ struct LeanBundledPredeclareRowInput: Equatable {
         self.kind = kind
         self.names = names
         self.paths = paths
-        self.basenameNominals = basenameNominals
+        self.ownerNominals = ownerNominals
         self.bundledStdlibOnly = bundledStdlibOnly
         self.skipFileIfDefined = skipFileIfDefined
         self.skipSweepIfDefined = skipSweepIfDefined
@@ -719,6 +715,8 @@ struct LeanBundledPredeclareFileInput: Equatable {
     let packageFQName: [String]
     let path: String
     let isBundledStdlib: Bool
+    /// Shared Native/Wasm source injection, not the separately swept JVM catalog.
+    let isBundledSource: Bool
     let hasFileScope: Bool
     let decls: [LeanBundledPredeclareDeclInput]
 }
@@ -726,12 +724,7 @@ struct LeanBundledPredeclareFileInput: Equatable {
 struct LeanBundledPredeclareFileAction: Equatable {
     let fileIndex: Int
     let ownerKind: LeanBundledPredeclareOwnerKind
-    let basenameNominalIndex: Int?
-}
-
-struct LeanBundledPredeclareBasenameNominalInternAction: Equatable {
-    let fileIndex: Int
-    let basenameNominalIndex: Int
+    let ownerNominalIndices: [Int]
 }
 
 struct LeanBundledPredeclareShellAction: Equatable {
@@ -741,7 +734,6 @@ struct LeanBundledPredeclareShellAction: Equatable {
 
 struct LeanBundledPredeclareRowPlan: Equatable {
     let hasSkipSweepQuery: Bool
-    let basenameNominalInternActions: [LeanBundledPredeclareBasenameNominalInternAction]
     let fileActions: [LeanBundledPredeclareFileAction]
     let shellActions: [LeanBundledPredeclareShellAction]
 }
@@ -773,21 +765,17 @@ extension LeanParser {
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
     ) -> [UInt8] {
-        // Version 1 layout: row records in table order, then file records in sorted-file order.
+        // Version 2 layout: row records in table order, then file records in sorted-file order.
         // Counts and string lengths are little-endian UInt32; strings are UTF-8 bytes.
         var bytes: [UInt8] = []
-        appendBundledPredeclareU32(&bytes, 1)
+        appendBundledPredeclareU32(&bytes, 2)
         appendBundledPredeclareU32(&bytes, rows.count)
         for row in rows {
             appendBundledPredeclareTextList(&bytes, row.packageFQName)
             bytes.append(row.kind.rawValue)
             appendBundledPredeclareTextList(&bytes, row.names)
             appendBundledPredeclareTextList(&bytes, row.paths)
-            appendBundledPredeclareU32(&bytes, row.basenameNominals.count)
-            for entry in row.basenameNominals {
-                appendBundledPredeclareText(&bytes, entry.basename)
-                appendBundledPredeclareText(&bytes, entry.nominal)
-            }
+            appendBundledPredeclareTextList(&bytes, row.ownerNominals)
             bytes.append(row.bundledStdlibOnly ? 1 : 0)
             appendBundledPredeclareTextList(&bytes, row.skipFileIfDefined)
             appendBundledPredeclareTextList(&bytes, row.skipSweepIfDefined)
@@ -804,6 +792,7 @@ extension LeanParser {
             appendBundledPredeclareTextList(&bytes, file.packageFQName)
             appendBundledPredeclareText(&bytes, file.path)
             bytes.append(file.isBundledStdlib ? 1 : 0)
+            bytes.append(file.isBundledSource ? 1 : 0)
             bytes.append(file.hasFileScope ? 1 : 0)
             appendBundledPredeclareU32(&bytes, file.decls.count)
             for decl in file.decls {
@@ -819,7 +808,7 @@ extension LeanParser {
         files: [LeanBundledPredeclareFileInput]
     ) -> Int {
         2 + rows.reduce(0) { partial, row in
-            partial + 4 + files.count * 5 + row.shells.count * 2
+            partial + 3 + files.count * (3 + row.ownerNominals.count) + row.shells.count * 2
         }
     }
 
@@ -828,38 +817,21 @@ extension LeanParser {
         rows: [LeanBundledPredeclareRowInput],
         files: [LeanBundledPredeclareFileInput]
     ) -> [LeanBundledPredeclareRowPlan]? {
-        guard words.count >= 2, words[0] == 1, words[1] == UInt64(rows.count) else { return nil }
+        guard words.count >= 2, words[0] == 2, words[1] == UInt64(rows.count) else { return nil }
         var cursor = 2
         var rowPlans: [LeanBundledPredeclareRowPlan] = []
         rowPlans.reserveCapacity(rows.count)
         for row in rows {
-            guard cursor + 4 <= words.count else { return nil }
+            guard cursor + 3 <= words.count else { return nil }
             let hasSkipSweepQuery = words[cursor]
             guard let fileActionCount = Int(exactly: words[cursor + 1]),
                   let shellActionCount = Int(exactly: words[cursor + 2]),
-                  let basenameInternActionCount = Int(exactly: words[cursor + 3]),
+                  fileActionCount <= files.count,
+                  shellActionCount == row.shells.count,
                   hasSkipSweepQuery <= 1,
                   (hasSkipSweepQuery == 1) == !row.skipSweepIfDefined.isEmpty
             else { return nil }
-            cursor += 4
-
-            var basenameNominalInternActions: [LeanBundledPredeclareBasenameNominalInternAction] = []
-            basenameNominalInternActions.reserveCapacity(basenameInternActionCount)
-            var previousInternFileIndex = -1
-            for _ in 0 ..< basenameInternActionCount {
-                guard cursor + 2 <= words.count,
-                      let fileIndex = Int(exactly: words[cursor]),
-                      let basenameIndexPlusOne = Int(exactly: words[cursor + 1]),
-                      fileIndex < files.count, fileIndex > previousInternFileIndex,
-                      basenameIndexPlusOne > 0, basenameIndexPlusOne <= row.basenameNominals.count
-                else { return nil }
-                cursor += 2
-                previousInternFileIndex = fileIndex
-                basenameNominalInternActions.append(LeanBundledPredeclareBasenameNominalInternAction(
-                    fileIndex: fileIndex,
-                    basenameNominalIndex: basenameIndexPlusOne - 1
-                ))
-            }
+            cursor += 3
 
             var fileActions: [LeanBundledPredeclareFileAction] = []
             fileActions.reserveCapacity(fileActionCount)
@@ -868,29 +840,38 @@ extension LeanParser {
                 guard cursor + 3 <= words.count,
                       let fileIndex = Int(exactly: words[cursor]),
                       let ownerKind = LeanBundledPredeclareOwnerKind(rawValue: words[cursor + 1]),
-                      let basenameIndexPlusOne = Int(exactly: words[cursor + 2]),
+                      let ownerCount = Int(exactly: words[cursor + 2]),
+                      ownerCount <= row.ownerNominals.count,
                       fileIndex < files.count, fileIndex > previousFileIndex
                 else { return nil }
                 cursor += 3
                 previousFileIndex = fileIndex
 
-                let basenameNominalIndex: Int?
+                guard ownerCount <= words.count - cursor else { return nil }
+                var ownerNominalIndices: [Int] = []
+                ownerNominalIndices.reserveCapacity(ownerCount)
+                var previousOwnerIndex = -1
+                for _ in 0 ..< ownerCount {
+                    guard let index = Int(exactly: words[cursor]),
+                          index < row.ownerNominals.count, index > previousOwnerIndex
+                    else { return nil }
+                    ownerNominalIndices.append(index)
+                    previousOwnerIndex = index
+                    cursor += 1
+                }
                 switch ownerKind {
-                case .basenameNominal:
-                    guard basenameIndexPlusOne > 0, basenameIndexPlusOne <= row.basenameNominals.count else { return nil }
-                    basenameNominalIndex = basenameIndexPlusOne - 1
+                case .nominal:
+                    guard !ownerNominalIndices.isEmpty else { return nil }
                 case .none, .skipFile:
-                    guard basenameIndexPlusOne == 0 else { return nil }
-                    basenameNominalIndex = nil
+                    guard ownerNominalIndices.isEmpty else { return nil }
                 }
                 fileActions.append(LeanBundledPredeclareFileAction(
                     fileIndex: fileIndex,
                     ownerKind: ownerKind,
-                    basenameNominalIndex: basenameNominalIndex
+                    ownerNominalIndices: ownerNominalIndices
                 ))
             }
 
-            guard shellActionCount == row.shells.count else { return nil }
             var shellActions: [LeanBundledPredeclareShellAction] = []
             shellActions.reserveCapacity(shellActionCount)
             for expectedShellIndex in 0 ..< shellActionCount {
@@ -910,7 +891,6 @@ extension LeanParser {
             }
             rowPlans.append(LeanBundledPredeclareRowPlan(
                 hasSkipSweepQuery: hasSkipSweepQuery == 1,
-                basenameNominalInternActions: basenameNominalInternActions,
                 fileActions: fileActions,
                 shellActions: shellActions
             ))

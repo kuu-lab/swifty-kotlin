@@ -10,3 +10,10 @@ public fun <T> Collection<T>.random(random: Random): T {
     if (isEmpty()) throw NoSuchElementException("Collection is empty.")
     return elementAt(random.nextInt(size))
 }
+
+public inline fun <T> Collection<T>.randomOrNull(): T? = randomOrNull(Random.Default)
+
+public fun <T> Collection<T>.randomOrNull(random: Random): T? {
+    if (isEmpty()) return null
+    return elementAt(random.nextInt(size))
+}

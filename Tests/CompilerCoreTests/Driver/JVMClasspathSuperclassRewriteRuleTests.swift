@@ -14,6 +14,26 @@ struct JVMClasspathSuperclassRewriteRuleTests {
         #expect(JVMFrameworkClasspathExposureRules.superclassRewrites == [WorkManagerJVMCapabilities.superclassRewrite])
     }
 
+    @Test func boundedOwnerResultRulesRetainExactClassfileContract() {
+        let legacy: any CompilerPlugin = LegacyPlugin()
+        #expect(legacy.jvmClasspathOwnerResultRules.isEmpty)
+        #expect(CompilerPluginRegistry.builtins.allSatisfy { $0.jvmClasspathOwnerResultRules.isEmpty })
+        #expect(JVMFrameworkClasspathExposureRules.ownerResultRules == [WorkManagerJVMCapabilities.ownerResult])
+        let owner = "androidx/work/WorkRequest$Builder"
+        let cases: [(String?, String?)] = [
+            (nil, nil), ("", nil), ("()TB;", "B"), ("(Ljava/lang/Object;)TW;", "W"),
+            ("<T:Ljava/lang/Object;>(TT;)TB;", "B"), ("()TX;", nil),
+            ("(TB;)Ljava/lang/Object;", nil), ("()TB;^Ljava/lang/Exception;", nil),
+            ("()TBB;", nil), ("TB;", nil), ("()Tw;", nil), ("()TW", nil),
+        ]
+        for actualOwner in [owner, "other/Builder", "androidx/work/OneTimeWorkRequest$Builder"] {
+            for (signature, expected) in cases {
+                #expect(JVMFrameworkClasspathExposureRules.ownerResultParameter(owner: actualOwner, signature: signature)
+                        == (actualOwner == owner ? expected : nil))
+            }
+        }
+    }
+
     @Test func exactSignatureFragmentRetainsOldSuperclassDecision() {
         let index = JVMClasspathIndex()
         let parent = "androidx/work/WorkRequest$Builder"
@@ -34,6 +54,26 @@ struct JVMClasspathSuperclassRewriteRuleTests {
                     #expect(index.frameworkSuperclassReference(actualParent, child: info) == expected)
                 }
             }
+        }
+    }
+
+    @Test func lifecycleArgumentRewriteIsExactAndPreservesOrder() {
+        let parent = "androidx/activity/result/contract/ActivityResultContract"
+        #expect(LegacyPlugin().jvmClasspathSupertypeArgumentRewriteRules.isEmpty)
+        #expect(CompilerPluginRegistry.builtins.allSatisfy { $0.jvmClasspathSupertypeArgumentRewriteRules.isEmpty })
+        #expect(JVMFrameworkClasspathExposureRules.supertypeArgumentRewrites == [
+            JVMClasspathSupertypeArgumentRewriteRule(parent: parent, replacements: ["java.lang.Void?": "kotlin.Nothing?"])
+        ])
+        let cases: [(arguments: [String], expected: [String])] = [
+            ([], []),
+            (["java.lang.Void?"], ["kotlin.Nothing?"]),
+            (["kotlin.String", "java.lang.Void?"], ["kotlin.String", "kotlin.Nothing?"]),
+            (["java.lang.Void?", "java.lang.Void", "java.lang.Void?"], ["kotlin.Nothing?", "java.lang.Void", "kotlin.Nothing?"]),
+            (["List<java.lang.Void?>", "kotlin.Nothing?"], ["List<java.lang.Void?>", "kotlin.Nothing?"]),
+        ]
+        for fixture in cases {
+            #expect(JVMFrameworkClasspathExposureRules.rewriteSupertypeArguments(parent: parent, arguments: fixture.arguments) == fixture.expected)
+            #expect(JVMFrameworkClasspathExposureRules.rewriteSupertypeArguments(parent: "other/ActivityResultContract", arguments: fixture.arguments) == nil)
         }
     }
 }

@@ -463,6 +463,18 @@ enum DiagnosticRegistry {
             summary: "Reserved external declaration used outside bundled stdlib."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Invalid bundled flexible type-parameter annotation."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-EXTERNAL-ACCESSOR",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Invalid linked external property accessor contract."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0009",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1739,6 +1751,12 @@ enum DiagnosticRegistry {
             pass: "KIR",
             defaultSeverity: .warning,
             summary: "KIR generation encountered unsupported construct."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-KIR-PROPERTY-TOKEN",
+            pass: "KIR",
+            defaultSeverity: .error,
+            summary: "External property getter requires an instantiated type argument token."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-KIR-0002",

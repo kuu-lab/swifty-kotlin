@@ -1,0 +1,267 @@
+@testable import CompilerCore
+import Testing
+
+struct JVMClasspathPluginBindingTests {
+    @Test func projectedCallsAndBindingFactsStayScopedToExactIDs() {
+        let state = JVMClasspathPluginBindings()
+        let file = FileID(rawValue: 1)
+        let other = FileID(rawValue: 2)
+        let symbol = SymbolID(rawValue: 1)
+        let otherSymbol = SymbolID(rawValue: 2)
+        let method = JVMForeignMethod(owner: "fixture/Facade", name: "call", descriptor: "()V",
+            parameters: [], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
+        state.registerProjectedCall(method, composable: .init(defaultMask: 2,
+            convention: .kotlinDefault(extensionReceiver: true)), for: file)
+        #expect(state.projectedMethodKeys == ["fixture/Facade.call()V"])
+        #expect(state.containsProjectedSource(file))
+        #expect(!state.containsProjectedSource(other))
+        #expect(state.projectedCall(file: other, symbol: otherSymbol) == nil)
+        let bound = state.projectedCall(file: file, symbol: symbol)
+        #expect(bound?.method.descriptor == "()V")
+        #expect(bound?.hasExtensionReceiver == true)
+        #expect(state.importedCalls[symbol]?.defaultMask == 2)
+        #expect(state.importedCalls[otherSymbol] == nil)
+        state.removeProjectedCall(for: file)
+        #expect(!state.containsProjectedSource(file))
+        #expect(state.projectedMethodKeys.isEmpty)
+        state.record(.init(callbackParameters: [0]), for: symbol)
+        state.record(.init(isComposable: true), for: otherSymbol)
+        #expect(state.callbackParameters[symbol] == [0])
+        #expect(state.composableSymbols == [otherSymbol])
+        state.resetEagerSymbols()
+        #expect(state.composableSymbols.isEmpty)
+        #expect(state.callbackParameters[symbol] == [0])
+        #expect(state.importedCalls[symbol]?.defaultMask == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func metadataCallbackShapeMatchesRenderedSourceWithoutUsingItAsAuthority(indexed: Bool) throws {
+        typealias Shape = JVMKotlinFunction.Parameter.CallbackShape
+        func varint(_ value: Int) -> [UInt8] {
+            value < 128 ? [UInt8(value)] : [UInt8(value & 127) | 128] + varint(value >> 7)
+        }
+        func field(_ number: Int, _ value: Int) -> [UInt8] {
+            varint(number << 3) + varint(value)
+        }
+        func message(_ number: Int, _ bytes: [UInt8]) -> [UInt8] {
+            varint((number << 3) | 2) + varint(bytes.count) + bytes
+        }
+        let names = [
+            "probe", "callback", "kotlin/Unit", "kotlin/Function0", "kotlin/Function1",
+            "kotlin/Function2", "kotlin/Int", "kotlin/String",
+            "androidx/compose/runtime/Composable", "kotlin/ContextFunctionTypeParams",
+            "kotlin/ExtensionFunctionType", "kotlin/coroutines/Continuation",
+            "kotlin/Any", "kotlin/SuspendFunction1", "kotlin/Array", "fixture/Box",
+            "fixture/Arrow->", "getProbe", "()Lfixture/Box;", "(Ljava/lang/Object;)V",
+        ]
+        func named(_ name: Int, _ arguments: [[UInt8]] = []) -> [UInt8] {
+            field(6, name) + arguments.flatMap { message(2, message(2, $0)) }
+        }
+        let unit = named(2), int = named(6), string = named(7)
+        let compose = message(100, field(1, 8))
+        let context = message(100, field(1, 9) + message(2, message(2, field(2, 2))))
+        let extensionType = message(100, field(1, 10))
+        let loweredSuspend = named(5, [int, named(11, [unit]), named(12)]) + field(1, 1) + context
+        let annotation = "@androidx.compose.runtime.Composable "
+        let ordinary = Shape(isNullable: false, isComposable: false, contextParameterCount: 0)
+        let composable = Shape(isNullable: false, isComposable: true, contextParameterCount: 0)
+        let contextual = Shape(isNullable: false, isComposable: false, contextParameterCount: 1)
+        let both = Shape(isNullable: false, isComposable: true, contextParameterCount: 1)
+        let nullableCompose = Shape(isNullable: true, isComposable: true, contextParameterCount: 0)
+        let nullableContext = Shape(isNullable: true, isComposable: false, contextParameterCount: 1)
+        let plain = named(3, [unit])
+        let contextType = named(4, [int, unit]) + context
+        let cases: [(type: [UInt8], shape: Shape?, text: String, flags: Int, inline: Bool, vararg: Bool, containsFunction: Bool)] = [
+            (plain, ordinary, "() -> kotlin.Unit", 0, true, false, true),
+            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, false, true),
+            (plain + compose + field(3, 1), nullableCompose, "(" + annotation + "() -> kotlin.Unit)?", 0, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, true, false, true),
+            (contextType + field(3, 1), nullableContext, "(context(kotlin.Int) () -> kotlin.Unit)?", 0, true, false, true),
+            (contextType + compose, both, annotation + "context(kotlin.Int) () -> kotlin.Unit", 0, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 4, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 8, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, false, false, true),
+            (loweredSuspend, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false, true),
+            (named(13, [int, unit]) + context, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false, true),
+            (named(5, [int, string, unit]) + context + extensionType, contextual,
+             "context(kotlin.Int) kotlin.String.() -> kotlin.Unit", 0, true, false, true),
+            (named(15, [plain + compose]), nil, "fixture.Box<" + annotation + "() -> kotlin.Unit>", 0, true, false, true),
+            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, true, true),
+            (string, nil, "kotlin.String", 0, true, false, false),
+            (named(16), nil, "fixture.Arrow->", 0, true, false, false),
+        ]
+        let nameTable = message(1, field(1, names.count))
+        for test in cases {
+            let source = indexed ? field(test.vararg ? 6 : 5, 0) : message(test.vararg ? 4 : 3, test.type)
+            let varargCarrier = test.vararg ? message(3, named(14, [test.type])) : []
+            let parameter = field(2, 1) + field(1, test.flags) + source + varargCarrier
+            let function = field(2, 0) + field(9, test.inline ? 1 << 10 : 0)
+                + message(3, unit) + message(6, parameter)
+                // The adversarial nominal spelling cannot synthesize a
+                // legal JVM descriptor; use an explicit physical signature.
+                + (test.type == named(16) ? message(100, field(2, 19)) : [])
+            let tableBytes = indexed ? message(30, message(1, test.type)) : []
+            let payloadBytes = varint(nameTable.count) + nameTable + message(3, function) + tableBytes
+            var payload = JVMKotlinMetadataPayload()
+            payload.kind = 2
+            payload.version = [2, 4]
+            payload.data1 = [String(decoding: [0] + payloadBytes.map(UInt16.init), as: UTF16.self)]
+            payload.data2 = names
+            let table = try #require(try payload.functionTable(byteLimit: payloadBytes.count))
+            let info = try #require(try payload.functions(in: table).first)
+            let parameterInfo = try #require(info.parameters.first)
+            #expect(parameterInfo.sourceType == test.text)
+            #expect(parameterInfo.callbackShape == test.shape)
+            #expect(parameterInfo.isVararg == test.vararg)
+            #expect(parameterInfo.containsFunctionType == test.containsFunction)
+            #expect(info.containsFunctionTypes == test.containsFunction)
+            // These are the former rendering-based decisions, verified only
+            // for genuinely decoded metadata, not used in production.
+            #expect(info.composableParameters == (test.text.hasPrefix(annotation) ? [0] : []))
+            #expect(info.hasInlineContextCallback == (test.inline && test.flags == 0 && test.text.hasPrefix("context(")))
+        }
+
+        // A non-final class member without other retention criteria should
+        // retain genuine function containment anywhere in the parsed type.
+        // A nominal metadata name containing the source arrow is not a type.
+        let nested = named(15, [named(15, [plain + field(3, 1)])])
+        let namedArrow = named(16)
+        func member(result: [UInt8], receiver: [UInt8]? = nil, parameter: [UInt8]) throws -> JVMKotlinFunction? {
+            let fn = field(2, 0) + field(9, 16) + message(3, result)
+                + (receiver.map { message(5, $0) } ?? [])
+                + message(6, field(2, 1) + message(3, parameter))
+            let bytes = varint(nameTable.count) + nameTable + message(9, fn)
+            var payload = JVMKotlinMetadataPayload()
+            payload.kind = 1
+            payload.version = [2, 4]
+            payload.data1 = [String(decoding: [0] + bytes.map(UInt16.init), as: UTF16.self)]
+            payload.data2 = names
+            let table = try #require(try payload.functionTable(byteLimit: bytes.count))
+            return try payload.functions(in: table).first
+        }
+        let nestedResult = try #require(try member(result: nested, parameter: string))
+        #expect(nestedResult.resultContainsFunctionType && nestedResult.containsFunctionTypes)
+        #expect(nestedResult.result == "fixture.Box<fixture.Box<(() -> kotlin.Unit)?>>")
+        let nestedReceiver = try #require(try member(result: unit, receiver: nested, parameter: string))
+        #expect(nestedReceiver.receiverContainsFunctionType && nestedReceiver.containsFunctionTypes)
+        let nestedParameter = try #require(try member(result: unit, parameter: nested))
+        #expect(nestedParameter.parameters.first?.containsFunctionType == true)
+        #expect(nestedParameter.parameters.first?.callbackShape == nil)
+        #expect(try member(result: namedArrow, parameter: string) == nil)
+        #expect(try member(result: unit, parameter: namedArrow) == nil)
+
+        // Preserve the broad receiver rejection for nested callbacks; an
+        // ordinary nominal spelling must not accidentally trigger the gate.
+        func property(receiver: [UInt8]) throws -> [JVMKotlinTopLevelProperty] {
+            let getter = message(3, field(1, 17) + field(2, 18))
+            let value = field(2, 0) + message(5, receiver) + message(3, named(15)) + message(100, getter)
+            let bytes = varint(nameTable.count) + nameTable + message(4, value)
+            var payload = JVMKotlinMetadataPayload()
+            payload.kind = 2
+            payload.version = [2, 4]
+            payload.data1 = [String(decoding: [0] + bytes.map(UInt16.init), as: UTF16.self)]
+            payload.data2 = names
+            return try payload.topLevelProperties(byteLimit: bytes.count)
+        }
+        #expect(try property(receiver: nested).isEmpty)
+        #expect(try property(receiver: string).first?.receiver == "kotlin.String")
+        #expect(try property(receiver: namedArrow).first?.receiver == "fixture.Arrow->")
+
+        // Text alone cannot authorize ABI lowering, even when it looks like a
+        // rendered annotated/context function.
+        let fake = JVMKotlinFunction(name: "fake", jvmName: nil, descriptor: nil, result: "Unit",
+            parameters: [.init(name: "plain", sourceType: annotation + "() -> Unit", isVararg: false, hasDefaultValue: false),
+                         .init(name: "contextual", sourceType: "context(Int) () -> Unit", isVararg: false, hasDefaultValue: false)],
+            typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false, isInline: true)
+        #expect(fake.composableParameters.isEmpty)
+        #expect(!fake.hasInlineContextCallback)
+        #expect(!fake.containsFunctionTypes)
+    }
+
+    @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {
+        let classpath = JVMClasspathIndex()
+        let types = TypeSystem()
+        let diagnostics = DiagnosticEngine()
+        let interner = StringInterner()
+        let sema = SemaModule(symbols: SymbolTable(), types: types,
+            bindings: BindingTable(), diagnostics: diagnostics, interner: interner)
+        let ctx = CompilationContext(options: CompilerOptions(moduleName: "Fixture", inputs: [], outputPath: "/unused",
+            emit: .jvmClass, target: .hostDefault(), includeStdlib: false),
+            sourceManager: SourceManager(), diagnostics: diagnostics, interner: interner)
+        let owner = "fixture/Screen"
+        let unit = JVMKotlinType.named("kotlin/Unit", [], nullable: false)
+        let callback = JVMKotlinType.function([], unit, receiver: nil, nullable: false, isComposable: true)
+        let composer = JVMValueType.reference(JVMCompose.composer, nullable: false)
+        let logical = JVMValueType.reference("kotlin/jvm/functions/Function0", nullable: false)
+        let physical = JVMValueType.reference("kotlin/jvm/functions/Function2", nullable: false)
+        let memberDescriptor = "(" + composer.descriptor + "I)V"
+        var member = JVMForeignMethod(owner: owner, name: "screen", descriptor: memberDescriptor,
+            parameters: [composer, .int], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+        member.annotations = [JVMAnnotation(descriptor: ComposePlugin.jvmComposableDescriptor)]
+        member.kotlinFunction = JVMKotlinFunction(name: "screen", jvmName: "screen", descriptor: memberDescriptor,
+            result: "Unit", parameters: [], typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false)
+        let callbackDescriptor = "(" + physical.descriptor + ")V"
+        var callbackMethod = JVMForeignMethod(owner: owner, name: "install", descriptor: callbackDescriptor,
+            parameters: [physical], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+        callbackMethod.kotlinFunction = JVMKotlinFunction(name: "install", jvmName: "install", descriptor: callbackDescriptor,
+            result: "Unit", parameters: [.init(name: "content", sourceType: "@androidx.compose.runtime.Composable () -> Unit",
+                isVararg: false, hasDefaultValue: true,
+                callbackShape: .init(isNullable: false, isComposable: true, contextParameterCount: 0))],
+            typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false)
+        classpath.classes[owner] = JVMClassInfo(name: owner, flags: 1, superclass: nil, interfaces: [],
+            methods: [member, callbackMethod])
+        classpath.kotlinMetadataByClass[owner] = JVMKotlinClassMetadata(classFlags: 0, companion: nil,
+            typeParameters: [], functions: [
+                JVMKotlinFunctionInfo(name: "screen", jvmName: "screen", descriptor: memberDescriptor, flags: 6,
+                    typeParameters: [], receiver: nil, parameters: [], result: unit),
+                JVMKotlinFunctionInfo(name: "install", jvmName: "install", descriptor: callbackDescriptor, flags: 6,
+                    typeParameters: [], receiver: nil, parameters: [.init(name: "content", type: callback, varargType: nil,
+                        hasDefault: true)], result: unit),
+            ], properties: [], typeAliases: [], isPackage: false)
+        let memberSelection = JVMClasspathPluginCandidateBinding(classpath: classpath, name: "screen", names: [],
+            signature: FunctionSignature(parameterTypes: [], returnType: types.unitType), descriptorTypes: [], sema: sema,
+            ctx: ctx, stubCallbacks: [])
+        #expect(memberSelection.selectMember(from: [member])?.method.descriptor == memberDescriptor)
+        #expect(memberSelection.selectMember(from: [member, member]) == nil)
+        #expect(memberSelection.selectMember(from: [callbackMethod]) == nil)
+        #expect(memberSelection.ordinaryFacts(for: member).isComposable)
+        var unannotated = member
+        unannotated.annotations = []
+        #expect(memberSelection.selectMember(from: [unannotated]) == nil)
+        var wrongOwner = JVMForeignMethod(owner: "fixture/Other", name: "screen", descriptor: memberDescriptor,
+            parameters: [composer, .int], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+        wrongOwner.kotlinFunction = member.kotlinFunction
+        wrongOwner.annotations = member.annotations
+        #expect(memberSelection.selectMember(from: [wrongOwner]) == nil)
+        var staticMember = JVMForeignMethod(owner: owner, name: "screen", descriptor: memberDescriptor,
+            parameters: [composer, .int], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
+        staticMember.kotlinFunction = member.kotlinFunction
+        staticMember.annotations = member.annotations
+        #expect(memberSelection.selectMember(from: [staticMember]) == nil)
+        var wrongDescriptor = JVMForeignMethod(owner: owner, name: "screen", descriptor: "()V",
+            parameters: [], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+        wrongDescriptor.kotlinFunction = member.kotlinFunction
+        wrongDescriptor.annotations = member.annotations
+        #expect(memberSelection.selectMember(from: [wrongDescriptor]) == nil)
+        #expect(memberSelection.matchOrdinaryCandidate(wrongDescriptor).eligible)
+        #expect(!memberSelection.matchesAlternateABI(wrongDescriptor, callbackParameters: nil))
+        #expect(!memberSelection.ordinaryFacts(for: wrongDescriptor).isComposable)
+        let functionType = types.make(.functionType(FunctionType(params: [], returnType: types.unitType)))
+        let callbackSelection = JVMClasspathPluginCandidateBinding(classpath: classpath, name: "install", names: ["content"],
+            signature: FunctionSignature(parameterTypes: [functionType], returnType: types.unitType),
+            descriptorTypes: [logical], sema: sema, ctx: ctx, stubCallbacks: [0])
+        let selected = callbackSelection.selectMember(from: [callbackMethod])
+        #expect(selected?.method.descriptor == callbackDescriptor)
+        #expect(selected?.facts.callbackParameters == [0])
+        #expect(selected?.requiresDefaults == true)
+        #expect(callbackSelection.selectMember(from: [callbackMethod, callbackMethod]) == nil)
+        let match = callbackSelection.matchOrdinaryCandidate(callbackMethod)
+        #expect(match.eligible)
+        #expect(callbackSelection.matchesAlternateABI(callbackMethod, callbackParameters: match.callbackParameters))
+        let ordinary = JVMForeignMethod(owner: owner, name: "install", descriptor: "(" + logical.descriptor + ")V",
+            parameters: [logical], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+        #expect(!callbackSelection.matchOrdinaryCandidate(ordinary).eligible)
+        #expect(callbackSelection.selectMember(from: [ordinary]) == nil)
+        #expect(ComposePlugin.facadeBindingFacts(callbackMethod, in: classpath).callbackParameters == nil)
+    }
+}

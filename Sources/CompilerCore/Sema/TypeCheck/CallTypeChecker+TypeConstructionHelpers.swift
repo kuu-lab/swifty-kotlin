@@ -27,22 +27,6 @@ extension CallTypeChecker {
         return nominalTypeOrAny(listFQName, args: [.out(elementType)], symbols: symbols, types: types)
     }
 
-    func makeSyntheticIterableType(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        elementType: TypeID
-    ) -> TypeID {
-        let iterableFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Iterable"),
-        ]
-        // Fall back to Any rather than List<Char> to avoid granting
-        // list-only members (e.g. get()) to the iterable result type.
-        return nominalTypeOrAny(iterableFQName, args: [.out(elementType)], symbols: symbols, types: types)
-    }
-
     func makeSyntheticArrayType(
         symbols: SymbolTable,
         types: TypeSystem,

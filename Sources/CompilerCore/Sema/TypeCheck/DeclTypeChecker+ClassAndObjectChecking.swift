@@ -184,7 +184,7 @@ extension DeclTypeChecker {
             baseLocals: baseLocals
         )
         if classDecl.modifiers.contains(.annotationClass),
-           driver.compilationContext?.jvmImports?.classpathStubFiles.contains(classDecl.range.start.file) != true {
+           driver.compilationContext?.jvmSemaImports?.classpathStubFiles.contains(classDecl.range.start.file) != true {
             for parameter in classDecl.primaryConstructorParams {
                 if let value = parameter.defaultValue { validateAnnotationDefaultValue(value, ctx: classCtx) }
             }

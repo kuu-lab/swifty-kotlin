@@ -105,8 +105,7 @@ extension ParallelCodegenEmissionTests {
     @Test
     func executableInstructionBudgetSplitsObjectsBeyondWorkersAndRuns() throws {
         try withTemporaryFile(contents: Self.boundedPartitionSource) { path in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let split = try compileBoundedPartitionExecutable(
@@ -137,8 +136,7 @@ extension ParallelCodegenEmissionTests {
             of: " + Registry.base", with: " + Registry.base\n    println(total)"
         )
         try withTemporaryFile(contents: source) { path in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             for (cap, objectCount) in [(1, 1), (2, 3)] {
@@ -166,8 +164,7 @@ extension ParallelCodegenEmissionTests {
     @Test
     func optimizedBuildsEmitStartupReflectionInitializersIntoTheirOwnObject() throws {
         try withTemporaryFile(contents: Self.boundedPartitionSource) { path in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let optimized = try compileBoundedPartitionExecutable(
@@ -232,8 +229,7 @@ extension ParallelCodegenEmissionTests {
 
     @Test
     func incompatibleSerialPartitionsDoNotPublishLibrary() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appendingPathComponent("Rejected").path
         let ctx = CompilationContext(
@@ -254,8 +250,7 @@ extension ParallelCodegenEmissionTests {
         let source = Self.boundedPartitionSource.replacingOccurrences(of: "fun main() {", with: "fun libraryEntry() {")
             + "\ninline fun addOne(value: Int): Int = value + 1\n"
         try withTemporaryFile(contents: source) { libSourcePath in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let mainPath = directory.appendingPathComponent("main.kt").path
@@ -341,8 +336,7 @@ extension ParallelCodegenEmissionTests {
     @Test
     func libraryInstructionBudgetSplitsObjectsBeyondWorkersAndLinks() throws {
         try withTemporaryFile(contents: Self.boundedPartitionSource.replacingOccurrences(of: "fun main() {", with: "fun libraryEntry() {")) { libSourcePath in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let libBase = directory.appendingPathComponent("BoundedParLib").path

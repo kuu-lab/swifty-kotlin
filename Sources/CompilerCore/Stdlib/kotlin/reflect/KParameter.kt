@@ -9,11 +9,11 @@ package kotlin.reflect
 
 import kotlin.internal.KsSymbolName
 
-// The runtime KParameter box supplies these properties. Linked declarations
-// use ordinary external property reads; the remaining getters still use the
-// legacy member-access fast path.
+// The runtime KParameter box supplies the linked metadata through
+// ordinary external property reads.
 
 public interface KParameter : KAnnotatedElement {
+    @KsSymbolName("__kk_kparameter_get_index")
     public val index: Int
 
     @KsSymbolName("__kk_kparameter_get_name")
@@ -23,8 +23,10 @@ public interface KParameter : KAnnotatedElement {
      * For a `vararg` parameter, this is the type of the corresponding array,
      * not the individual element.
      */
+    @KsSymbolName("__kk_kparameter_get_type")
     public val type: KType
 
+    @KsSymbolName("__kk_kparameter_get_kind")
     public val kind: Kind
 
     public enum class Kind {
@@ -38,8 +40,10 @@ public interface KParameter : KAnnotatedElement {
         VALUE,
     }
 
+    @KsSymbolName("__kk_kparameter_is_optional")
     public val isOptional: Boolean
 
     @SinceKotlin("1.1")
+    @KsSymbolName("__kk_kparameter_is_vararg")
     public val isVararg: Boolean
 }

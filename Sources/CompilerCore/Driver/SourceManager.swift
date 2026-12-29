@@ -10,6 +10,28 @@ public enum SourceOrigin: String, Equatable, Sendable, Codable {
     }
 }
 
+/// JVM declaration provenance is orthogonal to SourceOrigin. In particular,
+/// the stream contracts are not Java static-companion import contracts, and
+/// ordinary bundled source must not inherit classfile semantics from its path.
+package enum JVMSourceProvenance: Equatable, Sendable {
+    case importedClassfile
+    case importedProjection
+    case pluginGenerated
+    case jdkPlatform
+    case jdkStreamPlatform
+
+    var usesImportedDeclarationRules: Bool {
+        switch self {
+        case .importedClassfile, .importedProjection, .pluginGenerated: true
+        case .jdkPlatform, .jdkStreamPlatform: false
+        }
+    }
+
+    var exposesStaticCompanionImports: Bool {
+        usesImportedDeclarationRules || self == .jdkPlatform
+    }
+}
+
 /// Concurrency model:
 /// `SourceManager` is populated sequentially during source loading and target preparation,
 /// and treated as read-only after that phase completes.
@@ -19,6 +41,7 @@ public final class SourceManager: @unchecked Sendable {
         let contents: Data
         let lineStartOffsets: [Int]
         let origin: SourceOrigin
+        let jvmProvenance: JVMSourceProvenance?
 
         func prefix(at offset: Int) -> (line: Int, bytes: Range<Int>) {
             LeanParser.sourceWindow(lineStarts: lineStartOffsets, fileSize: contents.count, coordinate: offset)
@@ -38,6 +61,11 @@ public final class SourceManager: @unchecked Sendable {
     }
 
     public func addFile(path: String, contents: Data, origin: SourceOrigin = .user) -> FileID {
+        addFile(path: path, contents: contents, origin: origin, jvmProvenance: nil)
+    }
+
+    package func addFile(path: String, contents: Data, origin: SourceOrigin,
+                         jvmProvenance: JVMSourceProvenance?) -> FileID {
         let existingID = fileIDByPath[path]
         if let existingID {
             let index = Int(existingID.rawValue)
@@ -52,7 +80,8 @@ public final class SourceManager: @unchecked Sendable {
             path: path,
             contents: contents,
             lineStartOffsets: LeanParser.sourceLineStarts(contents),
-            origin: origin
+            origin: origin,
+            jvmProvenance: jvmProvenance
         )
         if let existingID {
             files[Int(existingID.rawValue)] = record
@@ -84,6 +113,31 @@ public final class SourceManager: @unchecked Sendable {
 
     public func origin(of file: FileID) -> SourceOrigin? {
         fileRecord(for: file)?.origin
+    }
+
+    /// Authored bundled/catalog sources and generated JDK platform contracts
+    /// own bundled declaration identities. Imported and plugin source
+    /// projections are intentionally excluded even when marked residual.
+    func hasBundledDeclarationAuthority(for file: FileID) -> Bool {
+        guard let record = fileRecord(for: file) else { return false }
+        return record.origin.isBundledStdlib
+            && record.jvmProvenance?.usesImportedDeclarationRules != true
+    }
+
+    /// A generated declaration may reuse its own identical source, but never
+    /// claim an existing user file or overwrite another declaration contract.
+    package func addGeneratedJVMDeclaration(path: String, contents: Data,
+                                            provenance: JVMSourceProvenance) -> FileID? {
+        if let existingID = fileIDByPath[path] {
+            guard let record = fileRecord(for: existingID), record.origin == .residualStdlib,
+                  record.jvmProvenance == provenance, record.contents == contents else { return nil }
+            return existingID
+        }
+        return addFile(path: path, contents: contents, origin: .residualStdlib, jvmProvenance: provenance)
+    }
+
+    package func jvmProvenance(of file: FileID) -> JVMSourceProvenance? {
+        fileRecord(for: file)?.jvmProvenance
     }
 
     package var fileCount: Int {

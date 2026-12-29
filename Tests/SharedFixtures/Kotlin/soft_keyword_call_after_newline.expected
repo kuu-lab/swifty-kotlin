@@ -1,0 +1,33 @@
+get fn 1
+set fn 2
+by fn 3
+where fn 4
+catch fn 5
+finally fn 6
+then
+catch fn 7
+then2
+finally fn 8
+real finally
+finally fn 9
+catch fn 10
+1
+body
+11
+after
+caught
+done
+2
+catch fn 12
+finally fn 13
+get fn 14
+set fn 15
+inner
+inner finally
+finally fn 18
+outer finally
+10
+set fn 8
+0
+catch fn 16
+finally fn 17

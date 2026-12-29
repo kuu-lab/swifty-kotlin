@@ -783,12 +783,16 @@ extension ControlFlowLowerer {
             ?? sema.types.anyType
         let elementType = arrayElementType ?? loopVarType
         let arrayElementID = arena.appendTemporary(type: elementType)
-        instructions.append(.call(
-            callee: interner.intern("kk_array_get_inbounds"),
+        UnsignedElementRead.append(
+            callee: "kk_array_get_inbounds",
             arguments: [arrayID, indexSlot],
+            receiverType: arrayType,
             result: arrayElementID,
-            canThrow: false
-        ))
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
 
         // Load with the array's element representation, then apply the usual
         // KIR copy conversion to the declared loop-variable representation.

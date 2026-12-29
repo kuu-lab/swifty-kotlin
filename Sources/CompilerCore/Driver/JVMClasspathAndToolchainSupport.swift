@@ -15,6 +15,18 @@ extension JVMFunctionReference {
 }
 
 extension JVMForeignMethod {
+    static let jvmNameAnnotationDescriptor = "Lkotlin/jvm/JvmName;"
+
+    var hasExplicitJvmNameAnnotation: Bool {
+        annotations.contains { annotation in
+            guard annotation.descriptor == Self.jvmNameAnnotationDescriptor else { return false }
+            return annotation.values.contains { key, value in
+                guard key == "name", case let .constant(.string(explicit)) = value else { return false }
+                return explicit == name
+            }
+        }
+    }
+
     public var suspendABI: JVMForeignMethod {
         // FunctionN erases every argument, including its continuation, to Object.
         let continuation = owner.hasPrefix("kotlin/jvm/functions/Function") && name == "invoke" ? coroutineObject : continuationType
@@ -241,19 +253,19 @@ extension JVMClasspathIndex {
             return method
         }
 
-        func inject(_ name: String, source: String, flags: UInt16, methods: [JVMForeignMethod]) {
+        func inject(_ name: String, source: String, flags: UInt16, methods: [JVMForeignMethod]) throws {
             guard classes[name] == nil else { return }
             let info = JVMClassInfo(name: name, flags: flags, superclass: "java/lang/Object", interfaces: [], methods: methods)
-            let file = context.sourceManager.addFile(
+            guard let file = context.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/" + name + ".kt",
-                contents: Data(source.utf8), origin: .residualStdlib
-            )
+                contents: Data(source.utf8), provenance: .jdkPlatform
+            ) else { throw JVMClassfileFormatError() }
             context.jvmJDKPlatformDeclarationFiles.insert(file)
             classes[name] = info
             sourceClasses[file] = info
         }
 
-        inject(path, source: """
+        try inject(path, source: """
         package java.nio.file
         interface Path {
             fun toAbsolutePath(): Path
@@ -261,7 +273,7 @@ extension JVMClasspathIndex {
         """, flags: 0x0601, methods: [
             try method(path, "toAbsolutePath", "()Ljava/nio/file/Path;", isStatic: false),
         ])
-        inject(paths, source: """
+        try inject(paths, source: """
         package java.nio.file
         class Paths private constructor() {
             companion object {
@@ -272,12 +284,12 @@ extension JVMClasspathIndex {
             try method(paths, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;",
                        isStatic: true, isVarargs: true),
         ])
-        inject(linkOption, source: """
+        try inject(linkOption, source: """
         package java.nio.file
         enum class LinkOption { NOFOLLOW_LINKS }
         """, flags: 0x4011, methods: [])
         let filePredicate = "(Ljava/nio/file/Path;[Ljava/nio/file/LinkOption;)Z"
-        inject(files, source: """
+        try inject(files, source: """
         package java.nio.file
         class Files private constructor() {
             companion object {

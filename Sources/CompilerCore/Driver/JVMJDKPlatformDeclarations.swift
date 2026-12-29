@@ -750,7 +750,9 @@ extension JVMClasspathIndex {
                 override external fun append(value: CharSequence?, startIndex: Int, endIndex: Int): PrintStream
             }
             """
-            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/io/PrintStream.kt", contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: "<kswiftk-jvm>/platform/java/io/PrintStream.kt", contents: Data(source.utf8), provenance: .jdkPlatform
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[printStreamName] = info
@@ -770,7 +772,9 @@ extension JVMClasspathIndex {
                 info.fields = ["ROOT", "US", "JAPAN", "JAPANESE", "ENGLISH"].map { JVMForeignField(name: $0, descriptor: "Ljava/util/Locale;", access: 0x0019) }
             }
             let path = "<kswiftk-jvm>/platform/" + name + ".kt"
-            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: path, contents: Data(source.utf8), provenance: .jdkPlatform
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[name] = info
@@ -833,8 +837,9 @@ extension JVMClasspathIndex {
                 """
             let info = JVMClassInfo(name: randomName, flags: 0x0001, superclass: "java/lang/Object",
                                     interfaces: ["java/io/Serializable"], methods: methods)
-            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/util/Random.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: "<kswiftk-jvm>/platform/java/util/Random.kt", contents: Data(source.utf8), provenance: .jdkPlatform
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[randomName] = info
@@ -861,8 +866,9 @@ extension JVMClasspathIndex {
                 """
             let info = JVMClassInfo(name: instantName, flags: 0x0011, superclass: "java/lang/Object",
                                     interfaces: [], methods: methods)
-            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/time/Instant.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: "<kswiftk-jvm>/platform/java/time/Instant.kt", contents: Data(source.utf8), provenance: .jdkPlatform
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[instantName] = info
@@ -887,8 +893,9 @@ extension JVMClasspathIndex {
                 """
             let info = JVMClassInfo(name: durationName, flags: 0x0011, superclass: "java/lang/Object",
                                     interfaces: [], methods: methods)
-            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm>/platform/java/time/Duration.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: "<kswiftk-jvm>/platform/java/time/Duration.kt", contents: Data(source.utf8), provenance: .jdkPlatform
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[durationName] = info
@@ -902,8 +909,7 @@ extension JVMClasspathIndex {
         // The generic Kotlin declaration provides the Java collection shape;
         // associate its implicit constructor with the real JDK owner so a
         // fully qualified `java.util.ArrayList()` call is emitted as `new`.
-        let arrayListPath = "<kswiftk-jvm>/javaArrayList.kt"
-        if let file = ctx.sourceManager.fileIDs().first(where: { ctx.sourceManager.path(of: $0) == arrayListPath }) {
+        if let file = ctx.jvmCatalogJDKNominalFiles["java/util/ArrayList"] {
             let info = classes["java/util/ArrayList"] ?? JVMClassInfo(
                 name: "java/util/ArrayList",
                 flags: 0x0001,
@@ -920,8 +926,7 @@ extension JVMClasspathIndex {
         // extend. Consumer builds resolve them from the real classpath; the
         // stdlib-only build has no classpath, so register the same erased
         // signatures when the file was injected and nothing provided them.
-        let javaCollectionsPath = "<kswiftk-jvm>/javaCollections.kt"
-        if ctx.sourceManager.fileIDs().contains(where: { ctx.sourceManager.path(of: $0) == javaCollectionsPath }) {
+        if ctx.options.stdlibOnly {
             let collection: JVMValueType = .reference("java/util/Collection", nullable: false)
             let set: JVMValueType = .reference("java/util/Set", nullable: false)
             let iterator: JVMValueType = .reference("java/util/Iterator", nullable: false)
@@ -932,6 +937,7 @@ extension JVMClasspathIndex {
                     method("java/util/AbstractCollection", "size", [], .int),
                     method("java/util/AbstractCollection", "isEmpty", [], .boolean),
                     method("java/util/AbstractCollection", "contains", [object], .boolean),
+                    method("java/util/AbstractCollection", "containsAll", [collection], .boolean),
                     method("java/util/AbstractCollection", "iterator", [], iterator),
                 ]),
                 ("java/util/AbstractSet", [
@@ -975,7 +981,8 @@ extension JVMClasspathIndex {
                 ]),
                 ("java/util/RandomAccess", []),
             ]
-            for (name, members) in collectionBases where classes[name] == nil {
+            for (name, members) in collectionBases
+            where ctx.jvmCatalogJDKNominalFiles[name] != nil && classes[name] == nil {
                 let isInterface = name == "java/util/ListIterator" || name == "java/util/RandomAccess"
                 classes[name] = JVMClassInfo(
                     name: name,

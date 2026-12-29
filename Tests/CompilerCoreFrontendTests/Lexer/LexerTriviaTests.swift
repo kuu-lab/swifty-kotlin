@@ -114,9 +114,9 @@ struct UnicodeByteScanLeanTests {
 
     @Test
     func slicedSourceUsesTheSameRelativeTokensAndDiagnostics() {
-        for source in [
-            #"/* hi */ val `odd name` = 123; val raw = """$日本語"""; val text = $$"$$name"; // tail"#,
-            #"val broken = "\u12""#,
+        for (source, expectsError) in [
+            (#"/* hi */ val `odd name` = 123; val raw = """$日本語"""; val text = $$"$$name"; // tail"#, false),
+            (#"val broken = "\u12""#, true),
         ] {
             let plain = Data(source.utf8)
             let interner = StringInterner()
@@ -139,7 +139,7 @@ struct UnicodeByteScanLeanTests {
                 #expect(actual.bytes == plain)
                 #expect(actual.lexAll() == expected.lexAll())
                 #expect(actualDiagnostics.diagnostics == expectedDiagnostics.diagnostics)
-                #expect(expectedDiagnostics.hasError == source.contains("broken"))
+                #expect(expectedDiagnostics.hasError == expectsError)
             }
         }
     }

@@ -236,7 +236,7 @@ struct DistinctSingletonIdentityTests {
 struct FixedFactoryMemberFallbackTests {
     @Test(arguments: ["Token", "makeToken"])
     func fixedFactoryArgumentFallsThroughInapplicableMember(factory: String) throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         class Token(val value: Int)
         fun \(factory)(): Token = Token(1)
         class Receiver { fun pick(value: Int): Int = 0 }
@@ -258,7 +258,7 @@ struct FixedFactoryMemberFallbackTests {
 
     @Test
     func genericFactoryStillReceivesApplicableMemberContext() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         class Box<T>
         fun <T> makeBox(): Box<T> = Box<T>()
         class Receiver { fun pick(value: Box<String>): Int = 1 }
@@ -281,7 +281,7 @@ struct FixedFactoryMemberFallbackTests {
 
     @Test
     func fixedFactoryCannotSatisfyIncompatibleMemberWithoutExtension() throws {
-        let ctx = makeContext("""
+        let ctx = makeContextFromSource("""
         class Token(val value: Int)
         fun makeToken(): Token = Token(1)
         class Receiver { fun pick(value: Int): Int = 0 }
@@ -289,14 +289,6 @@ struct FixedFactoryMemberFallbackTests {
         """)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" })
-    }
-
-    private func makeContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 }
 

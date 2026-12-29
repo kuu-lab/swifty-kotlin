@@ -301,8 +301,7 @@ struct TypeCheckScopeBuilder {
                   declaration.kind == .class || declaration.kind == .interface,
                   let site = declaration.declSite,
                   sourceManager?.origin(of: site.start.file) == .residualStdlib,
-                  let filePath = sourceManager?.path(of: site.start.file),
-                  filePath.hasPrefix("<kswiftk-jvm-import>/") || filePath.hasPrefix("<kswiftk-jvm>/platform/")
+                  sourceManager?.jvmProvenance(of: site.start.file)?.exposesStaticCompanionImports == true
             else { return [] }
             return sema.symbols.lookupAll(fqName: declaration.fqName + [interner.intern("Companion"), name]).filter {
                 sema.symbols.symbol($0)?.kind == .function

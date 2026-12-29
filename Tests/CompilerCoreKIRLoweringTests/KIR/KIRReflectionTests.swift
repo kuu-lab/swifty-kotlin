@@ -393,6 +393,32 @@ struct ContextCallableReflectionTests {
         }
     }
 
+    /// Recover the invocation function from the real reflection registration
+    /// pointer slot, not the generated function name.
+    private func reflectionForwardedArguments(
+        to target: SymbolID, in module: KIRModule, context: CompilationContext
+    ) throws -> [[KIRExprID]] {
+        let sema = try #require(context.sema)
+        let functions = findAllKIRFunctions(in: module)
+        let registration = context.interner.intern("__kk_kcallable_register")
+        let invokers = Set(functions.flatMap(\.body).compactMap { instruction -> SymbolID? in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  callee == registration, arguments.count == 9,
+                  case let .symbolRef(symbol)? = module.arena.expr(arguments[1])
+            else { return nil }
+            return symbol
+        })
+        var forwarded: [[KIRExprID]] = []
+        for function in functions where invokers.contains(function.symbol) {
+            for case let .call(symbol, _, arguments, _, _, _, _, _) in function.body where symbol == target {
+                #expect(function.params.map(\.type) == Array(repeating: sema.types.intType, count: 3))
+                forwarded.append(arguments)
+            }
+        }
+        try #require(!forwarded.isEmpty)
+        return forwarded
+    }
+
     @Test
     func reflectionInvokerForwardsContextArgument() throws {
         let ctx = try kirContext(from: """
@@ -403,20 +429,9 @@ struct ContextCallableReflectionTests {
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "ctxLen", in: module, interner: ctx.interner)
-        let invoker = try #require(findAllKIRFunctions(in: module).first { function in
-            ctx.interner.resolve(function.name).hasPrefix("kk_reflect_invoke_")
-                && function.body.contains { instruction in
-                    guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                    return symbol == target.symbol
-                }
-        })
-        let arguments = try #require(invoker.body.compactMap { instruction -> [KIRExprID]? in
-            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                  symbol == target.symbol else { return nil }
-            return arguments
-        }.first)
+        let arguments = try reflectionForwardedArguments(to: target.symbol, in: module, context: ctx)
         #expect(target.params.count == 1)
-        #expect(arguments.count == target.params.count)
+        #expect(arguments.allSatisfy { $0.count == target.params.count })
     }
 
     @Test
@@ -429,20 +444,9 @@ struct ContextCallableReflectionTests {
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "plusContext", in: module, interner: ctx.interner)
-        let invoker = try #require(findAllKIRFunctions(in: module).first { function in
-            ctx.interner.resolve(function.name).hasPrefix("kk_reflect_invoke_")
-                && function.body.contains { instruction in
-                    guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                    return symbol == target.symbol
-                }
-        })
-        let arguments = try #require(invoker.body.compactMap { instruction -> [KIRExprID]? in
-            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                  symbol == target.symbol else { return nil }
-            return arguments
-        }.first)
+        let arguments = try reflectionForwardedArguments(to: target.symbol, in: module, context: ctx)
         #expect(target.params.count == 3)
-        #expect(arguments.compactMap { module.arena.exprType($0) } == target.params.map(\.type))
+        #expect(arguments.allSatisfy { $0.compactMap { module.arena.exprType($0) } == target.params.map(\.type) })
     }
 
     @Test
@@ -455,20 +459,9 @@ struct ContextCallableReflectionTests {
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "combine", in: module, interner: ctx.interner)
-        let invoker = try #require(findAllKIRFunctions(in: module).first { function in
-            ctx.interner.resolve(function.name).hasPrefix("kk_reflect_invoke_")
-                && function.body.contains { instruction in
-                    guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                    return symbol == target.symbol
-                }
-        })
-        let arguments = try #require(invoker.body.compactMap { instruction -> [KIRExprID]? in
-            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                  symbol == target.symbol else { return nil }
-            return arguments
-        }.first)
+        let arguments = try reflectionForwardedArguments(to: target.symbol, in: module, context: ctx)
         #expect(target.params.count == 3)
-        #expect(arguments.compactMap { module.arena.exprType($0) } == target.params.map(\.type))
+        #expect(arguments.allSatisfy { $0.compactMap { module.arena.exprType($0) } == target.params.map(\.type) })
     }
 
     @Test
@@ -493,18 +486,7 @@ struct ContextCallableReflectionTests {
             $0.name == KnownCompilerNames(interner: ctx.interner).get
                 && $0.params.count == 3
         })
-        let invoker = try #require(findAllKIRFunctions(in: module).first { function in
-            ctx.interner.resolve(function.name).hasPrefix("kk_reflect_invoke_")
-                && function.body.contains { instruction in
-                    guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
-                    return symbol == getter.symbol
-                }
-        })
-        let arguments = try #require(invoker.body.compactMap { instruction -> [KIRExprID]? in
-            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
-                  symbol == getter.symbol else { return nil }
-            return arguments
-        }.first)
-        #expect(arguments.count == getter.params.count)
+        let arguments = try reflectionForwardedArguments(to: getter.symbol, in: module, context: ctx)
+        #expect(arguments.allSatisfy { $0.count == getter.params.count })
     }
 }

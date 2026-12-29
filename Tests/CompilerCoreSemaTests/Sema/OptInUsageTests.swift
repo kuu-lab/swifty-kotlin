@@ -194,7 +194,7 @@ struct OptInDiagnosticPrecedenceTests {
             api.unstable()
         }
         """
-        let ctx = makeNoStdlibContext(source)
+        let ctx = makeContextFromSource(source)
         try runSema(ctx)
         let memberOffset = source.utf8.distance(
             from: source.startIndex,
@@ -231,7 +231,7 @@ struct OptInDiagnosticPrecedenceTests {
         @OptIn(WarningMarker::class, WarningMarker::class, ErrorMarker::class)
         fun repeatedConsented() { restricted() }
         """
-        let ctx = makeNoStdlibContext(source)
+        let ctx = makeContextFromSource(source)
         try runSema(ctx)
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")
@@ -258,7 +258,7 @@ struct OptInDiagnosticPrecedenceTests {
         val rejected: Int
             get() = unstable()
         """
-        let ctx = makeNoStdlibContext(source)
+        let ctx = makeContextFromSource(source)
         try runSema(ctx)
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
         #expect(diagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
@@ -329,14 +329,6 @@ struct OptInDiagnosticPrecedenceTests {
         #expect(diagnostics("Gated", scope: inner).isEmpty)
         #expect(diagnostics("WarningMarker", scope: nil).isEmpty)
         #expect(diagnostics("Plain", scope: nil).isEmpty)
-    }
-
-    private func makeNoStdlibContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 }
 
@@ -457,7 +449,7 @@ struct ExperimentalPropertyTypeUsageTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let target = defaultTargetTriple()
         let manifest = """
-        {"formatVersion":2,"moduleName":"Producer","kotlinLanguageVersion":"2.3.10",
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"Producer","kotlinLanguageVersion":"2.3.10",
          "target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
         """
         try manifest

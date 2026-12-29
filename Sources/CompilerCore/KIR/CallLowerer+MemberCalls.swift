@@ -234,20 +234,6 @@ extension CallLowerer {
             return kFunctionResult
         }
 
-        if let kParameterResult = tryLowerKParameterMemberAccess(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions.instructions
-        ) {
-            return kParameterResult
-        }
-
         if let contextualKProperty1GetResult = tryLowerContextualKProperty1GetInvocation(
             exprID,
             receiverExpr: receiverExpr,
@@ -387,6 +373,7 @@ extension CallLowerer {
         }()
         if isFlowReceiver, !hasBundledFlowDeclaration,
            callee == "transform", args.count == 1,
+           sema.bindings.callableValueCalls[exprID] == nil,
            !(sema.bindings.callBindings[exprID].map { binding in
                sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
                    && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)

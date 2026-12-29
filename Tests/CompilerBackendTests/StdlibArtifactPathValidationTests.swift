@@ -49,7 +49,8 @@ struct StdlibArtifactPathValidationTests {
             }
         }
         let manifest: [String: Any] = [
-            "formatVersion": 2, "moduleName": "KSwiftKStdlib", "libraryKind": "stdlib",
+            "formatVersion": 2, "sourceVarargStorageABI": "array-v1",
+            "moduleName": "KSwiftKStdlib", "libraryKind": "stdlib",
             "kotlinLanguageVersion": "2.4.20", "compilerVersion": CompilerBuildInfo.version,
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "stdlibManifestHash": BundledStdlib.manifestHash(profile: .full),

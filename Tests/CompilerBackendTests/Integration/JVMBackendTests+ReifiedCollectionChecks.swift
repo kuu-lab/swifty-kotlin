@@ -6,7 +6,7 @@ import Testing
 
 extension JVMBackendTests {
     private func reifiedCollectionFixture() throws -> (source: String, expected: String) {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Scripts/diff_cases")
+        let fixtures = backendIntegrationRepositoryRoot(from: #filePath).appendingPathComponent("Scripts/diff_cases")
         let markedSource = try String(contentsOf: fixtures.appendingPathComponent("reified_captured_collection_checks_jvm.kt"), encoding: .utf8)
         // The split ABI consumer compiles the original input, not the differential-runner header.
         try #require(markedSource.hasPrefix("// DIFF_JVM\n"))

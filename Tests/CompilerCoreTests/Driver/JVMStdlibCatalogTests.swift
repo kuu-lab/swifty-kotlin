@@ -222,12 +222,14 @@ struct JVMStdlibCatalogTests {
             "declarations/ReversedViews.kt": "kotlin/collections/CollectionsKt",
             "declarations/ArrayFunctions.kt": "kotlin/collections/ArraysKt",
             "declarations/ArraySequenceFunctions.kt": "kotlin/collections/ArraysKt",
+            "declarations/Regex.kt": "kotlin/text/StringsKt",
         ]
         let actual = Dictionary(uniqueKeysWithValues: entries.compactMap { declaration in
             declaration.legacyFunctionFacade.map { (declaration.path, $0) }
         })
         #expect(actual == expected)
         #expect(entries.allSatisfy { $0.runtimeFacade == nil })
+        #expect(entries.first { $0.path == "declarations/Regex.kt" }?.legacyFunctionFacadeOverrides == ["get": "kotlin/text/jdk8/RegexExtensionsJDK8Kt"])
     }
 
     @Test
@@ -335,6 +337,97 @@ struct JVMStdlibCatalogTests {
         #expect(String(decoding: aliasSource, as: UTF8.self).contains("typealias Charset = java.nio.charset.Charset"))
     }
 
+    @Test(arguments: [false, true])
+    func catalogPathDemandUsesUserOriginNotVirtualFileName(authored: Bool) throws {
+        let sources = SourceManager()
+        let path = authored ? "<kswiftk-jvm>/AuthoredPath.kt" : "RenamedBundled.kt"
+        let options = CompilerOptions(moduleName: "CatalogPathDemand", inputs: [path], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false)
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        _ = sources.addFile(path: path, contents: Data("import kotlin.io.Path".utf8),
+            origin: authored ? .user : .residualStdlib)
+        try JVMStdlibCatalog.injectDeclarations(into: context)
+        for virtual in ["path-functions.kt", "kotlin-io-path.kt", "path-predicates.kt"] {
+            #expect(sources.containsFile(path: "<kswiftk-jvm>/" + virtual) == authored)
+        }
+    }
+
+    @Test
+    func pathCatalogCapabilityIsDeclaredAndIndependentOfResourceNames() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        #expect(manifest.schemaVersion == 2)
+        #expect(throws: JVMFrontendError.self) {
+            try JVMStdlibCatalog.decodeManifest(Data(#"{"schemaVersion":1,"commonSources":[],"declarations":[]}"#.utf8))
+        }
+        let gated = manifest.declarations.filter { $0.consumerCapability == .kotlinPath }
+        #expect(Set(gated.map(\.virtualPath)) == [
+            "<kswiftk-jvm>/path-functions.kt",
+            "<kswiftk-jvm>/kotlin-io-path.kt",
+            "<kswiftk-jvm>/path-predicates.kt",
+        ])
+        for declaration in manifest.declarations {
+            #expect(declaration.isAvailableToConsumer(usesKotlinPath: true))
+            #expect(declaration.isAvailableToConsumer(usesKotlinPath: false) == (declaration.consumerCapability == nil))
+        }
+
+        let fixture = """
+            [
+              {"path":"Renamed.kt","virtualPath":"renamed","excludeFromStdlibBuild":true,"consumerCapability":"kotlinPath"},
+              {"path":"kotlin/io/path/Lookalike.kt","virtualPath":"lookalike","excludeFromStdlibBuild":true}
+            ]
+            """
+        let entries = try JSONDecoder().decode([JVMStdlibCatalog.Declaration].self, from: Data(fixture.utf8))
+        #expect(!entries[0].isAvailableToConsumer(usesKotlinPath: false))
+        #expect(entries[0].isAvailableToConsumer(usesKotlinPath: true))
+        #expect(entries[1].isAvailableToConsumer(usesKotlinPath: false))
+        let unknown = fixture.replacingOccurrences(of: "kotlinPath", with: "unknown")
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode([JVMStdlibCatalog.Declaration].self, from: Data(unknown.utf8))
+        }
+    }
+
+    @Test
+    func earlyNominalHeadersAndAuthoredMemberSignaturesUseActualOwnership() {
+        let sources = SourceManager()
+        let options = CompilerOptions(moduleName: "CatalogHeaders", inputs: [], outputPath: "probe.jar",
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false)
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let catalog = sources.addFile(path: "RenamedCatalog.kt", contents: Data(), origin: .residualStdlib)
+        let platform = sources.addFile(path: "RenamedJDK.kt", contents: Data(), origin: .residualStdlib)
+        let imported = sources.addFile(path: "RenamedCoroutine.kt", contents: Data(), origin: .residualStdlib)
+        let ordinaryImport = sources.addFile(path: "OrdinaryImport.kt", contents: Data(), origin: .residualStdlib)
+        let fake = sources.addFile(path: "<kswiftk-jvm>/abstractList.kt", contents: Data())
+        let residualLookalike = sources.addFile(path: "<kswiftk-jvm>/platform/fake.kt", contents: Data(), origin: .residualStdlib)
+        context.jvmStdlibDeclarationFiles.insert(catalog)
+        context.jvmJDKPlatformDeclarationFiles.insert(platform)
+        let index = JVMClasspathIndex()
+        index.sourceClasses[imported] = JVMClassInfo(name: "kotlinx/coroutines/Job", flags: 1,
+            superclass: nil, interfaces: [], methods: [])
+        index.sourceClasses[ordinaryImport] = JVMClassInfo(name: "fixture/Job", flags: 0,
+            superclass: nil, interfaces: [], methods: [])
+        #expect(context.jvmSemaImports == nil)
+        context.jvmImports = index
+        #expect(context.jvmSemaImports === index)
+        #expect(context.jvmSemaImports?.importedSourceFileIDs == [imported, ordinaryImport])
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: ordinaryImport) == true)
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: imported) == false)
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: fake) == false)
+        #expect(context.jvmSemaImports?.declarationFiles.isEmpty == true)
+        #expect(context.jvmSemaImports?.classpathStubFiles.isEmpty == true)
+        #expect(context.needsEarlyJVMNominalHeaders(for: catalog))
+        #expect(context.needsEarlyJVMNominalHeaders(for: platform))
+        #expect(context.needsEarlyJVMNominalHeaders(for: imported))
+        #expect(!context.needsEarlyJVMNominalHeaders(for: ordinaryImport))
+        #expect(!context.needsEarlyJVMNominalHeaders(for: fake))
+        #expect(!context.needsEarlyJVMNominalHeaders(for: residualLookalike))
+        let owner = ["kotlin", "collections", "AbstractList"].map(context.interner.intern)
+        #expect(JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog, ownerFQName: owner, in: context))
+        #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: fake, ownerFQName: owner, in: context))
+        #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog, ownerFQName: ["fake"].map(context.interner.intern), in: context))
+    }
+
     @Test
     func manifestDeclarationVirtualPathsAreUnique() throws {
         let manifestURL = try JVMStdlibCatalog.resourceRoot()
@@ -383,7 +476,7 @@ struct JVMStdlibCatalogTests {
             for declaration in manifest.declarations {
                 if context == "stdlib" && declaration.excludeFromStdlibBuild == true { continue }
                 if context == "consumer" && declaration.onlyForStdlibBuild == true { continue }
-                let data = try JVMStdlibCatalog.read(declaration.path, commonSource: declaration.commonSource == true)
+                let data = try JVMStdlibCatalog.readDeclaration(declaration)
                 let text = String(decoding: data, as: UTF8.self)
                 var package = ""
                 for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -591,9 +684,15 @@ struct JVMStdlibCatalogTests {
         let userFile = sources.addFile(
             path: "main.kt", contents: Data("fun probe(): Int = 1".utf8), origin: .user
         )
+        let lookalike = sources.addFile(
+            path: "<kswiftk-jvm>/m20-arrays-utility-lookalike.kt",
+            contents: Data("package probe\nfun lookalike(): Int = 2".utf8), origin: .user
+        )
+        #expect(context.jvmTextLibraryBindings.isEmpty)
         #expect(context.externalJVMFacadeFiles.isEmpty)
         try JVMStdlibCatalog.injectDeclarations(into: context)
-        let facadePaths = Set(try JVMStdlibCatalog.manifest().declarations.compactMap {
+        let declarations = try JVMStdlibCatalog.manifest().declarations
+        let facadePaths = Set(declarations.compactMap {
             $0.runtimeFacade != nil ? $0.virtualPath : nil
         })
         let expected = Set(context.jvmStdlibDeclarationFiles.filter {
@@ -601,6 +700,29 @@ struct JVMStdlibCatalogTests {
         })
         #expect(context.externalJVMFacadeFiles == expected)
         #expect(!context.externalJVMFacadeFiles.contains(userFile))
+        let declarationsByPath = Dictionary(uniqueKeysWithValues: declarations.map { ($0.virtualPath, $0) })
+        let expectedBindings = context.jvmStdlibDeclarationFiles.filter { file in
+            guard let entry = declarationsByPath[sources.path(of: file)] else { return false }
+            return entry.runtimeFacade != nil || entry.legacyFunctionFacade != nil
+                || entry.legacyTextLibraryBinding != nil
+                || (entry.excludeFromStdlibBuild && entry.legacyInlineBodyOnly == true)
+        }
+        #expect(Set(context.jvmTextLibraryBindings.keys) == Set(expectedBindings))
+        #expect(!expectedBindings.isEmpty)
+        #expect(context.jvmTextLibraryBindings[userFile] == nil)
+        #expect(context.jvmTextLibraryBindings[lookalike] == nil)
+        for file in expectedBindings {
+            let actual = try #require(context.jvmTextLibraryBindings[file])
+            let manifestEntry = try #require(declarationsByPath[sources.path(of: file)])
+            #expect(actual.path == manifestEntry.path)
+            #expect(actual.virtualPath == manifestEntry.virtualPath)
+            #expect(actual.runtimeFacade == manifestEntry.runtimeFacade)
+            #expect(actual.legacyFunctionFacade == manifestEntry.legacyFunctionFacade)
+            #expect(actual.legacyFunctionFacadeOverrides == manifestEntry.legacyFunctionFacadeOverrides)
+            #expect(actual.legacyTextLibraryBinding == manifestEntry.legacyTextLibraryBinding)
+            #expect(actual.legacyInlineBodyOnly == manifestEntry.legacyInlineBodyOnly)
+            #expect(actual.publicInlineFacadeReferences == manifestEntry.publicInlineFacadeReferences)
+        }
         if !stdlibOnly {
             #expect(!expected.isEmpty)
         }
@@ -713,7 +835,7 @@ struct JVMStdlibCatalogTests {
     @Test
     func producerFacadeUsesOneManifestOwnerAndRejectsConflicts() throws {
         let source = """
-        {"schemaVersion":1,"commonSources":["Shared.kt"],"declarations":[
+        {"schemaVersion":2,"commonSources":["Shared.kt"],"declarations":[
           {"path":"Shared.kt","virtualPath":"a","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/SharedKt"},
           {"path":"Shared.kt","virtualPath":"b","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/SharedKt"},
           {"path":"ConsumerOnly.kt","virtualPath":"c","commonSource":true,"excludeFromStdlibBuild":true,"runtimeFacade":"kotlin/OtherKt"},

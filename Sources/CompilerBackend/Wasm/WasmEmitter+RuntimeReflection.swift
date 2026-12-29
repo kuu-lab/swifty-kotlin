@@ -184,6 +184,24 @@ extension WasmRuntimeHelpers {
         code.localGet(nodeL)
     }
 
+    // Walk only the existing reglist links. Keep record predicates and
+    // return/branch behavior at each caller.
+    static func emitBeginReglistLoop(_ code: inout WasmCode, entryLocal: Int) {
+        code.openBlock()
+        code.openLoop()
+        code.localGet(entryLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+    }
+
+    static func emitEndReglistLoop(_ code: inout WasmCode, entryLocal: Int) {
+        emitLoadAt(&code, baseLocal: entryLocal, byteOffset: 96)
+        code.localSet(entryLocal)
+        code.br(0)
+        code.end()
+        code.end()
+    }
+
     static func emitTokenRegisterBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -296,11 +314,7 @@ extension WasmRuntimeHelpers {
         code.openIf()
         emitLoadAt(&code, baseLocal: 1, byteOffset: L.regHeadOffset)
         code.localSet(1)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(1)
-        code.op(WasmOpcode.i64Eqz)
-        code.brIf(1)
+        emitBeginReglistLoop(&code, entryLocal: 1)
         emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
         code.i64Const(1) // __kk_kclass_register_metadata, first payload is qualifiedName.
         code.op(WasmOpcode.i64Eq)
@@ -308,11 +322,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 1, byteOffset: 32)
         code.op(WasmOpcode.return)
         code.end()
-        emitLoadAt(&code, baseLocal: 1, byteOffset: 96)
-        code.localSet(1)
-        code.br(0)
-        code.end()
-        code.end()
+        emitEndReglistLoop(&code, entryLocal: 1)
         code.end()
         code.i64Const(0)
     }
@@ -361,11 +371,7 @@ extension WasmRuntimeHelpers {
         code.returnIf(0)
         emitLoadAt(&code, baseLocal: entry, byteOffset: L.regHeadOffset)
         code.localSet(entry)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(entry)
-        code.op(WasmOpcode.i64Eqz)
-        code.brIf(1)
+        emitBeginReglistLoop(&code, entryLocal: entry)
         // reglist_add prepends records, so the first complete metadata row
         // wins (matching register_metadata's last-write-wins registry).
         emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
@@ -385,11 +391,7 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
         code.op(WasmOpcode.return)
         code.end()
-        emitLoadAt(&code, baseLocal: entry, byteOffset: 96)
-        code.localSet(entry)
-        code.br(0)
-        code.end()
-        code.end()
+        emitEndReglistLoop(&code, entryLocal: entry)
         code.i64Const(0)
     }
 

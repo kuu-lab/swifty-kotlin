@@ -181,7 +181,10 @@ extension DataFlowSemaPhase {
         var sourceArrayComponentABIByMetadataPath: [String: Bool] = [:]
         var precomputedReflectionRecordsByMetadataPath: [String: Bool] = [:]
         var shadowedDuplicateRecords: [(record: ImportedLibrarySymbolRecord, symbol: SymbolID)] = []
-        var shadowedDeclOrigins: [[InternedString]: String] = [:]
+        // Compact providers can drain in interleaved order. A shadowed
+        // declaration belongs to the losing library, not the merged FQName:
+        // later demand from the winning library must still register members.
+        var shadowedDeclOrigins: [String: [[InternedString]: String]] = [:]
         /// Member records shadowed with their owner. They never receive a
         /// symbol, but their external link names still resolve — against the
         /// merged declaration space, where a same-FQName counterpart from the
@@ -224,12 +227,12 @@ extension DataFlowSemaPhase {
         ) -> String? {
             guard record.kind != .package else { return nil }
             let ownerFQName = Array(record.fqName.dropLast())
-            if let winner = shadowedDeclOrigins[ownerFQName] { return winner }
+            if let winner = shadowedDeclOrigins[metadataPath]?[ownerFQName] { return winner }
             let probeFQName: [InternedString]
             if isShadowedMemberMachinery(record.kind) {
                 probeFQName = Array(record.fqName.dropLast(2))
                 if probeFQName != ownerFQName,
-                   let winner = shadowedDeclOrigins[probeFQName]
+                   let winner = shadowedDeclOrigins[metadataPath]?[probeFQName]
                 { return winner }
             } else {
                 probeFQName = ownerFQName
@@ -303,7 +306,7 @@ extension DataFlowSemaPhase {
                         range: nil
                     )
                 }
-                shadowedDeclOrigins[record.fqName] = winner
+                shadowedDeclOrigins[metadataPath, default: [:]][record.fqName] = winner
                 shadowedMemberRecords.append(record)
                 // A shadowed member contributes its external link names the
                 // same way a duplicate does — aliased to the winning library's
@@ -396,7 +399,7 @@ extension DataFlowSemaPhase {
                     range: nil
                 )
                 shadowedDuplicateRecords.append((record: record, symbol: symbol))
-                shadowedDeclOrigins[record.fqName] = winner.origin
+                shadowedDeclOrigins[metadataPath, default: [:]][record.fqName] = winner.origin
                 // A shadowed duplicate still contributes its external link
                 // names as aliases of the merged symbol: call sites inside the
                 // losing library (including its surviving non-duplicate

@@ -118,16 +118,18 @@ extension DataFlowSemaPhase {
         } else {
             []
         }
-        let vtableSlots: [ImportedVTableSlotEntry] = if let vtableSlotsStr = metadataRecord.vtableSlots {
-            parseImportedVTableSlots(
+        let vtableSlots: [ImportedVTableSlotEntry]
+        if let vtableSlotsStr = metadataRecord.vtableSlots {
+            guard let slots = parseImportedVTableSlots(
                 token: vtableSlotsStr,
                 diagnostics: diagnostics,
                 metadataPath: path,
                 ownerFQName: fqName,
                 interner: interner
-            )
+            ) else { return nil }
+            vtableSlots = slots
         } else {
-            []
+            vtableSlots = []
         }
         let itableSlots: [ImportedITableSlotEntry] = if let itableSlotsStr = metadataRecord.itableSlots {
             parseImportedITableSlots(
@@ -241,6 +243,10 @@ extension DataFlowSemaPhase {
                 default: continue
                 }
                 let value = part[part.index(after: equalsIndex)...]
+                if valueKind == .vtableSlots, !value.hasPrefix("v2:") {
+                    reportObsoleteVTableSlotEncoding(diagnostics: diagnostics, metadataPath: metadataPath)
+                    return false
+                }
                 guard requireLeanResult(LeanParser.validateImportedNominalLayoutValue(
                     value, kind: valueKind, maximum: maximumImportedNominalLayoutValue
                 )) else {
