@@ -206,7 +206,7 @@ final class LLVMBackend {
         serialPartitions: Bool = false,
         reportPartitionPlan: Bool = false,
         bitcodeOutputPath: String? = nil
-    ) throws -> [String] {
+    ) throws -> (paths: [String], runtimeCallbackRawSymbols: Set<SymbolID>?) {
         guard CompilerOptions.isValidModuleName(moduleName) else {
             throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
         }
@@ -232,12 +232,18 @@ final class LLVMBackend {
                 if serialPartitions, bitcodeOutputPath != nil {
                     throw LLVMBackendError.nativeEmissionFailed("serial library partitions do not support bitcode")
                 }
+                // Only the actual library emission reports a reusable fact;
+                // an ineligible partition fallback reports its later serial selection.
+                var runtimeCallbackRawSymbols: Set<SymbolID>?
+                let reportLibraryRawSymbols: (Set<SymbolID>?) -> Void = { runtimeCallbackRawSymbols = $0 }
+                let paths: [String]
                 if (serialPartitions || parallelJobs > 1), bitcodeOutputPath == nil {
-                    return try emitter.emitPartitionedObjects(
+                    paths = try emitter.emitPartitionedObjects(
                         outputObjectsDir: outputObjectsDir,
                         moduleName: moduleName,
                         serial: serialPartitions,
-                        reportPlan: reportPartitionPlan
+                        reportPlan: reportPartitionPlan,
+                        reportLibraryRawSymbols: reportLibraryRawSymbols
                     )
                 } else {
                     if reportPartitionPlan {
@@ -249,9 +255,10 @@ final class LLVMBackend {
                     let objectPath = try NativeArtifactOutputPath.checked(
                         moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
                     )
-                    try emitter.emitObject(outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath)
-                    return ["objects/\(moduleName)_0.o"]
+                    try emitter.emitObject(outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath, reportLibraryRawSymbols: reportLibraryRawSymbols)
+                    paths = ["objects/\(moduleName)_0.o"]
                 }
+                return (paths, runtimeCallbackRawSymbols)
             }
         )
     }
