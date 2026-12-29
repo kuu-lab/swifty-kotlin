@@ -56,8 +56,7 @@ struct CodegenObjectMemberFunctionImportTests {
             }
             """,
         ]) { paths in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
             let output = directory.appendingPathComponent("consumer").path
             let options = CompilerOptions(

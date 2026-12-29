@@ -9,8 +9,7 @@ import Testing
 struct InlineKIRPayloadWriterTests {
     @Test
     func writesExactBytesAndPreservesDuplicateOrderUnderBounds() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let root = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         var writer = InlineKIRPayloadWriter(directory: root, maxWorkers: 2, maxBytes: 8)
         try writer.append(name: "same.kirbin", content: "first")
@@ -34,8 +33,7 @@ struct InlineKIRPayloadWriterTests {
 
     @Test
     func throwsEarliestPlannedWriteErrorAndStopsBeforeNextBatch() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let root = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         for name in ["first.kirbin", "second.kirbin"] {
             // A directory at the payload path is a deterministic write error.
@@ -64,8 +62,7 @@ struct InlineKIRPayloadWriterTests {
             inline fun double(x: Int): Int = x * 2
             inline fun chain(x: Int): Int = inc(double(x))
             """) { source in
-            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let root = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: root) }
             let consumer = root.appendingPathComponent("consumer.kt")
             try """
