@@ -156,6 +156,19 @@ extension JVMBackendTests {
             expectedDiagnostics: [.error("KSWIFTK-SEMA-0044", containing: "SafeContinuation")],
             mode: .jvmClass
         )
+        try assertJVMDiagnostics(
+            """
+        import kotlin.coroutines.*
+
+        fun probe(completion: Continuation<Int>) {
+            @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+            val safe = SafeContinuation(completion)
+            println(safe.getOrThrow())
+        }
+        """,
+            expectedDiagnostics: [.error("KSWIFTK-SEMA-0044", containing: "getOrThrow")],
+            mode: .jvmClass
+        )
     }
 }
 #endif
