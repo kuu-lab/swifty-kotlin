@@ -38,7 +38,9 @@ private fun <T> observeTypeCastException(value: T) {
 
 private fun caseClassLoaderFromJDK() {
     val loader = java.lang.ClassLoader.getSystemClassLoader()
-    println(loader.getResource("java/lang/Object.class") != null)
+    val url: java.net.URL? = loader.getResource("java/lang/Object.class")
+    println(url != null)
+    println(url?.getProtocol())
     val stream = loader.getResourceAsStream("java/lang/Object.class")
     println(stream != null)
     if (stream != null) {
