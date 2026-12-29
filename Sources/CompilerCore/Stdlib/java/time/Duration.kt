@@ -12,9 +12,15 @@ public class Duration private constructor(
 
     public fun isNegative(): Boolean = seconds < 0L
 
-    public fun plus(other: Duration): Duration = ofSeconds(seconds + other.seconds, nano.toLong() + other.nano)
+    public fun plus(other: Duration): Duration =
+        ofSeconds(java.lang.Math.addExact(seconds, other.seconds), nano.toLong() + other.nano)
 
-    public fun minus(other: Duration): Duration = ofSeconds(seconds - other.seconds, nano.toLong() - other.nano)
+    public fun minus(other: Duration): Duration =
+        if (other.seconds == Long.MIN_VALUE) {
+            ofSeconds(java.lang.Math.addExact(seconds, Long.MAX_VALUE), nano.toLong() - other.nano).plusSeconds(1L)
+        } else {
+            ofSeconds(java.lang.Math.addExact(seconds, -other.seconds), nano.toLong() - other.nano)
+        }
 
     public fun plusSeconds(secondsToAdd: Long): Duration = ofSeconds(java.lang.Math.addExact(seconds, secondsToAdd), nano.toLong())
 
@@ -28,7 +34,8 @@ public class Duration private constructor(
     public fun minusSeconds(secondsToSubtract: Long): Duration =
         if (secondsToSubtract == Long.MIN_VALUE) plusSeconds(Long.MAX_VALUE).plusSeconds(1L) else plusSeconds(-secondsToSubtract)
 
-    public fun minusMillis(millisToSubtract: Long): Duration = plusMillis(-millisToSubtract)
+    public fun minusMillis(millisToSubtract: Long): Duration =
+        if (millisToSubtract == Long.MIN_VALUE) plusMillis(Long.MAX_VALUE).plusMillis(1L) else plusMillis(-millisToSubtract)
 
     public fun minusNanos(nanosToSubtract: Long): Duration =
         if (nanosToSubtract == Long.MIN_VALUE) plusNanos(Long.MAX_VALUE).plusNanos(1L) else plusNanos(-nanosToSubtract)
