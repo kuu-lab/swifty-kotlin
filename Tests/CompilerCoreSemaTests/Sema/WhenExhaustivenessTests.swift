@@ -355,7 +355,7 @@ extension WhenDataFlowExhaustivenessTests {
             val x = when (v) { E.A -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -432,7 +432,7 @@ extension WhenDataFlowExhaustivenessTests {
             val d = when (x) { E.A -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -462,7 +462,7 @@ extension WhenDataFlowExhaustivenessTests {
             val f = when (v) { E.B -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -474,7 +474,7 @@ extension WhenDataFlowExhaustivenessTests {
             return when (e) { E.B -> 1; null -> 2 }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
