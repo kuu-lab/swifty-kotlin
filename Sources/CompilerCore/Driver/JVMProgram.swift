@@ -51,16 +51,6 @@ public enum JVMInstruction {
     case returnValue(JVMValue?)
 }
 
-public struct JVMMethodParameter {
-    public let name: String
-    public let access: UInt16
-
-    init(_ name: String, access: UInt16 = 0) {
-        self.name = name
-        self.access = access
-    }
-}
-
 public struct JVMFunction {
     public var reference: JVMFunctionReference
     public var isPrivate: Bool
@@ -185,26 +175,6 @@ public struct JVMForeignMethod: Sendable {
     }
 }
 
-public struct JVMFieldKey: Hashable {
-    public let name: String
-    public let descriptor: String
-
-    public init(name: String, descriptor: String) {
-        self.name = name; self.descriptor = descriptor
-    }
-}
-
-public struct JVMField {
-    public let owner: String
-    public let name: String
-    public let type: JVMValueType
-    public let access: UInt16
-    public var annotations: [JVMAnnotation] = []
-    public var isDeprecated = false
-    public var constantValue: JVMConstant? = nil
-    public var key: JVMFieldKey { JVMFieldKey(name: name, descriptor: type.descriptor) }
-}
-
 public struct JVMProperty {
     public let name: String
     public let type: JVMValueType
@@ -230,30 +200,6 @@ public struct JVMProperty {
     public var isSetterInline: Bool = false
     var accessesForeignField = false
     var usesPrivateBackingField = false
-}
-
-public struct JVMRecordComponent {
-    public let name: String
-    public let type: JVMValueType
-    public let genericSignature: String?
-
-    public init(name: String, type: JVMValueType, genericSignature: String? = nil) {
-        self.name = name
-        self.type = type
-        self.genericSignature = genericSignature
-    }
-}
-
-public struct JVMEnclosingMethod {
-    public let owner: String
-    public let name: String
-    public let descriptor: String
-
-    public init(owner: String, name: String, descriptor: String) {
-        self.owner = owner
-        self.name = name
-        self.descriptor = descriptor
-    }
 }
 
 public struct JVMClass {
