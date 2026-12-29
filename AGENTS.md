@@ -67,7 +67,7 @@ DIFF_BACKEND=jvm bash Scripts/diff_kotlinc.sh Scripts/diff_cases/foo.kt   # JVM 
 
 CI で diff が落ちたとき: nightly の kotlinc diff は `FAIL <file>` と最終 `Summary` をジョブログへ出す。ケース用の TSV / failure artifact は作らない。`gh run view RUN_ID --log-failed` で該当 step を確認する。
 
-CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド + 同梱 native stdlib の型チェック、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。stdlib の型チェックは `Scripts/check_bundled_stdlib.sh`（ビルド済み `kswiftc` でコード生成・リンク手前まで）で、JVM / Wasm 用ソース・codegen・link の失敗は検出しない。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 の全 domain suite）と JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付き suite のみ）。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する。
+CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド + 同梱 native stdlib の型チェック、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。stdlib の型チェックは `Scripts/check_bundled_stdlib.sh`（ビルド済み `kswiftc` でコード生成・リンク手前まで）で、JVM / Wasm 用ソース・codegen・link の失敗は検出しない。変更が `Tests/`・`docs/`・`Sources/Runtime/`・LSP などに限られる PR では実行しない（`resolve_ci_test_sources.py` の `BUNDLED_STDLIB_UNAFFECTED_PREFIXES`）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 の全 domain suite）と JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付き suite のみ）。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する。
 
 ### リファクタ PR のゲート
 

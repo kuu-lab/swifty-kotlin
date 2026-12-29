@@ -49,3 +49,20 @@ if mode != "no-output":
     assert empty.returncode != 0 and passed not in empty.stdout, empty
 print("Bundled stdlib check fails on compiler errors and passes with warnings")
 PY
+
+python3 -B - "$scripts" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import resolve_ci_test_sources as resolver
+
+unaffected = ["Tests/CompilerCoreTests/A.swift", "Sources/Runtime/B.swift", "docs/c.md", "README.md"]
+assert not resolver.requires_bundled_stdlib_check(unaffected)
+for path in ("Sources/CompilerCore/Stdlib/kotlin/A.kt", "Sources/CompilerBackend/B.swift",
+             "Sources/RuntimeABI/C.swift", "Sources/NewTarget/D.swift", "Package.swift",
+             ".github/workflows/ci.yml", "Scripts/check_bundled_stdlib.sh"):
+    assert resolver.requires_bundled_stdlib_check([*unaffected, path]), path
+for base in ("", "0" * 40, "1" * 40):
+    assert resolver.bundled_stdlib_check_for_comparison(resolver.REPO_ROOT, base), base
+print("Bundled stdlib check is skipped only for paths that cannot affect it")
+PY
