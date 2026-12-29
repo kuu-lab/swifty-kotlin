@@ -98,18 +98,8 @@ for marker in xfail exit stderr parity parity-count; do
     rc=0
     run > "$repo/out" 2> "$repo/err" || rc=$?
     export FAIL_READ=0
-    if [[ ${1:-} == old-witness ]]; then
-        if [[ "$marker" == parity-count ]]; then
-            # Existing count mismatch rejects this particular empty grep result.
-            [[ "$rc" != 0 ]]
-        else
-            [[ "$rc" == 0 && "$(cat "$TRACE")" == $'stock\ncandidate' ]]
-            grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-        fi
-    else
-        [[ "$rc" == 1 && ! -s "$TRACE" ]]
-        grep -F "could not read $expected marker" "$repo/out" "$repo/err"
-    fi
+    [[ "$rc" == 1 && ! -s "$TRACE" ]]
+    grep -F "could not read $expected marker" "$repo/out" "$repo/err"
 done
 # Every XFAIL declaration must be a single tracked header with a reason.
 # A late declaration must not silently turn a stale XFAIL into ordinary PASS.
