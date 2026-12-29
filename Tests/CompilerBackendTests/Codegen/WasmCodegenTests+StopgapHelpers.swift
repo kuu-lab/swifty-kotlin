@@ -38,7 +38,7 @@ extension WasmCodegenTests {
             makeArray(taggedAs: "kotlin.IntArray"),
             program.call("__kk_array_list_new_checked", [program.constant(.intLiteral(0))]),
         ] {
-            program.print(program.callCatching("kk_array_op_cast", [rejected, arrayToken, component]).thrown)
+            program.printThrowable(program.callCatching("kk_array_op_cast", [rejected, arrayToken, component]).thrown)
         }
         let accepted = program.call("kk_array_op_safe_cast", [makeArray(taggedAs: nil), arrayToken, component])
         program.print(program.call("kk_array_get_inbounds", [accepted, program.constant(.intLiteral(0))]))
@@ -58,7 +58,7 @@ extension WasmCodegenTests {
         guard nodePath() != nil else { return }
         let program = StopgapProgram(interner: interner)
         let negative = program.callCatching("__kk_array_list_new_checked", [program.constant(.intLiteral(-1))])
-        program.print(negative.thrown)
+        program.printThrowable(negative.thrown)
         for capacity: Int64 in [0, 4] {
             let list = program.callCatching(
                 "__kk_array_list_new_checked", [program.constant(.intLiteral(capacity))]
@@ -85,14 +85,38 @@ extension WasmCodegenTests {
             "__kk_runtime_exception_new_message_cause", [program.string("outer"), cause]
         )
         let captured = program.call("__kk_throwable_captureStackTrace", [outer])
-        program.print(captured)
-        program.print(program.call("__kk_throwable_cause", [captured]))
+        program.printThrowable(captured)
+        program.printThrowable(program.call("__kk_throwable_cause", [captured]))
 
         let lines = try run(program)
         #expect(lines == [
             "java.lang.RuntimeException: outer",
             "java.lang.IllegalStateException: inner",
         ])
+    }
+
+    @Test
+    func newSameComponentArrayKeepsTheTagAndStartsNull() throws {
+        guard nodePath() != nil else { return }
+        let program = StopgapProgram(interner: interner)
+        let typeID = program.constant(
+            .intLiteral(WasmRuntimeHelpers.stableNominalTypeID("kotlin.Array"))
+        )
+        let source = program.call("kk_array_tag_type", [
+            program.call("kk_array_new", [program.constant(.intLiteral(0))]), typeID,
+        ])
+        let copy = program.call("__kk_array_new_same_component", [source, program.constant(.intLiteral(2))])
+        program.print(program.call("kk_object_type_id", [copy]))
+        program.print(typeID)
+        program.print(program.call("kk_array_get_inbounds", [copy, program.constant(.intLiteral(1))]))
+        program.print(program.call(
+            "__kk_array_new_same_component", [source, program.constant(.intLiteral(-1))]
+        ))
+
+        let lines = try run(program)
+        #expect(lines.count == 4, "\(lines)")
+        #expect(lines.first == lines.dropFirst().first, "\(lines)")
+        #expect(Array(lines.suffix(2)) == ["null", "null"], "\(lines)")
     }
 
     private func run(_ program: StopgapProgram) throws -> [String] {
@@ -154,6 +178,10 @@ private final class StopgapProgram {
             result: result, canThrow: true, thrownResult: thrown
         ))
         return (result, thrown)
+    }
+
+    func printThrowable(_ value: KIRExprID) {
+        print(call("__kk_throwable_toString", [value]))
     }
 
     func print(_ value: KIRExprID) {

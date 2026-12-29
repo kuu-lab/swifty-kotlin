@@ -592,6 +592,7 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers: [String: Int] = [
         "__kk_array_list_new_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
+        "__kk_array_new_same_component": 2,
         "kk_array_op_cast": 3,
         "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
@@ -1062,6 +1063,9 @@ enum WasmRuntimeHelpers {
             emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
             code.end()
             emitNewMutableList(&code, ctx: ctx)
+        case "__kk_array_new_same_component":
+            extraLocals = 2
+            emitArrayNewSameComponentBody(&code, ctx: ctx)
         case "kk_array_op_cast":
             extraLocals = 0
             emitArrayOpCastBody(&code, ctx: ctx, fallback: "kk_op_cast")

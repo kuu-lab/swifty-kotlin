@@ -1297,6 +1297,43 @@ extension WasmRuntimeHelpers {
         emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
     }
 
+    static func emitArrayNewSameComponentBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let source = 0, size = 1, result = 2, index = 3
+        code.localGet(size)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        emitIsNullish(&code, local: source)
+        code.op(WasmOpcode.i32Or)
+        code.returnIf(L.nullSentinel)
+        code.localGet(size)
+        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+        code.localSet(result)
+        emitAddress(&code, baseLocal: result, byteOffset: L.typeIDOffset)
+        emitLoadAt(&code, baseLocal: source, byteOffset: L.typeIDOffset)
+        code.i64Store(offset: 0)
+        code.i64Const(0)
+        code.localSet(index)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(index)
+        code.localGet(size)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(result)
+        code.localGet(index)
+        code.i64Const(L.nullSentinel)
+        emitHelperCall(&code, ctx: ctx, "kk_array_set", 3)
+        code.op(WasmOpcode.drop)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(index)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(result)
+    }
+
     static func emitArrayOpCastBody(_ code: inout WasmCode, ctx: WasmModuleContext, fallback: String) {
         code.localGet(0)
         code.globalGet(ctx.dataEndGlobal)
