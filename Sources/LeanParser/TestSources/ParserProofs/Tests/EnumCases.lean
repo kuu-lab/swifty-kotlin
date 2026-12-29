@@ -81,7 +81,6 @@ private def comma : Nat := 9
 private def bySoft : Nat := 12
 private def objectKw : Nat := 13
 private def whenKw : Nat := 14
-private def nl (cls : Nat) : Nat := cls + 64
 private def decl (cls : Nat) : Nat := cls + 64 + 128
 
 -- Check the generated runtime row as well as the model outcome.
