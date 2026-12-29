@@ -94,7 +94,8 @@ extension CallTypeChecker {
         }
         let (visible, invisible) = request.ctx.filterByVisibility(
             resolvedCandidates,
-            protectedAccessReceiverType: memberLookupType
+            protectedAccessReceiverType: memberLookupType,
+            usageRange: request.range
         )
         let nullableAnyMember: LeanBindings.NullableAnyExtensionFallback.MemberName = switch request.calleeName {
         case request.knownNames.toString: .toString
