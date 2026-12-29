@@ -17,13 +17,17 @@ extension LoweringABIAndPropertyRegressionTests {
         let actual = ABILoweringPass().listViewCheckedArguments(interner: interner)
         let parameterNames: Set<String> = ["listRaw", "collRaw", "collectionRaw", "iterableRaw"]
         let selfCheckingBridges: Set<String> = [
-            "__kk_list_check_modification", "__kk_list_get", "kk_list_iterator_at", "kk_list_subList",
+            "__kk_list_check_modification", "__kk_list_get", "__kk_list_size_checked", "kk_list_iterator_at", "kk_list_subList",
             "__kk_list_as_reversed", "__kk_mutable_list_as_reversed",
             "__kk_mutable_list_set", "__kk_mutable_list_add", "__kk_mutable_list_add_at",
             "__kk_mutable_list_addAll_at", "__kk_mutable_list_removeAt",
         ]
         var expected: [InternedString: [Int]] = [:]
-        for spec in RuntimeABISpec.allFunctions where !selfCheckingBridges.contains(spec.name) {
+        for spec in RuntimeABISpec.allFunctions {
+            if selfCheckingBridges.contains(spec.name) {
+                expected[interner.intern(spec.name)] = []
+                continue
+            }
             let indices = spec.parameters.indices.filter { parameterNames.contains(spec.parameters[$0].name) }
             if !indices.isEmpty {
                 expected[interner.intern(spec.name)] = indices
@@ -59,6 +63,15 @@ extension LoweringABIAndPropertyRegressionTests {
         let subList = defineMember("subList", abi: subListABI)
         let addAll = defineMember("addAll", abi: addAllABI)
         let remove = defineMember("remove")
+        let sizeABI = try loweringRuntimeABI("list_size_checked")
+        let size = symbols.define(
+            kind: .property, name: interner.intern("size"),
+            fqName: interner.internQualifiedName("kotlin.collections.List.size"),
+            declSite: nil, visibility: .public
+        )
+        symbols.setExternalLinkName(sizeABI.name, for: size)
+        symbols.setPropertyType(types.intType, for: size)
+        let sizeName = interner.intern(sizeABI.name)
         let subListName = interner.intern("subList")
         let addAllName = interner.intern("addAll")
         let removeName = interner.intern("remove")
@@ -79,6 +92,8 @@ extension LoweringABIAndPropertyRegressionTests {
                       result: nil, canThrow: false),
                 .call(symbol: remove, callee: removeName, arguments: [view, list],
                       result: nil, canThrow: false),
+                .call(symbol: size, callee: sizeName, arguments: [view],
+                      result: nil, canThrow: true),
                 .returnUnit,
             ],
             isSuspend: false, isInline: false
@@ -89,9 +104,9 @@ extension LoweringABIAndPropertyRegressionTests {
         try ABILoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
 
         let body = try findKIRFunctionBody(named: "main", in: module, interner: interner)
-        let targetCallees: Set = [subListName, addAllName, removeName, checkName]
+        let targetCallees: Set = [subListName, addAllName, removeName, checkName, sizeName]
         let calls = loweringCalls(in: body).filter { targetCallees.contains($0.callee) }
-        #expect(calls.map(\.callee) == [subListName, checkName, checkName, addAllName, checkName, removeName])
+        #expect(calls.map(\.callee) == [subListName, checkName, checkName, addAllName, checkName, removeName, sizeName])
         #expect(calls.filter { $0.callee == checkName }.map(\.arguments) == [[view], [otherCollection], [view]])
     }
 }

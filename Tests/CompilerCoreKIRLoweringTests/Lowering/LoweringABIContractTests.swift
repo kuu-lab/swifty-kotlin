@@ -127,7 +127,8 @@ extension LoweringABIAndPropertyRegressionTests {
         #expect(checks[interner.intern(try loweringRuntimeABI("mutable_list_addAll").name)] == [0, 1])
         #expect(checks[interner.intern(try loweringRuntimeABI("range_iterator").name)] == [0])
         #expect(checks[interner.intern(try loweringRuntimeABI("map_size").name)] == nil)
-        #expect(checks[interner.intern(try loweringRuntimeABI("list_check_modification").name)] == nil)
+        #expect(checks[interner.intern(try loweringRuntimeABI("list_check_modification").name)] == [])
+        #expect(checks[interner.intern(try loweringRuntimeABI("list_size_checked").name)] == [])
     }
 
     @Test

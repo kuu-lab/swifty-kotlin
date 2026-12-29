@@ -695,7 +695,7 @@ final class ABILoweringPass: LoweringPass {
                     .map { ctx.interner.intern($0) } ?? effectiveCallee
                 let checkedIndices = listViewChecks[runtimeLink]
                     ?? (effectiveCallSymbol.map { listViewMembers.contains($0) } == true ? [0] : nil)
-                if let checkedIndices {
+                if let checkedIndices, !checkedIndices.isEmpty {
                     appendListViewChecks(
                         arguments: arguments,
                         checkedIndices: checkedIndices,
