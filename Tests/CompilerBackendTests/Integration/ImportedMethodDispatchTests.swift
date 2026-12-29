@@ -82,4 +82,98 @@ struct ImportedMethodDispatchTests {
         let result = try CommandRunner.run(executable: executable, arguments: [])
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
     }
+
+    @Test(arguments: [OptimizationLevel.O0, .O2])
+    func separatelyProducedSubclassesRetainInheritedVtableEntries(level: OptimizationLevel) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func compile(_ source: String, module: String, emit: EmitMode, imports: [String] = []) throws -> String {
+            let input = directory.appendingPathComponent(module + ".kt")
+            let output = directory.appendingPathComponent(module).path
+            try source.write(to: input, atomically: true, encoding: .utf8)
+            let options = CompilerOptions(moduleName: module, inputs: [input.path], outputPath: output,
+                emit: emit, searchPaths: imports, target: .hostDefault(), optLevel: level,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options), context: module)
+            return emit == .library ? output + ".kklib" : output
+        }
+        func metadata(_ path: String) throws -> [MetadataRecord] {
+            MetadataDecoder().decode(try Data(contentsOf: URL(fileURLWithPath: path + "/metadata.bin")))
+        }
+        func slots(_ records: [MetadataRecord], owner: String) throws -> [Substring] {
+            let record = try #require(records.first { $0.fqName == owner })
+            let wire = try #require(record.vtableSlots)
+            #expect(wire.hasPrefix("v2:"))
+            return wire.dropFirst(3).split(separator: "|")
+        }
+        let baseSource = """
+            package inherited
+            open class Base {
+                open fun prior(): Int = 1
+                open fun added(): Int = 2
+                open val inheritedProperty: Int get() = 4
+                open fun changed(): Int = 3
+                private fun hidden(): Int = 9
+            }
+            """
+        let childSource = """
+            package inherited
+            open class Child : Base() {
+                override fun changed(): Int = 5
+                open fun marker(): Int = 123
+            }
+            """
+        let grandchildSource = """
+            package inherited
+            class Grandchild : Child()
+            """
+        let consumerSource = """
+            package inherited
+            fun verify(value: Int, expected: Int) {
+                val correct = if (value == expected) "yes" else null
+                correct!!
+            }
+            fun probe(base: Base) {
+                verify(base.prior(), 1)
+                verify(base.added(), 2)
+                verify(base.inheritedProperty, 4)
+                verify(base.changed(), 5)
+            }
+            fun main() {
+                val child = Child()
+                val grandchild = Grandchild()
+                probe(child)
+                probe(grandchild)
+                verify(child.marker(), 123)
+                verify(grandchild.marker(), 123)
+            }
+            """
+        let base = try compile(baseSource, module: "Base", emit: .library)
+        let child = try compile(childSource, module: "Child", emit: .library, imports: [base])
+        let grandchild = try compile(grandchildSource, module: "Grandchild", emit: .library, imports: [base, child])
+        let baseSlots = try slots(metadata(base), owner: "inherited.Base")
+        let childRecords = try metadata(child), grandchildRecords = try metadata(grandchild)
+        let childSlots = try slots(childRecords, owner: "inherited.Child")
+        let grandchildSlots = try slots(grandchildRecords, owner: "inherited.Grandchild")
+        for name in ["inherited.Base.prior#", "inherited.Base.added#", "pget:inherited.Base.inheritedProperty@"] {
+            let row = try #require(baseSlots.first { $0.hasPrefix(name) })
+            #expect(childSlots.contains(row))
+            #expect(grandchildSlots.contains(row))
+        }
+        for name in ["inherited.Child.changed#", "inherited.Child.marker#"] {
+            let row = try #require(childSlots.first { $0.hasPrefix(name) })
+            #expect(grandchildSlots.contains(row))
+        }
+        #expect(!childRecords.contains { $0.fqName.hasPrefix("inherited.Base.") })
+        #expect(!grandchildRecords.contains { $0.fqName.hasPrefix("inherited.Base.") || $0.fqName.hasPrefix("inherited.Child.") })
+        let executable = try compile(consumerSource, module: "Consumer", emit: .executable, imports: [base, child, grandchild])
+        let result = try CommandRunner.run(executable: executable, arguments: [])
+        #expect(result.exitCode == 0, "Separate execution stderr: \(result.stderr)")
+        let monolithic = [baseSource, childSource, grandchildSource, consumerSource].enumerated().map { index, source in
+            index == 0 ? source : source.replacingOccurrences(of: "package inherited\n", with: "")
+        }.joined(separator: "\n")
+        let direct = try compile(monolithic, module: "Monolithic", emit: .executable)
+        let directResult = try CommandRunner.run(executable: direct, arguments: [])
+        #expect(directResult.exitCode == 0, "Monolithic execution stderr: \(directResult.stderr)")
+    }
 }
