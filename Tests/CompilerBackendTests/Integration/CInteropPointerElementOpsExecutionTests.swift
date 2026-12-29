@@ -195,8 +195,7 @@ struct CInteropPointerPropertyTokenTests {
 
     @Test(arguments: [false, true])
     func typedPropertyResultsKeepTheirPointeeTokens(imported: Bool) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("PointerToken.kklib")
         if imported { try produceArtifact(at: library) }
@@ -256,12 +255,28 @@ struct CInteropPointerPropertyTokenTests {
         fun boundInt(slot: CPointerVarOf<CPointer<IntVar>>): CPointer<IntVar> = (slot::value).get()
         fun boundByte(slot: CPointerVarOf<CPointer<ByteVar>>): CPointer<ByteVar> = (slot::value).get()
         fun boundLong(slot: CPointerVarOf<CPointer<LongVar>>): CPointer<LongVar> = (slot::value).get()
+        fun functionInt(slot: CPointerVarOf<CPointer<IntVar>>): CPointer<IntVar> {
+            val getter: () -> CPointer<IntVar> = slot::value
+            return getter()
+        }
+        fun functionByte(slot: CPointerVarOf<CPointer<ByteVar>>): CPointer<ByteVar> {
+            val getter: () -> CPointer<ByteVar> = slot::value
+            return getter()
+        }
+        fun functionLong(slot: CPointerVarOf<CPointer<LongVar>>): CPointer<LongVar> {
+            val getter: () -> CPointer<LongVar> = slot::value
+            return getter()
+        }
+        fun interface PointerGetter { fun get(): CPointer<IntVar> }
+        fun samInt(slot: CPointerVarOf<CPointer<IntVar>>): CPointer<IntVar> {
+            val getter = PointerGetter(slot::value)
+            return getter.get()
+        }
         """
 
     @Test(arguments: [false, true])
     func boundPointerPropertyReferenceUsesInstantiatedToken(imported: Bool) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("PointerToken.kklib")
         if imported { try produceArtifact(at: library) }
@@ -297,8 +312,89 @@ struct CInteropPointerPropertyTokenTests {
                 }
             }
         }
-        #expect(loadCount == 3)
+        #expect(loadCount == 7)
         #expect(actual == expected)
+    }
+
+    @Test
+    func erasedPointerPropertyReferenceCannotFabricateToken() throws {
+        let path = "/virtual/erased-pointer-reference.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        try addFixture(to: ctx)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            fun <T : CPointed> reference(slot: CPointerVarOf<CPointer<T>>): () -> CPointer<T> = slot::value
+            """.utf8))
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try BuildKIRPhase().run(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-KIR-PROPERTY-TOKEN" && $0.severity == .error
+        })
+    }
+
+    @Test(arguments: [false, true])
+    func nativeBoundPointerPropertyReferencesKeepTypeAndIdentity(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("PointerReference.kklib")
+        let executable = directory.appendingPathComponent("pointer-reference")
+        if imported { try produceArtifact(at: library) }
+        let path = "/virtual/pointer-reference-native.kt"
+        let program = Self.referenceCalls + """
+
+        fun main() {
+            memScoped {
+                val ints = allocArray<IntVar>(2)
+                ints[0] = 11
+                ints[1] = 22
+                val intSlots = allocArray<CPointerVarOf<CPointer<IntVar>>>(2)
+                intSlots[0] = ints
+                intSlots[1] = ints
+                val slot = intSlots[0]
+                val neighbor = intSlots[1]
+                printRaw(if (boundInt(slot)[1].value == 22 && functionInt(slot)[1].value == 22 && samInt(slot)[1].value == 22) "ok" else "bad")
+                val first = slot::value
+                val second = slot::value
+                val different = neighbor::value
+                val f: () -> CPointer<IntVar> = slot::value
+                val g: () -> CPointer<IntVar> = slot::value
+                val h: () -> CPointer<IntVar> = neighbor::value
+                printRaw(if (first == second && first.hashCode() == second.hashCode() && first != different && first.name == "value" && f == g && f != h && f.hashCode() == g.hashCode()) "ok" else "bad")
+                first.set((ints + 1)!!)
+                printRaw(if (second.get().pointed.value == 22 && different.get().pointed.value == 11) "ok" else "bad")
+                val bytes = allocArray<ByteVar>(2)
+                bytes[0] = 7
+                bytes[1] = 19
+                val byteSlots = allocArray<CPointerVarOf<CPointer<ByteVar>>>(1)
+                byteSlots[0] = bytes + 0
+                printRaw(if (boundByte(byteSlots[0])[1].value == 19.toByte() && functionByte(byteSlots[0])[1].value == 19.toByte()) "ok" else "bad")
+
+                val longs = allocArray<LongVar>(2)
+                longs[0] = 1234567890123L
+                longs[1] = 9876543210123L
+                val longSlots = allocArray<CPointerVarOf<CPointer<LongVar>>>(1)
+                longSlots[0] = longs + 0
+                printRaw(if (boundLong(longSlots[0])[1].value == 9876543210123L && functionLong(longSlots[0])[1].value == 9876543210123L) "ok" else "bad")
+            }
+        }
+        """
+        let ctx = makeCompilationContext(inputs: [path], emit: .executable, outputPath: executable.path, includeStdlib: false, stdlibLibraryPath: imported ? library.path : nil)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(program.utf8))
+        if !imported { try addFixture(to: ctx) }
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try CodegenPhase().run(ctx)
+        do {
+            try LinkPhase().run(ctx)
+            let result = try CommandRunner.run(executable: executable.path, arguments: [])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == String(repeating: "ok\n", count: 5))
+        } catch CommandRunnerError.nonZeroExit(let result) {
+            Issue.record("Native command exit \(result.exitCode), stdout: \(result.stdout), stderr: \(result.stderr)")
+        }
     }
 
     @Test(arguments: [false, true])
@@ -339,8 +435,7 @@ struct CInteropPointerPropertyTokenTests {
 
     @Test(arguments: [false, true])
     func nativeTypedPointerPropertyStrideAndNull(imported: Bool) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("PointerToken.kklib")
         let executable = directory.appendingPathComponent("pointer-token")
