@@ -63,8 +63,7 @@ struct CallableReferenceExplicitInvokeExecutionTests {
             }
         }
         """
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("reference.kt").path
         let output = directory.appendingPathComponent("reference").path
@@ -89,8 +88,7 @@ struct CallableReferenceExplicitInvokeExecutionTests {
     // exported entry point through a callable reference.
     @Test
     func publicHigherOrderLibraryFunctionsRemainCallableWithoutStdlib() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let producer = directory.appendingPathComponent("producer.kt").path
@@ -140,8 +138,7 @@ struct CallableReferenceExplicitInvokeExecutionTests {
 
     @Test
     func libraryExportsInferredReferenceSignature() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try fixture()
         let boundary = try #require(source.range(of: "fun main() {"))

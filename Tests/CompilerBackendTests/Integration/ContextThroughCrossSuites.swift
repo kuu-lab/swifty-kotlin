@@ -20,8 +20,7 @@ struct ContextParameterDefaultArgumentExecutionTests {
             """,
             moduleName: "ContextParameterDefaultArguments"
         ) { libraryPath in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let source = directory.appendingPathComponent("consumer.kt").path
@@ -68,8 +67,7 @@ struct CrossFileInferredExtensionReturnExecutionTests {
             fun Array<CharArray>.isSafe(at:Point) = at.y in this.indices && at.x in this[at.y].indices
             """,
         ]
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         try withTemporaryFiles(contents: sources) { paths in
