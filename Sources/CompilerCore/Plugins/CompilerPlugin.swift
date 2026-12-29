@@ -15,6 +15,11 @@ protocol CompilerPlugin: Sendable {
     /// Exclusions contributed by JVM framework plugins; default is no exclusions.
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { get }
 
+    /// Stateless classifier for framework ABI shapes owned by verified planners.
+    /// This keeps their descriptor decisions single-sourced rather than duplicating
+    /// the planner's implementation in a declarative method-probe table.
+    func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool
+
     /// Exact classpath superclass rewrites; default is no rewrite.
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
 
@@ -43,6 +48,7 @@ protocol CompilerPlugin: Sendable {
 extension CompilerPlugin {
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
+    func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool { false }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }

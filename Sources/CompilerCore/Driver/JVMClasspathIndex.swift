@@ -34,9 +34,6 @@ final class JVMClasspathIndex {
     func setPluginFile(_ file: FileID, for key: JVMPluginFileStateKey) {
         pluginFileState[key] = file
     }
-    var contextServiceFile: FileID?
-    var hiltViewModelFile: FileID?
-    var activityViewModelFile: FileID?
     var composeContentSymbols: Set<SymbolID> = []
 
     private(set) var fallbackClassFiles: [(String, Data)] = []
@@ -770,17 +767,7 @@ final class JVMClasspathIndex {
         kotlinFunction(method)?.name ?? method.sourceName
     }
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
-        if classes[method.owner]?.hasKotlinMetadata == true,
-           JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
-            return false
-        }
         if isExcludedByFrameworkClasspathRules(method) { return false }
-        // Reified ContextService and Hilt entry shapes are reserved only
-        // for Kotlin-origin classfiles, as in the classfile access planner.
-        if classes[method.owner]?.hasKotlinMetadata == true {
-            if JVMAndroidXContextService.isEntry(method) { return false }
-            if Self.isReifiedHiltViewModel(owner: method.owner, name: method.name, descriptor: method.descriptor) { return false }
-        }
         if method.isSynthetic, method.isStatic, method.owner == JVMMetro.facade,
            JVMMetro(rawValue: method.name) != nil { return false }
         let exposedName = memberSourceName(for: method)
@@ -1717,9 +1704,6 @@ final class JVMClasspathIndex {
         JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
             JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
         )
-        injectContextService(into: ctx)
-        injectActivityViewModel(into: ctx)
-        injectHiltViewModel(into: ctx)
         let projectedComposeMethods = Set(composeStaticContracts.values.map { entry in
             entry.method.owner + "." + entry.method.name + entry.method.descriptor
         })

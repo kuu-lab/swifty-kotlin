@@ -61,18 +61,28 @@ struct JVMPluginCallLoweringContext {
     let binding: CallBinding
     let arguments: [CallArgument]
     let expression: ExprID
+    let receiver: ExprID?
+    let receiverValue: JVMValue?
+    let expectedResult: JVMValueType?
 }
 
 /// Only the migrated framework classpath and lowering hooks are dispatched here. Keep this
 /// independent of the dynamic plugin registry until classpath hook lifecycle
 /// integration can preserve its existing authorization and per-context state.
 enum JVMFrameworkClasspathExposureRules {
-    private static let plugins: [any CompilerPlugin] = [GlancePlugin(), WorkManagerPlugin()]
+    private static let plugins: [any CompilerPlugin] = [
+        GlancePlugin(), WorkManagerPlugin(),
+        AndroidXContextServicePlugin(), AndroidXLifecyclePlugin(), HiltPlugin(),
+    ]
 
     static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
 
     static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] =
         plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
+
+    static func excludesPlannerOwnedMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
+        plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
+    }
 
     static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
         for plugin in plugins {

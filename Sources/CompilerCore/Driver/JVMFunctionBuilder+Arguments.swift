@@ -210,18 +210,9 @@ extension JVMFunctionBuilder {
         guard let symbol = binding?.chosenCallee ?? program.sema.bindings.identifierSymbol(for: id) else { return nil }
         if let binding, let metro = try importedMetroCall(binding, id: id) { return metro }
         if let binding, let lowered = try JVMFrameworkClasspathExposureRules.lowerCall(
-            JVMPluginCallLoweringContext(builder: self, binding: binding, arguments: args, expression: id)
+            JVMPluginCallLoweringContext(builder: self, binding: binding, arguments: args, expression: id,
+                                         receiver: receiver, receiverValue: receiverValue, expectedResult: expectedResult)
         ) { return lowered }
-        if let binding, let service = try importedContextService(binding, receiver: receiver, receiverValue: receiverValue, id: id) {
-            return service
-        }
-        if let binding, let model = try importedActivityViewModel(binding, args: args, receiver: receiver,
-                                                                receiverValue: receiverValue, id: id) {
-            return model
-        }
-        if let binding, let model = try importedHiltViewModel(binding, args: args, expectedResult: expectedResult, id: id) {
-            return model
-        }
         if let local = program.localFunctions[symbol] {
             return try localFunctionCall(local, symbol: symbol, args: args, receiver: receiver, id: id, expectedResult: expectedResult)
         }
