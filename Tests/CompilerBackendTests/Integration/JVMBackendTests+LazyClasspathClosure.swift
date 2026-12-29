@@ -14,9 +14,11 @@ extension JVMBackendTests {
                     : "static void startReplaceableGroup(int key) {}"
                 let factory = composeAvailable ? "class Factory {}" : "@interface Factory {}"
                 let fixtures = [
-                    "Composer.java": "package androidx.compose.runtime; public interface Composer { \(composerStart) void endReplaceableGroup(); }",
+                    "Composer.java": "package androidx.compose.runtime; public interface Composer { \(composerStart) void endReplaceableGroup(); void implementationDetail(); }",
                     "Composable.java": "package androidx.compose.runtime; public @interface Composable {}",
-                    "ComposablesKt.java": "package androidx.compose.runtime; public class ComposablesKt { public static Composer getCurrentComposer(Composer composer, int changed) { return composer; } }",
+                    "ComposablesKt.java": "package androidx.compose.runtime; public class ComposablesKt { public static Composer getCurrentComposer(Composer composer, int changed) { return composer; } @Composable public static int readValue(Composer composer, int changed) { return 1; } }",
+                    "MutableIntState.java": "package androidx.compose.runtime; public interface MutableIntState { int getIntValue(); void setIntValue(int value); }",
+                    "SnapshotIntStateKt.java": "package androidx.compose.runtime; public class SnapshotIntStateKt { public static MutableIntState mutableIntStateOf(int value) { return null; } }",
                     "CreateGraphKt.java": "package dev.zacsweers.metro; public class CreateGraphKt {}",
                     "DependencyGraph.java": "package dev.zacsweers.metro; public @interface DependencyGraph { \(factory) }",
                     "Unrelated.java": "package fixture; public class Unrelated {}",
@@ -35,6 +37,62 @@ extension JVMBackendTests {
                 #expect(index.lazyClassNames.contains("androidx/compose/runtime/Composer") == composeAvailable)
                 #expect(index.lazyClassNames.contains("dev/zacsweers/metro/DependencyGraph$Factory") != composeAvailable)
                 #expect(!index.lazyClassNames.contains("fixture/Unrelated"))
+
+                let composer = try #require(index.classes["androidx/compose/runtime/Composer"])
+                let primitiveState = try #require(index.classes["androidx/compose/runtime/MutableIntState"])
+                let unrelated = try #require(index.classes["fixture/Unrelated"])
+                // The default-argument adapter is a synthetic classfile entry
+                // (javac cannot mark it ACC_SYNTHETIC), so supply the same
+                // typed parsed ABI record as the class reader would.
+                let genericStateName = "androidx/compose/runtime/MutableState"
+                let genericFactoryName = "androidx/compose/runtime/SnapshotStateKt"
+                let objectType = JVMValueType.reference("java/lang/Object", nullable: true)
+                let genericGet = JVMForeignMethod(owner: genericStateName, name: "getValue", descriptor: "()Ljava/lang/Object;",
+                    parameters: [], result: objectType, isStatic: false, isInterface: true, isAbstract: true)
+                let genericSet = JVMForeignMethod(owner: genericStateName, name: "setValue", descriptor: "(Ljava/lang/Object;)V",
+                    parameters: [objectType], result: .unit, isStatic: false, isInterface: true, isAbstract: true)
+                let genericState = JVMClassInfo(name: genericStateName, flags: 0x0601, superclass: nil, interfaces: [],
+                    methods: [genericGet, genericSet])
+                var genericFactory = JVMClassInfo(name: genericFactoryName, flags: 1, superclass: nil, interfaces: [], methods: [])
+                genericFactory.defaultArgumentMethods = [JVMForeignMethod(owner: genericFactoryName, name: "mutableStateOf$default",
+                    descriptor: "(Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)Landroidx/compose/runtime/MutableState;",
+                    parameters: [objectType, .reference("androidx/compose/runtime/SnapshotMutationPolicy", nullable: true), .int, objectType],
+                    result: .reference(genericStateName, nullable: false), isStatic: true, isInterface: false, isAbstract: false)]
+                index.classes[genericStateName] = genericState
+                index.classes[genericFactoryName] = genericFactory
+                let composerProjection = JVMFrameworkClasspathExposureRules.nominalProjection(composer, in: index)
+                let primitiveProjection = JVMFrameworkClasspathExposureRules.nominalProjection(primitiveState, in: index)
+                let genericProjection = JVMFrameworkClasspathExposureRules.nominalProjection(genericState, in: index)
+                #expect(JVMFrameworkClasspathExposureRules.nominalProjection(unrelated, in: index) == nil)
+                if composeAvailable {
+                    let opaque = try #require(composerProjection)
+                    #expect(opaque.isOpaqueInterface)
+                    let rendered = opaque.render(name: "Composer") { $0.name }
+                    #expect(rendered == "interface `Composer` {\nstartReplaceableGroup\nendReplaceableGroup\n}\n")
+                    #expect(primitiveProjection?.isOpaqueInterface == false)
+                    #expect(primitiveProjection?.render(name: "MutableIntState") { $0.name }
+                            == "interface `MutableIntState` { var intValue: kotlin.Int }\n")
+                    #expect(genericProjection?.isOpaqueInterface == false)
+                    #expect(genericProjection?.render(name: "MutableState") { $0.name }
+                            == "interface `MutableState`<T> { var value: T }\n")
+                    index.classes[genericFactoryName]?.defaultArgumentMethods.removeAll()
+                    #expect(JVMFrameworkClasspathExposureRules.nominalProjection(genericState, in: index) == nil)
+                } else {
+                    #expect(composerProjection == nil)
+                    #expect(primitiveProjection == nil)
+                    #expect(genericProjection == nil)
+                }
+                let facade = try #require(index.classes["androidx/compose/runtime/ComposablesKt"])
+                let composerGetter = try #require(facade.methods.first { $0.name == "getCurrentComposer" })
+                let valueGetter = try #require(facade.methods.first { $0.name == "readValue" })
+                let current = JVMKotlinTopLevelProperty(name: "currentComposer", receiver: nil, result: "Composer",
+                    getterName: composerGetter.name, getterDescriptor: composerGetter.descriptor)
+                let value = JVMKotlinTopLevelProperty(name: "value", receiver: nil, result: "Int",
+                    getterName: valueGetter.name, getterDescriptor: valueGetter.descriptor)
+                #expect(!JVMFrameworkClasspathExposureRules.exposesTopLevelProperty(current, getter: composerGetter, owner: facade, in: index))
+                #expect(valueGetter.composePropertyABI(hasReceiver: false))
+                #expect(JVMFrameworkClasspathExposureRules.exposesTopLevelProperty(value, getter: valueGetter, owner: facade, in: index) == composeAvailable)
+                #expect(JVMFrameworkClasspathExposureRules.exposesTopLevelProperty(current, getter: composerGetter, owner: unrelated, in: index))
 
                 let sourceManager = SourceManager()
                 let projection = JVMPluginSyntheticDeclarationContext(classpath: index, sourceManager: sourceManager)

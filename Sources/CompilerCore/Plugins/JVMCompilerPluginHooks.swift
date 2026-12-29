@@ -56,6 +56,27 @@ struct JVMPluginSyntheticDeclarationContext {
     }
 }
 
+/// A replacement classfile nominal source contract. An opaque interface is
+/// retained even without an explicit lazy reference and terminates the source
+/// dependency closure; other projected declarations retain normal traversal.
+enum JVMClasspathNominalProjection {
+    case opaqueInterface([JVMForeignMethod])
+    case source(String)
+
+    var isOpaqueInterface: Bool {
+        if case .opaqueInterface = self { return true }
+        return false
+    }
+
+    func render(name: String, functionDeclaration: (JVMForeignMethod) -> String) -> String {
+        switch self {
+        case let .opaqueInterface(methods):
+            return "interface `\(name)` {\n" + methods.map { functionDeclaration($0) + "\n" }.joined() + "}\n"
+        case let .source(source): return source
+        }
+    }
+}
+
 /// An already-bound source call and the active builder that owns its emission.
 /// This is synchronous and does not expose the dynamic plugin registry.
 struct JVMPluginCallLoweringContext {
@@ -82,6 +103,9 @@ enum JVMFrameworkClasspathExposureRules {
     // Metro is injected last but has the first bound-call opportunity.
     private static let plugins: [any CompilerPlugin] = [compose] + frameworkPlugins + [metro]
     private static let loweringPlugins: [any CompilerPlugin] = [metro] + frameworkPlugins
+    // Only Compose contributes the classfile source projection today. Avoid
+    // running default no-op hooks for every class in a large Android archive.
+    private static let sourceProjectionPlugins: [any CompilerPlugin] = [compose]
 
     static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
 
@@ -106,6 +130,18 @@ enum JVMFrameworkClasspathExposureRules {
         for plugin in plugins {
             plugin.finalizeSyntheticJVMDeclarations(context)
         }
+    }
+
+    static func nominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {
+        for plugin in sourceProjectionPlugins {
+            if let projection = plugin.jvmClasspathNominalProjection(info, in: classpath) { return projection }
+        }
+        return nil
+    }
+
+    static func exposesTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
+                                        owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool {
+        sourceProjectionPlugins.allSatisfy { $0.exposesJVMClasspathTopLevelProperty(property, getter: getter, owner: owner, in: classpath) }
     }
 
     static func lowerCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
