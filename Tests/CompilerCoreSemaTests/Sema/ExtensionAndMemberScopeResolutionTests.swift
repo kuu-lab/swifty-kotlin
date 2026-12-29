@@ -375,7 +375,7 @@ struct PrimitiveOuterReceiverScopeTests {
         ("fun Int.probe(): Empty.() -> Int = { this@probe.shl(bitCount = 1) }", .primitiveExplicit),
         ("fun Int.probe(): Inner.() -> Int = { shl(bitCount = 1) }", .innerMember),
         ("fun Empty.shl(bitCount: Int): Int = 9\nfun Int.probe(): Empty.() -> Int = { shl(bitCount = 1) }", .innerExtension),
-        ("fun Int.probe(): Empty.() -> Int = { fun shl(bitCount: Int): Int = 9; shl(bitCount = 1) }", .localFunction),
+        ("fun Int.probe(): Empty.() -> Int = {\nfun shl(bitCount: Int): Int = 9\nshl(bitCount = 1)\n}", .localFunction),
     ])
     func ordinaryPrimitiveOuterReceiverDoesNotDisturbNearerScopes(probe: String, expected: Expected) throws {
         let ctx = try semaContext(from: """
