@@ -21,7 +21,16 @@ extension DataFlowSemaPhase {
         } else {
             validateBody = nil
         }
-        guard let record = indexedFile.record(for: entry, validateBody: validateBody) else { return nil }
+        guard let record = indexedFile.record(
+            for: entry, validateBody: validateBody,
+            onUnsupportedAnnotationLiterals: {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Obsolete annotation argument literal format in '\(entry.fqName)' at \(path); rebuild the library with this compiler",
+                    range: nil
+                )
+            }
+        ) else { return nil }
         // The shell controls which raw layout validation is needed. A body
         // with a different kind cannot safely reuse that shell.
         guard record.kind == entry.compactRecord.kind else {
