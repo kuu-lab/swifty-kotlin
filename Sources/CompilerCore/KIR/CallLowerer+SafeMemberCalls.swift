@@ -460,7 +460,7 @@ extension CallLowerer {
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
                 let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-                let primitiveCallee = integralMemberOperatorCallee(
+                let primitiveCallee = retainedIntegralFlooringCallee(
                     calleeStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
                     types: sema.types, interner: interner
                 )
