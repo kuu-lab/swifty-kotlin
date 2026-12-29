@@ -14,7 +14,7 @@ struct ImportedTypeAliasSyntheticParameterTests {
         defer { try? fm.removeItem(at: dir) }
         let target = TargetTriple.hostDefault()
         let manifest: [String: Any] = [
-            "formatVersion": 1,
+            "formatVersion": 2,
             "moduleName": "AliasParameters",
             "kotlinLanguageVersion": "2.4.20",
             "compilerVersion": "0.1.0",
@@ -36,8 +36,8 @@ struct ImportedTypeAliasSyntheticParameterTests {
             MetadataRecord(kind: .typeAlias, mangledName: "_", fqName: "aliasprobe.Plain",
                            typeSignature: "I"),
         ]
-        try MetadataEncoder().serialize(records).write(
-            to: dir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8
+        try MetadataEncoder().serializeCompactIndexed(records).write(
+            to: dir.appendingPathComponent("metadata.bin"), options: .atomic
         )
 
         try withTemporaryFile(contents: "fun main() = 0") { source in
