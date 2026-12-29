@@ -80,24 +80,28 @@ struct NarrowCharConversionDeprecationTests {
             #expect(annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) })
             #expect(annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) })
             #expect(symbol.flags.contains(.compilerDefinedMember))
-            let owner = try #require(sema.symbols.parentSymbol(for: symbol.id))
-            let ownerInfo = try #require(sema.symbols.symbol(owner))
             let ownerName = signature.receiverType == sema.types.byteType ? "Byte" : "Short"
-            #expect(ownerInfo.fqName == ["kotlin", ownerName].map(ctx.interner.intern))
-            #expect(sema.symbols.children(of: owner, named: ctx.interner.intern("toChar")).contains(symbol.id))
+            let owner = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", ownerName].map(ctx.interner.intern)))
             if bundled {
                 #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
                 #expect(!sema.symbols.isSyntheticStubSymbol(symbol.id))
                 #expect(symbol.fqName == ["kotlin", "toChar"].map(ctx.interner.intern))
                 #expect(sema.symbols.lookupAll(fqName: symbol.fqName).contains(symbol.id))
+                // Ordinary member lookup must not replace the lexical parent
+                // or leak this source extension into the nominal layout.
+                #expect(sema.symbols.parentSymbol(for: symbol.id) != owner)
+                #expect(!sema.symbols.children(of: owner, named: ctx.interner.intern("toChar")).contains(symbol.id))
                 #expect(!sema.symbols.declaredChildren(of: owner).contains(symbol.id))
                 #expect(!sema.symbols.lookupAll(fqName: ["kotlin", ownerName, "toChar"].map(ctx.interner.intern)).contains {
                     sema.symbols.functionSignature(for: $0)?.receiverType == signature.receiverType
                 })
             } else {
+                #expect(sema.symbols.parentSymbol(for: symbol.id) == owner)
+                #expect(sema.symbols.children(of: owner, named: ctx.interner.intern("toChar")).contains(symbol.id))
                 #expect(sema.symbols.externalLinkName(for: symbol.id) == "kk_int_to_char")
                 #expect(symbol.fqName == ["kotlin", ownerName, "toChar"].map(ctx.interner.intern))
             }
+
         }
         #expect(narrowCalls == 6)
         #expect(references == 2)

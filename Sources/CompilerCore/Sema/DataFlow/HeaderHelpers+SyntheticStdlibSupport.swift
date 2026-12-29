@@ -127,15 +127,10 @@ extension DataFlowSemaPhase {
         return true
     }
 
-    private func adoptAuthoredPrimitiveMember(
-        _ symbol: SymbolID, contract: BootstrapPrimitiveMemberContract,
-        symbols: SymbolTable, interner: StringInterner
-    ) {
-        let kotlinPkg = [interner.intern("kotlin")]
-        let owner = ensureClassSymbol(named: contract.ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
-        // Keep the original package FQName, body/ABI link and annotations.
-        // Only canonical compiler-owned members can enter nominal lookup.
-        symbols.setParentSymbol(owner, for: symbol)
+    private func markAuthoredPrimitiveMemberAuthority(_ symbol: SymbolID, symbols: SymbolTable) {
+        // The compiler-owned signature supplies ordinary member lookup
+        // authority, not a new lexical owner. Preserve the actual package
+        // parent, FQName, body/ABI link and annotations for code generation.
         symbols.insertFlags(.compilerDefinedMember, for: symbol)
     }
 
@@ -150,7 +145,7 @@ extension DataFlowSemaPhase {
             .first(where: { $0.receiverType == receiverType }),
             matchesAuthoredPrimitiveMember(symbol, contract: contract, symbols: symbols, interner: interner)
         else { return }
-        adoptAuthoredPrimitiveMember(symbol, contract: contract, symbols: symbols, interner: interner)
+        markAuthoredPrimitiveMemberAuthority(symbol, symbols: symbols)
     }
 
     // Numbers.kt owns these deprecated declarations whenever its source or
@@ -186,7 +181,7 @@ extension DataFlowSemaPhase {
                 symbols.isImportedStdlibSymbol($0)
                     && matchesAuthoredPrimitiveMember($0, contract: contract, symbols: symbols, interner: interner)
             }) {
-                adoptAuthoredPrimitiveMember(imported, contract: contract, symbols: symbols, interner: interner)
+                markAuthoredPrimitiveMemberAuthority(imported, symbols: symbols)
                 continue
             }
             let owner = ensureClassSymbol(named: contract.ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
