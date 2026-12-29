@@ -1965,50 +1965,50 @@ struct DeclarationPositionValidationTests {
     // MARK: - Enum / data / property constraints
 
     @Test func enumExtendingClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             open class B
             enum class E : B() { A }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0405", in: ctx)
     }
 
     // MARK: - Interface supertypes (KUU-3233)
 
     @Test func interfaceExtendingClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             open class Base
             interface J : Base
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0438", in: ctx)
     }
 
     @Test func interfaceExtendingEnumOrObjectIsRejected() throws {
-        let enumCtx = try semaContext(from: """
+        let enumCtx = try semaContextWithoutStdlib(from: """
             enum class E { A }
             interface J : E
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0438", in: enumCtx)
 
-        let objectCtx = try semaContext(from: """
+        let objectCtx = try semaContextWithoutStdlib(from: """
             object O
             interface J : O
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0438", in: objectCtx)
     }
 
     @Test func interfaceExtendingInterfaceIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I
             interface J : I
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0438", in: ctx)
         #expect(!ctx.diagnostics.hasError)
     }
 
     @Test func emptyDataClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             data class D()
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0404", in: ctx)
     }
 
