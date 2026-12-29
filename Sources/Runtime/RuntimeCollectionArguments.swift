@@ -56,6 +56,23 @@ func runtimeArgumentValues(from raw: Int, outThrown: UnsafeMutablePointer<Int>?)
     return completed ? values : nil
 }
 
+// ArrayList-style insertion reads a source Collection's size before
+// materializing its iterator. Keep that observable callback/failure boundary
+// while using the shared, pinned iterator implementation.
+func runtimeListArgumentValues(from raw: Int, outThrown: UnsafeMutablePointer<Int>?) -> [RuntimeValue]? {
+    if runtimeCollectionValues(from: raw) == nil,
+       runtimeArrayBoxExcludingObjects(from: raw) == nil
+    {
+        var thrown = 0
+        _ = runtimeSourceCollectionSize(raw, outThrown: &thrown)
+        if thrown != 0 {
+            runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: "Collection.size dispatch")
+            return nil
+        }
+    }
+    return runtimeArgumentValues(from: raw, outThrown: outThrown)
+}
+
 func runtimeRejectionMask(
     by argumentRaw: Int,
     count: Int,
@@ -64,10 +81,10 @@ func runtimeRejectionMask(
     valueAt: (Int) -> RuntimeValue,
     isModified: () -> Bool
 ) -> [Bool]? {
-    let find: (Int, UnsafeMutablePointer<Int>) -> Bool
+    let find: (RuntimeValue, UnsafeMutablePointer<Int>) -> Bool
     if let argumentValues = runtimeCollectionValues(from: argumentRaw) {
         let membership = runtimeCollectionMembership(argumentRaw, values: argumentValues)
-        find = { element, _ in membership(element) }
+        find = { element, _ in membership(element.legacyRawValue) }
     } else {
         let fnPtr = kk_itable_lookup_dynamic(
             argumentRaw,
@@ -79,11 +96,16 @@ func runtimeRejectionMask(
             fnPtr,
             to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
         )
-        find = { element, outThrown in kk_unbox_bool(contains(argumentRaw, element, outThrown)) != 0 }
+        find = { element, outThrown in
+            let argument = runtimeCollectionABIValue(element)
+            let pin = RuntimeForeignCallbackPin(root: argument)
+            defer { withExtendedLifetime(pin) {} }
+            return kk_unbox_bool(contains(argumentRaw, argument, outThrown)) != 0
+        }
     }
     var rejected = [Bool](repeating: false, count: count)
     for index in 0..<count {
-        let found = find(valueAt(index).legacyRawValue, &thrown)
+        let found = find(valueAt(index), &thrown)
         if isModified() { return nil }
         if thrown != 0 { break }
         rejected[index] = found != retain
@@ -123,6 +145,12 @@ func runtimeFilterList(
     retain: Bool,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
+    // Legacy nonthrowing entry points do not run the checked mutation
+    // wrapper first. Preserve immutability and fixed-size rejection there.
+    guard !list.isEffectivelyReadOnly else { return kk_box_bool(0) }
+    if let result = runtimeCheckFixedSizeListFilter(list, argumentRaw, retain: retain, outThrown) {
+        return result
+    }
     var thrown = 0
     let rejected = runtimeListRejectionMask(list, by: argumentRaw, retain: retain, thrown: &thrown)
     let originalCount = list.count
