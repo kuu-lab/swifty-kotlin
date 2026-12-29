@@ -827,6 +827,26 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibReadsZeroVarargElementTypeTableIndex() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            // Kotlin 2.4.20 emits ValueParameter.vararg_element_type_id = 0
+            // for this non-tail vararg when the type table is enabled.
+            try """
+            private fun flagNonTail(vararg values: Int, suffix: String): Int = values.size + suffix.length
+            fun main() {
+                println(::flagNonTail.parameters.map { it.isVararg })
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-Xuse-type-table", "-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "[true, false]\n")
+        }
+    }
+
+    @Test
     func ownStdlibOrdinaryClassComponentTypePreservesAnnotationClassArrays() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
