@@ -103,23 +103,6 @@ extension CallTypeChecker {
         } else {
             false
         }
-        let flowElementType: TypeID = if let firstArg = receiverFlowClassType?.args.first {
-            switch firstArg {
-            case let .invariant(t), let .out(t), let .in(t):
-                t
-            case .star:
-                request.sema.types.anyType
-            }
-        } else if let elementType = request.sema.bindings.flowElementType(forExpr: request.receiverID) {
-            elementType
-        } else if case .nameRef = request.ast.arena.expr(request.receiverID),
-                  let receiverSymbol = request.sema.bindings.identifierSymbol(for: request.receiverID),
-                  let elementType = request.sema.bindings.flowElementType(forSymbol: receiverSymbol)
-        {
-            elementType
-        } else {
-            request.sema.types.anyType
-        }
         let receiverClassifier = ReceiverClassifier(sema: request.sema, interner: request.interner)
         let receiverClassification = receiverClassifier.classify(
             receiverID: request.receiverID,
@@ -382,11 +365,9 @@ extension CallTypeChecker {
 
         // KSP-499 Stage 3: a real bundled/user Kotlin declaration for this
         // exact (Flow owner, member name, arity) takes priority over the
-        // hard-coded Flow intrinsic dispatch below — mirrors the declaration
-        // priority rule already established for synthetic stub registration
-        // (BundledDeclarationIndex / KSP-001-003). Without this, migrating a
-        // Flow operator to real Kotlin source would compile but never run:
-        // this special-case would keep intercepting the call by name.
+        // former hard-coded Flow dispatch. All Flow calls now proceed to
+        // ordinary resolution. Preserve these declaration probes because
+        // lookup and signature reads can materialize lazy imported metadata.
         let flowOwnerFQNameForPriorityCheck: [InternedString]? = {
             guard case let .classType(classType) = request.sema.types.kind(of: receiverType),
                   let ownerSymbol = request.sema.symbols.symbol(classType.classSymbol)
@@ -426,139 +407,6 @@ extension CallTypeChecker {
             // result type. Let ordinary resolution infer it even for a
             // callable reference or an already-typed suspend function value.
             return nil
-        }
-        if isFlowReceiver,
-           let flowType = tryBuiltinFlowMemberCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverElementType: flowElementType,
-               args: request.args,
-               safeCall: request.safeCall,
-               ast: request.ast,
-               sema: request.sema,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            guard hasBundledFlowDeclaration else { return flowType }
-            let flowPackageFQName = [
-                request.interner.intern("kotlinx"),
-                request.interner.intern("coroutines"),
-                request.interner.intern("flow"),
-                request.calleeName,
-            ]
-            if let bundledCallee = request.sema.symbols.lookupAll(fqName: flowPackageFQName).first(where: { candidate in
-                guard let symbol = request.sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      let declaredReceiver = signature.receiverType,
-                      let declaredReceiverOwner = driver.helpers.nominalSymbol(
-                          of: declaredReceiver,
-                          types: request.sema.types
-                      ),
-                      let declaredReceiverFQName = request.sema.symbols.symbol(declaredReceiverOwner)?.fqName
-                else {
-                    return false
-                }
-                return signature.parameterTypes.count == request.args.count
-                    && declaredReceiverFQName == flowOwnerFQNameForPriorityCheck
-            }),
-               let signature = request.sema.symbols.functionSignature(for: bundledCallee)
-            {
-                func typeID(from argument: TypeArg) -> TypeID {
-                    switch argument {
-                    case let .invariant(type), let .out(type), let .in(type):
-                        type
-                    case .star:
-                        request.sema.types.anyType
-                    }
-                }
-
-                func inferTypeParameters(
-                    declared: TypeID,
-                    actual: TypeID,
-                    substitutions: inout [SymbolID: TypeID]
-                ) {
-                    switch request.sema.types.kind(of: declared) {
-                    case let .typeParam(typeParameter):
-                        substitutions[typeParameter.symbol] = actual
-                    case let .classType(declaredClass):
-                        guard case let .classType(actualClass) = request.sema.types.kind(of: request.sema.types.makeNonNullable(actual)),
-                              declaredClass.classSymbol == actualClass.classSymbol
-                        else {
-                            return
-                        }
-                        for (declaredArgument, actualArgument) in zip(declaredClass.args, actualClass.args) {
-                            inferTypeParameters(
-                                declared: typeID(from: declaredArgument),
-                                actual: typeID(from: actualArgument),
-                                substitutions: &substitutions
-                            )
-                        }
-                    case let .functionType(declaredFunction):
-                        guard case let .functionType(actualFunction) = request.sema.types.kind(of: actual) else {
-                            return
-                        }
-                        if let declaredReceiver = declaredFunction.receiver,
-                           let actualReceiver = actualFunction.receiver
-                        {
-                            inferTypeParameters(
-                                declared: declaredReceiver,
-                                actual: actualReceiver,
-                                substitutions: &substitutions
-                            )
-                        }
-                        for (declaredParameter, actualParameter) in zip(declaredFunction.params, actualFunction.params) {
-                            inferTypeParameters(
-                                declared: declaredParameter,
-                                actual: actualParameter,
-                                substitutions: &substitutions
-                            )
-                        }
-                        inferTypeParameters(
-                            declared: declaredFunction.returnType,
-                            actual: actualFunction.returnType,
-                            substitutions: &substitutions
-                        )
-                    default:
-                        return
-                    }
-                }
-
-                var substitutions: [SymbolID: TypeID] = [:]
-                if let declaredReceiver = signature.receiverType {
-                    inferTypeParameters(
-                        declared: declaredReceiver,
-                        actual: receiverType,
-                        substitutions: &substitutions
-                    )
-                }
-                for (index, parameterType) in signature.parameterTypes.enumerated()
-                where index < request.args.count {
-                    let actualType = request.sema.bindings.exprType(for: request.args[index].expr)
-                        ?? driver.inferExpr(request.args[index].expr, ctx: request.ctx, locals: &locals)
-                    inferTypeParameters(
-                        declared: parameterType,
-                        actual: actualType,
-                        substitutions: &substitutions
-                    )
-                }
-                let typeArguments = signature.typeParameterSymbols.map { substitutions[$0] ?? request.sema.types.anyType }
-                request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                    chosenCallee: bundledCallee,
-                    substitutedTypeArguments: typeArguments,
-                    parameterMapping: Dictionary(uniqueKeysWithValues: request.args.indices.map { ($0, $0) })
-                ))
-                request.sema.bindings.bindCallableTarget(request.id, target: .symbol(bundledCallee))
-                driver.helpers.checkOptIn(
-                    for: bundledCallee,
-                    ctx: request.ctx,
-                    range: request.range,
-                    diagnostics: request.ctx.sema.diagnostics
-                )
-            }
-            return flowType
         }
         return nil
     }
