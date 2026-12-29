@@ -180,6 +180,61 @@ struct CoroutineAPIShapeTests {
             guard let range = ast.arena.exprRange(id) else { return false }
             return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == contract
         }.count == 1)
+
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(symbols: sema.symbols, types: sema.types,
+            moduleName: ctx.options.moduleName, interner: ctx.interner,
+            functionLinkNames: [:], includeSynthetic: false)
+        let dispatcherRecords = records.filter { $0.fqName == "kotlinx.coroutines.CoroutineDispatcher.interceptContinuation" }
+        try #require(dispatcherRecords.count == 1)
+        let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(dispatcherRecords))
+        try #require(decoded.count == 1)
+        let record = decoded[0]
+        #expect(record.externalLinkName == "kk_continuation_interceptor_intercept_continuation")
+        #expect(record.arity == 1)
+        #expect(record.callableTypeParameterSignatures.count == 1)
+        #expect(record.modality == .final && record.isOverride)
+
+        try BuildKIRPhase().run(ctx)
+        try LoweringPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        for name in ["direct", "implicit", "inherited"] {
+            let function = try #require(functions.first { function in
+                ctx.interner.resolve(function.name) == name && function.sourceRange.map {
+                    ctx.sourceManager.origin(of: $0.start.file) == .user
+                } == true
+            })
+            let calls = function.body.filter {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == "kk_continuation_interceptor_intercept_continuation"
+                }
+                return false
+            }
+            try #require(calls.count == 1)
+            if case let .call(_, _, arguments, result, canThrow, thrown, _, _) = calls[0] {
+                #expect(arguments.count == 2)
+                #expect(result != nil && !canThrow && thrown == nil)
+            }
+        }
+        let indirect = try #require(functions.first { function in
+            ctx.interner.resolve(function.name) == "indirect" && function.sourceRange.map {
+                ctx.sourceManager.origin(of: $0.start.file) == .user
+            } == true
+        })
+        let indirectCalls = indirect.body.filter {
+            if case let .virtualCall(symbol, _, _, _, _, _, _, _) = $0 { return symbol == contract }
+            return false
+        }
+        try #require(indirectCalls.count == 1)
+        if case let .virtualCall(_, _, _, arguments, result, canThrow, _, dispatch) = indirectCalls[0] {
+            #expect(arguments.count == 1 && result != nil && canThrow)
+            switch dispatch {
+            case .itable(_, let methodSlot), .itableDynamic(_, let methodSlot): #expect(methodSlot == 0)
+            default: Issue.record("Expected the existing ContinuationInterceptor interface ABI slot")
+            }
+        }
     }
 
     @Test
