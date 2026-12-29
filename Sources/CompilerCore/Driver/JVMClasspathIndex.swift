@@ -2030,6 +2030,18 @@ final class JVMClasspathIndex {
                 }
             }
         }
+        // Only an actual named accessor of an admitted metadata property is
+        // suppressed; an ordinary annotated function or a same-named method
+        // in another owner must remain callable. Avoid name-based JavaBeans
+        // aliases for the explicitly named physical getter.
+        func isExplicitlyNamedPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
+            guard method.hasExplicitJvmNameAnnotation else { return false }
+            func matches(_ candidate: JVMForeignMethod?) -> Bool {
+                candidate?.owner == method.owner && candidate?.name == method.name
+                    && candidate?.descriptor == method.descriptor
+            }
+            return exposedKotlinProperties.values.contains { matches($0.getter) || matches($0.setter) }
+        }
         let instanceFields = info.fields.compactMap { field -> (JVMForeignField, JVMValueType)? in
             guard info.isRuntimeInstanceField(field), JVMPortableIdentifier.accepts(field.name),
                   let type = try? JVMDescriptor.parse("()" + field.descriptor).1, exposeSuspendType(type)
@@ -2067,7 +2079,8 @@ final class JVMClasspathIndex {
             source += "external " + functionDeclaration(method) + "\n"
         }
         let composeContent = info.name == Self.composeView ? composeContentMethod : nil
-        for method in own where !method.isConstructor && !method.isStatic && !isKotlinPropertyAccessor(method) {
+        for method in own where !method.isConstructor && !method.isStatic && !isKotlinPropertyAccessor(method)
+            && !isExplicitlyNamedPropertyAccessor(method) {
             if let composeContent, memberKey(method) == memberKey(composeContent) { continue }
             if inheritedKotlinGetters.contains(memberKey(method)) { continue }
             if let getter = exposedKotlinProperties[method.name]?.getter,
@@ -2142,7 +2155,7 @@ final class JVMClasspathIndex {
             source += "\n"
         }
         for getter in own where !getter.isConstructor && !getter.isStatic && getter.parameters.isEmpty {
-            guard let shape = propertyShape(getter) else { continue }
+            guard !isExplicitlyNamedPropertyAccessor(getter), let shape = propertyShape(getter) else { continue }
             let kotlinProperty = kotlinProperties.first { $0.getter == getter.name }
             let propertyName = shape.name
             guard JVMPortableIdentifier.accepts(propertyName),

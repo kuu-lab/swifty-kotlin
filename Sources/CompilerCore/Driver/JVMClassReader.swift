@@ -476,6 +476,7 @@ struct JVMClassReader {
         var index = 1
         var hasKotlinMetadata = false
         var hasJvmOverloads = false
+        var hasJvmNameAnnotation = false
         var hasMetroAnnotation = false
         var hasComposableAnnotation = false
         var hasReifiedMarkerName = false
@@ -491,6 +492,7 @@ struct JVMClassReader {
                 if string == "Lkotlin/Metadata;" { hasKotlinMetadata = true }
                 if string == JVMReifiedBody.markerName || string == JVMReifiedBody.needClassReificationName { hasReifiedMarkerName = true }
                 if string == "Lkotlin/jvm/JvmOverloads;" { hasJvmOverloads = true }
+                if string == JVMForeignMethod.jvmNameAnnotationDescriptor { hasJvmNameAnnotation = true }
                 if string == ComposePlugin.jvmComposableDescriptor { hasComposableAnnotation = true }
                 if !hasMetroAnnotation, string.hasPrefix(JVMMetro.annotationPrefix),
                    (string == JVMMetro.invoke || JVMMetro.annotationDescriptors.contains(string)) {
@@ -566,11 +568,19 @@ struct JVMClassReader {
             let isDefaultArgumentMethod = accessDecision.isDefaultArgumentMethod
             let isSyntheticConstructor = accessDecision.isSyntheticConstructor
             let isKotlinMetadataSynthetic = accessDecision.isKotlinMetadataSynthetic
+            let normallyParseAnnotations = parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic
+            let scanMemberJvmName = hasKotlinMetadata && hasJvmNameAnnotation && access & 8 == 0
+                && methodName != "<init>" && (descriptor.hasPrefix("()") || descriptor.hasSuffix(")V"))
             let methodInfo = try methodAttributes(
-                layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
+                layout, parseAnnotations: normallyParseAnnotations || scanMemberJvmName,
                 parseParameters: hasMetroAnnotation
             )
-            let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
+            // Do not retain unrelated annotations on the previously skipped
+            // route merely because this class has an explicitly renamed member.
+            let methodAnnotations = normallyParseAnnotations ? methodInfo.annotations : methodInfo.annotations.filter {
+                $0.descriptor == JVMForeignMethod.jvmNameAnnotationDescriptor
+            }
+            let hasProvidesAnnotation = methodAnnotations.contains { $0.descriptor == JVMMetro.provides }
             let isMetroAccessor = accessDecision.isMetroAccessor(hasProvidesAnnotation: hasProvidesAnnotation)
             let isPackagePrivate = accessDecision.isPackagePrivate
             if accessDecision.includes(hasProvidesAnnotation: hasProvidesAnnotation), methodName != "<clinit>",
@@ -588,8 +598,8 @@ struct JVMClassReader {
                 method.kotlinOwnerResultParameter = JVMFrameworkClasspathExposureRules.ownerResultParameter(
                     owner: name, signature: methodInfo.signature
                 )
-                method.annotations = methodInfo.annotations
-                method.annotationDefault = methodInfo.annotationDefault
+                method.annotations = methodAnnotations
+                method.annotationDefault = normallyParseAnnotations ? methodInfo.annotationDefault : nil
                 method.parameterAnnotations = methodInfo.parameterAnnotations
                 method.genericSignature = methodInfo.signature
                 if let rawPool, let range = layout.code, access & 0x0400 == 0, methodName != "<init>" {
@@ -838,6 +848,7 @@ struct JVMClassReader {
         if let metadata = classAttributes.kotlinMetadata,
            hasReadOnlyMapSupertype || isKotlinObject || flags & 0x0200 != 0 || name.hasSuffix("$Companion")
                || hasInheritableField()
+               || hasJvmNameAnnotation && methods.contains(where: { !$0.isStatic && $0.hasExplicitJvmNameAnnotation })
                || methods.contains(where: {
                    $0.isProtected && $0.parameters.isEmpty && $0.result != .unit
                })
@@ -908,12 +919,19 @@ struct JVMClassReader {
                     info.methods.removeAll { $0.name == setter.name && $0.descriptor == setter.descriptor }
                 }
                 let isJvmSyntheticPropertyGetter = property.isSourceVisible && getter.isSynthetic && !isHiddenByDeprecation
+                // An actual source-visible metadata property and matching
+                // physical accessor annotation can authorize a renamed final
+                // member independently of its JavaBeans spelling.
+                let hasExplicitMemberAccessorName = property.hasGetterSignature && property.isSourceVisible
+                    && !property.hasExtensionReceiver && getter.isFinal && !getter.isStatic && getter.parameters.isEmpty
+                    && (getter.hasExplicitJvmNameAnnotation || setter?.hasExplicitJvmNameAnnotation == true)
                 if isKotlinObject && getter.isStatic && getter.parameters.isEmpty {
                     // Kotlin objects may expose a property's accessor only as @JvmStatic.
                     info.kotlinStaticProperties[property.name] = (getter, property.isNullable)
                 } else if let sourceType = property.sourceType,
                           (name.hasSuffix("$Companion") || getter.name.contains("-")
                               || isJvmSyntheticPropertyGetter
+                              || hasExplicitMemberAccessorName
                               || isKotlinObject && property.isSourceVisible && !property.isVar
                               || hasReadOnlyMapSupertype && !property.isVar && ["keys", "values", "entries"].contains(property.name)
                               || flags & 0x0200 != 0 && getter.isAbstract && !property.isVar && property.isSourceVisible
