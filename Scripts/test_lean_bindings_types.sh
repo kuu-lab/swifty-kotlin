@@ -825,6 +825,34 @@ except ValueError as error:
 else:
     raise AssertionError("accepted omitted transform")
 
+array_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.RuntimeArrayComponentFFI.compute",
+                  "parameters": ["USize", "UInt32", "UInt32", "Bool"], "result": "IO Unit",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.RuntimeArrayComponentFFI.query",
+                       "parameters": ["USize", "UInt8", "UInt32"], "result": "IO UInt64"},
+                      {"function": "ParserProofs.Runtime.RuntimeArrayComponentFFI.emit",
+                       "parameters": ["USize", "Bool", "UInt32"], "result": "IO Unit"}]},
+}
+Generate.generate([array_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "int32_t kswiftk_lean_parser_array_component_plan(void *state, uint32_t arg0, uint32_t arg1, uint8_t arg2, uint64_t (*query0)(void *, uint8_t, uint32_t), void (*query1)(void *, uint8_t, uint32_t))" in dispatch
+assert "callbacks->query1(callbacks->state, input0, input1);" in dispatch
+assert "return lean_io_result_mk_ok(lean_box(0));" in dispatch
+assert "bool ok = lean_io_result_is_ok(result);" in dispatch and "lean_dec_ref(result);" in dispatch
+assert "-> Int32" in swift and "-> Void" in swift
+bad = json.loads(json.dumps(array_op))
+bad["signature"]["callbacks"][1]["result"] = "IO UInt8"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted non-Unit emit callback")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1394,6 +1422,21 @@ def acceptsFromSwift (context : USize) (site : UInt8)
   return if ← probeArgument context argumentCount hasReceiver then 1 else 0
 end ParserProofs.Runtime.FunctionCallableArgumentShapeFFI
 
+namespace ParserProofs.Runtime.RuntimeArrayComponentFFI
+@[extern "kswiftk_lean_array_component_query"]
+opaque query (context : USize) (operation : UInt8) (id : UInt32) : IO UInt64
+@[extern "kswiftk_lean_array_component_emit"]
+opaque emit (context : USize) (reified : Bool) (id : UInt32) : IO Unit
+@[export kswiftk_lean_array_component_plan]
+def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO Unit := do
+  if input == 0 then return
+  let value ← query context 255 input
+  if value == 0xFFFFFFFFFFFFFFFF then throw (IO.userError "fixture failure")
+  emit context useReified value.toUInt32
+  emit context false anyType
+end ParserProofs.Runtime.RuntimeArrayComponentFFI
+
+
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1524,6 +1567,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibExternalConstructorFFI.select ParserProofs.Runtime.KlibExternalConstructorFFI.readArity ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility
 #describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
+#describe borrowedMultiQueryScan ParserProofs.Runtime.RuntimeArrayComponentFFI.compute ParserProofs.Runtime.RuntimeArrayComponentFFI.query ParserProofs.Runtime.RuntimeArrayComponentFFI.emit
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1619,6 +1663,7 @@ extern lean_object *kswiftk_lean_component_extension_compute(size_t, size_t);
 extern uint64_t kswiftk_lean_klib_external_constructor_select(size_t, uint64_t, uint64_t);
 extern uint8_t kswiftk_lean_function_callable_shape_argument_accepts(uint8_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_function_callable_shape_accepts(size_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint64_t, uint64_t, uint64_t);
+extern lean_object *kswiftk_lean_array_component_plan(size_t, uint32_t, uint32_t, uint8_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2465,6 +2510,33 @@ withUnsafeMutablePointer(to: &shapeState) { state in
     state.pointee = ShapeState(tag: 1)
     precondition(shapeScan.call(state,shapeDispatch,shapeProbe,0,0,1,0,0,0,0,0,4) == 1)
     precondition(state.pointee.trace == [[0],[1,4,0]])
+}
+let arrayScan = RuntimeArrayComponentBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct ArrayState {
+    var result: UInt64 = 17
+    var trace: [[UInt64]] = []
+}
+var arrayState = ArrayState()
+let arrayQuery: RuntimeArrayComponentBorrowedMultiQueryScan.Query0 = { pointer,op,id in
+    let state = pointer.assumingMemoryBound(to: ArrayState.self)
+    state.pointee.trace.append([0,UInt64(op),UInt64(id)])
+    return state.pointee.result
+}
+let arrayEmit: RuntimeArrayComponentBorrowedMultiQueryScan.Query1 = { pointer,reified,id in
+    pointer.assumingMemoryBound(to: ArrayState.self).pointee.trace.append([1,UInt64(reified),UInt64(id)])
+}
+withUnsafeMutablePointer(to: &arrayState) { state in
+    failPreparation(1)
+    precondition(arrayScan.call(state,UInt32.max,UInt32.max,1,arrayQuery,arrayEmit) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(arrayScan.call(state,0,UInt32.max,0,arrayQuery,arrayEmit) == 1)
+    precondition(state.pointee.trace.isEmpty)
+    precondition(arrayScan.call(state,UInt32.max,UInt32.max,1,arrayQuery,arrayEmit) == 1)
+    precondition(state.pointee.trace == [[0,255,UInt64(UInt32.max)],[1,1,17],[1,0,UInt64(UInt32.max)]])
+    state.pointee = ArrayState(result: UInt64.max)
+    precondition(arrayScan.call(state,UInt32.max,0,0,arrayQuery,arrayEmit) == 0)
+    precondition(state.pointee.trace == [[0,255,UInt64(UInt32.max)]])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF
