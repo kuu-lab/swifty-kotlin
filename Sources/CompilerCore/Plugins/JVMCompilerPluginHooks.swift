@@ -35,6 +35,12 @@ struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
     let typeArguments: [String]
 }
 
+/// An exact parent type's Kotlin metadata argument substitutions.
+struct JVMClasspathSupertypeArgumentRewriteRule: Equatable, Sendable {
+    let parent: String
+    let replacements: [String: String]
+}
+
 /// A plugin-owned synthetic source slot. The state value is always a FileID,
 /// local to one JVMClasspathIndex and never shared across compilations.
 struct JVMPluginFileStateKey: Hashable, Sendable {
@@ -161,6 +167,14 @@ enum JVMFrameworkClasspathExposureRules {
         plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
     }
 
+    static let supertypeArgumentRewrites: [JVMClasspathSupertypeArgumentRewriteRule] =
+        plugins.flatMap { $0.jvmClasspathSupertypeArgumentRewriteRules }
+
+    static func rewriteSupertypeArguments(parent: String, arguments: [String]) -> [String]? {
+        guard let rule = supertypeArgumentRewrites.first(where: { $0.parent == parent }) else { return nil }
+        return arguments.map { rule.replacements[$0] ?? $0 }
+    }
+
     static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
         for plugin in plugins {
             plugin.injectSyntheticJVMDeclarations(context)
@@ -194,6 +208,17 @@ enum JVMFrameworkClasspathExposureRules {
 
     static func lowerCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
         try firstLoweredCall { try $0.lowerJVMCall(context) }
+    }
+
+    static func facadeBindingFacts(_ method: JVMForeignMethod, in classpath: JVMClasspathIndex) -> JVMClasspathPluginBindingFacts {
+        ComposePlugin.facadeBindingFacts(method, in: classpath)
+    }
+
+    static func candidateBinding(classpath: JVMClasspathIndex, site: SourceRange, name: String, names: [String?],
+                                 signature: FunctionSignature, descriptorTypes: [JVMValueType], sema: SemaModule,
+                                 ctx: CompilationContext) -> JVMClasspathPluginCandidateBinding {
+        ComposePlugin.candidateBinding(classpath: classpath, site: site, name: name, names: names,
+            signature: signature, descriptorTypes: descriptorTypes, sema: sema, ctx: ctx)
     }
 
     /// Preserve the same ordered first-handled result, including a handled

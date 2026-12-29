@@ -3,11 +3,6 @@ public struct JVMValue {
     public let type: JVMValueType
 }
 
-public enum JVMConstant: Sendable {
-    case int(Int32), long(Int64), float(Float), double(Double), boolean(Bool), string(String)
-    case null
-}
-
 public struct JVMFunctionReference {
     public let name: String
     public let parameters: [JVMValueType]
@@ -54,16 +49,6 @@ public enum JVMInstruction {
     case jumpIfFalse(JVMValue, Int)
     case defaultArgument(JVMValue, Int32, Int)
     case returnValue(JVMValue?)
-}
-
-public struct JVMMethodParameter {
-    public let name: String
-    public let access: UInt16
-
-    init(_ name: String, access: UInt16 = 0) {
-        self.name = name
-        self.access = access
-    }
 }
 
 public struct JVMFunction {
@@ -172,6 +157,7 @@ public struct JVMForeignMethod: Sendable {
     /// directly and needs a per-call-site clone with the markers resolved.
     public var reifiedBody: JVMReifiedBody?
     public var isConstructor: Bool { name == "<init>" }
+    var sourceName: String { kotlinFunction?.name ?? kotlinSuspendFunction?.name ?? kotlinCollisionSourceName ?? name }
 
     static func constructor(of owner: String, parameters: [JVMValueType] = []) -> JVMForeignMethod {
         JVMForeignMethod(owner: owner, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
@@ -187,26 +173,6 @@ public struct JVMForeignMethod: Sendable {
             }
         }
     }
-}
-
-public struct JVMFieldKey: Hashable {
-    public let name: String
-    public let descriptor: String
-
-    public init(name: String, descriptor: String) {
-        self.name = name; self.descriptor = descriptor
-    }
-}
-
-public struct JVMField {
-    public let owner: String
-    public let name: String
-    public let type: JVMValueType
-    public let access: UInt16
-    public var annotations: [JVMAnnotation] = []
-    public var isDeprecated = false
-    public var constantValue: JVMConstant? = nil
-    public var key: JVMFieldKey { JVMFieldKey(name: name, descriptor: type.descriptor) }
 }
 
 public struct JVMProperty {
@@ -234,30 +200,6 @@ public struct JVMProperty {
     public var isSetterInline: Bool = false
     var accessesForeignField = false
     var usesPrivateBackingField = false
-}
-
-public struct JVMRecordComponent {
-    public let name: String
-    public let type: JVMValueType
-    public let genericSignature: String?
-
-    public init(name: String, type: JVMValueType, genericSignature: String? = nil) {
-        self.name = name
-        self.type = type
-        self.genericSignature = genericSignature
-    }
-}
-
-public struct JVMEnclosingMethod {
-    public let owner: String
-    public let name: String
-    public let descriptor: String
-
-    public init(owner: String, name: String, descriptor: String) {
-        self.owner = owner
-        self.name = name
-        self.descriptor = descriptor
-    }
 }
 
 public struct JVMClass {
@@ -304,47 +246,6 @@ public struct JVMClass {
     public var isInterface: Bool { access & 0x0200 != 0 }
 }
 
-/// A copy of a classpath method body with its `reifiedOperationMarker`
-/// sequences replaced by operations on concrete types. The copy keeps the
-/// source class's constant pool indices, so only the patched sequences differ.
-public struct JVMReifiedClone: Sendable {
-    public enum Operation: Sendable {
-        case anewarray(String)
-        case checkcast(String)
-        /// Fails on null with `message` before casting, like a Kotlin `as` to a non-null type.
-        case checkcastNotNull(String, message: String)
-        case instanceOf(String)
-        case ldcClass(String)
-        /// Calls a static helper in the clone's class, then optionally casts the result.
-        case helperCall(name: String, descriptor: String, checkcast: String?)
-    }
-
-    public struct Patch: Sendable {
-        /// The marker's first instruction and the end of its placeholder instruction.
-        public let start: Int
-        public let end: Int
-        public let operation: Operation
-
-        public init(start: Int, end: Int, operation: Operation) {
-            self.start = start
-            self.end = end
-            self.operation = operation
-        }
-    }
-
-    public let name: String
-    public let descriptor: String
-    public let body: JVMReifiedBody
-    public let patches: [Patch]
-
-    public init(name: String, descriptor: String, body: JVMReifiedBody, patches: [Patch]) {
-        self.name = name
-        self.descriptor = descriptor
-        self.body = body
-        self.patches = patches
-    }
-}
-
 public struct JVMExceptionHandler {
     public let start: Int
     public let end: Int
@@ -352,43 +253,6 @@ public struct JVMExceptionHandler {
     public let type: String?
 }
 
-public indirect enum JVMKotlinType {
-    case named(String, [JVMKotlinTypeArgument], nullable: Bool)
-    case parameter(Int, nullable: Bool, definitelyNotNull: Bool)
-    case flexible(JVMKotlinType, JVMKotlinType)
-    case function([JVMKotlinType], JVMKotlinType, receiver: JVMKotlinType?, nullable: Bool, isSuspend: Bool = false, context: [JVMKotlinType] = [], isComposable: Bool = false)
-}
-public struct JVMKotlinTypeArgument {
-    public let type: JVMKotlinType?
-    public let variance: Int
-    public init(type: JVMKotlinType?, variance: Int) { self.type = type; self.variance = variance }
-}
-public struct JVMTypeParameter {
-    public let id: Int
-    public let name: String
-    public let variance: Int
-    public let bounds: [JVMKotlinType]
-    public let signature: String
-    public var annotations: [JVMAnnotation] = []
-    public var isReified = false
-}
-
-public struct JVMAnnotation: Sendable {
-    public let descriptor: String
-    public var values: [(String, JVMAnnotationValue)]
-    public var visible: Bool = true
-    public init(descriptor: String, values: [(String, JVMAnnotationValue)] = [], visible: Bool = true) {
-        self.descriptor = descriptor; self.values = values; self.visible = visible
-    }
-}
-public indirect enum JVMAnnotationValue: Sendable {
-    case constant(JVMConstant)
-    case integral(Int32, UInt8)
-    case enumEntry(String, String)
-    case classType(String)
-    case array([JVMAnnotationValue])
-    case annotation(JVMAnnotation)
-}
 public struct JVMTypeAlias {
     public let name: String
     public let modifiers: Modifiers

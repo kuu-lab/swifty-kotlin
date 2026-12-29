@@ -54,6 +54,27 @@ extension CallTypeChecker {
         }
     }
 
+    /// Both retained flooring operators have one required, non-vararg
+    /// parameter named other. Use the ordinary argument-shape mapper when
+    /// labels/spread syntax need checking, without creating a fake symbol.
+    private func retainedFlooringArgumentMaps(
+        _ request: MemberCallInferenceRequest, argumentType: TypeID
+    ) -> Bool {
+        guard request.args.count == 1, let argument = request.args.first else { return false }
+        if argument.label == nil, !argument.isSpread { return true }
+        let callArg = CallArg.source(
+            argument, type: argumentType, callRange: request.range, ast: request.ctx.ast
+        )
+        return switch OverloadResolver.mapArgumentShape(
+            names: [request.interner.intern("other")], hasDefaults: [false],
+            isVararg: [false], isCallableParameter: { _ in false },
+            callArgs: [callArg], isCallableArgument: { _ in false }
+        ) {
+        case .success: true
+        default: false
+        }
+    }
+
     func tryInferRegularMemberCallPrimitiveSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -62,10 +83,7 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         enforceInfixEligibility: Bool = true
     ) -> TypeID? {
-        if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id),
-           (request.calleeName != request.knownNames.compareTo
-                || !isLegacyUnsignedCompareToInfixReceiver(lookupReceiverType, types: request.sema.types))
-        {
+        if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id) {
             return nil
         }
         if request.args.count == 1 {
@@ -159,6 +177,7 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
+                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -183,6 +202,7 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
+                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType
@@ -195,9 +215,9 @@ extension CallTypeChecker {
                     }
                 } else if isFloating(receiverForCheck), isFloating(rawRhsType) {
                     receiverForCheck == doubleType || rawRhsType == doubleType ? doubleType : floatType
-                } else if isSignedInteger(receiverForCheck), isSignedInteger(rawRhsType) {
-                    rawRhsType == longType ? longType : intType
-                } else if isUnsignedInteger(receiverForCheck), isUnsignedInteger(rawRhsType) {
+                } else if (isSignedInteger(receiverForCheck) && isSignedInteger(rawRhsType))
+                    || (isUnsignedInteger(receiverForCheck) && isUnsignedInteger(rawRhsType)) {
+                    // The integral remainder has the divisor's declared width.
                     rawRhsType
                 } else {
                     nil

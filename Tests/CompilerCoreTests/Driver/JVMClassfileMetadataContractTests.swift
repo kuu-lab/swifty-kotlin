@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import CompilerJVMABI
 @testable import CompilerTestSupport
 import Testing
 
@@ -94,6 +95,60 @@ struct JVMClassSignatureLeanTests {
 }
 
 @Suite struct JVMValueGenericSignatureTests {
+    @Test func sharedKotlinPropertyMetadataCarriersPreserveCoreIdentityAndFacts() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinClassProperty.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinClassProperty.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFieldProperty.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFieldProperty.self))
+        let property: CompilerCore.JVMKotlinClassProperty = CompilerJVMABI.JVMKotlinClassProperty(
+            name: "value", hasExtensionReceiver: true, getterName: "getValue", getterDescriptor: "()Ljava/lang/String;",
+            hasGetterSignature: true, annotationsMethodName: "getValue$annotations", annotationsMethodDescriptor: "()V",
+            fieldName: "value", fieldDescriptor: "Ljava/lang/String;", isNullable: true, isVar: true,
+            setterName: "setValue", setterDescriptor: "(Ljava/lang/String;)V", isSourceVisible: false,
+            isProtected: true, sourceType: "kotlin.String?", isMovedFromInterfaceCompanion: true)
+        #expect(property.name == "value" && property.hasExtensionReceiver && property.hasGetterSignature)
+        #expect(property.getterName == "getValue" && property.getterDescriptor == "()Ljava/lang/String;")
+        #expect(property.annotationsMethodName == "getValue$annotations" && property.annotationsMethodDescriptor == "()V")
+        #expect(property.fieldName == "value" && property.fieldDescriptor == "Ljava/lang/String;")
+        #expect(property.isNullable && property.isVar && !property.isSourceVisible && property.isProtected)
+        #expect(property.setterName == "setValue" && property.setterDescriptor == "(Ljava/lang/String;)V")
+        #expect(property.sourceType == "kotlin.String?" && property.isMovedFromInterfaceCompanion)
+
+        let field: CompilerCore.JVMKotlinFieldProperty = CompilerJVMABI.JVMKotlinFieldProperty(
+            name: "raw", isVar: false, isSourceVisible: true, isProtected: false, sourceType: nil)
+        #expect(field.name == "raw" && !field.isVar && field.isSourceVisible && !field.isProtected && field.sourceType == nil)
+    }
+
+    @Test func sharedScalarABIPreservesCoreTypeContracts() {
+        let scalars: [(PrimitiveType, String, Int, JVMValueType, String)] = [
+            (.boolean, "Z", 1, .boolean, "java/lang/Boolean"), (.char, "C", 1, .int, "java/lang/Character"),
+            (.int, "I", 1, .int, "java/lang/Integer"), (.long, "J", 2, .long, "java/lang/Long"),
+            (.float, "F", 1, .float, "java/lang/Float"), (.double, "D", 2, .double, "java/lang/Double"),
+            (.uint, "I", 1, .int, "kotlin/UInt"), (.ulong, "J", 2, .long, "kotlin/ULong"),
+            (.ubyte, "B", 1, .int, "kotlin/UByte"), (.ushort, "S", 1, .int, "kotlin/UShort"),
+            (.byte, "B", 1, .int, "java/lang/Byte"), (.short, "S", 1, .int, "java/lang/Short"),
+        ]
+        for (primitive, descriptor, width, carrier, box) in scalars {
+            let type = CompilerCore.JVMValueType.primitive(primitive)
+            #expect(type.descriptor == descriptor)
+            #expect(type.width == width)
+            #expect(type.stackType == carrier)
+            #expect(type.boxName == box)
+            #expect(!type.isNullable)
+            #expect(!type.isPlatform)
+        }
+        let array = CompilerCore.JVMValueType.unsignedArray(.uint, nullable: true)
+        #expect(array.descriptor == "[I")
+        #expect(array.referenceName == "[I")
+        #expect(array.boxName == "kotlin/UIntArray")
+        #expect(array.isNullable)
+        let platform = CompilerCore.JVMValueType.reference("java/lang/Integer", nullable: true, platform: true)
+        #expect(platform.descriptor == "Ljava/lang/Integer;")
+        #expect(platform.numericCarrier == .int)
+        #expect(platform.isPlatform)
+        #expect(platform.isNullable)
+        #expect(CompilerCore.JVMValueType.unit.width == 0)
+        #expect(CompilerCore.JVMValueType.unit.withBoxedUnit == .reference("kotlin/Unit", nullable: false))
+    }
+
     private let wrapper = JVMValueType.reference("Box", nullable: false)
     private let list = JVMValueType.reference("java/util/List", nullable: false)
     private let object = JVMValueType.reference("java/lang/Object", nullable: false)

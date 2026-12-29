@@ -15,6 +15,18 @@ extension JVMFunctionReference {
 }
 
 extension JVMForeignMethod {
+    static let jvmNameAnnotationDescriptor = "Lkotlin/jvm/JvmName;"
+
+    var hasExplicitJvmNameAnnotation: Bool {
+        annotations.contains { annotation in
+            guard annotation.descriptor == Self.jvmNameAnnotationDescriptor else { return false }
+            return annotation.values.contains { key, value in
+                guard key == "name", case let .constant(.string(explicit)) = value else { return false }
+                return explicit == name
+            }
+        }
+    }
+
     public var suspendABI: JVMForeignMethod {
         // FunctionN erases every argument, including its continuation, to Object.
         let continuation = owner.hasPrefix("kotlin/jvm/functions/Function") && name == "invoke" ? coroutineObject : continuationType

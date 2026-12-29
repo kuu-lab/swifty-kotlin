@@ -788,6 +788,27 @@ extension CallLowerer {
         return endLabel
     }
 
+    func emitRethrowingToStringCall<Instructions: RangeReplaceableCollection<KIRInstruction>>(
+        _ callee: String,
+        arguments: [KIRExprID],
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout Instructions
+    ) {
+        let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+        instructions.append(.call(callee: interner.intern(callee),
+            arguments: arguments, result: result, canThrow: true, thrownResult: thrown))
+        let failure = driver.ctx.makeLoopLabel()
+        let continuation = driver.ctx.makeLoopLabel()
+        instructions.append(.jumpIfNotNull(value: thrown, target: failure))
+        instructions.append(.jump(continuation))
+        instructions.append(.label(failure))
+        instructions.append(.rethrow(value: thrown))
+        instructions.append(.label(continuation))
+    }
+
     func emitRuntimeStringConversion(
         valueID: KIRExprID,
         valueType: TypeID,
@@ -901,16 +922,10 @@ extension CallLowerer {
         default: objectConversionCanThrow = true
         }
         if objectConversionCanThrow {
-            let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
-            instructions.append(.call(callee: interner.intern("__kk_any_to_string_throwing"),
-                arguments: [renderedValue, tagID], result: converted, canThrow: true, thrownResult: thrown))
-            let failure = driver.ctx.makeLoopLabel()
-            let continuation = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: thrown, target: failure))
-            instructions.append(.jump(continuation))
-            instructions.append(.label(failure))
-            instructions.append(.rethrow(value: thrown))
-            instructions.append(.label(continuation))
+            emitRethrowingToStringCall(
+                "__kk_any_to_string_throwing", arguments: [renderedValue, tagID], result: converted,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             return converted
         }
         guard isNullable, tag == 5 || tag == 6 || tag == 7 else {
