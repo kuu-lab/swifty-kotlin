@@ -59,8 +59,6 @@ final class JVMClasspathIndex {
     private var activeCoveredNames: Set<String> = []
     private(set) var runtimeCapabilities: Set<JVMClasspathRuntimeCapability> = []
     var hasComposeRuntime: Bool { runtimeCapabilities.contains(.compose) }
-    private(set) var metroDeclarationsFile: FileID?
-    private var hasMetroRuntime: Bool { runtimeCapabilities.contains(.metro) }
 
     private static let defaultAutomaticLazyClasspathMemberLimit = 20_000
 
@@ -341,7 +339,7 @@ final class JVMClasspathIndex {
     private func isImportableClassifier(_ name: String, visited: Set<String>) -> Bool {
         guard !visited.contains(name), let info = hierarchyClasses[name],
               info.flags & 0x1000 == 0, !info.hasEnclosingMethod, !info.isKotlinMultifilePart,
-              !JVMMetro.hidesFromSource(info) else { return false }
+              !JVMFrameworkClasspathExposureRules.excludesClasspathClass(info) else { return false }
         if let entry = innerClassMetadata[name] {
             guard let outer = entry.outerName, let shortName = entry.innerName,
                   [UInt16(1), UInt16(4)].contains(entry.access & 0x0007), entry.access & 0x1000 == 0,
@@ -768,12 +766,7 @@ final class JVMClasspathIndex {
     }
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
         if isExcludedByFrameworkClasspathRules(method) { return false }
-        if method.isSynthetic, method.isStatic, method.owner == JVMMetro.facade,
-           JVMMetro(rawValue: method.name) != nil { return false }
         let exposedName = memberSourceName(for: method)
-        // Exclude generated static forwarders. The companion's instance method
-        // can still implement a user-declared factory interface.
-        if method.isStatic, method.annotations.contains(where: { $0.descriptor == JVMMetro.invoke }) { return false }
         guard method.isConstructor || JVMProgramBuilder.isIdentifier(exposedName) else { return false }
         if isReplacedByComposeContract(method) { return false }
         if method.isConstructor, method.kotlinConstructorParameterSourceTypes != nil {
@@ -836,12 +829,13 @@ final class JVMClasspathIndex {
 
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
 
-    func metroClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
+    /// Query the indexed hierarchy without materializing transient stubs.
+    func hierarchyClassInfos(matching predicate: (JVMClassInfo) -> Bool) -> [JVMClassInfo] {
+        hierarchyClasses.values.filter(predicate)
+    }
 
-    var metroAnnotatedClasses: [JVMClassInfo] {
-        hierarchyClasses.values.filter {
-            $0.annotations.contains { JVMMetro.annotationDescriptors.contains($0.descriptor) }
-        }.sorted { $0.name < $1.name }
+    func hierarchyOuterName(_ name: String) -> String? {
+        innerClassMetadata[name]?.outerName
     }
 
     /// Java `ConcurrentMap` is Kotlin's mutable-map surface; its JDK classes
@@ -870,53 +864,6 @@ final class JVMClasspathIndex {
 
     private(set) var projectsCoroutineContextIsActive = false
 
-    func metroFactoryInstance(_ factory: String) -> JVMField? {
-        guard let factoryInfo = hierarchyClasses[factory],
-              factoryInfo.annotations.contains(where: { $0.descriptor == JVMMetro.factory }) else { return nil }
-        let name = factory + "$Impl"
-        if let impl = hierarchyClasses[name], impl.flags & 1 != 0, impl.interfaces.contains(factory),
-           impl.annotations.contains(where: { $0.descriptor == JVMMetro.implementation }),
-           let instance = metroSingleton(in: impl, named: "INSTANCE", type: name) {
-            return instance
-        }
-        return metroCompanionFactory(for: factoryInfo)
-    }
-
-    private func metroCompanionFactory(for factory: JVMClassInfo) -> JVMField? {
-        guard let graphName = innerClassMetadata[factory.name]?.outerName,
-              let graph = hierarchyClasses[graphName],
-              graph.annotations.contains(where: { $0.descriptor == JVMMetro.graph }),
-              let companion = hierarchyClasses[graphName + "$Companion"],
-              companion.flags & 1 != 0, companion.interfaces.contains(factory.name),
-              companion.methods.contains(where: { method in
-                  !method.isStatic && !method.isProtected
-                      && method.annotations.contains(where: { $0.descriptor == JVMMetro.invoke })
-                      && factory.methods.contains(where: {
-                          $0.isAbstract && $0.name == method.name && $0.descriptor == method.descriptor
-                      })
-              }) else { return nil }
-        return metroSingleton(in: graph, named: "Companion", type: companion.name)
-    }
-
-    func metroGraphInvoker(_ graph: String) -> (JVMField, JVMForeignMethod)? {
-        let companion = graph + "$Companion"
-        guard let info = hierarchyClasses[graph],
-              info.annotations.contains(where: { $0.descriptor == JVMMetro.graph }),
-              let field = metroSingleton(in: info, named: "Companion", type: companion),
-              let owner = hierarchyClasses[companion], owner.flags & 1 != 0,
-              let method = owner.methods.first(where: {
-                  $0.name == "invoke" && $0.descriptor == "()L" + graph + ";" && !$0.isStatic && !$0.isProtected
-                      && $0.annotations.contains(where: { $0.descriptor == JVMMetro.invoke })
-              }) else { return nil }
-        return (field, method)
-    }
-
-    private func metroSingleton(in owner: JVMClassInfo, named name: String, type: String) -> JVMField? {
-        guard let field = owner.fields.first(where: {
-            $0.name == name && $0.descriptor == "L" + type + ";" && $0.isPublic && $0.isStatic
-        }) else { return nil }
-        return JVMField(owner: owner.name, name: name, type: .reference(type, nullable: false), access: field.access)
-    }
     static func javaGetterPropertyName(_ method: String) -> String? {
         guard method.hasPrefix("get"), method.count > 3 else { return nil }
         let suffix = method.dropFirst(3)
@@ -1707,11 +1654,6 @@ final class JVMClasspathIndex {
         let projectedComposeMethods = Set(composeStaticContracts.values.map { entry in
             entry.method.owner + "." + entry.method.name + entry.method.descriptor
         })
-        if hasMetroRuntime {
-            metroDeclarationsFile = ctx.sourceManager.addFile(
-                path: JVMMetro.sourcePath, contents: Data(JVMMetro.source.utf8), origin: .residualStdlib
-            )
-        }
         let neededLazy = lazyClassNames.isEmpty ? nil : referencedLazyClasses(
             into: ctx, covered: covered, additionalRoots: requiredLazyClassNames
         )

@@ -20,6 +20,9 @@ protocol CompilerPlugin: Sendable {
     /// the planner's implementation in a declarative method-probe table.
     func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool
 
+    /// Exact classifier exclusion before the exposed classpath view is built.
+    func excludesJVMClasspathClass(_ info: JVMClassInfo) -> Bool
+
     /// Exact classpath superclass rewrites; default is no rewrite.
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
 
@@ -49,6 +52,7 @@ extension CompilerPlugin {
     var jvmClasspathCapabilities: [JVMClasspathCapability] { [] }
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
     func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool { false }
+    func excludesJVMClasspathClass(_ info: JVMClassInfo) -> Bool { false }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }

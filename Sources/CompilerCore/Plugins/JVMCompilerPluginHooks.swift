@@ -70,15 +70,24 @@ struct JVMPluginCallLoweringContext {
 /// independent of the dynamic plugin registry until classpath hook lifecycle
 /// integration can preserve its existing authorization and per-context state.
 enum JVMFrameworkClasspathExposureRules {
-    private static let plugins: [any CompilerPlugin] = [
+    private static let metro: any CompilerPlugin = MetroPlugin()
+    private static let frameworkPlugins: [any CompilerPlugin] = [
         GlancePlugin(), WorkManagerPlugin(),
         AndroidXContextServicePlugin(), AndroidXLifecyclePlugin(), HiltPlugin(),
     ]
+    // Preserve the original order in each phase: Metro is injected last but
+    // has the first bound-call opportunity.
+    private static let plugins: [any CompilerPlugin] = frameworkPlugins + [metro]
+    private static let loweringPlugins: [any CompilerPlugin] = [metro] + frameworkPlugins
 
     static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
 
     static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] =
         plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
+
+    static func excludesClasspathClass(_ info: JVMClassInfo) -> Bool {
+        plugins.contains { $0.excludesJVMClasspathClass(info) }
+    }
 
     static func excludesPlannerOwnedMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
         plugins.contains { $0.excludesJVMClasspathMethod(method, hasKotlinMetadata: hasKotlinMetadata) }
@@ -99,7 +108,7 @@ enum JVMFrameworkClasspathExposureRules {
     static func firstLoweredCall(
         _ attempt: (any CompilerPlugin) throws -> JVMIntrinsicResult?
     ) rethrows -> JVMIntrinsicResult? {
-        for plugin in plugins {
+        for plugin in loweringPlugins {
             if let result = try attempt(plugin) { return result }
         }
         return nil
