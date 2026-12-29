@@ -11,14 +11,17 @@ struct IncrementalMetadataFingerprintTests {
         return library
     }
 
-    private func fingerprint(_ library: URL) -> [String] {
-        let options = CompilerOptions(
+    private func options(_ library: URL) -> CompilerOptions {
+        CompilerOptions(
             moduleName: "MetadataFingerprint", inputs: [],
             outputPath: library.deletingLastPathComponent().appendingPathComponent("out.kir").path,
             emit: .kirDump, searchPaths: [library.path], target: .hostDefault(),
             includeStdlib: false, allowDefaultStdlibLibrary: false
         )
-        return IncrementalEnvironmentFingerprint.fingerprint(for: options, environment: ["PATH": "/usr/bin:/bin"])
+    }
+
+    private func fingerprint(_ library: URL) -> [String] {
+        IncrementalEnvironmentFingerprint.fingerprint(for: options(library), environment: ["PATH": "/usr/bin:/bin"])
     }
 
     @Test(arguments: [false, true])
@@ -55,6 +58,16 @@ struct IncrementalMetadataFingerprintTests {
         #expect(absent != second)
         #expect(absent.contains { $0.contains("metadata=unreadable") })
         #expect(absent != fingerprint(library))
+
+        // Build configuration identity is memoized for one cache instance.
+        // Unreadable input must never reuse a different build's saved output.
+        let cachePath = library.deletingLastPathComponent().appendingPathComponent("cache").path
+        let firstCache = IncrementalCompilationCache(cachePath: cachePath)
+        let secondCache = IncrementalCompilationCache(cachePath: cachePath)
+        let buildOptions = options(library)
+        let hash = firstCache.buildConfigurationHash(for: buildOptions)
+        #expect(hash == firstCache.buildConfigurationHash(for: buildOptions))
+        #expect(hash != secondCache.buildConfigurationHash(for: buildOptions))
     }
 
     @Test
