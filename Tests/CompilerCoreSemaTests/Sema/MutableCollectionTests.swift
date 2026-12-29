@@ -165,9 +165,9 @@ struct MutableListDispatchContractTests {
         let metadata = encoder.serializeCompactIndexed(records)
         let decoded = MetadataDecoder().decode(metadata)
         let mutableListRecord = try #require(decoded.first { $0.fqName == "kotlin.collections.MutableList" })
-        #expect(mutableListRecord.nominalSupertypeSignatures.count == 2)
-        #expect(mutableListRecord.nominalSupertypeSignatures.contains { $0.hasPrefix("Lkotlin.collections.List<") })
-        #expect(mutableListRecord.nominalSupertypeSignatures.contains { $0.hasPrefix("Lkotlin.collections.MutableCollection<") })
+        try #require(mutableListRecord.nominalSupertypeSignatures.count == 2)
+        #expect(mutableListRecord.nominalSupertypeSignatures[0].hasPrefix("Lkotlin.collections.List<"))
+        #expect(mutableListRecord.nominalSupertypeSignatures[1].hasPrefix("Lkotlin.collections.MutableCollection<"))
 
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
@@ -181,6 +181,26 @@ struct MutableListDispatchContractTests {
         try metadata.write(to: directory.appendingPathComponent("metadata.bin"))
         let input = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
         let importedContext = makeCompilationContext(inputs: [input], searchPaths: [directory.path], includeStdlib: false)
+        let metadataOnly = makeSemaModule()
+        metadataOnly.types.symbolTable = metadataOnly.symbols
+        let phase = DataFlowSemaPhase()
+        let importedWork = phase.loadImportedLibrarySymbols(
+            options: importedContext.options, symbols: metadataOnly.symbols, types: metadataOnly.types,
+            diagnostics: metadataOnly.ctx.diagnostics, interner: metadataOnly.interner,
+            importedInlineFunctions: metadataOnly.ctx.importedInlineFunctions
+        )
+        phase.applyImportedLibraryDeferredWork(importedWork, symbols: metadataOnly.symbols, types: metadataOnly.types,
+            diagnostics: metadataOnly.ctx.diagnostics, interner: metadataOnly.interner, bundledIndex: .empty)
+        func metadataSymbol(_ name: String) throws -> SymbolID {
+            try #require(metadataOnly.symbols.lookupNominal(fqName: ["kotlin", "collections", name].map(metadataOnly.interner.intern)))
+        }
+        let metadataList = try metadataSymbol("List")
+        let metadataCollection = try metadataSymbol("MutableCollection")
+        let metadataOwner = try metadataSymbol("MutableList")
+        phase.patchImportedMutableListSupertypes(symbols: metadataOnly.symbols, types: metadataOnly.types, interner: metadataOnly.interner)
+        #expect(metadataOnly.symbols.directSupertypes(for: metadataOwner) == [metadataList, metadataCollection])
+        #expect(!metadataOnly.ctx.diagnostics.hasError)
+
         _ = importedContext.sourceManager.addFile(path: input, contents: Data("""
         fun <T> asIterable(list: MutableList<T>): MutableIterable<T> = list
         fun <T> iterator(list: MutableList<T>): MutableIterator<T> = list.iterator()
@@ -198,7 +218,7 @@ struct MutableListDispatchContractTests {
         let parameter = try #require(imported.types.nominalTypeParameterSymbols(for: owner).first)
         let parameterType = imported.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
         #expect(imported.symbols.symbol(owner)?.flags.contains(.importedLibrary) == true)
-        #expect(imported.symbols.directSupertypes(for: owner) == [list, collection])
+        #expect(Set(imported.symbols.directSupertypes(for: owner)) == [list, collection])
         for supertype in [list, collection] {
             #expect(imported.types.nominalSupertypeTypeArgs(for: owner, supertype: supertype) == [.invariant(parameterType)])
         }
