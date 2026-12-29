@@ -90,7 +90,7 @@ final class ObjectLiteralLowerer {
                 ),
                 instructions: &instructions
             )
-            driver.ctx.restoreScope(nominalScopeSnapshot)
+            driver.ctx.restoreScopeKeepingLabels(nominalScopeSnapshot)
             driver.ctx.setLocalValue(objectValue, for: ownerSymbol)
 
         case let .classDecl(classDecl):
