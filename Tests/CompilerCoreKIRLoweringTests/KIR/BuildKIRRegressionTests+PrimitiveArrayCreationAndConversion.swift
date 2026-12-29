@@ -427,5 +427,47 @@ extension BuildKIRRegressionTests {
         let safe = try findKIRFunctionBody(named: "safe", in: module, interner: ctx.interner)
         #expect(safe.contains { if case .jumpIfNotNull = $0 { return true }; return false })
     }
+
+    @Test(arguments: [false, true])
+    func selectedSameResultUnsignedExtensionsKeepTheirCalls(bundled: Bool) throws {
+        let cases = ["Byte", "Short"].flatMap { receiver in
+            ["UInt", "ULong", "UByte", "UShort"].map { result in (receiver, result) }
+        }
+        let source = cases.enumerated().map { index, row in
+            let (receiver, result) = row
+            let name = "to\(result)"
+            let value = result == "ULong" ? "7UL" : "7u"
+            return """
+            fun \(receiver).\(name)(): \(result) = \(value)
+            fun direct\(index)(x: \(receiver)): \(result) = x.\(name)()
+            fun safe\(index)(x: \(receiver)?): \(result)? = x?.\(name)()
+            fun \(receiver).implicit\(index)(): \(result) = \(name)()
+            """
+        }.joined(separator: "\n")
+        let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SmallSignedConversions.kt"] : []
+        let ctx = try kirContext(from: source, bundledStdlibFiles: files)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        for (index, row) in cases.enumerated() {
+            let (receiver, result) = row
+            let name = ctx.interner.intern("to\(result)")
+            let selected = try #require(sema.symbols.lookupAll(fqName: [name]).first { symbol in
+                guard let type = sema.symbols.functionSignature(for: symbol)?.receiverType else { return false }
+                return sema.types.renderType(type) == receiver
+            })
+            for form in ["direct", "safe", "implicit"] {
+                let body = try findKIRFunctionBody(named: "\(form)\(index)", in: module, interner: ctx.interner)
+                let ordinaryCalls = body.filter {
+                    guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+                    return symbol == selected
+                }
+                #expect(ordinaryCalls.count == 1, "\(receiver).to\(result) must invoke the selected lexical body (\(form))")
+                if form == "safe" {
+                    #expect(body.contains { if case .jumpIfNotNull = $0 { return true }; return false })
+                }
+            }
+        }
+    }
+
 }
 #endif

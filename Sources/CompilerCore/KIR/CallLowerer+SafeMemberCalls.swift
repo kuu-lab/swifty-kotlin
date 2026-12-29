@@ -657,7 +657,7 @@ extension CallLowerer {
             if let plan = primitiveMemberConversionPlan(
                 calleeStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
                 types: sema.types, interner: interner
-            ) {
+            ), !selectedOrdinaryConversionRequiresInvocation(selectedNumericCallee, sema: sema) {
                 let nonNullLabel = driver.ctx.makeLoopLabel()
                 let endLabel = driver.ctx.makeLoopLabel()
                 instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))

@@ -112,6 +112,22 @@ extension CallLowerer {
         return nil
     }
 
+    // A selected ordinary user extension owns its body even when its
+    // receiver/name/result happen to match a legacy intrinsic conversion.
+    // Linked stdlib declarations and genuine compiler-defined members retain
+    // their existing numeric bridge; imported user bodies have mangled links.
+    func selectedOrdinaryConversionRequiresInvocation(_ selected: SymbolID?, sema: SemaModule) -> Bool {
+        guard let (candidate, symbol) = sourceBackedMemberFunctionSelection(selected, sema: sema),
+              !symbol.flags.contains(.compilerDefinedMember),
+              !sema.symbols.isSyntheticStubSymbol(candidate),
+              sema.symbols.functionSignature(for: candidate)?.receiverType != nil
+        else { return false }
+        if symbol.flags.contains(.importedLibrary) {
+            return !sema.symbols.isImportedStdlibSymbol(candidate)
+        }
+        return sema.symbols.externalLinkName(for: candidate) == nil
+    }
+
     func lowerPrimitiveMemberConversionCall(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -143,7 +159,8 @@ extension CallLowerer {
         guard let plan = primitiveMemberConversionPlan(
             calleeNameStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
             types: sema.types, interner: interner
-        ) else { return nil }
+        ), !selectedOrdinaryConversionRequiresInvocation(selectedCallee, sema: sema)
+        else { return nil }
 
         // Materialize the receiver's primitive payload rather than unboxing
         // its erased box using the conversion's result type.
