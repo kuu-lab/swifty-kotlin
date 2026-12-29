@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 let maximumImportedNominalLayoutValue = 1_000_000
 
@@ -88,10 +89,34 @@ extension DataFlowSemaPhase {
                     isSuspend: false,
                     slot: slot,
                     typeSignature: nil,
-                    propertyAccessorKind: propertyAccessorKind
+                    propertyAccessorKind: propertyAccessorKind,
+                    runtimeProviderLink: nil
                 )
             }
-            let components = key.split(separator: "#", omittingEmptySubsequences: false).map(String.init)
+            let runtimeProviderLink: String?
+            let methodKey: String
+            if key.hasPrefix("rfunc:") {
+                let parts = key.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+                guard parts.count == 3, RuntimeABISpec.byName[String(parts[1])] != nil else {
+                    diagnostics.error("KSWIFTK-LIB-0024", "Invalid runtime vtable provider in metadata at \(metadataPath): \(key)", range: nil)
+                    return nil
+                }
+                runtimeProviderLink = String(parts[1])
+                methodKey = String(parts[2])
+            } else {
+                runtimeProviderLink = nil
+                methodKey = key
+            }
+            let components = methodKey.split(separator: "#", omittingEmptySubsequences: false).map(String.init)
+            if runtimeProviderLink != nil {
+                guard components.count == 4, !components[0].isEmpty,
+                      let arity = Int(components[1]), arity >= 0,
+                      components[2] == "0", !components[3].isEmpty
+                else {
+                    diagnostics.error("KSWIFTK-LIB-0024", "Malformed runtime vtable reference in metadata at \(metadataPath): \(key)", range: nil)
+                    return nil
+                }
+            }
             guard (components.count == 3 || components.count == 4),
                   let arity = Int(components[1])
             else {
@@ -124,7 +149,8 @@ extension DataFlowSemaPhase {
                 isSuspend: isSuspend,
                 slot: slot,
                 typeSignature: typeSignature,
-                propertyAccessorKind: nil
+                propertyAccessorKind: nil,
+                runtimeProviderLink: runtimeProviderLink
             )
         }
     }
@@ -253,6 +279,16 @@ extension DataFlowSemaPhase {
 
         var resolvedVTableSlots: [SymbolID: Int] = [:]
         for entry in record.vtableSlots {
+            if entry.runtimeProviderLink != nil {
+                guard let method = resolveRuntimeProviderMethod(
+                    entry, inheritedBy: symbol, symbols: symbols, types: types, interner: interner
+                ) else {
+                    diagnostics.error("KSWIFTK-LIB-0024", "Unresolved exact runtime vtable reference in metadata at \(metadataPath): \(renderFQName(entry.fqName, interner: interner))", range: nil)
+                    continue
+                }
+                resolvedVTableSlots[method] = entry.slot
+                continue
+            }
             if let propertyAccessorKind = entry.propertyAccessorKind {
                 guard let propertySymbol = resolveImportedPropertySymbol(
                     fqName: entry.fqName,
@@ -386,6 +422,41 @@ extension DataFlowSemaPhase {
                 $0.kind == .field || $0.kind == .property || $0.kind == .backingField
             })?
             .id
+    }
+
+    private func resolveRuntimeProviderMethod(
+        _ entry: ImportedVTableSlotEntry,
+        inheritedBy nominal: SymbolID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        bundledSourceFileIDs: Set<Int32> = []
+    ) -> SymbolID? {
+        guard let link = entry.runtimeProviderLink, let signature = entry.typeSignature else { return nil }
+        var ancestors: Set<SymbolID> = []
+        var parent = nominal
+        while let superclass = symbols.directSupertypes(for: parent).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }), ancestors.insert(superclass).inserted {
+            guard ancestors.count <= Self.maxNominalLayoutInheritanceDepth else { return nil }
+            parent = superclass
+        }
+        let mangler = NameMangler()
+        let matches = symbols.lookupAll(fqName: entry.fqName).compactMap { candidate -> SymbolID? in
+            guard let symbol = symbols.symbol(candidate), symbol.kind == .function,
+                  let owner = symbols.parentSymbol(for: candidate), ancestors.contains(owner),
+                  MetadataEncoder.referencedRuntimeClassMethodLink(
+                    symbol, symbols: symbols, types: types, bundledSourceFileIDs: bundledSourceFileIDs
+                  ) == link,
+                  let shape = symbols.functionSignature(for: candidate),
+                  shape.parameterTypes.count == entry.arity, shape.isSuspend == entry.isSuspend
+            else { return nil }
+            let actual = mangler.mangledSignature(
+                for: symbol, symbols: symbols, types: types, nameResolver: { interner.resolve($0) }
+            )
+            return actual.utf8.elementsEqual(signature.utf8) ? candidate : nil
+        }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     private func resolveImportedMethodSymbol(

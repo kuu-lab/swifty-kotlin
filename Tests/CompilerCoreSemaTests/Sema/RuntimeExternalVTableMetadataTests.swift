@@ -1,0 +1,102 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+@Suite
+struct RuntimeExternalVTableMetadataTests {
+    @Test
+    func bareInputStreamRecordsReferenceBothOrdinarySameArityRuntimeOverloads() throws {
+        let ctx = try semaContext(from: """
+            import java.io.InputStream
+            open class GeneratedParent : InputStream() {
+                override fun read(): Int = 65
+                override fun read(buffer: ByteArray, offset: Int, count: Int): Int =
+                    super.read(buffer, offset, count)
+                override fun available(): Int = super.available()
+                override fun close() { super.close() }
+            }
+            class GeneratedChild : GeneratedParent() {
+                override fun read(): Int = 66
+            }
+            """)
+        let sema = try #require(ctx.sema)
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: ctx.options.moduleName,
+            interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false
+        )
+        let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
+        #expect(!decoded.contains { $0.fqName.hasPrefix("java.io.InputStream.") })
+        let child = try #require(decoded.first { $0.fqName == "GeneratedChild" })
+        let token = try #require(child.vtableSlots)
+        let owner = ["GeneratedChild"].map(ctx.interner.intern)
+        let diagnostics = DiagnosticEngine()
+        let rows = try #require(DataFlowSemaPhase().parseImportedVTableSlots(
+            token: token, diagnostics: diagnostics, metadataPath: "fixture", ownerFQName: owner,
+            interner: ctx.interner
+        ))
+        #expect(!diagnostics.hasError)
+        let overloads = rows.filter { $0.runtimeProviderLink == "__kk_input_stream_read_bytes" }
+        #expect(overloads.count == 2)
+        #expect(Set(overloads.map(\.slot)) == [4, 5])
+        #expect(Set(overloads.compactMap(\.typeSignature)).count == 2)
+        #expect(rows.contains { $0.runtimeProviderLink == "__kk_input_stream_read_range" && $0.slot == 6 })
+        #expect(rows.contains { $0.runtimeProviderLink == "__kk_input_stream_available_throwing" && $0.slot == 2 })
+        #expect(rows.contains { $0.runtimeProviderLink == nil && $0.fqName == ["GeneratedChild", "read"].map(ctx.interner.intern) && $0.slot == 1 })
+        #expect(rows.contains { $0.runtimeProviderLink == nil && $0.fqName == ["GeneratedParent", "read"].map(ctx.interner.intern) && $0.slot == 6 })
+    }
+
+    @Test
+    func authoredReaderProviderReferencesAreNotSyntheticOrReexported() throws {
+        let ctx = try semaContext(from: """
+            import java.io.Reader
+            class CustomReader : Reader() {
+                override fun read(buffer: CharArray, offset: Int, length: Int): Int = -1
+                override fun close() {}
+            }
+            """, bundledStdlibFiles: ["native/Reader.kt"])
+        let sema = try #require(ctx.sema)
+        let fileIDs = Set(ctx.sourceManager.fileIDs().filter {
+            ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+        }.map(\.rawValue))
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: ctx.options.moduleName,
+            interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false,
+            excludeSourceFileIDs: fileIDs
+        )
+        #expect(!records.contains { $0.fqName == "java.io.Reader.read" })
+        let child = try #require(records.first { $0.fqName == "CustomReader" })
+        let token = try #require(child.vtableSlots)
+        #expect(token.contains("rfunc:__kk_reader_read_range:java.io.Reader.read#3#0#"))
+        #expect(token.contains("rfunc:__kk_reader_read:java.io.Reader.read#1#0#"))
+        let user = try #require(sema.symbols.lookup(fqName: ["CustomReader", "read"].map(ctx.interner.intern)))
+        // A well-known external link spelling alone is never provider authority.
+        sema.symbols.setExternalLinkName("__kk_reader_read_range", for: user)
+        #expect(MetadataEncoder.referencedRuntimeClassMethodLink(
+            try #require(sema.symbols.symbol(user)), symbols: sema.symbols, types: sema.types,
+            bundledSourceFileIDs: fileIDs
+        ) == nil)
+    }
+
+    @Test(arguments: [
+        "rfunc:unknown_abi:java.io.InputStream.read#1#0#F1<RLjava.io.InputStream;,Lkotlin.ByteArray;,I>@5",
+        "rfunc:__kk_input_stream_read_bytes:java.io.InputStream.read#1#0@5",
+        "rfunc:__kk_input_stream_read_bytes:java.io.InputStream.read#-1#0#F1<RLjava.io.InputStream;,Lkotlin.ByteArray;,I>@5",
+        "rfunc:__kk_input_stream_read_bytes:java.io.InputStream.read#1#1#F1<RLjava.io.InputStream;,Lkotlin.ByteArray;,I>@5",
+    ])
+    func malformedExternalReferenceNeverBecomesLegacyRow(row: String) throws {
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let parsed = try #require(DataFlowSemaPhase().parseImportedVTableSlots(
+            token: "v2:" + row + "|Legacy.read#0#0@1",
+            diagnostics: diagnostics, metadataPath: "fixture", ownerFQName: [interner.intern("Child")],
+            interner: interner
+        ))
+        #expect(diagnostics.hasError)
+        #expect(parsed.count == 1)
+        #expect(parsed.first?.runtimeProviderLink == nil)
+        #expect(parsed.first?.fqName == ["Legacy", "read"].map(interner.intern))
+    }
+}

@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 package final class MetadataEncoder {
     package init() {}
@@ -273,6 +274,7 @@ package final class MetadataEncoder {
                 metadataAnchorOnly: isSyntheticNominalAnchor,
                 runtimeCallbackRawReturnSymbolIDs: runtimeCallbackRawReturnSymbolIDs,
                 includedSymbolIDs: exportedSymbolIDs,
+                externalProviderSourceFileIDs: excludeSourceFileIDs,
                 objectInitializerLinkNames: objectInitializerLinkNames,
                 companionInitializerLinkNames: companionInitializerLinkNames,
                 objectLazyInitializerLinkNames: objectLazyInitializerLinkNames,
@@ -566,6 +568,7 @@ package final class MetadataEncoder {
         metadataAnchorOnly: Bool = false,
         runtimeCallbackRawReturnSymbolIDs: Set<SymbolID> = [],
         includedSymbolIDs: Set<SymbolID>? = nil,
+        externalProviderSourceFileIDs: Set<Int32> = [],
         objectInitializerLinkNames: [SymbolID: String] = [:],
         companionInitializerLinkNames: [SymbolID: String] = [:],
         objectLazyInitializerLinkNames: [SymbolID: String] = [:],
@@ -1047,7 +1050,11 @@ package final class MetadataEncoder {
                 if !serializedFieldOffsets.isEmpty {
                     fieldOffsetsStr = serializedFieldOffsets
                 }
-                let serializedVTableSlots = serializeVTableSlots(layout.vtableSlots, symbols: symbols, interner: interner, includedSymbolIDs: includedSymbolIDs, mangler: mangler, types: types)
+                let serializedVTableSlots = serializeVTableSlots(
+                    layout.vtableSlots, symbols: symbols, interner: interner,
+                    includedSymbolIDs: includedSymbolIDs, mangler: mangler, types: types,
+                    externalProviderSourceFileIDs: externalProviderSourceFileIDs
+                )
                 if !serializedVTableSlots.isEmpty {
                     vtableSlotsStr = serializedVTableSlots
                 }
@@ -1679,13 +1686,55 @@ package final class MetadataEncoder {
         return false
     }
 
+    /// Runtime-backed declarations supplied by the selected stdlib/bootstrap
+    /// provider are not re-exported in a project artifact. Their occupied
+    /// virtual slots still reference their exact semantic declaration.
+    static func referencedRuntimeClassMethodLink(
+        _ symbol: SemanticSymbol,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        bundledSourceFileIDs: Set<Int32>
+    ) -> String? {
+        guard symbol.visibility == .public,
+              let owner = symbols.parentSymbol(for: symbol.id),
+              symbols.symbol(owner)?.kind == .class,
+              let link = symbols.externalLinkNameIfKnown(for: symbol.id),
+              let abi = RuntimeABISpec.byName[link]
+        else { return nil }
+
+        let isProviderDeclaration: Bool
+        if symbol.flags.contains(.importedLibrary) {
+            isProviderDeclaration = symbols.isImportedStdlibSymbol(symbol.id)
+                && symbols.importedMemberIndexShape(for: symbol.id) != nil
+        } else if let file = symbols.sourceFileID(for: symbol.id) ?? symbol.declSite?.start.file {
+            isProviderDeclaration = bundledSourceFileIDs.contains(file.rawValue)
+        } else {
+            isProviderDeclaration = symbol.flags.contains(.synthetic)
+                && symbol.flags.contains(.precomputedStdlibSynthetic)
+        }
+        guard isProviderDeclaration,
+              let signature = symbols.functionSignature(for: symbol.id),
+              let receiver = signature.receiverType,
+              case let .classType(receiverClass) = types.kind(of: receiver),
+              receiverClass.classSymbol == owner,
+              !signature.isSuspend,
+              signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty,
+              signature.reifiedTypeParameterIndices.isEmpty,
+              !signature.valueParameterIsVararg.contains(true)
+        else { return nil }
+        guard abi.parameters.count == 1 + signature.parameterTypes.count + (abi.isThrowing ? 1 : 0) else { return nil }
+        return link
+    }
+
     func serializeVTableSlots(
         _ slots: [SymbolID: Int],
         symbols: SymbolTable,
         interner: StringInterner,
         includedSymbolIDs: Set<SymbolID>? = nil,
         mangler: NameMangler? = nil,
-        types: TypeSystem? = nil
+        types: TypeSystem? = nil,
+        externalProviderSourceFileIDs: Set<Int32> = []
     ) -> String {
         let pairs: [(String, Int)] = slots.compactMap { symbolID, slot in
             if let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(symbolID),
@@ -1718,18 +1767,23 @@ package final class MetadataEncoder {
             if isNonPublicEnumStaticHelper(symbolID: symbolID, symbols: symbols, interner: interner) {
                 return nil
             }
+            var externalRuntimeLink: String?
             if let includedSymbolIDs, !includedSymbolIDs.contains(symbolID) {
                 // Public synthetic interface members (e.g. MutableMap.put /
                 // putAll) are not exported as symbol records: consumers
                 // re-register them by fqName during residual synthesis, so
                 // their slots must still serialize for the interface layout
                 // to round-trip.
-                guard symbol.flags.contains(.synthetic), symbol.visibility == .public,
-                      let parentID = symbols.parentSymbol(for: symbol.id),
-                      symbols.symbol(parentID)?.kind == .interface
-                else {
-                    return nil
+                let syntheticInterfaceMember = symbol.flags.contains(.synthetic)
+                    && symbol.visibility == .public
+                    && symbols.parentSymbol(for: symbol.id).flatMap { symbols.symbol($0)?.kind } == .interface
+                if !syntheticInterfaceMember, mangler != nil, let types {
+                    externalRuntimeLink = Self.referencedRuntimeClassMethodLink(
+                        symbol, symbols: symbols, types: types,
+                        bundledSourceFileIDs: externalProviderSourceFileIDs
+                    )
                 }
+                guard syntheticInterfaceMember || externalRuntimeLink != nil else { return nil }
             }
             let fqName = symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
             guard !fqName.isEmpty else {
@@ -1750,7 +1804,10 @@ package final class MetadataEncoder {
             }
             let key: String
             if let typeSignature, !typeSignature.isEmpty {
-                key = "\(fqName)#\(arity)#\(isSuspend ? 1 : 0)#\(typeSignature)"
+                let prefix = externalRuntimeLink.map { "rfunc:\($0):" } ?? ""
+                key = "\(prefix)\(fqName)#\(arity)#\(isSuspend ? 1 : 0)#\(typeSignature)"
+            } else if externalRuntimeLink != nil {
+                return nil
             } else {
                 key = "\(fqName)#\(arity)#\(isSuspend ? 1 : 0)"
             }
