@@ -617,7 +617,8 @@ jobs:
         run: |
           release_bin_dir="$(swift build -c release --show-bin-path)"
           mkdir -p "$release_bin_dir/wasm-stdlib"
-          "$release_bin_dir/kswiftc" --stdlib-only --emit library \
+          bash Scripts/run_with_memory_samples.sh \
+            "$release_bin_dir/kswiftc" --stdlib-only --emit library \
             -o "$release_bin_dir/KSwiftKStdlib.kklib"
       - name: Build packaged Wasm stdlib
         run: |
