@@ -149,19 +149,13 @@ package enum LeanJVMRawClassfile {
         package let stackMap: Range<Int>?
     }
 
-    private typealias MatchName = @convention(c) (UnsafeMutableRawPointer, UInt16) -> UInt8
-    private typealias EmitRow = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int, Int) -> Void
-    private typealias RawScanner = @convention(c) (
-        UnsafePointer<UInt8>?, Int, Int, UnsafeMutableRawPointer, MatchName, EmitRow, UnsafeMutablePointer<Int>
-    ) -> UInt64
-
     private struct RawScanCallbacks {
         let matchesName: (Int) -> Bool
         let emitRow: (Int, Int, Int, Int) -> Void
     }
 
-    private static let rawMethodScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_method", as: RawScanner.self)
-    private static let rawCodeScanner = LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_raw_code", as: RawScanner.self)
+    private static let rawMethodScanner = JVMRawBorrowedByteEventScan(resolve: LeanParser.resolveFeatureSymbol, kind: .method)
+    private static let rawCodeScanner = JVMRawBorrowedByteEventScan(resolve: LeanParser.resolveFeatureSymbol, kind: .code)
 
     package static func scanJVMRawMethod(
         _ bytes: [UInt8], at start: Int, codeNameIndices: Set<Int>
@@ -199,7 +193,7 @@ package enum LeanJVMRawClassfile {
     }
 
     private static func scanJVMRawLayout(
-        _ scanner: RawScanner?,
+        _ scanner: JVMRawBorrowedByteEventScan?,
         _ bytes: [UInt8],
         start: Int,
         end: Int,
@@ -213,7 +207,7 @@ package enum LeanJVMRawClassfile {
         let status = bytes.withUnsafeBufferPointer { input in
             words.withUnsafeMutableBufferPointer { output in
                 withUnsafeMutablePointer(to: &callbacks) { state in
-                    scan(
+                    scan.call(
                         input.baseAddress, start, end, state,
                         { state, name in
                             state.assumingMemoryBound(to: RawScanCallbacks.self).pointee.matchesName(Int(name)) ? 1 : 0
