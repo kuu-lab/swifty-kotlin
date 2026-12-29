@@ -585,11 +585,9 @@ struct JVMClassReader {
                 method.isSynthetic = isKotlinMetadataSynthetic
                 method.isVarargs = access & 0x0080 != 0
                 method.genericResultParameter = Self.genericResultParameter(in: methodInfo.signature, method: method)
-                if name == "androidx/work/WorkRequest$Builder", let signature = methodInfo.signature {
-                    for parameter in ["B", "W"] where signature.hasSuffix(")T\(parameter);") {
-                        method.kotlinOwnerResultParameter = parameter
-                    }
-                }
+                method.kotlinOwnerResultParameter = JVMFrameworkClasspathExposureRules.ownerResultParameter(
+                    owner: name, signature: methodInfo.signature
+                )
                 method.annotations = methodInfo.annotations
                 method.annotationDefault = methodInfo.annotationDefault
                 method.parameterAnnotations = methodInfo.parameterAnnotations

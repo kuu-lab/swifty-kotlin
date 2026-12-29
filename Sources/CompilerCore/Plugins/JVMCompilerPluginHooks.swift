@@ -77,6 +77,19 @@ enum JVMClasspathNominalProjection {
     }
 }
 
+/// A framework ABI may bind a method's result to one of its declaring
+/// class's bounded type variables. Ordinary classfile erasure handling is
+/// unchanged; these rules opt in only to an exact owner/signature shape.
+struct JVMClasspathOwnerResultRule: Equatable, Sendable {
+    let owner: String
+    let resultTypeParameters: [String]
+
+    func resultParameter(owner actualOwner: String, signature: String?) -> String? {
+        guard actualOwner == owner, let signature else { return nil }
+        return resultTypeParameters.first { signature.hasSuffix(")T\($0);") }
+    }
+}
+
 /// An already-bound source call and the active builder that owns its emission.
 /// This is synchronous and does not expose the dynamic plugin registry.
 struct JVMPluginCallLoweringContext {
@@ -108,6 +121,15 @@ enum JVMFrameworkClasspathExposureRules {
     private static let sourceProjectionPlugins: [any CompilerPlugin] = [compose]
 
     static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
+
+    static let ownerResultRules: [JVMClasspathOwnerResultRule] = plugins.flatMap { $0.jvmClasspathOwnerResultRules }
+
+    static func ownerResultParameter(owner: String, signature: String?) -> String? {
+        for rule in ownerResultRules {
+            if let parameter = rule.resultParameter(owner: owner, signature: signature) { return parameter }
+        }
+        return nil
+    }
 
     static let superclassRewrites: [JVMClasspathSuperclassRewriteRule] =
         plugins.flatMap { $0.jvmClasspathSuperclassRewriteRules }
