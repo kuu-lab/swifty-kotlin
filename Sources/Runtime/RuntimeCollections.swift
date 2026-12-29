@@ -1089,7 +1089,7 @@ public func kk_mutable_collection_removeAll_throwing(
             if let result = runtimeCheckFixedSizeListFilter(list, elementsRaw, retain: false, outThrown) {
                 return result
             }
-            return kk_mutable_list_removeAll(collectionRaw, elementsRaw)
+            return runtimeFilterList(list, by: elementsRaw, retain: false, outThrown: outThrown)
         }
         if runtimeSetBox(from: collectionRaw) != nil {
             return kk_mutable_set_removeAll(collectionRaw, elementsRaw, outThrown)
@@ -1121,7 +1121,7 @@ public func kk_mutable_collection_retainAll_throwing(
             if let result = runtimeCheckFixedSizeListFilter(list, elementsRaw, retain: true, outThrown) {
                 return result
             }
-            return kk_mutable_list_retainAll(collectionRaw, elementsRaw)
+            return runtimeFilterList(list, by: elementsRaw, retain: true, outThrown: outThrown)
         }
         if runtimeSetBox(from: collectionRaw) != nil {
             return kk_mutable_set_retainAll(collectionRaw, elementsRaw, outThrown)
@@ -1164,8 +1164,20 @@ public func kk_mutable_collection_addAll_throwing(
         if outThrown != nil, let set = runtimeSetBox(from: collectionRaw), set.sorted {
             return kk_box_bool(try set.insertAllSortedChecked(from: elementsRaw) ? 1 : 0)
         }
-        guard let values = runtimeCollectionOrArrayValues(from: elementsRaw) else {
-            return kk_box_bool(0)
+        if let set = runtimeSetBox(from: collectionRaw), runtimeCollectionValues(from: elementsRaw) == nil {
+            var modified = false
+            _ = runtimeForEachArgumentValue(from: elementsRaw, outThrown: outThrown) { value in
+                guard set.acceptsInsertion(rawValue: value.legacyRawValue) else {
+                    runtimeSetThrown(outThrown, runtimeAllocateIllegalArgumentException(message: "Element outside range view"))
+                    return false
+                }
+                if set.insert(value: value) { modified = true }
+                return true
+            }
+            return kk_box_bool(modified ? 1 : 0)
+        }
+        guard let values = runtimeArgumentValues(from: elementsRaw, outThrown: outThrown) else {
+            return 0
         }
         if let list = runtimeListBox(from: collectionRaw) {
             if values.isEmpty {
@@ -1465,9 +1477,8 @@ public func kk_mutable_list_addAll_at(
         {
             return 0
         }
-        guard let newValues = runtimeCollectionOrArrayValues(from: collectionRaw), !newValues.isEmpty else {
-            return kk_box_bool(0)
-        }
+        guard let newValues = runtimeArgumentValues(from: collectionRaw, outThrown: outThrown) else { return 0 }
+        guard !newValues.isEmpty else { return kk_box_bool(0) }
         guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         list.withMutableValues { $0.insert(contentsOf: newValues, at: index) }
         return kk_box_bool(1)
@@ -1549,13 +1560,7 @@ public func kk_mutable_list_removeAll(_ listRaw: Int, _ collectionRaw: Int) -> I
             context: "MutableList.removeAll dispatch"
         ) ?? kk_box_bool(0)
     }
-    guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-        return kk_box_bool(0)
-    }
-    let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-    let originalCount = list.count
-    list.removeValues { contains($0.legacyRawValue) }
-    return kk_box_bool(list.count != originalCount ? 1 : 0)
+    return runtimeFilterList(list, by: collectionRaw, retain: false, outThrown: nil)
 }
 
 @_cdecl("__kk_mutable_list_retainAll")
@@ -1568,13 +1573,7 @@ public func kk_mutable_list_retainAll(_ listRaw: Int, _ collectionRaw: Int) -> I
             context: "MutableList.retainAll dispatch"
         ) ?? kk_box_bool(0)
     }
-    guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-        return kk_box_bool(0)
-    }
-    let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-    let originalCount = list.count
-    list.removeValues { !contains($0.legacyRawValue) }
-    return kk_box_bool(list.count != originalCount ? 1 : 0)
+    return runtimeFilterList(list, by: collectionRaw, retain: true, outThrown: nil)
 }
 // KSP-428: Keep asReversed lazy so mutations of a MutableList are visible
 // through the returned view.

@@ -453,7 +453,7 @@ final class RuntimeSetBox {
             // Preserve existing runtime-only array/sequence representations.
             guard runtimeSequenceBox(from: raw) != nil || runtimeHasSourceSequenceIterator(raw)
                 || runtimeRangeBox(from: raw) != nil || runtimeArrayBoxExcludingObjects(from: raw) != nil
-            else { return false }
+            else { invalidContainerPanic(#function, "iterable") }
             let values = runtimeSequenceSourceValuesOrThrow(from: raw, caller: #function, outThrown: &thrown)
             if thrown != 0 { throw RuntimeThrownHandle(thrown) }
             for value in values ?? [] {
@@ -658,6 +658,17 @@ final class RuntimeSetBox {
         rebuildIndex()
         directModCount += 1
         return true
+    }
+
+    func removeElements(_ rejected: [RuntimeValue]) {
+        if viewParent != nil || backingMapRaw != nil {
+            for value in rejected {
+                _ = remove(rawValue: value.legacyRawValue)
+            }
+        } else {
+            let rawValues = Set(rejected.map(\.legacyRawValue))
+            _ = removeAll { rawValues.contains($0.legacyRawValue) }
+        }
     }
 
     func acceptsInsertion(rawValue: Int) -> Bool {

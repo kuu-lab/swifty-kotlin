@@ -380,6 +380,18 @@ final class RuntimeListBox {
         }
     }
 
+    func removeValues(mask: [Bool]) {
+        if isMapValuesView {
+            for index in mask.indices.reversed() where mask[index] {
+                _ = removeMapBackedValue(at: index)
+            }
+        } else {
+            withMutableValues { values in
+                values = values.indices.filter { !mask[$0] }.map { values[$0] }
+            }
+        }
+    }
+
     func elementsEqual(_ lhs: Int, _ rhs: Int) -> Bool {
         if case let .mapValuesViewOf(mapRaw) = storage,
            let map = runtimeMapBox(from: mapRaw) {

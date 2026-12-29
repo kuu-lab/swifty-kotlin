@@ -36,7 +36,7 @@ private external fun <E> __kkArrayListAdd(list: ArrayList<E>, element: E): Boole
 @KsSymbolName("__kk_mutable_list_add_at")
 private external fun <E> __kkArrayListAddAt(list: ArrayList<E>, index: Int, element: E)
 
-@KsSymbolName("__kk_mutable_list_addAll")
+@KsSymbolName("__kk_mutable_list_addAll_checked")
 private external fun <E> __kkArrayListAddAll(list: ArrayList<E>, elements: Collection<E>): Boolean
 
 @KsSymbolName("__kk_mutable_list_addAll_at")
@@ -51,10 +51,10 @@ private external fun <E> __kkArrayListRemoveAt(list: ArrayList<E>, index: Int): 
 @KsSymbolName("__kk_mutable_list_remove_dispatch")
 private external fun <E> __kkArrayListRemove(list: ArrayList<E>, element: E): Boolean
 
-@KsSymbolName("__kk_mutable_list_removeAll")
+@KsSymbolName("__kk_mutable_list_removeAll_checked")
 private external fun <E> __kkArrayListRemoveAll(list: ArrayList<E>, elements: Collection<E>): Boolean
 
-@KsSymbolName("__kk_mutable_list_retainAll")
+@KsSymbolName("__kk_mutable_list_retainAll_checked")
 private external fun <E> __kkArrayListRetainAll(list: ArrayList<E>, elements: Collection<E>): Boolean
 
 public open class ArrayList<E> : MutableList<E>, RandomAccess, AbstractMutableList<E> {

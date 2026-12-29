@@ -304,7 +304,7 @@ public extension RuntimeABISpec {
         collectionSetABI.nt("__kk_collection_size", "collRaw"),
         collectionSetABI.th("__kk_collection_size_checked", "collRaw outThrown"),
         collectionSetABI.nt("__kk_collection_isEmpty", "collRaw"),
-        collectionSetABI.nt("__kk_collection_containsAll", "collRaw elementsRaw"),
+        collectionSetABI.th("__kk_collection_containsAll", "collRaw elementsRaw outThrown"),
     ]
 }
 
