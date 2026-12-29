@@ -957,7 +957,9 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager? = nil
     ) {
         let readerName = ["java", "io", "Reader"].map(interner.intern)
-        guard let reader = symbols.lookupNominal(fqName: readerName) else { return }
+        guard let reader = symbols.lookupAll(fqName: readerName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) else { return }
         let receiver = types.make(.classType(ClassType(classSymbol: reader, args: [], nullability: .nonNull)))
         let package = ["kotlin", "io"].map(interner.intern)
         let link = "__kk_reader_readText"
