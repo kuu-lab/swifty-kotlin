@@ -76,8 +76,7 @@ public inline fun <T, R : Any, C : MutableCollection<R>> List<T>.mapNotNullTo(de
 public inline fun <T, R> List<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) { result.add(nestedIterator.next()) }
+        result.addAll(transform(element))
     }
     return result
 }
