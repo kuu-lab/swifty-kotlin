@@ -575,11 +575,18 @@ struct LibMetadataImportIntegrationTests {
         function NegativeRecord fq=lib.NegativeRecord schema=v1 arity=-1
         function OverflowRecord fq=lib.OverflowRecord schema=v1 arity=999999999999999999999999999
         """
-        try withTemporaryFile(contents: raw) { path in
+        do {
             let diagnostics = DiagnosticEngine()
-            let records = try #require(DataFlowSemaPhase().parseLibraryMetadata(
-                path: path, diagnostics: diagnostics, interner: StringInterner()
-            ))
+            let interner = StringInterner()
+            let phase = DataFlowSemaPhase()
+            let decoded = MetadataDecoder().decode(raw)
+            #expect(decoded.count == 4)
+            let records = decoded.compactMap { record in
+                phase.makeImportedLibraryRecord(
+                    record, path: "fixture.kklib/metadata.bin", diagnostics: diagnostics,
+                    interner: interner, nominalTypeParametersSignature: { _ in nil }
+                )
+            }
             #expect(records.count == 1)
             #expect(records.first?.arity == 1024)
             #expect(diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0024" }.count == 3)
@@ -596,6 +603,19 @@ struct LibMetadataImportIntegrationTests {
             moduleName: "BoundedCallableArityApp"
         )
         assertArityDiagnosticCount(1, in: boundedContext)
+
+        // A forged body can carry an invalid arity even when its registration
+        // shell is representable. Preserve the original negative and overflow
+        // bytes and reject them when the current importer demands the body.
+        for (name, body) in zip(["NegativeRecord", "OverflowRecord"], lines.dropFirst(2)) {
+            let fqName = "lib." + name
+            let context = try compileWithCurrentMetadata(
+                [MetadataRecord(kind: .function, mangledName: name, fqName: fqName, arity: 0)],
+                recordBodies: [Data(body.utf8)],
+                moduleName: "ForgedArityApp" + name, demand: fqName
+            )
+            assertArityDiagnosticCount(1, in: context)
+        }
 
         let functionContext = try compileWithCurrentMetadata(
             [MetadataRecord(kind: .function, mangledName: "HugeFunctionType", fqName: "lib.HugeFunctionType", arity: 0)],
