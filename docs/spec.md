@@ -751,7 +751,7 @@ named 引数は `name=` を保持する。literal だけの連結は従来どお
 `\uXXXX` で表す一個の regular literal に畳み込む。識別子や template を含む式は畳み込まない。
 
 literal decoder は canonical raw の内容に含まれる引用符を保存する。旧 token 再構成の追加引用符は
-raw の実際の引用符と区別できない場合があるため、旧表現の復号には明示的な representation 指定を使う。
+raw の実際の引用符と区別できない場合があるため、旧表現を推測して取り除く処理は行わない。
 project `.kklib` の引数付き annotation entry は `literalFormat:canonical` を必須とする。
 引数なしの entry はマーカーなしでも有効。マーカーのない旧表現の引数を含む record は
 読み込み時に KSWIFTK-LIB-0024 で拒否し、現行コンパイラでの再生成を求める。

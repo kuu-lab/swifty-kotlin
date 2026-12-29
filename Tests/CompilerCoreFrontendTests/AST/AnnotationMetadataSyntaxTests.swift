@@ -239,15 +239,13 @@ struct AnnotationStringMetadataTests {
     }
 
     @Test(arguments: [
-        (#"""abc"""#, "abc", false),
-        (#"$$""abc"$$""#, "abc", false),
-        (#"$$"$$""#, "", false),
-        (#"""""A\nB"""""#, #"A\nB"#, true),
-        (#"$$""""A\nB"$$""""#, #"A\nB"#, true),
-        (#"$$"""$$""""#, "", true),
+        (#"""abc"""#, #""abc""#, false),
+        (#"$$"$$""#, "$$", false),
+        (#"$$"""$$""""#, "$$", true),
+        (#""""""quoted""""""#, #"""quoted"""#, true),
     ])
-    func legacyTokenTextRequiresExplicitProvenance(value: String, expected: String, isRaw: Bool) throws {
-        let extraction = try #require(extractKotlinStringLiteralContent(value, representation: .legacyAnnotationTokens))
+    func canonicalLiteralNeverGuessesLegacyProvenance(value: String, expected: String, isRaw: Bool) throws {
+        let extraction = try #require(extractKotlinStringLiteralContent(value))
         #expect(extraction.content == expected)
         #expect(extraction.isRaw == isRaw)
     }
