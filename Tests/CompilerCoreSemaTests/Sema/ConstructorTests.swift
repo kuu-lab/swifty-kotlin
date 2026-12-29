@@ -180,7 +180,7 @@ struct ConstructorLambdaExpectedTypeTests {
             class Local : Base({ it + offset })
         }
         """
-        let ctx = try semaContext(from: [source], includeStdlib: true)
+        let ctx = try semaContext(from: [source], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         #expect(!sema.bindings.constructorDelegationTargets.isEmpty)
