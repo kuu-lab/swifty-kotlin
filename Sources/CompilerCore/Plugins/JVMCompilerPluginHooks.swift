@@ -170,6 +170,17 @@ enum JVMFrameworkClasspathExposureRules {
         try firstLoweredCall { try $0.lowerJVMCall(context) }
     }
 
+    static func facadeBindingFacts(_ method: JVMForeignMethod, in classpath: JVMClasspathIndex) -> JVMClasspathPluginBindingFacts {
+        ComposePlugin.facadeBindingFacts(method, in: classpath)
+    }
+
+    static func candidateBinding(classpath: JVMClasspathIndex, site: SourceRange, name: String, names: [String?],
+                                 signature: FunctionSignature, descriptorTypes: [JVMValueType], sema: SemaModule,
+                                 ctx: CompilationContext) -> JVMClasspathPluginCandidateBinding {
+        ComposePlugin.candidateBinding(classpath: classpath, site: site, name: name, names: names,
+            signature: signature, descriptorTypes: descriptorTypes, sema: sema, ctx: ctx)
+    }
+
     /// Preserve the same ordered first-handled result, including a handled
     /// call whose value is nil. An error stops dispatch immediately.
     static func firstLoweredCall(

@@ -16,14 +16,14 @@ final class JVMClasspathIndex {
     var importedDefaultMethods: [SymbolID: JVMForeignMethod] = [:]
     var importedValueParameterConstructors: [SymbolID: (bridge: JVMForeignMethod, defaults: JVMForeignMethod?)] = [:]
     var importedConstructorDefaults: [SymbolID: JVMForeignMethod] = [:]
-    var importedComposableParameters: [SymbolID: Set<Int>] = [:]
     var importedTopLevelGetters: [SymbolID: JVMForeignMethod] = [:]
     private var kotlinFacadeMethods: [FileID: [JVMForeignMethod]] = [:]
     private var facadeMethodsByRange: [SourceRange: JVMForeignMethod] = [:]
     private var kotlinFacadeGetters: [FileID: [JVMForeignMethod]] = [:]
-    var composeStaticContracts: [FileID: (method: JVMForeignMethod, composable: JVMCompose.ImportedCall?)] = [:]
-    var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] = [:]
-    var importedComposableSymbols: Set<SymbolID> = []
+    let pluginBindings = JVMClasspathPluginBindings()
+    var importedComposableParameters: [SymbolID: Set<Int>] { pluginBindings.callbackParameters }
+    var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] { pluginBindings.importedCalls }
+    var importedComposableSymbols: Set<SymbolID> { pluginBindings.composableSymbols }
     private var pluginFileState: [JVMPluginFileStateKey: FileID] = [:]
 
     func pluginFile(for key: JVMPluginFileStateKey) -> FileID? {
@@ -1648,9 +1648,7 @@ final class JVMClasspathIndex {
         JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
             JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
         )
-        let projectedComposeMethods = Set(composeStaticContracts.values.map { entry in
-            entry.method.owner + "." + entry.method.name + entry.method.descriptor
-        })
+        let projectedMethods = pluginBindings.projectedMethodKeys
         let neededLazy = lazyClassNames.isEmpty ? nil : referencedLazyClasses(
             into: ctx, covered: covered, additionalRoots: requiredLazyClassNames
         )
@@ -1695,7 +1693,7 @@ final class JVMClasspathIndex {
             var source = package.isEmpty ? "" : "package \(package)\n"
             let own = info.methods.filter(isExposed)
             let statics = own.filter {
-                $0.isStatic && !projectedComposeMethods.contains($0.owner + "." + $0.name + $0.descriptor)
+                $0.isStatic && !projectedMethods.contains($0.owner + "." + $0.name + $0.descriptor)
             }
             let topLevelProperties = info.kotlinTopLevelProperties.filter {
                 !isContextIsActive($0.source, $0.getter)
@@ -2682,7 +2680,7 @@ final class JVMClasspathIndex {
                 // Projected Compose declarations can name a scope that the app
                 // only uses as an implicit lambda receiver, so scan their
                 // identifiers as well as fully qualified signature types.
-                if composeStaticContracts[file] == nil { continue }
+                if !pluginBindings.containsProjectedSource(file) { continue }
             }
             var identifiers = Set<String>()
             for match in Self.identifierPattern.matches(in: text, range: range) {
@@ -3263,10 +3261,9 @@ final class JVMClasspathIndex {
         guard let site = symbol.declSite, symbol.kind == .function || symbol.kind == .constructor,
               let signature = sema.symbols.functionSignatureIfKnown(for: symbol.id) else { return }
         let name = symbol.kind == .constructor ? "<init>" : ctx.interner.resolve(symbol.name)
-        if let contract = composeStaticContracts[site.start.file], symbol.kind == .function {
-            methods[symbol.id] = contract.method
-            importedComposeCalls[symbol.id] = contract.composable
-            if contract.composable?.hasExtensionReceiver == true { extensionSymbols.insert(symbol.id) }
+        if symbol.kind == .function, let projection = pluginBindings.projectedCall(file: site.start.file, symbol: symbol.id) {
+            methods[symbol.id] = projection.method
+            if projection.hasExtensionReceiver { extensionSymbols.insert(symbol.id) }
             return
         }
         if name == "setContent", sourceClasses[site.start.file]?.name == Self.composeView,
@@ -3303,9 +3300,7 @@ final class JVMClasspathIndex {
             if method.kotlinSuspendFunction == nil {
                 importedDefaultMethods[symbol.id] = defaultArgumentMethod(for: method, in: info)
             }
-            if hasComposableLambdaFactory, let function = method.kotlinFunction {
-                importedComposableParameters[symbol.id] = function.composableParameters
-            }
+            pluginBindings.record(JVMFrameworkClasspathExposureRules.facadeBindingFacts(method, in: self), for: symbol.id)
             return
         }
         let receiverTypes = isExtension ? signature.receiverType.map { [$0] } ?? [] : []
@@ -3437,66 +3432,28 @@ final class JVMClasspathIndex {
             }
         }
         let names = signature.valueParameterSymbols.map { sema.symbols.symbol($0).map { ctx.interner.resolve($0.name) } }
-        let stubCallbacks = hasComposableLambdaFactory ? composableStubParameters(at: site, in: ctx) : []
-        if !staticMember {
-            let composeMethods = candidates.filter {
-                !$0.isStatic && $0.sourceName == name && $0.kotlinComposeABI != nil
-                    && $0.kotlinFunction?.parameters.map(\.name) == names
-                    && matchesComposeMemberStub(
-                        $0, sourceName: name, sourceTypes: signature.parameterTypes,
-                        composableParameters: stubCallbacks, sema: sema, ctx: ctx
-                    )
-                    && zip($0.parameters, descriptorTypes).allSatisfy { $0.descriptor == $1.descriptor
-                        || $0.referenceName?.hasPrefix("kotlin/jvm/functions/Function") == true
-                            && $1.referenceName?.hasPrefix("kotlin/jvm/functions/Function") == true }
+        let pluginBinding = JVMFrameworkClasspathExposureRules.candidateBinding(
+            classpath: self, site: site, name: name, names: names, signature: signature,
+            descriptorTypes: descriptorTypes, sema: sema, ctx: ctx
+        )
+        if !staticMember, let selection = pluginBinding.selectMember(from: candidates) {
+            let method = selection.method
+            methods[symbol.id] = method
+            pluginBindings.record(selection.facts, for: symbol.id)
+            if selection.requiresDefaults, signature.valueParameterHasDefaultValues.contains(true) {
+                importedDefaultMethods[symbol.id] = defaultArgumentMethod(for: method, in: classes[method.owner] ?? info)
             }
-            if composeMethods.count == 1, let method = composeMethods.first {
-                methods[symbol.id] = method
-                if hasComposableLambdaFactory, let function = method.kotlinFunction {
-                    importedComposableParameters[symbol.id] = function.composableParameters
-                }
-                return
-            }
-            let callbackMembers = stubCallbacks.isEmpty ? [] : candidates.filter {
-                let function = kotlinFunction($0)
-                let matchesLoweredCallbacks = function?.receiver != nil
-                    || composeCallbackParameters($0, descriptorTypes: descriptorTypes) == stubCallbacks
-                return $0.sourceName == name && $0.kotlinFunction?.composableParameters == stubCallbacks
-                    && matchesLoweredCallbacks
-                    && $0.matchesComposeCallbackMember(parameters: descriptorTypes, names: names)
-                    && matchesComposableCallbackTypes(
-                        $0, sourceTypes: signature.parameterTypes, callbackParameters: stubCallbacks, sema: sema, ctx: ctx
-                    )
-            }
-            if callbackMembers.count == 1, let method = callbackMembers.first {
-                methods[symbol.id] = method
-                importedComposableParameters[symbol.id] = method.kotlinFunction?.composableParameters ?? []
-                if signature.valueParameterHasDefaultValues.contains(true) {
-                    importedDefaultMethods[symbol.id] = defaultArgumentMethod(for: method, in: classes[method.owner] ?? info)
-                }
-                return
-            }
+            return
         }
         guard let method = candidates.first(where: {
-            let callbackParameters = composeCallbackParameters($0, descriptorTypes: descriptorTypes)
-            let declaredCallbacks = callbackParameters ?? $0.kotlinFunction?.composableParameters ?? []
-            let callbackTypesMatch = stubCallbacks.isEmpty || matchesComposableCallbackTypes(
-                $0, sourceTypes: signature.parameterTypes, callbackParameters: stubCallbacks, sema: sema, ctx: ctx
-            )
+            let match = pluginBinding.matchOrdinaryCandidate($0)
             return $0.kotlinFunction?.mangledMemberParameterDescriptors == nil
-                && declaredCallbacks == stubCallbacks && callbackTypesMatch
+                && match.eligible
                 && memberSourceName(for: $0) == name && ($0.kotlinSuspendFunction != nil) == signature.isSuspend
-                && ($0.descriptor.hasPrefix(descriptor)
-                    || isComposeMemberCall($0, descriptorTypes: descriptorTypes)
-                    || callbackParameters == stubCallbacks && !stubCallbacks.isEmpty
-                    || $0.matchesComposeCallbackMember(parameters: descriptorTypes, names: names))
+                && ($0.descriptor.hasPrefix(descriptor) || pluginBinding.matchesAlternateABI($0, callbackParameters: match.callbackParameters))
                 && ($0.isStatic == staticMember || info.isKotlinObject)
         }) else { return }
-        if isComposeMemberCall(method, descriptorTypes: descriptorTypes) {
-            importedComposableSymbols.insert(symbol.id)
-        } else if let callbacks = composeCallbackParameters(method, descriptorTypes: descriptorTypes) {
-            importedComposableParameters[symbol.id] = callbacks
-        }
+        pluginBindings.record(pluginBinding.ordinaryFacts(for: method), for: symbol.id)
         if let logical = method.logicalSuspendMethod {
             // The call IR holds the logical signature. Coroutine lowering
             // restores the classfile ABI and supplies its own continuation.
@@ -3558,7 +3515,7 @@ final class JVMClasspathIndex {
         let foreignFiles = declarationFiles
         classpathStubFiles = foreignFiles
         facadeMethodsByRange = [:]
-        importedComposableSymbols = []
+        pluginBindings.resetEagerSymbols()
         if let ast = ctx.ast {
             for file in ast.files {
                 if let getters = kotlinFacadeGetters[file.fileID] {
@@ -3676,36 +3633,6 @@ final class JVMClasspathIndex {
         }
         return nil
     }
-    private func composableStubParameters(at site: SourceRange, in ctx: CompilationContext) -> Set<Int> {
-        guard let ast = ctx.ast, let file = ast.file(for: site.start.file) else { return [] }
-        func function(in declarations: [DeclID]) -> FunDecl? {
-            for declaration in declarations {
-                switch ast.arena.decl(declaration) {
-                case let .funDecl(function) where function.range == site:
-                    return function
-                case let .classDecl(owner):
-                    let children = owner.memberFunctions + owner.nestedClasses + owner.nestedObjects
-                    if let found = function(in: children + [owner.companionObject].compactMap { $0 }) { return found }
-                case let .interfaceDecl(owner):
-                    let children = owner.memberFunctions + owner.nestedClasses + owner.nestedObjects
-                    if let found = function(in: children + [owner.companionObject].compactMap { $0 }) { return found }
-                case let .objectDecl(owner):
-                    if let found = function(in: owner.memberFunctions + owner.nestedClasses + owner.nestedObjects) { return found }
-                default:
-                    continue
-                }
-            }
-            return nil
-        }
-        guard let stub = function(in: file.topLevelDecls) else { return [] }
-        return Set(stub.valueParams.indices.filter { index in
-            stub.valueParams[index].type.map { type in
-                ComposePlugin.typeRefHasAnnotation(type, arena: ast.arena) {
-                    ComposePlugin.isComposableAnnotation($0.name, allowShort: true)
-                }
-            } ?? false
-        })
-    }
     static func type(_ id: TypeID, sema: SemaModule, ctx: CompilationContext) throws -> JVMValueType {
         switch sema.types.kind(of: id) {
         case let .intersection(parts):
@@ -3816,7 +3743,6 @@ private extension JVMForeignMethod {
         return method
     }
 
-    var sourceName: String { kotlinFunction?.name ?? kotlinSuspendFunction?.name ?? kotlinCollisionSourceName ?? name }
     var sourceResult: JVMValueType { kotlinSuspendFunction?.result ?? result }
     var sourceParameters: [JVMValueType] {
         kotlinSuspendFunction == nil ? parameters : Array(parameters.dropLast())
