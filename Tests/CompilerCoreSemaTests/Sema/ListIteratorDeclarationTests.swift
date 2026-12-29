@@ -43,7 +43,10 @@ struct ListIteratorDeclarationTests {
             }
             fun user(value: UserIterable): Int = value.iterator()
             """
-        try withTemporaryFile(contents: source) { path in
+        // Source-free mode does not declare the IllegalStateException subtype;
+        // use its actual available Throwable contract for the compatibility row.
+        let input = includeStdlib ? source : source.replacingOccurrences(of: "IllegalStateException", with: "Throwable")
+        try withTemporaryFile(contents: input) { path in
             let ctx = makeCompilationContext(
                 inputs: [path], includeStdlib: includeStdlib, allowDefaultStdlibLibrary: false
             )
