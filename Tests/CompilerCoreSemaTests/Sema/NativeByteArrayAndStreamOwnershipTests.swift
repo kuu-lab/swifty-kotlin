@@ -342,6 +342,18 @@ struct InputStreamCopyToSourceOwnershipTests {
             }
             #expect(linkedCalls.count == (bundled ? 1 : 3))
             #expect(linkedCalls.allSatisfy { $0.arguments.count == 3 && $0.thrown })
+            if !target.isWasm {
+                for function in functions {
+                    for instruction in function.body {
+                        guard case let .call(_, name, _, result?, _, _, _, _) = instruction,
+                              ctx.interner.resolve(name) == "__kk_input_stream_copyTo" else { continue }
+                        #expect(function.body.contains { next in
+                            guard case let .call(_, callee, arguments, _, _, _, _, _) = next else { return false }
+                            return ctx.interner.resolve(callee) == "kk_unbox_long_static" && arguments == [result]
+                        })
+                    }
+                }
+            }
             if bundled {
                 let constant = try #require(sema.symbols.lookup(fqName: ["kotlin", "io", "DEFAULT_BUFFER_SIZE"].map(ctx.interner.intern)))
                 #expect(sema.symbols.constValueExprKind(for: constant) == .intLiteral(8192))
