@@ -197,7 +197,8 @@ extension CallTypeChecker {
             } else if request.knownNames.sequenceExcludedCollectionHOFNames.contains(request.calleeName) {
                 return false
             }
-            if isMapReceiver, !request.knownNames.mapCollectionHOFNames.contains(request.calleeName) {
+            // Map HOFs are owned by ordinary declarations.
+            if isMapReceiver {
                 return false
             }
             // sortedArrayWith is declared only for arrays. Other receivers
@@ -295,7 +296,6 @@ extension CallTypeChecker {
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
                 || (request.calleeName == request.knownNames.reduce && isIterableReceiver && isPrimitiveOperatorReducerReference))
-            && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
             // KUU-1432: every destination HOF takes exactly two arguments
             // (destination + lambda). The destination arm below only handles
@@ -376,8 +376,6 @@ extension CallTypeChecker {
         if let inferredType = flow.inferGenericOnEachSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferCollectionHOFSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-
         if flow.didReturnNil { return nil }
 
         // KSP-499 Stage 3: a real bundled/user Kotlin declaration for this
