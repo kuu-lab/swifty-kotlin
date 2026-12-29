@@ -811,7 +811,7 @@ extension JVMFunctionBuilder {
             return try constant(literal, program.expressionType(id))
         }
         guard let method = program.textLibraryProperties[symbol] ?? context.jvmImports?.importedTopLevelGetters[symbol] else { return nil }
-        if method.annotations.contains(where: { $0.descriptor == "Landroidx/compose/runtime/Composable;" }) {
+        if ComposePlugin.hasJVMComposableAnnotation(method.annotations) {
             guard let composer = activeComposer else { throw fail("JVM @Composable property getters require an active Composer.", id) }
             guard activeRegions.isEmpty else { throw fail("JVM @Composable calls are unsupported inside a try expression.", id) }
             let maskCount = method.parameters.reversed().prefix(while: { $0 == .int }).count
