@@ -247,6 +247,17 @@ extension LoweringPassRegressionTests {
                           callee == memberRegisterName else { return false }
                     return arguments.first == kclass
                 }
+                // Constructor registration is forbidden even in a second initializer
+                // which creates this KClass but registers no members.
+                let constructorCalls = function.body.filter { instruction in
+                    guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                          callee == ctorCreateName else { return false }
+                    return (arguments.indices.contains(6) && arguments[6] == kclass)
+                        || !memberCalls.isEmpty
+                }
+                if !constructorCalls.isEmpty {
+                    ctorCallsByOwner[ownerSymbol, default: 0] += constructorCalls.count
+                }
                 guard !memberCalls.isEmpty else { continue }
                 #expect(function.body.filter { instruction in
                     if case let .call(_, callee, _, _, _, _, _, _) = instruction { return callee == memberRegisterName }
@@ -259,8 +270,6 @@ extension LoweringPassRegressionTests {
                     guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction
                     else { continue }
                     switch callee {
-                    case ctorCreateName:
-                        ctorCallsByOwner[ownerSymbol, default: 0] += 1
                     case registerSuperName:
                         let target = arguments.dropFirst().first.flatMap { literalByExpr[$0] }
                         superTargetsByOwner[ownerSymbol, default: []].append(target ?? -1)
