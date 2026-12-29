@@ -1,3 +1,4 @@
+private let legacyRegexReplaceLambdaLinkName = "__kk_regex_replace_lambda"
 
 extension CallTypeChecker {
     struct MemberCallInferenceRequest {
@@ -61,12 +62,36 @@ extension CallTypeChecker {
         }
     }
 
+    /// Compatibility preference for imported Regex callback bridge metadata.
+    /// Both ordinary and extension-retry paths must retain the same rule.
+    func preferLegacyRegexStringBridge(
+        _ candidates: [SymbolID],
+        request: MemberCallInferenceRequest,
+        argTypes: [TypeID],
+        preparedArgs: PreparedCallArguments
+    ) -> [SymbolID] {
+        let sema = request.sema
+        guard request.calleeStr == "replace",
+              request.args.count == 2,
+              sema.types.makeNonNullable(argTypes[0]) == sema.types.stringType,
+              preparedArgs.lambdaLiteralIndices.contains(1),
+              case let .functionType(lambdaType) = sema.types.kind(
+                  of: sema.types.makeNonNullable(preparedArgs.argTypes[1])
+              ),
+              sema.types.isSubtype(lambdaType.returnType, sema.types.stringType)
+        else { return candidates }
+        let legacy = candidates.filter {
+            sema.symbols.externalLinkName(for: $0) == legacyRegexReplaceLambdaLinkName
+        }
+        return legacy.isEmpty ? candidates : legacy
+    }
+
     func markRegexReplaceLambdaIfNeeded(
         chosenCallee: SymbolID,
         args: [CallArgument],
         ctx: TypeInferenceContext
     ) {
-        guard ctx.sema.symbols.externalLinkName(for: chosenCallee) == "__kk_regex_replace_lambda",
+        guard ctx.sema.symbols.externalLinkName(for: chosenCallee) == legacyRegexReplaceLambdaLinkName,
               args.count == 2,
               let lambdaExpr = ctx.ast.arena.expr(args[1].expr),
               lambdaExpr.isLambdaOrCallableRef
