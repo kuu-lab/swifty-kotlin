@@ -171,6 +171,7 @@ extension LLVMCAPIBindings {
                 }
                 continue
             }
+            _ = CompilerImageIdentity.imagesBeforeLLVM
             guard let handle = dlopen(libraryPath, RTLD_NOW | RTLD_LOCAL) else {
                 let message = dlerror().map { String(cString: $0) } ?? "unknown dlopen error"
                 FileHandle.standardError.write(Data(
