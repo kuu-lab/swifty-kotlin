@@ -410,11 +410,13 @@ extension DataFlowSemaPhase {
                 ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
             )
         }
-        let dispatcherMembers = coroutineMemberRows(of: dispatcherSymbol, type: dispatcherType, symbols: symbols, interner: interner)
-        dispatcherMembers.fn(
-            "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
-            ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
-        )
+        if !bundledIndex.contains(ownerFQName: context.coroutinesPkg + [interner.intern("CoroutineDispatcher")], name: interner.intern("plus"), arity: 1) {
+            let dispatcherMembers = coroutineMemberRows(of: dispatcherSymbol, type: dispatcherType, symbols: symbols, interner: interner)
+            dispatcherMembers.fn(
+                "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
+                ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
+            )
+        }
         let coroutineExceptionHandlerMembers = coroutineMemberRows(of: coroutineExceptionHandlerSymbol, type: coroutineExceptionHandlerType, symbols: symbols, interner: interner)
         coroutineExceptionHandlerMembers.fn(
             "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],

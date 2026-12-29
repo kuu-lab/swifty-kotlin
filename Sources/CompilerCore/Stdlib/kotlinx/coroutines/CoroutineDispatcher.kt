@@ -33,6 +33,9 @@ public abstract class CoroutineDispatcher :
     @KsSymbolName("kk_continuation_interceptor_intercept_continuation")
     public final override external fun <T> interceptContinuation(continuation: Continuation<T>): Continuation<T>
 
+    @KsSymbolName("kk_context_plus")
+    public override external operator fun plus(context: CoroutineContext): CoroutineContext
+
     /** Dispatches a runnable. The default implementation uses the shared pool. */
     public open override fun dispatch(context: CoroutineContext, block: Runnable) {
         __dispatcherDefaultExecute(block)
