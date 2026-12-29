@@ -86,6 +86,10 @@ func runtimeElementKeyHash(_ value: Int, into hasher: inout Hasher, depth: Int =
     // evaluated twice) must hash identically. Without this branch they fell
     // through to the identity hash below and corrupted hashed collections
     // (KUU-3691: nondeterministic "Duplicate keys" fatal in Set/Dictionary).
+    if let original = tryCast(pointer, to: RuntimeFunctionValueBox.self)?.forwardedOriginal, original != 0 {
+        runtimeElementKeyHash(original, into: &hasher, depth: depth + 1)
+        return
+    }
     if let callableHash = runtimeCallableReferenceHashCode(value) {
         hasher.combine(17)
         hasher.combine(callableHash)
