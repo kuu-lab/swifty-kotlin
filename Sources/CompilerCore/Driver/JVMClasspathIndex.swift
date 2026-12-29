@@ -2540,8 +2540,6 @@ final class JVMClasspathIndex {
         "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
         "java/io/BufferedReader", "java/io/BufferedWriter",
         "java/io/Reader", "java/io/SequenceInputStream", "java/io/Writer",
-        // java.lang compatibility anchors.
-        "java/lang/ClassLoader",
         // java.util anchor from the String/Char stub registrations.
         "java/util/Locale",
         // java.util.concurrent.atomic scalar/reference/array family

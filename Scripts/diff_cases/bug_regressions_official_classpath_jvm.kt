@@ -36,6 +36,17 @@ private fun <T> observeTypeCastException(value: T) {
     println(text)
 }
 
+private fun caseClassLoaderFromJDK() {
+    val loader = java.lang.ClassLoader.getSystemClassLoader()
+    println(loader.getResource("java/lang/Object.class") != null)
+    val stream = loader.getResourceAsStream("java/lang/Object.class")
+    println(stream != null)
+    if (stream != null) {
+        println(stream.read())
+        stream.close()
+    }
+}
+
 private fun caseTypeCastException() {
     try {
         throw TypeCastException("bad type cast")
@@ -185,4 +196,6 @@ fun main() {
     caseIncDecCallableReferencesUseRuntimeFacades()
     println("[char_inc_dec_operators_use_bundled_stdlib]")
     caseCharIncDecOperatorsUseBundledStdlib()
+    println("[class_loader_from_jdk]")
+    caseClassLoaderFromJDK()
 }
