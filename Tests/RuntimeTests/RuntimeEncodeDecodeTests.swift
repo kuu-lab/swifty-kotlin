@@ -63,22 +63,6 @@ struct RuntimeEncodeDecodeTests {
         return registerRuntimeObject(box)
     }
 
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        var length = 0
-        var byteCount = 0
-        var hash = 0
-        let data = runtimeRegisterFlatString(
-            value,
-            outLength: &length,
-            outByteCount: &byteCount,
-            outHash: &hash
-        )
-        return body(data.map { UnsafePointer($0) }, length, byteCount, hash)
-    }
-
     private func makeArrayRaw(_ elements: [Int]) -> Int {
         let box = RuntimeArrayBox(length: elements.count)
         box.elements = elements
@@ -119,7 +103,7 @@ struct RuntimeEncodeDecodeTests {
 
     @Test func encodedArraysRetainByteArrayIdentity() {
         for text in ["Aé", ""] {
-            withFlatString(text) { data, length, byteCount, hash in
+            withRuntimeTestRegisteredFlatString(text) { data, length, byteCount, hash in
                 let arrays = [
                     __kk_string_toByteArray_flat(data, length, byteCount, hash),
                     __kk_string_encodeToByteArray_flat(data, length, byteCount, hash),
@@ -140,7 +124,7 @@ struct RuntimeEncodeDecodeTests {
 
     @Test
     func testEncodeToByteArrayASCII() {
-        withFlatString("Hello") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("Hello") { data, length, byteCount, hash in
             let result = __kk_string_encodeToByteArray_flat(data, length, byteCount, hash)
             let elements = extractListElements(result)
             // "Hello" -> [72, 101, 108, 108, 111]
@@ -152,7 +136,7 @@ struct RuntimeEncodeDecodeTests {
 
     @Test
     func testEncodeToByteArrayNonASCII() {
-        withFlatString("\u{00E9}") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("\u{00E9}") { data, length, byteCount, hash in
             let result = __kk_string_encodeToByteArray_flat(data, length, byteCount, hash)
             let elements = extractListElements(result)
             #expect(elements == [-61, -87])
@@ -163,7 +147,7 @@ struct RuntimeEncodeDecodeTests {
 
     @Test
     func testEncodeToByteArrayMatchesToByteArray() {
-        withFlatString("test123") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("test123") { data, length, byteCount, hash in
             let encode = __kk_string_encodeToByteArray_flat(data, length, byteCount, hash)
             let toByte = __kk_string_toByteArray_flat(data, length, byteCount, hash)
             #expect(runtimeListBox(from: toByte) == nil)
@@ -179,7 +163,7 @@ struct RuntimeEncodeDecodeTests {
     func defaultUTF8EncodingUsesJDKReplacementForIsolatedSurrogates() {
         let source = runtimeKotlinStringFromUTF16CodeUnits([0xD800, 65, 0xD83D, 0xDE00, 0xDC00])
         let expected = [63, 65, -16, -97, -104, -128, 63]
-        withFlatString(source) { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString(source) { data, length, byteCount, hash in
             // Default whole and source-backed range APIs must agree with
             // explicit UTF-8 charset handling, not insert three-byte U+FFFD.
             #expect(extractListElements(__kk_string_toByteArray_flat(data, length, byteCount, hash)) == expected)
@@ -201,7 +185,7 @@ struct RuntimeEncodeDecodeTests {
 
     @Test
     func testFlatStringEncodeToByteArrayRuntimeAPIsUseFlattenedStringFields() {
-        withFlatString("H\u{00E9}") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("H\u{00E9}") { data, length, byteCount, hash in
             let expected = [72, -61, -87]
             #expect(
                 extractListElements(__kk_string_toByteArray_flat(data, length, byteCount, hash)) == expected
@@ -211,20 +195,20 @@ struct RuntimeEncodeDecodeTests {
             )
         }
 
-        withFlatString("Hello") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("Hello") { data, length, byteCount, hash in
             #expect(
                 extractListElements(__kk_string_encodeToByteArray_range_flat(data, length, byteCount, hash, 1, 4)) == [101, 108, 108]
             )
         }
 
-        withFlatString("A\u{00E9}") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("A\u{00E9}") { data, length, byteCount, hash in
             let charsetBytes = __kk_string_toByteArray_charset_flat(data, length, byteCount, hash, __kk_charset_us_ascii())
             #expect(runtimeListBox(from: charsetBytes) == nil)
             #expect(runtimeArrayBox(from: charsetBytes) != nil)
             #expect(extractListElements(charsetBytes) == [65, 63])
         }
 
-        withFlatString("AB") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("AB") { data, length, byteCount, hash in
             #expect(
                 extractListElements(
                     __kk_string_encodeToByteArray_charset_flat(data, length, byteCount, hash, __kk_charset_utf_16be())
@@ -257,7 +241,7 @@ struct RuntimeEncodeDecodeTests {
     @Test
     func testRoundTripUTF8() {
         let original = "Hello, World! \u{1F600}" // includes emoji (4-byte UTF-8)
-        withFlatString(original) { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString(original) { data, length, byteCount, hash in
             let encoded = __kk_string_encodeToByteArray_flat(data, length, byteCount, hash)
             let decoded = __kk_bytearray_decodeToString(encoded)
             #expect(extractSwiftString(decoded) == original)
@@ -302,7 +286,7 @@ struct RuntimeEncodeDecodeTests {
 
     @Test
     func testEncodeToByteArrayEmptyString() {
-        withFlatString("") { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString("") { data, length, byteCount, hash in
             let result = __kk_string_encodeToByteArray_flat(data, length, byteCount, hash)
             #expect(extractListElements(result) == [])
         }
