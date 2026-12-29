@@ -986,7 +986,7 @@ extension ControlFlowLowerer {
             instructions: &instructions
         )
         let usesListIterator = loopBinding.iteratorCall.map {
-            resolvedLoopCallee(for: $0, sema: sema, interner: interner, fallback: "iterator") == "kk_list_iterator"
+            resolvedLoopCallee(for: $0, sema: sema, interner: interner, fallback: "iterator") == interner.intern("kk_list_iterator")
         } ?? false
         let iteratorID: KIRExprID
         if let iteratorCall = loopBinding.iteratorCall {
