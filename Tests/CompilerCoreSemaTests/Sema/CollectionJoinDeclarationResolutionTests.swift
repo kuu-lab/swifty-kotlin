@@ -75,7 +75,7 @@ struct CollectionJoinDeclarationResolutionTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.filter { $0.severity == .error })")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        var selected: Set<SymbolID> = []
+        var selected: [(range: SourceRange, callee: SymbolID)] = []
         var bundledCount = 0
         var userCount = 0
         for index in ast.arena.exprs.indices {
@@ -101,30 +101,35 @@ struct CollectionJoinDeclarationResolutionTests {
             #expect(sema.bindings.exprType(for: id) == (safe ? sema.types.makeNullable(sema.types.stringType) : sema.types.stringType))
             if ctx.sourceManager.origin(of: file) == .user { userCount += 1 }
             else { bundledCount += 1 }
-            selected.insert(chosen)
+            selected.append((range, chosen))
         }
         #expect(bundledCount == 11)
         #expect(userCount == 1)
 
         let kir = try #require(ctx.kir)
-        let defaultSymbols = Set(selected.map { SyntheticSymbolScheme.defaultStubSymbol(for: $0) })
-        let userJoinCalls = kir.arena.declarations.flatMap { decl -> [(SymbolID?, Bool)] in
+        var loweredCount = 0
+        for decl in kir.arena.declarations {
             guard case let .function(fn) = decl,
                   let range = fn.sourceRange, ctx.sourceManager.origin(of: range.start.file) == .user
-            else { return [] }
-            return fn.body.compactMap { instruction in
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { return nil }
-                switch ctx.interner.resolve(callee) {
-                case "joinToString": return (symbol, false)
-                case "joinToString$default": return (symbol, true)
-                default: return nil
+            else { continue }
+            for instruction in fn.body {
+                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { continue }
+                let spelling = ctx.interner.resolve(callee)
+                guard spelling == "joinToString" || spelling == "joinToString$default" else { continue }
+                loweredCount += 1
+                let candidates = selected.filter { call in
+                    range.start.file == call.range.start.file
+                        && range.start.offset <= call.range.start.offset
+                        && call.range.end.offset <= range.end.offset
                 }
+                #expect(candidates.count == 1)
+                let chosen = try #require(candidates.first?.callee)
+                let expected = spelling == "joinToString$default"
+                    ? SyntheticSymbolScheme.defaultStubSymbol(for: chosen) : chosen
+                #expect(symbol == expected)
             }
         }
-        #expect(userJoinCalls.count == 12)
-        #expect(userJoinCalls.allSatisfy { symbol, usesDefaults in
-            symbol.map { (usesDefaults ? defaultSymbols : selected).contains($0) } == true
-        })
+        #expect(loweredCount == 12)
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.filter { $0.severity == .error })")
         #expect(KIRVerifier.verify(module: kir, symbols: sema.symbols, interner: ctx.interner).isEmpty)
