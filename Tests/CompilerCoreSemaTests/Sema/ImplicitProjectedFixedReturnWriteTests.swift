@@ -105,4 +105,61 @@ struct ImplicitProjectedFixedReturnWriteTests {
             #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.parameterTypes.isEmpty == true)
         }
     }
+
+    @Test
+    func projectedReceiverKeepsLocalShadowAndOverloadedReadableFactoryBindings() throws {
+        let ctx = try kirContext(from: """
+            interface Read<out E>
+            class IntRead: Read<Int>
+            class EmptyRead: Read<Nothing>
+            class Sink<T> { fun put(source: Read<T>): Boolean = false }
+            fun produce(): Read<Int> = IntRead()
+            fun overloaded(): Read<Nothing> = EmptyRead()
+            fun overloaded(tag: Int = 0): Read<Int> = IntRead()
+            fun Sink<out Int>.overloadedProjected(): Boolean = put(overloaded())
+            fun Sink<out Int>.localFixed(): Boolean {
+                fun produce(): Read<Nothing> = EmptyRead()
+                return put(produce())
+            }
+            class FactoryHost {
+                fun produce(): Read<Nothing> = EmptyRead()
+                fun Sink<out Int>.memberFactory(): Boolean = put(produce())
+            }
+            """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var factoryCount = 0
+        var putCount = 0
+        for (id, binding) in sema.bindings.callBindings {
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  let chosen = sema.symbols.symbol(binding.chosenCallee),
+                  let name = chosen.fqName.last.map(ctx.interner.resolve)
+            else { continue }
+            if name == "put" {
+                #expect(chosen.fqName.map(ctx.interner.resolve) == ["Sink", "put"])
+                putCount += 1
+            } else if name == "produce" || name == "overloaded" {
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                #expect(signature.parameterTypes.isEmpty)
+                guard case let .classType(result) = sema.types.kind(of: signature.returnType),
+                      let arg = result.args.first
+                else {
+                    Issue.record("Expected a projected-bottom carrier")
+                    continue
+                }
+                switch arg {
+                case let .invariant(type), let .out(type):
+                    #expect(type == sema.types.nothingType)
+                default:
+                    Issue.record("Expected a concrete bottom type argument")
+                }
+                factoryCount += 1
+            }
+        }
+        #expect(factoryCount == 3)
+        #expect(putCount == 3)
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+    }
 }
