@@ -1,5 +1,8 @@
 import CompilerSyntaxModel
 
+// Internal JVM spelling policy is shared independently of the program builder.
+typealias JVMPortableIdentifier = CompilerSyntaxModel.JVMPortableIdentifier
+
 // Keep import CompilerCore and CompilerCore.<type> source spellings valid.
 public typealias RawInt32ID = CompilerSyntaxModel.RawInt32ID
 public typealias TokenID = CompilerSyntaxModel.TokenID
