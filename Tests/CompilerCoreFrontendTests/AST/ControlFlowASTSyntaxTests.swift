@@ -477,6 +477,29 @@ struct EmptyDoWhileBodyTests {
     }
 
     @Test(arguments: [
+        ("do if (n < 9) while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do for (i in 0 until 2) while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do if (n > 9) n++ else while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do if (n < 9) inner@ while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do @Suppress(\"UNUSED\") while (n < 2) n++\n while (++m < 3)", 1, 1),
+        ("do do n++ while (n < 2)\n while (++m < 3)", 2, 0),
+        ("do for (i in 0 until 2) do n++ while (n < 2)\n while (++m < 3)", 2, 0),
+    ])
+    func nestedDoWhileBodyKeepsBothConditionsAndTheFollowingLoop(
+        statement: String, doWhiles: Int, whiles: Int
+    ) throws {
+        let code = "var n = 0\n var m = 0\n \(statement)\n while (n < 6) n++"
+        for body in [code, "run {\n \(code)\n }"] {
+            let (ast, _) = try buildASTModule(from: "fun demo() { \(body) }", includeStdlib: false)
+            let doWhileCount = ast.arena.exprs.count { if case .doWhileExpr = $0 { true } else { false } }
+            let whileCount = ast.arena.exprs.count { if case .whileExpr = $0 { true } else { false } }
+            #expect(doWhileCount == doWhiles, "\(body)")
+            #expect(whileCount == whiles + 1, "\(body)")
+        }
+    }
+
+    @Test(arguments: [
         ("do while (n++ < 3)", true),
         ("do while (n++ < 3);", true),
         ("do\n /* empty */\n while (n++ < 3)\n n++", true),

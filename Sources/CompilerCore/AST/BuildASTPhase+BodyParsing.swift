@@ -239,6 +239,7 @@ extension BuildASTPhase {
         let startsWithDo = start < kinds.count && kinds[start] == .keyword(.do)
 
         var openers: [Int] = []
+        var openerByCloser: [Int: Int] = [:]
         var nestedLoopKeywords: Set<Int> = []
         var nestedHeaderCloses: Set<Int> = []
         var openDoCount = 0
@@ -248,9 +249,9 @@ extension BuildASTPhase {
             case .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace), .templateExprStart:
                 openers.append(index)
             case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace), .templateExprEnd:
-                guard let opener = openers.popLast(), openers.isEmpty, opener > 0,
-                      kinds[index] == .symbol(.rParen)
-                else { continue }
+                guard let opener = openers.popLast() else { continue }
+                openerByCloser[index] = opener
+                guard openers.isEmpty, opener > 0, kinds[index] == .symbol(.rParen) else { continue }
                 if kinds[opener - 1] == .keyword(.if) || kinds[opener - 1] == .keyword(.for)
                     || nestedLoopKeywords.contains(opener - 1)
                 {
@@ -259,9 +260,10 @@ extension BuildASTPhase {
             case .keyword(.do) where openers.isEmpty:
                 openDoCount += 1
             case .keyword(.while) where openers.isEmpty:
-                let inStatementPosition = index > 0
-                    && (kinds[index - 1] == .keyword(.else) || kinds[index - 1] == .symbol(.at)
-                        || nestedHeaderCloses.contains(index - 1))
+                let head = statementPrefixStart(before: index, kinds: kinds, openerByCloser: openerByCloser)
+                let inStatementPosition = head > 0
+                    && (kinds[head - 1] == .keyword(.else) || nestedHeaderCloses.contains(head - 1)
+                        || (head < index && kinds[head - 1] == .keyword(.do)))
                 if openDoCount == 0 || inStatementPosition {
                     nestedLoopKeywords.insert(index)
                 } else {
@@ -286,6 +288,32 @@ extension BuildASTPhase {
             }
         }
         return (leadingDoClosed, endsWithLoopHeader)
+    }
+
+    private static func statementPrefixStart(
+        before index: Int, kinds: [TokenKind], openerByCloser: [Int: Int]
+    ) -> Int {
+        var head = index
+        while head >= 2 {
+            if kinds[head - 1] == .symbol(.at) {
+                head -= 2
+                continue
+            }
+            var name = head - 1
+            if let opener = openerByCloser[name], opener > 0, kinds[name] != .symbol(.rBrace) {
+                name = opener - 1
+                if kinds[name] == .symbol(.at) {
+                    head = name
+                    continue
+                }
+            }
+            while name >= 2, kinds[name - 1] == .symbol(.dot) {
+                name -= 2
+            }
+            guard name >= 1, kinds[name - 1] == .symbol(.at) else { break }
+            head = name - 1
+        }
+        return head
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {
