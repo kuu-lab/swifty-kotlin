@@ -655,7 +655,6 @@ package struct KnownCompilerNames {
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
-    let mapCollectionHOFNames: Set<InternedString>
     let mutableListOnlyCollectionHOFNames: Set<InternedString>
     let sequenceExcludedCollectionHOFNames: Set<InternedString>
     let iterableMaxFamilyNames: Set<InternedString>
@@ -1552,25 +1551,11 @@ package struct KnownCompilerNames {
             interner.intern("mapKeysTo"),
             interner.intern("mapValuesTo"),
         ])
-        mapCollectionHOFNames = Set([
-            "contains",
-            "maxBy",
-            "minBy",
-            "maxOf",
-            "minOf",
-            "maxOfOrNull",
-            "minOfOrNull",
-        ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "reversed",
-            "reduceRight",
-            "reduceRightIndexed",
-            "reduceRightOrNull",
-            "reduceRightIndexedOrNull",
             "maxOfWith",
             "maxOfWithOrNull",
             "minOfWith",
