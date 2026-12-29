@@ -179,19 +179,17 @@ struct MutableListDispatchContractTests {
         """
         try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: directory.appendingPathComponent("metadata.bin"))
-        let importedContext = makeCompilationContext(inputs: ["unused.kt"], searchPaths: [directory.path], includeStdlib: false)
-        let imported = makeSemaModule()
-        imported.types.symbolTable = imported.symbols
-        let phase = DataFlowSemaPhase()
-        let deferred = phase.loadImportedLibrarySymbols(
-            options: importedContext.options, symbols: imported.symbols, types: imported.types,
-            diagnostics: imported.ctx.diagnostics, interner: imported.interner,
-            importedInlineFunctions: imported.ctx.importedInlineFunctions
-        )
-        phase.applyImportedLibraryDeferredWork(deferred, symbols: imported.symbols, types: imported.types,
-            diagnostics: imported.ctx.diagnostics, interner: imported.interner, bundledIndex: .empty)
+        let input = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
+        let importedContext = makeCompilationContext(inputs: [input], searchPaths: [directory.path], includeStdlib: false)
+        _ = importedContext.sourceManager.addFile(path: input, contents: Data("""
+        fun <T> asIterable(list: MutableList<T>): MutableIterable<T> = list
+        fun <T> iterator(list: MutableList<T>): MutableIterator<T> = list.iterator()
+        """.utf8))
+        try runSema(importedContext)
+        try #require(!importedContext.diagnostics.hasError, "\(importedContext.errorDiagnostics)")
+        let imported = try #require(importedContext.sema)
         func importedSymbol(_ name: String) throws -> SymbolID {
-            try #require(imported.symbols.lookupNominal(fqName: ["kotlin", "collections", name].map(imported.interner.intern)))
+            try #require(imported.symbols.lookupNominal(fqName: ["kotlin", "collections", name].map(importedContext.interner.intern)))
         }
         let list = try importedSymbol("List")
         let collection = try importedSymbol("MutableCollection")
@@ -208,13 +206,10 @@ struct MutableListDispatchContractTests {
         let listType = imported.types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(imported.types.intType)], nullability: .nonNull)))
         let iterableType = imported.types.make(.classType(ClassType(classSymbol: iterable, args: [.invariant(imported.types.intType)], nullability: .nonNull)))
         #expect(imported.types.isSubtype(listType, iterableType))
-        let candidates = TypeCheckHelpers().collectMemberFunctionCandidates(
-            named: imported.interner.intern("iterator"), receiverType: listType,
-            sema: imported.ctx, interner: imported.interner
-        )
-        #expect(candidates.count == 1)
-        #expect(candidates.first.flatMap { imported.symbols.parentSymbol(for: $0) } == iterable)
-        #expect(!imported.ctx.diagnostics.hasError)
+        let ast = try #require(importedContext.ast)
+        let iteratorCall = try #require(memberCallExprIDs(named: "iterator", in: ast, interner: importedContext.interner).first)
+        let binding = try #require(imported.bindings.callBinding(for: iteratorCall))
+        #expect(imported.symbols.parentSymbol(for: binding.chosenCallee) == iterable)
     }
 
     @Test
