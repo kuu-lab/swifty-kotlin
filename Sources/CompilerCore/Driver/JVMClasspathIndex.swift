@@ -3653,9 +3653,10 @@ final class JVMClasspathIndex {
     func bind(in ctx: CompilationContext, sema: SemaModule) throws {
         boundSymbols = sema.symbols
         let allSymbols = sema.symbols.allSymbols()
-        let foreignFiles = Set(sourceClasses.keys.filter {
-            ctx.sourceManager.path(of: $0).hasPrefix("<kswiftk-jvm-import>/")
-        })
+        // Only classfile-imported declarations use deferred signature binding.
+        // The JDK platform projections also populate sourceClasses, but do not
+        // enter declarationFiles and must continue through the eager route.
+        let foreignFiles = declarationFiles
         classpathStubFiles = foreignFiles
         facadeMethodsByRange = [:]
         importedComposableSymbols = []
