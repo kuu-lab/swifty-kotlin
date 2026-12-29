@@ -444,12 +444,19 @@ extension TypeCheckHelpers {
             }
         }
 
-        func mostSpecificIntersectionReturnCandidates(
+        func mostSpecificReturnCandidates(
             _ candidates: [(symbol: SymbolID, owner: SymbolID, depth: Int)],
-            alignedMethodParameters: [SymbolID]
+            alignedMethodParameters: [SymbolID],
+            nominalAbstractInterfaces: Bool = false
         ) -> [(symbol: SymbolID, owner: SymbolID, depth: Int)] {
-            let intersectionParts: [TypeID]
+            let intersectionParts: [TypeID]?
             switch sema.types.kind(of: receiverType) {
+            case .classType where nominalAbstractInterfaces:
+                guard allowedOwnerSymbols == nil, candidates.allSatisfy({ candidate in
+                    sema.symbols.symbol(candidate.owner)?.kind == .interface
+                        && sema.symbols.symbol(candidate.symbol)?.flags.contains(.abstractType) == true
+                }) else { return candidates }
+                intersectionParts = nil
             case let .intersection(parts):
                 intersectionParts = parts
             case let .typeParam(typeParameter):
@@ -474,17 +481,20 @@ extension TypeCheckHelpers {
                 guard let signature = sema.symbols.functionSignature(for: candidate.symbol) else {
                     return nil
                 }
-                let matchingParts = intersectionParts.filter {
-                    allNominalSymbols(of: $0, types: sema.types, symbols: sema.symbols, interner: interner)
-                        .contains(candidate.owner)
+                let specializedReceiver: TypeID
+                if let intersectionParts {
+                    let matchingParts = intersectionParts.filter {
+                        allNominalSymbols(of: $0, types: sema.types, symbols: sema.symbols, interner: interner)
+                            .contains(candidate.owner)
+                    }
+                    guard matchingParts.count == 1 else { return nil }
+                    specializedReceiver = matchingParts[0]
+                } else {
+                    specializedReceiver = receiverType
                 }
-                guard matchingParts.count == 1,
-                      let specializedReturnType = dispatchTypes(
-                          [signature.returnType], owner: candidate.owner, from: matchingParts[0]
-                      ).first
-                else {
-                    return nil
-                }
+                guard let specializedReturnType = dispatchTypes(
+                    [signature.returnType], owner: candidate.owner, from: specializedReceiver
+                ).first else { return nil }
                 let methodParameters = Array(
                     signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount)
                 )
@@ -701,15 +711,29 @@ extension TypeCheckHelpers {
                         && !sema.types.isNominalSubtypeSymbol(candidate.owner, of: other.owner)
                 }
             }
-            let minDepth = maximal.map(\.depth).min() ?? 0
-            let mostSpecificAtDepth = maximal.filter { $0.depth == minDepth }
+            // Unrelated inherited abstract interface declarations can have
+            // covariant returns even when the narrower declaration is reached
+            // through a longer path. Compare their specialized returns before
+            // applying distance; concrete/default implementations retain their
+            // existing precedence.
+            let covariantMaximal: [(symbol: SymbolID, owner: SymbolID, depth: Int)]
+            if case .classType = receiverKind {
+                covariantMaximal = mostSpecificReturnCandidates(
+                    maximal, alignedMethodParameters: methodParametersByKey[key] ?? [],
+                    nominalAbstractInterfaces: true
+                )
+            } else {
+                covariantMaximal = maximal
+            }
+            let minDepth = covariantMaximal.map(\.depth).min() ?? 0
+            let mostSpecificAtDepth = covariantMaximal.filter { $0.depth == minDepth }
             let classBacked = mostSpecificAtDepth.filter { candidate in
                 guard let ownerSymbol = sema.symbols.symbol(candidate.owner) else {
                     return false
                 }
                 return ownerSymbol.kind == .class || ownerSymbol.kind == .enumClass || ownerSymbol.kind == .object
             }
-            let winners = mostSpecificIntersectionReturnCandidates(
+            let winners = mostSpecificReturnCandidates(
                 classBacked.isEmpty ? mostSpecificAtDepth : classBacked,
                 alignedMethodParameters: methodParametersByKey[key] ?? []
             )
