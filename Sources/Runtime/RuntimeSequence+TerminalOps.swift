@@ -1,22 +1,46 @@
 
+private func runtimeSequenceFirstValue(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> (found: Bool, result: Int) {
+    var found = false
+    var result = 0
+    if let seq = runtimeSequenceBox(from: seqRaw) {
+        runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
+            result = elem
+            found = true
+            return false
+        }
+    } else {
+        _ = runtimeTraverseSourceSequenceObject(seqRaw, outThrown: outThrown) { elem in
+            result = elem
+            found = true
+            return false
+        }
+    }
+    return (found, result)
+}
+
+private func runtimeSequenceLastValue(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> (found: Bool, result: Int) {
+    var found = false
+    var result = 0
+    if let seq = runtimeSequenceBox(from: seqRaw) {
+        runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
+            result = elem
+            found = true
+            return true
+        }
+    } else {
+        let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
+        if let last = elements.last {
+            result = last
+            found = true
+        }
+    }
+    return (found, result)
+}
+
 @_cdecl("kk_sequence_first")
 public func kk_sequence_first(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var found = false
-        var result = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                result = elem
-                found = true
-                return false
-            }
-        } else {
-            _ = runtimeTraverseSourceSequenceObject(seqRaw, outThrown: outThrown) { elem in
-                result = elem
-                found = true
-                return false
-            }
-        }
+        let (found, result) = runtimeSequenceFirstValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         if !found {
             outThrown?.pointee = runtimeAllocateNoSuchElementException(message: kEmptySequenceNoSuchElement)
@@ -29,21 +53,7 @@ public func kk_sequence_first(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<I
 @_cdecl("kk_sequence_firstOrNull")
 public func kk_sequence_firstOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var found = false
-        var result = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                result = elem
-                found = true
-                return false
-            }
-        } else {
-            _ = runtimeTraverseSourceSequenceObject(seqRaw, outThrown: outThrown) { elem in
-                result = elem
-                found = true
-                return false
-            }
-        }
+        let (found, result) = runtimeSequenceFirstValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
         return found ? result : runtimeNullSentinelInt
     }
@@ -52,21 +62,7 @@ public func kk_sequence_firstOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePoi
 @_cdecl("kk_sequence_last")
 public func kk_sequence_last(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var found = false
-        var result = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                result = elem
-                found = true
-                return true
-            }
-        } else {
-            let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
-            if let last = elements.last {
-                result = last
-                found = true
-            }
-        }
+        let (found, result) = runtimeSequenceLastValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         if !found {
             outThrown?.pointee = runtimeAllocateNoSuchElementException(message: kEmptySequenceNoSuchElement)
@@ -79,21 +75,7 @@ public func kk_sequence_last(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<In
 @_cdecl("kk_sequence_lastOrNull")
 public func kk_sequence_lastOrNull(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var found = false
-        var result = 0
-        if let seq = runtimeSequenceBox(from: seqRaw) {
-            runtimeTraverseSequence(seq, outThrown: outThrown) { elem in
-                result = elem
-                found = true
-                return true
-            }
-        } else {
-            let elements = runtimeSequenceSourceElements(from: seqRaw) ?? []
-            if let last = elements.last {
-                result = last
-                found = true
-            }
-        }
+        let (found, result) = runtimeSequenceLastValue(seqRaw, outThrown)
         if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
         return found ? result : runtimeNullSentinelInt
     }
