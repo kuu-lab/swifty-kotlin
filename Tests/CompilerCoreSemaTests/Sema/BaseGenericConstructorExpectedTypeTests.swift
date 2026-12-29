@@ -74,7 +74,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     @Test func explicitConstructorTypeArgumentKeepsItsNarrowerType() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         open class Base<out T>
         class Child<out T>(val value: T) : Base<T>()
         fun result(): Base<Any> = Child<String>("value")
@@ -153,7 +153,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     func contravariantBaseExpectationPreservesWiderNestedArgument(baseType: String) throws {
         let declaration = baseType == "Base<in T>" ? "in T" : "T"
         let expectedArgument = baseType == "Base<in T>" ? "String" : "in String"
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         open class Base<\(declaration)>
         class Box<T>(val value: T)
         class Child<T>(val value: Box<T>) : Base<T>()
@@ -248,7 +248,7 @@ struct BaseGenericConstructorExpectedTypeTests {
 
     @Test(arguments: ["Any", "String"])
     func covariantBaseHintDoesNotRejectFixedNestedReturnType(expected: String) throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         open class Base<out T>
         class Box<T>(val value: T)
         class Child<T>(val value: Box<T>) : Base<T>()
@@ -282,7 +282,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     @Test func covariantBaseHintDoesNotRejectExplicitLambdaParameter() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         open class Base<out T>
         class Child<T>(val transform: (T) -> T) : Base<T>()
         fun result(): Base<Any> = Child { value: String -> value }
@@ -294,7 +294,7 @@ struct BaseGenericConstructorExpectedTypeTests {
 
     @Test(arguments: ["Int", "String"])
     func otherInvariantArgumentCanRefineCovariantBaseHint(element: String) throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         open class Base<out T>
         class Box<T>(val value: T)
         class Child<T>(val first: Box<T>, val second: Box<T>) : Base<T>()
