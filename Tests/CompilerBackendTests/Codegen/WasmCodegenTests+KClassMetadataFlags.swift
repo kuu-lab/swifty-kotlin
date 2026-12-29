@@ -9,7 +9,7 @@ extension WasmCodegenTests {
   func kClassModifierFlagsReadLatestRegisteredMetadataWithoutStubs() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
+    var fixture = WasmRuntimeKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     let names = [
       "data", "sealed", "value", "interface", "object", "enum", "abstract", "final", "open",
       "inner", "companion", "fun",

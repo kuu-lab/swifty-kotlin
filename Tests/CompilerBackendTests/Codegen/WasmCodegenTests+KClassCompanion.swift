@@ -8,7 +8,7 @@ extension WasmCodegenTests {
   @Test func kClassCompanionMetadataReturnsCanonicalTypedClass() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
+    var fixture = WasmRuntimeKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     #expect(
       WasmRuntimeHelpers.isEmittedHelperName("__kk_kclass_companion_object", argumentCount: 1))
     #expect(

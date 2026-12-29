@@ -8,7 +8,7 @@ extension WasmCodegenTests {
   @Test func kFunctionModifierFlagsUseSeparateReferenceMetadata() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
+    var fixture = WasmRuntimeKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     let names = ["suspend", "inline", "operator", "infix", "external"]
     for name in names {
       let callee = "__kk_kfunction_is_" + name

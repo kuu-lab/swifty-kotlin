@@ -8,7 +8,7 @@ extension WasmCodegenTests {
   @Test func kClassNestedClassesPreserveRegistrationOrderAndIndependentLists() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
+    var fixture = WasmRuntimeKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_kclass_nested_classes", argumentCount: 1))
     #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_kclass_nested_classes", argumentCount: 2))
     for (i, name) in [
