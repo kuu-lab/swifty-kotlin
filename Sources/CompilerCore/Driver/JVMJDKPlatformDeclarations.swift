@@ -86,7 +86,7 @@ extension JVMClasspathIndex {
             }
         }
         arraysSource += "\n                }\n            }\n"
-        let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+        var declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
             ("java/lang/Object", """
             package java.lang
             open class Object {
@@ -197,10 +197,6 @@ extension JVMClasspathIndex {
                 method("java/lang/System", "arraycopy", [object, .int, object, .int, .int], .unit, staticMember: true),
                 method("java/lang/System", "exit", [.int], .unit, staticMember: true),
             ]),
-            ("java/lang/ClassLoader", """
-            package java.lang
-            abstract class ClassLoader protected constructor()
-            """, 0x0401, "java/lang/Object", []),
             ("java/lang/StackTraceElement", """
             package java.lang
             class StackTraceElement {
@@ -714,6 +710,15 @@ extension JVMClasspathIndex {
                 method("java/nio/charset/Charset", "availableCharsets", [], .reference("java/util/SortedMap", nullable: false), staticMember: true),
             ]),
         ]
+        // The empty shell is needed only when no JDK classfile is available
+        // (e.g. stdlib-only). Otherwise its real members and URLs belong to the
+        // classpath index, not this source projection.
+        if !hasClassFile("java/lang/ClassLoader") {
+            declarations.append(("java/lang/ClassLoader", """
+            package java.lang
+            abstract class ClassLoader protected constructor()
+            """, 0x0401, "java/lang/Object", []))
+        }
         let reflectionMethodName = "java/lang/reflect/Method"
         let methodMembers = [
             method(reflectionMethodName, "getName", [], .string),
