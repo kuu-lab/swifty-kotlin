@@ -21,6 +21,13 @@ private let bufferedInputProbeRange: @convention(c) (Int, Int, Int, Int, UnsafeM
     state[3] = count
     state[7] = bytes
     state[11] = offset
+    if state[14] != 0 {
+        kk_gc_collect()
+        state[13] = runtimeStorage.withGCLock {
+            $0.objectPointers.contains(UInt(bitPattern: bytes)) ? 1 : 0
+        }
+        if state[13] == 0 { return -1 }
+    }
     thrown?.pointee = state[5]
     if state[5] != 0 || state[0] >= state[8] { return -1 }
     guard offset >= 0, count >= 0, offset <= target.count - count else { return -1 }
@@ -64,7 +71,7 @@ private let bufferedInputConcurrentFailure: @convention(c) (Int, Int, Int, Int, 
 @Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
 struct RuntimeBufferedInputStreamContractTests {
     private func source(count: Int = 4, short: Bool = false) throws -> (Int, RuntimeArrayBox) {
-        let raw = runtimeMakeArrayRaw([0, 0, 0, -1, 0, 0, 0, 0, count, short ? 1 : 0, 0, -1, 0, 0])
+        let raw = runtimeMakeArrayRaw([0, 0, 0, -1, 0, 0, 0, 0, count, short ? 1 : 0, 0, -1, 0, 0, 0])
         let state = try #require(runtimeArrayBox(from: raw))
         let stream = __kk_kotlin_source_input_stream(
             unsafeBitCast(bufferedInputProbeRead, to: Int.self), raw,
@@ -313,7 +320,7 @@ struct RuntimeBufferedInputStreamContractTests {
         let failures = (0..<8).map { runtimeAllocateIOException(message: "failure \($0)") }
         let pins = failures.map(kk_pin_object)
         defer { for pin in pins { _ = kk_unpin_object(pin) } }
-        let raw = runtimeMakeArrayRaw(Array(repeating: 0, count: 14))
+        let raw = runtimeMakeArrayRaw(Array(repeating: 0, count: 15))
         let upstream = __kk_kotlin_source_input_stream(
             unsafeBitCast(bufferedInputProbeRead, to: Int.self), raw,
             unsafeBitCast(bufferedInputConcurrentFailure, to: Int.self), raw,
@@ -334,6 +341,21 @@ struct RuntimeBufferedInputStreamContractTests {
             var error = 0
             #expect(__kk_input_stream_read(buffered, &error) == -1 && error == failures[index])
         }
+    }
+
+    @Test(arguments: [false, true])
+    func readAllBytesRootsScratchAcrossCallbackCollection(buffered: Bool) throws {
+        let (source, state) = try source()
+        var thrown = 0
+        let stream = buffered ? __kk_input_stream_buffered(source, 2, &thrown) : source
+        try #require(stream != 0 && thrown == 0)
+        let pin = kk_pin_object(stream)
+        defer { _ = kk_unpin_object(pin) }
+        state[14] = 1
+        let bytes = __kk_input_stream_readAllBytes(stream, &thrown)
+        #expect(thrown == 0)
+        #expect(state[13] == 1)
+        #expect(runtimeArrayBox(from: bytes)?.elements == [65, 66, 67, 68])
     }
 
 }
