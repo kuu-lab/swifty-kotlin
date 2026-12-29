@@ -318,8 +318,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> {
-    // A Collection picks its result shape from the input size, any other
-    // Iterable from the number of distinct keys.
     val inputSize = if (this is Collection<*>) (this as Collection<*>).size else -1
     if (inputSize == 0) return emptyMap<K, V>()
     if (inputSize == 1) return mapOf(iterator().next())
