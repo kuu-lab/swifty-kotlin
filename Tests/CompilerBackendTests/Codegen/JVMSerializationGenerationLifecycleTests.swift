@@ -6,6 +6,12 @@ import Testing
 
 struct JVMSerializationGenerationLifecycleTests {
     @Test func builtinContributorEmitsClassEnumAndNestedMetadataExactlyOnce() throws {
+        // This test directly exercises the recursive JVM builder rather than
+        // only using JVMFrontendPhase, which runs on the same large-stack worker.
+        try LargeStackExecutor.run { try Self.verifyLifecycle() }
+    }
+
+    private static func verifyLifecycle() throws {
         let inputs = [
             "/SerializationStub.kt": """
             package kotlinx.serialization
