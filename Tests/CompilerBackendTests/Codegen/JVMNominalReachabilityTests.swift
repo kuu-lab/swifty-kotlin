@@ -91,6 +91,81 @@ struct JVMNominalReachabilityTests {
     }
 
     @Test
+    func renamedDurationAndRangeDeclarationsKeepTheirJvmBindings() throws {
+        let sources = SourceManager()
+        let duration = sources.addFile(
+            path: "RenamedDuration.kt",
+            contents: Data("package kotlin.time\nclass Duration { fun isNegative(): Boolean = false }".utf8),
+            origin: .residualStdlib
+        )
+        let ranges = sources.addFile(
+            path: "RenamedRanges.kt",
+            contents: Data("package kotlin.ranges\ninterface ClosedRange { val start: Int }\ninterface OpenEndRange { val endExclusive: Int }".utf8),
+            origin: .residualStdlib
+        )
+        let lookalike = sources.addFile(
+            path: "<kswiftk-jvm>/duration.kt",
+            contents: Data("package lookalike\nclass Duration { fun isNegative(): Boolean = false }".utf8),
+            origin: .user
+        )
+        let options = CompilerOptions(
+            moduleName: "RenamedCatalogBindings",
+            inputs: [sources.path(of: duration), sources.path(of: ranges), sources.path(of: lookalike)],
+            outputPath: "/virtual/classes", emit: .jvmClass,
+            target: .hostDefault(), includeStdlib: false
+        )
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        context.jvmStdlibDeclarationFiles.formUnion([duration, ranges])
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let builder = try JVMProgramBuilder(context: context)
+        try builder.prepareTextLibrary()
+
+        for (fileID, expectedOwner) in [(duration, "kotlin/time/Duration"), (lookalike, "lookalike/Duration")] {
+            let file = try #require(ast.files.first { $0.fileID == fileID })
+            guard case let .classDecl(declaration) = ast.arena.decl(try #require(file.topLevelDecls.first)) else {
+                Issue.record("Expected a Duration class")
+                continue
+            }
+            let member = try #require(declaration.memberFunctions.first)
+            let symbol = try #require(sema.bindings.declSymbol(for: member))
+            if fileID == duration {
+                let method = try #require(builder.textLibraryMethods[symbol]?.method)
+                #expect(method.owner == expectedOwner)
+                #expect(method.name == "isNegative-impl")
+                #expect(method.descriptor == "(J)Z")
+                #expect(method.isStatic)
+            } else {
+                #expect(builder.textLibraryMethods[symbol] == nil)
+            }
+        }
+
+        let rangeFile = try #require(ast.files.first { $0.fileID == ranges })
+        let rangeExpectations = [("ClosedRange", "getStart"), ("OpenEndRange", "getEndExclusive")]
+        try #require(rangeFile.topLevelDecls.count == rangeExpectations.count)
+        for (id, expected) in zip(rangeFile.topLevelDecls, rangeExpectations) {
+            guard case let .interfaceDecl(declaration) = ast.arena.decl(id) else {
+                Issue.record("Expected a range interface")
+                continue
+            }
+            let property = try #require(declaration.memberProperties.first)
+            let symbol = try #require(sema.bindings.declSymbol(for: property))
+            let method = try #require(builder.textLibraryProperties[symbol])
+            let name = context.interner.resolve(declaration.name)
+            #expect(name == expected.0)
+            #expect(method.owner == "kotlin/ranges/" + expected.0)
+            #expect(method.name == expected.1)
+            #expect(method.isInterface)
+        }
+    }
+
+    @Test
     func lazyCatalogRegistersFacadeFunctionsButNotGetValue() throws {
         let result = frontend("fun answer(): Int = 42")
         let ast = try #require(result.context.ast)

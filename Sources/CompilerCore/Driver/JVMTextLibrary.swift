@@ -329,14 +329,14 @@ extension JVMProgramBuilder {
                     }
                 }
             }
-            if path == "<kswiftk-jvm>/duration.kt" {
-                try visit(file.topLevelDecls.filter { id in
-                    if case .classDecl = ast.arena.decl(id) { return true }
-                    return false
-                }, path: path)
-                for id in file.topLevelDecls {
-                    guard case let .classDecl(duration) = ast.arena.decl(id),
-                          context.interner.resolve(duration.name) == "Duration" else { continue }
+            let durationDecls = catalogDeclarations.filter { id in
+                guard case .classDecl = ast.arena.decl(id) else { return false }
+                return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "time", "Duration"]])
+            }
+            if !durationDecls.isEmpty {
+                try visit(durationDecls, path: path)
+                for id in durationDecls {
+                    guard case let .classDecl(duration) = ast.arena.decl(id) else { continue }
                     let owner = "kotlin/time/Duration"
                     for member in duration.memberFunctions {
                         guard case let .funDecl(function) = ast.arena.decl(member),
@@ -368,7 +368,9 @@ extension JVMProgramBuilder {
                     case let .funDecl(function):
                         guard let symbol = sema.bindings.declSymbol(for: id), let signature = sema.symbols.functionSignature(for: symbol) else { continue }
                         let source = context.interner.resolve(function.name)
-                        if path == "<kswiftk-jvm>/delegates.kt", source == "getValue" { continue }
+                        if owner == "kotlin/LazyKt",
+                           context.jvmStdlibDeclarationFiles.contains(file.fileID),
+                           sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve) == ["kotlin", "getValue"] { continue }
                         let receiver = try signature.receiverType.map(type)
                         let javaArrayToString = usesJavaArrayToString(facade: owner, name: source, receiver: receiver)
                         try method(symbol, owner: javaArrayToString ? "java/util/Arrays" : owner,
@@ -543,12 +545,17 @@ extension JVMProgramBuilder {
                     try registerCollectionFactory(id)
                 }
             }
-            if path == "<kswiftk-jvm>/rangeFunctions.kt" {
-                try visit(file.topLevelDecls.filter { id in
-                    guard case let .interfaceDecl(declaration) = ast.arena.decl(id) else { return false }
-                    return ["ClosedRange", "OpenEndRange"].contains(context.interner.resolve(declaration.name))
-                }, path: path)
-            } else if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
+            let rangeInterfaces = catalogDeclarations.filter { id in
+                guard case .interfaceDecl = ast.arena.decl(id) else { return false }
+                return catalogNominalMatches(id, fileID: file.fileID, names: [
+                    ["kotlin", "ranges", "ClosedRange"],
+                    ["kotlin", "ranges", "OpenEndRange"],
+                ])
+            }
+            if !rangeInterfaces.isEmpty {
+                try visit(rangeInterfaces, path: path)
+            }
+            if path.hasPrefix("<kswiftk-jvm>/m19-") || path.hasPrefix("<kswiftk-jvm>/m20-") || path.hasPrefix("<kswiftk-jvm>/m21-") {
                 if runtimeFacades[path] == nil {
                     try visit(file.topLevelDecls, path: path)
                 } else {
