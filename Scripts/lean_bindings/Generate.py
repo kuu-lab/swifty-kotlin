@@ -1407,6 +1407,58 @@ def borrowed_scalar_event_scan(op):
     return c, swift
 
 
+# Synchronous borrowed host query. The entry owns neither caller state nor
+# query; only the returned Lean IO result is owned by the entry.
+BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier": (
+        "NominalInvokeBorrowedQueryScan", "kswiftk_lean_parser_nominal_invoke_select_tier",
+        "kswiftk_lean_nominal_invoke_select_tier",
+        "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
+        "kswiftk_lean_nominal_invoke_read_tier",
+    ),
+}
+
+
+def borrowed_query_scan(op):
+    function = op["function"]
+    if (function not in BORROWED_QUERY_SCAN_EXPORTS
+            or set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op.get("parameters") != ["USize"] or op.get("result") != "IO UInt64"):
+        raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
+    name, entry, compute, callback, query = BORROWED_QUERY_SCAN_EXPORTS[function]
+    if op["callback"] != {"function": callback, "parameters": ["USize", "UInt8"], "result": "IO UInt8"}:
+        raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
+    context = f"kswiftk_{name}_context"
+    c = [
+        "",
+        f"typedef struct {{ const void *state; uint8_t (*query)(const void *, uint8_t); }} {context};",
+        f"lean_object *{query}(size_t context, uint8_t input) {{",
+        f"    const {context} *callbacks = (const {context} *)context;",
+        "    return lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input)));",
+        "}",
+        f"uint64_t {entry}(const void *state, uint8_t (*query)(const void *, uint8_t)) {{",
+        "    if (!query || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        f"    {context} callbacks = {{.state = state, .query = query}};",
+        f"    return kswiftk_lean_bridge_unpack_uint64({compute}((size_t)&callbacks));",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    typealias Query = @convention(c) (UnsafeRawPointer, UInt8) -> UInt8",
+        "    private typealias Entry = @convention(c) (UnsafeRawPointer, Query) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ state: UnsafeRawPointer, _ query: Query) -> UInt64 {",
+        "        entry(state, query)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 DISPATCH_SHARDS = 8
 
 
@@ -1441,8 +1493,10 @@ def generate(operations, out):
                        for op in operations if op["signature"]["abi"] == "borrowedScalarScan"}
     borrowed_events = {op["signature"]["function"]: borrowed_scalar_event_scan(op["signature"])
                        for op in operations if op["signature"]["abi"] == "borrowedScalarEventScan"}
+    borrowed_queries = {op["signature"]["function"]: borrowed_query_scan(op["signature"])
+                        for op in operations if op["signature"]["abi"] == "borrowedQueryScan"}
     enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
-                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan")])
+                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan")])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -1464,11 +1518,12 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
-        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan"):
+        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan"):
             c_borrowed, swift_borrowed = {
                 "borrowedTokenScan": borrowed,
                 "borrowedScalarScan": borrowed_scalar,
                 "borrowedScalarEventScan": borrowed_events,
+                "borrowedQueryScan": borrowed_queries,
             }[op["abi"]][function]
             c_legacy_exports.extend(c_borrowed)
             swift.extend(swift_borrowed)
@@ -1572,14 +1627,14 @@ def generate(operations, out):
 def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
-        command, abi, function = line.split()
-        if command != "#describe":
+        command, abi, function, *callback = line.split()
+        if command != "#describe" or len(callback) != (1 if abi == "borrowedQueryScan" else 0):
             raise ValueError(f"invalid describe directive: {line}")
-        expected[(abi, function)] += 1
+        expected[(abi, function, *callback)] += 1
     if not expected:
         raise ValueError("no expected Lean describe directives")
-    actual = Counter((operation["signature"]["abi"], operation["signature"]["function"])
-                     for operation in operations)
+    actual = Counter((op["abi"], op["function"], *([op["callback"]["function"]] if op["abi"] == "borrowedQueryScan" else []))
+                     for op in (operation["signature"] for operation in operations))
     if actual != expected:
         raise ValueError(f"Lean describe output does not match directives: "
                          f"missing={dict(expected - actual)} unexpected={dict(actual - expected)}")

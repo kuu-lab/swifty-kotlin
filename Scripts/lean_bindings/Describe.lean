@@ -67,6 +67,31 @@ private def describeRecord (name : Name) : MetaM Json := do
   if fields.isEmpty then throwError "empty record {name}"
   return Json.mkObj [("name", toJson name.toString), ("fields", Json.arr fields)]
 
+elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftTermElabM do
+  let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let callbackName ← realizeGlobalConstNoOverloadWithInfo callback
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  unless env.getModuleIdxFor? callbackName == some moduleIdx do
+    throwError "borrowedQueryScan callback must belong to the operation's imported module"
+  let .forallE _ (.const context []) (.app (.const io _) (.const result [])) .default :=
+    (← getConstInfo name).type
+    | throwError "borrowedQueryScan requires (USize) -> IO UInt64"
+  unless context == ``USize && io == ``IO && result == ``UInt64 do
+    throwError "borrowedQueryScan requires (USize) -> IO UInt64"
+  let .forallE _ (.const queryContext []) (.forallE _ (.const queryInput []) (.app (.const queryIO _) (.const queryResult [])) .default) .default :=
+    (← getConstInfo callbackName).type
+    | throwError "borrowedQueryScan callback requires (USize, UInt8) -> IO UInt8"
+  unless queryContext == ``USize && queryInput == ``UInt8 && queryIO == ``IO && queryResult == ``UInt8 do
+    throwError "borrowedQueryScan callback requires (USize, UInt8) -> IO UInt8"
+  let query := Json.mkObj [("function", toJson callbackName.toString),
+    ("parameters", toJson (["USize", "UInt8"] : List String)), ("result", toJson "IO UInt8")]
+  let signature := Json.mkObj [("abi", toJson "borrowedQueryScan"), ("function", toJson name.toString),
+    ("parameters", toJson (["USize"] : List String)), ("result", toJson "IO UInt64"), ("callback", query)]
+  IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv

@@ -155,12 +155,8 @@ extension LeanParser {
         case applicable = 2
     }
 
-    private typealias ReadNominalInvokeTier =
-        @convention(c) (UnsafeRawPointer, UInt8) -> UInt8
-    private typealias SelectNominalInvokeTier =
-        @convention(c) (UnsafeRawPointer, ReadNominalInvokeTier) -> UInt64
-    private static let selectNominalInvokeTierEntry = featureSymbol(
-        "kswiftk_lean_parser_nominal_invoke_select_tier", as: SelectNominalInvokeTier.self
+    private static let selectNominalInvokeTierEntry = NominalInvokeBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
     private static let nominalInvokeLambdaMatchEntry = NominalInvokeApplicabilityFFIScalar(
         resolve: resolveFeatureSymbol
@@ -172,7 +168,7 @@ extension LeanParser {
         let entry = requireLeanResult(selectNominalInvokeTierEntry)
         let selected = withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { context in
-                entry(context) { context, tier in
+                entry.call(context) { context, tier in
                     let read = context.assumingMemoryBound(
                         to: ((NominalInvokeTier) -> NominalInvokeTierStatus).self
                     ).pointee
