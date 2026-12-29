@@ -324,7 +324,7 @@ extension DataFlowSemaPhase {
 
         // `java.io.Reader` declares `read(CharArray, Int, Int)` abstract — the
         // char-source contract every concrete reader implements (JVM parity).
-        // It is the class's sole virtual member, so every subclass override
+        // Keep it first in both source and fallback: every subclass override
         // lands in vtable slot 0 — `RuntimeIoStreamVTableSlot.readerReadChars`
         // on box handles and the slot `RuntimeKotlinReaderCharSource` uses to
         // pull chars from Kotlin-source Reader objects (StringReader, user
