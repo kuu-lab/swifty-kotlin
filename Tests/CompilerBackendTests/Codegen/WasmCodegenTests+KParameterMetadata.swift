@@ -8,7 +8,7 @@ extension WasmCodegenTests {
   @Test func kParameterMetadataReadsTypedParameterFieldsWithoutStubs() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
+    var fixture = WasmRuntimeKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     let names = ["get_index", "get_name", "is_optional", "is_vararg", "get_kind", "is_runtime"]
     for name in names {
       let callee = "__kk_kparameter_" + name
