@@ -74,20 +74,35 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   if abi.getId == `borrowedTokenScan then
-    let .forallE _ (.const ctx []) (.forallE _ (.const count []) tail .default) .default :=
-        (← getConstInfo name).type
-      | throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64 or one extra USize start"
-    let (parameters, resultType) := match tail with
-      | .forallE _ (.const start []) out .default =>
-        if start == ``USize then (["USize", "USize", "USize"], out)
-        else (["USize", "USize"], tail)
-      | _ => (["USize", "USize"], tail)
-    let .app (.const io _) (.const result []) := resultType
-      | throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64 or one extra USize start"
-    unless ctx == ``USize && count == ``USize && io == ``IO && result == ``UInt64 do
-      throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64 or one extra USize start"
+    -- Only explicit, bounded machine-width inputs are admissible. The
+    -- generator independently matches each operation to its shipped shape.
+    let mut parameters : List String := []
+    let mut resultType := (← getConstInfo name).type
+    for _ in [:6] do
+      match resultType with
+      | .forallE _ (.const field []) tail .default =>
+        if field == ``USize then
+          parameters := parameters ++ ["USize"]
+        else if field == ``UInt8 then
+          parameters := parameters ++ ["UInt8"]
+        else break
+        resultType := tail
+      | _ => break
+    let result := match resultType with
+      | .const value [] => if value == ``UInt64 then "UInt64" else ""
+      | .app (.const io _) (.const value []) =>
+        if io == ``IO && value == ``UInt64 then "IO UInt64" else ""
+      | _ => ""
+    let machineWordShapes := [
+      ["USize", "USize"], ["USize", "USize", "USize"],
+      ["USize", "USize", "USize", "USize"],
+      ["USize", "USize", "USize", "UInt8", "UInt8"],
+      ["USize", "USize", "USize", "USize", "UInt8", "UInt8"]]
+    unless (result == "IO UInt64" && machineWordShapes.contains parameters) ||
+        (result == "UInt64" && parameters == ["USize", "USize", "USize"]) do
+      throwError "borrowedTokenScan requires (USize, USize) -> IO UInt64 or an audited start/flag/result shape"
     let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
-      ("parameters", toJson (parameters : List String)), ("result", toJson "IO UInt64")]
+      ("parameters", toJson parameters), ("result", toJson result)]
     IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
     return
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type

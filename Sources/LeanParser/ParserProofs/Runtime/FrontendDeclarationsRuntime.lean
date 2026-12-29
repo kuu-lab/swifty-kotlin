@@ -217,6 +217,7 @@ def read (context : USize) (index : Nat) : LocalNominalHeader.Token :=
   }
   ⟨lex, raw &&& 2048 != 0, raw &&& 4096 != 0⟩
 
+-- @describe borrowedTokenScan ParserProofs.Runtime.LocalNominalHeaderFFI.scan
 @[export kswiftk_lean_local_nominal_header]
 def scan (context count start : USize) : UInt64 :=
   match LocalNominalHeader.scan count.toNat (read context) start.toNat with

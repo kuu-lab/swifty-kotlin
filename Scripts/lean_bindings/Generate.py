@@ -1176,20 +1176,58 @@ def borrowed_token_start_handle():
     ]
 
 
+# The remaining simple borrowed-token wrappers use the same state/read callback
+# with extra machine-width parameters or the one pure UInt64 Lean result.
+# Keep the existing parameter order, raw symbol names and result conventions.
+BORROWED_TOKEN_EXTRA_SCAN_EXPORTS = {
+    "TypeArguments.FFI.scanBalancedDelimiterFrom": (
+        "BalancedDelimiterBorrowedTokenScan", "kswiftk_lean_parser_scan_balanced_delimiter",
+        "kswiftk_lean_balanced_delimiter",
+        (("start", "USize"), ("opening", "UInt8"), ("closing", "UInt8")),
+        "IO UInt64", "UINT64_MAX",
+    ),
+    "TypeArguments.FFI.braceBodyFFI": (
+        "BraceBodyBorrowedTokenScan", "kswiftk_lean_parser_brace_body",
+        "kswiftk_lean_brace_body", (("start", "USize"), ("rewind", "USize")),
+        "IO UInt64", "0",
+    ),
+    "TypeArguments.FFI.supertypeHeaderScanFFI": (
+        "SupertypeHeaderBorrowedTokenScan", "kswiftk_lean_parser_scan_supertype_header",
+        "kswiftk_lean_supertype_header",
+        (("start", "USize"), ("limit", "USize"), ("mode", "UInt8"), ("operation", "UInt8")),
+        "IO UInt64", "UINT64_MAX",
+    ),
+    "ParserProofs.Runtime.LocalNominalHeaderFFI.scan": (
+        "LocalNominalHeaderBorrowedTokenScan", "kswiftk_lean_parser_local_nominal_header",
+        "kswiftk_lean_local_nominal_header", (("start", "USize"),),
+        "UInt64", "UINT64_MAX",
+    ),
+}
+
+
 def borrowed_token_scan(op):
     function = op["function"]
     is_start = function in BORROWED_TOKEN_START_SCAN_EXPORTS
-    if (set(op) != {"abi", "function", "parameters", "result"}
-            or op.get("parameters") != ["USize"] * (3 if is_start else 2) or op.get("result") != "IO UInt64"
-            or (not is_start and function not in BORROWED_TOKEN_SCAN_EXPORTS)):
-        raise ValueError(f"unsupported borrowedTokenScan signature: {function}")
+    result = "IO UInt64"
     if is_start:
         name, entry, compute, init_failure = BORROWED_TOKEN_START_SCAN_EXPORTS[function]
-    else:
+        extra = (("start", "USize"),)
+    elif function in BORROWED_TOKEN_EXTRA_SCAN_EXPORTS:
+        name, entry, compute, extra, result, init_failure = BORROWED_TOKEN_EXTRA_SCAN_EXPORTS[function]
+    elif function in BORROWED_TOKEN_SCAN_EXPORTS:
         name, entry, compute = BORROWED_TOKEN_SCAN_EXPORTS[function]
+        extra = ()
         init_failure = "UINT64_MAX"
-    extra_parameter = ", size_t start" if is_start else ""
-    extra_argument = ", start" if is_start else ""
+    else:
+        raise ValueError(f"unsupported borrowedTokenScan signature: {function}")
+    if (set(op) != {"abi", "function", "parameters", "result"}
+            or op.get("parameters") != ["USize", "USize"] + [kind for _, kind in extra]
+            or op.get("result") != result):
+        raise ValueError(f"unsupported borrowedTokenScan signature: {function}")
+    c_types = {"USize": "size_t", "UInt8": "uint8_t"}
+    swift_types = {"USize": "Int", "UInt8": "UInt8"}
+    extra_parameter = "".join(f", {c_types[kind]} {field}" for field, kind in extra)
+    extra_argument = "".join(f", {field}" for field, _ in extra)
     c = [
         "",
         f"uint64_t {entry}(void *state, read_token_fn read_token, size_t count{extra_parameter}) {{",
@@ -1197,10 +1235,15 @@ def borrowed_token_scan(op):
         f"        return {init_failure};",
         "    }",
         "    parser_callbacks callbacks = {.state = state, .read_token = read_token};",
-        "    return kswiftk_lean_bridge_unpack_uint64(",
-        f"        {compute}((size_t)&callbacks, count{extra_argument}));",
-        "}",
     ]
+    if result == "IO UInt64":
+        c.extend([
+            "    return kswiftk_lean_bridge_unpack_uint64(",
+            f"        {compute}((size_t)&callbacks, count{extra_argument}));",
+        ])
+    else:
+        c.append(f"    return {compute}((size_t)&callbacks, count{extra_argument});")
+    c.append("}")
     if is_start:
         return c, [
             "extension BorrowedTokenStartScan {",
@@ -1209,17 +1252,19 @@ def borrowed_token_scan(op):
             "    }",
             "}",
         ]
+    swift_parameter_types = "".join(f", {swift_types[kind]}" for _, kind in extra)
+    swift_parameters = "".join(f", _ {field}: {swift_types[kind]}" for field, kind in extra)
     swift = [
         f"struct {name}: Sendable {{",
         "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
-        "    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int) -> UInt64",
+        f"    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int{swift_parameter_types}) -> UInt64",
         "    private let entry: Entry",
         "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
         f'        guard let address = resolve("{entry}") else {{ return nil }}',
         "        entry = unsafeBitCast(address, to: Entry.self)",
         "    }",
-        "    func call(_ state: UnsafeMutableRawPointer, _ readToken: Reader, _ count: Int) -> UInt64 {",
-        "        entry(state, readToken, count)",
+        f"    func call(_ state: UnsafeMutableRawPointer, _ readToken: Reader, _ count: Int{swift_parameters}) -> UInt64 {{",
+        f"        entry(state, readToken, count{extra_argument})",
         "    }",
         "}",
     ]
