@@ -804,6 +804,16 @@ extension CallTypeChecker {
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
             }
+            if let receiver = resolvedImplicitReceiverType,
+               let violation = implicitProjectedMemberWriteDiagnostic(
+                   candidate: chosen, receiverType: receiver, args: args,
+                   argumentTypes: argTypes, parameterMapping: resolved.parameterMapping,
+                   range: range, ctx: ctx
+               ) {
+                sema.diagnostics.emit(violation)
+                sema.bindings.bindExprType(id, type: sema.types.errorType)
+                return sema.types.errorType
+            }
             if sema.symbols.externalLinkName(for: chosen) == "__kk_deep_recursive_function_new" {
                 for argument in args {
                     if case .lambdaLiteral = ast.arena.expr(argument.expr) {

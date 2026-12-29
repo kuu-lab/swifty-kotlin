@@ -1325,6 +1325,18 @@ extension CallTypeChecker {
             else {
                 return false
             }
+            if forImplicitMemberApplicability,
+               let effectiveReceiverType,
+               inferredNonLambdaArgTypes.count == args.count {
+                let actualTypes = args.indices.compactMap { inferredNonLambdaArgTypes[$0] }
+                if implicitProjectedMemberWriteDiagnostic(
+                    candidate: candidate, receiverType: effectiveReceiverType,
+                    args: args, argumentTypes: actualTypes, parameterMapping: parameterMapping,
+                    range: callRange, ctx: ctx
+                ) != nil {
+                    return false
+                }
+            }
             for (otherIndex, inferredType) in inferredNonLambdaArgTypes {
                 guard args.indices.contains(otherIndex),
                       let parameterIndex = parameterMapping[otherIndex],
