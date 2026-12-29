@@ -58,6 +58,8 @@ protocol CompilerPlugin: Sendable {
     /// this hook instead of `applySemaTransform`.
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext)
 
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)?
+
     var loweringPasses: [any LoweringPass] { get }
 }
 
@@ -76,6 +78,7 @@ extension CompilerPlugin {
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool { true }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)? { nil }
     var loweringPasses: [any LoweringPass] { [] }
 }
 
