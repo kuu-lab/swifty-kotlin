@@ -660,14 +660,17 @@ final class RuntimeSetBox {
         return true
     }
 
-    func removeElements(_ rejected: [RuntimeValue]) {
+    func removeElements(_ snapshot: [RuntimeValue], mask: [Bool]) {
         if viewParent != nil || backingMapRaw != nil {
-            for value in rejected {
+            for (value, rejected) in zip(snapshot, mask) where rejected {
                 _ = remove(rawValue: value.legacyRawValue)
             }
         } else {
-            let rawValues = Set(rejected.map(\.legacyRawValue))
-            _ = removeAll { rawValues.contains($0.legacyRawValue) }
+            var offset = 0
+            _ = removeAll { _ in
+                defer { offset += 1 }
+                return mask[offset]
+            }
         }
     }
 

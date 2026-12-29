@@ -55,13 +55,13 @@ func runtimeCheckFixedSizeListFilter(
 ) -> Int? {
     guard list.isEffectivelyFixedSize else { return nil }
     var thrown = 0
-    let rejected = runtimeRejectionMask(by: elementsRaw, among: list.values, retain: retain, thrown: &thrown)
-    if rejected.contains(true) {
+    let rejected = runtimeListRejectionMask(list, by: elementsRaw, retain: retain, thrown: &thrown)
+    if rejected?.contains(true) == true {
         _ = runtimeThrowIfFixedSizeList(list, outThrown)
         return 0
     }
-    if thrown != 0 {
-        runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: "Collection.contains dispatch")
+    if rejected == nil || thrown != 0 {
+        runtimePropagateFilterFailure(thrown, outThrown: outThrown)
         return 0
     }
     return kk_box_bool(0)

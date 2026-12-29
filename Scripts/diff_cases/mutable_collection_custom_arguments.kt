@@ -33,6 +33,81 @@ class Identical(private val wanted: Key) : Collection<Key> {
     override fun iterator(): Iterator<Key> = listOf(wanted).iterator()
 }
 
+class Probe(private val items: List<Int>, private val onContains: () -> Unit) : AbstractList<Int>() {
+    override val size: Int get() = items.size
+    override fun get(index: Int) = items[index]
+    override fun contains(element: Int): Boolean {
+        onContains()
+        return items.indexOf(element) >= 0
+    }
+}
+
+fun mutating(label: String, target: MutableCollection<Int>, mutate: () -> Unit, action: (Collection<Int>) -> Boolean) {
+    var first = true
+    val argument = Probe(listOf(2, 4, 6, 8, 10)) {
+        if (first) {
+            first = false
+            mutate()
+        }
+    }
+    val outcome = try { action(argument).toString() } catch (e: RuntimeException) { "threw" }
+    println("$label $outcome $target")
+}
+
+class Item(val id: Int)
+
+fun churn() {
+    System.gc()
+    var index = 0
+    while (index < 20) {
+        Item(-1)
+        index++
+    }
+}
+
+class Fresh(private val count: Int) : Collection<Item> {
+    override val size: Int get() = count
+    override fun isEmpty() = count == 0
+    override fun contains(element: Item): Boolean {
+        churn()
+        return element.id % 2 == 0
+    }
+    override fun containsAll(elements: Collection<Item>) = elements.all { contains(it) }
+    override fun iterator(): Iterator<Item> = object : Iterator<Item> {
+        var index = 0
+        override fun hasNext(): Boolean {
+            churn()
+            return index < count
+        }
+        override fun next() = Item(index++)
+    }
+}
+
+fun show(label: String, items: Collection<Item>) {
+    churn()
+    println("$label ${items.size} ${items.sumOf { it.id }}")
+}
+
+fun collectDuringCallbacks() {
+    val list = mutableListOf<Item>()
+    list.addAll(Fresh(20))
+    show("fresh list addAll", list)
+    list.addAll(1, Fresh(5))
+    show("fresh list addAll at", list)
+    list.removeAll(Fresh(0))
+    show("fresh list removeAll", list)
+    list.retainAll(Fresh(0))
+    show("fresh list retainAll", list)
+    val set = mutableSetOf<Item>()
+    set.addAll(Fresh(20))
+    show("fresh set addAll", set)
+    set.removeAll(Fresh(0))
+    show("fresh set removeAll", set)
+    show("fresh ArrayList copy", ArrayList(Fresh(20)))
+    show("fresh HashSet copy", HashSet(Fresh(20)))
+    println("fresh containsAll ${list.containsAll(Fresh(3))}")
+}
+
 fun <T : Collection<Int>> hashCopy(source: T) = HashSet(source)
 fun <T : Collection<Int>> arrayCopy(source: T) = ArrayList(source)
 fun <T : Collection<Int>> linkedCopy(source: T) = LinkedHashSet(source)
@@ -135,4 +210,26 @@ fun main() {
     attempt("LinkedHashSet copy throws", "") { LinkedHashSet(broken) }
     attempt("subclass copy throws", "") { Copy(broken) }
     attempt("HashSet interface copy throws", "") { val source: Collection<Int> = broken; HashSet(source) }
+
+    for (name in listOf("removeAll", "retainAll")) {
+        val appended = mutableListOf(1, 2, 3, 4)
+        mutating("$name appending", appended, { appended.add(2) }) {
+            if (name == "removeAll") appended.removeAll(it) else appended.retainAll(it)
+        }
+    }
+    val replaced = mutableListOf(1, 2, 3, 4)
+    mutating("removeAll replacing", replaced, { replaced[1] = 9 }) { replaced.removeAll(it) }
+    val grownSet = mutableSetOf(1, 2, 3)
+    mutating("set retainAll adding", grownSet, { grownSet.add(99) }) { grownSet.retainAll(it) }
+    val shrunk = mutableListOf(1, 2, 3, 4)
+    var shrunkFirst = true
+    val remover = Probe(listOf(2, 4)) {
+        if (shrunkFirst) {
+            shrunkFirst = false
+            shrunk.removeAt(3)
+        }
+    }
+    println("removeAll removing ${try { shrunk.removeAll(remover); "completed" } catch (e: RuntimeException) { "threw" }}")
+
+    collectDuringCallbacks()
 }

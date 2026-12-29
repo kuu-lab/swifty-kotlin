@@ -30,14 +30,21 @@ func runtimeForEachArgumentValue(
         if thrown != 0 { return propagate() }
         invalidContainerPanic(#function, "iterable")
     }
+    var pins = [RuntimeForeignCallbackPin(root: iterator)]
+    defer { withExtendedLifetime(pins) {} }
     while true {
         let hasNext = kk_iterator_hasNext(iterator, &thrown)
         if thrown != 0 { return propagate() }
         if hasNext == 0 { return true }
         let element = kk_iterator_next(iterator, &thrown)
         if thrown != 0 { return propagate() }
+        pins.append(RuntimeForeignCallbackPin(root: element))
         if !body(runtimeSourceIteratorValue(element, iteratorRaw: iterator)) { return false }
     }
+}
+
+func runtimePinValues(_ values: [RuntimeValue]) -> [RuntimeForeignCallbackPin] {
+    values.compactMap(\.childReferenceRawValue).map { RuntimeForeignCallbackPin(root: $0) }
 }
 
 func runtimeArgumentValues(from raw: Int, outThrown: UnsafeMutablePointer<Int>?) -> [RuntimeValue]? {
@@ -51,31 +58,63 @@ func runtimeArgumentValues(from raw: Int, outThrown: UnsafeMutablePointer<Int>?)
 
 func runtimeRejectionMask(
     by argumentRaw: Int,
-    among values: [RuntimeValue],
+    count: Int,
     retain: Bool,
-    thrown: inout Int
-) -> [Bool] {
+    thrown: inout Int,
+    valueAt: (Int) -> RuntimeValue,
+    isModified: () -> Bool
+) -> [Bool]? {
+    let find: (Int, UnsafeMutablePointer<Int>) -> Bool
     if let argumentValues = runtimeCollectionValues(from: argumentRaw) {
-        let contains = runtimeCollectionMembership(argumentRaw, values: argumentValues)
-        return values.map { contains($0.legacyRawValue) != retain }
+        let membership = runtimeCollectionMembership(argumentRaw, values: argumentValues)
+        find = { element, _ in membership(element) }
+    } else {
+        let fnPtr = kk_itable_lookup_dynamic(
+            argumentRaw,
+            Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")),
+            RuntimeCollectionInterfaceSlots.Collection.contains
+        )
+        guard fnPtr != 0 else { invalidContainerPanic(#function, "collection") }
+        let contains = unsafeBitCast(
+            fnPtr,
+            to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
+        )
+        find = { element, outThrown in kk_unbox_bool(contains(argumentRaw, element, outThrown)) != 0 }
     }
-    let fnPtr = kk_itable_lookup_dynamic(
-        argumentRaw,
-        Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")),
-        RuntimeCollectionInterfaceSlots.Collection.contains
-    )
-    guard fnPtr != 0 else { invalidContainerPanic(#function, "collection") }
-    let contains = unsafeBitCast(
-        fnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
-    var rejected = [Bool](repeating: false, count: values.count)
-    for (index, value) in values.enumerated() {
-        let found = contains(argumentRaw, value.legacyRawValue, &thrown)
+    var rejected = [Bool](repeating: false, count: count)
+    for index in 0..<count {
+        let found = find(valueAt(index).legacyRawValue, &thrown)
+        if isModified() { return nil }
         if thrown != 0 { break }
-        rejected[index] = (kk_unbox_bool(found) != 0) != retain
+        rejected[index] = found != retain
     }
     return rejected
+}
+
+func runtimeListRejectionMask(
+    _ list: RuntimeListBox,
+    by argumentRaw: Int,
+    retain: Bool,
+    thrown: inout Int
+) -> [Bool]? {
+    let count = list.count
+    let modCount = list.modCount
+    return runtimeRejectionMask(
+        by: argumentRaw, count: count, retain: retain, thrown: &thrown,
+        valueAt: list.value(at:),
+        isModified: { list.count != count || list.modCount != modCount }
+    )
+}
+
+func runtimePropagateFilterFailure(
+    _ thrown: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) {
+    runtimePropagateThrownOrTrap(
+        thrown != 0 ? thrown : runtimeAllocateConcurrentModificationException(message: nil),
+        outThrown: outThrown,
+        context: "Collection.contains dispatch"
+    )
 }
 
 func runtimeFilterList(
@@ -85,13 +124,13 @@ func runtimeFilterList(
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     var thrown = 0
-    let rejected = runtimeRejectionMask(by: argumentRaw, among: list.values, retain: retain, thrown: &thrown)
+    let rejected = runtimeListRejectionMask(list, by: argumentRaw, retain: retain, thrown: &thrown)
     let originalCount = list.count
-    if rejected.contains(true) {
+    if let rejected, rejected.contains(true) {
         list.removeValues(mask: rejected)
     }
-    if thrown != 0 {
-        runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: "Collection.contains dispatch")
+    if rejected == nil || thrown != 0 {
+        runtimePropagateFilterFailure(thrown, outThrown: outThrown)
         return 0
     }
     return kk_box_bool(list.count != originalCount ? 1 : 0)

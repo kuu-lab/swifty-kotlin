@@ -291,15 +291,21 @@ public func kk_collection_containsAll(
     _ elementsRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
+    var pins: [RuntimeForeignCallbackPin] = []
+    defer { withExtendedLifetime(pins) {} }
+    let argumentRunsUserCode = runtimeCollectionValues(from: elementsRaw) == nil
     let contains: (Int) -> Int
     if let range = runtimeRangeBox(from: collRaw) {
         contains = { runtimeRangeContains(range, $0) }
     } else if let list = runtimeListBox(from: collRaw) {
-        let membership = runtimeCollectionMembership(collRaw, values: list.values)
+        let values = list.values
+        if argumentRunsUserCode { pins = runtimePinValues(values) }
+        let membership = runtimeCollectionMembership(collRaw, values: values)
         contains = { membership($0) ? 1 : 0 }
     } else if let set = runtimeSetBox(from: collRaw) {
         contains = { set.contains(rawValue: $0) ? 1 : 0 }
     } else if let array = runtimeArrayBox(from: collRaw) {
+        if argumentRunsUserCode { pins = runtimePinValues(array.values) }
         let elementSet = Set(array.values.lazy.map { RuntimeElementKey(value: $0.legacyRawValue) })
         contains = { elementSet.contains(RuntimeElementKey(value: $0)) ? 1 : 0 }
     } else {
@@ -435,15 +441,17 @@ private func runtimeMutableSetFilter(
         guard outThrown?.pointee ?? 0 == 0 else { return 0 }
         var thrown = 0
         let values = set.values
+        let modCount = set.modCount
         let mask = runtimeRejectionMask(
-            by: collectionRaw, among: values, retain: !removeMatches, thrown: &thrown
+            by: collectionRaw, count: values.count, retain: !removeMatches, thrown: &thrown,
+            valueAt: { values[$0] },
+            isModified: { set.count != originalCount || set.modCount != modCount }
         )
-        let rejected = zip(values, mask).filter(\.1).map(\.0)
-        if !rejected.isEmpty {
-            set.removeElements(rejected)
+        if let mask, mask.contains(true) {
+            set.removeElements(values, mask: mask)
         }
-        if thrown != 0 {
-            runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: "Collection.contains dispatch")
+        if mask == nil || thrown != 0 {
+            runtimePropagateFilterFailure(thrown, outThrown: outThrown)
             return 0
         }
         return set.count != originalCount ? 1 : 0

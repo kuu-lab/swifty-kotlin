@@ -1183,7 +1183,8 @@ public func kk_mutable_collection_addAll_throwing(
             if values.isEmpty {
                 return kk_box_bool(0)
             }
-            guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
+            guard !runtimeThrowIfFixedSizeList(list, outThrown),
+                  runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
             list.withMutableValues { $0.append(contentsOf: values) }
             return kk_box_bool(1)
         }
@@ -1479,7 +1480,13 @@ public func kk_mutable_list_addAll_at(
         }
         guard let newValues = runtimeArgumentValues(from: collectionRaw, outThrown: outThrown) else { return 0 }
         guard !newValues.isEmpty else { return kk_box_bool(0) }
-        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown),
+              runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
+        guard index <= list.count else {
+            throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(
+                message: "MutableList index \(index) out of bounds for length \(list.count)."
+            ))
+        }
         list.withMutableValues { $0.insert(contentsOf: newValues, at: index) }
         return kk_box_bool(1)
     }
