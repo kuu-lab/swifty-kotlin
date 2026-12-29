@@ -45,6 +45,8 @@ protocol CompilerPlugin: Sendable {
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool
 
+    func jvmClasspathSupplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection?
+
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
     /// symbol flags (modality, overrides, inheritance checks).
@@ -74,6 +76,7 @@ extension CompilerPlugin {
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? { nil }
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool { true }
+    func jvmClasspathSupplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection? { nil }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }

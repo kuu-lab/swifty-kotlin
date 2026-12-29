@@ -1786,12 +1786,8 @@ final class JVMClasspathIndex {
                         source += declaration
                     }
                 }
-                if info.name == Self.compositionLocal, info.kotlinMemberProperties["current"] == nil,
-                   let getter = compositionLocalGetter,
-                   let type = info.classTypeParameterNames.first {
-                    let annotation = ComposePlugin.jvmSourceAnnotationSuffix(composable: true,
-                        readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations))
-                    source += "val current: `\(type)`\(annotation) get() = null!!\n"
+                if let propertySource = JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: self)?.source {
+                    source += propertySource
                 }
                 if info.name == Self.composeView, composeContentMethod != nil {
                     source += "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n"
