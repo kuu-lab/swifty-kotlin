@@ -9,11 +9,11 @@ public fun <T> List<T>.take(n: Int): List<T> {
     if (n == 0) return emptyList()
     if (n >= size) return toList()
     if (n == 1) return listOf(first())
-    val result = mutableListOf<T>()
-    var i = 0
-    while (i < n) {
-        result.add(this[i])
-        i++
+    val result = ArrayList<T>(n)
+    var count = 0
+    for (element in this) {
+        result.add(element)
+        if (++count == n) break
     }
     return result
 }
@@ -21,13 +21,15 @@ public fun <T> List<T>.take(n: Int): List<T> {
 public fun <T> List<T>.takeLast(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
-    if (n >= size) return toList()
+    val receiverSize = size
+    if (n >= receiverSize) return toList()
     if (n == 1) return listOf(last())
-    val result = mutableListOf<T>()
-    var i = size - n
-    while (i < size) {
-        result.add(this[i])
-        i++
+    val result = ArrayList<T>(n)
+    if (this is RandomAccess) {
+        for (index in receiverSize - n until receiverSize) result.add(this[index])
+    } else {
+        val iterator = listIterator(receiverSize - n)
+        while (iterator.hasNext()) result.add(iterator.next())
     }
     return result
 }
