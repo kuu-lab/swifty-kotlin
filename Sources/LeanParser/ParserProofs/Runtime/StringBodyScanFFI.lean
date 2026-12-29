@@ -13,6 +13,7 @@ opaque scalarAt (context index : USize) : UInt32
 @[extern "kswiftk_lean_string_body_scan_write"]
 opaque writeEvent (context kind start stop : USize) : IO Unit
 
+-- @describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute
 @[export kswiftk_lean_string_body_scan_compute]
 def compute (context count : USize) : IO Unit := do
   let events := sbScanBody (fun i => byteAt context i.toUSize)

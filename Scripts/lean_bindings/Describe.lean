@@ -73,6 +73,18 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let some moduleIdx := env.getModuleIdxFor? name
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  if abi.getId == `borrowedScalarEventScan then
+    -- Borrowed source bytes plus synchronous host classifier/event callbacks.
+    -- IO Unit is consumed exactly once by the generated C entry.
+    let .forallE _ (.const context []) (.forallE _ (.const count []) (.app (.const io _) (.const result [])) .default) .default :=
+      (← getConstInfo name).type
+      | throwError "borrowedScalarEventScan requires (USize, USize) -> IO Unit"
+    unless context == ``USize && count == ``USize && io == ``IO && result == ``Unit do
+      throwError "borrowedScalarEventScan requires (USize, USize) -> IO Unit"
+    let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+      ("parameters", toJson (["USize", "USize"] : List String)), ("result", toJson "IO Unit")]
+    IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+    return
   if abi.getId == `borrowedScalarScan then
     -- Synchronous borrowed byte scan, with the byte classifier supplied by
     -- the generated C transport. No materialized ByteArray or IO result.

@@ -439,6 +439,36 @@ for key, value in (("parameters", ["USize", "USize", "UInt64"]),
     else:
         raise AssertionError(f"accepted invalid borrowed scalar shape: {key}={value}")
 
+borrowed_event_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedScalarEventScan", "function": "ParserProofs.Runtime.StringBodyScanFFI.compute",
+                  "parameters": ["USize", "USize"], "result": "IO Unit"},
+}
+Generate.generate([borrowed_scalar_op, borrowed_event_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static uint32_t kswiftk_borrowed_scalar_at") == 1
+assert "int32_t kswiftk_lean_parser_string_body_scan(const uint8_t *bytes, size_t count, kswiftk_classify_scalar_fn classify, void *output, kswiftk_emit_scalar_event_fn emit)" in dispatch
+assert "kswiftk_borrowed_scalar_at(&io->input, index)" in dispatch
+assert "io->emit(io->output, kind, start, end)" in dispatch
+assert dispatch.count("lean_dec_ref(result);") == 1
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch
+assert "struct StringBodyBorrowedScalarEventScan: Sendable" in swift
+assert 'resolve("kswiftk_lean_parser_string_body_scan")' in swift
+assert "LeanScanRequest" not in swift and "Array<" not in swift
+for key, value in (("parameters", ["USize", "UInt64"]),
+                   ("parameters", ["USize", "USize", "UInt8"]),
+                   ("result", "IO UInt64"), ("result", "Unit"),
+                   ("function", "ParserProofs.Runtime.Unknown.scan"), ("output", {"fields": []})):
+    bad = json.loads(json.dumps(borrowed_event_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedScalarEventScan signature" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid borrowed scalar event shape: {key}={value}")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -716,6 +746,10 @@ def badBorrowedTooMany (_ _ _ _ _ _ _ : USize) : IO UInt64 := pure 0
 def badBorrowedScalarMode (_ _ _ : USize) : USize := 0
 def badBorrowedScalarResult (_ _ : USize) (_ : UInt8) : UInt64 := 0
 def badBorrowedScalarImplicit (_ _ : USize) {_mode : UInt8} : USize := 0
+def badBorrowedEventArg (_ : UInt64) (_ : USize) : IO Unit := pure ()
+def badBorrowedEventResult (_ _ : USize) : IO UInt64 := pure 0
+def badBorrowedEventImplicit (_ : USize) {_count : USize} : IO Unit := pure ()
+
 
 
 end ParserProofs.BadCases
@@ -790,6 +824,23 @@ def run (ctx count : USize) (mode : UInt8) : USize :=
     (scalarAt ctx 0).toUSize + (scalarAt ctx 1).toUSize * 256
   else (scalarAt ctx count).toUSize + (scalarAt ctx 1).toUSize
 end ParserProofs.Runtime.TemplateIdentifierScan
+
+namespace ParserProofs.Runtime.StringBodyScanFFI
+@[extern "kswiftk_lean_string_body_scan_byte_at"]
+opaque byteAt (ctx index : USize) : UInt8
+@[extern "kswiftk_lean_string_body_scan_scalar_at"]
+opaque scalarAt (ctx index : USize) : UInt32
+@[extern "kswiftk_lean_string_body_scan_write"]
+opaque emit (ctx kind start stop : USize) : IO Unit
+@[export kswiftk_lean_string_body_scan_compute]
+def compute (ctx count : USize) : IO Unit := do
+  if count == 0 then emit ctx 7 0 0
+  else if byteAt ctx 0 == 255 then throw (IO.userError "fixture error")
+  else
+    emit ctx (byteAt ctx 0).toUSize 0 1
+    emit ctx (scalarAt ctx 1).toUSize 1 count
+    emit ctx (byteAt ctx count).toUSize count count
+end ParserProofs.Runtime.StringBodyScanFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -849,6 +900,18 @@ for bad_fn in badBorrowedScalarMode badBorrowedScalarResult badBorrowedScalarImp
   fi
   grep -Fq "borrowedScalarScan requires (USize, USize, UInt8) -> USize" "$TMP_DIR/bad-scalar.log"
 done
+for bad_fn in badBorrowedEventArg badBorrowedEventResult badBorrowedEventImplicit; do
+  {
+    printf 'import Lean\nimport ParserProofs.BadCases\n'
+    awk '!/^import Lean$/' "$REPO_ROOT/Scripts/lean_bindings/Describe.lean"
+    printf '\n#describe borrowedScalarEventScan ParserProofs.BadCases.%s\n' "$bad_fn"
+  } > "$TMP_DIR/BadDescribe.lean"
+  if (cd "$lean_proj" && lake env lean "$TMP_DIR/BadDescribe.lean") > "$TMP_DIR/bad-event.log" 2>&1; then
+    echo "FAIL: Describe accepted invalid borrowed scalar event scan $bad_fn" >&2
+    exit 1
+  fi
+  grep -Fq "borrowedScalarEventScan requires (USize, USize) -> IO Unit" "$TMP_DIR/bad-event.log"
+done
 echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback forms"
 
 # Run Describe.lean and Generate.py on all test modules.
@@ -880,6 +943,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedTokenScan TypeArguments.FFI.supertypeHeaderScanFFI
 #describe borrowedTokenScan ParserProofs.Runtime.LocalNominalHeaderFFI.scan
 #describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run
+#describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -958,6 +1022,7 @@ extern lean_object *kswiftk_lean_brace_body(size_t, size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_supertype_header(size_t, size_t, size_t, size_t, uint8_t, uint8_t);
 extern uint64_t kswiftk_lean_local_nominal_header(size_t, size_t, size_t);
 extern size_t kswiftk_lean_template_identifier_run(size_t, size_t, uint8_t);
+extern lean_object *kswiftk_lean_string_body_scan_compute(size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1376,7 +1441,43 @@ scalarBytes.withUnsafeBufferPointer { bytes in
     precondition(scalarCallbackCount == 2)
 }
 scalarExpectedPointer = nil
-print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token and scalar execution tests")
+let eventScan = StringBodyBorrowedScalarEventScan(resolve: LeanParser.resolve)!
+precondition(StringBodyBorrowedScalarEventScan(resolve: { _ in nil }) == nil)
+typealias Event = [Int]
+let eventEmitter: StringBodyBorrowedScalarEventScan.Emitter = { output, kind, start, end in
+    output.assumingMemoryBound(to: [Event].self).pointee.append([kind, start, end])
+}
+var events: [Event] = []
+scalarCallbackCount = 0
+scalarBytes.withUnsafeBufferPointer { bytes in
+    let start = bytes.baseAddress!
+    scalarExpectedPointer = start.advanced(by: 1)
+    withUnsafeMutablePointer(to: &events) { events in
+        let output = UnsafeMutableRawPointer(events)
+        failPreparation(1)
+        precondition(eventScan.call(nil, 0, scalarClassifier, output, eventEmitter) == 0)
+        precondition(events.pointee.isEmpty && scalarCallbackCount == 0)
+        failPreparation(0)
+        precondition(eventScan.call(nil, 0, scalarClassifier, output, eventEmitter) == 1)
+        precondition(events.pointee == [[7, 0, 0]])
+        events.pointee.removeAll()
+        precondition(eventScan.call(start, bytes.count, scalarClassifier, output, eventEmitter) == 1)
+        precondition(events.pointee == [[65, 0, 1], [17, 1, 3], [0, 3, 3]])
+        precondition(scalarCallbackCount == 1)
+    }
+}
+scalarExpectedPointer = nil
+let failingEventBytes: [UInt8] = [255]
+failingEventBytes.withUnsafeBufferPointer { bytes in
+    events.removeAll()
+    withUnsafeMutablePointer(to: &events) { events in
+        for _ in 0..<128 {
+            precondition(eventScan.call(bytes.baseAddress, 1, scalarClassifier, UnsafeMutableRawPointer(events), eventEmitter) == 0)
+        }
+    }
+    precondition(events.isEmpty && scalarCallbackCount == 1)
+}
+print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF
 
 swiftc -swift-version 6 -package-name KSwiftK \

@@ -25,6 +25,7 @@ namespace ParserProofs.Runtime.Alpha
 -- @describe borrowedTokenScan ParserProofs.Runtime.Borrowed.scan
 -- @describe borrowedTokenScan TypeArguments.FFI.startScan
 -- @describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run
+-- @describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute
 EOF
 printf '%s\n' '-- @describe word ParserProofs.Runtime.Zeta.run' > "$fixture/runtime/Zeta.lean"
 printf '%s\n' '-- @describe invalid' > "$fixture/runtime/TypedDispatch0.lean"
@@ -35,7 +36,7 @@ python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixtur
 printf '%s\n' ParserProofs.Runtime.Alpha ParserProofs.Runtime.Zeta > "$fixture/expected-modules"
 printf '%s\n' '#describe word ParserProofs.Runtime.Alpha.run' \
     '#describe scalar ParserProofs.Runtime.Other.explicit' '#describe borrowedTokenScan ParserProofs.Runtime.Borrowed.scan' \
-    '#describe borrowedTokenScan TypeArguments.FFI.startScan' '#describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run' '#describe word ParserProofs.Runtime.Zeta.run' > "$fixture/expected-describes"
+    '#describe borrowedTokenScan TypeArguments.FFI.startScan' '#describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run' '#describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute' '#describe word ParserProofs.Runtime.Zeta.run' > "$fixture/expected-describes"
 cmp "$fixture/expected-modules" "$fixture/modules"
 cmp "$fixture/expected-describes" "$fixture/describes"
 reject() {
@@ -50,6 +51,7 @@ reject() {
 reject InvalidABI '-- @describe bogus ParserProofs.Runtime.Other.run'
 reject OutsideBorrowedNamespace '-- @describe borrowedTokenScan Other.FFI.scan'
 reject OutsideBorrowedScalarNamespace '-- @describe borrowedScalarScan TypeArguments.FFI.scan'
+reject OutsideBorrowedScalarEventNamespace '-- @describe borrowedScalarEventScan TypeArguments.FFI.scan'
 reject WordInBorrowedNamespace '-- @describe word TypeArguments.FFI.scan'
 reject ScalarInBorrowedNamespace '-- @describe scalar TypeArguments.FFI.scan'
 reject Extra '-- @describe word ParserProofs.Runtime.Other.run extra'
