@@ -615,7 +615,29 @@ extension CallTypeChecker {
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
             } else if !bundledStdlibCandidates.isEmpty {
-                standardMemberCandidates = bundledStdlibCandidates
+                // Published nominal declarations have the ordinary member
+                // tier. The old importless migration collector prefers the
+                // current package and can otherwise hide a real member behind
+                // its compatibility extension (including the extension's own
+                // forwarding body). Keep that legacy collector for receivers
+                // with no real member; ordinary failed applicability still
+                // reaches the existing extension recovery.
+                let members = driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName,
+                    receiverType: memberLookupType,
+                    sema: request.sema,
+                    allowedOwnerSymbols: allowedOwnerSymbols,
+                    interner: request.interner
+                )
+                let hasRealMember = members.contains { candidate in
+                    request.sema.symbols.isSourceBackedSymbol(candidate)
+                        && !request.sema.symbols.isSyntheticStubSymbol(candidate)
+                        && request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                        && !driver.helpers.declaresExtensionReceiver(
+                            candidate, sema: request.sema, interner: request.interner
+                        )
+                }
+                standardMemberCandidates = hasRealMember ? members : bundledStdlibCandidates
             } else {
                 standardMemberCandidates = driver.helpers.collectMemberFunctionCandidates(
                     named: request.calleeName,
