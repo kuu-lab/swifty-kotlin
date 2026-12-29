@@ -8,8 +8,29 @@ import Testing
 @Suite
 struct NativePlatformFallbackCodegenTests {
     @Test
-    func emptyNoStdlibProgramEmitsValidLLVMAndObject() throws {
-        try withTemporaryFile(contents: "fun main() {}\n") { path in
+    func noStdlibPlatformReadsEmitValidLLVMAndObject() throws {
+        let source = """
+        @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+
+        import kotlin.native.Platform
+
+        fun main() {
+            val unaligned = Platform.canAccessUnaligned
+            val little = Platform.isLittleEndian
+            val family = Platform.osFamily
+            val architecture = Platform.cpuArchitecture
+            val memory = Platform.memoryModel
+        }
+        """
+        try expectPlatformBridgeCalls(in: source, [
+            "kk_platform_canAccessUnaligned", "kk_platform_isLittleEndian",
+            "kk_platform_osFamily", "kk_platform_cpuArchitecture", "kk_platform_memoryModel",
+        ])
+        try expectPlatformBridgeCalls(in: "fun main() {}\n", [])
+    }
+
+    private func expectPlatformBridgeCalls(in source: String, _ expected: Set<String>) throws {
+        try withTemporaryFile(contents: source) { path in
             for emit in [EmitMode.llvmIR, .object] {
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent("no-stdlib-empty-\(UUID().uuidString)").path
@@ -25,21 +46,17 @@ struct NativePlatformFallbackCodegenTests {
                 try runToKIR(context)
                 try LoweringPhase().run(context)
                 let kir = try #require(context.kir)
-                let bridgeNames: Set<String> = [
-                    "kk_platform_canAccessUnaligned", "kk_platform_isLittleEndian",
-                    "kk_platform_osFamily", "kk_platform_cpuArchitecture", "kk_platform_memoryModel",
-                ]
                 var seen = Set<String>()
                 for declaration in kir.arena.declarations {
                     guard case let .function(function) = declaration else { continue }
                     for instruction in function.body {
                         guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                              bridgeNames.contains(context.interner.resolve(callee)) else { continue }
+                              context.interner.resolve(callee).hasPrefix("kk_platform_") else { continue }
                         seen.insert(context.interner.resolve(callee))
                         #expect(arguments.count == 1, "Platform bridges require their singleton receiver")
                     }
                 }
-                #expect(seen == bridgeNames)
+                #expect(seen == expected)
                 try CodegenPhase().run(context)
                 #expect(!context.diagnostics.hasError)
             }
