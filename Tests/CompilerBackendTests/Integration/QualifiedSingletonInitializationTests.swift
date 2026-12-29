@@ -78,8 +78,7 @@ struct QualifiedSingletonInitializationTests {
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false,
             entryPointFQName: "qualifiedconsumer.main"
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: binary, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: binary)
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
         #expect(result.stderr.isEmpty)
         #expect(result.stdout == expected)

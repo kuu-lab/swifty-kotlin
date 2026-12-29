@@ -28,8 +28,7 @@ struct SerializationDescriptorTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: output)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == (try fixture("expected")))
     }
@@ -100,8 +99,7 @@ struct SerializationDescriptorTests {
             target: defaultTargetTriple(), optLevel: .O0,
             stdlibLibraryPath: try testStdlibArtifactPath()
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: output)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "2:2:2:7:100\n4\n5\n9:9:9:7:100\n11\n12\n")
     }
@@ -132,8 +130,7 @@ struct SerializationKindsTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: output)
         #expect(result.exitCode == 0)
         #expect(result.stdout == (try fixture("expected")))
     }
