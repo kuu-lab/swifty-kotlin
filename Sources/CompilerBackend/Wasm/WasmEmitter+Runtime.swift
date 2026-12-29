@@ -593,6 +593,7 @@ enum WasmRuntimeHelpers {
         "__kk_array_list_new_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
         "kk_array_op_cast": 3,
+        "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_string_codePointCount": 1,
@@ -1063,7 +1064,10 @@ enum WasmRuntimeHelpers {
             emitNewMutableList(&code, ctx: ctx)
         case "kk_array_op_cast":
             extraLocals = 0
-            emitArrayOpCastBody(&code, ctx: ctx)
+            emitArrayOpCastBody(&code, ctx: ctx, fallback: "kk_op_cast")
+        case "kk_array_op_safe_cast":
+            extraLocals = 0
+            emitArrayOpCastBody(&code, ctx: ctx, fallback: "kk_op_safe_cast")
         case "kk_array_of":
             extraLocals = 0
             code.localGet(0)

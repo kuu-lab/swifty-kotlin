@@ -36,15 +36,21 @@ extension WasmCodegenTests {
             null,
             program.string("text"),
             makeArray(taggedAs: "kotlin.IntArray"),
+            program.call("__kk_array_list_new_checked", [program.constant(.intLiteral(0))]),
         ] {
             program.print(program.callCatching("kk_array_op_cast", [rejected, arrayToken, component]).thrown)
         }
+        let accepted = program.call("kk_array_op_safe_cast", [makeArray(taggedAs: nil), arrayToken, component])
+        program.print(program.call("kk_array_get_inbounds", [accepted, program.constant(.intLiteral(0))]))
+        let list = program.call("__kk_array_list_new_checked", [program.constant(.intLiteral(0))])
+        program.print(program.call("kk_array_op_safe_cast", [list, arrayToken, component]))
 
         let lines = try run(program)
-        #expect(lines.count == 8, "\(lines)")
+        #expect(lines.count == 11, "\(lines)")
         #expect(Array(lines.prefix(5)) == ["0", "7", "0", "7", "0"], "\(lines)")
         #expect(lines.dropFirst(5).first?.contains("NullPointerException") == true, "\(lines)")
-        #expect(lines.dropFirst(6).allSatisfy { $0.contains("ClassCastException") }, "\(lines)")
+        #expect(lines.dropFirst(6).prefix(3).allSatisfy { $0.contains("ClassCastException") }, "\(lines)")
+        #expect(Array(lines.suffix(2)) == ["7", "null"], "\(lines)")
     }
 
     @Test

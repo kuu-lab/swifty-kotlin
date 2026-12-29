@@ -2,12 +2,18 @@
 @Suppress("UNCHECKED_CAST")
 fun asStringArray(value: Any): Array<String> = value as Array<String>
 
+@Suppress("UNCHECKED_CAST")
+fun stringArraySizeOrNull(value: Any): Int? = (value as? Array<String>)?.size
+
 fun varargSize(vararg values: String): Int = asStringArray(values).size
 
 fun main() {
     println(varargSize("a", "b"))
     println(asStringArray(arrayOf("c")).size)
     println(asStringArray(listOf("d", "e", "f").toTypedArray()).size)
+
+    println(stringArraySizeOrNull(arrayOf("g")))
+    println(stringArraySizeOrNull(listOf("h")))
 
     try {
         ArrayList<Int>(-1)
