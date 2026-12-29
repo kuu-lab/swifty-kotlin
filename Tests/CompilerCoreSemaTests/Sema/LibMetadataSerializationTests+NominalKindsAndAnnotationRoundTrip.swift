@@ -379,10 +379,12 @@ extension LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtSealedClass",
           "metadata": "metadata.bin"
         }
@@ -420,10 +422,12 @@ extension LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtAnnotated",
           "metadata": "metadata.bin"
         }
@@ -469,10 +473,12 @@ extension LibMetadataSerializationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtStable",
           "metadata": "metadata.bin"
         }

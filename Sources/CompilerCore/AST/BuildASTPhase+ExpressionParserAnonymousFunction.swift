@@ -88,12 +88,10 @@ extension BuildASTPhase.ExpressionParser {
                     break
                 }
                 scanDepth += 1
-            case .symbol(.rParen):
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.greaterThan):
                 scanDepth -= 1
             case .symbol(.lBracket), .symbol(.lessThan):
                 scanDepth += 1
-            case .symbol(.rBracket), .symbol(.greaterThan):
-                scanDepth -= 1
             case .symbol(.lBrace), .symbol(.rBrace), .symbol(.semicolon), .symbol(.assign):
                 if scanDepth == 0 { break }
             default:

@@ -527,13 +527,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let annotationTypeArgumentEndEntry = featureSymbol(
-        "kswiftk_lean_parser_annotation_type_argument_end", as: ScanAnnotationTypeArgumentEnd.self
+    private static let annotationTypeArgumentEndEntry = BorrowedTokenStartScan.annotationTypeArgumentEnd(
+        resolve: resolveFeatureSymbol
     )
-
-    private typealias ScanAnnotationTypeArgumentEnd = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
 
     static func annotationTypeArgumentRanges(
         _ tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
@@ -548,7 +544,7 @@ extension LeanParser {
                 var ranges: [Range<Int>] = []
                 var offset = 0
                 while offset < buffer.count {
-                    let result = scan(
+                    let result = scan.call(
                         UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count, offset
                     )
                     guard let end = Int(exactly: result), end >= offset, end <= buffer.count,

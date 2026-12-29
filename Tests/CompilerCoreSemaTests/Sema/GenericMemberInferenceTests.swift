@@ -40,16 +40,8 @@ struct GenericClassPropertyInitTypeParamScopeTests {
         }
     }
 
-    private func contextWithoutStdlib(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test func nullableClassTypeArgumentPreservesPropertyType() throws {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         fun <X> makeIt(x: X): X = x
         class P<T : Any> {
             private val instance = makeIt<T?>(null)
@@ -70,7 +62,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
     }
 
     @Test func unresolvedCalleeDoesNotLoseNullableClassTypeParameterScope() {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class P<T : Any> {
             private val instance = atomic<T?>(null)
         }
@@ -106,7 +98,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
             private val instance = \(initializer)
         }
         """
-        let ctx = contextWithoutStdlib(source)
+        let ctx = makeContextFromSource(source)
         try? runSema(ctx)
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0025")
         #expect(diagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
@@ -120,7 +112,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
     }
 
     @Test func repeatedUnresolvedTypeArgumentsKeepDistinctSourceRanges() throws {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         fun <X> makeIt(x: X): X = x
         class P<T : Any> {
             private val first = makeIt<Missing?>(null)

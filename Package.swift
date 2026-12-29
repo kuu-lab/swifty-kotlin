@@ -31,7 +31,7 @@ let allTestTargets: [Target] = [
     ),
     .testTarget(
         name: "CompilerCoreTests",
-        dependencies: ["CompilerCore", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
+        dependencies: ["CompilerCore", "CompilerJVMABI", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
         path: "Tests/CompilerCoreTests",
         exclude: [
             "GoldenCases",
@@ -122,7 +122,7 @@ let activeTestTargets: [Target] = {
 let package = Package(
     name: "KSwiftK",
     platforms: [
-        .macOS(.v12)
+        .macOS(.v26)
     ],
     products: [
         .library(
@@ -158,12 +158,17 @@ let package = Package(
             swiftSettings: compilerCoreSwiftSettings
         ),
         .target(
+            name: "CompilerJVMABI",
+            dependencies: ["CompilerSyntaxModel"],
+            swiftSettings: compilerCoreSwiftSettings
+        ),
+        .target(
             name: "CompilerProcessSupport",
             swiftSettings: noReflectionSwiftSettings
         ),
         .target(
             name: "CompilerCore",
-            dependencies: ["CompilerProcessSupport", "CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
+            dependencies: ["CompilerProcessSupport", "CompilerSyntaxModel", "CompilerJVMABI", "RuntimeABI", "SHA256Support"],
             resources: [
                 .copy("Stdlib"),
                 .copy("LeanParserResources"),

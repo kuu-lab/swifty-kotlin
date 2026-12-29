@@ -15,6 +15,11 @@ def int32Max : Nat := 2147483647
 def maxMirrorOriginalMagnitude : Nat := (int32Max - mirrorBandBase) / kindCount - 1
 
 def kindReceiver : Nat := 0
+def kindReifiedKType : Nat := 9
+def kindLambdaReceiver : Nat := 10
+def reifiedKTypeBandBase : Nat := 600000000
+def reifiedKTypeMagnitudeLimit : Nat := 100000000
+def lambdaReceiverBandBase : Nat := 300000000
 
 def encode (kind sign magnitude : Nat) : List Nat :=
   if kind >= kindCount || sign > 1 then [0]
@@ -29,6 +34,32 @@ def encode (kind sign magnitude : Nat) : List Nat :=
   else if magnitude <= maxMirrorOriginalMagnitude then
     [1, mirrorBandBase + kindCount * magnitude + kind]
   else [0]
+
+-- The original nine-way encoding and its decoder/proofs remain unchanged.
+-- These two additional, encode-only families use their persisted separate bands.
+-- Return [valid, resultSign, resultMagnitude], not a signed value narrowed by
+-- the FFI. For lambda receivers preserve the historical Int32 clamp for every
+-- signed ExprID, including invalid/unreachable negative or exceptionally large
+-- IDs. Keep the original accessor decoder unchanged: the clamped lambda
+-- mapping is not reversible over that entire input domain.
+def encodeSigned (kind sign magnitude : Nat) : List Nat :=
+  if kind == kindReifiedKType then
+    if sign <= 1 && magnitude < reifiedKTypeMagnitudeLimit then
+      [1, 1, reifiedKTypeBandBase + 2 * magnitude + sign]
+    else [0]
+  else if kind == kindLambdaReceiver then
+    if sign == 0 && magnitude <= int32Max then
+      [1, 1, min (int32Max + 1) (lambdaReceiverBandBase + magnitude)]
+    else if sign == 1 && magnitude <= int32Max + 1 then
+      if magnitude >= lambdaReceiverBandBase then
+        [1, 0, magnitude - lambdaReceiverBandBase]
+      else
+        [1, 1, lambdaReceiverBandBase - magnitude]
+    else [0]
+  else
+    match encode kind sign magnitude with
+    | [1, encoded] => [1, 1, encoded]
+    | _ => [0]
 
 def decode (sign magnitude : Nat) : List Nat :=
   if sign != 1 then [0]

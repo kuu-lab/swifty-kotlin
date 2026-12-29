@@ -177,12 +177,12 @@ extension JVMFunctionBuilder {
     }
 
     func readCurrentComposer(_ id: ExprID) throws -> JVMValue? {
-        guard context.jvmImports?.hasComposeRuntime == true,
+        guard let imports = context.jvmImports, imports.hasComposeRuntime,
               let symbol = program.sema.bindings.identifierSymbol(for: id),
               let entry = program.sema.symbols.symbol(symbol),
               entry.fqName.map(context.interner.resolve) == JVMCompose.currentComposer,
               let site = entry.declSite,
-              context.sourceManager.path(of: site.start.file) == JVMClasspathIndex.composeIntrinsicPath
+              imports.pluginFile(for: ComposePlugin.currentComposerFileKey) == site.start.file
         else { return nil }
         guard let activeComposer else { throw fail("currentComposer requires a JVM @Composable function.", id) }
         return activeComposer

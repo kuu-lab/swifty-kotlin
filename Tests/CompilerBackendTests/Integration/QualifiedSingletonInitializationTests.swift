@@ -51,8 +51,7 @@ struct QualifiedSingletonInitializationTests {
         }
         """
         let expected = "AQI=\nAQID\nAQI=\nQ\ntrue\nQI\ntrue\nQIC\ntrue\n7\nQIC\nQIC\ntrue\nQIC\ntrue\ntrue\ntrue\n"
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let producerPath = directory.appendingPathComponent("Producer.kt").path
         let consumerPath = directory.appendingPathComponent("Consumer.kt").path
@@ -78,8 +77,7 @@ struct QualifiedSingletonInitializationTests {
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false,
             entryPointFQName: "qualifiedconsumer.main"
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: binary, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: binary)
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
         #expect(result.stderr.isEmpty)
         #expect(result.stdout == expected)

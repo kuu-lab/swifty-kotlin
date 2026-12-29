@@ -172,35 +172,23 @@ namespace ParserProofs.Tests.RegularMemberCandidatePlan
 
 open ParserProofs.RegularMemberCandidatePlan
 
-private def mapCandidate : CandidateFacts :=
-  { isFunction := true
-    isSourceBacked := true
-    hasMutableMapReceiver := false
-    hasFloatingRangeParameter := false }
-
-private def mutableMapCandidate : CandidateFacts :=
-  { isFunction := true
-    isSourceBacked := true
-    hasMutableMapReceiver := true
-    hasFloatingRangeParameter := false }
-
-private def floatingRangeCandidate : CandidateFacts :=
-  { isFunction := true
-    isSourceBacked := true
-    hasMutableMapReceiver := false
-    hasFloatingRangeParameter := true }
-
-private def syntheticFloatingRangeCandidate : CandidateFacts :=
-  { isFunction := true
-    isSourceBacked := false
-    hasMutableMapReceiver := false
-    hasFloatingRangeParameter := true }
-
 private def ordinaryCandidate : CandidateFacts :=
   { isFunction := true
     isSourceBacked := true
     hasMutableMapReceiver := false
     hasFloatingRangeParameter := false }
+
+private def mapCandidate : CandidateFacts :=
+  ordinaryCandidate
+
+private def mutableMapCandidate : CandidateFacts :=
+  { ordinaryCandidate with hasMutableMapReceiver := true }
+
+private def floatingRangeCandidate : CandidateFacts :=
+  { ordinaryCandidate with hasFloatingRangeParameter := true }
+
+private def syntheticFloatingRangeCandidate : CandidateFacts :=
+  { floatingRangeCandidate with isSourceBacked := false }
 
 example : plan {
     adjustment := .withDefault

@@ -144,16 +144,7 @@ extension BuildASTPhase {
 
         var name = ""
         if index + 1 < tokens.count {
-            switch tokens[index + 1].kind {
-            case .identifier(let interned), .backtickedIdentifier(let interned):
-                name = interner.resolve(interned)
-            case .keyword(let keyword):
-                name = keyword.rawValue
-            case .softKeyword(let soft):
-                name = soft.rawValue
-            default:
-                break
-            }
+            name = AnnotationParsingSupport.tokenText(tokens[index + 1], interner: interner) ?? ""
         }
         diagnostics?.error(
             "KSWIFTK-SEMA-0429",

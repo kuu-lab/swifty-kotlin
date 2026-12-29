@@ -324,13 +324,17 @@ extension DataFlowSemaPhase {
 
         // `java.io.Reader` declares `read(CharArray, Int, Int)` abstract — the
         // char-source contract every concrete reader implements (JVM parity).
-        // It is the class's sole virtual member, so every subclass override
+        // Keep it first in both source and fallback: every subclass override
         // lands in vtable slot 0 — `RuntimeIoStreamVTableSlot.readerReadChars`
         // on box handles and the slot `RuntimeKotlinReaderCharSource` uses to
         // pull chars from Kotlin-source Reader objects (StringReader, user
         // subclasses — KUU-4031).
         let charArrayFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("CharArray")]
-        if let charArraySymbol = symbols.lookup(fqName: charArrayFQName) {
+        let readerFQName = javaIOPkg + [interner.intern("Reader")]
+        let sourceOwnsReader = bundledIndex.containsNominal(fqName: readerFQName)
+            && bundledIndex.contains(owner: readerFQName, name: interner.intern("read"), arity: 3)
+            && bundledIndex.contains(owner: readerFQName, name: interner.intern("read"), arity: 1)
+        if !sourceOwnsReader, let charArraySymbol = symbols.lookup(fqName: charArrayFQName) {
             let charArrayType = types.make(.classType(ClassType(
                 classSymbol: charArraySymbol, args: [], nullability: .nonNull
             )))
@@ -811,29 +815,6 @@ extension DataFlowSemaPhase {
                 parameters: [],
                 returnType: classLoaderType,
                 externalLinkName: "__kk_classloader_getSystemClassLoader",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
-        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("resourceExists"), arity: 1) {
-            registerTopLevelResourceFunction(
-                packageFQName: kotlinIOPkg,
-                name: "resourceExists",
-                parameters: [("name", types.stringType)],
-                returnType: types.booleanType,
-                externalLinkName: "__kk_resource_exists",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("readResourceAsText"), arity: 1) {
-            registerTopLevelResourceFunction(
-                packageFQName: kotlinIOPkg,
-                name: "readResourceAsText",
-                parameters: [("name", types.stringType)],
-                returnType: types.stringType,
-                externalLinkName: "__kk_readResourceAsText",
                 symbols: symbols,
                 interner: interner
             )

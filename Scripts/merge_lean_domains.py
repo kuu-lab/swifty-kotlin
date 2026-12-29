@@ -52,7 +52,7 @@ END_RE = re.compile(r"^end(?:\s+(\S+))?\s*$")
 SECTION_RE = re.compile(r"^section(?:\s+(\S+))?\s*$")
 MUTUAL_RE = re.compile(r"^mutual\s*$")
 # The directive is a single comment line; \s would also consume a following end.
-DESCRIBE_RE = re.compile(r"^-- @describe (word|scalar)(?:[ \t]+(\S+))?[ \t]*$", re.M)
+DESCRIBE_RE = re.compile(r"^-- @describe (word|scalar|borrowedTokenScan)(?:[ \t]+(\S+))?[ \t]*$", re.M)
 INIT_RE = re.compile(r"initialize_leanParserProofs_ParserProofs_Runtime_([A-Za-z][A-Za-z0-9]*)")
 IDENT_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 

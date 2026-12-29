@@ -466,7 +466,7 @@ struct NullableUnitTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try """
-        {"formatVersion": 2, "moduleName": "NullableUnit", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "NullableUnit", "metadata": "metadata.bin"}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let record = MetadataRecord(
             kind: .function, mangledName: "_", fqName: "nullableunit.empty",

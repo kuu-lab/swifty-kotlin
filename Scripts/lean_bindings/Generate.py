@@ -104,7 +104,7 @@ def mask_swift_comments(source):
     return "".join(parts)
 
 
-def parse_swift_enum_cases(source, name, max_value=255):
+def swift_enum_case_lines(source, name):
     source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
@@ -134,6 +134,11 @@ def parse_swift_enum_cases(source, name, max_value=255):
                 depth += 1
             elif character == "}":
                 depth -= 1
+    return case_lines
+
+
+def parse_swift_enum_cases(source, name, max_value=255):
+    case_lines = swift_enum_case_lines(source, name)
     cases = []
     next_value = 0
     for line in case_lines:
@@ -155,35 +160,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
 
 
 def parse_swift_enum_case_names(source, name):
-    source = mask_swift_comments(source)
-    declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
-    if declaration is None:
-        raise ValueError(f"missing Swift enum {name}")
-    opening = source.find("{", declaration.start())
-    depth = 0
-    closing = None
-    for index in range(opening, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                closing = index
-                break
-    if closing is None:
-        raise ValueError(f"unterminated Swift enum {name}")
-    body = source[opening + 1:closing]
-    case_lines = []
-    depth = 0
-    for line in body.splitlines():
-        code = line
-        if depth == 0 and re.match(r"\s*case\b", code):
-            case_lines.append(code.strip()[len("case"):])
-        for character in code:
-            if character == "{":
-                depth += 1
-            elif character == "}":
-                depth -= 1
+    case_lines = [code.strip()[len("case"):] for code in swift_enum_case_lines(source, name)]
     names = []
     for line in case_lines:
         member_start = 0
@@ -296,14 +273,23 @@ def swift_case(name):
     return f"`{name}`" if name in {"class", "public", "private", "internal"} else name
 
 
+def swift_enum_return_property(type_name, property_name, return_type, cases, default=None):
+    lines = [f"extension {type_name} {{", f"    var {property_name}: {return_type} {{", "        switch self {"]
+    lines.extend(f"        case .{swift_case(name)}: return {value}" for name, value in cases)
+    if default is not None:
+        lines.append(f"        default: return {default}")
+    lines += ["        }", "    }", "}"]
+    return lines
+
+
 def generate_enum_codes(
     symbol_kind_source, visibility_source, primitive_type_source, native_name_source, annotation_source,
-    parser_source, annotation_member_type_source, jvm_value_type_source, binary_op_source, out
+    parser_source, annotation_member_type_source, jvm_value_type_source, binary_op_source, nullability_source, out
 ):
     symbol_kinds = parse_swift_enum_cases(symbol_kind_source.read_text(), "SymbolKind")
     visibilities = parse_swift_enum_cases(visibility_source.read_text(), "Visibility")
     primitive_types = parse_swift_enum_cases(primitive_type_source.read_text(), "PrimitiveType")
-    nullabilities = parse_swift_enum_cases(primitive_type_source.read_text(), "Nullability")
+    nullabilities = parse_swift_enum_cases(nullability_source.read_text(), "Nullability")
     native_decl_kinds = parse_swift_enum_cases(
         native_name_source.read_text(), "MangledDeclKind", max_value=0xFFFFFFFFFFFFFFFF
     )
@@ -369,32 +355,19 @@ def generate_enum_codes(
     for prefix, cases, type_name, ordinal_type in generated_swift_enums:
         for name, value in cases:
             lean.append(f"def {lean_constant(prefix, name)} : Nat := {value}")
-        swift += [f"extension {type_name} {{", f"    var transportOrdinal: {ordinal_type} {{", "        switch self {"]
-        swift.extend(f"        case .{swift_case(name)}: return {value}" for name, value in cases)
-        swift += ["        }", "    }", "}"]
+        swift.extend(swift_enum_return_property(type_name, "transportOrdinal", ordinal_type, cases))
         if type_name == "Nullability":
             swift += ["extension Nullability {", "    static func fromTransportOrdinal(_ ordinal: UInt8) -> Nullability? {", "        switch ordinal {"]
             swift.extend(f"        case {value}: .{name}" for name, value in cases)
             swift += ["        default: nil", "        }", "    }", "}"]
 
-    swift += ["extension SymbolKind {", "    var nativeNameManglingCodeByteCount: Int {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {len(NATIVE_NAME_SYMBOL_CODES[name].encode('utf-8'))}"
-        for name, _ in symbol_kinds
-    )
-    swift += ["        }", "    }", "}"]
-    swift += ["extension Visibility {", "    var kCallableOrdinal: Int {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {KCALLABLE_VISIBILITY_CODES[name]}"
-        for name, _ in visibilities
-    )
-    swift += ["        }", "    }", "}"]
-    swift += ["extension SymbolKind {", "    var annotationNodeSymbolKindCode: UInt64 {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {value}"
-        for name, value in annotation_symbol_kinds if name != "other"
-    )
-    swift += [f"        default: return {annotation_other_code}", "        }", "    }", "}"]
+    swift.extend(swift_enum_return_property("SymbolKind", "nativeNameManglingCodeByteCount", "Int",
+        ((name, len(NATIVE_NAME_SYMBOL_CODES[name].encode('utf-8'))) for name, _ in symbol_kinds)))
+    swift.extend(swift_enum_return_property("Visibility", "kCallableOrdinal", "Int",
+        ((name, KCALLABLE_VISIBILITY_CODES[name]) for name, _ in visibilities)))
+    swift.extend(swift_enum_return_property("SymbolKind", "annotationNodeSymbolKindCode", "UInt64",
+        ((name, value) for name, value in annotation_symbol_kinds if name != "other"),
+        default=annotation_other_code))
     scope_owner_codes = {
         "package": 0, "class": 1, "interface": 1, "object": 1, "enumClass": 1,
         "annotationClass": 1, "typeAlias": 2, "function": 0, "constructor": 0,
@@ -403,11 +376,8 @@ def generate_enum_codes(
     }
     if symbol_names != set(scope_owner_codes):
         raise ValueError("type-annotation owner-code table must cover every SymbolKind case exactly once")
-    swift += ["extension SymbolKind {", "    var typeAnnotationScopeOwnerCode: UInt64 {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {scope_owner_codes[name]}" for name, _ in symbol_kinds
-    )
-    swift += ["        }", "    }", "}"]
+    swift.extend(swift_enum_return_property("SymbolKind", "typeAnnotationScopeOwnerCode", "UInt64",
+        ((name, scope_owner_codes[name]) for name, _ in symbol_kinds)))
     for name, symbol in (("other", "package"), ("nominal", "class"), ("typeAlias", "typeAlias")):
         code = scope_owner_codes[symbol]
         lean.append(f"def {lean_constant('typeAnnotationScopeOwner', name)} : Nat := {code}")
@@ -1145,6 +1115,162 @@ def legacy_nat_array_scalar_export(function, inputs, outputs):
     return c, swift
 
 
+# This narrow ABI preserves shipped synchronous borrowed-token
+# transports. It does not materialize token arrays or pack them into words.
+# The legacy symbol names are not derived from the Lean namespace name.
+BORROWED_TOKEN_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.AnonymousFunctionStartFFI.contextParameterFunctionOffsetFrom": (
+        "AnonymousFunctionStartFFIBorrowedTokenScan",
+        "kswiftk_lean_parser_context_parameter_function_offset",
+        "kswiftk_lean_context_parameter_function_offset",
+    ),
+    "ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI": (
+        "CompoundAssignmentFFIBorrowedTokenScan",
+        "kswiftk_lean_parser_scan_compound_assignment",
+        "kswiftk_lean_compound_assignment_scan",
+    ),
+}
+
+
+# The start scanners have the same C/Swift function-pointer shape and can
+# share one generated typed handle. Keep the initialization-failure sentinel
+# per legacy export; IO failure still uses bridge_unpack_uint64 for all.
+BORROWED_TOKEN_START_SCAN_EXPORTS = {
+    "TypeArguments.FFI.annotationTypeArgumentEndFrom": (
+        "annotationTypeArgumentEnd", "kswiftk_lean_parser_annotation_type_argument_end",
+        "kswiftk_lean_annotation_type_argument_end", "UINT64_MAX",
+    ),
+    "TypeArguments.FFI.delegateSemicolonSpanFFI": (
+        "delegateSemicolonSpan", "kswiftk_lean_parser_delegate_semicolon_span",
+        "kswiftk_lean_delegate_semicolon_span", "0",
+    ),
+    "TypeArguments.FFI.constructorArgumentEndFFI": (
+        "constructorArgumentEnd", "kswiftk_lean_parser_supertype_constructor_argument_end",
+        "kswiftk_lean_supertype_constructor_argument_end", "0",
+    ),
+    "TypeArguments.FFI.scanSupertypeConstructorTailFFI": (
+        "supertypeConstructorTail", "kswiftk_lean_parser_supertype_constructor_tail",
+        "kswiftk_lean_supertype_constructor_tail", "0",
+    ),
+    "TypeArguments.FFI.topLevelSemicolonSpanFFI": (
+        "topLevelSemicolonSpan", "kswiftk_lean_parser_top_level_semicolon_span",
+        "kswiftk_lean_top_level_semicolon_span", "0",
+    ),
+}
+
+
+def borrowed_token_start_handle():
+    return [
+        "struct BorrowedTokenStartScan: Sendable {",
+        "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
+        "    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int, Int) -> UInt64",
+        "    private let entry: Entry",
+        "    fileprivate init?(resolve: (String) -> UnsafeMutableRawPointer?, symbol: String) {",
+        "        guard let address = resolve(symbol) else { return nil }",
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ state: UnsafeMutableRawPointer, _ readToken: Reader, _ count: Int, _ start: Int) -> UInt64 {",
+        "        entry(state, readToken, count, start)",
+        "    }",
+        "}",
+    ]
+
+
+# The remaining simple borrowed-token wrappers use the same state/read callback
+# with extra machine-width parameters or the one pure UInt64 Lean result.
+# Keep the existing parameter order, raw symbol names and result conventions.
+BORROWED_TOKEN_EXTRA_SCAN_EXPORTS = {
+    "TypeArguments.FFI.scanBalancedDelimiterFrom": (
+        "BalancedDelimiterBorrowedTokenScan", "kswiftk_lean_parser_scan_balanced_delimiter",
+        "kswiftk_lean_balanced_delimiter",
+        (("start", "USize"), ("opening", "UInt8"), ("closing", "UInt8")),
+        "IO UInt64", "UINT64_MAX",
+    ),
+    "TypeArguments.FFI.braceBodyFFI": (
+        "BraceBodyBorrowedTokenScan", "kswiftk_lean_parser_brace_body",
+        "kswiftk_lean_brace_body", (("start", "USize"), ("rewind", "USize")),
+        "IO UInt64", "0",
+    ),
+    "TypeArguments.FFI.supertypeHeaderScanFFI": (
+        "SupertypeHeaderBorrowedTokenScan", "kswiftk_lean_parser_scan_supertype_header",
+        "kswiftk_lean_supertype_header",
+        (("start", "USize"), ("limit", "USize"), ("mode", "UInt8"), ("operation", "UInt8")),
+        "IO UInt64", "UINT64_MAX",
+    ),
+    "ParserProofs.Runtime.LocalNominalHeaderFFI.scan": (
+        "LocalNominalHeaderBorrowedTokenScan", "kswiftk_lean_parser_local_nominal_header",
+        "kswiftk_lean_local_nominal_header", (("start", "USize"),),
+        "UInt64", "UINT64_MAX",
+    ),
+}
+
+
+def borrowed_token_scan(op):
+    function = op["function"]
+    is_start = function in BORROWED_TOKEN_START_SCAN_EXPORTS
+    result = "IO UInt64"
+    if is_start:
+        name, entry, compute, init_failure = BORROWED_TOKEN_START_SCAN_EXPORTS[function]
+        extra = (("start", "USize"),)
+    elif function in BORROWED_TOKEN_EXTRA_SCAN_EXPORTS:
+        name, entry, compute, extra, result, init_failure = BORROWED_TOKEN_EXTRA_SCAN_EXPORTS[function]
+    elif function in BORROWED_TOKEN_SCAN_EXPORTS:
+        name, entry, compute = BORROWED_TOKEN_SCAN_EXPORTS[function]
+        extra = ()
+        init_failure = "UINT64_MAX"
+    else:
+        raise ValueError(f"unsupported borrowedTokenScan signature: {function}")
+    if (set(op) != {"abi", "function", "parameters", "result"}
+            or op.get("parameters") != ["USize", "USize"] + [kind for _, kind in extra]
+            or op.get("result") != result):
+        raise ValueError(f"unsupported borrowedTokenScan signature: {function}")
+    c_types = {"USize": "size_t", "UInt8": "uint8_t"}
+    swift_types = {"USize": "Int", "UInt8": "UInt8"}
+    extra_parameter = "".join(f", {c_types[kind]} {field}" for field, kind in extra)
+    extra_argument = "".join(f", {field}" for field, _ in extra)
+    c = [
+        "",
+        f"uint64_t {entry}(void *state, read_token_fn read_token, size_t count{extra_parameter}) {{",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) {",
+        f"        return {init_failure};",
+        "    }",
+        "    parser_callbacks callbacks = {.state = state, .read_token = read_token};",
+    ]
+    if result == "IO UInt64":
+        c.extend([
+            "    return kswiftk_lean_bridge_unpack_uint64(",
+            f"        {compute}((size_t)&callbacks, count{extra_argument}));",
+        ])
+    else:
+        c.append(f"    return {compute}((size_t)&callbacks, count{extra_argument});")
+    c.append("}")
+    if is_start:
+        return c, [
+            "extension BorrowedTokenStartScan {",
+            f"    static func {name}(resolve: (String) -> UnsafeMutableRawPointer?) -> Self? {{",
+            f'        Self(resolve: resolve, symbol: "{entry}")',
+            "    }",
+            "}",
+        ]
+    swift_parameter_types = "".join(f", {swift_types[kind]}" for _, kind in extra)
+    swift_parameters = "".join(f", _ {field}: {swift_types[kind]}" for field, kind in extra)
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
+        f"    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int{swift_parameter_types}) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call(_ state: UnsafeMutableRawPointer, _ readToken: Reader, _ count: Int{swift_parameters}) -> UInt64 {{",
+        f"        entry(state, readToken, count{extra_argument})",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 DISPATCH_SHARDS = 8
 
 
@@ -1171,7 +1297,11 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 def generate(operations, out):
     # File moves must preserve the generated binding order and ABI identifiers.
     operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
-    enums = collect_enums(operations)
+    # Validate borrowed operations before rendering any output and keep their
+    # machine-word context out of the record/enum wire schema.
+    borrowed = {op["signature"]["function"]: borrowed_token_scan(op["signature"])
+                for op in operations if op["signature"]["abi"] == "borrowedTokenScan"}
+    enums = collect_enums([op for op in operations if op["signature"]["abi"] != "borrowedTokenScan"])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -1182,6 +1312,8 @@ def generate(operations, out):
     c_cases = []
     c_legacy_exports = []
     swift = render_swift_enums(enums)
+    if any(function in BORROWED_TOKEN_START_SCAN_EXPORTS for function in borrowed):
+        swift.extend(borrowed_token_start_handle())
     seen = set()
     for operation in operations:
         op = operation["signature"]
@@ -1191,6 +1323,11 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
+        if op["abi"] == "borrowedTokenScan":
+            c_borrowed, swift_borrowed = borrowed[function]
+            c_legacy_exports.extend(c_borrowed)
+            swift.extend(swift_borrowed)
+            continue
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
 
@@ -1308,7 +1445,7 @@ if __name__ == "__main__":
         generate_enum_codes(
             Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]),
             Path(sys.argv[6]), Path(sys.argv[7]), Path(sys.argv[8]), Path(sys.argv[9]),
-            Path(sys.argv[10]), Path(sys.argv[11])
+            Path(sys.argv[10]), Path(sys.argv[11]), Path(sys.argv[12])
         )
     else:
         operations = [json.loads(line) for line in sys.stdin if line.strip()]

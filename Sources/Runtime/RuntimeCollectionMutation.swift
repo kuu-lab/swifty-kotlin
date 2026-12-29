@@ -54,10 +54,14 @@ func runtimeCheckFixedSizeListFilter(
     _ list: RuntimeListBox, _ elementsRaw: Int, retain: Bool, _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int? {
     guard list.isEffectivelyFixedSize else { return nil }
-    guard let elements = runtimeCollectionValues(from: elementsRaw) else { return kk_box_bool(0) }
-    let contains = runtimeCollectionMembership(elementsRaw, values: elements)
-    if list.values.contains(where: { contains($0.legacyRawValue) != retain }) {
+    var thrown = 0
+    let rejected = runtimeListRejectionMask(list, by: elementsRaw, retain: retain, thrown: &thrown)
+    if rejected?.contains(true) == true {
         _ = runtimeThrowIfFixedSizeList(list, outThrown)
+        return 0
+    }
+    if rejected == nil || thrown != 0 {
+        runtimePropagateFilterFailure(thrown, outThrown: outThrown)
         return 0
     }
     return kk_box_bool(0)

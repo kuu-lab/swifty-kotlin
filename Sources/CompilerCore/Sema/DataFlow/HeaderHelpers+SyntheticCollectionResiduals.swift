@@ -6,8 +6,6 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
-        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
-        skipStats: SyntheticStubSkipStatsCollector? = nil,
         isJVMTarget: Bool = false
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
@@ -42,10 +40,7 @@ extension DataFlowSemaPhase {
         let collectionInterfaceSymbol = registerSyntheticCollectionStub(
             symbols: symbols, types: types, interner: interner,
             kotlinCollectionsPkg: kotlinCollectionsPkg,
-            iterableInterfaceSymbol: iterableInterfaceSymbol,
-            bundledIndex: bundledIndex,
-            importedStdlibTopLevelFunctionExtension: importedStdlibTopLevelFunctionExtension,
-            skipStats: skipStats
+            iterableInterfaceSymbol: iterableInterfaceSymbol
         )
 
         // The four abstract collection classes form one inheritance closure.

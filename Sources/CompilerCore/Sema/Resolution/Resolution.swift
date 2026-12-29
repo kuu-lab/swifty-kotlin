@@ -12,6 +12,7 @@ extension CallExpr {
                 unsignedIntegerLiteral: arg.unsignedIntegerLiteral,
                 isTrailingLambda: arg.isTrailingLambda,
                 isLambdaLiteral: arg.isLambdaLiteral,
+                lambdaInputAnnotations: arg.lambdaInputAnnotations,
                 isCallableReference: arg.isCallableReference,
                 bindsToLastParameter: arg.bindsToLastParameter
             )
@@ -26,7 +27,8 @@ extension CallExpr {
             typeAliasConstructor: typeAliasConstructor,
             elvisLhsExpectedTypeHint: elvisLhsExpectedTypeHint,
             elvisRhsCallResultTypeHint: elvisRhsCallResultTypeHint,
-            isOperatorCall: isOperatorCall
+            isOperatorCall: isOperatorCall,
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor
         )
     }
 }
@@ -998,7 +1000,20 @@ extension OverloadResolver {
         var starProjectedReceiverParameters: Set<SymbolID> = []
         let receiverOwner = memberExtensionOwner ?? ctx.symbols.parentSymbol(for: candidate)
         let matchingReceiverClassType: ClassType? = if let classReceiverType, let receiverOwner {
-            nominalReceiverClassType(in: classReceiverType, for: receiverOwner)
+            if let nominal = nominalReceiverClassType(in: classReceiverType, for: receiverOwner) {
+                nominal
+            } else if memberExtensionOwner == nil,
+                      let anchor = call.primitiveDispatchReceiverAnchor,
+                      case .primitive = ctx.types.kind(of: ctx.types.makeNonNullable(classReceiverType)),
+                      ctx.types.isNominalSubtypeSymbol(anchor, of: receiverOwner)
+            {
+                // Ordinary primitive member lookup already uses this exact
+                // nominal anchor. Project its declared inherited arguments
+                // before pinning the receiver-owned type parameters.
+                ClassType(classSymbol: anchor, args: [], nullability: .nonNull)
+            } else {
+                nil
+            }
         } else {
             nil
         }
@@ -1039,10 +1054,29 @@ extension OverloadResolver {
                 else {
                     return classReceiverType
                 }
+                let receiverArguments: [TypeArg]
+                if let anchor = call.primitiveDispatchReceiverAnchor,
+                   receiverClassType.classSymbol == anchor,
+                   case .primitive = ctx.types.kind(of: ctx.types.makeNonNullable(classReceiverType))
+                {
+                    // The nominal graph names the primitive's own class in
+                    // inherited signatures. Its value type is the canonical
+                    // primitive TypeID, not that nominal wrapper.
+                    receiverArguments = liftedArguments.map { argument in
+                        argument.mapTypes { type in
+                            guard case let .classType(nominal) = ctx.types.kind(of: type),
+                                  nominal.classSymbol == anchor, nominal.args.isEmpty
+                            else { return type }
+                            return ctx.types.withNullability(nominal.nullability, for: ctx.types.makeNonNullable(classReceiverType))
+                        }
+                    }
+                } else {
+                    receiverArguments = liftedArguments
+                }
                 return ctx.types.make(.classType(ClassType(
                     classSymbol: owner,
-                    args: Array(liftedArguments.dropFirst(enclosingOwnerTypeParameterCount)),
-                    enclosingTypeArgs: Array(liftedArguments.prefix(enclosingOwnerTypeParameterCount)),
+                    args: Array(receiverArguments.dropFirst(enclosingOwnerTypeParameterCount)),
+                    enclosingTypeArgs: Array(receiverArguments.prefix(enclosingOwnerTypeParameterCount)),
                     nullability: .nonNull
                 )))
             }()
@@ -2488,14 +2522,22 @@ extension OverloadResolver {
                 constraintParameterType = paramType
                 constraintArgumentType = argType
             }
+            let (subtype, supertype) = arg.lambdaInputAnnotations.map {
+                removingEchoedLambdaInputs(
+                    argType: constraintArgumentType,
+                    paramType: constraintParameterType,
+                    annotatedInputs: $0,
+                    typeSystem: typeSystem
+                )
+            } ?? (constraintArgumentType, constraintParameterType)
             let decomposed = decomposeSubtypeConstraint(
-                subtype: constraintArgumentType,
-                supertype: constraintParameterType,
+                subtype: subtype,
+                supertype: supertype,
                 typeVarBySymbol: typeVarBySymbol,
                 typeSystem: typeSystem,
                 blameRange: call.range,
                 rigidSubtypeTypeParameters: rigidSubtypeTypeParameters(
-                    of: constraintArgumentType, against: constraintParameterType, argument: arg
+                    of: subtype, against: supertype, argument: arg
                 )
             )
             // An unsuffixed integer literal keeps its JVM literal-type
@@ -2666,6 +2708,52 @@ extension OverloadResolver {
             return ignoredReturnTypes.contains(where: mentionsParameter)
                 && !inputTypes.contains(where: mentionsParameter) ? variable : nil
         })
+    }
+
+    private func removingEchoedLambdaInputs(
+        argType: TypeID,
+        paramType: TypeID,
+        annotatedInputs: [Bool],
+        typeSystem: TypeSystem
+    ) -> (TypeID, TypeID) {
+        guard case let .functionType(argFunction) = typeSystem.kind(of: argType),
+              let paramFunction = typeSystem.nominalFunctionType(for: paramType) ?? {
+                  if case let .functionType(function) = typeSystem.kind(of: paramType) { return function }
+                  return nil
+              }()
+        else {
+            return (argType, paramType)
+        }
+        let argInputs = argFunction.contextReceivers
+            + (argFunction.receiver.map { [$0] } ?? []) + argFunction.params
+        let paramInputs = paramFunction.contextReceivers
+            + (paramFunction.receiver.map { [$0] } ?? []) + paramFunction.params
+        guard argInputs.count == paramInputs.count else {
+            return (argType, paramType)
+        }
+        let firstDeclaredInput = argInputs.count - annotatedInputs.count
+        let evidence = argInputs.indices.filter { index in
+            let isAnnotated = annotatedInputs.indices.contains(index - firstDeclaredInput)
+                && annotatedInputs[index - firstDeclaredInput]
+            return isAnnotated || argInputs[index] != paramInputs[index]
+        }
+        guard evidence.count != argInputs.count else {
+            return (argType, paramType)
+        }
+        func keepingEvidence(_ function: FunctionType, inputs: [TypeID]) -> TypeID {
+            typeSystem.make(.functionType(FunctionType(
+                params: evidence.map { inputs[$0] },
+                returnType: function.returnType,
+                isSuspend: function.isSuspend,
+                isCallableReference: function.isCallableReference,
+                nullability: function.nullability,
+                throws: function.throws
+            )))
+        }
+        return (
+            keepingEvidence(argFunction, inputs: argInputs),
+            keepingEvidence(paramFunction, inputs: paramInputs)
+        )
     }
 
     private func appendLambdaInputConstraintsIgnoringReturn(

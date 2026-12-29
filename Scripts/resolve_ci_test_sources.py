@@ -43,22 +43,44 @@ def requires_runtime_abi_parity(paths: list[str]) -> bool:
     )
 
 
-def runtime_abi_parity_for_comparison(root: Path, base: str) -> bool:
-    """Fail closed on missing/invalid comparison; do not silently omit parity."""
+BUNDLED_STDLIB_UNAFFECTED_PREFIXES = (
+    "Tests/", "docs/", "Scripts/diff_cases/",
+    "Sources/Runtime/", "Sources/LSPServer/", "Sources/KSwiftLSPCLI/",
+)
+
+
+def requires_bundled_stdlib_check(paths: list[str]) -> bool:
+    return any(
+        not (path.startswith(BUNDLED_STDLIB_UNAFFECTED_PREFIXES)
+             or ("/" not in path and path.endswith(".md")))
+        for path in paths
+    )
+
+
+def changed_paths(root: Path, base: str, fallback: str) -> list[str] | None:
     if not re.fullmatch(r"[0-9a-f]{40}", base) or base == "0" * 40:
-        print("PR CI: comparison base unavailable; include Runtime ABI parity", file=sys.stderr)
-        return True
+        print(f"PR CI: comparison base unavailable; include {fallback}", file=sys.stderr)
+        return None
     try:
         changed = subprocess.check_output(
             ["git", "diff", "--name-only", "-z", "--no-renames", base + "^{commit}", "HEAD", "--"],
             cwd=root,
         )
     except (OSError, subprocess.CalledProcessError):
-        print("PR CI: comparison failed; include Runtime ABI parity", file=sys.stderr)
-        return True
-    return requires_runtime_abi_parity([
-        os.fsdecode(path) for path in changed.split(b"\0") if path
-    ])
+        print(f"PR CI: comparison failed; include {fallback}", file=sys.stderr)
+        return None
+    return [os.fsdecode(path) for path in changed.split(b"\0") if path]
+
+
+def runtime_abi_parity_for_comparison(root: Path, base: str) -> bool:
+    """Fail closed on missing/invalid comparison; do not silently omit parity."""
+    paths = changed_paths(root, base, "Runtime ABI parity")
+    return paths is None or requires_runtime_abi_parity(paths)
+
+
+def bundled_stdlib_check_for_comparison(root: Path, base: str) -> bool:
+    paths = changed_paths(root, base, "the bundled stdlib check")
+    return paths is None or requires_bundled_stdlib_check(paths)
 
 
 TOKEN = re.compile(r'//[^\n]*|/\*|#*"""|#*"|#+/|@Test\b|\x60?[A-Za-z_]\w*\x60?|[{}:,\S]')
@@ -474,7 +496,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--comparison-base", help="git base SHA for path-triggered Runtime ABI parity")
     parser.add_argument("--runtime-abi-parity", action="store_true", help="include Runtime ABI parity unconditionally")
+    parser.add_argument("--needs-bundled-stdlib-check", metavar="BASE",
+                        help="print whether changes since BASE can break the bundled stdlib, then exit")
     args = parser.parse_args()
+    if args.needs_bundled_stdlib_check is not None:
+        print(str(bundled_stdlib_check_for_comparison(REPO_ROOT, args.needs_bundled_stdlib_check)).lower())
+        return 0
     try:
         checks = select_checks(parse_manifest(DEFAULT_MANIFEST), scope="ffi")
         if not checks:

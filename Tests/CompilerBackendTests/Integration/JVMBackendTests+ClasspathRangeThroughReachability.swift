@@ -59,15 +59,12 @@ extension JVMBackendTests {
                 outputPath: root.appendingPathComponent("hello.jar").path,
                 emit: .jvmJar, target: .hostDefault(), jvmClasspath: [classpath]
             )
-            let ctx = CompilationContext(
-                options: options, sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(), interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
             try LoadSourcesPhase().run(ctx)
             try JVMPreparationPhase().run(ctx)
             let imports = try #require(ctx.jvmImports)
             #expect(imports.hasClassFile("Unused"))
-            let stubs = imports.declarationFiles.compactMap { imports.sourceClasses[$0]?.name }
+            let stubs = imports.declarationFiles.compactMap { imports.sourceClassName(file: $0) }
             #expect(Set(stubs) == ["Factory", "Payload"])
         }
     }

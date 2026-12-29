@@ -70,7 +70,7 @@ struct LibraryMetadataSignatureParsingTests {
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: libDir) }
         let manifest = """
-        { "formatVersion": 2, "moduleName": "Receivers", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Receivers", "metadata": "metadata.bin" }
         """
         let metadata = """
         symbols=4
@@ -135,7 +135,7 @@ struct LibraryMetadataSignatureParsingTests {
         defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
-        {"formatVersion": 2, "moduleName": "InlinePermissions", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "InlinePermissions", "metadata": "metadata.bin"}
         """
         let record = MetadataRecord(
             kind: .function,
@@ -230,6 +230,7 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let nesting = 1000
         let prefix = String(repeating: "Q<", count: nesting)
@@ -239,6 +240,7 @@ struct LibraryMetadataSignatureParsingTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "DeepNest",
           "metadata": "metadata.bin"
         }
@@ -289,6 +291,7 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let nesting = 1000
         let prefix = String(repeating: "Q<", count: nesting)
@@ -298,6 +301,7 @@ struct LibraryMetadataSignatureParsingTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ValueClassDeepNest",
           "metadata": "metadata.bin"
         }
@@ -344,6 +348,7 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         // The leaf adds one parser call, so 63 wrappers exercise the 64-call limit.
         let nesting = 63
@@ -354,6 +359,7 @@ struct LibraryMetadataSignatureParsingTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "AtDepthLimit",
           "metadata": "metadata.bin"
         }
@@ -462,10 +468,12 @@ struct LibraryMetadataSignatureParsingTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ByteShortSig",
           "metadata": "metadata.bin"
         }

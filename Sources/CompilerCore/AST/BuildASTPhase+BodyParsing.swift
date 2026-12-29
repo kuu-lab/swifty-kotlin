@@ -199,6 +199,11 @@ extension BuildASTPhase {
         var oracle: UInt64 = 0
         if KotlinParser.endsWithPendingInfixOperator(previousTail) { oracle |= 1 }
         if KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics) { oracle |= 2 }
+        if previousTail.contains(where: { $0.kind == .keyword(.do) }) {
+            let structure = doWhileStructure(previousTail)
+            if nextArray.first?.kind == .keyword(.while) { oracle |= structure.hasOpenDo ? 2 : 16 }
+            if structure.endsWithLoopHeader { oracle |= 2 }
+        }
         if endsWithUnattachedAnnotation(previousTail) { oracle |= 4 }
         if let first = nextArray.first,
            previousTail.last?.kind == .symbol(.rParen),
@@ -207,7 +212,14 @@ extension BuildASTPhase {
         {
             oracle |= 8
         }
-        if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) { oracle |= 32 }
+        if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) {
+            switch first.kind {
+            case .keyword(.catch), .keyword(.finally):
+                if KotlinParser.endsWithOpenTryBlock(previousTail) { oracle |= 32 }
+            default:
+                oracle |= 32
+            }
+        }
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
@@ -221,6 +233,86 @@ extension BuildASTPhase {
             return false
         }
         return decision
+    }
+
+    private static func doWhileStructure(
+        _ tokens: some Collection<Token>
+    ) -> (hasOpenDo: Bool, endsWithLoopHeader: Bool) {
+        let kinds = tokens.map(\.kind)
+        var openers: [Int] = []
+        var openerByCloser: [Int: Int] = [:]
+        var nestedLoopKeywords: Set<Int> = []
+        var nestedHeaderCloses: Set<Int> = []
+        var openDoCount = 0
+        for index in kinds.indices {
+            switch kinds[index] {
+            case .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace), .templateExprStart:
+                openers.append(index)
+            case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace), .templateExprEnd:
+                guard let opener = openers.popLast() else { continue }
+                openerByCloser[index] = opener
+                guard openers.isEmpty, opener > 0, kinds[index] == .symbol(.rParen) else { continue }
+                if kinds[opener - 1] == .keyword(.if) || kinds[opener - 1] == .keyword(.for)
+                    || nestedLoopKeywords.contains(opener - 1)
+                {
+                    nestedHeaderCloses.insert(index)
+                }
+            case .keyword(.do) where openers.isEmpty:
+                openDoCount += 1
+            case .keyword(.while) where openers.isEmpty:
+                let head = statementPrefixStart(before: index, kinds: kinds, openerByCloser: openerByCloser)
+                let inStatementPosition = head > 0
+                    && (kinds[head - 1] == .keyword(.else) || nestedHeaderCloses.contains(head - 1)
+                        || (head < index && kinds[head - 1] == .keyword(.do)))
+                if openDoCount == 0 || inStatementPosition {
+                    nestedLoopKeywords.insert(index)
+                } else {
+                    openDoCount -= 1
+                }
+            default:
+                break
+            }
+        }
+
+        var endsWithLoopHeader = false
+        if kinds.last == .symbol(.rParen) {
+            var depth = 0
+            for index in kinds.indices.reversed() {
+                if kinds[index] == .symbol(.rParen) { depth += 1 }
+                if kinds[index] == .symbol(.lParen) { depth -= 1 }
+                if depth == 0 {
+                    endsWithLoopHeader = nestedLoopKeywords.contains(index - 1)
+                    break
+                }
+            }
+        }
+        return (openDoCount > 0, endsWithLoopHeader)
+    }
+
+    private static func statementPrefixStart(
+        before index: Int, kinds: [TokenKind], openerByCloser: [Int: Int]
+    ) -> Int {
+        var head = index
+        while head >= 2 {
+            if kinds[head - 1] == .symbol(.at) {
+                head -= 2
+                continue
+            }
+            var name = head - 1
+            if let opener = openerByCloser[name], opener > 0, kinds[name] != .symbol(.rBrace) {
+                name = opener - 1
+                if kinds[name] == .symbol(.at) {
+                    head = name
+                    continue
+                }
+            }
+            while name >= 2, kinds[name - 1] == .symbol(.dot) {
+                name -= 2
+            }
+            guard name >= 1, kinds[name - 1] == .symbol(.at) else { break }
+            head = name - 1
+        }
+        return head
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {
@@ -660,9 +752,7 @@ extension BuildASTPhase {
             return closeIndex + 1
         case let .exhausted(endIndex)?:
             return endIndex
-        case .missingOpen?:
-            return startIndex
-        case nil:
+        case .missingOpen?, nil:
             return startIndex
         }
     }

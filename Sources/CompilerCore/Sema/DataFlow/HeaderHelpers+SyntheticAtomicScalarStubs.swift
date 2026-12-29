@@ -1,29 +1,71 @@
 
 extension DataFlowSemaPhase {
-    /// These legacy classes supply both accessors in bundled Kotlin. Other
-    /// owners still use the synthetic storage bridge (including bootstraps).
-    private func hasBundledLegacyAtomicValueProperty(
-        in packageFQName: [InternedString],
-        className: String,
+    /// Prefer the source's actual mutable getter/setter pair. Imported
+    /// accessor metadata may still be lazy; inspect only this matching member
+    /// after materialization, never a whole package or a name-only match.
+    func registerRuntimeBackedValuePropertyUnlessOwned(
+        ownerSymbol: SymbolID,
+        valueType: TypeID,
+        getterLinkName: String,
+        setterLinkName: String? = nil,
+        symbols: SymbolTable,
         interner: StringInterner
-    ) -> Bool {
-        // Native Java AtomicInteger now has a source compatibility property;
-        // no-stdlib/JDK bootstrap inputs keep the existing raw bridge.
-        if className == "AtomicInteger",
-           packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern) {
-            return BundledSyntheticStubRegistration.bundledIndex.contains(
-                ownerFQName: packageFQName + [interner.intern(className)],
-                name: interner.intern("value"),
-                arity: 0
-            )
+    ) {
+        guard let owner = symbols.symbol(ownerSymbol) else { return }
+        let name = interner.intern("value")
+        let index = BundledSyntheticStubRegistration.bundledIndex
+        let linked = setterLinkName.map {
+            LinkedExternalPropertyAccessorLinks(getter: getterLinkName, setter: $0)
         }
-        guard packageFQName == ["kotlin", "concurrent"].map(interner.intern),
-              ["AtomicInt", "AtomicLong", "AtomicBoolean", "AtomicReference"].contains(className)
-        else { return false }
-        return BundledSyntheticStubRegistration.bundledIndex.contains(
-            ownerFQName: packageFQName + [interner.intern(className)],
-            name: interner.intern("value"),
-            arity: 0
+        if let linked {
+            if index.containsSourceLinkedMutableMemberProperty(ownerFQName: owner.fqName, name: name, links: linked) {
+                return
+            }
+        } else if index.containsSourceComputedMutableMemberProperty(ownerFQName: owner.fqName, name: name) {
+            return
+        }
+        let fqName = owner.fqName + [name]
+        let importedProperties = symbols.lookupAll(fqName: fqName).filter { id in
+            guard let property = symbols.symbol(id) else { return false }
+            return property.kind == .property
+                && property.visibility == .public
+                && property.flags.contains(.mutable)
+                && symbols.isImportedStdlibSymbol(id)
+                && !symbols.hasExtensionPropertyReceiver(id)
+                // A direct runtime link is an old raw fallback unless both
+                // explicit accessor links are present. Include potentially
+                // matching lazy imported records without forcing unrelated bodies.
+                && (symbols.externalLinkNameIfKnown(for: id).map {
+                    $0.isEmpty || linked?.getter == $0
+                } ?? true)
+        }
+        if !importedProperties.isEmpty,
+           symbols.deferWorkUntilImportedMemberMaterializes(at: fqName, work: { [self] in
+               registerRuntimeBackedValuePropertyUnlessOwned(
+                   ownerSymbol: ownerSymbol, valueType: valueType, getterLinkName: getterLinkName,
+                   setterLinkName: setterLinkName, symbols: symbols, interner: interner
+               )
+           }) {
+            return
+        }
+        if importedProperties.contains(where: { id in
+            guard let getter = symbols.extensionPropertyGetterAccessor(for: id),
+                  let setter = symbols.extensionPropertySetterAccessor(for: id)
+            else { return false }
+            guard (symbols.propertySetterVisibility(for: id) ?? .public) == .public else { return false }
+            if let linked {
+                return symbols.externalLinkNameIfKnown(for: id) == linked.getter
+                    && symbols.externalLinkNameIfKnown(for: getter) == linked.getter
+                    && symbols.externalLinkNameIfKnown(for: setter) == linked.setter
+            }
+            return symbols.externalLinkNameIfKnown(for: getter)?.isEmpty == false
+                && symbols.externalLinkNameIfKnown(for: setter)?.isEmpty == false
+        }) {
+            return
+        }
+        registerAtomicValueProperty(
+            ownerSymbol: ownerSymbol, valueType: valueType, getterLinkName: getterLinkName,
+            symbols: symbols, interner: interner
         )
     }
 
@@ -72,29 +114,8 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        // The Native Java Boolean compatibility class supplies its own
-        // value accessors; the actual JVM class and bare fallbacks do not.
-        let hasBundledJavaBooleanValue = className == "AtomicBoolean"
-            && packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern)
-            && BundledSyntheticStubRegistration.bundledIndex.contains(
-                ownerFQName: packageFQName + [interner.intern(className)],
-                name: interner.intern("value"),
-                arity: 0
-            )
-        if includeValueProperty,
-           !hasBundledJavaBooleanValue,
-           !hasBundledLegacyAtomicValueProperty(
-                in: packageFQName, className: className, interner: interner
-           ),
-           // Native Java AtomicLong supplies ordinary value accessors.
-           !(className == "AtomicLong"
-             && packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern)
-             && BundledSyntheticStubRegistration.bundledIndex.contains(
-                ownerFQName: packageFQName + [interner.intern(className)],
-                name: interner.intern("value"),
-                arity: 0
-             )) {
-            registerAtomicValueProperty(
+        if includeValueProperty {
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: symbol,
                 valueType: valueType,
                 getterLinkName: "\(prefix)_load",
@@ -320,11 +341,8 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if includeValueProperty,
-           !hasBundledLegacyAtomicValueProperty(
-                in: ownerPackage, className: "AtomicReference", interner: interner
-           ) {
-            registerAtomicValueProperty(
+        if includeValueProperty {
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: atomicRefSymbol,
                 valueType: typeParamType,
                 getterLinkName: "\(externalLinkPrefix)_load",

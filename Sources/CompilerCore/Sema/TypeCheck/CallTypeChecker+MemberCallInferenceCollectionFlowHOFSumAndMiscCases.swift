@@ -1,6 +1,31 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func selectorAggregateHandoff(
+        locals: LocalBindings,
+        allowsNamedFunction: @autoclosure () -> Bool
+    ) -> (required: Bool, namedFunction: SymbolID?) {
+        guard args.count == 1 else { return (true, nil) }
+        switch ast.arena.expr(args[0].expr) {
+        case .intLiteral, .boolLiteral:
+            return (true, nil)
+        case let .nameRef(argumentName, _):
+            guard allowsNamedFunction(),
+                  explicitTypeArgs.isEmpty, ctx.builderInference == nil,
+                  argumentName != knownNames.thisName,
+                  let local = locals[argumentName], local.isInitialized, !local.isMutable,
+                  !locals.delegatedLocalSymbols.contains(local.symbol),
+                  case let .functionType(function) = sema.types.kind(of: local.type),
+                  function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
+                  function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
+                  function.params.count != 1
+            else { return (false, nil) }
+            return (true, local.symbol)
+        default:
+            return (false, nil)
+        }
+    }
+
     private func requiresDeclaredCollectionSelectorAggregateShape(locals: LocalBindings) -> Bool {
         let nominalReceiver = resolveClassTypeSymbol(receiverType, sema: sema)
         let isNominalSet = nominalReceiver?.classType.args.count == 1
@@ -9,28 +34,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            nominalReceiver?.classType.args.count == 1,
            nominalReceiver?.symbol.fqName == knownNames.kotlinSequenceFQName
         {
-            if args.count != 1 {
-                (true, nil)
-            } else {
-                switch ast.arena.expr(args[0].expr) {
-                case .intLiteral, .boolLiteral: (true, nil)
-                case let .nameRef(argumentName, _):
-                    if explicitTypeArgs.isEmpty, ctx.builderInference == nil,
-                       argumentName != knownNames.thisName,
-                       let local = locals[argumentName], local.isInitialized, !local.isMutable,
-                       !locals.delegatedLocalSymbols.contains(local.symbol),
-                       case let .functionType(function) = sema.types.kind(of: local.type),
-                       function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
-                       function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
-                       function.params.count != 1
-                    {
-                        (true, local.symbol)
-                    } else {
-                        (false, nil)
-                    }
-                default: (false, nil)
-                }
-            }
+            selectorAggregateHandoff(locals: locals, allowsNamedFunction: true)
         } else {
             (false, nil)
         }
@@ -85,6 +89,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
+                // The actual zero-argument overload declares the nested Pair
+                // result. Do not synthesize it from short-name symbol lookup
+                // when ordinary generic receiver inference can select it.
+                if hasDeclaredZipOverload(pairOverload: true, allowInheritedIterableReceiver: true) {
+                    didReturnNil = true
+                    return nil
+                }
                 if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
                     let pairType = sema.types.make(.classType(ClassType(
                         classSymbol: pairSymbol,
@@ -134,7 +145,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     // The declared transform overload has both receiver and
                     // result type parameters. Ordinary applicability owns
                     // explicit type arguments, including invalid counts.
-                    if hasDeclaredZipTransformOverload(allowInheritedIterableReceiver: true) {
+                    if hasDeclaredZipOverload(allowInheritedIterableReceiver: true) {
                         didReturnNil = true
                         return nil
                     }
@@ -166,7 +177,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 if explicitTypeArgs.isEmpty,
                    (requiresDeclaredValueApplicability || requiresDeclaredZipFactoryApplicability(actualArgumentType)),
-                   hasDeclaredZipTransformOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
+                   hasDeclaredZipOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
                 {
                     didReturnNil = true
                     return nil
@@ -210,29 +221,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // Collection<T>, MutableCollection<T>, and MutableSet<T> inherit the Iterable sumOf overloads.
             // Scalar literals and stable function values of the wrong arity need ordinary applicability.
             // Preserve contextual and unary typed selector inference.
-            let selectorHandoff: (required: Bool, namedFunction: SymbolID?) = if args.count != 1 {
-                (true, nil)
-            } else {
-                switch ast.arena.expr(args[0].expr) {
-                case .intLiteral, .boolLiteral: (true, nil)
-                case let .nameRef(argumentName, _):
-                    if isCollectionReceiver, !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
-                       explicitTypeArgs.isEmpty, ctx.builderInference == nil,
-                       argumentName != knownNames.thisName,
-                       let local = locals[argumentName], local.isInitialized, !local.isMutable,
-                       !locals.delegatedLocalSymbols.contains(local.symbol),
-                       case let .functionType(function) = sema.types.kind(of: local.type),
-                       function.nullability == .nonNull, !function.isSuspend, !function.isCallableReference,
-                       function.receiver == nil, function.contextReceivers.isEmpty, function.throws.isEmpty,
-                       function.params.count != 1
-                    {
-                        (true, local.symbol)
-                    } else {
-                        (false, nil)
-                    }
-                default: (false, nil)
-                }
-            }
+            let selectorHandoff = selectorAggregateHandoff(
+                locals: locals,
+                allowsNamedFunction: isCollectionReceiver && !isSequenceReceiver
+                    && !isMapReceiver && !isArrayReceiver && !isRangeReceiver
+            )
             let requiresDeclaredSelector = selectorHandoff.required
             let isSingleNonContextualSelectorArgument = args.count == 1 && requiresDeclaredSelector
             if requiresDeclaredSelector, isCollectionReceiver, (!isListReceiver || isSingleNonContextualSelectorArgument),
@@ -435,7 +428,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return signature.returnType == actualArgumentType
     }
 
-    private func hasDeclaredZipTransformOverload(
+    private func hasDeclaredZipOverload(
+        pairOverload: Bool = false,
         allowNominalSet: Bool = false,
         allowInheritedIterableReceiver: Bool = false
     ) -> Bool {
@@ -462,11 +456,19 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate),
                   let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.typeParameterSymbols.count == 2,
-                  signature.parameterTypes.count == 1,
-                  case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
+                  signature.typeParameterSymbols.count == (pairOverload ? 1 : 2),
+                  signature.parameterTypes.count == (pairOverload ? 0 : 1)
             else { return false }
-            guard transform.params.count == 2 else { return false }
+            if pairOverload {
+                guard let declaredReceiver = signature.receiverType else { return false }
+                let expectedReceiver = isNominalSequence
+                    ? sequenceFQName
+                    : knownNames.kotlinCollectionsIterableFQName
+                return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == expectedReceiver
+            }
+            guard case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0]),
+                  transform.params.count == 2
+            else { return false }
             if isNominalCollection || isNominalMutableCollectionFamily
                 || (allowInheritedIterableReceiver && isNominalSet && !allowNominalSet)
             {

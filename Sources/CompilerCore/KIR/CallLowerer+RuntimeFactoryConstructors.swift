@@ -5,6 +5,13 @@ extension CallLowerer {
         _ symbolID: SymbolID,
         sema: SemaModule
     ) -> Bool {
+        Self.runtimeFactoryConstructorMatchesABI(symbolID, sema: sema)
+    }
+
+    private static func runtimeFactoryConstructorMatchesABI(
+        _ symbolID: SymbolID,
+        sema: SemaModule
+    ) -> Bool {
         guard let externalLinkName = sema.symbols.externalLinkName(for: symbolID),
               !externalLinkName.isEmpty,
               let signature = sema.symbols.functionSignature(for: symbolID),
@@ -31,7 +38,31 @@ extension CallLowerer {
         }
     }
 
-    private func abiParametersMatchFactorySignature(
+    /// A final nominal explicitly marked as an opaque runtime handle must
+    /// also have exclusively validated RuntimeABI factory constructors.
+    /// Runtime factory linkage alone is not proof of absent vtables:
+    /// ArrayDeque, for example, registers nominal dispatch for its factory
+    /// results. Do not infer opaque representation for other factory classes.
+    static func isFinalRuntimeFactoryHandleNominal(
+        _ classSymbol: SymbolID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard let owner = sema.symbols.symbol(classSymbol),
+              owner.kind == .class,
+              owner.flags.contains(.opaqueRuntimeHandle),
+              owner.flags.intersection([.openType, .abstractType, .sealedType, .valueType]).isEmpty
+        else { return false }
+        let constructors = sema.symbols.lookupAll(fqName: owner.fqName + [interner.intern("<init>")]).filter { id in
+            sema.symbols.symbol(id)?.kind == .constructor
+                && sema.symbols.parentSymbol(for: id) == classSymbol
+        }
+        return !constructors.isEmpty && constructors.allSatisfy {
+            runtimeFactoryConstructorMatchesABI($0, sema: sema)
+        }
+    }
+
+    private static func abiParametersMatchFactorySignature(
         _ abiParameters: [RuntimeABIParameter],
         _ signature: FunctionSignature,
         sema: SemaModule
@@ -58,6 +89,6 @@ extension CallLowerer {
             return false
         }
         let valueParameters = spec.parameters.filter { !$0.isThrownResult }
-        return abiParametersMatchFactorySignature(valueParameters, signature, sema: sema)
+        return Self.abiParametersMatchFactorySignature(valueParameters, signature, sema: sema)
     }
 }

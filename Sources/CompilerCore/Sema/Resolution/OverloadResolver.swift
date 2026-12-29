@@ -6,6 +6,7 @@ public struct CallArg {
     public let unsignedIntegerLiteral: UInt64?
     public let isTrailingLambda: Bool?
     public let isLambdaLiteral: Bool
+    public let lambdaInputAnnotations: [Bool]?
     public let isCallableReference: Bool
     public let bindsToLastParameter: Bool
 
@@ -17,6 +18,7 @@ public struct CallArg {
         unsignedIntegerLiteral: UInt64? = nil,
         isTrailingLambda: Bool? = nil,
         isLambdaLiteral: Bool = false,
+        lambdaInputAnnotations: [Bool]? = nil,
         isCallableReference: Bool = false,
         bindsToLastParameter: Bool = false
     ) {
@@ -27,6 +29,7 @@ public struct CallArg {
         self.unsignedIntegerLiteral = unsignedIntegerLiteral
         self.isTrailingLambda = isTrailingLambda
         self.isLambdaLiteral = isLambdaLiteral
+        self.lambdaInputAnnotations = lambdaInputAnnotations
         self.isCallableReference = isCallableReference
         self.bindsToLastParameter = bindsToLastParameter
     }
@@ -55,8 +58,25 @@ public struct CallArg {
             label: argument.label, isSpread: argument.isSpread, type: type,
             signedIntegerLiteral: signedIntegerLiteral, unsignedIntegerLiteral: unsignedIntegerLiteral,
             isTrailingLambda: flags.trailing, isLambdaLiteral: flags.lambda,
+            lambdaInputAnnotations: lambdaInputAnnotations(of: argument.expr, ast: ast),
             isCallableReference: flags.reference
         )
+    }
+
+    private static func lambdaInputAnnotations(of expr: ExprID, ast: ASTModule) -> [Bool]? {
+        switch ast.arena.expr(expr) {
+        case .lambdaLiteral:
+            return ast.arena.lambdaParamTypeRefs(for: expr)?.map { $0 != nil } ?? []
+        case let .blockExpr(statements, _, _) where ast.arena.isAnonymousFunction(expr):
+            guard let declaration = statements.first,
+                  case let .localFunDecl(_, receiverType, valueParams, _, _, _, _, _, _) = ast.arena.expr(declaration)
+            else {
+                return nil
+            }
+            return (receiverType == nil ? [] : [true]) + valueParams.map { $0.type != nil }
+        default:
+            return nil
+        }
     }
 }
 
@@ -132,8 +152,12 @@ public struct CallExpr {
     public let elvisLhsExpectedTypeHint: Bool
     public let elvisRhsCallResultTypeHint: TypeID?
     public let isOperatorCall: Bool
+    /// Nominal anchor for an intrinsic primitive dispatch receiver when the
+    /// call uses ordinary declared infix members, rather than dotted numeric
+    /// compatibility overloads.
+    public let primitiveDispatchReceiverAnchor: SymbolID?
 
-    public init(range: SourceRange, calleeName: InternedString, args: [CallArg], explicitTypeArgs: [TypeID] = [], dispatchReceiverTypes: [TypeID] = [], boundObjectDispatchReceiverCandidates: Set<SymbolID> = [], typeAliasConstructor: TypeAliasConstructorContext? = nil, elvisLhsExpectedTypeHint: Bool = false, elvisRhsCallResultTypeHint: TypeID? = nil, isOperatorCall: Bool = false) {
+    public init(range: SourceRange, calleeName: InternedString, args: [CallArg], explicitTypeArgs: [TypeID] = [], dispatchReceiverTypes: [TypeID] = [], boundObjectDispatchReceiverCandidates: Set<SymbolID> = [], typeAliasConstructor: TypeAliasConstructorContext? = nil, elvisLhsExpectedTypeHint: Bool = false, elvisRhsCallResultTypeHint: TypeID? = nil, isOperatorCall: Bool = false, primitiveDispatchReceiverAnchor: SymbolID? = nil) {
         self.range = range
         self.calleeName = calleeName
         self.args = args
@@ -144,6 +168,7 @@ public struct CallExpr {
         self.elvisLhsExpectedTypeHint = elvisLhsExpectedTypeHint
         self.elvisRhsCallResultTypeHint = elvisRhsCallResultTypeHint
         self.isOperatorCall = isOperatorCall
+        self.primitiveDispatchReceiverAnchor = primitiveDispatchReceiverAnchor
     }
 }
 

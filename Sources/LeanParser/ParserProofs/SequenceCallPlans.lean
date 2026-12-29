@@ -138,8 +138,7 @@ def plan (input : Input) : Decision :=
         !input.receiverIsArray &&
         acceptsArity operation input.argumentCount
   let lambdaContext := match operation, useRuntimeBridge with
-    | some .takeWhile, true => if input.lambdaHasCapture then .captured else .empty
-    | some .dropWhile, true => if input.lambdaHasCapture then .captured else .empty
+    | some .takeWhile, true | some .dropWhile, true => if input.lambdaHasCapture then .captured else .empty
     | _, _ => .unused
   let forwardThrownResult :=
     useRuntimeBridge && input.hasThrownResult &&

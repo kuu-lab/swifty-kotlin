@@ -11,7 +11,7 @@ public fun CharSequence.repeat(n: Int): String {
             0 -> ""
             1 -> {
                 val char = this[0]
-                String(CharArray(n) { char })
+                CharArray(n) { char }.concatToString()
             }
             else -> {
                 val result = StringBuilder(n * length)

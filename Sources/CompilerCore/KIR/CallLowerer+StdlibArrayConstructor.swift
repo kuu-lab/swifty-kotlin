@@ -182,7 +182,7 @@ extension CallLowerer {
             }
         } else {
             guard let actionExpr = evaluated[initializerIndex] else { return nil }
-            lambdaResultExpr = emitArrayInitializerCall(
+            lambdaResultExpr = emitIndexedFunctionValueCall(
                 actionExpr, index: indexExpr, indexType: intType, resultType: anyType,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
@@ -211,7 +211,10 @@ extension CallLowerer {
                     sema: sema, into: &instructions
                 )
             } else {
-                storedValue = lambdaResult
+                storedValue = UnsignedElementStore.convert(
+                    lambdaResult, arrayType: sema.bindings.exprTypes[exprID],
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             }
             let setResult = arena.appendTemporary(type: anyType)
             instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, storedValue], result: setResult, canThrow: false))
@@ -296,7 +299,7 @@ extension CallLowerer {
         return result.selected ? result : nil
     }
 
-    func emitArrayInitializerCall(
+    func emitIndexedFunctionValueCall(
         _ actionExpr: KIRExprID,
         index indexExpr: KIRExprID,
         indexType: TypeID,
@@ -349,8 +352,8 @@ extension CallLowerer {
         } else {
             // A plain function-typed value (parameter, property, ...)
             // carries no KIRCallableValueInfo fast path; dispatch it
-            // through the generic runtime invoke so the initializer
-            // actually runs instead of silently leaving zero-init slots.
+            // through the generic runtime invoke so the callback
+            // actually runs.
             // kk_function_invoke's argument slot is an erased `Any`
             // value, so the raw Int index must be boxed first — an init
             // whose declared parameter is broader than Int (e.g.

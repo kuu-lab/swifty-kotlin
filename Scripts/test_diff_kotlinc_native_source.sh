@@ -9,9 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/repo/Scripts" "$tmp/bin" "$tmp/jar/META-INF" "$tmp/artifact" "$tmp/compile_fail"
 cp "$scripts/diff_kotlinc.sh" "$tmp/repo/Scripts/"
 runner="$tmp/repo/Scripts/diff_kotlinc.sh"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$tmp/jar/META-INF/MANIFEST.MF"
-printf 'mock' > "$tmp/jar/HelloKt.class" # Java execution is mocked below.
-(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$tmp"
 : > "$tmp/artifact/manifest.json"
 printf 'fun main() { unknownFunction() }\n' > "$tmp/compile_fail/bad.kt"
 printf '// DIFF_SKIP_NATIVE\nfun main() {}\n' > "$tmp/excluded.kt"

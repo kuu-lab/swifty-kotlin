@@ -391,7 +391,7 @@ struct AnnotationStringMetadataTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":2,"moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
             to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
         )
         try encoder.serializeCompactIndexed(records)
@@ -506,3 +506,38 @@ struct AnnotationHeadLeanTests {
     }
 }
 #endif
+
+// The scanner must retain original slice indices and stop only at top-level
+// separators, including when adjacent separators represent empty arguments.
+extension AnnotationArgumentLeanTests {
+    @Test
+    func annotationTypeArgumentRangesKeepSliceOffsetsAndNestedCommas() throws {
+        let lexed = lex("anchor A<B,C>, (D,E), F[G,H], I")
+        let tokens = lexed.tokens.dropFirst().dropLast()
+        let commas = tokens.indices.filter { tokens[$0].kind == .symbol(.comma) }
+        try #require(commas.count == 6)
+        #expect(LeanParser.annotationTypeArgumentRanges(tokens, diagnostics: lexed.diagnostics) == [
+            tokens.startIndex..<commas[1],
+            (commas[1] + 1)..<commas[3],
+            (commas[3] + 1)..<commas[5],
+            (commas[5] + 1)..<tokens.endIndex,
+        ])
+        #expect(LeanParser.annotationTypeArgumentRanges(tokens.prefix(0), diagnostics: lexed.diagnostics) == [])
+
+        let emptyLexed = lex("anchor ,A,,B,")
+        let empty = emptyLexed.tokens.dropFirst().dropLast()
+        let starts = empty.indices.filter { empty[$0].kind == .symbol(.comma) }
+        try #require(starts.count == 4)
+        #expect(LeanParser.annotationTypeArgumentRanges(empty, diagnostics: emptyLexed.diagnostics) == [
+            empty.startIndex..<starts[0],
+            (starts[0] + 1)..<starts[1],
+            (starts[1] + 1)..<starts[2],
+            (starts[2] + 1)..<starts[3],
+        ])
+        let malformedLexed = lex("anchor A<B,C,D")
+        let malformed = malformedLexed.tokens.dropFirst().dropLast()
+        #expect(LeanParser.annotationTypeArgumentRanges(malformed, diagnostics: malformedLexed.diagnostics) == [
+            malformed.startIndex..<malformed.endIndex,
+        ])
+    }
+}

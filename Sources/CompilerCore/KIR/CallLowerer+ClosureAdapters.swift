@@ -534,23 +534,7 @@ extension CallLowerer {
         let valueArity = functionType.contextReceivers.count
             + functionType.params.count
             + (functionType.receiver == nil ? 0 : 1)
-        let createCallee: InternedString
-        switch valueArity {
-        case 0:
-            createCallee = interner.intern("kk_function_create_0")
-        case 1:
-            createCallee = interner.intern("kk_function_create_1")
-        case 2:
-            createCallee = interner.intern("kk_function_create_2")
-        case 3:
-            createCallee = interner.intern("kk_function_create_3")
-        case 4:
-            createCallee = interner.intern("kk_function_create_4")
-        case 5:
-            createCallee = interner.intern("kk_function_create_5")
-        case 6:
-            createCallee = interner.intern("kk_function_create_6")
-        default:
+        guard let createCallee = functionValueCreationCallee(arity: valueArity, interner: interner) else {
             return loweredArgID
         }
 
@@ -701,6 +685,17 @@ extension CallLowerer {
                     range: sema.bindings.workerExecuteJobRanges[sourceArgExprs[sourceArgExprIndex]]
                 )
             }
+            let suppliedArgument = arguments[finalArgIndex]
+            arguments[finalArgIndex] = forwardingLambdaForOpaqueFunctionValue(
+                suppliedArgument,
+                argExprID: sourceArgExprs[sourceArgExprIndex],
+                parameterType: signature.parameterTypes[parameterIndex],
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &instructions
+            )
+            let forwarded = arguments[finalArgIndex] != suppliedArgument
             let isCallableReference = sema.bindings.callableRefKind(
                 for: sourceArgExprs[sourceArgExprIndex]
             ) != nil
@@ -786,6 +781,14 @@ extension CallLowerer {
                 instructions: &instructions,
                 identityCheckFunctionType: identityCheckFunctionType
             )
+            if forwarded {
+                instructions.append(.call(
+                    callee: interner.intern("__kk_function_value_set_forwarded_identity"),
+                    arguments: [arguments[finalArgIndex], suppliedArgument],
+                    result: nil,
+                    canThrow: false
+                ))
+            }
         }
     }
 
@@ -953,6 +956,109 @@ extension CallLowerer {
             callee: adapterName,
             captureArguments: callableInfo.captureArguments,
             hasClosureParam: true
+        )
+    }
+
+    private func forwardingLambdaForOpaqueFunctionValue(
+        _ functionValue: KIRExprID,
+        argExprID: ExprID,
+        parameterType: TypeID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        guard case let .functionType(declaredType) = sema.types.kind(of: parameterType),
+              parameterType == sema.types.makeNonNullable(parameterType),
+              !declaredType.isSuspend,
+              driver.ctx.callableValueInfo(for: functionValue) == nil,
+              let knownType = arena.exprType(functionValue) ?? sema.bindings.exprTypes[argExprID],
+              case let .functionType(concreteType) = sema.types.kind(of: sema.types.makeNonNullable(knownType)),
+              !concreteType.isSuspend,
+              functionValueBoxedReturnType(
+                  concreteReturnType: concreteType.returnType,
+                  expectedReturnType: declaredType.returnType,
+                  sema: sema
+              ) != nil
+        else {
+            return functionValue
+        }
+        switch sema.types.kind(of: declaredType.returnType) {
+        case .classType, .typeParam, .any:
+            break
+        default:
+            return functionValue
+        }
+        if case let .symbolRef(symbol)? = arena.expr(functionValue) {
+            if arena.function(for: symbol) != nil {
+                return functionValue
+            }
+            if let enclosing = driver.ctx.currentFunctionSymbol,
+               sema.symbols.symbol(enclosing)?.flags.contains(.inlineFunction) == true,
+               let signature = sema.symbols.functionSignature(for: enclosing),
+               let index = signature.valueParameterSymbols.firstIndex(of: symbol),
+               !signature.valueParameterAllowsNonLocalReturn.indices.contains(index)
+                || signature.valueParameterAllowsNonLocalReturn[index]
+            {
+                return functionValue
+            }
+        }
+
+        let valueType = sema.types.makeNonNullable(knownType)
+        var valueTypes = concreteType.contextReceivers
+        if let receiver = concreteType.receiver {
+            valueTypes.append(receiver)
+        }
+        valueTypes.append(contentsOf: concreteType.params)
+
+        let lambdaSymbol = driver.ctx.allocateSyntheticGeneratedSymbol()
+        let lambdaName = interner.intern("kk_function_value_forwarder_\(lambdaSymbol.rawValue)")
+        let params = ([valueType] + valueTypes).map { type in
+            KIRParameter(symbol: driver.ctx.allocateSyntheticGeneratedSymbol(), type: type)
+        }
+        var body: [KIRInstruction] = [.beginBlock]
+        let arguments = params.map { param in
+            let ref = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
+            body.append(.constValue(result: ref, value: .symbolRef(param.symbol)))
+            return ref
+        }
+        let result = arena.appendTemporary(type: concreteType.returnType)
+        let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+        body.append(.call(
+            callee: interner.intern(valueTypes.count == 1 ? "kk_function_invoke" : "kk_function_invoke_\(valueTypes.count)"),
+            arguments: arguments,
+            result: result,
+            canThrow: true,
+            thrownResult: thrown
+        ))
+        driver.ctx.emitRethrowIfThrown(thrown, into: &body)
+        if case .unit = sema.types.kind(of: concreteType.returnType) {
+            body.append(.returnUnit)
+        } else {
+            body.append(.returnValue(result))
+        }
+        body.append(.endBlock)
+        let decl = arena.appendDecl(.function(KIRFunction(
+            symbol: lambdaSymbol,
+            name: lambdaName,
+            params: params,
+            returnType: concreteType.returnType,
+            body: body,
+            isSuspend: false,
+            isInline: true
+        )))
+        driver.ctx.appendGeneratedCallableDecl(decl)
+        arena.registerLambdaCaptureArgs(lambdaSymbol, captureArgs: [functionValue])
+        return emitRegisteredCallableRef(
+            KIRCallableValueInfo(
+                symbol: lambdaSymbol,
+                callee: lambdaName,
+                captureArguments: [functionValue],
+                hasClosureParam: false
+            ),
+            type: valueType,
+            arena: arena,
+            instructions: &instructions
         )
     }
 

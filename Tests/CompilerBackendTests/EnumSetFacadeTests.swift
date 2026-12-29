@@ -192,8 +192,7 @@ private func compileEnumSetConsumers(
     optimization: OptimizationLevel,
     check: (CompilationContext, [String]) throws -> Void
 ) throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let directory = try makeBackendTestTemporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let paths = try sources.enumerated().map { index, source in
         let path = directory.appendingPathComponent("Consumer\(index).kt").path
