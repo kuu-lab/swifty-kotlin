@@ -861,6 +861,7 @@ extension KotlinParser {
     }
 
     func appendDoWhileBody(into children: inout [SyntaxChild], range: inout RangeAccumulator) {
+        if case .keyword(.while) = stream.peek().kind { return }
         if case .symbol(.lBrace) = stream.peek().kind {
             let block = parseBlock()
             children.append(.node(block))

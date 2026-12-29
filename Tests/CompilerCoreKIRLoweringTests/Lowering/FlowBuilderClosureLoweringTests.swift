@@ -5,10 +5,11 @@ import Testing
 @Suite
 struct FlowArgumentClosureLoweringTests {
 
-    @Test(arguments: ["kk_array_set", "kk_coroutine_launcher_arg_set"], [false, true], [false, true])
+    @Test(arguments: ["kk_array_set", "kk_coroutine_launcher_arg_set"], [(false, false), (false, true), (true, false), (true, true)])
     func loweringSeedsCallbackSymbolsThroughProducersAndContainerWrites(
-        containerWriteCallee: String, virtual: Bool, overwrite: Bool
+        containerWriteCallee: String, mode: (Bool, Bool)
     ) throws {
+        let (virtual, overwrite) = mode
         let (rewritten, interner) = try lowerContainerSeededGraph(
             writeCallee: containerWriteCallee, virtualProducer: virtual, overwriteProducer: overwrite
         )

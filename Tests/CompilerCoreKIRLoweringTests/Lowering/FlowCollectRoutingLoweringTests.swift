@@ -5,10 +5,11 @@ import Testing
 @Suite
 struct FlowCollectRoutingLoweringTests {
 
-    @Test(arguments: ["map", "filter", "take", "catch", "retry", "retryWhen"], [false, true], [false, true])
+    @Test(arguments: ["map", "filter", "take", "catch", "retry", "retryWhen"], [(false, false), (false, true), (true, false), (true, true)])
     func flowAnalysisTracksOnlySupportedLambdaOperatorArities(
-        operation: String, isVirtual: Bool, extraArgument: Bool
+        operation: String, mode: (Bool, Bool)
     ) throws {
+        let (isVirtual, extraArgument) = mode
         let interner = StringInterner()
         let names = FlowLoweringNames(interner: interner)
         let arena = KIRArena()

@@ -201,13 +201,6 @@ final class JVMProgramBuilder {
         }
         return nil
     }
-    static func isIdentifier(_ value: String) -> Bool {
-        let bytes = value.utf8
-        func start(_ b: UInt8) -> Bool { (65...90).contains(b) || (97...122).contains(b) || b == 95 }
-        guard let first = bytes.first, start(first) else { return false }
-        return bytes.dropFirst().allSatisfy { start($0) || (48...57).contains($0) }
-    }
-
     static func isJvmClassIdentifier(_ value: String) -> Bool {
         let scalars = value.unicodeScalars
         guard let first = scalars.first,
@@ -247,7 +240,7 @@ final class JVMProgramBuilder {
               let data = ("[" + raw + "]").data(using: .utf8),
               let names = try? JSONSerialization.jsonObject(with: data) as? [String],
               names.count == 1, !names[0].isEmpty,
-              names[0].components(separatedBy: ".").allSatisfy(isIdentifier)
+              names[0].components(separatedBy: ".").allSatisfy(JVMPortableIdentifier.accepts)
         else { throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmPackageName requires one qualified ASCII package name.") }
         return names[0]
     }
@@ -259,7 +252,7 @@ final class JVMProgramBuilder {
         let filename = URL(fileURLWithPath: context.sourceManager.path(of: file.fileID)).lastPathComponent
         let stem = (filename as NSString).deletingPathExtension
         let package = file.packageFQName.map(context.interner.resolve)
-        guard isIdentifier(stem), package.allSatisfy(isIdentifier) else {
+        guard JVMPortableIdentifier.accepts(stem), package.allSatisfy(JVMPortableIdentifier.accepts) else {
             throw JVMFrontendError(message: "JVM M6 requires ASCII identifiers for the source filename and package.")
         }
         var facade = String(stem.prefix(1)).uppercased() + stem.dropFirst() + "Kt"
@@ -291,7 +284,7 @@ final class JVMProgramBuilder {
             guard annotation.useSiteTarget == "file", annotation.arguments.count == 1,
                   let raw = annotation.arguments.first?.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespacesAndNewlines),
                   let data = ("[" + raw + "]").data(using: .utf8), let names = try? JSONSerialization.jsonObject(with: data) as? [String],
-                  names.count == 1, isIdentifier(names[0]) else {
+                  names.count == 1, JVMPortableIdentifier.accepts(names[0]) else {
                 throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmName requires one constant ASCII identifier.")
             }
             facade = names[0]
@@ -316,7 +309,7 @@ final class JVMProgramBuilder {
         let jvmPackage = try fileJvmPackageOverride(for: file, context: context)?.components(separatedBy: ".") ?? package
         if context.options.stdlibOnly, let expected = context.jvmStdlibProducerFacades[file.fileID] {
             let components = expected.components(separatedBy: "/")
-            guard let expectedName = components.last, components.allSatisfy(isIdentifier),
+            guard let expectedName = components.last, components.allSatisfy(JVMPortableIdentifier.accepts),
                   Array(components.dropLast()) == jvmPackage else {
                 throw JVMFrontendError(message: "Invalid JVM stdlib producer facade " + expected + " for " + filename)
             }
@@ -448,7 +441,7 @@ final class JVMProgramBuilder {
             guard mains.isEmpty || hasMain else {
                 throw JVMFrontendError(message: "JVM entry point must be fun main(): Unit or fun main(args: Array<String>): Unit.")
             }
-            guard Self.isIdentifier(context.options.moduleName) else { throw JVMFrontendError(message: "JVM module name requires an ASCII identifier.") }
+            guard JVMPortableIdentifier.accepts(context.options.moduleName) else { throw JVMFrontendError(message: "JVM module name requires an ASCII identifier.") }
             var functions: [JVMFunction] = []
             for (declaration, reference, symbol) in declarations {
                 let builder = JVMFunctionBuilder(program: self, declaration: declaration, reference: reference)

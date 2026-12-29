@@ -5,6 +5,7 @@ public enum RuntimeCollectionInterfaceSlots {
     public enum Collection {
         public static let size = 4
         public static let isEmpty = 0
+        public static let contains = 1
     }
 
     public enum Set {

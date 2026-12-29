@@ -19,7 +19,7 @@ private external fun <E> __kkTreeSetContains(set: TreeSet<E>, element: E): Boole
 @KsSymbolName("__kk_set_is_empty")
 private external fun <E> __kkTreeSetIsEmpty(set: TreeSet<E>): Boolean
 
-@KsSymbolName("__kk_collection_containsAll")
+@KsSymbolName("__kk_collection_containsAll_checked")
 private external fun <E> __kkTreeSetContainsAll(
     set: TreeSet<E>,
     elements: Collection<@UnsafeVariance E>
