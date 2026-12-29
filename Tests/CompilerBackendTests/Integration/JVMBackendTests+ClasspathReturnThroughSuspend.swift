@@ -113,6 +113,9 @@ extension JVMBackendTests {
             let context = CompilationContext(options: CompilerOptions(moduleName: "Fixture", inputs: [],
                 outputPath: "/unused", emit: .jvmClass, target: .hostDefault(), includeStdlib: false),
                 sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            // Match the normal JVM frontend: Pair is provided by its
+            // authoritative bundled catalog, not an invented carrier stub.
+            try JVMStdlibCatalog.injectDeclarations(into: context)
             try index.inject(into: context)
             let projected = index.declarationFiles.map { String(decoding: manager.contents(of: $0), as: UTF8.self) }.joined(separator: "\n")
             for name in descriptors.keys { #expect(projected.contains("external suspend fun `\(name)`("), "\(name) missing from classpath projection") }
