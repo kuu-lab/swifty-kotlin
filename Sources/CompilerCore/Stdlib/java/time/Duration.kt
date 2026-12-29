@@ -37,9 +37,17 @@ public class Duration private constructor(
         if (isZero() || multiplicand == 0L) return ZERO
         if (multiplicand == 1L) return this
         if (multiplicand == -1L) return negated()
-        val secondsProduct = java.lang.Math.multiplyExact(seconds, multiplicand)
-        val nanosProduct = java.lang.Math.multiplyExact(nano.toLong(), multiplicand)
-        return ofSeconds(secondsProduct, nanosProduct)
+        val secondsPart = if (seconds < 0L) seconds + 1L else seconds
+        val nanoPart = if (seconds < 0L) nano.toLong() - javaTimeNanosPerSecond else nano.toLong()
+        val lowProduct = nanoPart * (multiplicand % javaTimeNanosPerSecond)
+        val carriedSeconds = java.lang.Math.addExact(
+            nanoPart * (multiplicand / javaTimeNanosPerSecond),
+            lowProduct / javaTimeNanosPerSecond
+        )
+        return ofSeconds(
+            java.lang.Math.addExact(java.lang.Math.multiplyExact(secondsPart, multiplicand), carriedSeconds),
+            lowProduct % javaTimeNanosPerSecond
+        )
     }
 
     public fun negated(): Duration {
