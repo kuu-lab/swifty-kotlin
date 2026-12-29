@@ -899,11 +899,9 @@ enum TypeRefParserCore {
         switch kind {
         case .identifier, .backtickedIdentifier:
             true
-        case .keyword:
-            options.allowKeywordIdentifiers && kind.isLabelName
         case .softKeyword(.out):
             options.allowKeywordIdentifiers && !options.reserveVarianceKeywords && kind.isLabelName
-        case .softKeyword:
+        case .keyword, .softKeyword:
             options.allowKeywordIdentifiers && kind.isLabelName
         default:
             false

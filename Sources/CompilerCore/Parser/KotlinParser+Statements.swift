@@ -739,9 +739,7 @@ extension KotlinParser {
             .whenExpr
         case .keyword(.try):
             .tryExpr
-        case .identifier, .backtickedIdentifier:
-            .callExpr
-        case .softKeyword:
+        case .identifier, .backtickedIdentifier, .softKeyword:
             .callExpr
         default:
             .statement
