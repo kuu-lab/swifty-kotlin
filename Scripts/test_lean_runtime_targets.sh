@@ -57,11 +57,12 @@ enum_source_fixtures=(
   Sources/CompilerCore/Sema/Models/SemanticsModels.swift
   Sources/CompilerCore/AST/ASTModels.swift
   Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift
+  Sources/CompilerSyntaxModel/PrimitiveType.swift
   Sources/CompilerCore/Sema/NameMangler.swift
   Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift
   Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift
   Sources/CompilerCore/Parser/LeanEnumModels.swift
-  Sources/CompilerCore/Parser/LeanJVMABITypes.swift
+  Sources/CompilerJVMABI/JVMValueType.swift
   Sources/CompilerCore/AST/ASTExprModels.swift
 )
 for path in \

@@ -290,7 +290,7 @@ extension CallTypeChecker {
                 // collection-expression marker so List-only extensions do not
                 // receive an Array runtime representation. Keep the safe
                 // conversion members available from their static Array type.
-                || (isArrayReceiver && (memberName == "asSequence" || memberName == "joinToString"))
+                || (isArrayReceiver && calleeName == knownNames.asSequence)
                 || admitIterableReceiver
                 || isIterableTransformCall
                 || (isReceiverOnlyNarrowingFallback && receiverClassification.isIterableReceiver)
@@ -446,7 +446,9 @@ extension CallTypeChecker {
             callID: id, named: calleeName, args: args, receiverType: receiverType,
             safeCall: safeCall, ctx: ctx, locals: locals,
             includesBundledDeclarations: isReceiverOnlyNarrowingFallback
+                || calleeName == knownNames.windowed
                 || calleeName == knownNames.addAll,
+            allowsTypedFunctionArguments: calleeName == knownNames.windowed,
             preinferredArgumentExpr: addAllFirstArgumentExpr
         ) {
             // The applicable declaration must go through ordinary resolution;
@@ -456,6 +458,17 @@ extension CallTypeChecker {
         }
 
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
+
+        if calleeName == knownNames.windowed, isListReceiver, !isSequenceReceiver,
+           !safeCall, !isSuperReceiver,
+           let options = driver.compilationContext?.options,
+           !options.includeStdlib, options.stdlibLibraryPath == nil, !options.emit.isJVM
+        {
+            return bindBootstrapListWindowed(
+                id, args: args, receiverElementType: receiverElementType,
+                ctx: ctx, locals: &locals
+            )
+        }
 
         // KUU-4318: containsAll/addAll/removeAll/retainAll bind synthetically
         // below without consulting their real Collection-parameter signatures;
@@ -791,6 +804,63 @@ extension CallTypeChecker {
             mapping[lastArgIndex] = paramCount - 1
         }
         return mapping
+    }
+
+    private func bindBootstrapListWindowed(
+        _ id: ExprID, args: [CallArgument], receiverElementType: TypeID,
+        ctx: TypeInferenceContext, locals: inout LocalBindings
+    ) -> TypeID? {
+        let sema = ctx.sema
+        let names = KnownCompilerNames(interner: ctx.interner)
+        guard ctx.builderInference == nil,
+              case let .memberCall(_, _, explicitTypes, _, range) = ctx.ast.arena.expr(id),
+              explicitTypes.isEmpty,
+              let plan = BootstrapListWindowedArguments.resolve(
+                  args: args, callRange: range, ast: ctx.ast, sema: sema, interner: ctx.interner
+              ),
+              let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName)
+        else { return nil }
+        let windowType = sema.types.make(.classType(ClassType(
+            classSymbol: list, args: [.invariant(receiverElementType)], nullability: .nonNull
+        )))
+        let callbackType = sema.types.make(.functionType(FunctionType(
+            params: [windowType], returnType: sema.types.nullableAnyType
+        )))
+        var element = windowType
+        // Evaluate/infer each source operand once; the ordinary mapping says
+        // which slot owns it, including reordered labels and omitted defaults.
+        for (index, argument) in args.enumerated() {
+            guard let parameter = plan.argumentByParameter.first(where: { $0.value == index })?.key
+            else { return nil }
+            let expected = parameter == 3 ? callbackType
+                : parameter == 2 ? sema.types.booleanType : sema.types.intType
+            if parameter == 3, ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
+                sema.bindings.markCollectionHOFLambdaExpr(argument.expr)
+            }
+            let inferred = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expected)
+            if parameter == 3 {
+                guard let witness = sema.types.functionTypeWitness(from: inferred, compatibleWith: expected),
+                      case let .functionType(function) = sema.types.kind(of: witness)
+                else { return nil }
+                if case let .lambdaLiteral(_, body, _, _) = ctx.ast.arena.expr(argument.expr),
+                   let bodyType = sema.bindings.exprType(for: body)
+                {
+                    element = bodyType
+                } else {
+                    element = function.returnType
+                }
+            } else {
+                guard sema.types.isSubtype(inferred, expected)
+                    || (parameter < 2 && integerLiteralFitsParameter(argument.expr, parameterType: expected, ctx: ctx))
+                else { return nil }
+            }
+        }
+        sema.bindings.markCollectionExpr(id)
+        let result = makeSyntheticListType(
+            symbols: sema.symbols, types: sema.types, interner: ctx.interner, elementType: element
+        )
+        sema.bindings.bindExprType(id, type: result)
+        return result
     }
 
     /// Recognize an unresolved zero-argument generic call whose return
