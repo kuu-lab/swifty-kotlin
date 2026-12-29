@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension CallLowerer {
     func appendPropertyGetterCall(
         getterSymbol: SymbolID,
@@ -11,6 +13,29 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
+        // Linked generic properties use the same concrete token contract
+        // even when a normal accessor (e.g. the read half of an assignment)
+        // is selected instead of the direct member-read route.
+        if dispatch == nil,
+           let property = sema.symbols.accessorOwnerProperty(for: getterSymbol),
+           let link = sema.symbols.externalLinkName(for: property),
+           RuntimeABISpec.byName[link]?.propertyGetterResultTypeToken != nil
+        {
+            var arguments = [receiver]
+            let resultType = callExprID.flatMap { sema.bindings.exprTypes[$0] }
+                ?? arena.exprType(result) ?? sema.types.anyType
+            appendRuntimePropertyGetterResultTypeToken(
+                to: &arguments, linkName: link, property: property,
+                resultType: resultType, receiverType: arena.exprType(receiver),
+                receiverDeclaration: nil, usageRange: nil,
+                sema: sema, interner: interner, arena: arena, instructions: &instructions
+            )
+            instructions.append(.call(
+                symbol: property, callee: interner.intern(link), arguments: arguments,
+                result: result, canThrow: false
+            ))
+            return
+        }
         let getterArguments = propertyAccessorArguments(
             for: getterSymbol,
             arguments: [receiver],

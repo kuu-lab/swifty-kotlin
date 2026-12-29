@@ -7744,10 +7744,44 @@ private fun kuu2320Box(): String {
     return "OK"
 }
 
+private class InfixOrdered(val value: Int): Comparable<InfixOrdered> {
+    override fun compareTo(other: InfixOrdered): Int =
+        if (value < other.value) -1 else if (value > other.value) 1 else 0
+}
+private class InfixExplicit {
+    infix fun compareTo(other: InfixExplicit): Int = 42
+}
+private fun <T: Comparable<T>> declaredInfixCompare(a: T, b: T): Int = a compareTo b
+private fun caseDeclaredComparableInfix() {
+    val b: Byte = 1
+    val bb: Byte = 3
+    val s: Short = 1
+    val ss: Short = 3
+    val ub: UByte = 1u
+    val ubb: UByte = 3u
+    val us: UShort = 1u
+    val uss: UShort = 3u
+    println(b compareTo bb)
+    println(s compareTo ss)
+    println(1 compareTo 3)
+    println(1L compareTo 3L)
+    println(1f compareTo 3f)
+    println(1.0 compareTo 3.0)
+    println(ub compareTo ubb)
+    println(us compareTo uss)
+    println(1u compareTo 3u)
+    println(1uL compareTo 3uL)
+    println("a" compareTo "b")
+    println(InfixOrdered(2) compareTo InfixOrdered(1))
+    println(declaredInfixCompare(InfixOrdered(1), InfixOrdered(2)))
+    println(InfixExplicit() compareTo InfixExplicit())
+}
+
 private fun caseBundledUnsignedInfixCompareTo() {
     println(0u compareTo 1u)
     println(0uL compareTo 1uL)
     println(kuu2320Box())
+    caseDeclaredComparableInfix()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)

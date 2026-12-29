@@ -15,6 +15,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NilCacheTest",
           "metadata": "metadata.bin"
         }
@@ -95,6 +96,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "PopulateTest",
           "metadata": "metadata.bin"
         }
@@ -155,7 +157,7 @@ extension LibraryMetadataCacheBehaviorTests {
 
         // Verify cache was populated
         #expect(cache.manifestCacheCount == 1, "Should have cached 1 manifest")
-        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Should have cached the compact index")
+        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 2, "Should have cached the compact index")
         #expect(cache.signatureCacheCount > 0, "Should have cached signatures")
     }
 
@@ -170,6 +172,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "MixedKinds",
           "metadata": "metadata.bin"
         }
@@ -310,7 +313,7 @@ extension LibraryMetadataCacheBehaviorTests {
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: libDir) }
         let manifestJSON = """
-        { "formatVersion": 2, "moduleName": "A1", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "A1", "metadata": "metadata.bin" }
         """
         try manifestJSON.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try MetadataEncoder().serializeCompactIndexed([]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)

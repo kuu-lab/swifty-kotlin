@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import CompilerJVMABI
 @testable import CompilerTestSupport
 import Testing
 
@@ -53,7 +54,7 @@ struct JVMClassSignatureLeanTests {
     ])
     func rejectsMalformedClassfiles(signature: String) throws {
         var reader = JVMClassReader(bytes: try classFile(signature: signature))
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.read() }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.read() }
     }
 
     @Test
@@ -62,7 +63,7 @@ struct JVMClassSignatureLeanTests {
             "Lpkg/Super<+" + String(repeating: "[", count: dimensions) + "I>;"
         }
         #expect(try JVMClassReader.classSignature(signature(62)).supertypes.count == 1)
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try JVMClassReader.classSignature(signature(63))
         }
     }
@@ -94,6 +95,28 @@ struct JVMClassSignatureLeanTests {
 }
 
 @Suite struct JVMValueGenericSignatureTests {
+    @Test func sharedKotlinPropertyMetadataCarriersPreserveCoreIdentityAndFacts() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinClassProperty.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinClassProperty.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFieldProperty.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFieldProperty.self))
+        let property: CompilerCore.JVMKotlinClassProperty = CompilerJVMABI.JVMKotlinClassProperty(
+            name: "value", hasExtensionReceiver: true, getterName: "getValue", getterDescriptor: "()Ljava/lang/String;",
+            hasGetterSignature: true, annotationsMethodName: "getValue$annotations", annotationsMethodDescriptor: "()V",
+            fieldName: "value", fieldDescriptor: "Ljava/lang/String;", isNullable: true, isVar: true,
+            setterName: "setValue", setterDescriptor: "(Ljava/lang/String;)V", isSourceVisible: false,
+            isProtected: true, sourceType: "kotlin.String?", isMovedFromInterfaceCompanion: true)
+        #expect(property.name == "value" && property.hasExtensionReceiver && property.hasGetterSignature)
+        #expect(property.getterName == "getValue" && property.getterDescriptor == "()Ljava/lang/String;")
+        #expect(property.annotationsMethodName == "getValue$annotations" && property.annotationsMethodDescriptor == "()V")
+        #expect(property.fieldName == "value" && property.fieldDescriptor == "Ljava/lang/String;")
+        #expect(property.isNullable && property.isVar && !property.isSourceVisible && property.isProtected)
+        #expect(property.setterName == "setValue" && property.setterDescriptor == "(Ljava/lang/String;)V")
+        #expect(property.sourceType == "kotlin.String?" && property.isMovedFromInterfaceCompanion)
+
+        let field: CompilerCore.JVMKotlinFieldProperty = CompilerJVMABI.JVMKotlinFieldProperty(
+            name: "raw", isVar: false, isSourceVisible: true, isProtected: false, sourceType: nil)
+        #expect(field.name == "raw" && !field.isVar && field.isSourceVisible && !field.isProtected && field.sourceType == nil)
+    }
+
     @Test func sharedScalarABIPreservesCoreTypeContracts() {
         let scalars: [(PrimitiveType, String, Int, JVMValueType, String)] = [
             (.boolean, "Z", 1, .boolean, "java/lang/Boolean"), (.char, "C", 1, .int, "java/lang/Character"),
@@ -329,7 +352,7 @@ struct JVMAnnotationValueParityTests {
         for value in [ref(66, constant), ref(90, constant), ref(115, 0), ref(99, constant)] {
             var invalid = fixture
             invalid.addDefault(name: "invalid", value: value)
-            #expect(throws: JVMClassReader.Invalid.self) { try invalid.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try invalid.read() }
         }
     }
 
@@ -355,7 +378,7 @@ struct JVMAnnotationValueParityTests {
                 if depth == maxDepth {
                     #expect(try copy.read().methods.first?.annotationDefault != nil)
                 } else {
-                    #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+                    #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
                 }
             }
         }
@@ -378,12 +401,12 @@ struct JVMAnnotationValueParityTests {
         for length in nested.indices {
             var copy = fixture
             copy.addDefault(value: Array(nested.prefix(length)))
-            #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
         }
         for value in [[UInt8(255)], array([[255]]), nested + [0]] {
             var copy = fixture
             copy.addDefault(value: value)
-            #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
         }
         for value in [nested, Array(nested.dropLast()), array([[255]]), ref(115, 0)] {
             var copy = fixture

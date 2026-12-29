@@ -862,12 +862,20 @@ extension CallLowerer {
             )
         } else if let syntheticLinks {
             let result = arena.appendTemporary(type: propType)
-            emitNonThrowingCall(
-                callee: interner.intern(syntheticLinks.load),
-                arg: receiverID,
-                result: result,
-                into: &instructions
-            )
+            var getterArguments = [receiverID]
+            if let propertySymbol {
+                appendRuntimePropertyGetterResultTypeToken(
+                    to: &getterArguments, linkName: syntheticLinks.load, property: propertySymbol,
+                    resultType: propType, receiverType: receiverType ?? arena.exprType(receiverID),
+                    receiverDeclaration: receiverExpr.flatMap { sema.bindings.identifierSymbol(for: $0) },
+                    usageRange: ast.arena.exprRange(exprID),
+                    sema: sema, interner: interner, arena: arena, instructions: &instructions
+                )
+            }
+            instructions.append(.call(
+                callee: interner.intern(syntheticLinks.load), arguments: getterArguments,
+                result: result, canThrow: false
+            ))
             currentValue = result
         } else if isObjectOwned, !usesGetterAccessor, let propertySymbol {
             let storageSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol

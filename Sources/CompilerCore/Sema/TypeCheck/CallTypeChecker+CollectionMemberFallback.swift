@@ -92,14 +92,6 @@ extension CallTypeChecker {
                 interner: interner,
                 elementType: receiverElementType
             )
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: chunkType
-                )
-            }
             if let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -170,14 +162,6 @@ extension CallTypeChecker {
                 sema: sema
             )
 
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: lambdaReturnType
-                )
-            }
 
             if let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first {
                 return sema.types.make(.classType(ClassType(
@@ -204,14 +188,6 @@ extension CallTypeChecker {
                     args: [.invariant(receiverElementType)],
                     nullability: .nonNull
                 )))
-                if isSequenceReceiver {
-                    return makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: windowType
-                    )
-                }
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(windowType)],
@@ -230,10 +206,6 @@ extension CallTypeChecker {
             memberName == knownNames.clear
         {
             return sema.types.unitType
-        }
-
-        if memberName == knownNames.joinToString {
-            return sema.types.stringType
         }
 
         if memberName == knownNames.toCollection,
@@ -387,26 +359,6 @@ extension CallTypeChecker {
                     nullability: .nonNull
                 )))
             }
-        }
-
-        if isSequenceReceiver,
-           memberName == knownNames.windowed,
-           args.count == 4
-        {
-            let transformExpr = args[3].expr
-            let transformType = sema.bindings.exprTypes[transformExpr] ?? sema.types.anyType
-            let transformedElementType: TypeID
-            if case let .functionType(fnType) = sema.types.kind(of: sema.types.makeNonNullable(transformType)) {
-                transformedElementType = fnType.returnType
-            } else {
-                transformedElementType = sema.types.anyType
-            }
-            return makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: transformedElementType
-            )
         }
 
         if memberName == knownNames.asSequence {
@@ -565,18 +517,6 @@ extension CallTypeChecker {
                     listType = sema.types.anyType
                 }
                 return lambdaExpectation(at: argCount - 1, params: [listType], returns: sema.types.nullableAnyType)
-            }
-        }
-
-        if memberName == knownNames.joinToString, (1...4).contains(argCount) {
-            let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,
-                                                 let lastExprNode = ctx.ast.arena.expr(lastExpr) {
-                lastExprNode.isLambdaOrCallableRef
-            } else {
-                false
-            }
-            if lastArgIsFunctionLike {
-                return lambdaExpectation(at: argCount - 1, params: [receiverElementType], returns: sema.types.anyType)
             }
         }
 

@@ -373,6 +373,7 @@ extension CallLowerer {
         }()
         if isFlowReceiver, !hasBundledFlowDeclaration,
            callee == "transform", args.count == 1,
+           sema.bindings.callableValueCalls[exprID] == nil,
            !(sema.bindings.callBindings[exprID].map { binding in
                sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
                    && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
