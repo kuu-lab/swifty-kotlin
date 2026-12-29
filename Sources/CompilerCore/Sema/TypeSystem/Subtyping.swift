@@ -27,17 +27,9 @@ extension TypeSystem {
         }
         if case .nothing(.nullable) = lhs {
             switch rhs {
-            case .nullableUnit, .platformUnit:
+            case .nullableUnit, .platformUnit, .error:
                 return true
-            case .error:
-                return true
-            case let .any(n):
-                return nullabilitySubtype(.nullable, n)
-            case let .nothing(n):
-                return nullabilitySubtype(.nullable, n)
-            case let .stringStruct(n):
-                return nullabilitySubtype(.nullable, n)
-            case let .primitive(_, n):
+            case let .any(n), let .nothing(n), let .stringStruct(n), let .primitive(_, n):
                 return nullabilitySubtype(.nullable, n)
             case let .classType(ct):
                 return nullabilitySubtype(.nullable, ct.nullability)
@@ -80,11 +72,9 @@ extension TypeSystem {
         }
         if case .any(.nonNull) = rhs {
             switch lhs {
-            case .any(.nonNull), .any(.platformType), .unit, .platformUnit, .nothing(.nonNull):
+            case .any(.nonNull), .any(.platformType), .unit, .platformUnit:
                 return true
-            case let .stringStruct(nullability):
-                return nullabilitySubtype(nullability, .nonNull)
-            case let .primitive(_, nullability):
+            case let .stringStruct(nullability), let .primitive(_, nullability):
                 return nullabilitySubtype(nullability, .nonNull)
             case let .classType(classType):
                 return nullabilitySubtype(classType.nullability, .nonNull)
@@ -97,8 +87,6 @@ extension TypeSystem {
                 return typeParam.nullability == .platformType || !canHoldNull(subtype)
             case let .kClassType(kClassType):
                 return nullabilitySubtype(kClassType.nullability, .nonNull)
-            case .intersection:
-                return isSubtype(subtype, supertype)
             default:
                 return false
             }
