@@ -8,18 +8,26 @@ struct RuntimePropertyResultTypeArgumentToken: Equatable, Sendable {
     let typeArgumentCount: Int
     let argumentIndex: Int
 
+    func nominalArguments(
+        of type: TypeID, symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) -> [TypeArg]? {
+        guard case let .classType(result) = types.kind(of: type),
+              let nominal = symbols.lookupNominal(fqName: nominalFQName.map(interner.intern)),
+              result.classSymbol == nominal,
+              result.args.count == typeArgumentCount,
+              result.args.indices.contains(argumentIndex)
+        else { return nil }
+        return result.args
+    }
+
     func projectedType(
         from resultType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        guard case let .classType(result) = sema.types.kind(of: resultType),
-              let nominal = sema.symbols.lookupNominal(fqName: nominalFQName.map(interner.intern)),
-              result.classSymbol == nominal,
-              result.args.count == typeArgumentCount,
-              result.args.indices.contains(argumentIndex)
-        else { return nil }
-        return result.args[argumentIndex].projectionComponents.type
+        nominalArguments(
+            of: resultType, symbols: sema.symbols, types: sema.types, interner: interner
+        )?[argumentIndex].projectionComponents.type
     }
 }
 
