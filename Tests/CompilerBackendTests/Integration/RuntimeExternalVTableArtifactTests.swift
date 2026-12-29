@@ -76,9 +76,20 @@ struct RuntimeExternalVTableArtifactTests {
         var corrupted = metadata
         let span = try #require(corrupted.range(of: Data(marker.utf8)))
         corrupted[span.upperBound - 1] = UInt8(ascii: "4")
-        try corrupted.write(to: metadataURL)
-        let rejected = makeTestDriver().runForTesting(options: consumer)
-        #expect(rejected.exitCode != 0)
+        let corruptedChild = try #require(MetadataDecoder().decode(corrupted).first { $0.fqName == "GeneratedChild" })
+        #expect(corruptedChild.vtableSlots?.contains(marker) == false)
+        #expect(corruptedChild.vtableSlots?.contains(String(marker.dropLast()) + "4") == true)
+        let badLibrary = directory.appendingPathComponent("CorruptedInput.kklib")
+        try FileManager.default.copyItem(at: library, to: badLibrary)
+        try corrupted.write(to: badLibrary.appendingPathComponent("metadata.bin"))
+        let invalidOptions = CompilerOptions(
+            moduleName: "InvalidConsumer", inputs: [consumerSource.path],
+            outputPath: directory.appendingPathComponent("invalid.ll").path,
+            emit: .llvmIR, searchPaths: [badLibrary.path], target: .hostDefault(),
+            optLevel: optimization, includeStdlib: false, allowDefaultStdlibLibrary: false
+        )
+        let rejected = makeTestDriver().runForTesting(options: invalidOptions)
+        #expect(rejected.exitCode != 0, "\(rejected.diagnostics)")
         #expect(rejected.diagnostics.contains { $0.code == "KSWIFTK-LIB-0024" && $0.message.contains("runtime vtable reference") })
     }
 }
