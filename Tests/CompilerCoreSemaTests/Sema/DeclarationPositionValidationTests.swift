@@ -1411,22 +1411,22 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func annotationMemberWithInvalidTypeIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class SB
             annotation class A(val x: SB)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0411", in: ctx)
     }
 
     @Test func annotationClassMembersAreRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A(val x: Int) { fun f() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0419", in: ctx)
     }
 
     @Test func annotationNestedTypesAreAllowed() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class Tag(val mode: Mode = Mode.FIRST) {
                 enum class Mode { FIRST, SECOND }
                 class Nested(val value: Int)
@@ -1434,7 +1434,7 @@ struct DeclarationPositionValidationTests {
                 object Named { val value: Int = 2 }
                 companion object { const val DEFAULT: Int = 3 }
             }
-            """, includeStdlib: true)
+            """)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -1442,17 +1442,17 @@ struct DeclarationPositionValidationTests {
         "val value: Int = 1", "init {}", "constructor(value: Int) : this()", "typealias Value = String",
     ])
     func annotationInstanceMembersRemainRejected(member: String) throws {
-        let ctx = try semaContext(from: "annotation class A { \(member) }", expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContextWithoutStdlib(from: "annotation class A { \(member) }", expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0419", in: ctx)
     }
 
     @Test func annotationNestedInnerClassIsRejected() throws {
-        let ctx = try semaContext(from: "annotation class A { inner class Inner }", expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContextWithoutStdlib(from: "annotation class A { inner class Inner }", expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
 
     @Test func annotationMemberDiagnosticsAnchorAtDeclarationKeywords() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A {
                 fun b() {}
                 val x = 1
@@ -1464,7 +1464,7 @@ struct DeclarationPositionValidationTests {
                 private fun c() {}
                 internal var y = 0
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc underlines the declaring keyword of each prohibited member
         // (`fun`/`val`/`var`/`constructor`/`init`/`typealias`), one diagnostic
         // per member in source order.
@@ -1496,12 +1496,12 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func annotationMemberPropertyRequiresInitialization() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A {
                 val v1 = 1
                 internal val v2: Int
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kotlinc underlines `val` for 'property must be initialized or be
         // abstract.' — even though sibling members are initialized, annotation
         // members cannot be assigned through init blocks or constructors.
@@ -1513,9 +1513,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func annotationVarParameterIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             annotation class A(var x: Int)
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0427", in: ctx)
     }
 
