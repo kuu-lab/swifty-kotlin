@@ -118,6 +118,12 @@ extension LeanBundledPredeclareRowInput {
             packageFQName: ["java", "io"], kind: .classOnly, names: ["File"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "File"]
         ),
+        // Early collection and I/O signatures refer to the actual Sequence
+        // interface; its source header owns the generic binder and iterator.
+        .init(
+            packageFQName: ["kotlin", "sequences"], kind: .interfaceOnly, names: ["Sequence"],
+            authoredNominals: [.init(packageFQName: ["kotlin", "sequences"], kind: .interface, names: ["Sequence"])]
+        ),
     ]
 }
 
