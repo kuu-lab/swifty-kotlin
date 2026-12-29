@@ -599,7 +599,6 @@ package struct KnownCompilerNames {
     let kotlinTextCharDirectionalityFQName: [InternedString]
     let kotlinTextMatchResultFQName: [InternedString]
     let kotlinCollectionsListIteratorFQName: [InternedString]
-    let kotlinCollectionsFillFQName: [InternedString]
     package let kotlinCoroutinesContinuationInterceptorFQName: [InternedString]
     let kotlinCancellationExceptionFQName: [InternedString]
     let kotlinCoroutinesContinuationInterceptorKeyFQName: [InternedString]
@@ -1250,7 +1249,6 @@ package struct KnownCompilerNames {
         kotlinTextCharDirectionalityFQName = [kotlin, kotlinText, interner.intern("CharDirectionality")]
         kotlinTextMatchResultFQName = [kotlin, kotlinText, interner.intern("MatchResult")]
         kotlinCollectionsListIteratorFQName = [kotlin, kotlinCollections, interner.intern("ListIterator")]
-        kotlinCollectionsFillFQName = [kotlin, kotlinCollections, interner.intern("fill")]
         kotlinCoroutinesContinuationInterceptorFQName = ["kotlin", "coroutines", "ContinuationInterceptor"].map(interner.intern)
         kotlinCancellationExceptionFQName = ["kotlin", "coroutines", "cancellation", "CancellationException"].map(interner.intern)
         kotlinCoroutinesContinuationInterceptorKeyFQName = ["kotlin", "coroutines", "ContinuationInterceptor", "Key"].map(interner.intern)
