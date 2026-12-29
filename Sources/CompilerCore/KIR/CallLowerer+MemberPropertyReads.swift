@@ -1801,7 +1801,11 @@ extension CallLowerer {
         appendRuntimePropertyGetterResultTypeToken(
             to: &propertyReadArguments,
             linkName: externalLinkName,
+            property: propertySymbol,
             resultType: resultType,
+            receiverType: sema.bindings.exprTypes[receiverExpr],
+            receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+            usageRange: ast.arena.exprRange(exprID),
             sema: sema,
             interner: interner,
             arena: arena,

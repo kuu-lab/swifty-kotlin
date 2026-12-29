@@ -1741,6 +1741,12 @@ enum DiagnosticRegistry {
             summary: "KIR generation encountered unsupported construct."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-KIR-PROPERTY-TOKEN",
+            pass: "KIR",
+            defaultSeverity: .error,
+            summary: "External property getter requires an instantiated type argument token."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-KIR-0002",
             pass: "KIR",
             defaultSeverity: .error,

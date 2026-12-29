@@ -998,7 +998,11 @@ extension CallLowerer {
             appendRuntimePropertyGetterResultTypeToken(
                 to: &getterArguments,
                 linkName: extLink,
-                resultType: memberResultType,
+                property: propSym,
+                resultType: boundType ?? memberResultType,
+                receiverType: nonNullSafeReceiverType,
+                receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+                usageRange: ast.arena.exprRange(exprID),
                 sema: sema,
                 interner: interner,
                 arena: arena,

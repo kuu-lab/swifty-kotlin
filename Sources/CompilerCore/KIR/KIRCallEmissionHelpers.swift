@@ -43,7 +43,11 @@ extension RuntimeABIFunctionSpec {
 func appendRuntimePropertyGetterResultTypeToken(
     to arguments: inout [KIRExprID],
     linkName: String,
+    property: SymbolID,
     resultType: TypeID,
+    receiverType: TypeID?,
+    receiverDeclaration: SymbolID?,
+    usageRange: SourceRange?,
     sema: SemaModule,
     interner: StringInterner,
     arena: KIRArena,
@@ -52,11 +56,37 @@ func appendRuntimePropertyGetterResultTypeToken(
     guard let descriptor = RuntimeABISpec.byName[linkName]?.propertyGetterResultTypeToken else {
         return
     }
-    // Preserve the existing erased/unknown legacy token behavior; a concrete
-    // result must carry its full encoded instantiated nominal type argument.
-    let encoded = descriptor.projectedType(from: resultType, sema: sema, interner: interner).map {
+    // Safe-call storage may intentionally be erased to Any? for a property
+    // declared as an owner type parameter. Recover its logical result through
+    // the ordinary member-property substitution, not the erased ABI slot.
+    let projected = descriptor.projectedType(from: resultType, sema: sema, interner: interner) ?? {
+        guard let receiverType,
+              let owner = sema.symbols.parentSymbol(for: property),
+              let declaredType = sema.symbols.propertyType(for: property)
+        else { return nil }
+        let instantiated = TypeCheckHelpers().resolveMemberPropertyType(
+            declaredType, receiverType: receiverType, receiverDeclaration: receiverDeclaration,
+            ownerSymbol: owner, sema: sema
+        )
+        return descriptor.projectedType(from: instantiated, sema: sema, interner: interner)
+    }()
+    let encoded = projected.map {
         RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
     } ?? 0
+    if encoded & RuntimeTypeCheckToken.baseMask != RuntimeTypeCheckToken.nominalBase,
+       let declaration = sema.symbols.symbol(property),
+       declaration.declSite != nil,
+       !declaration.flags.contains(.synthetic)
+    {
+        sema.diagnostics.error(
+            "KSWIFTK-KIR-PROPERTY-TOKEN",
+            "External property getter requires a concrete instantiated result type argument token.",
+            range: usageRange
+        )
+    }
+    // Retain the legacy unresolved synthetic token behavior only until its
+    // source declaration and erased ABI carrier are migrated. A diagnostic
+    // above prevents an unsupported newly authored property from executing.
     let token = arena.appendExpr(.intLiteral(encoded), type: sema.types.intType)
     instructions.append(.constValue(result: token, value: .intLiteral(encoded)))
     arguments.append(token)

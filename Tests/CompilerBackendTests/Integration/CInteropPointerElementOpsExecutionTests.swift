@@ -142,7 +142,9 @@ struct CInteropPointerPropertyTokenTests {
         fun readInt(slot: CPointerVarOf<CPointer<IntVar>>): CPointer<IntVar> = slot.value
         fun readSafeInt(slot: CPointerVarOf<CPointer<IntVar>>?): CPointer<IntVar>? = slot?.value
         fun readByte(slot: CPointerVarOf<CPointer<ByteVar>>): CPointer<ByteVar> = slot.value
+        fun readSafeByte(slot: CPointerVarOf<CPointer<ByteVar>>?): CPointer<ByteVar>? = slot?.value
         fun readLong(slot: CPointerVarOf<CPointer<LongVar>>): CPointer<LongVar> = slot.value
+        fun readSafeLong(slot: CPointerVarOf<CPointer<LongVar>>?): CPointer<LongVar>? = slot?.value
         fun storeInt(slot: CPointerVarOf<CPointer<IntVar>>, value: CPointer<IntVar>) { slot.value = value }
         """
 
@@ -212,7 +214,7 @@ struct CInteropPointerPropertyTokenTests {
         let unknownPointer = sema.types.make(.classType(ClassType(classSymbol: pointer, args: [.star], nullability: .nonNull)))
         #expect(descriptor.projectedType(from: unknownPointer, sema: sema, interner: ctx.interner) == nil)
         var tokens: [String: Int64] = [:]
-        for name in ["readInt", "readSafeInt", "readByte", "readLong"] {
+        for name in ["readInt", "readSafeInt", "readByte", "readSafeByte", "readLong", "readSafeLong"] {
             let symbol = try #require(ctx.symbol(name))
             let signature = try #require(sema.symbols.functionSignature(for: symbol))
             guard case let .classType(result) = sema.types.kind(of: signature.returnType) else {
@@ -237,12 +239,50 @@ struct CInteropPointerPropertyTokenTests {
                 #expect(module.arena.expr(args[1]) == .intLiteral(expected), "\(name)")
             }
         }
-        #expect(tokens["readInt"] == tokens["readSafeInt"])
+        for kind in ["Int", "Byte", "Long"] {
+            #expect(tokens["read" + kind] == tokens["readSafe" + kind])
+        }
         #expect(Set([tokens["readInt"], tokens["readByte"], tokens["readLong"]]).count == 3)
         let store = try #require(findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "storeInt" })
         #expect(store.body.contains { instruction in
             guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction else { return false }
             return ctx.interner.resolve(callee) == "kk_cvar_cpointer_store" && arguments.count == 2 && !canThrow
+        })
+    }
+
+    @Test(arguments: [false, true])
+    func authoredGetterRejectsMissingConcretePointeeToken(erased: Bool) throws {
+        let path = "/virtual/invalid-pointer-token.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        try addFixture(to: ctx)
+        let propertyType = erased ? "CPointer<T>" : "Int"
+        let typeParameters = erased ? "<T : CPointed>" : ""
+        let ownerType = erased ? "Bad<T>" : "Bad"
+        let functionTypeParameters = erased ? "<T : CPointed> " : ""
+        _ = ctx.sourceManager.addFile(
+            path: "/virtual/bad-pointer-token-stdlib.kt",
+            contents: Data("""
+                @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+                package probe
+                import kotlinx.cinterop.*
+                public class Bad\(typeParameters) {
+                    @kotlin.internal.KsSymbolName("kk_cvar_cpointer_load")
+                    public external val value: \(propertyType)
+                }
+                """.utf8),
+            origin: .bundledStdlib
+        )
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            import probe.Bad
+            fun \(functionTypeParameters)readBad(slot: \(ownerType)): \(propertyType) = slot.value
+            """.utf8))
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try BuildKIRPhase().run(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-KIR-PROPERTY-TOKEN" && $0.severity == .error
         })
     }
 
@@ -279,7 +319,8 @@ struct CInteropPointerPropertyTokenTests {
                 val byteSlots = allocArray<CPointerVarOf<CPointer<ByteVar>>>(1)
                 byteSlots[0] = bytes + 0
                 val byte = readByte(byteSlots[0])
-                printRaw(if (byte.pointed.value == 7.toByte() && byte[1].value == 19.toByte()) "ok" else "bad")
+                val safeByte = readSafeByte(byteSlots[0])!!
+                printRaw(if (byte.pointed.value == 7.toByte() && byte[1].value == 19.toByte() && safeByte[1].value == 19.toByte()) "ok" else "bad")
 
                 val longs = allocArray<LongVar>(2)
                 longs[0] = 1234567890123L
@@ -287,7 +328,8 @@ struct CInteropPointerPropertyTokenTests {
                 val longSlots = allocArray<CPointerVarOf<CPointer<LongVar>>>(1)
                 longSlots[0] = longs + 0
                 val long = readLong(longSlots[0])
-                printRaw(if (long.pointed.value == 1234567890123L && long[1].value == 9876543210123L) "ok" else "bad")
+                val safeLong = readSafeLong(longSlots[0])!!
+                printRaw(if (long.pointed.value == 1234567890123L && long[1].value == 9876543210123L && safeLong[1].value == 9876543210123L) "ok" else "bad")
             }
         }
         """
