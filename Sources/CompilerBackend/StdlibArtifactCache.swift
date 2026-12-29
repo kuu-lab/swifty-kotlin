@@ -46,7 +46,7 @@ public enum StdlibArtifactCache {
         }
     }
 
-    private static let artifactLayoutVersion = "prelinked-runtime-v1"
+    private static let artifactLayoutVersion = "prelinked-runtime-v1-kkmi-v\(BundledDeclarationIndex.precomputedMemberIndexFormatVersion)"
     private static let kotlinLanguageVersion = "2.4.20"
     private static let compilerVersion = CompilerBuildInfo.version
 

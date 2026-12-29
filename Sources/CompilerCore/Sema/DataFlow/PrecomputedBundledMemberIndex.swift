@@ -9,7 +9,10 @@ struct PrecomputedBundledMemberIndex: Sendable {
     }
 
     private static let magic = Array("KKMI".utf8)
-    private static let version: UInt32 = 1
+    // v1 could contain fabricated List→Iterable ownership rows. The record
+    // layout is unchanged, but accepting that inventory as declaration-only
+    // evidence would restore the retired migration bridge.
+    static let version: UInt32 = 2
     private static let headerSize = 12
     private static let maximumEntryCount = 2_000_000
     private static let maximumFieldSize = 16 * 1024 * 1024

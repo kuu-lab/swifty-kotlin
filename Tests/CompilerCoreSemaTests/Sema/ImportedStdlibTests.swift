@@ -102,10 +102,11 @@ struct ImportedStdlibIndexMergeTests {
     }
 
     @Test
-    func precomputedMemberIndexPreservesMemberAndAliasLookups() throws {
+    func precomputedMemberIndexContainsOnlyDeclaredOwners() throws {
         let interner = StringInterner()
         let records = [
             MetadataRecord(kind: .function, mangledName: "_map", fqName: "kotlin.collections.List.map", arity: 1),
+            MetadataRecord(kind: .function, mangledName: "_iterableMap", fqName: "kotlin.collections.Iterable.map", arity: 2),
             MetadataRecord(kind: .function, mangledName: "_first0", fqName: "kotlin.collections.List.first", arity: 0),
             MetadataRecord(kind: .function, mangledName: "_first1", fqName: "kotlin.collections.List.first", arity: 1),
             MetadataRecord(
@@ -122,22 +123,27 @@ struct ImportedStdlibIndexMergeTests {
         var index = BundledDeclarationIndex.empty
         index.insertImportedStdlibSymbols(
             keys: [],
-            interner: interner,
             precomputedMemberIndex: decoded
         )
 
         let list = ["kotlin", "collections", "List"].map { interner.intern($0) }
         let iterable = ["kotlin", "collections", "Iterable"].map { interner.intern($0) }
         #expect(index.contains(owner: list, name: interner.intern("map"), arity: 1))
-        #expect(index.contains(owner: iterable, name: interner.intern("map"), arity: 1))
-        #expect(index.contains(owner: iterable, name: interner.intern("extension"), arity: 2))
+        #expect(!index.contains(owner: iterable, name: interner.intern("map"), arity: 1))
+        #expect(index.contains(owner: iterable, name: interner.intern("map"), arity: 2))
+        #expect(index.contains(owner: list, name: interner.intern("extension"), arity: 2))
+        #expect(!index.contains(owner: iterable, name: interner.intern("extension"), arity: 2))
         #expect(index.contains(owner: list, name: interner.intern("first"), arity: 0))
-        #expect(index.contains(owner: iterable, name: interner.intern("first"), arity: 1))
+        #expect(index.contains(owner: list, name: interner.intern("first"), arity: 1))
+        #expect(!index.contains(owner: iterable, name: interner.intern("first"), arity: 1))
         #expect(!index.contains(owner: iterable, name: interner.intern("first"), arity: 0))
         #expect(index.contains(owner: [interner.intern("demo"), interner.intern("Widget")],
                                name: interner.intern("<init>"), arity: 2))
         #expect(index.contains(ownerFQName: list, name: interner.intern("map")))
         #expect(PrecomputedBundledMemberIndex(data: Data("invalid".utf8), interner: interner) == nil)
+        var obsolete = data
+        obsolete[4] = 1 // KKMI v1 may contain List/Iterable aliases.
+        #expect(PrecomputedBundledMemberIndex(data: obsolete, interner: interner) == nil)
     }
 
     @Test
@@ -166,7 +172,7 @@ struct ImportedStdlibIndexMergeTests {
             append(UInt32(value.utf8.count))
             expected.append(contentsOf: value.utf8)
         }
-        append(1)
+        append(2)
         append(UInt32(ordered.count))
         for (owner, name, arity) in ordered {
             append(UInt32(owner.count))
@@ -204,7 +210,7 @@ struct ImportedStdlibIndexMergeTests {
             append(UInt32(value.utf8.count))
             expected.append(contentsOf: value.utf8)
         }
-        append(1)
+        append(2)
         append(UInt32(names.count))
         for name in names {
             append(UInt32(owner.count))
@@ -470,8 +476,8 @@ struct ImportedStdlibIndexMergeTests {
         #expect(symbols.parentSymbol(for: extensionID!) == owner)
         #expect(!index.contains(owner: ownerFQName, name: interner.intern("foreign"), arity: 0))
         #expect(!index.contains(owner: ownerFQName, name: interner.intern("local"), arity: 0))
-        #expect(index.contains(owner: ["kotlin", "collections", "Iterable"].map { interner.intern($0) },
-                               name: interner.intern("touch"), arity: 1))
+        #expect(!index.contains(owner: ["kotlin", "collections", "Iterable"].map { interner.intern($0) },
+                                name: interner.intern("touch"), arity: 1))
     }
 }
 
