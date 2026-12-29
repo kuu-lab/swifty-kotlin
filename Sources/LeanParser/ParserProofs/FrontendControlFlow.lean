@@ -363,7 +363,7 @@ Oracle bits (LSB first):
 - 1: endsWithControlFlowCondition
 - 2: endsWithUnattachedAnnotation
 - 3: isContextualAnonymousFunctionContinuation
-- 4: doStatementHasItsCondition (the leading `do` already has its `while`)
+- 4: no `do` in the previous group is still waiting for its `while`
 - 5: continuesExpressionBeforeNewline(nextFirst)
 - 6: isDeclarationAssignmentContinuation
 - 7: canAcceptTrailingLambda

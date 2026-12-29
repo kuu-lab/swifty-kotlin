@@ -201,7 +201,7 @@ extension BuildASTPhase {
         if KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics) { oracle |= 2 }
         if previousTail.contains(where: { $0.kind == .keyword(.do) }) {
             let structure = doWhileStructure(previousTail)
-            if structure.leadingDoClosed { oracle |= 16 }
+            if nextArray.first?.kind == .keyword(.while) { oracle |= structure.hasOpenDo ? 2 : 16 }
             if structure.endsWithLoopHeader { oracle |= 2 }
         }
         if endsWithUnattachedAnnotation(previousTail) { oracle |= 4 }
@@ -230,20 +230,13 @@ extension BuildASTPhase {
 
     private static func doWhileStructure(
         _ tokens: some Collection<Token>
-    ) -> (leadingDoClosed: Bool, endsWithLoopHeader: Bool) {
+    ) -> (hasOpenDo: Bool, endsWithLoopHeader: Bool) {
         let kinds = tokens.map(\.kind)
-        var start = 0
-        while start + 1 < kinds.count, classifyContinuationToken(kinds[start]) == 11, kinds[start + 1] == .symbol(.at) {
-            start += 2
-        }
-        let startsWithDo = start < kinds.count && kinds[start] == .keyword(.do)
-
         var openers: [Int] = []
         var openerByCloser: [Int: Int] = [:]
         var nestedLoopKeywords: Set<Int> = []
         var nestedHeaderCloses: Set<Int> = []
         var openDoCount = 0
-        var leadingDoClosed = false
         for index in kinds.indices {
             switch kinds[index] {
             case .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace), .templateExprStart:
@@ -268,7 +261,6 @@ extension BuildASTPhase {
                     nestedLoopKeywords.insert(index)
                 } else {
                     openDoCount -= 1
-                    if openDoCount == 0, startsWithDo { leadingDoClosed = true }
                 }
             default:
                 break
@@ -287,7 +279,7 @@ extension BuildASTPhase {
                 }
             }
         }
-        return (leadingDoClosed, endsWithLoopHeader)
+        return (openDoCount > 0, endsWithLoopHeader)
     }
 
     private static func statementPrefixStart(

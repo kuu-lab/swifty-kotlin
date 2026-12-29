@@ -207,8 +207,9 @@ private fun caseEmptySemicolonLoopBodies() {
 
     var nestedOuter = 0
     var nestedInner = 0
-    do
+    do {
         do nestedInner++ while (nestedInner < 2)
+    }
     while (++nestedOuter < 2)
     while (nestedInner < 6) nestedInner++
     println("$nestedOuter $nestedInner")

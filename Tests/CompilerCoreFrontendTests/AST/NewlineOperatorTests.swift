@@ -110,7 +110,7 @@ struct NewlineOperatorTests {
             #expect(!BuildASTPhase.isContinuationBoundary(previousTail: completed, nextHead: next))
         }
         for source in [
-            "do value++", "do do value++ while (ready)", "do if (ready) while (ready) value++ else value++",
+            "do value++", "touch() do { value++ }", "do do value++ while (ready)", "do if (ready) while (ready) value++ else value++",
             "do for (i in items) while (ready) value++",
             "do if (ready) value++ else while (ready) value++",
             "do inner@ while (ready) value++",
