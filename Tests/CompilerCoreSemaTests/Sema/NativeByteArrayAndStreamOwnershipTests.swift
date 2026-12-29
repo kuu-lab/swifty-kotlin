@@ -58,18 +58,22 @@ struct NativeByteArrayDeclarationTests {
 @Suite
 struct ByteArrayInputStreamDeclarationTests {
     @Test(arguments: StdlibProfile.allCases)
-    func constructorComesFromSharedSourceWithExistingABI(profile: StdlibProfile) throws {
-        let sourcePath = "__bundled_java/io/ByteArrayInputStream.kt"
+    func constructorUsesNativeDeclarationOrImplementedWasmBootstrap(profile: StdlibProfile) throws {
+        let sourcePath = "__bundled_native/ByteArrayInputStream.kt"
+        let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
+            $0.path == sourcePath
+        })
+        #expect(try !BundledStdlib.collectBundledStdlibSources(
+            profile: profile, forWasmTarget: true
+        ).contains { $0.path == sourcePath })
         let text = """
         import java.io.ByteArrayInputStream
-        fun make(buffer: ByteArray): ByteArrayInputStream = ByteArrayInputStream(buffer)
+        fun make(buffer: ByteArray): ByteArrayInputStream? =
+            try { ByteArrayInputStream(buffer) } catch (error: Throwable) { null }
         """
         for target in [TargetTriple.hostDefault(), .wasmWASI] {
-            let source = try #require(BundledStdlib.collectBundledStdlibSources(
-                profile: profile, forWasmTarget: target.isWasm
-            ).first { $0.path == sourcePath })
             let path = "byte-array-input-stream-consumer.kt"
-            for bundled in [false, true] {
+            for bundled in (target.isWasm ? [false] : [false, true]) {
                 let manager = SourceManager()
                 _ = manager.addFile(path: path, contents: Data(text.utf8))
                 if bundled {
@@ -85,8 +89,10 @@ struct ByteArrayInputStreamDeclarationTests {
                 let ctorFQName = ["java", "io", "ByteArrayInputStream", "<init>"].map(ctx.interner.intern)
                 let constructors = sema.symbols.lookupAll(fqName: ctorFQName)
                     .filter { sema.symbols.symbol($0)?.kind == .constructor }
-                if !bundled {
-                    #expect(ctx.diagnostics.hasError)
+                if !bundled && !target.isWasm {
+                    #expect(ctx.diagnostics.diagnostics.contains {
+                        $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("ByteArrayInputStream")
+                    })
                     #expect(constructors.isEmpty)
                     continue
                 }
@@ -95,7 +101,8 @@ struct ByteArrayInputStreamDeclarationTests {
                 try #require(constructors.count == 1)
                 let constructor = try #require(constructors.first)
                 let declaration = try #require(sema.symbols.symbol(constructor))
-                #expect(declaration.declSite.map { manager.path(of: $0.start.file) } == sourcePath)
+                #expect(declaration.declSite.map { manager.path(of: $0.start.file) } == (bundled ? sourcePath : nil))
+                #expect(sema.symbols.isSyntheticStubSymbol(constructor) == target.isWasm)
                 #expect(sema.symbols.externalLinkName(for: constructor) == "__kk_bytearrayinputstream_new")
 
                 try BuildKIRPhase().run(ctx)

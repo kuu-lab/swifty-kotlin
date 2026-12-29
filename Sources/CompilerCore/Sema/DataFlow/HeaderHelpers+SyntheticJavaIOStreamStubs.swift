@@ -71,6 +71,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         isJVMTarget: Bool,
+        isWasmTarget: Bool,
         bundledIndex: BundledDeclarationIndex
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
@@ -579,6 +580,22 @@ extension DataFlowSemaPhase {
                 ownerType: sequenceInputStreamType,
                 parameters: [("first", inputStreamType), ("second", inputStreamType)],
                 externalLinkName: "__kk_sequence_input_stream_new",
+                symbols: symbols,
+                interner: interner
+            )
+        }
+
+        // Native owns the constructor in its library; Wasm still needs its
+        // implemented constructor until source callable metadata is supported.
+        if isWasmTarget,
+           let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern))
+        {
+            let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
+            registerSyntheticConstructor(
+                ownerSymbol: byteArrayInputStreamSymbol,
+                ownerType: byteArrayInputStreamType,
+                parameters: [("buffer", arrayType)],
+                externalLinkName: "__kk_bytearrayinputstream_new",
                 symbols: symbols,
                 interner: interner
             )
