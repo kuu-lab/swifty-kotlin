@@ -585,22 +585,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        // Native owns the constructor in its library; Wasm still needs its
-        // implemented constructor until source callable metadata is supported.
-        if isWasmTarget,
-           let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern))
-        {
-            let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
-            registerSyntheticConstructor(
-                ownerSymbol: byteArrayInputStreamSymbol,
-                ownerType: byteArrayInputStreamType,
-                parameters: [("buffer", arrayType)],
-                externalLinkName: "__kk_bytearrayinputstream_new",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
         if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
             let owner = ensureClassSymbol(named: "ByteArrayOutputStream", in: javaIOPkg,
                 symbols: symbols, interner: interner)
@@ -682,6 +666,14 @@ extension DataFlowSemaPhase {
                 ownerSymbol: inputStreamSymbol, ownerType: inputStreamType,
                 parameters: [("buffer", byteArrayType), ("offset", intType), ("length", intType)],
                 returnType: intType, symbols: symbols, interner: interner)
+            // Native owns this constructor in its library. Wasm still needs its
+            // implemented ABI until source callable metadata is supported.
+            if isWasmTarget {
+                registerSyntheticConstructor(
+                    ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
+                    parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearrayinputstream_new",
+                    symbols: symbols, interner: interner)
+            }
         }
 
         if !isJVMTarget {
