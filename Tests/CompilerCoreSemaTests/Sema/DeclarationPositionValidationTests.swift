@@ -1158,10 +1158,10 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func innerOnInterfaceAndEnumReportsKindOnly() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             inner interface I2
             inner enum class E2 { A }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         // kind-invalid `inner` owns the diagnostic — no inside-file duplicate.
         let notApplicable = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0400")
         #expect(notApplicable.map(\.message) == [
@@ -1172,16 +1172,16 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func orphanActualIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             actual fun f(): Int = 1
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0410", in: ctx)
     }
 
     @Test func illegalOperatorNameIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { operator fun notARealOp(): Int = 0 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0416", in: ctx)
     }
 
@@ -1879,30 +1879,30 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func finalOpenFunctionIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             open class C { final open fun f() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0402", in: ctx)
     }
 
     @Test func openEnumClassIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             open enum class E { A }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func sealedTopLevelFunctionIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             sealed fun f() {}
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func protectedInsideObjectIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             object O { protected fun f() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
 
@@ -1942,23 +1942,23 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func constructorInsideObjectIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             object O { constructor() }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0417", in: ctx)
     }
 
     @Test func companionInsideObjectIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             object O { companion object C }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
 
     @Test func internalInsideInterfaceIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I { internal fun f() {} }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
 
