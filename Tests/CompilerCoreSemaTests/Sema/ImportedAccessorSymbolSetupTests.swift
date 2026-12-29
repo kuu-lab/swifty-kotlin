@@ -58,7 +58,7 @@ struct ImportedAccessorSymbolSetupTests {
                 DataFlowSemaPhase().applyImportedBinding(
                     binding, symbols: symbols, types: types, diagnostics: diagnostics,
                     interner: interner, importedInlineFunctions: ImportedInlineFunctionStore(),
-                    pendingSupertypeEdges: &pending, cache: nil
+                    pendingSupertypeEdges: &pending, cache: nil, isStdlibArtifact: false
                 )
                 let expectedReceiver: TypeID? = isExtension ? types.intType : owner.map {
                     types.make(.classType(ClassType(classSymbol: $0, args: [], nullability: .nonNull)))
