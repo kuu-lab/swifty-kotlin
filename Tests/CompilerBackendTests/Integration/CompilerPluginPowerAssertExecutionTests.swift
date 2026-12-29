@@ -9,8 +9,7 @@ struct CompilerPluginPowerAssertExecutionTests {
 
     @Test
     func powerAssertFormatsSubExpressionDiagramAtRuntime() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let wrappedSource = """
@@ -71,8 +70,7 @@ struct CompilerPluginPowerAssertExecutionTests {
 
     @Test
     func powerAssertDoesNotCaptureUnevaluatedShortCircuitRightHandSide() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let wrappedSource = """
