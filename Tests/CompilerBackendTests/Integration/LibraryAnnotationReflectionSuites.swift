@@ -20,8 +20,7 @@ struct ClassAnnotationRetentionTests {
 
     @Test
     func libraryMetadataPreservesRetentionWithoutProducerImports() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -65,8 +64,7 @@ struct TypedAnnotationReflectionTests {
 
     @Test
     func libraryFactoryPreservesProducerConstruction() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -101,8 +99,7 @@ struct TypedAnnotationReflectionTests {
 
     @Test
     func privateAnnotationFactoriesKeepProducerAliasesAndMetaCycles() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))

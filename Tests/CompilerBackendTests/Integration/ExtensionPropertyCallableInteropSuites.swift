@@ -14,8 +14,7 @@ struct GenericExtensionPropertyInvocationTests {
 
     @Test
     func importedLibraryRetainsPropertyAndInvokeTypes() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let source = try fixture()
@@ -73,8 +72,7 @@ struct ExpectActualExtensionPropertyMemberCallExecutionTests {
     @Test
     func pairedExtensionPropertyMemberCallsUseTheActualGetter() throws {
         let optimization = try #require(OptimizationLevel(rawValue: 0))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         try withTemporaryFiles(contents: [
@@ -153,8 +151,7 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func importedGettersAndGenericFunctionTypesSurviveLibraryRoundTrip() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -181,8 +178,7 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func lexicalPriorityAndConcreteGenericOwner() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -224,8 +220,7 @@ struct ExtensionCallablePropertyTests {
 
     @Test(arguments: ["explicit", "alias", "missing"])
     func libraryImportsControlGetterVisibility(_ mode: String) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let api = directory.appendingPathComponent("api.kt").path
