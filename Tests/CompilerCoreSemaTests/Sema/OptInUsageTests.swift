@@ -457,13 +457,13 @@ struct ExperimentalPropertyTypeUsageTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let target = defaultTargetTriple()
         let manifest = """
-        {"formatVersion":1,"moduleName":"Producer","kotlinLanguageVersion":"2.3.10",
+        {"formatVersion":2,"moduleName":"Producer","kotlinLanguageVersion":"2.4.20",
          "target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
         """
         try manifest
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try encoder.serializeIndexed(records)
-            .write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try encoder.serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let source = """
         import library.*
         fun read(holder: Holder) { holder.value; producer(holder) }

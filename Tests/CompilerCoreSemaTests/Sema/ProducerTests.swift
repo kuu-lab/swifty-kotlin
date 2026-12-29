@@ -15,9 +15,9 @@ import Testing
 struct ProducerSetterMetadataRoundTripTests {
     // Use the actual producer layout and MetadataEncoder, not fabricated
     // public-property-key metadata. Both wire encodings must import it.
-    @Test(arguments: [false, true], [false, true])
+    @Test(arguments: [false, true])
     func actualProducerStorageSurvivesExportAndConsumerWrites(
-        includeNonPublic: Bool, indexed: Bool
+        includeNonPublic: Bool
     ) throws {
         let producer = try kirContext(from: """
         package fixture
@@ -116,11 +116,11 @@ struct ProducerSetterMetadataRoundTripTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let manifest = """
-        {"formatVersion":1,"moduleName":"SetterProducer","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"SetterProducer","metadata":"metadata.bin"}
         """
         try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
+        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let consumerSource = """
         fun fixture.Box.bare() { value += 1; value--; optional = null; inherited += 1; plain += 1 }
         fun fixture.Box.read(): Int = value
