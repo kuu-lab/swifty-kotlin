@@ -247,7 +247,7 @@ extension JVMClasspathIndex {
             guard let file = context.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/" + name + ".kt",
                 contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             context.jvmJDKPlatformDeclarationFiles.insert(file)
             classes[name] = info
             sourceClasses[file] = info

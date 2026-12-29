@@ -53,7 +53,7 @@ struct JVMClassSignatureLeanTests {
     ])
     func rejectsMalformedClassfiles(signature: String) throws {
         var reader = JVMClassReader(bytes: try classFile(signature: signature))
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.read() }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.read() }
     }
 
     @Test
@@ -62,7 +62,7 @@ struct JVMClassSignatureLeanTests {
             "Lpkg/Super<+" + String(repeating: "[", count: dimensions) + "I>;"
         }
         #expect(try JVMClassReader.classSignature(signature(62)).supertypes.count == 1)
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try JVMClassReader.classSignature(signature(63))
         }
     }
@@ -329,7 +329,7 @@ struct JVMAnnotationValueParityTests {
         for value in [ref(66, constant), ref(90, constant), ref(115, 0), ref(99, constant)] {
             var invalid = fixture
             invalid.addDefault(name: "invalid", value: value)
-            #expect(throws: JVMClassReader.Invalid.self) { try invalid.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try invalid.read() }
         }
     }
 
@@ -355,7 +355,7 @@ struct JVMAnnotationValueParityTests {
                 if depth == maxDepth {
                     #expect(try copy.read().methods.first?.annotationDefault != nil)
                 } else {
-                    #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+                    #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
                 }
             }
         }
@@ -378,12 +378,12 @@ struct JVMAnnotationValueParityTests {
         for length in nested.indices {
             var copy = fixture
             copy.addDefault(value: Array(nested.prefix(length)))
-            #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
         }
         for value in [[UInt8(255)], array([[255]]), nested + [0]] {
             var copy = fixture
             copy.addDefault(value: value)
-            #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
         }
         for value in [nested, Array(nested.dropLast()), array([[255]]), ref(115, 0)] {
             var copy = fixture
