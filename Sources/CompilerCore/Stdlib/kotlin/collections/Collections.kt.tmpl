@@ -111,7 +111,7 @@ public fun <T> Collection<T>.randomOrNull(random: Random): T? {
 }
 
 public fun <T> Collection<T>.toMutableList(): MutableList<T> {
-    val result = mutableListOf<T>()
+    val result = ArrayList<T>(size)
     for (element in this) result.add(element)
     return result
 }

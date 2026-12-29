@@ -103,10 +103,10 @@ public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destinatio
 public fun CharSequence.toHashSet(): HashSet<Char> =
     toCollection(HashSet<Char>(kotlin.collections.mapCapacity(length.coerceAtMost(128))))
 
-public fun CharSequence.toSet(): Set<Char> {
-    val result = mutableSetOf<Char>()
-    for (element in this) result.add(element)
-    return result
+public fun CharSequence.toSet(): Set<Char> = when (length) {
+    0 -> emptySet()
+    1 -> setOf(this[0])
+    else -> toCollection(LinkedHashSet<Char>(kotlin.collections.mapCapacity(length.coerceAtMost(128))))
 }
 
 public fun CharSequence.toSortedSet(): java.util.SortedSet<Char> {
