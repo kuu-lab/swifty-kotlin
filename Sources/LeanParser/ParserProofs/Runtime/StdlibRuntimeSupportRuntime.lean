@@ -604,7 +604,7 @@ private def profileCode : Profile → Nat
 private def decisionWords (decision : Decision) : UInt64 × UInt64 × UInt64 :=
   let (code, version, profile) := match decision with
     | .compatible formatVersion declaredProfile =>
-      (formatVersion - 1, formatVersion, declaredProfile)
+      (1, formatVersion, declaredProfile)
     | .rejected reason declaredProfile =>
       (rejectionCode reason, 0, declaredProfile)
   (code.toUInt64, version.toUInt64, (profileCode profile).toUInt64)

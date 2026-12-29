@@ -564,12 +564,10 @@ extension CallLowerer {
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
             instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_to_string"),
-                arguments: [loweredReceiverID, tagID],
-                result: result,
-                canThrow: false
-            ))
+            emitRethrowingToStringCall(
+                "__kk_any_to_string_throwing", arguments: [loweredReceiverID, tagID], result: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
             instructions.append(.label(endLabel))
             return result
         }
@@ -996,13 +994,27 @@ extension CallLowerer {
                interner: interner
            )
         {
+            var getterArguments = [loweredReceiverID]
+            appendRuntimePropertyGetterResultTypeToken(
+                to: &getterArguments,
+                linkName: extLink,
+                property: propSym,
+                resultType: boundType ?? memberResultType,
+                receiverType: nonNullSafeReceiverType,
+                receiverDeclaration: sema.bindings.identifierSymbol(for: receiverExpr),
+                usageRange: ast.arena.exprRange(exprID),
+                sema: sema,
+                interner: interner,
+                arena: arena,
+                instructions: &instructions.instructions
+            )
             instructions.append(.call(
                 symbol: propSym,
                 callee: interner.intern(extLink),
-                arguments: [loweredReceiverID],
+                arguments: getterArguments,
                 result: memberResult,
                 canThrow: declaredExternalPropertyGetterCanThrow(
-                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                    property: propSym, linkName: extLink, argumentCount: getterArguments.count, sema: sema
                 )
             ))
             return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)

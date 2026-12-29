@@ -176,7 +176,21 @@ private fun caseSequenceInputStreamFromJDK() {
     chained.close()
 }
 
+private class QualifiedConsoleReceiver {
+    fun println(value: String) { print("member:"); print(value); print("\n") }
+}
+private class QualifiedConsoleNamespace { val io = QualifiedConsoleReceiver() }
+private fun caseQualifiedPackageCalls() {
+    kotlin.io.println("qualified")
+    kotlin.io.print("abs:")
+    println(kotlin.math.abs(-3))
+    val kotlin = QualifiedConsoleNamespace()
+    kotlin.io.println("shadow")
+}
+
 fun main() {
+    println("[qualified_package_calls]")
+    caseQualifiedPackageCalls()
     println("[sequence_input_stream_from_jdk]")
     caseSequenceInputStreamFromJDK()
     println("[jvm_auto_closeable_use]")

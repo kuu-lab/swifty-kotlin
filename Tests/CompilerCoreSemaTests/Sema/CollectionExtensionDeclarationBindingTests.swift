@@ -116,7 +116,7 @@ struct CollectionRandomDeclarationBindingTests {
         #expect(symbols.lookup(fqName: owner + [interner.intern("random")]) == nil)
         #expect(symbols.lookup(fqName: owner + [interner.intern("randomOrNull")]) == nil)
         let containsAll = try #require(symbols.lookup(fqName: owner + [interner.intern("containsAll")]))
-        #expect(symbols.externalLinkName(for: containsAll) == "__kk_collection_containsAll")
+        #expect(symbols.externalLinkName(for: containsAll) == "__kk_collection_containsAll_checked")
     }
 
     @Test(arguments: [false, true])
