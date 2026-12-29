@@ -46,6 +46,10 @@ extension LeanBundledPredeclareRowInput {
             firstShellTypeParameter: "T"
         ),
         .init(
+            packageFQName: ["java", "io"], kind: .classOnly, names: ["ByteArrayInputStream"],
+            bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayInputStream"]
+        ),
+        .init(
             packageFQName: ["java", "io"], kind: .classOnly, names: ["ByteArrayOutputStream"],
             bundledStdlibOnly: true, skipSweepIfDefined: ["java", "io", "ByteArrayOutputStream"]
         ),

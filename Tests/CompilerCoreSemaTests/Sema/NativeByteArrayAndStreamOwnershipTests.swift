@@ -56,6 +56,66 @@ struct NativeByteArrayDeclarationTests {
 }
 
 @Suite
+struct ByteArrayInputStreamDeclarationTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func constructorComesFromSharedSourceWithExistingABI(profile: StdlibProfile) throws {
+        let sourcePath = "__bundled_java/io/ByteArrayInputStream.kt"
+        let text = """
+        import java.io.ByteArrayInputStream
+        fun make(buffer: ByteArray): ByteArrayInputStream = ByteArrayInputStream(buffer)
+        """
+        for target in [TargetTriple.hostDefault(), .wasmWASI] {
+            let source = try #require(BundledStdlib.collectBundledStdlibSources(
+                profile: profile, forWasmTarget: target.isWasm
+            ).first { $0.path == sourcePath })
+            let path = "byte-array-input-stream-consumer.kt"
+            for bundled in [false, true] {
+                let manager = SourceManager()
+                _ = manager.addFile(path: path, contents: Data(text.utf8))
+                if bundled {
+                    _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+                }
+                let ctx = CompilationContext(options: CompilerOptions(
+                    moduleName: "ByteArrayInputStreamDeclaration", inputs: [path],
+                    outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
+                    allowDefaultStdlibLibrary: false, stdlibProfile: profile
+                ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+                try runSema(ctx)
+                let sema = try #require(ctx.sema)
+                let ctorFQName = ["java", "io", "ByteArrayInputStream", "<init>"].map(ctx.interner.intern)
+                let constructors = sema.symbols.lookupAll(fqName: ctorFQName)
+                    .filter { sema.symbols.symbol($0)?.kind == .constructor }
+                if !bundled {
+                    #expect(ctx.diagnostics.hasError)
+                    #expect(constructors.isEmpty)
+                    continue
+                }
+
+                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                try #require(constructors.count == 1)
+                let constructor = try #require(constructors.first)
+                let declaration = try #require(sema.symbols.symbol(constructor))
+                #expect(declaration.declSite.map { manager.path(of: $0.start.file) } == sourcePath)
+                #expect(sema.symbols.externalLinkName(for: constructor) == "__kk_bytearrayinputstream_new")
+
+                try BuildKIRPhase().run(ctx)
+                try LoweringPhase().run(ctx)
+                let kir = try #require(ctx.kir)
+                let make = try findKIRFunction(named: "make", in: kir, interner: ctx.interner)
+                let calls = make.body.filter { instruction in
+                    guard case let .call(symbol, callee, arguments, _, canThrow, thrownResult, _, _) = instruction,
+                          symbol == constructor, ctx.interner.resolve(callee) == "__kk_bytearrayinputstream_new" else { return false }
+                    #expect(arguments.count == 1)
+                    #expect(canThrow && thrownResult != nil)
+                    return true
+                }
+                #expect(calls.count == 1)
+            }
+        }
+    }
+}
+
+@Suite
 struct NativeByteArrayOutputStreamSourceOwnershipTests {
     @Test(arguments: StdlibProfile.allCases)
     func nativeBufferMembersKeepRuntimeABIAndInheritedDispatch(profile: StdlibProfile) throws {
