@@ -32,34 +32,37 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let booleanSymbol = ensureClassSymbol(named: "Boolean", in: kotlinPkg, symbols: symbols, interner: interner)
-        let context = SyntheticStubRegistrationContext(
-            ownerFQName: kotlinPkg + [interner.intern("Boolean")],
-            parentSymbol: booleanSymbol
-        )
-        let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
-        registerSyntheticFunctionStubs(
-            [SyntheticFunctionStubSpec(
-                name: "not",
-                externalLinkName: "kk_op_not",
-                receiverType: .boolean,
-                parameters: [],
-                returnType: .boolean,
-                flags: [.synthetic, .operatorFunction, .compilerDefinedMember]
-            )] + binaryOperations.map { name, externalLinkName in
-                SyntheticFunctionStubSpec(
-                    name: name,
-                    externalLinkName: externalLinkName,
-                    receiverType: .boolean,
-                    parameters: [SyntheticStubParameterSpec(name: "other", type: .boolean)],
-                    returnType: .boolean,
-                    flags: [.synthetic, .infixFunction, .compilerDefinedMember]
-                )
-            },
-            context: context,
-            symbols: symbols,
+        let ownerFQName = kotlinPkg + [interner.intern("Boolean")]
+        registerSyntheticFunctionStub(
+            named: "not",
+            ownerFQName: ownerFQName,
+            parentSymbol: booleanSymbol,
+            receiverType: types.booleanType,
+            parameters: [],
+            returnType: types.booleanType,
+            externalLinkName: "kk_op_not",
+            flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+            matchReturnType: true,
             types: types,
+            symbols: symbols,
             interner: interner
         )
+        for (name, link) in [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")] {
+            registerSyntheticFunctionStub(
+                named: name,
+                ownerFQName: ownerFQName,
+                parentSymbol: booleanSymbol,
+                receiverType: types.booleanType,
+                parameters: [("other", types.booleanType, false, false)],
+                returnType: types.booleanType,
+                externalLinkName: link,
+                flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                matchReturnType: true,
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
     }
 
     func registerSyntheticCharArithmetic(

@@ -305,6 +305,24 @@ private fun case_codegen_list_sublist_exception_kinds() {
 private fun <T> genericSetReversedList(values: Set<T>): List<T> = values.reversed()
 private fun caseGenericSetReceiverReversedList() { println(genericSetReversedList(linkedSetOf("a", "b", "c"))) }
 
+private fun caseDropReturnsSnapshots() {
+    val source = mutableListOf<String?>(null, "middle", "tail")
+    val drops = listOf(0, 1, 2, 3, 9).map { source.drop(it) }
+    val ints = intArrayOf(1, 2, 3)
+    val intDrops = listOf(0, 1, 2, 3, 9).map { ints.drop(it) }
+    source[1] = "changed"
+    source[2] = "changed tail"
+    ints[1] = 9
+    ints[2] = 8
+    println(drops)
+    println(intDrops)
+    source.add("added")
+    println(drops)
+    source.removeAt(0)
+    println(drops)
+    println(source)
+}
+
 fun main() {
     println("[list_sublist_exception_kinds]")
     case_codegen_list_sublist_exception_kinds()
@@ -324,4 +342,6 @@ fun main() {
     caseMutableListSubListView()
     println("[generic_set_receiver_reversed_list]")
     caseGenericSetReceiverReversedList()
+    println("[drop_returns_snapshots]")
+    caseDropReturnsSnapshots()
 }

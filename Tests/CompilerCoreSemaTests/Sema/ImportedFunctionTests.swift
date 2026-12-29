@@ -15,12 +15,13 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "LazyInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -45,10 +46,13 @@ struct ImportedInlineFunctionStoreTests {
         """
 
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "LazyBody", fqName: "lib.foo", arity: 0, isInline: true)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try kirbin.write(to: inlineDir.appendingPathComponent("LazyBody.kirbin"), atomically: true, encoding: .utf8)
 
-        try withTemporaryFile(contents: "fun main() = 0") { path in
+        try withTemporaryFile(contents: "import lib.foo\nfun main() { foo() }") { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "LazyInlineApp",
@@ -58,14 +62,19 @@ struct ImportedInlineFunctionStoreTests {
             )
             try runToKIR(ctx)
 
-            let store = try #require(ctx.sema?.importedInlineFunctions)
+            let sema = try #require(ctx.sema)
+            let store = sema.importedInlineFunctions
+            let symbol = try #require(ctx.symbol("lib.foo"))
+            #expect(store.pendingBodySymbols.contains(symbol))
+            #expect(store.descriptors.isEmpty)
+            #expect(store.functions.isEmpty)
+            let kirModule = try #require(ctx.kir)
+            sema.resolveDemandedImportedInlineBodies?(kirModule)
+            // A demand scan installs one descriptor but must not parse the body.
             #expect(!store.isEmpty)
             #expect(store.descriptors.count == 1)
-            // The regression this guards: import resolves the artifact path
-            // but does not read or parse it.
+            #expect(store.descriptors[symbol] != nil)
             #expect(store.functions.isEmpty)
-
-            let symbol = try #require(store.descriptors.keys.first)
             let arena = KIRArena()
             let resolved = try #require(store.function(for: symbol, arena: arena))
             #expect(!resolved.body.isEmpty)
@@ -94,12 +103,13 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "BadInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -122,10 +132,13 @@ struct ImportedInlineFunctionStoreTests {
         """
 
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "BadBody", fqName: "lib.foo", arity: 0, isInline: true)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try kirbin.write(to: inlineDir.appendingPathComponent("BadBody.kirbin"), atomically: true, encoding: .utf8)
 
-        try withTemporaryFile(contents: "fun main() = 0") { path in
+        try withTemporaryFile(contents: "import lib.foo\nfun main() { foo() }") { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "BadInlineApp",
@@ -135,8 +148,12 @@ struct ImportedInlineFunctionStoreTests {
             )
             try runToKIR(ctx)
 
-            let store = try #require(ctx.sema?.importedInlineFunctions)
-            let symbol = try #require(store.descriptors.keys.first)
+            let sema = try #require(ctx.sema)
+            let store = sema.importedInlineFunctions
+            let symbol = try #require(ctx.symbol("lib.foo"))
+            let kirModule = try #require(ctx.kir)
+            sema.resolveDemandedImportedInlineBodies?(kirModule)
+            try #require(store.descriptors[symbol] != nil)
             let arena = KIRArena()
             #expect(store.function(for: symbol, arena: arena) == nil)
             // Failure matches the eager import outcome: no descriptor, no
@@ -162,7 +179,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: baseDir) }
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -230,25 +247,37 @@ struct ImportedInlineFunctionStoreTests {
                 guard case let .function(function) = decl else { return nil }
                 return function
             }
-            // No adapter thunk may wrap the inline call's lambda argument.
-            #expect(!functions.contains {
-                ctx.interner.resolve($0.name).hasPrefix("kk_function_value_adapter")
-            })
-            // The call keeps the raw lambda symbol reference, so the lowering
-            // expansion can splice the captured non-local-return body inline.
-            let lambdaSymbol = try #require(functions.first {
-                ctx.interner.resolve($0.name).hasPrefix("kk_lambda_")
-            }?.symbol)
-            let applyCallArguments = functions.flatMap(\.body).compactMap { instruction -> [KIRExprID]? in
+            let box = try findKIRFunction(named: "box", in: module, interner: ctx.interner)
+            // The captured non-local return identifies the real inline-only body,
+            // independently of generated symbol spelling.
+            let lambdas = functions.filter { function in
+                function.isInlineOnly && function.body.contains {
+                    guard case let .nonLocalReturn(_, target) = $0 else { return false }
+                    return target == .function(box.symbol)
+                }
+            }
+            try #require(lambdas.count == 1)
+            let lambda = try #require(lambdas.first)
+            #expect(!(module.arena.lambdaCaptureArgsBySymbol[lambda.symbol] ?? []).isEmpty)
+            let applyCallArguments = box.body.compactMap { instruction -> [KIRExprID]? in
                 guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
                       symbol == applySymbol
                 else { return nil }
                 return arguments
             }
-            #expect(applyCallArguments.contains { arguments in
-                arguments.contains { argument in
-                    guard case let .symbolRef(target) = module.arena.expr(argument) else { return false }
-                    return target == lambdaSymbol
+            try #require(applyCallArguments.count == 1)
+            #expect(applyCallArguments[0].contains {
+                module.arena.expr($0) == .symbolRef(lambda.symbol)
+            })
+            // An adapter would call the inline-only symbol at runtime, even
+            // if its wrapped value were not used by the selected apply call.
+            #expect(!functions.flatMap(\.body).contains { instruction in
+                switch instruction {
+                case let .call(symbol, _, _, _, _, _, _, _),
+                     let .virtualCall(symbol, _, _, _, _, _, _, _):
+                    return symbol == lambda.symbol
+                default:
+                    return false
                 }
             })
         }
@@ -263,12 +292,13 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "DemandLazyInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -290,10 +320,13 @@ struct ImportedInlineFunctionStoreTests {
         """
 
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "LazyBody", fqName: "lib.foo", arity: 0, isInline: true)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try kirbin.write(to: inlineDir.appendingPathComponent("LazyBody.kirbin"), atomically: true, encoding: .utf8)
 
-        try withTemporaryFile(contents: "fun main() = 0") { path in
+        try withTemporaryFile(contents: "import lib.foo\nfun main() { foo() }") { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "DemandLazyInlineApp",
@@ -305,7 +338,9 @@ struct ImportedInlineFunctionStoreTests {
 
             let sema = try #require(ctx.sema)
             let store = sema.importedInlineFunctions
-            let symbol = try #require(store.descriptors.keys.first)
+            let symbol = try #require(ctx.symbol("lib.foo"))
+            #expect(store.pendingBodySymbols.contains(symbol))
+            #expect(store.descriptors[symbol] == nil)
             let kirModule = try #require(ctx.kir)
             sema.resolveDemandedImportedInlineBodies?(kirModule)
 

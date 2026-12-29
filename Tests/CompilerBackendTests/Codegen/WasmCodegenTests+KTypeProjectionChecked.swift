@@ -15,29 +15,12 @@ extension WasmCodegenTests {
     let arena = KIRArena()
     let type = TypeSystem().anyType
     let lastError = SymbolID(rawValue: 80)
-    var declarations = [lastError].map {
+    let declarations = [lastError].map {
       arena.appendDecl(.global(KIRGlobal(symbol: $0, type: type)))
     }
-    func call(
-      _ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction], thrown: KIRExprID? = nil
-    ) -> KIRExprID {
-      let result = arena.appendExpr(.unit)
-      body.append(
-        .call(
-          callee: interner.intern(name), arguments: args, result: result, canThrow: thrown != nil,
-          thrownResult: thrown))
-      return result
-    }
-    func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-      declarations.append(
-        arena.appendDecl(
-          .function(
-            makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
-    }
-    func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
-    func param(_ n: Int) -> [KIRParameter] {
-      (0..<n).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
-    }
+    var fixture = WasmRuntimeKIRFixture(
+      arena: arena, type: type, interner: interner,
+      initialDeclarations: declarations, buildWrapper: makeFunction)
     let wrappers: [(String, String, Int, Bool)] = [
       ("checked", "__kk_ktypeprojection_create_checked", 2, true),
       ("box", "kk_enum_box_ordinal", 3, false), ("type", "__kk_ktype_create", 3, false),
@@ -45,19 +28,19 @@ extension WasmCodegenTests {
       ("error", "__kk_illegal_argument_exception_new_message", 1, false),
     ]
     for (i, w) in wrappers.enumerated() {
-      let p = param(w.2)
+      let p = fixture.param(w.2)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
       var b: [KIRInstruction] = zip(a, p).map {
         .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
       }
       let thrown = w.3 ? arena.appendExpr(.unit) : nil
-      let result = call(w.1, a, &b, thrown: thrown)
+      let result = fixture.call(w.1, a, &b, thrown: thrown)
       if let thrown { b.append(.storeGlobal(value: thrown, symbol: lastError)) }
       b.append(.returnValue(result))
-      function(Int32(i + 1), w.0, p, b)
+      fixture.function(Int32(i + 1), w.0, p, b)
     }
     let v = arena.appendExpr(.unit)
-    function(40, "lastError", [], [.loadGlobal(result: v, symbol: lastError), .returnValue(v)])
+    fixture.function(40, "lastError", [], [.loadGlobal(result: v, symbol: lastError), .returnValue(v)])
     for (i, text) in [
       "Star projection must have no type specified.",
       "The projection variance IN requires type to be specified.",
@@ -66,12 +49,12 @@ extension WasmCodegenTests {
     ].enumerated() {
       let k = KIRExprKind.stringLiteral(interner.intern(text))
       let v = arena.appendExpr(k)
-      function(
+      fixture.function(
         Int32(50 + i), "literal" + String(i), [],
         [.constValue(result: v, value: k), .returnValue(v)])
     }
     let module = KIRModule(
-      files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+      files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena)
     let emission = try WasmEmitter().emitModule(
       module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
       target: .wasmJS, diagnostics: nil)

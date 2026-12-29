@@ -35,13 +35,6 @@ compare() { python3 "$script_dir/compare_native_codegen_benchmarks.py" "$tmp/bef
 benchmark --output-dir "$tmp/before"
 benchmark --output-dir "$tmp/good" --codegen-parallel --codegen-jobs 2
 compare "$tmp/good/receipt.json" > "$tmp/report"
-if [[ ${1:-} == old-witness ]]; then
-    EMPTY_OUTPUT=1 benchmark --output-dir "$tmp/empty" --codegen-parallel --codegen-jobs 2
-    EMPTY_OUTPUT=1 benchmark --output-dir "$tmp/empty-kir" --fixture "$tmp/fixture.kt"
-    compare "$tmp/empty/receipt.json" > "$tmp/report"
-    echo 'Old benchmark accepted empty artifacts and compared an empty manifest'
-    exit
-fi
 for mode in empty empty-kir; do
     args=(--codegen-parallel --codegen-jobs 2)
     if [[ "$mode" == empty-kir ]]; then args=(--fixture "$tmp/fixture.kt"); fi

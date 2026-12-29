@@ -541,8 +541,7 @@ inductive RouteAction where
     Unprotected calls inside local guards retain their existing routing.
     A terminal rethrow always escapes the callee and must reach the caller. -/
 def routeOne (depth : Int) : ThrowInstr → RouteAction
-  | .callUnprotected => if depth == 0 then .routeCall else .pass
-  | .virtualUnprotected => if depth == 0 then .routeCall else .pass
+  | .callUnprotected | .virtualUnprotected => if depth == 0 then .routeCall else .pass
   | .rethrow => .routeRethrow
   | _ => .pass
 

@@ -47,14 +47,14 @@ struct CompilerSubPhaseTimingTests {
             .appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":1,"moduleName":"TimedImport","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2,"moduleName":"TimedImport","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = ["first", "second"].map { name in
             MetadataRecord(kind: .function, mangledName: "_KK_" + name, fqName: "timed." + name,
                            arity: 0, typeSignature: "F0<I>")
         }
-        try MetadataEncoder().serializeIndexed(records)
-            .write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let ctx = makeCompilationContext(inputs: [], searchPaths: [directory.path], includeStdlib: false)
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -70,12 +70,14 @@ struct CompilerSubPhaseTimingTests {
         timer.endPhase()
         #expect(!ctx.diagnostics.hasError)
         let imports = timer.phaseRecords[0].subRecords[0]
-        for name in ["libraryDirectoryDiscovery", "libraryManifest", "indexDecode", "registerShells",
+        for name in ["libraryDirectoryDiscovery", "libraryManifest", "indexDecode", "validateCompactIndex",
                      "importLibraryLoop", "importTail"]
         {
             #expect(imports.subRecords.contains { $0.name == name })
         }
+        #expect(!imports.subRecords.contains { $0.name == "registerShells" })
         #expect(!timer.phaseRecords[0].subRecords.contains { $0.name == "imports.lazyMaterialize" })
+        #expect(symbols.allSymbols().allSatisfy { !$0.flags.contains(.importedLibrary) })
         timer.beginPhase("BuildKIR")
         for name in ["first", "second"] {
             let symbol = try #require(symbols.lookup(fqName: ["timed", name].map(ctx.interner.intern)))
@@ -91,7 +93,7 @@ struct CompilerSubPhaseTimingTests {
             .appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":1,"moduleName":"LazyInitializer","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2,"moduleName":"LazyInitializer","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let initializerLinkName = "_KK_timed_Unused_init"
         let records = [MetadataRecord(

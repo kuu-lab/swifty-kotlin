@@ -1643,12 +1643,10 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
-        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
         nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
         isJVMTarget: Bool = false
     ) {
-        let skipStats = SyntheticStubSkipStatsCollector()
         let firstGeneratedSymbol = symbols.count
         defer {
             BundledSyntheticStubRegistration.clear()
@@ -1660,9 +1658,7 @@ extension DataFlowSemaPhase {
         let registryContext = SyntheticDelegateStubRegistryContext(
             kotlinPkg: kotlinPkg,
             bundledIndex: bundledIndex,
-            importedStdlibTopLevelFunctionExtension: importedStdlibTopLevelFunctionExtension,
             nativeSourceIndex: nativeSourceIndex,
-            skipStats: skipStats,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
             isJVMTarget: isJVMTarget
         )
@@ -1681,7 +1677,6 @@ extension DataFlowSemaPhase {
                 )
             }
         }
-        skipStats.logIfEnabled()
     }
 
     func restorePrecomputedStdlibSyntheticTypeSymbols(

@@ -403,13 +403,13 @@ struct JVMBackendTests {
             #expect(!inspection.stdout.contains("Record:\n"))
         }
     }
-    @Test(arguments: ["fun main() {}", "fun main() = println(\"expression\")"])
-    func emptyAndExpressionBodies(source: String) throws {
+    @Test(arguments: [("fun main() {}", ""), ("fun main() = println(\"expression\")", "expression\n")])
+    func emptyAndExpressionBodies(source: String, expectedStdout: String) throws {
         try withWorkspace { root in
             let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0)
             let execution = try java(["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
-            #expect(execution.stdout == (source.contains("expression") ? "expression\n" : ""))
+            #expect(execution.stdout == expectedStdout)
         }
     }
 

@@ -135,6 +135,18 @@ func firstTypeAliasDecl(named name: String, in ast: ASTModule, interner: StringI
 import Foundation
 import Testing
 
+func makeLexedExpressionParser(
+    _ lexed: (tokens: [Token], interner: StringInterner, diagnostics: DiagnosticEngine),
+    arena: ASTArena? = nil
+) -> BuildASTPhase.ExpressionParser {
+    BuildASTPhase.ExpressionParser(
+        tokens: lexed.tokens.dropLast(),
+        interner: lexed.interner,
+        astArena: arena ?? ASTArena(),
+        diagnostics: lexed.diagnostics
+    )
+}
+
 func buildASTModule(
     from source: String,
     includeStdlib: Bool = false

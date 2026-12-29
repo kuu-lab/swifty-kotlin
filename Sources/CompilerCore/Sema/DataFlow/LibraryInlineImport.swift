@@ -29,12 +29,41 @@ extension DataFlowSemaPhase {
         var bodyLines: [String] = []
         var inBody = false
 
+        // Check every explicit version field before interpreting any header
+        // metadata or body instruction. A headerless/v1 artifact must fail
+        // closed even if its parameter metadata would otherwise only warn.
+        let lines = content.split(whereSeparator: \.isNewline)
+        var hasCurrentVersion = false
+        for rawLine in lines {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line == "body:" { break }
+            guard line.hasPrefix("version=") else { continue }
+            let version = String(line.dropFirst("version=".count))
+            guard version == "2" else {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0037",
+                    "Unsupported inline KIR format version '\(version)' in '\(path)'; rebuild the library with a compatible compiler",
+                    range: nil
+                )
+                return nil
+            }
+            hasCurrentVersion = true
+        }
+        guard hasCurrentVersion else {
+            diagnostics.error(
+                "KSWIFTK-LIB-0037",
+                "Missing inline KIR format version in '\(path)'; rebuild the library with a compatible compiler",
+                range: nil
+            )
+            return nil
+        }
+
         // Bound the number of KIR parameters that can be requested by an
         // untrusted inline KIR artifact.  This prevents a tiny `params=<huge>`
         // line from driving a billion-iteration allocation loop.
         let maxAllowedParameterCount = ImportedLibraryLimits.maxCallableArity
 
-        for rawLine in content.split(whereSeparator: \.isNewline) {
+        for rawLine in lines {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.isEmpty {
                 continue
@@ -53,20 +82,6 @@ extension DataFlowSemaPhase {
             let key = String(line[..<separatorIndex])
             let value = String(line[line.index(after: separatorIndex)...])
             switch key {
-            case "version":
-                // Keep the historical headerless reader and both existing text
-                // schemas. A future physical ABI schema must never be decoded
-                // under the legacy implicit representation.
-                guard value == "1" || value == "2" else {
-                    // Not every inline function has a callable library body
-                    // (for example reified-only functions).
-                    diagnostics.error(
-                        "KSWIFTK-LIB-0037",
-                        "Unsupported inline KIR format version '\(value)' in '\(path)'; rebuild the library with a compatible compiler",
-                        range: nil
-                    )
-                    return nil
-                }
             case "nameB64":
                 if let decoded = decodeBase64String(value) {
                     functionName = interner.intern(decoded)

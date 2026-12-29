@@ -235,10 +235,11 @@ public final class PhaseTimer {
     func summary() -> String {
         let total = totalMs
         func labelWidth(_ record: PhaseRecord, depth: Int) -> Int {
-            max(record.name.count + depth * 2,
-                record.subRecords.map { labelWidth($0, depth: depth + 1) }.max() ?? 0)
+            record.subRecords.reduce(record.name.count + depth * 2) { width, child in
+                max(width, labelWidth(child, depth: depth + 1))
+            }
         }
-        let width = max(24, records.map { labelWidth($0, depth: 0) }.max() ?? 0)
+        let width = records.reduce(24) { max($0, labelWidth($1, depth: 0)) }
         let separator = String(repeating: "-", count: width + 22) + "\n"
         var output = "===== Phase Timing Summary =====\n"
         output += "\(pad("Phase", to: width)) \(pad("Time (ms)", to: 10)) \(pad("%", to: 8))\n"

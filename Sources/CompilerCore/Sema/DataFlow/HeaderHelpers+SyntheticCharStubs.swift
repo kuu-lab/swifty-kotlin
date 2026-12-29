@@ -1,56 +1,5 @@
 import Foundation
 
-private let syntheticCharMemberSpecs: [SyntheticFunctionStubSpec] = [
-    SyntheticFunctionStubSpec(
-        name: "toInt",
-        externalLinkName: "kk_char_toInt",
-        receiverType: .char,
-        returnType: .int
-    ),
-    SyntheticFunctionStubSpec(
-        name: "toDouble",
-        externalLinkName: "kk_char_toDouble",
-        receiverType: .char,
-        returnType: .double
-    ),
-    SyntheticFunctionStubSpec(
-        name: "toIntOrNull",
-        externalLinkName: "kk_char_toIntOrNull",
-        receiverType: .char,
-        returnType: .nullable(.int)
-    ),
-    SyntheticFunctionStubSpec(
-        name: "toDoubleOrNull",
-        externalLinkName: "kk_char_toDoubleOrNull",
-        receiverType: .char,
-        returnType: .nullable(.double)
-    ),
-    SyntheticFunctionStubSpec(
-        name: "isTitleCase",
-        externalLinkName: "kk_char_isTitleCase",
-        receiverType: .char,
-        returnType: .boolean
-    ),
-    SyntheticFunctionStubSpec(
-        name: "code",
-        externalLinkName: "kk_char_code",
-        receiverType: .char,
-        returnType: .int
-    ),
-    SyntheticFunctionStubSpec(
-        name: "category",
-        externalLinkName: "kk_char_category",
-        receiverType: .char,
-        returnType: .namedClass(["kotlin", "text", "CharCategory"])
-    ),
-    SyntheticFunctionStubSpec(
-        name: "directionality",
-        externalLinkName: "kk_char_directionality",
-        receiverType: .char,
-        returnType: .namedClass(["kotlin", "text", "CharDirectionality"])
-    ),
-]
-
 private let syntheticCharCategoryEntries = [
     "UNASSIGNED",
     "UPPERCASE_LETTER",
@@ -127,17 +76,42 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         _ = (charCategoryType, charDirectionalityType)
-        let kotlinTextContext = SyntheticStubRegistrationContext(
-            ownerFQName: kotlinTextPkg,
-            parentSymbol: symbols.lookup(fqName: kotlinTextPkg)
-        )
-        registerSyntheticFunctionStubs(
-            syntheticCharMemberSpecs,
-            context: kotlinTextContext,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
+        let kotlinTextParent = symbols.lookup(fqName: kotlinTextPkg)
+        func registerCharMember(
+            _ name: String, _ externalLinkName: String, returnType: TypeID,
+            parameters: [(name: String, type: TypeID, hasDefault: Bool, isVararg: Bool)] = []
+        ) {
+            registerSyntheticFunctionStub(
+                named: name,
+                ownerFQName: kotlinTextPkg,
+                parentSymbol: kotlinTextParent,
+                receiverType: types.charType,
+                parameters: parameters,
+                returnType: returnType,
+                externalLinkName: externalLinkName,
+                matchReturnType: true,
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        registerCharMember("toInt", "kk_char_toInt", returnType: types.intType)
+        registerCharMember("toDouble", "kk_char_toDouble", returnType: types.doubleType)
+        registerCharMember("toIntOrNull", "kk_char_toIntOrNull", returnType: types.makeNullable(types.intType))
+        registerCharMember("toDoubleOrNull", "kk_char_toDoubleOrNull", returnType: types.makeNullable(types.doubleType))
+        registerCharMember("isTitleCase", "kk_char_isTitleCase", returnType: types.booleanType)
+        registerCharMember("code", "kk_char_code", returnType: types.intType)
+        for (name, link, className) in [
+            ("category", "kk_char_category", "CharCategory"),
+            ("directionality", "kk_char_directionality", "CharDirectionality"),
+        ] {
+            guard let symbol = symbols.lookup(fqName: ["kotlin", "text", className].map(interner.intern)) else {
+                continue
+            }
+            registerCharMember(name, link, returnType: types.make(.classType(ClassType(
+                classSymbol: symbol, args: [], nullability: .nonNull
+            ))))
+        }
         let javaUtilPkg = ensurePackage(
             path: ["java", "util"],
             symbols: symbols,
@@ -160,22 +134,9 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(localeType, for: localeSymbol)
 
-        registerSyntheticFunctionStubs(
-            [
-                SyntheticFunctionStubSpec(
-                    name: "compareTo",
-                    externalLinkName: "kk_char_compareTo",
-                    receiverType: .char,
-                    parameters: [
-                        SyntheticStubParameterSpec(name: "other", type: .char),
-                    ],
-                    returnType: .int
-                ),
-            ],
-            context: kotlinTextContext,
-            symbols: symbols,
-            types: types,
-            interner: interner
+        registerCharMember(
+            "compareTo", "kk_char_compareTo", returnType: types.intType,
+            parameters: [("other", types.charType, false, false)]
         )
         registerNativeCharCompanionHelpers(symbols: symbols, types: types, interner: interner)
     }

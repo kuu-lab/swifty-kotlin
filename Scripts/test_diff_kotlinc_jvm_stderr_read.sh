@@ -57,14 +57,9 @@ for stage in reference.jar candidate; do
     export FAIL_READ="$stage" BAD_STDERR="$stage"
     rc=0
     run > "$repo/out" 2> "$repo/err" || rc=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$rc" == 0 ]]
-        grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-    else
-        [[ "$rc" == 1 ]]
-        grep -F 'could not read JVM runtime stderr' "$repo/err"
-        grep -F 'unexpected stderr' "$repo/out"
-    fi
+    [[ "$rc" == 1 ]]
+    grep -F 'could not read JVM runtime stderr' "$repo/err"
+    grep -F 'unexpected stderr' "$repo/out"
 done
 export FAIL_READ=none BAD_STDERR=candidate
 rc=0
@@ -74,7 +69,6 @@ grep -F 'unexpected stderr' "$repo/out"
 export BAD_STDERR=none
 run > "$repo/out"
 grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-if [[ ${1:-} == old-witness ]]; then exit 0; fi
 # A complete launcher note is allowed; any other actual program bytes are not.
 # NUL must not disappear during command substitution at any position.
 for stage in reference.jar candidate; do

@@ -714,18 +714,18 @@ final class WasmModuleContext {
                     "HashSet", "LinkedHashSet",
                 ]
                 if components.count == 3 || listBoxOwners.contains(components[2]) {
+                    func projectedElementType(_ arg: TypeArg) -> TypeID? {
+                        switch arg {
+                        case let .invariant(id), let .out(id), let .in(id): id
+                        case .star: nil
+                        }
+                    }
                     func elementIsFp(_ sig: FunctionSignature?) -> Bool {
                         guard let t = sig?.receiverType, let types,
                               case let .classType(ct) = types.kind(of: t),
                               let arg = ct.args.first
                         else { return false }
-                        let argType: TypeID
-                        switch arg {
-                        case let .invariant(id), let .out(id), let .in(id):
-                            argType = id
-                        case .star:
-                            return false
-                        }
+                        guard let argType = projectedElementType(arg) else { return false }
                         guard case .primitive(.double, _) = types.kind(of: argType)
                         else { return false }
                         return true
@@ -738,13 +738,7 @@ final class WasmModuleContext {
                               receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "collections", "Iterable"],
                               let arg = ct.args.first
                         else { return false }
-                        let argType: TypeID
-                        switch arg {
-                        case let .invariant(id), let .out(id), let .in(id):
-                            argType = id
-                        case .star:
-                            return false
-                        }
+                        guard let argType = projectedElementType(arg) else { return false }
                         guard case .primitive(.float, .nonNull) = types.kind(of: argType)
                         else { return false }
                         return true
@@ -829,12 +823,7 @@ final class WasmModuleContext {
                        receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "collections", "Iterable"],
                        let arg = ct.args.first
                     {
-                        let argType: TypeID?
-                        switch arg {
-                        case let .invariant(id), let .out(id), let .in(id): argType = id
-                        case .star: argType = nil
-                        }
-                        if let argType {
+                        if let argType = projectedElementType(arg) {
                             switch types.kind(of: argType) {
                             case .primitive(.int, .nonNull), .primitive(.byte, .nonNull), .primitive(.short, .nonNull):
                                 return "__kk_wasm_iterable_sum_int32"

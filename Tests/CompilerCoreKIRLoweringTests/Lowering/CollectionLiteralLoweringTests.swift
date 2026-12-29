@@ -212,6 +212,15 @@ struct CollectionLiteralLoweringTests {
         ], interner: interner, arena: arena)
     }
 
+    private func makeModuleWithFunction(
+        _ function: KIRFunction, arena: KIRArena, interner: StringInterner
+    ) -> (KIRDeclID, KIRModule, KIRContext) {
+        let declID = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let ctx = makeKIRContext(interner: interner)
+        return (declID, module, ctx)
+    }
+
     private func runPass(module: KIRModule, kirCtx: KIRContext) throws {
         try CollectionLiteralLoweringPass().run(module: module, ctx: kirCtx)
     }
@@ -360,9 +369,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -388,9 +395,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -416,9 +421,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -500,9 +503,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -545,9 +546,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -595,9 +594,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -641,9 +638,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -848,9 +843,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         try runPass(module: module, kirCtx: ctx)
 
@@ -966,9 +959,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         let originalBody = bodyInDecl(declID, module: module)
         try runPass(module: module, kirCtx: ctx)
@@ -1014,9 +1005,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         let originalBody = bodyInDecl(declID, module: module)
         try runPass(module: module, kirCtx: ctx)
@@ -1070,9 +1059,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         let originalBody = bodyInDecl(declID, module: module)
         try runPass(module: module, kirCtx: ctx)
@@ -1112,9 +1099,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         let originalBody = bodyInDecl(declID, module: module)
         try runPass(module: module, kirCtx: ctx)
@@ -1187,9 +1172,7 @@ struct CollectionLiteralLoweringTests {
             isSuspend: false,
             isInline: false
         )
-        let declID = arena.appendDecl(.function(fn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
-        let ctx = makeKIRContext(interner: interner)
+        let (declID, module, ctx) = makeModuleWithFunction(fn, arena: arena, interner: interner)
 
         let originalBody = bodyInDecl(declID, module: module)
         try runPass(module: module, kirCtx: ctx)

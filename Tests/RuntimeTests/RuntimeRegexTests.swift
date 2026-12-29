@@ -3,15 +3,6 @@ import Testing
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeRegexTests {
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(value.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
-        }
-    }
-
     private func runtimeListStrings(_ raw: Int) -> [String] {
         runtimeListElements(raw).map(runtimeString)
     }
@@ -25,7 +16,7 @@ struct RuntimeRegexTests {
     }
 
     private func regexFind(_ regexRaw: Int, input: String) -> Int {
-        withFlatString(input) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
             kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
         }
     }
@@ -41,7 +32,7 @@ struct RuntimeRegexTests {
     }
 
     private func matchGroupIndex(_ matchRaw: Int, name: String) -> Int {
-        withFlatString(name) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(name) { data, length, byteCount, hash in
             __kk_match_result_group_index_of_name_flat(matchRaw, data, length, byteCount, hash)
         }
     }
@@ -58,11 +49,11 @@ struct RuntimeRegexTests {
             ("😀+", "x😀", false, true),
             ("(?i)abc", "ABC", true, true),
         ] {
-            let regex = withFlatString(pattern) { data, length, byteCount, hash in
+            let regex = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, nil)
             }
             #expect(regex != 0 && regex != runtimeNullSentinelInt)
-            withFlatString(input) { data, length, byteCount, hash in
+            withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
                 for (raw, expectedFull, expectedPartial) in [
                     (regex, full, partial),
                     (0, false, false),
@@ -79,15 +70,15 @@ struct RuntimeRegexTests {
 
     @Test
     func matchResultsRetainTheirNominalType() throws {
-        let regex = withFlatString("a") { data, length, byteCount, hash in
+        let regex = withRuntimeTestScopedFlatString("a") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let first = regexFind(regex, input: "aa")
         let next = __kk_match_result_next(first)
-        let entire = withFlatString("a") { data, length, byteCount, hash in
+        let entire = withRuntimeTestScopedFlatString("a") { data, length, byteCount, hash in
             kk_regex_matchEntire_flat(regex, data, length, byteCount, hash)
         }
-        let all = withFlatString("aa") { data, length, byteCount, hash in
+        let all = withRuntimeTestScopedFlatString("aa") { data, length, byteCount, hash in
             kk_regex_findAll_flat(regex, data, length, byteCount, hash)
         }
         let elements = runtimeListElements(all)
@@ -107,10 +98,10 @@ struct RuntimeRegexTests {
 
     @Test
     func matchResultValueAndGroupValues() {
-        let regexRaw = withFlatString("(ab)(cd)") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("(ab)(cd)") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
-        let matchRaw = withFlatString("zzabcdyy") { data, length, byteCount, hash in
+        let matchRaw = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
             kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
         }
 
@@ -123,7 +114,7 @@ struct RuntimeRegexTests {
 
     @Test
     func stringToRegexCreatesEquivalentRegex() {
-        let regexRaw = withFlatString("[a-z]+") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("[a-z]+") { data, length, byteCount, hash in
             kk_string_toRegex_flat(data, length, byteCount, hash, nil)
         }
         #expect(regexRaw != runtimeNullSentinelInt)
@@ -133,10 +124,10 @@ struct RuntimeRegexTests {
 
     @Test
     func stringToRegexMatchesSameAsRegexCreate() {
-        let direct = withFlatString("ab+c") { data, length, byteCount, hash in
+        let direct = withRuntimeTestScopedFlatString("ab+c") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
-        let viaToRegex = withFlatString("ab+c") { data, length, byteCount, hash in
+        let viaToRegex = withRuntimeTestScopedFlatString("ab+c") { data, length, byteCount, hash in
             kk_string_toRegex_flat(data, length, byteCount, hash, nil)
         }
         #expect(
@@ -149,7 +140,7 @@ struct RuntimeRegexTests {
     func stringToRegexWithOptionIgnoreCase() {
         // ordinal 0 = IGNORE_CASE
         let optionRaw = kk_box_int(0)
-        let regexRaw = withFlatString("hello") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("hello") { data, length, byteCount, hash in
             kk_regex_create_with_option_flat(data, length, byteCount, hash, optionRaw, nil)
         }
         #expect(regexRaw != runtimeNullSentinelInt)
@@ -162,7 +153,7 @@ struct RuntimeRegexTests {
     func stringToRegexWithOptionPreservesPattern() {
         // ordinal 1 = MULTILINE
         let optionRaw = kk_box_int(1)
-        let regexRaw = withFlatString("^foo") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("^foo") { data, length, byteCount, hash in
             kk_regex_create_with_option_flat(data, length, byteCount, hash, optionRaw, nil)
         }
         #expect(regexRaw != runtimeNullSentinelInt)
@@ -173,7 +164,7 @@ struct RuntimeRegexTests {
     func stringToRegexWithOptionsSetIgnoreCase() {
         // Set<RegexOption> with ordinal 0 = IGNORE_CASE
         let setRaw = registerRuntimeObject(RuntimeSetBox(elements: [kk_box_int(0)]))
-        let regexRaw = withFlatString("world") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("world") { data, length, byteCount, hash in
             kk_regex_create_with_options_flat(data, length, byteCount, hash, setRaw, nil)
         }
         #expect(regexRaw != runtimeNullSentinelInt)
@@ -185,7 +176,7 @@ struct RuntimeRegexTests {
     @Test
     func stringToRegexWithEmptyOptionsSet() {
         let setRaw = registerRuntimeObject(RuntimeSetBox(elements: []))
-        let regexRaw = withFlatString("[0-9]+") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("[0-9]+") { data, length, byteCount, hash in
             kk_regex_create_with_options_flat(data, length, byteCount, hash, setRaw, nil)
         }
         #expect(regexRaw != runtimeNullSentinelInt)
@@ -215,14 +206,14 @@ struct RuntimeRegexTests {
             let expectedMask = ordinals.reduce(0) { $0 | (1 << $1) }
             for entry in cases {
                 var thrown = 0
-                let regex = withFlatString(entry.pattern) { data, length, byteCount, hash in
+                let regex = withRuntimeTestScopedFlatString(entry.pattern) { data, length, byteCount, hash in
                     kk_regex_create_with_options_flat(data, length, byteCount, hash, optionSet, &thrown)
                 }
                 try #require(thrown == 0)
                 #expect(__kk_regex_option_mask(regex) == expectedMask)
                 #expect(runtimeStringUTF16CodeUnits(__kk_regex_pattern(regex)) == Array(entry.pattern.utf16))
                 let expected = ordinals.contains(0) ? entry.folded : entry.plain
-                withFlatString(entry.input) { data, length, byteCount, hash in
+                withRuntimeTestScopedFlatString(entry.input) { data, length, byteCount, hash in
                     #expect((kk_unbox_bool(kk_regex_matches_flat(regex, data, length, byteCount, hash)) != 0)
                             == (expected == entry.input))
                     #expect((kk_unbox_bool(kk_regex_containsMatchIn_flat(regex, data, length, byteCount, hash)) != 0)
@@ -243,10 +234,10 @@ struct RuntimeRegexTests {
 
     @Test
     func matchGroupLookupByNameAndRange() {
-        let regexRaw = withFlatString("(?<lhs>ab)(?<rhs>cd)") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("(?<lhs>ab)(?<rhs>cd)") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
-        let matchRaw = withFlatString("zzabcdyy") { data, length, byteCount, hash in
+        let matchRaw = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
             kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
         }
         let lhsIndex = matchGroupIndex(matchRaw, name: "lhs")
@@ -262,7 +253,7 @@ struct RuntimeRegexTests {
 
     @Test
     func matchGroupBridgesReportAbsentAndOutOfRangeGroups() {
-        let regexRaw = withFlatString("(a)|(b)") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("(a)|(b)") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let matchRaw = regexFind(regexRaw, input: "a")
@@ -277,7 +268,7 @@ struct RuntimeRegexTests {
 
     @Test
     func matchResultDestructuredBridgesPreserveMatchIdentityAndNull() throws {
-        let regex = withFlatString("(a)") { data, length, byteCount, hash in
+        let regex = withRuntimeTestScopedFlatString("(a)") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let match = regexFind(regex, input: "a")
@@ -293,104 +284,104 @@ struct RuntimeRegexTests {
 
     @Test
     func flatStringRegexRuntimeAPIsUseFlattenedStringFields() {
-        let regexRaw = withFlatString("[a-z]+") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("[a-z]+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
 
-        withFlatString("abc") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("abc") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, regexRaw)) == 1)
         }
-        withFlatString("abc123") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("abc123") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, regexRaw)) == 0)
         }
-        withFlatString("123abc") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("123abc") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_string_contains_regex_flat(data, length, byteCount, hash, regexRaw)) == 1)
         }
 
-        let fromToRegex = withFlatString("\\d+") { data, length, byteCount, hash in
+        let fromToRegex = withRuntimeTestScopedFlatString("\\d+") { data, length, byteCount, hash in
             kk_string_toRegex_flat(data, length, byteCount, hash, nil)
         }
         #expect(runtimeString(__kk_regex_pattern(fromToRegex)) == "\\d+")
 
-        let literalRegex = withFlatString("a.b") { data, length, byteCount, hash in
+        let literalRegex = withRuntimeTestScopedFlatString("a.b") { data, length, byteCount, hash in
             // ordinal 2 = LITERAL
             kk_regex_create_with_option_flat(data, length, byteCount, hash, kk_box_int(2), nil)
         }
-        withFlatString("a.b") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("a.b") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, literalRegex)) == 1)
         }
-        withFlatString("axb") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("axb") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, literalRegex)) == 0)
         }
 
         let ignoreCaseOptions = registerRuntimeObject(RuntimeSetBox(elements: [kk_box_int(0)]))
-        let ignoreCaseRegex = withFlatString("[a-z]+") { data, length, byteCount, hash in
+        let ignoreCaseRegex = withRuntimeTestScopedFlatString("[a-z]+") { data, length, byteCount, hash in
             kk_regex_create_with_options_flat(data, length, byteCount, hash, ignoreCaseOptions, nil)
         }
-        withFlatString("HELLO") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("HELLO") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, ignoreCaseRegex)) == 1)
         }
     }
 
     @Test
     func flatRegexReceiverRuntimeAPIsUseFlattenedInputFields() {
-        let wordRegex = withFlatString("[a-z]+") { data, length, byteCount, hash in
+        let wordRegex = withRuntimeTestScopedFlatString("[a-z]+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
 
-        let findRaw = withFlatString("123abc456") { data, length, byteCount, hash in
+        let findRaw = withRuntimeTestScopedFlatString("123abc456") { data, length, byteCount, hash in
             kk_regex_find_flat(wordRegex, data, length, byteCount, hash)
         }
         #expect(findRaw != runtimeNullSentinelInt)
         #expect(matchValue(findRaw) == "abc")
 
-        let findAllRaw = withFlatString("ab12cd") { data, length, byteCount, hash in
+        let findAllRaw = withRuntimeTestScopedFlatString("ab12cd") { data, length, byteCount, hash in
             kk_regex_findAll_flat(wordRegex, data, length, byteCount, hash)
         }
         let findAllValues = runtimeListElements(findAllRaw).map { matchValue($0) }
         #expect(findAllValues == ["ab", "cd"])
 
-        let commaRegex = withFlatString(",") { data, length, byteCount, hash in
+        let commaRegex = withRuntimeTestScopedFlatString(",") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
-        let splitRaw = withFlatString("a,b,c") { data, length, byteCount, hash in
+        let splitRaw = withRuntimeTestScopedFlatString("a,b,c") { data, length, byteCount, hash in
             kk_string_split_regex_flat(data, length, byteCount, hash, commaRegex)
         }
         #expect(runtimeListStrings(splitRaw) == ["a", "b", "c"])
 
-        let entireRaw = withFlatString("abc") { data, length, byteCount, hash in
+        let entireRaw = withRuntimeTestScopedFlatString("abc") { data, length, byteCount, hash in
             kk_regex_matchEntire_flat(wordRegex, data, length, byteCount, hash)
         }
         #expect(entireRaw != runtimeNullSentinelInt)
-        let partialRaw = withFlatString("abc123") { data, length, byteCount, hash in
+        let partialRaw = withRuntimeTestScopedFlatString("abc123") { data, length, byteCount, hash in
             kk_regex_matchEntire_flat(wordRegex, data, length, byteCount, hash)
         }
         #expect(partialRaw == runtimeNullSentinelInt)
 
-        withFlatString("123abc") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("123abc") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_containsMatchIn_flat(wordRegex, data, length, byteCount, hash)) == 1)
         }
-        withFlatString("abc") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("abc") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(wordRegex, data, length, byteCount, hash)) == 1)
         }
-        withFlatString("abc123") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("abc123") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(wordRegex, data, length, byteCount, hash)) == 0)
         }
 
-        let literalRegex = withFlatString("a.b") { data, length, byteCount, hash in
+        let literalRegex = withRuntimeTestScopedFlatString("a.b") { data, length, byteCount, hash in
             kk_regex_from_literal_flat(0, data, length, byteCount, hash)
         }
-        withFlatString("a.b") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("a.b") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(literalRegex, data, length, byteCount, hash)) == 1)
         }
-        withFlatString("axb") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("axb") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(literalRegex, data, length, byteCount, hash)) == 0)
         }
 
-        let namedRegex = withFlatString("(?<lhs>ab)(?<rhs>cd)") { data, length, byteCount, hash in
+        let namedRegex = withRuntimeTestScopedFlatString("(?<lhs>ab)(?<rhs>cd)") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
-        let namedMatch = withFlatString("zzabcdyy") { data, length, byteCount, hash in
+        let namedMatch = withRuntimeTestScopedFlatString("zzabcdyy") { data, length, byteCount, hash in
             kk_regex_find_flat(namedRegex, data, length, byteCount, hash)
         }
         let lhsIndex = matchGroupIndex(namedMatch, name: "lhs")
@@ -401,7 +392,7 @@ struct RuntimeRegexTests {
     @Test
     func emptyPatternFindsZeroWidthMatchesAtEveryIndex() {
         var thrown = 0
-        let regexRaw = withFlatString("") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
@@ -409,7 +400,7 @@ struct RuntimeRegexTests {
         #expect(regexRaw != runtimeNullSentinelInt)
         #expect(runtimeString(__kk_regex_pattern(regexRaw)) == "")
 
-        let findAllRaw = withFlatString("ab") { data, length, byteCount, hash in
+        let findAllRaw = withRuntimeTestScopedFlatString("ab") { data, length, byteCount, hash in
             kk_regex_findAll_flat(regexRaw, data, length, byteCount, hash)
         }
         let matches = runtimeListElements(findAllRaw)
@@ -418,26 +409,26 @@ struct RuntimeRegexTests {
         #expect(matches.map { __kk_match_result_group_start($0, 0) } == [0, 1, 2])
         #expect(matches.map { __kk_match_result_group_end($0, 0) } == [-1, 0, 1])
 
-        withFlatString("") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(regexRaw, data, length, byteCount, hash)) == 1)
         }
-        withFlatString("ab") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("ab") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(regexRaw, data, length, byteCount, hash)) == 0)
             #expect(kk_unbox_bool(kk_regex_containsMatchIn_flat(regexRaw, data, length, byteCount, hash)) == 1)
         }
-        withFlatString("abc") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("abc") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(regexRaw, data, length, byteCount, hash)) == 0)
         }
 
-        let splitRaw = withFlatString("ab") { data, length, byteCount, hash in
+        let splitRaw = withRuntimeTestScopedFlatString("ab") { data, length, byteCount, hash in
             kk_string_split_regex_flat(data, length, byteCount, hash, regexRaw)
         }
         #expect(runtimeListStrings(splitRaw) == ["", "a", "b", ""])
 
-        let literalRegex = withFlatString("") { data, length, byteCount, hash in
+        let literalRegex = withRuntimeTestScopedFlatString("") { data, length, byteCount, hash in
             kk_regex_from_literal_flat(0, data, length, byteCount, hash)
         }
-        withFlatString("ab") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("ab") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_containsMatchIn_flat(literalRegex, data, length, byteCount, hash)) == 1)
         }
     }
@@ -445,7 +436,7 @@ struct RuntimeRegexTests {
     @Test
     func emptyPatternNextReachesFinalZeroWidthMatch() {
         var thrown = 0
-        let regexRaw = withFlatString("") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
@@ -462,7 +453,7 @@ struct RuntimeRegexTests {
     @Test
     func emptyPatternReplaceInsertsAtEveryIndex() {
         var thrown = 0
-        let regexRaw = withFlatString("") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
@@ -486,7 +477,7 @@ struct RuntimeRegexTests {
         ]
         for (pattern, input, template, expectedAll, expectedFirst) in cases {
             var thrown = 0
-            let regex = withFlatString(pattern) { data, length, byteCount, hash in
+            let regex = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0, "pattern=\(pattern)")
@@ -517,17 +508,17 @@ struct RuntimeRegexTests {
     // KUU-648: fromLiteral keeps the original literal as `.pattern`, not the escaped matcher.
     @Test
     func fromLiteralPreservesOriginalPatternAndLiteralOption() {
-        let literalRegex = withFlatString("a.b") { data, length, byteCount, hash in
+        let literalRegex = withRuntimeTestScopedFlatString("a.b") { data, length, byteCount, hash in
             kk_regex_from_literal_flat(0, data, length, byteCount, hash)
         }
         #expect(runtimeString(__kk_regex_pattern(literalRegex)) == "a.b")
         // ordinal 2 = RegexOption.LITERAL; Kotlin fromLiteral is Regex(literal, LITERAL).
         #expect(__kk_regex_option_mask(literalRegex) & (1 << 2) != 0)
 
-        withFlatString("a.b") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("a.b") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(literalRegex, data, length, byteCount, hash)) == 1)
         }
-        withFlatString("axb") { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString("axb") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(literalRegex, data, length, byteCount, hash)) == 0)
         }
     }
@@ -550,14 +541,14 @@ struct RuntimeRegexTests {
             let expectedMask = ordinals.reduce(0) { $0 | (1 << $1) }
             for entry in cases {
                 var thrown = 0
-                let regex = withFlatString(entry.pattern) { data, length, byteCount, hash in
+                let regex = withRuntimeTestScopedFlatString(entry.pattern) { data, length, byteCount, hash in
                     kk_regex_create_with_options_flat(data, length, byteCount, hash, optionSet, &thrown)
                 }
                 try #require(thrown == 0)
                 #expect(__kk_regex_option_mask(regex) == expectedMask)
                 #expect(runtimeStringUTF16CodeUnits(__kk_regex_pattern(regex)) == Array(entry.pattern.utf16))
                 let expected = ordinals.contains(0) ? entry.ignoreCase : entry.exact
-                withFlatString(entry.input) { data, length, byteCount, hash in
+                withRuntimeTestScopedFlatString(entry.input) { data, length, byteCount, hash in
                     #expect((kk_unbox_bool(kk_regex_matches_flat(regex, data, length, byteCount, hash)) != 0) == expected)
                     #expect((kk_unbox_bool(kk_regex_containsMatchIn_flat(regex, data, length, byteCount, hash)) != 0) == expected)
                 }
@@ -597,7 +588,7 @@ struct RuntimeRegexTests {
     @Test
     func unicodeCharacterClassInlineFlagCompilesAndMatches() {
         var thrown = 0
-        let regexRaw = withFlatString("(?U)abc") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("(?U)abc") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, &thrown)
         }
         #expect(thrown == 0)
@@ -643,10 +634,10 @@ struct RuntimeRegexTests {
 
     @Test
     func asciiWordBoundaryMatchesJvmPositions() {
-        let regexRaw = withFlatString("\\b") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("\\b") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
-        let findAllRaw = withFlatString("Kästner") { data, length, byteCount, hash in
+        let findAllRaw = withRuntimeTestScopedFlatString("Kästner") { data, length, byteCount, hash in
             kk_regex_findAll_flat(regexRaw, data, length, byteCount, hash)
         }
         let starts = runtimeListElements(findAllRaw).map { __kk_match_result_group_start($0, 0) }
@@ -656,14 +647,14 @@ struct RuntimeRegexTests {
 
     @Test
     func asciiPredefinedClassesMatchJvmDefaults() {
-        let wordRaw = withFlatString("\\w+") { data, length, byteCount, hash in
+        let wordRaw = withRuntimeTestScopedFlatString("\\w+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let first = regexFind(wordRaw, input: "Kästner")
         #expect(first != runtimeNullSentinelInt)
         #expect(matchValue(first) == "K")
 
-        let digitRaw = withFlatString("\\d+") { data, length, byteCount, hash in
+        let digitRaw = withRuntimeTestScopedFlatString("\\d+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let digitMatch = regexFind(digitRaw, input: "١٢٣45")
@@ -673,7 +664,7 @@ struct RuntimeRegexTests {
 
     @Test
     func unicodeCharacterClassFlagRestoresUnicodeSemantics() {
-        let wordRaw = withFlatString("(?U)\\w+") { data, length, byteCount, hash in
+        let wordRaw = withRuntimeTestScopedFlatString("(?U)\\w+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let first = regexFind(wordRaw, input: "Kästner")
@@ -755,14 +746,14 @@ struct RuntimeRegexTests {
 
     @Test
     func asciiPosixClassesMatchJvmDefaults() {
-        let lowerRaw = withFlatString("\\p{Lower}+") { data, length, byteCount, hash in
+        let lowerRaw = withRuntimeTestScopedFlatString("\\p{Lower}+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let first = regexFind(lowerRaw, input: "AbCäü")
         #expect(first != runtimeNullSentinelInt)
         #expect(matchValue(first) == "b")
 
-        let punctRaw = withFlatString("\\P{Punct}+") { data, length, byteCount, hash in
+        let punctRaw = withRuntimeTestScopedFlatString("\\P{Punct}+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let punctMatch = regexFind(punctRaw, input: "«»!")
@@ -774,15 +765,15 @@ struct RuntimeRegexTests {
     func posixBracketOperatorsMatchJvmLiterals() {
         // JVM reads [[:alpha:]] as a nested class of the literal characters
         // `:alpha:` — ':' matches but 'A' and 'ä' do not.
-        let posixRaw = withFlatString("[[:alpha:]]+") { data, length, byteCount, hash in
+        let posixRaw = withRuntimeTestScopedFlatString("[[:alpha:]]+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
-        let findAllRaw = withFlatString("AbCäü:") { data, length, byteCount, hash in
+        let findAllRaw = withRuntimeTestScopedFlatString("AbCäü:") { data, length, byteCount, hash in
             kk_regex_findAll_flat(posixRaw, data, length, byteCount, hash)
         }
         #expect(runtimeListElements(findAllRaw).map(matchValue) == [":"])
 
-        let unicodeRaw = withFlatString("(?U)\\p{Lower}+") { data, length, byteCount, hash in
+        let unicodeRaw = withRuntimeTestScopedFlatString("(?U)\\p{Lower}+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let unicodeMatch = regexFind(unicodeRaw, input: "AbCäü")
@@ -890,7 +881,7 @@ struct RuntimeRegexTests {
     func invalidPropertyNamesThrowIllegalArgumentException() {
         for pattern in ["\\p{lower}", "\\p{LOWER}", "\\p{gc=lu}", "\\p{scx=Latn}", "\\p{Any}", "\\p{word}"] {
             var thrown = 0
-            let raw = withFlatString(pattern) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown != 0, "expected IllegalArgumentException: \(pattern)")
@@ -898,7 +889,7 @@ struct RuntimeRegexTests {
         }
         for pattern in ["\\p{Lower}", "\\p{Lu}", "(?U)\\p{lower}", "(?U)\\p{xdigit}", "\\Q\\p{lower}\\E", "[\\p{IsLatin}]"] {
             var thrown = 0
-            let raw = withFlatString(pattern) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0, "expected successful compile: \(pattern)")
@@ -912,14 +903,14 @@ struct RuntimeRegexTests {
         // the JVM's Pattern.COMMENTS flag likewise permits \p{ Lu }.
         var thrown = 0
         let optionRaw = kk_box_int(4)
-        let raw = withFlatString("\\p{ Lu}") { data, length, byteCount, hash in
+        let raw = withRuntimeTestScopedFlatString("\\p{ Lu}") { data, length, byteCount, hash in
             kk_regex_create_with_option_flat(data, length, byteCount, hash, optionRaw, &thrown)
         }
         #expect(thrown == 0)
         #expect(raw != 0)
 
         var thrownDefault = 0
-        let rejected = withFlatString("\\p{ Lu}") { data, length, byteCount, hash in
+        let rejected = withRuntimeTestScopedFlatString("\\p{ Lu}") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, &thrownDefault)
         }
         #expect(thrownDefault != 0)
@@ -931,21 +922,21 @@ struct RuntimeRegexTests {
         // Acceptance must not change match semantics: canonical POSIX names
         // keep their KUU-4148 ASCII defaults, and Unicode names match as
         // before.
-        let lowerRaw = withFlatString("\\p{Lower}+") { data, length, byteCount, hash in
+        let lowerRaw = withRuntimeTestScopedFlatString("\\p{Lower}+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let first = regexFind(lowerRaw, input: "AbCäü")
         #expect(first != runtimeNullSentinelInt)
         #expect(matchValue(first) == "b")
 
-        let luRaw = withFlatString("\\p{Lu}+") { data, length, byteCount, hash in
+        let luRaw = withRuntimeTestScopedFlatString("\\p{Lu}+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let luMatch = regexFind(luRaw, input: "aBcD")
         #expect(luMatch != runtimeNullSentinelInt)
         #expect(matchValue(luMatch) == "B")
 
-        let uLowerRaw = withFlatString("(?U)\\p{lower}+") { data, length, byteCount, hash in
+        let uLowerRaw = withRuntimeTestScopedFlatString("(?U)\\p{lower}+") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let uMatch = regexFind(uLowerRaw, input: "aéb")
@@ -1039,7 +1030,7 @@ struct RuntimeRegexTests {
     func jvmOnlyPropertyNamesCompileAndMatch() {
         func find(_ pattern: String, _ input: String) -> String? {
             var thrown = 0
-            let raw = withFlatString(pattern) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0, "expected compile: \(pattern)")
@@ -1130,7 +1121,7 @@ struct RuntimeRegexTests {
         ]
         for pattern in patterns {
             var thrown = 0
-            let raw = withFlatString(pattern) { data, length, byteCount, hash in
+            let raw = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, &thrown)
             }
             #expect(thrown == 0, "expected compile: \(pattern)")
@@ -1149,10 +1140,10 @@ struct RuntimeRegexTests {
         let mixed = runtimeKotlinStringFromUTF16CodeUnits([0x61, 0xD800, 0x62])
 
         func containsMatch(_ pattern: String, _ input: String) -> Bool {
-            let regexRaw = withFlatString(pattern) { data, length, byteCount, hash in
+            let regexRaw = withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
                 kk_regex_create_flat(data, length, byteCount, hash, nil)
             }
-            return withFlatString(input) { data, length, byteCount, hash in
+            return withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
                 kk_unbox_bool(kk_regex_containsMatchIn_flat(regexRaw, data, length, byteCount, hash)) == 1
             }
         }
@@ -1186,7 +1177,7 @@ struct RuntimeRegexTests {
         let loneHigh = runtimeKotlinStringFromUTF16CodeUnits([0xD800])
         let loneLow = runtimeKotlinStringFromUTF16CodeUnits([0xDC00])
 
-        let regexRaw = withFlatString("(a)?(\\p{Cs})") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("(a)?(\\p{Cs})") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         // "xa<isolated high surrogate>b": the match is "a<surrogate>".
@@ -1202,11 +1193,11 @@ struct RuntimeRegexTests {
         // findAll over two isolated surrogates of different halves; a 'a'
         // separator keeps them unpaired (adjacent D800+DC00 would form one
         // supplementary scalar, which is not Cs).
-        let csRegex = withFlatString("\\p{Cs}") { data, length, byteCount, hash in
+        let csRegex = withRuntimeTestScopedFlatString("\\p{Cs}") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
         let allInput = runtimeKotlinStringFromUTF16CodeUnits([0xD800, 0x61, 0xDC00])
-        let allRaw = withFlatString(allInput) { data, length, byteCount, hash in
+        let allRaw = withRuntimeTestScopedFlatString(allInput) { data, length, byteCount, hash in
             kk_regex_findAll_flat(csRegex, data, length, byteCount, hash)
         }
         let elements = runtimeListElements(allRaw)
@@ -1218,7 +1209,7 @@ struct RuntimeRegexTests {
 
         // split on the surrogate keeps the surrounding text intact.
         let splitInput = runtimeKotlinStringFromUTF16CodeUnits([0x61, 0xD800, 0x62])
-        let splitRaw = withFlatString(splitInput) { data, length, byteCount, hash in
+        let splitRaw = withRuntimeTestScopedFlatString(splitInput) { data, length, byteCount, hash in
             kk_string_split_regex_flat(data, length, byteCount, hash, csRegex)
         }
         #expect(runtimeListStrings(splitRaw) == ["a", "b"])
@@ -1230,7 +1221,7 @@ struct RuntimeRegexTests {
         #expect(runtimeString(replaced) == "X")
 
         // matchEntire and next() keep working on surrogate input.
-        let entireMatch = withFlatString(loneLow) { data, length, byteCount, hash in
+        let entireMatch = withRuntimeTestScopedFlatString(loneLow) { data, length, byteCount, hash in
             kk_regex_matchEntire_flat(csRegex, data, length, byteCount, hash)
         }
         #expect(entireMatch != 0)

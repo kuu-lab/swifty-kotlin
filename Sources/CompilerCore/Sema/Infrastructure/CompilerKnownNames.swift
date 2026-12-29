@@ -641,21 +641,13 @@ package struct KnownCompilerNames {
     let collectionSpecificMembers: Set<InternedString>
     let mutableListOnlyMembers: Set<InternedString>
     let mutableCollectionMembers: Set<InternedString>
-    /// Names that resolve on a `Map` (or `MutableMap`) receiver. Map is not
-    /// an Iterable in Kotlin, so Iterable/Collection-only members must not be
-    /// admitted for a Map receiver.
-    let mapMembers: Set<InternedString>
     let collectionReturningMembers: Set<InternedString>
     let intReturningMembers: Set<InternedString>
     let boolReturningMembers: Set<InternedString>
-    let destinationCollectionReturningMembers: Set<InternedString>
     let listPreservingMembers: Set<InternedString>
-    let boolOneParamMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
-    let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
-    let mapCollectionHOFNames: Set<InternedString>
     let mutableListOnlyCollectionHOFNames: Set<InternedString>
     let sequenceExcludedCollectionHOFNames: Set<InternedString>
     let iterableMaxFamilyNames: Set<InternedString>
@@ -670,7 +662,6 @@ package struct KnownCompilerNames {
     let knownJvmPropertyNames: Set<InternedString>
     let inheritedOperatorNames: Set<InternedString>
 
-    let builtinFlowMemberNames: Set<InternedString>
     let use: InternedString
     let usePinned: InternedString
     let useContents: InternedString
@@ -939,33 +930,13 @@ package struct KnownCompilerNames {
             [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicReferenceArray")],
         ]
 
-        // AtomicArray and AtomicNativePtr use ordinary Kotlin member and
-        // extension lookup; no importless migration candidate is needed.
-        atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
-            // Native Java numeric atomics now own their complete member surface.
-            [java, util, javaConcurrent, javaAtomic, javaAtomicIntegerName],
-            [java, util, javaConcurrent, javaAtomic, atomicLongName],
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
-            [java, util, javaConcurrent, javaAtomic, atomicBooleanName], // Ordinary Native members.
-            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicIntegerArray")], // Ordinary checked Native members.
-            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicLongArray")],
-            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicReferenceArray")], // Ordinary checked Native members.
-            [kotlin, kotlinConcurrent, atomicArrayName],
-            [kotlin, kotlinConcurrent, atomicIntArrayName], // Ordinary legacy members.
-            [kotlin, kotlinConcurrent, atomicLongArrayName],
-            // These scalar classes already declare their core members.
-            // Their helper extensions must follow ordinary import scope.
-            [kotlin, kotlinConcurrent, atomicReferenceName], // Ordinary legacy members.
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
-            [kotlin, kotlinConcurrent, atomicIntName], // Ordinary legacy numeric members.
-            [kotlin, kotlinConcurrent, atomicLongName],
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicReferenceName],
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
-            // Primitive arrays own their scalar members; callback APIs stay extensions.
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntArrayName],
-            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongArrayName],
-        ])
+        // Java's reference family still uses a synthetic flexible-platform
+        // nominal with compatibility extension bodies. All other atomic
+        // classes expose the corresponding members through ordinary lookup.
+        // Do not implicitly admit new factory types to this migration path.
+        atomicMigrationReceiverFQNames = [
+            [java, util, javaConcurrent, javaAtomic, atomicReferenceName],
+        ]
 
         // KUU-556: LinkedHashMap is a real HashMap subclass (its own symbol),
         // not a MutableMap typealias resolving straight through to MutableMap.
@@ -1417,27 +1388,11 @@ package struct KnownCompilerNames {
             "retainAll",
             "clear",
         ].map { interner.intern($0) })
-        // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
-        // by the legacy collection-member fallback. This is `collectionMembers`
-        // intersected with the real Map surface (Map is not an Iterable in
-        // Kotlin, so Iterable-only names like filterNotNull/fold/first must be
-        // declined and rejected as SEMA-0024), plus the Map names admitted by
-        // dedicated branches above so the arity check accepts them too.
-        // Everything else — including source-backed Map members like toMap or
-        // forEach — stays on regular overload resolution, which binds the
-        // bundled declarations and their exact result types.
-        mapMembers = Set([
-        ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
-            "asIterable",
             "requireNoNulls",
-            "reduceTo",
-            "zip",
             "toList",
-            "asReversed",
             "sorted",
-            "distinctBy",
             "chunked",
             "windowed",
             "shuffled",
@@ -1453,35 +1408,21 @@ package struct KnownCompilerNames {
             "indexOfFirst",
             "indexOfLast",
             "count",
-            "binarySearch",
         ].map { interner.intern($0) })
+        containsValue = interner.intern("containsValue")
         boolReturningMembers = Set([
-            "contains",
             "containsAll",
-            "containsKey",
-            "containsValue",
             "add",
             "addAll",
             "remove",
             "removeAll",
             "retainAll",
         ].map { interner.intern($0) })
-        destinationCollectionReturningMembers = Set([
-            "reduceTo",
-            "toCollection",
-        ].map { interner.intern($0) })
         listPreservingMembers = Set([
             "sorted",
             "sortedDescending",
             "sortedWith",
             "shuffled",
-            "asReversed",
-            "distinctBy",
-        ].map { interner.intern($0) })
-        boolOneParamMembers = Set([
-            "count",
-            "indexOfFirst",
-            "indexOfLast",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
             "sortedBy",
@@ -1489,23 +1430,12 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortBy",
             "sortByDescending",
-            "maxByOrNull",
-            "minByOrNull",
-            "maxOfOrNull",
-            "minOfOrNull",
-            "maxOf",
-            "minOf",
         ].map { interner.intern($0) })
         progressionFirstLastMemberNames = Set([
             "first",
             "firstOrNull",
             "last",
             "lastOrNull",
-        ].map { interner.intern($0) })
-        instantValueSemanticsMemberNames = Set([
-            "equals",
-            "hashCode",
-            "toString",
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
             "forEach",
@@ -1552,25 +1482,11 @@ package struct KnownCompilerNames {
             interner.intern("mapKeysTo"),
             interner.intern("mapValuesTo"),
         ])
-        mapCollectionHOFNames = Set([
-            "contains",
-            "maxBy",
-            "minBy",
-            "maxOf",
-            "minOf",
-            "maxOfOrNull",
-            "minOfOrNull",
-        ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "reversed",
-            "reduceRight",
-            "reduceRightIndexed",
-            "reduceRightOrNull",
-            "reduceRightIndexedOrNull",
             "maxOfWith",
             "maxOfWithOrNull",
             "minOfWith",
@@ -1698,7 +1614,6 @@ package struct KnownCompilerNames {
             "single",
             "singleOrNull",
         ].map { interner.intern($0) })
-        containsValue = interner.intern("containsValue")
         keyLabel = interner.intern("key")
         defaultValueLabel = interner.intern("defaultValue")
         fromLabel = interner.intern("from")
@@ -1796,11 +1711,6 @@ package struct KnownCompilerNames {
         sample = interner.intern("sample")
         combine = interner.intern("combine")
         merge = interner.intern("merge")
-        builtinFlowMemberNames = Set([
-            "map",
-            "filter",
-            "collect",
-        ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")
         useContents = interner.intern("useContents")

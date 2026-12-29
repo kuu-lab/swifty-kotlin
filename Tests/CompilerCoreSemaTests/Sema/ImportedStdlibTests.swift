@@ -228,14 +228,14 @@ struct ImportedStdlibIndexMergeTests {
         #expect(PrecomputedBundledMemberIndex.encode(keys: keys, interner: interner) == expected)
     }
 
-    @Test(arguments: [false, true])
-    func constructorKeysPreserveArityAndDeferIndexedSignatures(indexed: Bool) throws {
+    @Test
+    func constructorKeysPreserveArityAndDeferIndexedSignatures() throws {
         let libDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         try """
-        {"formatVersion":1,"moduleName":"ConstructorShapes","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"ConstructorShapes","metadata":"metadata.bin"}
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = [
             MetadataRecord(kind: .package, mangledName: "_", fqName: "demo"),
@@ -244,8 +244,8 @@ struct ImportedStdlibIndexMergeTests {
                            arity: 2, typeSignature: "F2<I,I,U>", valueParameterHasDefaultValues: [true, false]),
         ]
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         let ctx = makeCompilationContext(inputs: [], searchPaths: [libDir.path], includeStdlib: true)
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -254,11 +254,12 @@ struct ImportedStdlibIndexMergeTests {
             options: ctx.options, symbols: symbols, types: types, diagnostics: ctx.diagnostics,
             interner: ctx.interner, importedInlineFunctions: ImportedInlineFunctionStore()
         )
-        let binding = try #require(work.importedBindings.first { $0.record.kind == .constructor })
-        if indexed {
-            #expect(!binding.isMaterialized)
-            #expect(symbols.importedMemberIndexShape(for: binding.symbol)?.arity == 2)
-        }
+        // The compact provider registers a constructor shell on lookup.
+        // Its signature must still remain deferred through index construction.
+        let constructor = try #require(symbols.lookup(fqName: ["demo", "Widget", "<init>"].map(ctx.interner.intern)))
+        let binding = try #require(work.importedBindings.first { $0.symbol == constructor })
+        #expect(!binding.isMaterialized)
+        #expect(symbols.importedMemberIndexShape(for: binding.symbol)?.arity == 2)
         let owner = ["demo", "Widget"].map { ctx.interner.intern($0) }
         let name = ctx.interner.intern("<init>")
         let index = phase.mergeImportedStdlibSymbolsIntoBundledIndex(
@@ -266,7 +267,7 @@ struct ImportedStdlibIndexMergeTests {
             symbols: symbols, types: types, interner: ctx.interner
         )
         #expect(index.contains(owner: owner, name: name, arity: 2))
-        if indexed { #expect(!binding.isMaterialized) }
+        #expect(!binding.isMaterialized)
         let signature = try #require(symbols.functionSignature(for: binding.symbol))
         #expect(signature.parameterTypes == [types.intType, types.intType])
         #expect(signature.valueParameterHasDefaultValues == [true, false])

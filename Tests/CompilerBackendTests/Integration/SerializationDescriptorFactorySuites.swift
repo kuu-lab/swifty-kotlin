@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct SerializationClassDescriptorTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -16,8 +15,7 @@ struct SerializationClassDescriptorTests {
 
     @Test
     func builderContractsMatchPublishedJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("builder.kt").path
         let output = directory.appendingPathComponent("builder").path
@@ -34,8 +32,7 @@ struct SerializationClassDescriptorTests {
 
     @Test
     func libraryPreservesProducerCreatedDescriptorsAndErrors() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
@@ -167,8 +164,7 @@ struct SerializationClassDescriptorTests {
 @Suite(.serialized)
 struct SerializationCollectionDescriptorTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -177,8 +173,7 @@ struct SerializationCollectionDescriptorTests {
 
     @Test
     func collectionContractsMatchPublishedJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("collections.kt").path
         let output = directory.appendingPathComponent("collections").path
@@ -195,8 +190,7 @@ struct SerializationCollectionDescriptorTests {
 
     @Test
     func libraryPreservesProducerCreatedCollections() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
@@ -328,8 +322,7 @@ struct SerializationCollectionDescriptorTests {
 @Suite(.serialized)
 struct SerializationPrimitiveDescriptorTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -338,8 +331,7 @@ struct SerializationPrimitiveDescriptorTests {
 
     @Test
     func primitiveContractsMatchPublishedJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("primitive.kt").path
         let output = directory.appendingPathComponent("primitive").path
@@ -356,8 +348,7 @@ struct SerializationPrimitiveDescriptorTests {
 
     @Test
     func libraryPreservesFactoryAndDescriptorDispatch() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
@@ -410,8 +401,7 @@ struct SerializationPrimitiveDescriptorTests {
 
     @Test
     func importedCatchPreservesThrowableMessageABI() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try String(contentsOf: repository.appendingPathComponent(
             "Tests/CompilerBackendTests/Fixtures/Serialization/imported_throwable_message.kt"

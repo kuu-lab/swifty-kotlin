@@ -40,11 +40,7 @@ extension WasmRuntimeHelpers {
     code.end()
     emitLoadAt(&code, baseLocal: entry, byteOffset: L.regHeadOffset)
     code.localSet(entry)
-    code.openBlock()
-    code.openLoop()
-    code.localGet(entry)
-    code.op(WasmOpcode.i64Eqz)
-    code.brIf(1)
+    emitBeginReglistLoop(&code, entryLocal: entry)
     // appendKClassObjectRegistration supplies the allocated singleton
     // and its no-argument ensure-init function as a table index.
     emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
@@ -75,11 +71,7 @@ extension WasmRuntimeHelpers {
     emitLoadAt(&code, baseLocal: entry, byteOffset: 32)
     code.op(WasmOpcode.return)
     code.end()
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 96)
-    code.localSet(entry)
-    code.br(0)
-    code.end()
-    code.end()
+    emitEndReglistLoop(&code, entryLocal: entry)
     code.i64Const(L.nullSentinel)
   }
 }

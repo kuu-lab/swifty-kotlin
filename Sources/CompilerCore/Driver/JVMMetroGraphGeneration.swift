@@ -1,6 +1,6 @@
 extension JVMProgramBuilder {
     func prepareMetroGraphs() throws {
-        guard context.jvmImports?.metroDeclarationsFile != nil else { return }
+        guard context.jvmImports?.pluginFile(for: MetroPlugin.syntheticFileKey) != nil else { return }
         let factories = classes.values.filter {
             recordsContain($0.symbol, JVMMetro.sourcePackage + ".DependencyGraph.Factory")
         }.sorted { $0.name < $1.name }

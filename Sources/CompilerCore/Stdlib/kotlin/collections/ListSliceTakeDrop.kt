@@ -43,9 +43,7 @@ public inline fun <T> List<T>.takeWhile(predicate: (T) -> Boolean): List<T> {
 
 public fun <T> List<T>.drop(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
-    if (n >= size) return emptyList()
-    if (n == 0) return toList()
-    return subList(n, size)
+    return takeLast((size - n).coerceAtLeast(0))
 }
 
 public fun <T> List<T>.dropLast(n: Int): List<T> {

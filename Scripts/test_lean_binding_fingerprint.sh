@@ -38,14 +38,6 @@ reject() {
     verify > "$tmp/out" 2> "$tmp/err" || rc=$?
     [[ "$rc" != 0 ]]
 }
-if [[ ${1:-} == old-witness ]]; then
-    write_stamp legacy
-    verify
-    printf '// different but nonempty\n' > "$binding"
-    verify
-    echo 'Old verifier accepted mismatched generated binding'
-    exit
-fi
 write_stamp legacy
 reject
 write_stamp current

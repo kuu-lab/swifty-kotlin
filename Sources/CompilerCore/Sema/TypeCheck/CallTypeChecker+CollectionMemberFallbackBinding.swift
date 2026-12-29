@@ -505,7 +505,7 @@ extension CallTypeChecker {
                 return sema.types.errorType
             }
         }
-        if memberName == "addAll" || memberName == "putAll", args.count == 1 {
+        if memberName == "addAll", args.count == 1 {
             var argumentCtx = ctx
             argumentCtx.callArgumentExprBeingInferred = args[0].expr
             _ = driver.inferExpr(args[0].expr, ctx: argumentCtx, locals: &locals)

@@ -55,8 +55,7 @@ struct JVMKotlinFunction {
     var composableParameters: Set<Int> {
         Set(parameters.indices.filter {
             let sourceType = parameters[$0].sourceType
-            return sourceType.hasPrefix("@androidx.compose.runtime.Composable ")
-                || sourceType.hasPrefix("@androidx.compose.runtime.Composable (")
+            return sourceType.hasPrefix(ComposePlugin.jvmSourceAnnotationPrefix(composable: true))
         })
     }
     var hasInlineContextCallback: Bool {
@@ -921,7 +920,7 @@ struct JVMKotlinMetadataPayload {
                 && !name.hasPrefix("kotlin/SuspendFunction")
             let isSuspendFunction = isLoweredSuspendFunction || name.hasPrefix("kotlin/SuspendFunction")
             let isExtension = try hasTypeAnnotation("kotlin/ExtensionFunctionType", type: type, names: names)
-            let isComposable = try hasTypeAnnotation("androidx/compose/runtime/Composable", type: type, names: names)
+            let isComposable = try hasTypeAnnotation(ComposePlugin.jvmComposableBinaryName, type: type, names: names)
             let returnType: String
             let inputs: [String]
             if isLoweredSuspendFunction {
@@ -961,7 +960,7 @@ struct JVMKotlinMetadataPayload {
                 body = "(" + parameterList + ") -> " + returnType
             }
             let context = contextInputs.isEmpty ? "" : "context(" + contextInputs.joined(separator: ", ") + ") "
-            let functionType = (isComposable ? "@androidx.compose.runtime.Composable " : "") + context
+            let functionType = ComposePlugin.jvmSourceAnnotationPrefix(composable: isComposable) + context
                 + (isSuspendFunction ? "suspend " : "") + body
             return nullable ? "(" + functionType + ")?" : functionType
         }

@@ -57,46 +57,6 @@ extension CallTypeChecker {
         return KnownCompilerNames(interner: interner).atomicMigrationReceiverFQNames.contains(symbol.fqName)
     }
 
-    /// Older stdlib artifacts expose the Instant overrides as package-level
-    /// extensions. New artifacts and bundled source use ordinary members.
-    func collectLegacyImportedInstantValueSemanticsCandidates(
-        named calleeName: InternedString,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard knownNames.instantValueSemanticsMemberNames.contains(calleeName),
-              let receiverOwner = driver.helpers.nominalSymbol(
-                  of: sema.types.makeNonNullable(receiverType),
-                  types: sema.types
-              ),
-              let receiverSymbol = sema.symbols.symbol(receiverOwner),
-              receiverSymbol.fqName == knownNames.kotlinTimeInstantFQName
-        else {
-            return []
-        }
-
-        let kotlinTimePackage = knownNames.kotlinTimePackage
-        return sema.symbols.lookupByShortName(calleeName).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isImportedStdlibSymbol(candidate),
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  Array(symbol.fqName.dropLast()) == kotlinTimePackage,
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType
-            else {
-                return false
-            }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: receiverType,
-                declaredReceiver: declaredReceiver,
-                sema: sema
-            )
-        }
-    }
-
     func collectBundledStdlibExtensionCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,

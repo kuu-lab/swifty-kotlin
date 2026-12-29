@@ -182,6 +182,23 @@ public enum StdlibArtifactCache {
         }
     }
 
+    static func resolveOrBuildCached(
+        target: TargetTriple,
+        cacheDirectory: URL,
+        fileManager: FileManager = .default,
+        profile: StdlibProfile = .full,
+        builder: (_ outputBase: String) throws -> String
+    ) throws -> String {
+        try resolveOrBuildCached(
+            target: target,
+            cacheDirectory: cacheDirectory,
+            fileManager: fileManager,
+            compilerFingerprint: CompilerImageIdentity.processFingerprint(for: target),
+            profile: profile,
+            builder: builder
+        )
+    }
+
     /// this method returns. The builder receives a private output-base path
     /// and must return the `.kklib` directory it produced there; it is injected
     /// so tests can exercise the locking, staging, and recovery paths without
@@ -196,12 +213,13 @@ public enum StdlibArtifactCache {
         target: TargetTriple,
         cacheDirectory: URL,
         fileManager: FileManager = .default,
-        compilerFingerprint: String? = nil,
+        compilerFingerprint: String?,
         profile: StdlibProfile = .full,
         builder: (_ outputBase: String) throws -> String
     ) throws -> String {
-        let currentFingerprint = compilerFingerprint ?? currentCompilerFingerprint()
-        let cacheFingerprint = currentFingerprint ?? "unavailable-\(UUID().uuidString)"
+        let cacheFingerprint = compilerFingerprint.flatMap {
+            CompilerImageIdentity.targetFingerprint($0, target: target, profile: profile)
+        } ?? "unavailable-\(UUID().uuidString)"
         let artifactURL = cacheArtifactURL(
             for: target,
             cacheDirectory: cacheDirectory,
@@ -614,19 +632,6 @@ public enum StdlibArtifactCache {
         return BundledDeclarationIndex.hasCurrentPrecomputedMemberIndexHeader(
             Data(header), totalByteCount: UInt64(info.st_size)
         )
-    }
-
-    private static func currentCompilerFingerprint() -> String? {
-        let fileManager = FileManager.default
-        guard let executableURL = resolvedExecutableURL() else { return nil }
-        let path = executableURL.resolvingSymlinksInPath().path
-        guard let attributes = try? fileManager.attributesOfItem(atPath: path),
-              let size = (attributes[.size] as? NSNumber)?.uint64Value,
-              let modified = attributes[.modificationDate] as? Date
-        else {
-            return nil
-        }
-        return "\(size)-\(modified.timeIntervalSince1970)"
     }
 
     private static func resolvedExecutableURL() -> URL? {

@@ -4,11 +4,7 @@ import RuntimeABI
 // MARK: - SourceScanSupport
 
 extension LeanParser {
-    private static let scanBalancedDelimiterEntry = featureSymbol("kswiftk_lean_parser_scan_balanced_delimiter", as: ScanBalancedDelimiter.self)
-
-    private typealias ScanBalancedDelimiter = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt8
-    ) -> UInt64
+    private static let scanBalancedDelimiterEntry = BalancedDelimiterBorrowedTokenScan(resolve: resolveFeatureSymbol)
 
     static let readBalancedDelimiterToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -33,7 +29,7 @@ extension LeanParser {
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scanBalancedDelimiterCall(
+                scanBalancedDelimiterCall.call(
                     UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                     buffer.count, startIndex,
                     UInt8(tokenCode(open).rawValue), UInt8(tokenCode(close).rawValue)
@@ -59,13 +55,9 @@ extension LeanParser {
         }
     }
 
-    private static let contextParameterFunctionOffsetEntry = featureSymbol(
-        "kswiftk_lean_parser_context_parameter_function_offset", as: ContextParameterFunctionOffset.self
+    private static let contextParameterFunctionOffsetEntry = AnonymousFunctionStartFFIBorrowedTokenScan(
+        resolve: resolveFeatureSymbol
     )
-
-    private typealias ContextParameterFunctionOffset = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int
-    ) -> UInt64
 
     static func contextParameterFunctionOffset(
         in tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
@@ -76,7 +68,7 @@ extension LeanParser {
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
+                scan.call(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
             }
         }
         if result == 0 { return nil }
@@ -126,13 +118,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let braceBodyEntry = featureSymbol(
-        "kswiftk_lean_parser_brace_body", as: ScanBraceBody.self
-    )
-
-    private typealias ScanBraceBody = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int, Int
-    ) -> UInt64
+    private static let braceBodyEntry = BraceBodyBorrowedTokenScan(resolve: resolveFeatureSymbol)
 
     private static let readBraceBodyToken: ReadToken = { state, index in
         let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -155,7 +141,7 @@ extension LeanParser {
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scanCall(
+                scanCall.call(
                     UnsafeMutableRawPointer(mutating: state), readBraceBodyToken,
                     buffer.count, 0, rewindIfUnclosed ? 1 : 0
                 )
@@ -753,13 +739,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let delegateSemicolonSpanEntry = featureSymbol(
-        "kswiftk_lean_parser_delegate_semicolon_span", as: SemicolonSpan.self
+    private static let delegateSemicolonSpanEntry = BorrowedTokenStartScan.delegateSemicolonSpan(
+        resolve: resolveFeatureSymbol
     )
-
-    private typealias SemicolonSpan = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
 
     /// Removes entry-level semicolons from a delegate expression while keeping
     /// semicolons that belong to nested groups or delegate bodies. Each span
@@ -773,7 +755,7 @@ extension LeanParser {
     }
 
     private static func dropSemicolons(
-        _ tokens: ArraySlice<Token>, span: SemicolonSpan?, requireSemicolon: Bool,
+        _ tokens: ArraySlice<Token>, span: BorrowedTokenStartScan?, requireSemicolon: Bool,
         diagnostics: DiagnosticEngine?
     ) -> [Token]? {
         guard let spanCall = span else {
@@ -786,7 +768,7 @@ extension LeanParser {
                 retained.reserveCapacity(buffer.count)
                 var offset = 0
                 while offset < buffer.count {
-                    let result = spanCall(
+                    let result = spanCall.call(
                         UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                         buffer.count, offset
                     )
@@ -1215,13 +1197,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let supertypeConstructorTailEntry = featureSymbol(
-        "kswiftk_lean_parser_supertype_constructor_tail", as: ScanSupertypeConstructorTail.self
+    private static let supertypeConstructorTailEntry = BorrowedTokenStartScan.supertypeConstructorTail(
+        resolve: resolveFeatureSymbol
     )
-
-    private typealias ScanSupertypeConstructorTail = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
 
     private static let readSupertypeConstructorToken: ReadToken = { state, index in
         let reader = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
@@ -1249,7 +1227,7 @@ extension LeanParser {
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scanCall(
+                scanCall.call(
                     UnsafeMutableRawPointer(mutating: state), readSupertypeConstructorToken,
                     buffer.count, 0
                 )
@@ -1277,8 +1255,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let topLevelSemicolonSpanEntry = featureSymbol(
-        "kswiftk_lean_parser_top_level_semicolon_span", as: SemicolonSpan.self
+    private static let topLevelSemicolonSpanEntry = BorrowedTokenStartScan.topLevelSemicolonSpan(
+        resolve: resolveFeatureSymbol
     )
 
     /// Removes semicolons at brace depth zero one span at a time, keeping
@@ -1333,11 +1311,7 @@ extension LeanParser {
 // MARK: - SupertypeHeaderScans
 
 extension LeanParser {
-    private static let scanSupertypeHeaderEntry = featureSymbol("kswiftk_lean_parser_scan_supertype_header", as: ScanSupertypeHeader.self)
-
-    private typealias ScanSupertypeHeader = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int, Int, UInt8, UInt8
-    ) -> UInt64
+    private static let scanSupertypeHeaderEntry = SupertypeHeaderBorrowedTokenScan(resolve: resolveFeatureSymbol)
 
     private static let readSupertypeHeaderToken: ReadToken = { state, index in
         let reader = state.assumingMemoryBound(to: SupertypeHeaderTokenReader.self).pointee
@@ -1453,7 +1427,7 @@ extension LeanParser {
         var entryStart = start
         while true {
             let boundary = withUnsafePointer(to: reader) { state in
-                    scanSupertypeHeaderCall(
+                    scanSupertypeHeaderCall.call(
                         UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
                         tokens.count, entryStart, tokens.count, mode.rawValue,
                         SupertypeHeaderOperation.boundary.rawValue
@@ -1481,7 +1455,7 @@ extension LeanParser {
                 delegateIndex = index
             case .automatic:
                 let delegateResult = withUnsafePointer(to: reader) { state in
-                    scanSupertypeHeaderCall(
+                    scanSupertypeHeaderCall.call(
                         UnsafeMutableRawPointer(mutating: state), readSupertypeHeaderToken,
                         tokens.count, entryStart, end, mode.rawValue,
                         SupertypeHeaderOperation.delegateMarker.rawValue

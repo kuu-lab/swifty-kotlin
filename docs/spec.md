@@ -1220,6 +1220,7 @@ hard error; the compiler does not fall back to injecting bundled sources.
 
 * public API の “ヘッダ情報” を入れる（型・シグネチャ・vtable slot・field offsets）
 * inline 関数は body を `inline-kir/` に保存し、import 側がインライン展開できるようにする。
+  inline KIR テキストには `version=2` ヘッダーが必須。ヘッダーなし・version 1 の旧 inline KIR artifact は拒否するため、現在のコンパイラでライブラリを再ビルドする。
 * wasm artifact では object link がないため、non-inline かつ静的 dispatch できる関数 body も link name キーで `inline-kir/` に保存し、import 側が必要な関数だけ materialize する。open / abstract / override member と member-extension は従来どおり wasm helper / vtable 経路に任せる。
 * inline `reified` 関数では、呼び出し側が hidden type-token 引数を追加するため、metadata に reified 型パラメータのインデックス（`reified=...`）も含める。
 

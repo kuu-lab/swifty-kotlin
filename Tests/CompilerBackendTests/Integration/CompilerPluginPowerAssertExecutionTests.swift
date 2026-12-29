@@ -9,8 +9,7 @@ struct CompilerPluginPowerAssertExecutionTests {
 
     @Test
     func powerAssertFormatsSubExpressionDiagramAtRuntime() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let wrappedSource = """
@@ -52,9 +51,7 @@ struct CompilerPluginPowerAssertExecutionTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-
-        let result = try CommandRunner.run(executable: outputPath, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: outputPath)
         #expect(result.exitCode == 0, "\(result.stderr)")
         let output = result.stdout
         #expect(output.contains("require(a + b == c)"), "Expected source call line in diagram: \(output)")
@@ -71,8 +68,7 @@ struct CompilerPluginPowerAssertExecutionTests {
 
     @Test
     func powerAssertDoesNotCaptureUnevaluatedShortCircuitRightHandSide() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let wrappedSource = """

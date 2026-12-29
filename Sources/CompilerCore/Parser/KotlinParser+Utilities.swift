@@ -62,12 +62,24 @@ extension KotlinParser {
         allowsValueParameters: Bool = false,
         allowsWhenSubjectVariable: Bool = false
     ) -> NodeID {
+        parseBalancedGroupWithCompletion(
+            opening: opening, closing: closing, allowsValueParameters: allowsValueParameters,
+            allowsWhenSubjectVariable: allowsWhenSubjectVariable
+        ).node
+    }
+
+    func parseBalancedGroupWithCompletion(
+        opening: Symbol,
+        closing: Symbol,
+        allowsValueParameters: Bool = false,
+        allowsWhenSubjectVariable: Bool = false
+    ) -> (node: NodeID, completed: Bool) {
         guard let result = LeanParser.scanBalancedGroup(
             self, opening: opening, closing: closing, allowsValueParameters: allowsValueParameters,
             allowsWhenSubjectVariable: allowsWhenSubjectVariable
         ) else {
             reportUnavailableLeanParser()
-            return arena.appendNode(kind: .statement, range: invalidRange, [])
+            return (arena.appendNode(kind: .statement, range: invalidRange, []), false)
         }
         var children: [SyntaxChild] = []
         var range = RangeAccumulator()
@@ -81,7 +93,9 @@ extension KotlinParser {
                 range: stream.peek().rangeIfAvailable
             )
         }
-        return arena.appendNode(kind: .statement, range: range.value ?? invalidRange, children)
+        let node = arena.appendNode(kind: .statement, range: range.value ?? invalidRange, children)
+        // The missing-open scan result consumes zero tokens; recovery and EOF are unterminated.
+        return (node, result.consumed > 0 && !result.unterminated)
     }
 
     func consumeIf(expected: TokenKind, into children: inout [SyntaxChild], range: inout RangeAccumulator, code: String) {

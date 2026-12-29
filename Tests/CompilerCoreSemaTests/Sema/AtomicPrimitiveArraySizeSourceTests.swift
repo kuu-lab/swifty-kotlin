@@ -18,7 +18,7 @@ struct AtomicPrimitiveArraySizeSourceTests {
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
         let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, kotlin.ExperimentalStdlibApi::class)
         import java.util.concurrent.atomic.AtomicReferenceArray
         import kotlin.concurrent.atomics.AtomicArray
         import kotlin.concurrent.atomics.AtomicIntArray
@@ -27,6 +27,10 @@ struct AtomicPrimitiveArraySizeSourceTests {
         fun longs(value: AtomicLongArray): Int = value.size
         fun refs(value: AtomicArray<String?>): Int = value.size
         fun javaRefs(value: AtomicReferenceArray<String>): Int = value.size
+        fun legacyInts(value: kotlin.concurrent.AtomicIntArray): Int = value.size
+        fun legacyLongs(value: kotlin.concurrent.AtomicLongArray): Int = value.size
+        fun javaInts(value: java.util.concurrent.atomic.AtomicIntegerArray): Int = value.size
+        fun javaLongs(value: java.util.concurrent.atomic.AtomicLongArray): Int = value.size
         fun makeInts(): AtomicIntArray = AtomicIntArray(2) { it }
         fun makeLongs(): AtomicLongArray = AtomicLongArray(2) { 1L }
         """
@@ -92,6 +96,10 @@ struct AtomicPrimitiveArraySizeSourceTests {
             (["kotlin", "concurrent", "atomics"], "AtomicLongArray", "longs", "kk_atomic_long_array_size"),
             (["kotlin", "concurrent", "atomics"], "AtomicArray", "refs", "kk_atomic_ref_array_size"),
             (["java", "util", "concurrent", "atomic"], "AtomicReferenceArray", "javaRefs", "kk_atomic_ref_array_size"),
+            (["kotlin", "concurrent"], "AtomicIntArray", "legacyInts", "kk_atomic_int_array_size"),
+            (["kotlin", "concurrent"], "AtomicLongArray", "legacyLongs", "kk_atomic_long_array_size"),
+            (["java", "util", "concurrent", "atomic"], "AtomicIntegerArray", "javaInts", "kk_atomic_int_array_size"),
+            (["java", "util", "concurrent", "atomic"], "AtomicLongArray", "javaLongs", "kk_atomic_long_array_size"),
         ] {
             let fqName = (package + [owner]).map(ctx.interner.intern)
             let nominal = try #require(symbols.lookupNominal(fqName: fqName))
