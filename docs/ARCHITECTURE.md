@@ -10,7 +10,7 @@
 
 | 属性 | 値 |
 |---|---|
-| 言語 | Swift 6.3 (Swift language mode 6) / macOS 12+ |
+| 言語 | Swift 6.3 (Swift language mode 6) / macOS 26+ |
 | ビルドシステム | SwiftPM (`Package.swift`) |
 | 実行バイナリ | `kswiftc` |
 | テストフレームワーク | Swift Testing（XCTest は全廃済み） |

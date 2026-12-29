@@ -11,7 +11,6 @@ struct RangeLookupNames {
     let kkRangeFirstName: InternedString
     let kkRangeLastName: InternedString
     let kkRangeEndExclusiveName: InternedString
-    let kkRangeCountName: InternedString
     let kkRangeToListName: InternedString
     let kkRangeForEachName: InternedString
     let kkRangeMapName: InternedString
@@ -63,7 +62,6 @@ struct RangeLookupNames {
         kkRangeFirstName = interner.intern("__kk_range_first")
         kkRangeLastName = interner.intern("__kk_range_last")
         kkRangeEndExclusiveName = interner.intern("__kk_range_endExclusive")
-        kkRangeCountName = interner.intern("__kk_range_count")
         kkRangeToListName = interner.intern("__kk_range_toList")
         kkRangeForEachName = interner.intern("__kk_range_forEach")
         kkRangeMapName = interner.intern("__kk_range_map")

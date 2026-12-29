@@ -203,7 +203,10 @@ validate_wasm_stdlib() {
   fi
   python3 - "$artifact" <<'PY_WASM_STDLIB'
 import json
+import os
 from pathlib import Path
+import stat
+import struct
 import sys
 
 artifact = sys.argv[1]
@@ -235,6 +238,23 @@ try:
                 f"{field} is not a {'directory' if directory else 'regular file'}")
         return candidate
 
+    def fixed_header(path, size):
+        # Recheck the already-resolved file on the descriptor; bounded and
+        # nonblocking so a raced path cannot turn preflight into a FIFO read.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            require(stat.S_ISREG(info.st_mode), f"{path.name} is not a regular file")
+            header = bytearray()
+            while len(header) < size:
+                chunk = os.read(fd, size - len(header))
+                if not chunk:
+                    break
+                header.extend(chunk)
+            return bytes(header), info.st_size
+        finally:
+            os.close(fd)
+
     # Defer the explicit non-JSON token check until normal parsing/validation
     # completes, preserving syntax, duplicate-name and existing schema errors.
     nonstandard_constants = set()
@@ -259,11 +279,11 @@ try:
     metadata = manifest.get("metadata")
     if not isinstance(metadata, str) or not metadata:
         metadata = "metadata.bin"
-    contained("metadata", metadata)
+    metadata_path = contained("metadata", metadata)
     contained("inlineKIRDir", manifest.get("inlineKIRDir"), directory=True)
     index = manifest.get("bundledMemberIndex")
     if isinstance(index, str) and index:
-        contained("bundledMemberIndex", index)
+        member_index_path = contained("bundledMemberIndex", index)
     else:
         require(manifest.get("precomputedSyntheticStubs") is not True,
                 "precomputedSyntheticStubs requires bundledMemberIndex")
@@ -273,6 +293,25 @@ try:
         for path in objects:
             contained("objects entry", path)
     require(not nonstandard_constants, "non-standard JSON constant in WASM manifest")
+
+    # Cheap outer-wire admission only. The compiler validates every actual
+    # index entry and body lazily; reject obsolete/truncated files before
+    # dependency provisioning and stock compiler work.
+    magic = b"kklib-metadata-v3\n"
+    header, file_size = fixed_header(metadata_path, len(magic) + 16)
+    require(len(header) == len(magic) + 16 and header.startswith(magic),
+            "malformed or obsolete compact metadata; rebuild stdlib artifact")
+    records, strings, string_bytes, entry_width = struct.unpack("<IIII", header[len(magic):])
+    require(entry_width == 80 and strings >= 1 and string_bytes >= strings * 4
+            and file_size >= len(header) + string_bytes + records * entry_width,
+            "malformed or obsolete compact metadata; rebuild stdlib artifact")
+    header, file_size = fixed_header(member_index_path, 12)
+    require(len(header) == 12 and header[:4] == b"KKMI",
+            "malformed or obsolete bundled member index; rebuild stdlib artifact")
+    version, entries = struct.unpack("<II", header[4:])
+    require(version == 2 and entries <= 2_000_000 and file_size >= 12 + entries * 12
+            and (entries != 0 or file_size == 12),
+            "malformed or obsolete bundled member index; rebuild stdlib artifact")
 except (OSError, ValueError, RuntimeError) as error:
     print(f"Invalid WASM stdlib artifact: {artifact}: {error}", file=sys.stderr)
     sys.exit(1)
@@ -321,8 +360,14 @@ if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
   COROUTINES_JAR="${KOTLINC_COROUTINES_JAR:-$BUILD_DIR/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar}"
   if [[ ! -s "$COROUTINES_JAR" ]]; then
     mkdir -p "$(dirname "$COROUTINES_JAR")"
-    curl -fSL --retry 3 --retry-delay 2 \
-      "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" -o "$COROUTINES_JAR"
+    for attempt in 1 2 3 4 5 6; do
+      curl -fSL --retry 3 --connect-timeout 30 --max-time 120 \
+        "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" -o "$COROUTINES_JAR" && break
+      rm -f "$COROUTINES_JAR"
+      [[ $attempt -lt 6 ]] || { echo "Could not download the coroutines jar after $attempt attempts" >&2; exit 1; }
+      echo "Coroutines jar download attempt $attempt failed; retrying in $((attempt * 20))s" >&2
+      sleep $((attempt * 20))
+    done
   fi
   if command -v shasum >/dev/null 2>&1; then actual_sha="$(shasum -a 256 < "$COROUTINES_JAR" | awk '{print $1}')"
   else actual_sha="$(sha256sum < "$COROUTINES_JAR" | awk '{print $1}')"; fi

@@ -236,13 +236,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ScanLocalNominalHeader = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int
-    ) -> UInt64
-
-    private static let scanLocalNominalHeaderEntry = featureSymbol(
-        "kswiftk_lean_parser_local_nominal_header", as: ScanLocalNominalHeader.self
-    )
+    private static let scanLocalNominalHeaderEntry = LocalNominalHeaderBorrowedTokenScan(resolve: resolveFeatureSymbol)
 
     struct LocalNominalHeader: Equatable {
         let index: Int
@@ -281,7 +275,7 @@ extension LeanParser {
         let scan = requireLeanResult(scanLocalNominalHeaderEntry)
         var input = LocalNominalHeaderInput(tokens: tokens, interner: interner)
         let result = withUnsafeMutablePointer(to: &input) { state in
-            scan(UnsafeMutableRawPointer(state), readLocalNominalHeaderToken, tokens.count, start)
+            scan.call(UnsafeMutableRawPointer(state), readLocalNominalHeaderToken, tokens.count, start)
         }
         guard result != 0 else { return nil }
         let index = Int((result - 1) / 2)

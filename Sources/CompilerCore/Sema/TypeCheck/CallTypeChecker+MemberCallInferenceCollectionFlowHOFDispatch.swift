@@ -2,6 +2,26 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
 
+    func hasKnownNonnumericCollectionElement() -> Bool {
+        collectionElementType != sema.types.anyType
+            && collectionElementType != sema.types.nullableAnyType
+            && !checker.typeContainsErrorType(collectionElementType, sema: sema)
+            && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
+            && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
+    }
+
+    func hasSourceBackedZeroArgumentIterableAggregate() -> Bool {
+        sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.isEmpty,
+                  let declaredReceiver = signature.receiverType
+            else { return false }
+            return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+        })
+    }
+
     func inferCollectionHOFSpecial(locals: inout LocalBindings) -> TypeID? {
         if isCollectionHOF, !isSourceBackedGenericOnEach {
             collectionElementType = resolvedCollectionElementType(
@@ -10,10 +30,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema: sema,
                 interner: interner,
                 ctx: ctx)
-            // Set numeric aggregates declare zero value parameters. Do not
-            // reinterpret arguments as generic HOF callbacks or manufacture a
-            // numeric result for a known nonnumeric element. Ordinary source
-            // declarations resolve the call, including lexical overloads.
+            // Set numeric aggregates inherit actual zero-argument Iterable
+            // declarations. Ordinary applicability selects numeric and lexical
+            // overloads, or rejects erased/nonnumeric receivers.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
                let receiverClass = resolveClassType(sema.types.makeNonNullable(receiverType), sema: sema),
                let receiverOwner = sema.symbols.symbol(receiverClass.classSymbol)?.fqName,
@@ -21,72 +40,22 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                    || receiverOwner == knownNames.kotlinCollectionsMutableSetFQName),
                receiverClass.args.count == 1
             {
-                if receiverOwner == knownNames.kotlinCollectionsMutableSetFQName {
-                    // MutableSet inherits the source-backed zero-argument Iterable aggregates.
-                    // Nonempty calls and known nonnumeric elements need ordinary applicability.
-                    if (!args.isEmpty || (
-                        collectionElementType != sema.types.anyType
-                            && collectionElementType != sema.types.nullableAnyType
-                            && !checker.typeContainsErrorType(collectionElementType, sema: sema)
-                            && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
-                            && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
-                    )),
-                    sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
-                        guard sema.symbols.isSourceBackedSymbol(candidate),
-                              !sema.symbols.isSyntheticStubSymbol(candidate),
-                              let signature = sema.symbols.functionSignature(for: candidate),
-                              signature.parameterTypes.isEmpty,
-                              let declaredReceiver = signature.receiverType
-                        else { return false }
-                        return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
-                    }) {
-                        didReturnNil = true
-                        return nil
-                    }
-                } else if sema.symbols.lookupAll(fqName: [
-                    interner.intern("kotlin"), interner.intern("collections"), calleeName,
-                ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) }) {
-                    let knownNonnumericAggregate = (calleeName == knownNames.sum || args.isEmpty)
-                        && collectionElementType != sema.types.anyType
-                        && collectionElementType != sema.types.nullableAnyType
-                        && !checker.typeContainsErrorType(collectionElementType, sema: sema)
-                        && !checker.typeMentionsTypeParameter(collectionElementType, sema: sema)
-                        && checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil
-                    if !args.isEmpty || (knownNonnumericAggregate && (
-                        calleeName == knownNames.sum
-                            || sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains(where: { candidate in
-                                guard sema.symbols.isSourceBackedSymbol(candidate),
-                                      !sema.symbols.isSyntheticStubSymbol(candidate),
-                                      let signature = sema.symbols.functionSignature(for: candidate),
-                                      signature.parameterTypes.isEmpty,
-                                      let declaredReceiver = signature.receiverType
-                                else { return false }
-                                return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName
-                            })
-                    )) {
-                        didReturnNil = true
-                        return nil
-                    }
+                if hasSourceBackedZeroArgumentIterableAggregate() {
+                    didReturnNil = true
+                    return nil
+                }
+                // Preserve the older partial-library Set compatibility route
+                // when an inherited zero-argument declaration is absent.
+                if receiverOwner == knownNames.kotlinCollectionsSetFQName,
+                   sema.symbols.lookupAll(fqName: [
+                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                   ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) }),
+                   !args.isEmpty || (calleeName == knownNames.sum && hasKnownNonnumericCollectionElement())
+                {
+                    didReturnNil = true
+                    return nil
                 }
             }
-            collectionMapTypes = {
-                guard let classType = resolveClassType(receiverType, sema: sema),
-                      classType.args.count >= 2
-                else {
-                    return (sema.types.anyType, sema.types.anyType)
-                }
-                let keyType: TypeID = switch classType.args[0] {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.anyType
-                }
-                let valueType: TypeID = switch classType.args[1] {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.anyType
-                }
-                return (keyType, valueType)
-            }()
-
-
             listResultType = if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
                 sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -97,7 +66,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.types.anyType
             }
 
-            if knownNames.destinationCollectionHOFs.contains(calleeName), args.count == 2 {
+            if knownNames.destinationCollectionHOFs.contains(calleeName) {
                 if let inferredType = inferDestinationCollectionHOFSpecial(locals: &locals) {
                     return inferredType
                 }

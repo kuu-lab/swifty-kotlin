@@ -395,12 +395,7 @@ func runtimeCharRangeCount(_ range: RuntimeRangeBox) -> Int {
     return 0
 }
 
-func runtimeSignedRangeRandomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
-    guard !runtimeRangeIsEmpty(range) else { return runtimeNullSentinelInt }
-    return runtimeRangeErasedElement(runtimeRangeRandomSample(range, randomRaw: randomRaw), kind: range.kind)
-}
-
-func runtimeUnsignedRangeRandomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
+func runtimeRangeRandomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
     guard !runtimeRangeIsEmpty(range) else { return runtimeNullSentinelInt }
     return runtimeRangeErasedElement(runtimeRangeRandomSample(range, randomRaw: randomRaw), kind: range.kind)
 }
@@ -606,20 +601,7 @@ func runtimeRangeRandomError(_ range: RuntimeRangeBox, _ outThrown: UnsafeMutabl
     return 0
 }
 
-func runtimeSignedRangeRandom(
-    _ range: RuntimeRangeBox,
-    randomRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard !runtimeRangeIsEmpty(range) else {
-            return runtimeRangeRandomError(range, outThrown)
-        }
-        return runtimeRangeRandomSample(range, randomRaw: randomRaw)
-    }
-}
-
-func runtimeUnsignedRangeRandom(
+func runtimeRangeRandom(
     _ range: RuntimeRangeBox,
     randomRaw: Int,
     outThrown: UnsafeMutablePointer<Int>?

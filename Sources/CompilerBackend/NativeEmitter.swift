@@ -17,7 +17,7 @@ final class GeneratedNameCounter {
     }
 }
 
-struct NativeEmitter {
+final class NativeEmitter {
     static let dwarfLangC99: UInt32 = 11
     static let dwarfATESigned: UInt32 = 5
 
@@ -150,6 +150,36 @@ struct NativeEmitter {
         self.linkOnceODRSymbols = linkOnceODRSymbols
         self.parallelJobs = parallelJobs
         self.maxInstructionsPerObjectPartition = maxInstructionsPerObjectPartition
+    }
+
+    private init(copying other: NativeEmitter) {
+        phaseTimer = other.phaseTimer
+        profileLinuxLLVMProcessLock = other.profileLinuxLLVMProcessLock
+        target = other.target
+        optLevel = other.optLevel
+        debugInfo = other.debugInfo
+        bindings = other.bindings
+        reusableContext = other.reusableContext
+        module = other.module
+        declaredGlobalsBySymbol = other.declaredGlobalsBySymbol
+        importedGlobalReferenceCandidates = other.importedGlobalReferenceCandidates
+        threadLocalGCGlobalSymbols = other.threadLocalGCGlobalSymbols
+        interner = other.interner
+        moduleName = other.moduleName
+        typeSystem = other.typeSystem
+        symbols = other.symbols
+        externalFunctionSymbolsByLinkName = other.externalFunctionSymbolsByLinkName
+        sourceManager = other.sourceManager
+        fileFacadeNamesByFileID = other.fileFacadeNamesByFileID
+        reflectionMetadataRecords = other.reflectionMetadataRecords
+        reflectionMetadataSymbolPrefix = other.reflectionMetadataSymbolPrefix
+        linkOnceODRSymbols = other.linkOnceODRSymbols
+        parallelJobs = other.parallelJobs
+        maxInstructionsPerObjectPartition = other.maxInstructionsPerObjectPartition
+    }
+
+    func makePartitionEmitter() -> NativeEmitter {
+        NativeEmitter(copying: self)
     }
 
     static func collectRuntimeCallbackRawStringReturnSymbols(

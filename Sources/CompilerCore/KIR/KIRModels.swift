@@ -610,7 +610,7 @@ public final class KIRModule {
                 case .returnUnit, .returnValue: break
                 default: feats.insert(.hasNonTerminatedFunction)
                 }
-            } else if !function.body.isEmpty || function.params.isEmpty {
+            } else if function.params.isEmpty {
                 feats.insert(.hasNonTerminatedFunction)
             }
             for instruction in function.body {
@@ -623,9 +623,8 @@ public final class KIRModule {
                     feats.insert(.hasUnaryOp)
                 case .nullAssert:
                     feats.insert(.hasNullAssert)
-                case let .call(_, callee, _, _, _, _, _, _):
-                    callees.insert(callee)
-                case let .virtualCall(_, callee, _, _, _, _, _, _):
+                case let .call(_, callee, _, _, _, _, _, _),
+                     let .virtualCall(_, callee, _, _, _, _, _, _):
                     callees.insert(callee)
                 default:
                     break

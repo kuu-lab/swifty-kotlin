@@ -108,7 +108,7 @@ extension JVMKotlinClassMetadata {
         }
         let typeAliases = try message.messages(isClass ? 11 : 5).compactMap { alias -> JVMKotlinTypeAliasInfo? in
             let name = try decoder.name(alias.integer(2))
-            guard JVMProgramBuilder.isIdentifier(name) else { return nil }
+            guard JVMPortableIdentifier.accepts(name) else { return nil }
             let typeParameters = try alias.messages(3).map(decoder.typeParameter)
             let underlyingType = try decoder.type(alias, field: 4, indexField: 5)
             let expandedType = try decoder.type(alias, field: 6, indexField: 7)
@@ -324,7 +324,7 @@ private struct JVMKotlinMetadataTypes {
             if qualified.hasPrefix(functionPrefix), Int(qualified.dropFirst(functionPrefix.count)) != nil,
                args.allSatisfy({ $0.type != nil }), let result = args.last?.type {
                 let extensionType = try message.messages(100).contains { try name($0.integer(1)) == "kotlin/ExtensionFunctionType" }
-                let composable = try message.messages(100).contains { try name($0.integer(1)) == "androidx/compose/runtime/Composable" }
+                let composable = try message.messages(100).contains { try name($0.integer(1)) == ComposePlugin.jvmComposableBinaryName }
                 var parameters = args.dropLast().compactMap(\.type)
                 var contextCount = 0
                 for annotation in try message.messages(100) where try name(annotation.integer(1)) == "kotlin/ContextFunctionTypeParams" {

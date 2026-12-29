@@ -81,21 +81,9 @@ extension ExprLowerer {
             sema: sema
         )
         {
-            let exceptionType: TypeID = if let symbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"), interner.intern("KotlinNothingValueException"),
-            ]) {
-                sema.types.make(.classType(ClassType(classSymbol: symbol)))
-            } else {
-                sema.types.anyType
+            emitNothingValueException(sema: sema, arena: arena, interner: interner) {
+                instructions.append($0)
             }
-            let exception = arena.appendTemporary(type: exceptionType)
-            instructions.append(.call(
-                callee: interner.intern("__kk_kotlin_nothing_value_exception_new"),
-                arguments: [],
-                result: exception,
-                canThrow: false
-            ))
-            instructions.append(.rethrow(value: exception))
         }
         if let targetType = sema.bindings.platformNullAssertionTypes[exprID] {
             let checked = arena.appendTemporary(type: targetType)
@@ -164,6 +152,26 @@ extension ExprLowerer {
             driver.ctx.recordPowerAssertCapturedValue(exprID: exprID, value: capturedValue)
         }
         return value
+    }
+
+    func emitNothingValueException(
+        sema: SemaModule, arena: KIRArena, interner: StringInterner, append: (KIRInstruction) -> Void
+    ) {
+        let exceptionType: TypeID = if let symbol = sema.symbols.lookup(fqName: [
+            interner.intern("kotlin"), interner.intern("KotlinNothingValueException"),
+        ]) {
+            sema.types.make(.classType(ClassType(classSymbol: symbol)))
+        } else {
+            sema.types.anyType
+        }
+        let exception = arena.appendTemporary(type: exceptionType)
+        append(.call(
+            callee: interner.intern("__kk_kotlin_nothing_value_exception_new"),
+            arguments: [],
+            result: exception,
+            canThrow: false
+        ))
+        append(.rethrow(value: exception))
     }
 
     private func nonNullNothingResultType(

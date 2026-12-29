@@ -6,8 +6,7 @@ import Testing
 struct IndexedGetExtensionApplicabilityTests {
     @Test
     func projectedMapLookupRejectsUnrelatedKeys() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         for (index, source) in [
@@ -28,8 +27,7 @@ struct IndexedGetExtensionApplicabilityTests {
 
     @Test
     func importedUserOperatorRequiresLexicalImport() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let api = directory.appendingPathComponent("api.kt").path

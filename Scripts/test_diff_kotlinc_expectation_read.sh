@@ -8,9 +8,7 @@ trap 'rm -rf "$repo"' EXIT
 mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/stdlib.kklib"
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-printf 'mock' > "$repo/jar/HelloKt.class" # Java execution is mocked below.
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 export REAL_GREP="$(command -v grep)" REAL_SED="$(command -v sed)" PATH="$repo/bin:$PATH"
 export MOCK_JAR="$repo/mock.jar" TRACE="$repo/calls" SED_COUNT="$repo/sed-count"
 export PARITY_COMPAT_TRACE="$repo/parity-compat-count"
@@ -100,18 +98,8 @@ for marker in xfail exit stderr parity parity-count; do
     rc=0
     run > "$repo/out" 2> "$repo/err" || rc=$?
     export FAIL_READ=0
-    if [[ ${1:-} == old-witness ]]; then
-        if [[ "$marker" == parity-count ]]; then
-            # Existing count mismatch rejects this particular empty grep result.
-            [[ "$rc" != 0 ]]
-        else
-            [[ "$rc" == 0 && "$(cat "$TRACE")" == $'stock\ncandidate' ]]
-            grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-        fi
-    else
-        [[ "$rc" == 1 && ! -s "$TRACE" ]]
-        grep -F "could not read $expected marker" "$repo/out" "$repo/err"
-    fi
+    [[ "$rc" == 1 && ! -s "$TRACE" ]]
+    grep -F "could not read $expected marker" "$repo/out" "$repo/err"
 done
 # Every XFAIL declaration must be a single tracked header with a reason.
 # A late declaration must not silently turn a stale XFAIL into ordinary PASS.

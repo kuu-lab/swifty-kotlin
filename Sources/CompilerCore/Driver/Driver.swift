@@ -15,7 +15,6 @@ public final class CompilerDriver {
     /// ready instead of paying for it after Codegen. Must not block, throw, or
     /// trigger expensive builds; failures are left for the real phase to report.
     private let backendPrefetch: @Sendable (CompilerOptions) -> Void
-    private var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
 
     public init(
         backendPhases: @escaping @Sendable () -> [CompilerPhase] = { [] },
@@ -38,10 +37,12 @@ public final class CompilerDriver {
 
     /// Both frontend entry points build the same phase sequence. Only the full
     /// Native path continues from Sema into KIR construction and lowering.
-    func makeFrontendPhases(emit: EmitMode, includeNativeLowering: Bool) -> [CompilerPhase] {
+    func makeFrontendPhases(
+        emit: EmitMode, includeNativeLowering: Bool, allowsJVMClasspathCache: Bool = false
+    ) -> [CompilerPhase] {
         var phases: [CompilerPhase] = [LoadSourcesPhase()]
         if emit.isJVM {
-            phases.append(jvmPhaseProvider.makePreparationPhase())
+            phases.append(jvmPhaseProvider.makePreparationPhase(allowsJVMClasspathCache))
         }
         phases += [
             LexPhase(),
@@ -69,9 +70,7 @@ public final class CompilerDriver {
     }
 
     package func enableJVMClasspathCache() {
-        if jvmClasspathArchiveCache == nil {
-            jvmClasspathArchiveCache = JVMClasspathArchiveCache()
-        }
+        jvmPhaseProvider.enableClasspathCache(.perDriver)
     }
 
     /// Android Java sources compile before Sema against the `-include-runtime`
@@ -82,9 +81,7 @@ public final class CompilerDriver {
     }
 
     func runForTesting(options: CompilerOptions) -> (exitCode: Int, diagnostics: [Diagnostic]) {
-        if jvmClasspathArchiveCache == nil {
-            jvmClasspathArchiveCache = .shared
-        }
+        jvmPhaseProvider.enableClasspathCache(.sharedTesting)
         return runInternal(options: options, printDiagnostics: false)
     }
 
@@ -156,7 +153,9 @@ public final class CompilerDriver {
         }
 
         let earlyBackend = backendPhasesForJavaSources(options)
-        let phases = makeFrontendPhases(emit: options.emit, includeNativeLowering: true)
+        let phases = makeFrontendPhases(
+            emit: options.emit, includeNativeLowering: true, allowsJVMClasspathCache: true
+        )
 
         executePhases(ctx: ctx, phases: phases, incrementalEnabled: prepared.incrementalEnabled)
 
@@ -292,7 +291,6 @@ public final class CompilerDriver {
             diagnostics: DiagnosticEngine(),
             interner: KklibSemaSession.makeInterner(options: options) ?? StringInterner()
         )
-        context.jvmClasspathArchiveCache = jvmClasspathArchiveCache
 
         let timePhasesEnabled = options.frontendFlags.contains("time-phases")
         if timePhasesEnabled {

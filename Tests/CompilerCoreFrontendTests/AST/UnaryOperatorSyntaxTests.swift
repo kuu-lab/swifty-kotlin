@@ -18,12 +18,7 @@ struct ConsecutiveIncDecParsingTests {
     ])
     func rejectsStrayIncrementDecrementAfterExpression(_ source: String) {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -38,12 +33,7 @@ struct ConsecutiveIncDecParsingTests {
     ])
     func rejectsPrefixIncDecWithNonVariableOperand(_ source: String) {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -66,12 +56,7 @@ struct ConsecutiveIncDecParsingTests {
     ])
     func acceptsValidIncDecForms(_ source: String) {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         #expect(parser.current() == nil)
@@ -116,12 +101,7 @@ struct PrefixBangBangParsingTests {
     func parsesPrefixNotForms(_ source: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
 
         #expect(parser.parse() != nil)
         #expect(parser.current() == nil)
@@ -132,12 +112,7 @@ struct PrefixBangBangParsingTests {
     func adjacentPrefixNotIsTwoUnaryOperators() throws {
         let lexed = lex("!!true")
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
 
         let expression = try #require(parser.parse())
         guard case let .unaryExpr(.not, inner, outerRange) = arena.expr(expression),
@@ -162,12 +137,7 @@ struct PrefixBangBangParsingTests {
     func postfixBangBangRemainsNullAssertion() throws {
         let lexed = lex("value!!")
         let arena = ASTArena()
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: arena,
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed, arena: arena)
 
         let expression = try #require(parser.parse())
         guard case let .nullAssert(operand, range) = arena.expr(expression),
@@ -193,12 +163,7 @@ struct AdjacentBangBangIsInParsingTests {
     ])
     func rejectsBangBangAdjacentToNegatedOperator(_ source: String) {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -215,12 +180,7 @@ struct AdjacentBangBangIsInParsingTests {
     ])
     func acceptsNullAssertionSeparatedFromNegatedOperator(_ source: String) {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         #expect(parser.current() == nil)
@@ -252,12 +212,7 @@ struct QuestionMarkExpressionParsingTests {
     ])
     func rejectsBareQuestionMarkAfterExpression(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -274,12 +229,7 @@ struct QuestionMarkExpressionParsingTests {
     ])
     func rejectsLeadingQuestionMark(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() == nil)
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
@@ -299,12 +249,7 @@ struct QuestionMarkExpressionParsingTests {
     ])
     func acceptsLegalQuestionMarkForms(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)

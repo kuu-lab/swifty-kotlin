@@ -23,6 +23,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register": 14,
         "__kk_kcallable_register_return_type": 15,
         "__kk_kcallable_register_annotation_factory": 16,
+        "__kk_kcallable_set_visibility": 19,
     ]
 
     static let wasiClockBridgeArities = [
@@ -206,7 +207,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_elem_eq",
         "kk_any_member_hashCode",
         "kk_any_member_equals",
-        "kk_any_member_to_string",
+        "kk_any_member_to_string", "__kk_any_member_to_string_throwing",
         "__kk_wasm_identity_eq",
         "__kk_wasm_identity_hash",
         "__kk_wasm_obj_to_string",
@@ -311,6 +312,7 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_register",
         "__kk_kcallable_register_return_type",
         "__kk_kcallable_register_annotation_factory",
+        "__kk_kcallable_set_visibility",
         "kk_enum_box_ordinal",
         "kk_enum_register_values",
         "kk_enum_values_for_token",
@@ -588,6 +590,7 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers: [String: Int] = [
         "$__kk_wasm_trunc_remainder": 2,
+        "__kk_ktypeprojection_create_checked": 2,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
@@ -890,7 +893,6 @@ enum WasmRuntimeHelpers {
             emitTokenRegisterBody(&code, ctx: ctx, kind: kind, argumentCount: argumentCount)
             return finish(code: &code, extraLocals: 0)
         }
-        let extraLocals: Int
         if let mask = kfunctionModifierFlagMasks[name] {
             guard argumentCount == 1 else { return nil }
             emitKFunctionModifierFlagBody(&code, ctx: ctx, mask: mask)
@@ -912,6 +914,46 @@ enum WasmRuntimeHelpers {
                                     argumentCount: argumentCount)
             return finish(code: &code, extraLocals: 7)
         }
+        let groups: [EmittedBodyGroup] = [
+            emittedAllocationAndArrayBody,
+            emittedInputAndObjectModelBody,
+            emittedTextAndListBody,
+            emittedHashedCollectionBody,
+            emittedTimeReflectionAndAtomicBody,
+            emittedLazyResultAndRangeBody,
+            emittedNumericBody,
+            emittedStringAndCharBody,
+            emittedAggregateAndRenderingBody,
+        ]
+        for group in groups {
+            var isHandled = true
+            let body = group(name, &code, argumentCount, ctx, &failureReason, &isHandled)
+            if isHandled { return body }
+        }
+        if let mode = iterCollectModes[name] {
+            emitIterCollectBody(&code, ctx: ctx, mode: mode, argumentCount: argumentCount)
+            return finish(code: &code, extraLocals: 8)
+        }
+        if let mode = iterScalarModes[name] {
+            emitIterScalarBody(&code, ctx: ctx, mode: mode, argumentCount: argumentCount)
+            return finish(code: &code, extraLocals: 4)
+        }
+        return emittedThrowableBody(for: name, argumentCount: argumentCount, context: ctx)
+    }
+
+    private typealias EmittedBodyGroup = (
+        String, inout WasmCode, Int, WasmModuleContext, inout WasmStubReason, inout Bool
+    ) -> [UInt8]?
+
+    private static func emittedAllocationAndArrayBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
         switch name {
         case "$__kk_wasm_alloc":
             extraLocals = 5
@@ -1114,16 +1156,16 @@ enum WasmRuntimeHelpers {
         // The Native Float carrier is zero-extended IEEE binary32 bits;
         // Double carries all binary64 bits. No floating operation is needed:
         // preserving the word also preserves signed zero and NaN payloads.
-        case "kk_native_byteArray_getFloatAt":
+        case "kk_native_byteArray_getFloatAt", "kk_native_byteArray_getUIntAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: false)
-        case "kk_native_byteArray_setFloatAt":
+        case "kk_native_byteArray_setFloatAt", "kk_native_byteArray_setUIntAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: true)
-        case "kk_native_byteArray_getDoubleAt":
+        case "kk_native_byteArray_getDoubleAt", "kk_native_byteArray_getULongAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: false)
-        case "kk_native_byteArray_setDoubleAt":
+        case "kk_native_byteArray_setDoubleAt", "kk_native_byteArray_setULongAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: true)
         case "kk_native_byteArray_getByteAt":
@@ -1156,28 +1198,10 @@ enum WasmRuntimeHelpers {
         case "kk_native_byteArray_setUByteAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: false, store: true)
-        case "kk_native_byteArray_getUShortAt":
+        case "kk_native_byteArray_getUShortAt", "kk_native_byteArray_getCharAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
-        case "kk_native_byteArray_setUShortAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
-        case "kk_native_byteArray_getUIntAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: false)
-        case "kk_native_byteArray_setUIntAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: true)
-        case "kk_native_byteArray_getULongAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: false)
-        case "kk_native_byteArray_setULongAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: true)
-        case "kk_native_byteArray_getCharAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
-        case "kk_native_byteArray_setCharAt":
+        case "kk_native_byteArray_setUShortAt", "kk_native_byteArray_setCharAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
         case "__kk_wasm_int_array_first_or_null", "__kk_wasm_int_array_last_or_null",
@@ -1214,6 +1238,23 @@ enum WasmRuntimeHelpers {
              "__kk_uLongArray_size":
             extraLocals = 0
             emitLoadMetaBody(&code)
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedInputAndObjectModelBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "__kk_bytearrayinputstream_new":
             extraLocals = 3
             emitByteInputNewBody(&code, ctx: ctx, name: name)
@@ -1356,6 +1397,23 @@ enum WasmRuntimeHelpers {
         case "kk_array_tag_type":
             extraLocals = 0
             emitArrayTagTypeBody(&code)
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedTextAndListBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "__kk_string_writer_new_default":
             extraLocals = 2
             emitStringWriterNewBody(&code, ctx: ctx, defaultCapacity: true)
@@ -1643,6 +1701,23 @@ enum WasmRuntimeHelpers {
             code.u(0)
             code.u(0)
             code.i64Const(0)
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedHashedCollectionBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "__kk_set_iterator_checked":
             extraLocals = 1
             emitCheckedSetIteratorBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1692,6 +1767,12 @@ enum WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
         case "kk_any_member_to_string":
             extraLocals = 0
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_obj_to_string", 1)
+        case "__kk_any_member_to_string_throwing":
+            extraLocals = 0
+            code.i64Const(0)
+            code.globalSet(ctx.thrownGlobal)
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_obj_to_string", 1)
         case "__kk_wasm_identity_eq":
@@ -2024,6 +2105,23 @@ enum WasmRuntimeHelpers {
             extraLocals = 0
             emitInstantReceiverGuard(&code, ctx: ctx, receiver: 0)
             emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedTimeReflectionAndAtomicBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "kk_instant_from_epoch_seconds":
             extraLocals = 3
             emitInstantFromEpochSecondsBody(&code, ctx: ctx)
@@ -2360,6 +2458,23 @@ enum WasmRuntimeHelpers {
              "__kk_atomic_int_array_addAndFetch":
             extraLocals = 3
             emitAtomicArrayAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount, word: .int32)
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedLazyResultAndRangeBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "kk_lazy_new":
             if argumentCount >= 6 {
                 extraLocals = 0
@@ -2893,6 +3008,23 @@ enum WasmRuntimeHelpers {
             code.elseBranch()
             code.localGet(0)
             code.end()
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedNumericBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
              "__kk_wasm_box_float":
             extraLocals = 1
@@ -3124,6 +3256,23 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_format_double", "__kk_wasm_format_float":
             extraLocals = 6
             emitFormatFpBody(&code, ctx: ctx, isFloat: name.hasSuffix("float"))
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedStringAndCharBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "__kk_wasm_string_upper", "__kk_wasm_string_lower",
              "kk_string_lowercase", "kk_string_uppercase":
             extraLocals = 6
@@ -3359,6 +3508,23 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_prim_array_sort", "stableSortImpl":
             extraLocals = 5
             emitPrimArraySortBody(&code, argumentCount: argumentCount)
+        default:
+            isHandled = false
+            return nil
+        }
+        return finish(code: &code, extraLocals: extraLocals)
+    }
+
+    private static func emittedAggregateAndRenderingBody(
+        _ name: String,
+        _ code: inout WasmCode,
+        argumentCount: Int,
+        context ctx: WasmModuleContext,
+        failureReason: inout WasmStubReason,
+        isHandled: inout Bool
+    ) -> [UInt8]? {
+        let extraLocals: Int
+        switch name {
         case "kk_min_float", "kk_max_float", "kk_min_double", "kk_max_double":
             extraLocals = 0
             emitPrimitiveFloatingExtremumBody(
@@ -3587,15 +3753,8 @@ enum WasmRuntimeHelpers {
             emitErrorTodoBody(&code, ctx: ctx, todo: name == "__kk_wasm_todo",
                               argumentCount: argumentCount)
         default:
-            if let mode = iterCollectModes[name] {
-                extraLocals = 8
-                emitIterCollectBody(&code, ctx: ctx, mode: mode, argumentCount: argumentCount)
-            } else if let mode = iterScalarModes[name] {
-                extraLocals = 4
-                emitIterScalarBody(&code, ctx: ctx, mode: mode, argumentCount: argumentCount)
-            } else {
-                return emittedThrowableBody(for: name, argumentCount: argumentCount, context: ctx)
-            }
+            isHandled = false
+            return nil
         }
         return finish(code: &code, extraLocals: extraLocals)
     }

@@ -146,8 +146,7 @@ struct CodegenPhaseTimingTests {
         let mode = try #require(EmitMode(rawValue: modeName))
         let optimization = try #require(OptimizationLevel(rawValue: optimizationValue))
         try withTemporaryFile(contents: "fun answer(): Int = 42") { sourcePath in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
             let outputPath = directory.appendingPathComponent("output").path
             let ctx = CompilationContext(
@@ -206,8 +205,7 @@ struct CodegenPhaseTimingTests {
 
     @Test
     func runtimeProjectionPreservesImportedLibraryRecords() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         func context(source: String, name: String, emit: EmitMode, searchPaths: [String] = []) throws -> CompilationContext {
             let sourcePath = directory.appendingPathComponent(name + ".kt").path

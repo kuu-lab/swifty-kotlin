@@ -398,7 +398,7 @@ public func __kk_file_readText(
         do {
             if charsetTag == CharsetTag.utf8.rawValue {
                 let bytes = try Data(contentsOf: URL(fileURLWithPath: file.path))
-                let content = String(validating: bytes, as: UTF8.self) ?? runtimeDecodeJavaCharsetUTF8(Array(bytes))
+                let content = runtimeValidatedUTF8String(bytes) ?? runtimeDecodeJavaCharsetUTF8(Array(bytes))
                 return runtimeMakeUTF8StringRaw(content)
             }
             let content = try String(contentsOfFile: file.path, encoding: outputStreamEncoding(for: charsetTag))

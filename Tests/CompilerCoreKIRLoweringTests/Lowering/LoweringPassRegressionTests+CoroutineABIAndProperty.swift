@@ -5,6 +5,18 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
+    private func makeCoroutineABIFixture(
+        mainFn: KIRFunction, suspendFn: KIRFunction, arena: KIRArena
+    ) -> (KIRDeclID, KIRModule) {
+        let mainID = arena.appendDecl(.function(mainFn))
+        _ = arena.appendDecl(.function(suspendFn))
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
+            arena: arena
+        )
+        return (mainID, module)
+    }
+
     @Test
     func testCoroutineLoweringPreservesDeclaredZeroArgumentYield() throws {
         let source = """
@@ -133,12 +145,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "LauncherArgTest")
 
@@ -206,12 +213,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "LauncherZeroArgTest")
 
@@ -388,12 +390,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "CreateCoroutineUninterceptedNoReceiverTest")
 
@@ -446,12 +443,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "CreateCoroutineNoReceiverTest")
 
@@ -503,12 +495,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "CreateCoroutineUninterceptedWithReceiverTest")
 
@@ -560,12 +547,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "StartCoroutineUninterceptedTest")
 
@@ -617,12 +599,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "StartCoroutineUninterceptedReceiverTest")
 
@@ -671,12 +648,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "StartCoroutineNoReceiverTest")
 
@@ -729,12 +701,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "StartCoroutineReceiverTest")
 
@@ -990,12 +957,7 @@ extension LoweringPassRegressionTests {
             hasClosureParam: hasClosureParam
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "ProduceValueEnvTest")
 
@@ -1080,12 +1042,7 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
-        let mainID = arena.appendDecl(.function(mainFn))
-        _ = arena.appendDecl(.function(suspendFn))
-        let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])],
-            arena: arena
-        )
+        let (mainID, module) = makeCoroutineABIFixture(mainFn: mainFn, suspendFn: suspendFn, arena: arena)
 
         let ctx = try runLowering(module: module, interner: interner, moduleName: "ProduceValueOpaqueTest")
 
