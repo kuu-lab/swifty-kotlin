@@ -729,6 +729,11 @@ extension CallTypeChecker {
             // package-parented pseudo-member, resolve through the ordinary
             // extension path instead; it yields the same candidates when
             // nothing nearer applies.
+            let hasLexicalAggregateCallback = hasLexicalAggregateCallbackCandidate(
+                named: request.calleeName, knownNames: request.knownNames,
+                receiverType: memberLookupType, args: request.args,
+                range: request.range, ctx: request.ctx, locals: locals
+            )
             let effectiveMemberCandidates: [SymbolID] = {
                 let primitiveProbePackages: [[InternedString]] = [
                     [request.knownNames.kotlin],
@@ -746,8 +751,15 @@ extension CallTypeChecker {
                     // the receiver used as its semantic parent after import.
                     // Primitive-array registry entries are also actual
                     // extension declarations, not receiver members.
+                    // These aggregate compatibility entries do not declare
+                    // real receiver members. A visible user extension must
+                    // be considered by ordinary scoped applicability.
+                    let isAggregateCompatibilityEntry = hasLexicalAggregateCallback
+                        && (isScopeExtensionCandidate(candidate, ctx: request.ctx)
+                            || request.sema.symbols.isSyntheticStubSymbol(candidate))
                     return primitiveArraySourceCandidates.contains(candidate)
                         || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
+                        || isAggregateCompatibilityEntry
                 }
                 // A deprecated HIDDEN member cannot shadow a visible extension.
                 // Keep it when no extension applies so a standalone use still

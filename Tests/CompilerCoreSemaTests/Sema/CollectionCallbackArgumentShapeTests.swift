@@ -4,6 +4,86 @@ import Testing
 
 @Suite
 struct CollectionCallbackArgumentShapeTests {
+    @Test
+    func localAggregateExtensionsOwnTypedAndContextualCallbacks() throws {
+        let receivers = ["List", "MutableList", "Set", "MutableSet",
+                         "Collection", "MutableCollection", "Iterable", "Sequence"]
+        let probes = receivers.map { receiver in
+            """
+            fun probe\(receiver)(r: \(receiver)<Int>, p: (Int) -> Boolean, f: (Int) -> Int) {
+                fun \(receiver)<Int>.count(predicate: (Int) -> Boolean): String = "own"
+                fun \(receiver)<Int>.sumOf(selector: (Int) -> Int): String = "own"
+                val a = r.count(p)
+                val b = r.count { it > 0 }
+                val c = r.sumOf(f)
+                val d = r.sumOf { it }
+            }
+            """
+        }.joined(separator: "\n")
+        let ordinarySource = """
+
+        fun ordinary(values: List<Int>, p: (Int) -> Boolean, f: (Int) -> Int) {
+            fun List<Int>.count(word: String): String = word
+            fun List<Int>.sumOf(word: String): String = word
+            val a: Int = values.count(p)
+            val b: Int = values.count { it > 0 }
+            val c: Int = values.sumOf(f)
+            val d: Int = values.sumOf { it }
+        }
+        """
+        let ctx = try semaContext(from: probes + ordinarySource, includeStdlib: true)
+        // An inapplicable scalar-only lexical function also cannot suppress
+        // the existing no-stdlib aggregate compatibility path.
+        _ = try semaContext(from: ordinarySource + """
+
+        fun wrongCallbackType(values: List<Int>, p: (Int) -> Boolean, f: (Int) -> Int) {
+            fun List<Int>.count(p: (String) -> Boolean): String = "own"
+            fun List<Int>.sumOf(p: (String) -> Int): String = "own"
+            val a: Int = values.count(p)
+            val b: Int = values.sumOf(f)
+        }
+        fun wrongCallbackArity(values: List<Int>) {
+            fun List<Int>.count(p: (Int, Int) -> Boolean): String = "own"
+            fun List<Int>.sumOf(p: (Int, Int) -> Int): String = "own"
+            val a: Int = values.count { it > 0 }
+            val b: Int = values.sumOf { it }
+        }
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let user = try #require(ctx.sourceManager.fileIDs().first {
+            ctx.sourceManager.origin(of: $0) == .user
+        })
+        let names = ["count", "sumOf"]
+        let calls = names.flatMap {
+            memberCallExprIDs(named: $0, in: ast, interner: ctx.interner)
+        }.filter { isUserSourceExpr($0, in: ctx) }
+        var lexicalCalls = 0
+        var ordinaryCalls = 0
+        for id in calls {
+            guard case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(id),
+                  case let .nameRef(name, _) = ast.arena.expr(receiver)
+            else { continue }
+            if ctx.interner.resolve(name) == "r" {
+                lexicalCalls += 1
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                #expect(binding.parameterMapping == [0: 0])
+                let target = try #require(sema.symbols.symbol(binding.chosenCallee))
+                #expect(target.declSite?.start.file == user)
+                #expect(target.flags.contains(.localFunction))
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            } else if ctx.interner.resolve(name) == "values" {
+                ordinaryCalls += 1
+                if let binding = sema.bindings.callBinding(for: id) {
+                    #expect(sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file != user)
+                }
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+            }
+        }
+        #expect(lexicalCalls == 32)
+        #expect(ordinaryCalls == 4)
+    }
+
     @Test(arguments: [
         "listOf(1,2).count(1)", "listOf(1,2).count(1,2)",
         "listOf(1,2).forEach(1)", "listOf(1,2).forEach()",

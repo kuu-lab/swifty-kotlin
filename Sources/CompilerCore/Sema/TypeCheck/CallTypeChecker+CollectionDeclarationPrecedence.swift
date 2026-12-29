@@ -70,6 +70,20 @@ extension CallTypeChecker {
         guard candidates.contains(where: { request.sema.symbols.isSourceBackedSymbol($0) }) else {
             return false
         }
+        // A lexical aggregate extension in the already-selected candidate
+        // tier owns its parameters and result, even for a contextual lambda.
+        if (request.calleeName == request.knownNames.count || request.calleeName == request.knownNames.sumOf),
+           candidates.contains(where: { candidate in
+               guard let symbol = request.sema.symbols.symbol(candidate),
+                     isScopeExtensionCandidate(candidate, ctx: request.ctx) || symbol.flags.contains(.localFunction),
+                     request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
+                     let site = symbol.declSite,
+                     driver.sourceManager?.origin(of: site.start.file) == .user
+               else { return false }
+               return !request.sema.symbols.isSyntheticStubSymbol(candidate)
+           }) {
+            return true
+        }
         if (request.calleeName == request.knownNames.sortBy
             || request.calleeName == request.knownNames.sortByDescending),
            isNominalMutableListForSelectorSort(

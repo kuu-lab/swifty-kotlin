@@ -319,6 +319,18 @@ extension CallTypeChecker {
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
+        // Aggregate selector/predicate inference cannot select a default
+        // library overload once a nearer declaration owns the call shape.
+        // Use ordinary applicability to contextualize the callback and
+        // decide whether the user extension or the stdlib overload wins.
+        if isCollectionHOF,
+           hasLexicalAggregateCallbackCandidate(
+               named: request.calleeName, knownNames: request.knownNames, receiverType: receiverType, args: request.args,
+               range: request.range, ctx: request.ctx, locals: locals
+           )
+        {
+            return nil
+        }
         if isCollectionHOF, hasApplicableScopedCollectionExtension(
             callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
             safeCall: request.safeCall, ctx: request.ctx, locals: locals
@@ -409,13 +421,28 @@ extension CallTypeChecker {
         return nil
     }
 
+    func hasLexicalAggregateCallbackCandidate(
+        named calleeName: InternedString, knownNames: KnownCompilerNames,
+        receiverType: TypeID, args: [CallArgument], range: SourceRange,
+        ctx: TypeInferenceContext, locals: LocalBindings
+    ) -> Bool {
+        guard args.count == 1,
+              calleeName == knownNames.count || calleeName == knownNames.sumOf
+        else { return false }
+        return hasUserDefinedCollectionExtensionCandidate(
+            named: calleeName, receiverType: receiverType, args: args,
+            range: range, ctx: ctx, locals: locals, requiresCallbackParameter: true
+        )
+    }
+
     private func hasUserDefinedCollectionExtensionCandidate(
         named calleeName: InternedString,
         receiverType: TypeID,
         args: [CallArgument],
         range: SourceRange,
         ctx: TypeInferenceContext,
-        locals: LocalBindings
+        locals: LocalBindings,
+        requiresCallbackParameter: Bool = false
     ) -> Bool {
         let sema = ctx.sema
         var scopedCandidates = ctx.scope.lookupMergingChain(calleeName)
@@ -429,9 +456,42 @@ extension CallTypeChecker {
                   !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
-                  parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx) != nil
+                  let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
             else {
                 return false
+            }
+            if requiresCallbackParameter {
+                // A scalar-only local overload with the same arity must not
+                // disable legacy inference for a real selector/predicate.
+                guard let parameterIndex = mapping[0],
+                      signature.parameterTypes.indices.contains(parameterIndex)
+                else { return false }
+                let parameterType = sema.types.makeNonNullable(signature.parameterTypes[parameterIndex])
+                guard case let .functionType(function) = sema.types.kind(of: parameterType)
+                else { return false }
+                let argument = args[0].expr
+                switch ctx.ast.arena.expr(argument) {
+                case let .lambdaLiteral(parameters, _, _, _):
+                    guard parameters.isEmpty ? function.params.count <= 1
+                        : parameters.count == function.params.count
+                    else { return false }
+                case let .nameRef(name, _):
+                    // Known typed callbacks can reject an unrelated lexical
+                    // signature without speculative inference. Generic
+                    // parameters and conversions still belong to the solver.
+                    if let actual = locals[name]?.type ?? sema.bindings.exprType(for: argument),
+                       actual != sema.types.errorType, actual != sema.types.anyType,
+                       !sema.types.typeContainsAnyTypeParam(parameterType),
+                       !sema.types.typeContainsAnyTypeParam(actual),
+                       !sema.types.isSubtype(actual, signature.parameterTypes[parameterIndex]),
+                       sema.types.functionArgumentConversionType(
+                           from: actual, to: signature.parameterTypes[parameterIndex]
+                       ) == nil {
+                        return false
+                    }
+                default:
+                    break
+                }
             }
             return extensionSyntheticFallbackReceiverMatches(
                 callSiteReceiver: sema.types.makeNonNullable(receiverType),

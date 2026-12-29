@@ -492,6 +492,65 @@ private class ObservedQuantifierList<T>(
     }
 }
 
+private fun caseLexicalAggregateExtensions() {
+    val p: (Int) -> Boolean = { it > 0 }
+    val f: (Int) -> Int = { it }
+    run {
+        fun List<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun List<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: List<Int> = listOf(1, 2)
+        println("List " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun MutableList<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun MutableList<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: MutableList<Int> = mutableListOf(1, 2)
+        println("MutableList " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Set<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Set<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Set<Int> = setOf(1, 2)
+        println("Set " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun MutableSet<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun MutableSet<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: MutableSet<Int> = mutableSetOf(1, 2)
+        println("MutableSet " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Collection<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Collection<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Collection<Int> = listOf(1, 2)
+        println("Collection " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun MutableCollection<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun MutableCollection<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: MutableCollection<Int> = mutableListOf(1, 2)
+        println("MutableCollection " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Iterable<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Iterable<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Iterable<Int> = listOf(1, 2)
+        println("Iterable " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun Sequence<Int>.count(p: (Int) -> Boolean): String = "own"
+        fun Sequence<Int>.sumOf(p: (Int) -> Int): String = "own"
+        val r: Sequence<Int> = sequenceOf(1, 2)
+        println("Sequence " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+    run {
+        fun List<Int>.count(word: String): String = word
+        fun List<Int>.sumOf(word: String): String = word
+        val r: List<Int> = listOf(1, 2)
+        println("ordinary " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+    }
+}
+
 private fun caseCodegenListAnyNoneCountUseSourceImplementation() {
     val nums = listOf(1, 2, 3)
     println(nums.any())
@@ -11220,6 +11279,8 @@ fun main() {
     caseFirstNotNullOfDeclaredTransforms()
     println("[codegen_list_any_none_count_use_source_implementation]")
     caseCodegenListAnyNoneCountUseSourceImplementation()
+    println("[lexical_aggregate_extensions]")
+    caseLexicalAggregateExtensions()
     println("[codegen_mutable_list_sort_by_descending_mutates_primitive_and_object_selector_lists_in_place]")
     caseCodegenMutableListSortByDescendingMutatesPrimitiveAndObjectSelectorListsInPlace()
     println("[codegen_mutable_list_sort_by_mutates_primitive_and_object_selector_lists_in_place]")
