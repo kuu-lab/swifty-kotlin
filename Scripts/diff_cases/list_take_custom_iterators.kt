@@ -23,7 +23,6 @@ class Rerouted : ArrayList<Int>() {
 fun main() {
     val rerouted = Rerouted()
     for (value in 0 until 4) rerouted.add(value)
-    println(rerouted.take(2))
     println(rerouted.takeLast(2))
     val plain = mutableListOf(1, 2, 3, 4, 5)
     val taken = plain.take(3)
