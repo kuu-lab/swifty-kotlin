@@ -241,12 +241,42 @@ struct CoroutineScopeSourceMigrationTests {
     }
 
     @Test
+    func receiverlessCoroutineIsActiveIsNotInvented() throws {
+        let ctx = makeContextFromSource("""
+            import kotlinx.coroutines.*
+            fun outside(): Boolean = isActive
+            fun CoroutineScope.inside(): Boolean = isActive
+            fun local(): Boolean { val isActive = true; return isActive }
+            """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try? runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let path = try #require(ctx.options.inputs.first)
+        let references = allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+            guard case let .nameRef(name, _) = expression else { return false }
+            return name == ctx.interner.intern("isActive")
+        }
+        #expect(references.count == 3)
+        let outside = try #require(references.first)
+        #expect(sema.bindings.exprType(for: outside) == sema.types.errorType)
+        #expect(ctx.errorDiagnostics.count == 1)
+        #expect(ctx.errorDiagnostics.contains { $0.message.contains("isActive") })
+        #expect(sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "isActive"].map(ctx.interner.intern)).isEmpty)
+        let scopeProperty = try #require(sema.symbols.lookup(fqName: ["kotlinx", "coroutines", "CoroutineScope", "isActive"].map(ctx.interner.intern)))
+        #expect(references.dropFirst().contains { sema.bindings.identifierSymbol(for: $0) == scopeProperty })
+        #expect(references.dropFirst().allSatisfy { sema.bindings.exprType(for: $0) == sema.types.booleanType })
+    }
+
+    @Test
     func factoriesAndHelpersUseBundledDeclarations() throws {
         let ctx = try semaContext(from: """
+        import kotlin.coroutines.CoroutineContext
         import kotlin.coroutines.EmptyCoroutineContext
         import kotlinx.coroutines.*
 
         fun CoroutineScope.implicitEnsureActive() { ensureActive() }
+        fun CoroutineScope.implicitIsActive(): Boolean = isActive
+        fun CoroutineContext.implicitIsActive(): Boolean = isActive
 
         suspend fun probe() {
             val job: CompletableJob = Job()
@@ -304,9 +334,7 @@ struct CoroutineScopeSourceMigrationTests {
         #expect(sema.symbols.isSourceBackedSymbol(callee))
         #expect(sema.symbols.externalLinkName(for: callee) == nil)
 
-        let activeProperties = sema.symbols.lookupAll(fqName: package + [ctx.interner.intern("isActive")]).filter {
-            sema.symbols.extensionPropertyReceiverType(for: $0) != nil
-        }
+        let activeProperties = sema.symbols.lookupAll(fqName: package + [ctx.interner.intern("isActive")])
         #expect(activeProperties.count == 2)
         #expect(Set(activeProperties.compactMap { sema.symbols.extensionPropertyReceiverType(for: $0) }).count == 2)
         for property in activeProperties {
@@ -314,6 +342,12 @@ struct CoroutineScopeSourceMigrationTests {
             #expect(sema.symbols.extensionPropertyGetterAccessor(for: property) != nil)
             #expect(sema.symbols.externalLinkName(for: property) == nil)
         }
+        let implicitReads = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .nameRef(name, _) = expression else { return false }
+            return name == ctx.interner.intern("isActive")
+        }
+        #expect(implicitReads.count == 2)
+        #expect(Set(implicitReads.compactMap { sema.bindings.identifierSymbol(for: $0) }) == Set(activeProperties))
     }
 
     @Test
