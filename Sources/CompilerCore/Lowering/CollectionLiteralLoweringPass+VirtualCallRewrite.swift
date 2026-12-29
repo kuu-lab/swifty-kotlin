@@ -104,10 +104,10 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state
         )
 
-        if rewriteListHOFVirtualCall(
+        if rewriteListForEachVirtualCall(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, context: context,
+            origThrownResult: origThrownResult, module: module, lookup: lookup,
             state: &state,
             loweredBody: &loweredBody
         ) { return true }
@@ -137,29 +137,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             sema: context.sema, interner: context.interner,
             state: &state,
             loweredBody: &loweredBody
-        ) { return true }
-
-        return false
-    }
-
-    private func rewriteListHOFVirtualCall(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        context: VirtualCallRewriteContext,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        let module = context.module
-        let lookup = context.lookup
-        if rewriteListForEachVirtualCall(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module, lookup: lookup,
-            state: &state, loweredBody: &loweredBody
         ) { return true }
 
         return false

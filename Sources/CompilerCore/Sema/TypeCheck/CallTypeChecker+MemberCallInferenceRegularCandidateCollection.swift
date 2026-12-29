@@ -535,12 +535,6 @@ extension CallTypeChecker {
                 sema: request.sema,
                 interner: request.interner
             )
-            let legacyInstantCandidates = collectLegacyImportedInstantValueSemanticsCandidates(
-                named: request.calleeName,
-                receiverType: memberLookupType,
-                sema: request.sema,
-                interner: request.interner
-            )
             let primitiveArraySourceCandidates = collectPrimitiveArraySourceMembers(
                 named: request.calleeName,
                 receiverType: memberLookupType,
@@ -620,8 +614,6 @@ extension CallTypeChecker {
                 standardMemberCandidates = nominalRangeMembers
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
-            } else if !legacyInstantCandidates.isEmpty {
-                standardMemberCandidates = legacyInstantCandidates
             } else if !bundledStdlibCandidates.isEmpty {
                 standardMemberCandidates = bundledStdlibCandidates
             } else {

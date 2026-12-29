@@ -176,7 +176,7 @@ struct ControlFlowParenthesisRequirementTests {
                 && $0.message == "Expected parenthesized condition after '\(keyword)'."
         })
         let expectedToken = try #require(hasCurrentToken ? tokens.last : tokens.first)
-        #expect(diagnostic.range == expectedToken.range)
+        #expect(diagnostic.primaryRange == expectedToken.range)
     }
 
     @Test(arguments: [
@@ -218,7 +218,7 @@ struct ControlFlowParenthesisRequirementTests {
         let expectedToken = try #require(atClosingParenthesis
             ? tokens.last(where: { $0.kind == .symbol(.rParen) })
             : tokens.first)
-        #expect(diagnostic.range == expectedToken.range)
+        #expect(diagnostic.primaryRange == expectedToken.range)
     }
 
     @Test(arguments: [

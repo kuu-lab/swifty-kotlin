@@ -99,7 +99,7 @@ struct BundledLinkedExtensionSignatureTests {
             )))
         }
         index.insert(BundledMemberKey(ownerFQName: owner, name: i.intern("other"), arity: 0))
-        index.insertImportedStdlibSymbols(keys: [], interner: i)
+        index.insertImportedStdlibSymbols(keys: [])
         #expect(index.containsSourceLinkedConcreteExtension(signature("decode", receiver("Second"), "second_link")))
     }
 

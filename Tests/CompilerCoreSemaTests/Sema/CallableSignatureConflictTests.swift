@@ -180,9 +180,9 @@ struct CallableConflictResolutionTests {
         }
     }
 
-    @Test
-    func jvmImportedStubsCanDifferOnlyByReturnType() throws {
-        let path = "<kswiftk-jvm-import>/callable-conflict.kt"
+    @Test(arguments: [false, true])
+    func jvmImportedStubsCanDifferOnlyByReturnType(imported: Bool) throws {
+        let path = imported ? "RenamedImportedCallable.kt" : "<kswiftk-jvm-import>/callable-conflict.kt"
         let ctx = makeCompilationContext(inputs: [path], emit: .jvmJar, includeStdlib: false)
         let source = """
         class Owner {
@@ -190,9 +190,11 @@ struct CallableConflictResolutionTests {
             fun answer(): String = "42"
         }
         """
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .user,
+                                      jvmProvenance: imported ? .importedClassfile : nil)
         try runSema(ctx)
-        assertExpectedDiagnostics([], in: ctx)
+        assertExpectedDiagnostics(imported ? [] : [Self.jvmConflict], in: ctx)
+        guard imported else { return }
         let symbols = try #require(ctx.sema?.symbols)
         let name = ["Owner", "answer"].map(ctx.interner.intern)
         #expect(symbols.lookupAll(fqName: name).count == 2)

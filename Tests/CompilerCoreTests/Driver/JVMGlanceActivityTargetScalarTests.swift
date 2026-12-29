@@ -14,7 +14,7 @@ struct JVMGlanceActivityTargetScalarTests {
             trace.append(key)
             return value
         }
-        let target = try #require(LeanJVMGlanceActivityTargets.scan(
+        let scanned = LeanJVMGlanceActivityTargets.scan(
             ordinaryMethods: [0, 1, 2, 3, 4],
             defaultArgumentMethods: ["miss", "first", "second"],
             ordinaryOwner: { read("owner:\($0)", $0 == 1 ? "不正" : facade) },
@@ -23,7 +23,8 @@ struct JVMGlanceActivityTargetScalarTests {
             ordinaryIsStatic: { read("static:\($0)", $0 != 0) },
             defaultName: { read("defaultName:\($0)", name + "$default") },
             defaultDescriptor: { read("defaultDescriptor:\($0)", $0 == "miss" ? "()V" : defaults) }
-        ))
+        )
+        let target = try #require(scanned)
         let selection = try #require(target.complete)
         #expect(selection.reified == 2)
         #expect(selection.ordinary == 3)
@@ -40,7 +41,7 @@ struct JVMGlanceActivityTargetScalarTests {
 
     @Test func incompleteScanPreservesMissingIndices() throws {
         var defaultReads = 0
-        let target = try #require(LeanJVMGlanceActivityTargets.scan(
+        let scanned = LeanJVMGlanceActivityTargets.scan(
             ordinaryMethods: [0],
             defaultArgumentMethods: [Int](),
             ordinaryOwner: { _ in facade },
@@ -49,7 +50,8 @@ struct JVMGlanceActivityTargetScalarTests {
             ordinaryIsStatic: { _ in true },
             defaultName: { _ in defaultReads += 1; return name },
             defaultDescriptor: { _ in defaultReads += 1; return defaults }
-        ))
+        )
+        let target = try #require(scanned)
         #expect(target.reifiedIndex == nil)
         #expect(target.ordinaryIndex == 0)
         #expect(target.defaultIndex == nil)

@@ -9,7 +9,10 @@ struct PrecomputedBundledMemberIndex: Sendable {
     }
 
     private static let magic = Array("KKMI".utf8)
-    private static let version: UInt32 = 1
+    // v1 could contain fabricated List→Iterable ownership rows. The record
+    // layout is unchanged, but accepting that inventory as declaration-only
+    // evidence would restore the retired migration bridge.
+    static let version: UInt32 = 2
     private static let headerSize = 12
     private static let maximumEntryCount = 2_000_000
     private static let maximumFieldSize = 16 * 1024 * 1024
@@ -18,15 +21,22 @@ struct PrecomputedBundledMemberIndex: Sendable {
     private let entries: [Entry]
     private let interner: StringInterner
 
-    init?(data: Data, interner: StringInterner) {
+    static func entryCount(in data: Data, totalByteCount: UInt64) -> UInt32? {
         guard data.count >= Self.headerSize,
               Array(data[0 ..< 4]) == Self.magic,
               Self.readUInt32(data, at: 4) == Self.version,
               let rawCount = Self.readUInt32(data, at: 8),
-              rawCount <= UInt32(Self.maximumEntryCount)
+              rawCount <= UInt32(Self.maximumEntryCount),
+              totalByteCount >= UInt64(Self.headerSize) + UInt64(rawCount) * 12,
+              rawCount != 0 || totalByteCount == UInt64(Self.headerSize)
         else {
             return nil
         }
+        return rawCount
+    }
+
+    init?(data: Data, interner: StringInterner) {
+        guard let rawCount = Self.entryCount(in: data, totalByteCount: UInt64(data.count)) else { return nil }
 
         var cursor = Self.headerSize
         var decodedEntries: [Entry] = []

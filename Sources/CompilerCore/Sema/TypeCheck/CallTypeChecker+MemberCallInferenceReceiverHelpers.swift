@@ -656,32 +656,6 @@ extension CallTypeChecker {
         }
     }
 
-    func tryBuiltinFlowMemberCall(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverElementType: TypeID,
-        args: [CallArgument],
-        safeCall: Bool,
-        ast: ASTModule,
-        sema: SemaModule,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        // KUU-1351: this set must stay within the real kotlinx-coroutines Flow
-        // surface; `onErrorReturn`/`onErrorResume`/`delayEach` are not kotlinx
-        // Flow operators, so admitting them here would accept code that kotlinc
-        // rejects as unresolved.
-        guard knownNames.builtinFlowMemberNames.contains(calleeName) else {
-            return nil
-        }
-
-        switch calleeName {
-        default:
-            return nil
-        }
-    }
-
     func kClassReceiverArgumentType(
         _ receiverType: TypeID,
         sema: SemaModule,

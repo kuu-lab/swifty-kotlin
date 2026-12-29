@@ -32,6 +32,13 @@ package enum BundledStdlib {
         return URL(fileURLWithPath: resources).appendingPathComponent("Stdlib")
     }
 
+    package static func wasmStdlibSources(
+        resourcePath: String,
+        profile: StdlibProfile
+    ) throws -> [(path: String, contents: Data)] {
+        try collectBundledStdlibSources(resourcePath: resourcePath, profile: profile, forWasmTarget: true)
+    }
+
     internal static func collectBundledStdlibSources(
         resourcePath: String? = Bundle.module.resourcePath,
         profile: StdlibProfile = .full,

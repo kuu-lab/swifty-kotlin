@@ -133,7 +133,11 @@ struct ListTransformFilterPreservationTests {
                     state.listExprIDs.insert(receiver.rawValue)
                     // List must still win over the live range fallback.
                     state.rangeExprIDs.insert(receiver.rawValue)
-                    var body: KIRLoweringEmitContext = []
+                    let prefixRange = makeRange(start: 1, end: 2)
+                    let callRange = makeRange(start: 3, end: 7)
+                    var body: KIRLoweringEmitContext = [.label(7)]
+                    body.instructionLocations = [prefixRange]
+                    body.currentSourceRange = callRange
                     let originalArgs = hasEnvironment ? [receiver, callback, environment] : [receiver, callback]
                     try #require(registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
                         callee: lookup.forEachName, arguments: originalArgs,
@@ -141,7 +145,10 @@ struct ListTransformFilterPreservationTests {
                         thrownResult: canThrow ? thrown : nil,
                         module: module, lookup: lookup, state: &state, loweredBody: &body
                     ))
-                    let instructions = Array(body)
+                    let instructions = Array(body.dropFirst())
+                    #expect(body.first == .label(7))
+                    let expectedLocations: [SourceRange?] = [prefixRange] + Array(repeating: callRange, count: instructions.count)
+                    #expect(body.instructionLocations == expectedLocations)
                     #expect(instructions.count == (hasEnvironment ? 1 : 2) + (hasResult ? 1 : 0))
                     let callIndex = hasEnvironment ? 0 : 1
                     let env: KIRExprID
@@ -195,6 +202,63 @@ struct ListTransformFilterPreservationTests {
                     ))
                     #expect(body.isEmpty)
                     #expect(state.listExprIDs == [receiver.rawValue])
+                }
+            }
+        }
+    }
+
+    @Test(arguments: ["map", "forEach", "charForEach"])
+    func coreRangeHOFKeepsOperandsResultAndSourceLocations(route: String) throws {
+        let interner = StringInterner()
+        let registry = CollectionLiteralLoweringRegistry(interner: interner)
+        let lookup = registry.lookupRegistry.tables
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let receiver = arena.appendTemporary(type: nil)
+        let callback = arena.appendTemporary(type: nil)
+        let environment = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+        let thrown = arena.appendTemporary(type: nil)
+        let isMap = route == "map"
+        let callee = isMap ? lookup.mapName : lookup.forEachName
+        let expected = isMap ? lookup.kkRangeMapName
+            : (route == "charForEach" ? lookup.kkCharRangeForEachName : lookup.kkRangeForEachName)
+        let prefixRange = makeRange(start: 1, end: 2)
+        let callRange = makeRange(start: 3, end: 7)
+        for hasEnvironment in [false, true] {
+            for hasResult in [false, true] {
+                for canThrow in [false, true] {
+                    var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+                    state.rangeExprIDs.insert(receiver.rawValue)
+                    if isMap { state.listExprIDs.insert(receiver.rawValue) }
+                    if route == "charForEach" { state.charRangeExprIDs.insert(receiver.rawValue) }
+                    var body: KIRLoweringEmitContext = [.label(7)]
+                    body.instructionLocations = [prefixRange]
+                    body.currentSourceRange = callRange
+                    let args = hasEnvironment ? [receiver, callback, environment] : [receiver, callback]
+                    try #require(registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
+                        callee: callee, arguments: args, result: hasResult ? result : nil,
+                        canThrow: canThrow, thrownResult: canThrow ? thrown : nil,
+                        module: module, lookup: lookup, state: &state, loweredBody: &body
+                    ))
+                    let emitted = Array(body.dropFirst())
+                    let callIndex = hasEnvironment ? 0 : 1
+                    try #require(emitted.count == callIndex + 1 + (hasResult ? 1 : 0))
+                    let env: KIRExprID
+                    if hasEnvironment { env = environment }
+                    else if case let .constValue(zero, .intLiteral(0)) = emitted[0] { env = zero }
+                    else { Issue.record("Expected zero environment"); continue }
+                    guard case let .call(_, target, forwarded, temporary?, throwsCall, thrownResult, _, _) = emitted[callIndex] else {
+                        Issue.record("Expected range HOF call"); continue
+                    }
+                    #expect(target == expected && forwarded == [receiver, callback, env])
+                    #expect(throwsCall == canThrow && thrownResult == (canThrow ? thrown : nil))
+                    #expect(state.listExprIDs.contains(temporary.rawValue) == (isMap && hasResult))
+                    #expect(state.listExprIDs.contains(result.rawValue) == (isMap && hasResult))
+                    if hasResult { #expect(emitted.last == .copy(from: temporary, to: result)) }
+                    #expect(body.first == .label(7))
+                    let expectedLocations: [SourceRange?] = [prefixRange] + Array(repeating: callRange, count: emitted.count)
+                    #expect(body.instructionLocations == expectedLocations)
                 }
             }
         }

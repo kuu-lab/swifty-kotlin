@@ -58,8 +58,7 @@ struct ObjectMemberImportExecutionTests {
             println(Companion().run())
         }
         """
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let ownerPath = directory.appendingPathComponent("Owner.kt")
         let mainPath = directory.appendingPathComponent("Main.kt")

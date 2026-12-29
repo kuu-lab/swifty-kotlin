@@ -60,6 +60,8 @@ struct InstantDurationBridgeSourceTests {
             #expect(sema.symbols.externalLinkName(for: declaration.id) == bridge.runtimeName)
             #expect(signature.returnType == bridge.resultType(sema))
             #expect(!signature.isSuspend)
+            #expect(!signature.canThrow)
+            #expect(binding.parameterMapping == [0: 0])
             let receiver = try #require(signature.receiverType)
             guard case let .classType(receiverType) = sema.types.kind(of: receiver) else {
                 Issue.record("Expected Instant as the bridge's extension receiver")
@@ -112,7 +114,7 @@ struct InstantDurationBridgeSourceTests {
     }
 
     @Test(arguments: Bridge.allCases)
-    func noStdlibRetainsTheLegacyRawBridge(bridge: Bridge) throws {
+    func noStdlibRejectsTheRetiredPrivateRawBridge(bridge: Bridge) throws {
         let ctx = makeContextFromSource(
             """
             import kotlin.time.Instant
@@ -123,37 +125,22 @@ struct InstantDurationBridgeSourceTests {
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         )
-        try runToLowering(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try runSema(ctx)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0024"])
+        #expect(errors.allSatisfy { $0.message.contains("'\(bridge.sourceName)'") })
         let sema = try #require(ctx.sema)
-        let kir = try #require(ctx.kir)
-        let synthetic = try #require(ctx.symbol("kotlin.time.Instant.\(bridge.sourceName)"))
-        #expect(sema.symbols.isSyntheticStubSymbol(synthetic))
-        let syntheticInfo = try #require(sema.symbols.symbol(synthetic))
-        #expect(syntheticInfo.flags.contains(.synthetic))
-        #expect(!syntheticInfo.flags.contains(.operatorFunction))
-        #expect(syntheticInfo.visibility == .public)
-        let signature = try #require(sema.symbols.functionSignature(for: synthetic))
-        #expect(signature.returnType == bridge.resultType(sema))
-        let receiver = try #require(signature.receiverType)
-        #expect(signature.parameterTypes == [receiver])
-        #expect(signature.valueParameterHasDefaultValues == [false])
-        #expect(signature.valueParameterIsVararg == [false])
-        var calls = 0
-        for declaration in kir.arena.declarations {
-            guard case let .function(function) = declaration else { continue }
-            for instruction in function.body {
-                guard case let .call(symbol, name, args, _, canThrow, _, _, _) = instruction,
-                      ctx.interner.resolve(name) == bridge.runtimeName
-                else { continue }
-                #expect(symbol == synthetic)
-                #expect(args.count == 2)
-                #expect(!canThrow)
-                calls += 1
-            }
-        }
-        #expect(calls == 1)
+        let owner = ["kotlin", "time", "Instant"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: owner + [ctx.interner.intern(bridge.sourceName)]).isEmpty)
+        let ast = try #require(ctx.ast)
+        let calls = memberCallExprIDs(named: bridge.sourceName, in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        #expect(sema.bindings.callBinding(for: call) == nil)
+        #expect(sema.bindings.exprType(for: call) == sema.types.errorType)
     }
+
     @Test func noStdlibDoesNotInventSourceOnlyInstantBridges() throws {
         let ctx = makeContextFromSource("""
         import kotlin.time.Instant
@@ -248,6 +235,50 @@ struct InstantScalarGetterSourceTests {
             } else {
                 #expect(!sema.symbols.isSyntheticStubSymbol(property))
             }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func instantValueSemanticsResolveToNominalMembers(useArtifact: Bool) throws {
+        if useArtifact {
+            TestStdlibCache.shared.prepare()
+            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        }
+        let ctx = makeContextFromSource(
+            """
+            import kotlin.time.Instant
+            fun equal(a: Instant, b: Instant): Boolean = a.equals(b)
+            fun hashed(a: Instant): Int = a.hashCode()
+            fun rendered(a: Instant): String = a.toString()
+            """,
+            emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        try runSema(ctx)
+        #expect((ctx.options.stdlibLibraryPath != nil) == useArtifact)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let instant = try #require(ctx.symbol("kotlin.time.Instant"))
+        let expected: [(String, Int, TypeID)] = [
+            ("equals", 1, sema.types.booleanType),
+            ("hashCode", 0, sema.types.intType),
+            ("toString", 0, sema.types.stringType),
+        ]
+        for (name, arity, resultType) in expected {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
+            try #require(calls.count == 1)
+            let call = try #require(calls.first)
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let declaration = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: declaration.id))
+            #expect(declaration.fqName == ["kotlin", "time", "Instant", name].map(ctx.interner.intern))
+            #expect(sema.symbols.parentSymbol(for: declaration.id) == instant)
+            #expect(sema.symbols.isSourceBackedSymbol(declaration.id))
+            #expect(sema.symbols.isImportedStdlibSymbol(declaration.id) == useArtifact)
+            #expect(signature.parameterTypes.count == arity)
+            #expect(signature.returnType == resultType)
         }
     }
 }

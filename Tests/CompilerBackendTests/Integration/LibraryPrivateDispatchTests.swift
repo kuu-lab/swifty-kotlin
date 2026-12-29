@@ -8,8 +8,7 @@ struct LibraryPrivateDispatchTests {
     @Test
     func parserPrivateHelpersAcrossLibraryBoundary() throws {
         let level = try #require(OptimizationLevel(rawValue: 0))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let librarySource = """

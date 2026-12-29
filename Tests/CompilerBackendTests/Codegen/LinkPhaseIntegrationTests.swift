@@ -119,7 +119,7 @@ struct LinkPhaseIntegrationTests {
             at: objectsDir.appendingPathComponent("external.o"),
             withDestinationURL: outsideObject
         )
-        let manifest = #"{"formatVersion":1,"moduleName":"ExternalObject","objects":["objects/external.o"]}"#
+        let manifest = #"{"formatVersion":2,"moduleName":"ExternalObject","objects":["objects/external.o"]}"#
         try manifest.write(to: libraryDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
         let linkedObjects = LinkPhase().discoverLibraryObjects(searchPaths: [libraryDir.path])
@@ -246,7 +246,7 @@ struct LinkPhaseIntegrationTests {
 
         let directoryObject = objects.appendingPathComponent("orphan.o")
         try Data("object".utf8).write(to: directoryObject)
-        let manifest = #"{"formatVersion":1,"moduleName":"OldLibrary","objects":["objects/missing.o"]}"#
+        let manifest = #"{"formatVersion":2,"moduleName":"OldLibrary","objects":["objects/missing.o"]}"#
         try manifest.write(
             to: directory.appendingPathComponent("manifest.json"),
             atomically: true,
@@ -892,7 +892,7 @@ struct LinkPhaseIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "NativePlus",
           "kotlinLanguageVersion": "2.3.10",
           "compilerVersion": "0.1.0",
@@ -906,14 +906,13 @@ struct LinkPhaseIntegrationTests {
             atomically: true,
             encoding: .utf8
         )
-        try "symbols=0\n".write(
+        try MetadataEncoder().serializeCompactIndexed([]).write(
             to: libraryDir.appendingPathComponent("metadata.bin"),
-            atomically: true,
-            encoding: .utf8
+            options: .atomic
         )
 
         // `plus` comes from the hand-written object in the manifest and carries no
-        // Kotlin type information (`metadata.bin` declares `symbols=0`), so its
+        // Kotlin type information (the compact metadata has no records), so its
         // result cannot be printed — `println` would render the raw value as
         // "null". Route it through `exitProcess`, the only way a Kotlin program
         // picks a process status: `main`'s own value is discarded by the entry

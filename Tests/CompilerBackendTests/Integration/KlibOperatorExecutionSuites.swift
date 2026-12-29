@@ -121,10 +121,7 @@ struct KlibTypeOperatorExecutionTests {
             emit: .executable, optLevel: .O0
         )
         options.searchPaths = [library]
-        let ctx = CompilationContext(
-            options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(),
-            interner: StringInterner()
-        )
+        let ctx = makeBackendTestContext(options: options)
         try runToKIR(ctx)
         try assertNoDiagnosticErrors(ctx)
         #expect(!ctx.diagnostics.diagnostics.contains {

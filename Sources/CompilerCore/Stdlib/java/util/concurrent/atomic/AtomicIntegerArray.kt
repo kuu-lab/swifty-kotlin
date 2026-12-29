@@ -2,6 +2,9 @@ package java.util.concurrent.atomic
 
 import kotlin.internal.KsSymbolName
 
+@KsSymbolName("kk_atomic_int_array_size")
+private external fun __kkAtomicIntegerArraySize(array: AtomicIntegerArray): Int
+
 @KsSymbolName("__kk_atomic_int_array_load")
 private external fun AtomicIntegerArray.__kk_load(index: Int): Int
 
@@ -66,6 +69,9 @@ public fun AtomicIntegerArray.fetchAndDecrementAt(index: Int): Int = fetchAndAdd
 public fun AtomicIntegerArray.decrementAndFetchAt(index: Int): Int = addAndFetchAt(index, -1)
 
 public class AtomicIntegerArray {
+    public val size: Int
+        get() = __kkAtomicIntegerArraySize(this)
+
     @KsSymbolName("kk_atomic_int_array_create")
     public constructor(size: Int)
 

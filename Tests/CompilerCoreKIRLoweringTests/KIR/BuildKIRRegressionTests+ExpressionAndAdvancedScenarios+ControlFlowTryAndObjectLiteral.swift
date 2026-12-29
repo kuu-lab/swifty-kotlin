@@ -392,8 +392,15 @@ extension BuildKIRRegressionTests {
             return
         }
         let objectSymbol = objectClassType.classSymbol
-        let objectSymbolName = try #require(sema.symbols.symbol(objectSymbol)?.name)
-        #expect(ctx.interner.resolve(objectSymbolName).hasPrefix("__ObjectLiteral_"))
+        guard case let .objectLiteral(_, objectDeclID?, _)? = ast.arena.expr(makeExprID) else {
+            Issue.record("Expected the source object literal declaration.")
+            return
+        }
+        #expect(sema.bindings.declSymbols[objectDeclID] == objectSymbol)
+        let objectInfo = try #require(sema.symbols.symbol(objectSymbol))
+        #expect(objectInfo.kind == .class && objectInfo.flags.contains(.objectLiteralType))
+        let marker = try #require(ctx.symbol("Marker"))
+        #expect(sema.symbols.directSupertypes(for: objectSymbol).contains(marker))
 
         let nominalDeclIndex = try #require(module.arena.declarations.firstIndex(where: { decl in
             guard case let .nominalType(nominal) = decl else {

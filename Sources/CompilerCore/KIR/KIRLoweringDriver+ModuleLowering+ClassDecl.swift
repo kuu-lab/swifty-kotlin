@@ -988,25 +988,6 @@ extension KIRLoweringDriver {
         return interfaceMethodSymbol
     }
 
-    func delegationDefaultValue(for type: TypeID, sema: SemaModule) -> KIRExprKind {
-        switch sema.types.kind(of: type) {
-        case .unit:
-            .unit
-        case .primitive(.boolean, _):
-            .boolLiteral(false)
-        case .primitive(.float, _):
-            .floatLiteral(0)
-        case .primitive(.double, _):
-            .doubleLiteral(0)
-        case .primitive, .nothing(.nonNull):
-            .intLiteral(0)
-        case .nullableUnit, .platformUnit, .nothing(.nullable), .nothing(.platformType), .stringStruct, .classType, .functionType, .typeParam, .any, .intersection, .kClassType:
-            .null
-        case .error:
-            .intLiteral(0)
-        }
-    }
-
     func emitDelegationCall(
         delegation: ConstructorDelegationCall,
         ctorFQName: [InternedString],

@@ -238,13 +238,13 @@ scope を `all` として生成するため、consumer は同じ records を再�
 `--profile full|minimal`（既定 `full`）で、stdlib artifact に収録する bundled source の範囲を選ぶ。
 `minimal` は、明示 `import` が必要で、かつ他の収録 source から参照されない領域を除いた小さい artifact を使う。
 
-- 範囲の定義: `StdlibProfile.minimalExcludedPackagePrefixes`（`Driver/StdlibProfile.swift`）。ファイル先頭の
+- 範囲の定義: `StdlibProfile.minimalExcludedPackagePrefixes`（`Driver/CompilerDriverSupport.swift`）。ファイル先頭の
   `package` 宣言で収録を判定し（ディレクトリ名ではない）、prefix はパッケージ区切り単位で照合する。
   現在の除外は `kotlinx.coroutines` / `kotlinx.serialization` / `kotlinx.atomicfu`（exact package のみ） /
-  `kswiftk.atomicfu` / `kotlin.test` / `kotlin.io.path` / `java.sql|security|text`。
+  `kswiftk.atomicfu` / `kotlin.test` / `kotlin.io.path` / `java.sql|text`。
   既定 import 範囲（root・collections・ranges・sequences・text・io・comparisons・coroutines・reflect・time …）は
   すべて収録する。`kotlinx.io`・`kotlinx.cinterop`・`platform.*`・`kotlin.concurrent`・`kotlin.experimental`・
-  `kotlin.io.encoding`・`kotlin.js`・`java.net`・`java.nio`・`java.math`・`kotlin.uuid`・
+  `kotlin.io.encoding`・`kotlin.js`・`java.security`・`java.net`・`java.nio`・`java.math`・`kotlin.uuid`・
   `kotlinx.atomicfu.locks` は収録側 source が参照するため除外できない
   （除外すると `--stdlib-only --profile minimal` のビルドが unresolved reference で失敗する。
   除外を増やすときはこのビルドが通ることが条件）。
@@ -439,7 +439,7 @@ fiction audit ダンプを起点に棚卸し）:
 | `HeaderHelpers+SyntheticNativeInteropHelpers.swift` | 1292 | (c) | Kotlin/Native interop helper surface; table-driven residual candidate. |
 | `HeaderHelpers+SyntheticNativeInteropStubs.swift` | 386 | (c) | Kotlin/Native interop annotations/types. |
 | `HeaderHelpers+SyntheticNativePlatformStubs.swift` | 397 | (c) | Kotlin/Native `Platform` source-backed fallback and synthetic `MemoryModel` enum surface. |
-| `HeaderHelpers+SyntheticNativeRefRuntimeStubs.swift` | 759 | (c) | Native ref runtime support; constructor/member/property surface moved to `SyntheticStubSurfaceSpec+NativeRefRuntime.swift` for RF-STUB-003. |
+| `HeaderHelpers+SyntheticNativeRefRuntimeStubs.swift` | 759 | (c) | Native ref runtime support; source-owned declarations replace migrated constructor/member/property stubs. |
 | `HeaderHelpers+SyntheticOnErrorActionStubs.swift` | 120 | (a) | ~~File-tree walk support; cleanup with file-walk surface.~~ **完了・ファイル削除済み**（CLEANUP-STUB-114, 2026-08-14）。OnErrorAction は synthetic enum / 登録以外に参照がなく、`copyRecursively` の既存 FileIO bridge は保持。 |
 | `HeaderHelpers+SyntheticPairTripleStubs.swift` | 409 | (b) | Public `Pair`/`Triple` source migration candidate. |
 | `HeaderHelpers+SyntheticPathStubs+GenericFunctionRegistration.swift` | 548 | (a) | ~~`java.nio.file`/`kotlin.io.path`; cleanup with path surface.~~ **完了・ファイル削除済み**（CLEANUP-STUB-116, 2026-08-10）。 |

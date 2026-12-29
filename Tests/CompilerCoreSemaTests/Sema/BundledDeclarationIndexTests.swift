@@ -906,7 +906,7 @@ struct BundledDeclarationIndexTests {
         let joinToString = ctx.interner.intern("joinToString")
 
         #expect(index.contains(owner: listOwner, name: joinToString, arity: 3))
-        #expect(index.contains(owner: iterableOwner, name: joinToString, arity: 3))
+        #expect(!index.contains(owner: iterableOwner, name: joinToString, arity: 3))
     }
 
     private func buildBundledAST(_ source: String) throws -> (ASTModule, CompilationContext) {

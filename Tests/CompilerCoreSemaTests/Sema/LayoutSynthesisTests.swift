@@ -180,18 +180,14 @@ struct LayoutSynthesisInheritanceLimitTests {
     @Test
     func testKklibInheritanceChainOverDepthLimitIsRejected() throws {
         let depth = DataFlowSemaPhase.maxNominalLayoutInheritanceDepth + 76
-        // Emit the leaf first: SymbolIDs are assigned in record order and the
-        // DFS starts from the lowest raw ID, so `N0` (the deepest subclass,
-        // whose super chain is the full depth) must be defined first for the
-        // descent to exceed the limit.
-        var lines = ["symbols=\(depth)"]
-        for index in 0 ..< depth {
-            let supertype = index == depth - 1 ? "" : " superFq=evil.N\(index + 1)"
-            lines.append("class _ fq=evil.N\(index) schema=v1\(supertype)")
+        let records = (0 ..< depth).map { index in
+            MetadataRecord(
+                kind: .class, mangledName: "_", fqName: "evil.N\(index)",
+                superFQName: index + 1 < depth ? "evil.N\(index + 1)" : nil
+            )
         }
-        let metadata = lines.joined(separator: "\n") + "\n"
 
-        try withKklibDirectory(moduleName: "EvilDeep", metadata: metadata) { libDirPath in
+        try withKklibDirectory(moduleName: "EvilDeep", records: records) { libDirPath in
             try withTemporaryFile(contents: "fun main() = 0") { path in
                 let ctx = makeCompilationContext(
                     inputs: [path],
@@ -201,6 +197,13 @@ struct LayoutSynthesisInheritanceLimitTests {
                     includeStdlib: true
                 )
                 try runSema(ctx)
+                // Compact nominal layouts are validated on demand, not during
+                // the initial import of unused metadata. Exercise the actual
+                // lookup/layout entry point before checking the depth guard.
+                let sema = try #require(ctx.sema)
+                if let root = ctx.symbol("evil.N0") {
+                    _ = sema.symbols.nominalLayout(for: root)
+                }
                 assertHasDiagnostic("KSWIFTK-SEMA-SUPER-DEPTH", in: ctx)
             }
         }
@@ -210,13 +213,12 @@ struct LayoutSynthesisInheritanceLimitTests {
     /// of silently tolerating it.
     @Test
     func testKklibCyclicSupertypesAreRejected() throws {
-        let metadata = """
-        symbols=2
-        class _ fq=evil.A schema=v1 superFq=evil.B
-        class _ fq=evil.B schema=v1 superFq=evil.A
-        """
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "evil.A", superFQName: "evil.B"),
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "evil.B", superFQName: "evil.A"),
+        ]
 
-        try withKklibDirectory(moduleName: "EvilCycle", metadata: metadata) { libDirPath in
+        try withKklibDirectory(moduleName: "EvilCycle", records: records) { libDirPath in
             try withTemporaryFile(contents: "fun main() = 0") { path in
                 let ctx = makeCompilationContext(
                     inputs: [path],
@@ -226,6 +228,10 @@ struct LayoutSynthesisInheritanceLimitTests {
                     includeStdlib: true
                 )
                 try runSema(ctx)
+                let sema = try #require(ctx.sema)
+                if let root = ctx.symbol("evil.A") {
+                    _ = sema.symbols.nominalLayout(for: root)
+                }
                 assertHasDiagnostic("KSWIFTK-SEMA-SUPER-CYCLE", in: ctx)
             }
         }
@@ -288,12 +294,11 @@ struct LayoutSynthesisInheritanceLimitTests {
         }
     }
 
-    /// Writes a minimal manifest.json + hand-authored metadata.bin into a
-    /// temporary `.kklib` directory (same shape as the manifest tests in
-    /// `LibMetadataImportIntegrationTests`).
+    /// Writes a current compact metadata fixture into a temporary
+    /// `.kklib` directory; malformed graph edges are kept in the record bodies.
     private func withKklibDirectory(
         moduleName: String,
-        metadata: String,
+        records: [MetadataRecord],
         body: (String) throws -> Void
     ) throws {
         let fm = FileManager.default
@@ -304,13 +309,14 @@ struct LayoutSynthesisInheritanceLimitTests {
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "\(moduleName)",
           "metadata": "metadata.bin"
         }
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try body(libDir.path)
     }
 

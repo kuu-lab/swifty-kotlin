@@ -10,8 +10,7 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
     func returnsAndCleanupAcrossCompilationRoutes(route: String) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = route == "source" ? nil : try StdlibArtifactRegressionTests.buildStdlibArtifact()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let producer = directory.appendingPathComponent("producer.kt")
         let consumer = directory.appendingPathComponent("consumer.kt")
@@ -24,8 +23,7 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
                 emit: .library, target: defaultTargetTriple(), optLevel: optLevel,
                 stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
             )
-            let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
-                                         diagnostics: DiagnosticEngine(), interner: StringInterner())
+            let ctx = makeBackendTestContext(options: options)
             try runToKIR(ctx)
             try Self.instrumentUnpin(ctx)
             try LoweringPhase().run(ctx)
@@ -41,8 +39,7 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
             target: defaultTargetTriple(), optLevel: optLevel,
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
         )
-        let ctx = CompilationContext(options: options, sourceManager: SourceManager(),
-                                     diagnostics: DiagnosticEngine(), interner: StringInterner())
+        let ctx = makeBackendTestContext(options: options)
         try runToKIR(ctx)
         if route != "producer" { try Self.instrumentUnpin(ctx) }
         try LoweringPhase().run(ctx)

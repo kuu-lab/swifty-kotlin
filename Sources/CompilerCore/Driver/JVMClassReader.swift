@@ -127,7 +127,7 @@ struct JVMClassReader {
         else { return false }
         if method.parameters.count == logicalParameters { return true }
         let hidden = method.parameters.dropFirst(logicalParameters)
-        return method.annotations.contains(where: { $0.descriptor == "Landroidx/compose/runtime/Composable;" })
+        return ComposePlugin.hasJVMComposableAnnotation(method.annotations)
             && hidden.first?.referenceName == JVMCompose.composer
             && hidden.dropFirst().allSatisfy { $0 == .int }
     }
@@ -491,7 +491,7 @@ struct JVMClassReader {
                 if string == "Lkotlin/Metadata;" { hasKotlinMetadata = true }
                 if string == JVMReifiedBody.markerName || string == JVMReifiedBody.needClassReificationName { hasReifiedMarkerName = true }
                 if string == "Lkotlin/jvm/JvmOverloads;" { hasJvmOverloads = true }
-                if string == "Landroidx/compose/runtime/Composable;" { hasComposableAnnotation = true }
+                if string == ComposePlugin.jvmComposableDescriptor { hasComposableAnnotation = true }
                 if !hasMetroAnnotation, string.hasPrefix(JVMMetro.annotationPrefix),
                    (string == JVMMetro.invoke || JVMMetro.annotationDescriptors.contains(string)) {
                     hasMetroAnnotation = true
@@ -585,11 +585,9 @@ struct JVMClassReader {
                 method.isSynthetic = isKotlinMetadataSynthetic
                 method.isVarargs = access & 0x0080 != 0
                 method.genericResultParameter = Self.genericResultParameter(in: methodInfo.signature, method: method)
-                if name == "androidx/work/WorkRequest$Builder", let signature = methodInfo.signature {
-                    for parameter in ["B", "W"] where signature.hasSuffix(")T\(parameter);") {
-                        method.kotlinOwnerResultParameter = parameter
-                    }
-                }
+                method.kotlinOwnerResultParameter = JVMFrameworkClasspathExposureRules.ownerResultParameter(
+                    owner: name, signature: methodInfo.signature
+                )
                 method.annotations = methodInfo.annotations
                 method.annotationDefault = methodInfo.annotationDefault
                 method.parameterAnnotations = methodInfo.parameterAnnotations
@@ -654,7 +652,7 @@ struct JVMClassReader {
             !$0.isStatic && $0.genericSignature?.contains(")Lkotlinx/coroutines/flow/Flow<") == true
         }.map(\.name))
         let composableMemberNames = Set(methods.lazy.filter {
-            !$0.isStatic && $0.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" }
+            !$0.isStatic && ComposePlugin.hasJVMComposableAnnotation($0.annotations)
         }.map(\.name))
         if let metadata = classAttributes.kotlinMetadata,
            (metadata.isFileFacade == true || isMetroFactory || hasValueAdapters || !metroAccessors.isEmpty

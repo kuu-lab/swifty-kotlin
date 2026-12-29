@@ -577,6 +577,15 @@ extension DataFlowSemaPhase {
             guard manifestInfo.isValid else {
                 continue
             }
+            if stdlibArtifact, manifestInfo.formatVersion != 2 || manifestInfo.bundledMemberIndexPath == nil {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Obsolete stdlib artifact at \(libraryDir); rebuild with a compatible compiler (compact metadata and bundled member index required)",
+                    range: nil
+                )
+                stdlibArtifactLoaded = false
+                continue
+            }
             if stdlibArtifact, let scope = manifestInfo.runtimeReflectionMetadataScope {
                 runtimeReflectionScopesByMetadataPath[manifestInfo.metadataPath] = scope
             }
@@ -619,7 +628,7 @@ extension DataFlowSemaPhase {
                 guard let decodedMemberIndex else {
                     diagnostics.error(
                         "KSWIFTK-LIB-0024",
-                        "Malformed bundled member index at \(memberIndexPath)",
+                        "Malformed or obsolete bundled member index at \(memberIndexPath); rebuild the library with a compatible compiler",
                         range: nil
                     )
                     if stdlibArtifact { stdlibArtifactLoaded = false }

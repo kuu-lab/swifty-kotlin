@@ -59,11 +59,11 @@ enum RuntimeSignedRangeHOFKind: RuntimeRangeHOFKind {
     }
 
     static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
-        runtimeSignedRangeRandomOrNull(range, randomRaw: randomRaw)
+        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
     }
 
     static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-        runtimeSignedRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
+        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
     }
 }
 
@@ -103,11 +103,11 @@ enum RuntimeUnsignedRangeHOFKind: RuntimeRangeHOFKind {
     }
 
     static func randomOrNull(_ range: RuntimeRangeBox, randomRaw: Int?) -> Int {
-        runtimeUnsignedRangeRandomOrNull(range, randomRaw: randomRaw)
+        runtimeRangeRandomOrNull(range, randomRaw: randomRaw)
     }
 
     static func random(_ range: RuntimeRangeBox, randomRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
-        runtimeUnsignedRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
+        runtimeRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
     }
 }
 

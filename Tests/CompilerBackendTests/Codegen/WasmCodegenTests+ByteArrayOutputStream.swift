@@ -8,23 +8,10 @@ extension WasmCodegenTests {
     func inMemoryByteOutputStreamMaintainsSignedBytesSnapshotsAndCheckedRanges() throws {
         let arena = KIRArena(), type = TypeSystem().anyType
         let lastError = SymbolID(rawValue: 80)
-        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
-        func call(
-            _ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
-            thrown: KIRExprID? = nil
-        ) -> KIRExprID {
-            let result = arena.appendExpr(.unit)
-            body.append(.call(
-                callee: interner.intern(name), arguments: args, result: result,
-                canThrow: thrown != nil, thrownResult: thrown
-            ))
-            return result
-        }
-        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-            declarations.append(arena.appendDecl(.function(makeFunction(
-                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
-            ))))
-        }
+        let declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        var fixture = WasmRuntimeKIRFixture(
+          arena: arena, type: type, interner: interner,
+          initialDeclarations: declarations, buildWrapper: makeFunction)
         func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
         let wrappers: [(name: String, callee: String, arity: Int, canThrow: Bool)] = [
             ("defaultStream", "__kk_bytearray_output_stream_new_default", 0, false),
@@ -63,15 +50,15 @@ extension WasmCodegenTests {
             }
             body.append(.storeGlobal(value: int(0), symbol: lastError))
             let thrown = wrapper.canThrow ? arena.appendExpr(.unit) : nil
-            let result = call(wrapper.callee, args, &body, thrown: thrown)
+            let result = fixture.call(wrapper.callee, args, &body, thrown: thrown)
             if let thrown {
                 body.append(.storeGlobal(value: thrown, symbol: lastError))
             }
             body.append(.returnValue(result))
-            function(Int32(index + 1), wrapper.name, params, body)
+            fixture.function(Int32(index + 1), wrapper.name, params, body)
         }
         let error = arena.appendExpr(.unit)
-        function(40, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        fixture.function(40, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
         let nominalIDs = [
             "java.io.ByteArrayOutputStream", "java.io.OutputStream", "kotlin.io.Closeable",
             "kotlin.ByteArray", "kotlin.IllegalArgumentException", "kotlin.IndexOutOfBoundsException",
@@ -81,7 +68,7 @@ extension WasmCodegenTests {
             return hash == 0 ? 1 : hash
         }
         for (index, typeID) in nominalIDs.enumerated() {
-            function(Int32(60 + index), "type" + String(index), [], [.returnValue(int(typeID))])
+            fixture.function(Int32(60 + index), "type" + String(index), [], [.returnValue(int(typeID))])
         }
         let virtuals: [(name: String, arity: Int, dispatch: KIRDispatchKind)] = [
             ("virtualWriteByte", 2, .vtable(slot: 1)),
@@ -108,10 +95,10 @@ extension WasmCodegenTests {
             ))
             body.append(.storeGlobal(value: thrown, symbol: lastError))
             body.append(.returnValue(result))
-            function(Int32(70 + index), method.name, params, body)
+            fixture.function(Int32(70 + index), method.name, params, body)
         }
         let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena
         )
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
