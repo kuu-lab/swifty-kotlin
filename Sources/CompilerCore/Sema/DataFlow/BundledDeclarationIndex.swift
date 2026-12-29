@@ -12,7 +12,7 @@ package struct BundledDeclarationIndex: Sendable {
     private let keys: Set<BundledMemberKey>
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
     private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
-    private let sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>]
+    private let sourceLinkedMemberProperties: [BundledMemberKey: Set<String>]
     private let sourceComputedMutableMemberProperties: Set<BundledMemberKey>
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
@@ -22,7 +22,7 @@ package struct BundledDeclarationIndex: Sendable {
         topLevelFunctionExtensions: Set<BundledMemberKey> = [],
         linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
         nominalFQNames: Set<[InternedString]> = [],
-        sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>] = [:],
+        sourceLinkedMemberProperties: [BundledMemberKey: Set<String>] = [:],
         sourceComputedMutableMemberProperties: Set<BundledMemberKey> = [],
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
@@ -30,7 +30,7 @@ package struct BundledDeclarationIndex: Sendable {
         self.topLevelFunctionExtensions = topLevelFunctionExtensions
         self.linkedConcreteExtensions = linkedConcreteExtensions
         self.nominalFQNames = nominalFQNames
-        self.sourceLinkedInterfaceProperties = sourceLinkedInterfaceProperties
+        self.sourceLinkedMemberProperties = sourceLinkedMemberProperties
         self.sourceComputedMutableMemberProperties = sourceComputedMutableMemberProperties
         self.importedMemberIndex = importedMemberIndex
     }
@@ -70,10 +70,10 @@ package struct BundledDeclarationIndex: Sendable {
     }
 
     // A shape-only index cannot distinguish a property from a zero-argument
-    // function or extension. Only the actual bundled abstract member can own
+    // function or extension. Only the actual bundled linked member can own
     // the external getter ABI; old artifacts still use their existing bridge.
-    func containsSourceLinkedInterfaceProperty(owner: [InternedString], name: InternedString, link: String) -> Bool {
-        sourceLinkedInterfaceProperties[BundledMemberKey(ownerFQName: owner, name: name, arity: 0)] == [link]
+    func containsSourceLinkedMemberProperty(owner: [InternedString], name: InternedString, link: String) -> Bool {
+        sourceLinkedMemberProperties[BundledMemberKey(ownerFQName: owner, name: name, arity: 0)] == [link]
     }
 
     func containsSourceComputedMutableMemberProperty(ownerFQName: [InternedString], name: InternedString) -> Bool {
@@ -86,7 +86,7 @@ package struct BundledDeclarationIndex: Sendable {
             topLevelFunctionExtensions: topLevelFunctionExtensions,
             linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
-            sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
+            sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             importedMemberIndex: importedMemberIndex
         )
@@ -101,7 +101,7 @@ package struct BundledDeclarationIndex: Sendable {
             topLevelFunctionExtensions: topLevelFunctionExtensions,
             linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
-            sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
+            sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
         )
@@ -154,7 +154,7 @@ package struct BundledDeclarationIndex: Sendable {
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager),
-            sourceLinkedInterfaceProperties: propertyOwnership.linkedInterfaceProperties,
+            sourceLinkedMemberProperties: propertyOwnership.linkedMemberProperties,
             sourceComputedMutableMemberProperties: propertyOwnership.computedMutableMemberProperties
         )
     }
@@ -175,29 +175,47 @@ package struct BundledDeclarationIndex: Sendable {
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles),
-            sourceLinkedInterfaceProperties: propertyOwnership.linkedInterfaceProperties,
+            sourceLinkedMemberProperties: propertyOwnership.linkedMemberProperties,
             sourceComputedMutableMemberProperties: propertyOwnership.computedMutableMemberProperties
         )
     }
 
     private static func buildSourcePropertyOwnership(
         ast: ASTModule, sourceManager: SourceManager
-    ) -> (linkedInterfaceProperties: [BundledMemberKey: Set<String>], computedMutableMemberProperties: Set<BundledMemberKey>) {
+    ) -> (linkedMemberProperties: [BundledMemberKey: Set<String>], computedMutableMemberProperties: Set<BundledMemberKey>) {
         let bundled = bundledFileIDs(in: sourceManager)
         var result: [BundledMemberKey: Set<String>] = [:]
         var computed: Set<BundledMemberKey> = []
-        func collectComputedProperties(_ decl: Decl, parent: [InternedString]) {
-            let shape: (name: InternedString, properties: [DeclID])
+        func collectProperties(_ decl: Decl, parent: [InternedString]) {
+            let shape: (name: InternedString, properties: [DeclID], isInterface: Bool)
             switch decl {
-            case let .classDecl(value): shape = (value.name, value.memberProperties)
-            case let .interfaceDecl(value): shape = (value.name, value.memberProperties)
-            case let .objectDecl(value): shape = (value.name, value.memberProperties)
+            case let .classDecl(value): shape = (value.name, value.memberProperties, false)
+            case let .interfaceDecl(value): shape = (value.name, value.memberProperties, true)
+            case let .objectDecl(value): shape = (value.name, value.memberProperties, false)
             default: return
             }
             let owner = parent + [shape.name]
             for id in shape.properties {
-                guard case let .propertyDecl(property)? = ast.arena.decl(id),
-                      property.receiverType == nil, property.isVar,
+                guard case let .propertyDecl(property)? = ast.arena.decl(id) else { continue }
+                // Preserve the existing abstract-interface linked contract.
+                // Classes need an explicit public external read-only member,
+                // not a computed accessor or an ordinary stored field.
+                if (shape.isInterface || (!property.isVar && property.modifiers.contains(.external)
+                        && property.modifiers.intersection([.private, .protected, .internal, .abstract, .expect]).isEmpty)),
+                   property.receiverType == nil,
+                   property.getter == nil, property.setter == nil,
+                   property.initializer == nil, property.delegateExpression == nil, property.delegateBody == nil,
+                   property.explicitBackingField == nil,
+                   let annotation = property.annotations.first(where: {
+                       KnownCompilerAnnotation.ksSymbolName.matches($0.name)
+                   }), let argument = annotation.arguments.first
+                {
+                    let link = DataFlowSemaPhase.annotationStringArgumentValue(argument)
+                    if !link.isEmpty {
+                        result[BundledMemberKey(ownerFQName: owner, name: property.name, arity: 0), default: []].insert(link)
+                    }
+                }
+                guard property.receiverType == nil, property.isVar,
                       property.modifiers.intersection([.private, .protected, .internal, .abstract, .expect, .external]).isEmpty,
                       property.initializer == nil, property.delegateExpression == nil,
                       property.delegateBody == nil, property.explicitBackingField == nil,
@@ -210,34 +228,14 @@ package struct BundledDeclarationIndex: Sendable {
             }
             for nested in decl.nestedNominalDecls {
                 if let child = ast.arena.decl(nested) {
-                    collectComputedProperties(child, parent: owner)
+                    collectProperties(child, parent: owner)
                 }
             }
         }
         for file in ast.sortedFiles where bundled.contains(file.fileID) {
             for id in file.topLevelDecls {
                 guard let decl = ast.arena.decl(id) else { continue }
-                collectComputedProperties(decl, parent: file.packageFQName)
-                guard case let .interfaceDecl(interface) = decl else { continue }
-                let owner = file.packageFQName + [interface.name]
-                for propertyID in interface.memberProperties {
-                    guard case let .propertyDecl(property)? = ast.arena.decl(propertyID),
-                          property.receiverType == nil,
-                          property.getter == nil,
-                          property.setter == nil,
-                          property.initializer == nil,
-                          property.delegateExpression == nil,
-                          property.delegateBody == nil,
-                          let annotation = property.annotations.first(where: {
-                              KnownCompilerAnnotation.ksSymbolName.matches($0.name)
-                          }),
-                          let argument = annotation.arguments.first
-                    else { continue }
-                    let link = DataFlowSemaPhase.annotationStringArgumentValue(argument)
-                    guard !link.isEmpty else { continue }
-                    let key = BundledMemberKey(ownerFQName: owner, name: property.name, arity: 0)
-                    result[key, default: []].insert(link)
-                }
+                collectProperties(decl, parent: file.packageFQName)
             }
         }
         return (result, computed)
