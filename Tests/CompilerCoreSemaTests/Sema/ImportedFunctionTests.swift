@@ -15,6 +15,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -94,6 +95,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -162,7 +164,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: baseDir) }
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -263,6 +265,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
