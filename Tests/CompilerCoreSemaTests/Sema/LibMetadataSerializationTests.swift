@@ -559,7 +559,7 @@ struct LibMetadataSerializationTests {
             declaredItableSize: 1,
             superFQName: "ext.Base",
             fieldOffsets: "ext.Box.x@2,ext.Box.y@3",
-            vtableSlots: "ext.Box.get#0#0@0",
+            vtableSlots: "v2:ext.Box.get#0#0@0",
             itableSlots: "ext.IFace@0"
         )
         let encoder = MetadataEncoder()
@@ -577,7 +577,7 @@ struct LibMetadataSerializationTests {
         #expect(r.declaredItableSize == 1)
         #expect(r.superFQName == "ext.Base")
         #expect(r.fieldOffsets == "ext.Box.x@2,ext.Box.y@3")
-        #expect(r.vtableSlots == "ext.Box.get#0#0@0")
+        #expect(r.vtableSlots == "v2:ext.Box.get#0#0@0")
         #expect(r.itableSlots == "ext.IFace@0")
     }
 
