@@ -98,6 +98,11 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// builtin nominal during source, bare and imported stdlib bootstrap;
     /// no additional kklib schema field is required.
     static let opaqueRuntimeHandle = SymbolFlags(rawValue: UInt64(1) << 39)
+    /// Compiler-only provenance of a concrete operator fallback registered
+    /// after exact ordinary source/imported header ownership checks. Never
+    /// read from .kklib metadata; a consumer re-establishes the fallback.
+    /// Retire with the corresponding residual registration path.
+    static let postHeaderLinkedConcreteOperatorFallback = SymbolFlags(rawValue: UInt64(1) << 40)
 }
 
 extension SymbolFlags {

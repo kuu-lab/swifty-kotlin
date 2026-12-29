@@ -281,8 +281,8 @@ private func hasStdlibExtensionDeclarationAuthority(
         } == true)
 }
 
-/// Explicit imports require a trusted linked sibling and every visible
-/// ordinary peer to be distinct. The bundled overlap warning only compares
+/// Explicit imports require exact post-header fallback provenance or a
+/// trusted linked sibling, and every visible ordinary peer to be distinct. The bundled overlap warning only compares
 /// trusted stdlib declarations: an unrelated project symbol cannot establish
 /// or erase bundled ownership. Neither changes default-import precedence.
 enum LinkedConcreteOperatorDistinctnessUse {
@@ -314,8 +314,12 @@ func hasOnlyDistinctLinkedConcreteOperatorOverloads(
     }
     guard !bundled.isEmpty else { return false }
     if use == .explicitWildcard {
+        // Exact post-header registration establishes compiler provenance even
+        // if every width of this runtime link is absent from a partial
+        // artifact. Earlier/unproven fallbacks still require a linked sibling.
         guard bundled.count == ordinary.count,
-              bundled.contains(where: { symbols.externalLinkName(for: $0) == link }) else { return false }
+              declaration.flags.contains(.postHeaderLinkedConcreteOperatorFallback)
+                || bundled.contains(where: { symbols.externalLinkName(for: $0) == link }) else { return false }
     }
     return bundled.allSatisfy { id in
         guard let peer = symbols.symbol(id), peer.flags.contains(.operatorFunction),

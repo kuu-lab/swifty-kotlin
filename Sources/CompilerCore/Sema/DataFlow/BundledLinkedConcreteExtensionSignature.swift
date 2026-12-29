@@ -181,6 +181,11 @@ extension DataFlowSemaPhase {
             signature, receiverType: receiverType, parameterTypes: parameterTypes, resultType: resultType,
             canThrow: false, symbols: symbols, sourceManager: sourceManager
         ) else { return }
+        var flags: SymbolFlags = [.synthetic]
+        if signature.isOperator {
+            flags.insert(.operatorFunction)
+            if sourceManager != nil { flags.insert(.postHeaderLinkedConcreteOperatorFallback) }
+        }
         registerSyntheticNativeTopLevelFunction(
             named: interner.resolve(signature.name),
             packageFQName: signature.packageFQName,
@@ -189,7 +194,7 @@ extension DataFlowSemaPhase {
                 (name: interner.resolve($0.0.name), type: $0.1)
             },
             returnType: resultType, externalLinkName: signature.link,
-            flags: signature.isOperator ? [.synthetic, .operatorFunction] : [.synthetic],
+            flags: flags,
             // Post-header ownership checks must not turn an ordinary source
             // or project declaration into a runtime fallback.
             reuseOnlyMatchingSyntheticFallback: sourceManager != nil,
