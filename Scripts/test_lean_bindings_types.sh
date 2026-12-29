@@ -757,6 +757,33 @@ except ValueError as error:
 else:
     raise AssertionError("accepted reordered heterogeneous callbacks")
 
+constructor_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.KlibExternalConstructorFFI.select",
+                  "parameters": ["USize", "UInt64", "UInt64"], "result": "UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.KlibExternalConstructorFFI.readArity",
+                       "parameters": ["USize", "UInt64"], "result": "UInt64"},
+                      {"function": "ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility",
+                       "parameters": ["USize", "UInt64", "UInt64"], "result": "UInt8"}]},
+}
+Generate.generate([constructor_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_klib_external_constructor_select(uint64_t arg0, uint64_t arg1, void *state, uint64_t (*query0)(void *, uint64_t), uint8_t (*query1)(void *, uint64_t, uint64_t))" in dispatch
+assert "return kswiftk_lean_klib_external_constructor_select((size_t)&callbacks, arg0, arg1);" in dispatch
+assert "lean_io_result" not in dispatch and "lean_dec" not in dispatch
+assert "struct KlibConstructorBorrowedMultiQueryScan: Sendable" in swift
+bad = json.loads(json.dumps(constructor_op))
+bad["signature"]["callbacks"][0]["result"] = "IO UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted boxed constructor callback")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1292,6 +1319,19 @@ def compute (context scopedCount : USize) : IO UInt64 := do
   if count == 0 then return 0
   readWord context count
 end ParserProofs.Runtime.ComponentOperatorExtensionFFI
+
+namespace ParserProofs.Runtime.KlibExternalConstructorFFI
+@[extern "kswiftk_lean_klib_external_constructor_read_arity"]
+opaque readArity (context : USize) (candidate : UInt64) : UInt64
+@[extern "kswiftk_lean_klib_external_constructor_read_compatibility"]
+opaque readCompatibility (context : USize) (candidate argument : UInt64) : UInt8
+@[export kswiftk_lean_klib_external_constructor_select]
+def select (context : USize) (argumentCount candidateCount : UInt64) : UInt64 :=
+  if candidateCount == 0 then 0
+  else if readArity context candidateCount == argumentCount then
+    (readCompatibility context candidateCount argumentCount).toUInt64
+  else 0
+end ParserProofs.Runtime.KlibExternalConstructorFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1408,6 +1448,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedQueryScan ParserProofs.Runtime.ActualTypeAlias.target ParserProofs.Runtime.ActualTypeAlias.readFact
 #describe borrowedQueryScan ParserProofs.Runtime.ActualTypeAlias.member ParserProofs.Runtime.ActualTypeAlias.readFact
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord
+#describe borrowedMultiQueryScan ParserProofs.Runtime.KlibExternalConstructorFFI.select ParserProofs.Runtime.KlibExternalConstructorFFI.readArity ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1500,6 +1541,7 @@ extern lean_object *kswiftk_lean_jvm_raw_code_scan(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_actual_typealias_target(size_t, uint32_t, uint8_t);
 extern lean_object *kswiftk_lean_actual_typealias_member(size_t, uint32_t, uint8_t, uint32_t, uint8_t);
 extern lean_object *kswiftk_lean_component_extension_compute(size_t, size_t);
+extern uint64_t kswiftk_lean_klib_external_constructor_select(size_t, uint64_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2282,6 +2324,35 @@ withUnsafeMutablePointer(to: &componentState) { state in
         precondition(componentScan.call(pointer,2,componentLoad,componentRead) == UInt64.max)
         precondition(state.pointee.visited == [2])
     }
+}
+let constructorScan = KlibConstructorBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct ConstructorQueryState {
+    var arity: UInt64
+    var trace: [[UInt64]] = []
+}
+var constructorState = ConstructorQueryState(arity: UInt64.max - 1)
+let constructorArity: KlibConstructorBorrowedMultiQueryScan.Query0 = { pointer,candidate in
+    let state = UnsafeMutableRawPointer(mutating: pointer).assumingMemoryBound(to: ConstructorQueryState.self)
+    state.pointee.trace.append([0,candidate])
+    return state.pointee.arity
+}
+let constructorCompatibility: KlibConstructorBorrowedMultiQueryScan.Query1 = { pointer,candidate,argument in
+    let state = UnsafeMutableRawPointer(mutating: pointer).assumingMemoryBound(to: ConstructorQueryState.self)
+    state.pointee.trace.append([1,candidate,argument])
+    return 255
+}
+withUnsafeMutablePointer(to: &constructorState) { state in
+    failPreparation(1)
+    precondition(constructorScan.call(UInt64.max - 1,UInt64.max,state,constructorArity,constructorCompatibility) == UInt64.max)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(constructorScan.call(17,0,state,constructorArity,constructorCompatibility) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    precondition(constructorScan.call(UInt64.max - 1,UInt64.max,state,constructorArity,constructorCompatibility) == 255)
+    precondition(state.pointee.trace == [[0,UInt64.max],[1,UInt64.max,UInt64.max-1]])
+    state.pointee.trace.removeAll()
+    precondition(constructorScan.call(17,19,state,constructorArity,constructorCompatibility) == 0)
+    precondition(state.pointee.trace == [[0,19]])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

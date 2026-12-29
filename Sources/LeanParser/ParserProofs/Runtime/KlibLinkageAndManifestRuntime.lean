@@ -247,6 +247,7 @@ def storage (hasCurrent hasPre240 : UInt8) : UInt8 :=
   | .pre240 => 1
   | .regular => 2
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.KlibExternalConstructorFFI.select ParserProofs.Runtime.KlibExternalConstructorFFI.readArity ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility
 @[export kswiftk_lean_klib_external_constructor_select]
 def select (context : USize) (argumentCount candidateCount : UInt64) : UInt64 :=
   let result := selectUnique candidateCount.toNat fun candidate =>
