@@ -10,7 +10,7 @@ extension CallTypeChecker {
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: driver.interner)
         let receiver = sema.types.makeNonNullable(receiverType)
-        let isUnsignedReceiver = receiver == sema.types.uintType || receiver == sema.types.ulongType
+        let isUnsignedReceiver = sema.types.isUnsigned(receiver)
         guard calleeName == knownNames.compareTo,
               receiver == sema.types.byteType || receiver == sema.types.shortType || isUnsignedReceiver,
               sema.symbols.parentSymbol(for: candidate) == sema.types.comparableInterfaceSymbol
