@@ -140,7 +140,7 @@ struct ListSizeSourceOwnershipTests {
                     #expect(!hasCall(reader, named: "__kk_list_size_checked"))
                 }
             }
-            let references = allExprIDs(in: ast) { id, expr in
+            let references = allExprIDs(in: ast, path: path, ctx: ctx) { id, expr in
                 guard case let .callableRef(_, member, _) = expr else { return false }
                 return member == name && isUserSourceExpr(id, in: ctx)
             }
