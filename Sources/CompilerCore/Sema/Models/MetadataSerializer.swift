@@ -411,7 +411,9 @@ final class IndexedMetadataFile {
         return nil
     }
 
-    func record(for entry: MetadataIndexEntry) -> MetadataRecord? {
+    /// A validator receives the exact body text even when an earlier, unvalidated
+    /// reader has populated the decoded record cache.
+    func record(for entry: MetadataIndexEntry, validateBody: ((String) -> Bool)? = nil) -> MetadataRecord? {
         guard entry.offset >= 0, entry.offset <= data.count - bodyStart,
               entry.length > 0, entry.length <= data.count - bodyStart - entry.offset
         else { return nil }
@@ -419,12 +421,21 @@ final class IndexedMetadataFile {
         let end = start + entry.length
         let extent = start ..< end
         if let cached = decodedRecords[extent] {
+            if let validateBody {
+                let valid = data.withUnsafeBytes { rawBytes -> Bool in
+                    let bytes = rawBytes.bindMemory(to: UInt8.self)
+                    let line = UnsafeBufferPointer(rebasing: bytes[start ..< end])
+                    guard let text = String(bytes: line, encoding: .utf8) else { return false }
+                    return validateBody(text)
+                }
+                guard valid else { return nil }
+            }
             return cached
         }
         let record = data.withUnsafeBytes { rawBytes -> MetadataRecord? in
             let bytes = rawBytes.bindMemory(to: UInt8.self)
             let line = UnsafeBufferPointer(rebasing: bytes[start ..< end])
-            return MetadataDecoder().decodeIndexRecordLine(line)
+            return MetadataDecoder().decodeIndexRecordLine(line, validateBody: validateBody)
         }
         if let record {
             decodedRecords[extent] = record
