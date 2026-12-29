@@ -386,7 +386,9 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             guard contains(key) else { continue }
-            if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager) {
+            if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager)
+                || Self.isDistinctLinkedConcreteExtensionOverload(symbol, symbols: symbols, types: types, sourceManager: sourceManager)
+            {
                 continue
             }
             if Self.isCompilerDefinedPrimitiveMemberWithBundledExtension(
@@ -714,6 +716,37 @@ package struct BundledDeclarationIndex: Sendable {
                 return false
             }
             return true
+        }
+    }
+
+    // The member key folds concrete extension receiver arguments to their
+    // nominal owner. Only suppress its warning when *all* actual source
+    // competitors have distinct fully concrete invariant receiver types.
+    private static func isDistinctLinkedConcreteExtensionOverload(
+        _ symbol: SemanticSymbol,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.declSite == nil,
+              symbols.externalLinkName(for: symbol.id)?.isEmpty == false,
+              let signature = symbols.functionSignature(for: symbol.id),
+              signature.typeParameterSymbols.isEmpty,
+              let receiver = signature.receiverType,
+              let owner = symbols.parentSymbol(for: symbol.id),
+              symbols.symbol(owner)?.kind == .package
+        else { return false }
+        let sourceOverloads = symbols.lookupAll(fqName: symbol.fqName).filter { id in
+            guard id != symbol.id, let candidate = symbols.symbol(id), candidate.kind == .function,
+                  candidate.declSite.map({ sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true }) == true
+            else { return false }
+            return true
+        }
+        return !sourceOverloads.isEmpty && sourceOverloads.allSatisfy { id in
+            guard let other = symbols.functionSignature(for: id),
+                  other.typeParameterSymbols.isEmpty, let otherReceiver = other.receiverType
+            else { return false }
+            return types.areDistinctConcreteInvariantExtensionReceivers(receiver, otherReceiver)
         }
     }
 
