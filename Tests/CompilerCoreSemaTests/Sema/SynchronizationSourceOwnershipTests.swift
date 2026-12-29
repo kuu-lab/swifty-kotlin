@@ -94,6 +94,14 @@ struct MutexSourceOwnershipTests {
                 })
                 continue
             }
+            if resource == nil && !route.target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let owner = ["kotlinx", "coroutines", "sync", "Mutex"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
+                continue
+            }
             try runToLowering(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -196,6 +204,14 @@ struct SemaphoreSourceOwnershipTests {
                 #expect(ctx.diagnostics.diagnostics.contains {
                     $0.code == "KSWIFTK-LIB-0036" && $0.message.contains("kotlinx.coroutines.sync.Semaphore")
                 })
+                continue
+            }
+            if resource == nil && !route.target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let owner = ["kotlinx", "coroutines", "sync", "Semaphore"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
                 continue
             }
             try runToLowering(ctx)
