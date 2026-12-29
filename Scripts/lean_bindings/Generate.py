@@ -1728,6 +1728,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.EffectiveSAMFFI.compute": (
+        "EffectiveSAMBorrowedMultiQueryScan", "kswiftk_lean_parser_effective_sam",
+        "kswiftk_lean_sam_compute", ["USize", "USize"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.EffectiveSAMFFI.readConcreteKey", "kswiftk_lean_sam_read_concrete_key", ["USize"], "UInt64"),
+            ("ParserProofs.Runtime.EffectiveSAMFFI.query", "kswiftk_lean_sam_query", ["UInt8", "UInt64", "UInt64"], "IO UInt64"),
+        ],
+        ["words", "arg0", "arg1", "state", "query1"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": (
         "JavaCheckedListBorrowedMultiQueryScan", "kswiftk_lean_parser_java_checked_list",
         "kswiftk_lean_java_checked_list_compute", ["UInt64"], "UInt64",
@@ -1768,6 +1777,7 @@ MULTI_QUERY_BOOL_STATUS = {
 # when Lean accepts UInt64 instead of USize.
 BORROWED_WORD_QUERY_INPUTS = {
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>"),
+    "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?"),
 }
 
 BORROWED_WORD_QUERY_HELPER = [
