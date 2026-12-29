@@ -60,7 +60,6 @@ struct CommonLookupNames {
     let averageName: InternedString
     let distinctName: InternedString
     let shuffledName: InternedString
-    let flattenName: InternedString
     let chunkedName: InternedString
     let windowedName: InternedString
     let takeWhileName: InternedString
@@ -150,7 +149,6 @@ struct CommonLookupNames {
         averageName = interner.intern("average")
         distinctName = interner.intern("distinct")
         shuffledName = interner.intern("shuffled")
-        flattenName = interner.intern("flatten")
         chunkedName = interner.intern("chunked")
         windowedName = interner.intern("windowed")
         takeWhileName = interner.intern("takeWhile")
