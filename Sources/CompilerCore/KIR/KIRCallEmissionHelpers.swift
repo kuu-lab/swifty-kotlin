@@ -7,6 +7,7 @@ struct RuntimePropertyResultTypeArgumentToken: Equatable, Sendable {
     let nominalFQName: [String]
     let typeArgumentCount: Int
     let argumentIndex: Int
+    let setterLinkName: String
 
     func nominalArguments(
         of type: TypeID, symbols: SymbolTable, types: TypeSystem, interner: StringInterner
@@ -43,7 +44,10 @@ extension RuntimeABIFunctionSpec {
         return RuntimePropertyResultTypeArgumentToken(
             nominalFQName: ["kotlinx", "cinterop", "CPointer"],
             typeArgumentCount: 1,
-            argumentIndex: 0
+            argumentIndex: 0,
+            // Word-shaped cvar stores are not interchangeable: this setter
+            // consumes a pointer handle rather than a scalar payload.
+            setterLinkName: "kk_cvar_cpointer_store"
         )
     }
 }

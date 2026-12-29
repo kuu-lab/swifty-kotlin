@@ -245,10 +245,7 @@ extension DataFlowSemaPhase {
               ),
               write.parameters.map(\.type) == [.intptr, .intptr],
               links.getter != links.setter,
-              read.propertyGetterResultTypeToken == nil || (
-                  write.parameters.first?.name == read.parameters.first?.name
-                      && write.parameters.last?.name == "value"
-              ),
+              (read.propertyGetterResultTypeToken.map { $0.setterLinkName == links.setter } ?? true),
               read.returnType == .intptr,
               write.returnType == .intptr
         else {

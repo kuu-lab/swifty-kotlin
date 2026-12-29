@@ -125,7 +125,7 @@ struct LinkedExternalMutablePropertyTests {
         }
     }
 
-    @Test(arguments: ["unbounded", "wrong-setter"])
+    @Test(arguments: ["unbounded", "wrong-setter", "wrong-payload-setter"])
     func genericPointerAccessorRequiresMatchingBoundAndSetter(kind: String) throws {
         let path = "/virtual/invalid-generic-pointer-var.kt"
         let consumer = "/virtual/invalid-generic-pointer-consumer.kt"
@@ -133,7 +133,11 @@ struct LinkedExternalMutablePropertyTests {
         _ = ctx.sourceManager.addFile(path: consumer, contents: Data("fun main() {}".utf8))
         try addPointerFixture(to: ctx, sourceOwned: false)
         let bound = kind == "unbounded" ? "" : " : CPointer<*>"
-        let setter = kind == "wrong-setter" ? "kk_cvar_cpointer_load" : "kk_cvar_cpointer_store"
+        let setter = switch kind {
+        case "wrong-setter": "kk_cvar_cpointer_load"
+        case "wrong-payload-setter": "kk_cvar_int_store"
+        default: "kk_cvar_cpointer_store"
+        }
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
             package probe
