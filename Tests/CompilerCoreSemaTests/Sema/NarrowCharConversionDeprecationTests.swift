@@ -32,13 +32,19 @@ struct NarrowCharConversionDeprecationTests {
 
     @Test(arguments: [false, true])
     func suppressedConversionsSelectActualDeclaration(bundled: Bool) throws {
-        let source = """
-        @file:Suppress("DEPRECATION_ERROR")
+        // Source declarations are represented as package extensions today.
+        // Preserve their existing no-shadow behavior and separately pin the
+        // explicit shadow cases; the implicit source priority is a distinct
+        // prerequisite. Bare nominal members must win all six forms.
+        let shadow = bundled ? "" : """
         fun Byte.toChar(): String = "non-null shadow"
         fun Byte?.toChar(): String = "nullable extension"
-        """ + "\n" + Self.conversions + """
-        \nfun lexical(x: Byte?): String = x.toChar()
         """
+        let lexical = bundled ? "" : "fun lexical(x: Byte?): String = x.toChar()"
+        let source = """
+        @file:Suppress("DEPRECATION_ERROR")
+        \(shadow)
+        """ + "\n" + Self.conversions + "\n" + lexical
         let ctx = try semaContext(from: source, includeStdlib: bundled)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -78,6 +84,48 @@ struct NarrowCharConversionDeprecationTests {
             narrowCalls += 1
         }
         #expect(narrowCalls == 6)
-        #expect(lexicalCalls == 1)
+        #expect(lexicalCalls == (bundled ? 0 : 1))
     }
+    @Test
+    func sourceExplicitNarrowConversionsKeepMemberPriority() throws {
+        let ctx = try semaContext(from: """
+        @file:Suppress("DEPRECATION_ERROR")
+        fun Byte.toChar(): String = "shadow"
+        fun Byte?.toChar(): String = "nullable"
+        fun direct(x: Byte): Char = x.toChar()
+        fun safe(x: Byte?): Char? = x?.toChar()
+        fun lexical(x: Byte?): String = x.toChar()
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var count = 0
+        var lexicalCount = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+            else { continue }
+            switch expr {
+            case .memberCall, .safeMemberCall: break
+            default: continue
+            }
+            let binding = try #require(sema.bindings.callBindings[id])
+            let sig = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            if sig.returnType == sema.types.stringType {
+                #expect(sig.receiverType == sema.types.makeNullable(sema.types.byteType))
+                lexicalCount += 1
+                continue
+            }
+            #expect(sig.receiverType == sema.types.byteType)
+            #expect(sig.returnType == sema.types.charType)
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(sema.symbols.annotations(for: binding.chosenCallee).contains {
+                $0.annotationFQName == "kotlin.Deprecated"
+            })
+            count += 1
+        }
+        #expect(count == 2)
+        #expect(lexicalCount == 1)
+    }
+
 }

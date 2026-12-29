@@ -203,6 +203,51 @@ extension TypeCheckHelpers {
         return
     }
 
+    @discardableResult
+    func checkBuiltinDeprecation(
+        calleeName: InternedString,
+        receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner,
+        range: SourceRange?,
+        diagnostics: DiagnosticEngine
+    ) -> SymbolID? {
+        let callee = interner.resolve(calleeName)
+        guard callee == "toChar" else {
+            return nil
+        }
+
+        let receiver = sema.types.makeNonNullable(receiverType)
+        let deprecatedReceiverTypes: Set<TypeID> = [
+            sema.types.intType,
+            sema.types.longType,
+            sema.types.byteType,
+            sema.types.shortType,
+        ]
+        guard deprecatedReceiverTypes.contains(receiver) else {
+            return nil
+        }
+
+        let toCharFQName: [InternedString] = [interner.intern("kotlin"), calleeName]
+        guard let symbolID = sema.symbols.lookupAll(fqName: toCharFQName).first(where: { candidate in
+            guard let signature = sema.symbols.functionSignature(for: candidate) else {
+                return false
+            }
+            return signature.receiverType == receiver
+        }) else {
+            return nil
+        }
+
+        checkDeprecation(
+            for: symbolID,
+            sema: sema,
+            interner: interner,
+            range: range,
+            diagnostics: diagnostics
+        )
+        return symbolID
+    }
+
     private func parseDeprecatedArguments(
         _ arguments: [String],
         stringValue: (String) -> String

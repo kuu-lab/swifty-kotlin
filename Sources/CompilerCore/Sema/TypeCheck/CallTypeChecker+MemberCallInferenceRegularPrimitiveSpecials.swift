@@ -308,10 +308,53 @@ extension CallTypeChecker {
             case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType)
             case request.knownNames.toUByte: (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toUShort: (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toChar: {
+                // Bare primitive declarations now own their deprecation and ABI.
+                // Keep the authored source-extension route until its ordinary
+                // member priority is represented without a synthetic duplicate.
+                let narrow = receiverForCheck == byteType || receiverForCheck == shortType
+                let ownsDeclaration = narrow && driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName, receiverType: receiverForCheck,
+                    sema: request.sema, interner: request.interner
+                ).contains { candidate in
+                    guard request.sema.symbols.symbol(candidate)?.flags.contains(.compilerDefinedMember) == true,
+                          request.sema.symbols.externalLinkName(for: candidate) == "kk_int_to_char",
+                          let signature = request.sema.symbols.functionSignature(for: candidate),
+                          signature.receiverType == receiverForCheck,
+                          signature.parameterTypes.isEmpty,
+                          signature.returnType == request.sema.types.charType
+                    else { return false }
+                    let annotations = request.sema.symbols.annotations(for: candidate)
+                    return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
+                        && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
+                }
+                return (request.sema.types.charType, narrow && !ownsDeclaration)
+            }()
             default: (request.sema.types.errorType, false)
             }
             if matches {
                 let finalType = request.safeCall ? request.sema.types.makeNullable(targetType) : targetType
+                let deprecatedCallee = driver.helpers.checkBuiltinDeprecation(
+                    calleeName: request.calleeName,
+                    receiverType: receiverForCheck,
+                    sema: request.sema,
+                    interner: request.interner,
+                    range: request.range,
+                    diagnostics: request.ctx.sema.diagnostics
+                )
+                // KUU-3763: Byte/Short.toChar() has no entry in the KIR
+                // conversion tables, so an unbound call fell back to a
+                // same-named inline candidate and died in the inliner
+                // (KSWIFTK-INL-0001). Binding the bundled deprecated decl
+                // emits a real call, which a @Suppress('DEPRECATION_ERROR')
+                // site can still execute.
+                if let deprecatedCallee {
+                    request.sema.bindings.bindCall(request.id, binding: CallBinding(
+                        chosenCallee: deprecatedCallee,
+                        substitutedTypeArguments: [],
+                        parameterMapping: [:]
+                    ))
+                }
                 request.sema.bindings.bindExprType(request.id, type: finalType)
                 return finalType
             }
