@@ -3520,6 +3520,78 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func checkedListEqualityStopsAfterThrowAndKeepsOrdinaryStructuralEquality() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        let throwingEquals = SymbolID(rawValue: 2)
+        let laterEquals = SymbolID(rawValue: 3)
+        var body: [KIRInstruction] = []
+        func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
+        func int(_ value: Int64) -> KIRExprID { e(.intLiteral(value)) }
+        func call(_ callee: String, _ args: [KIRExprID], thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = e()
+            body.append(.call(callee: interner.intern(callee), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func printInt(_ value: KIRExprID) {
+            let text = call("kk_any_to_string", [value, int(1)])
+            body.append(println(interner.intern("__kk_println_raw"), text))
+        }
+        func list(_ values: [KIRExprID]) -> KIRExprID {
+            let array = call("kk_array_new", [int(Int64(values.count))])
+            for (index, value) in values.enumerated() {
+                _ = call("kk_array_set", [array, int(Int64(index)), value])
+            }
+            return call("__kk_list_of", [array, int(Int64(values.count))])
+        }
+        let first = call("__kk_illegal_state_exception_new", [])
+        let later = call("kk_object_new", [int(1), int(54321)])
+        let other = call("kk_object_new", [int(1), int(54322)])
+        _ = call("kk_object_register_equals_override", [first, e(.symbolRef(throwingEquals))])
+        _ = call("kk_object_register_equals_override", [later, e(.symbolRef(laterEquals))])
+        let left = list([first, later])
+        let right = list([other, other])
+        let thrown = e()
+        let equal = call("__kk_structural_eq_throwing", [left, right], thrown: thrown)
+        printInt(call("kk_op_eq", [thrown, first]))
+        printInt(equal)
+        let nested = call("__kk_structural_eq_throwing", [list([left]), list([right])], thrown: thrown)
+        printInt(call("kk_op_eq", [thrown, first]))
+        printInt(nested)
+        let checked = call("__kk_structural_eq_throwing", [list([int(7), int(8)]), list([int(7), int(8)])], thrown: thrown)
+        printInt(checked)
+        printInt(call("kk_op_eq", [thrown, int(0)]))
+        printInt(call("kk_structural_eq", [list([int(7), int(8)]), list([int(7), int(8)])]))
+        body.append(.returnUnit)
+
+        let main = arena.appendDecl(.function(makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)))
+        let receiver = KIRParameter(symbol: SymbolID(rawValue: 10), type: TypeID(rawValue: 0))
+        let argument = KIRParameter(symbol: SymbolID(rawValue: 11), type: TypeID(rawValue: 0))
+        let firstCallback = arena.appendDecl(.function(makeFunction(
+            symbol: throwingEquals, name: "firstEquals", params: [receiver, argument],
+            body: [.rethrow(value: e(.symbolRef(receiver.symbol)))]
+        )))
+        let laterReceiver = KIRParameter(symbol: SymbolID(rawValue: 12), type: TypeID(rawValue: 0))
+        let laterArgument = KIRParameter(symbol: SymbolID(rawValue: 13), type: TypeID(rawValue: 0))
+        let laterCallback = arena.appendDecl(.function(makeFunction(
+            symbol: laterEquals, name: "laterEquals", params: [laterReceiver, laterArgument],
+            body: [
+                println(interner.intern("__kk_println_raw"), e(.stringLiteral(interner.intern("later invoked")))),
+                .returnValue(int(1)),
+            ]
+        )))
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [main, firstCallback, laterCallback])],
+            arena: arena
+        )
+        let run = try #require(runUnderNode(try emit(module, entry: mainSymbol)))
+        #expect(run.status == 0, Comment(rawValue: run.stderr))
+        #expect(run.stdout == "1\n0\n1\n0\n1\n1\n1\n")
+    }
+
+    @Test
     func runsStructuralEqualityAndTextHelpersUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

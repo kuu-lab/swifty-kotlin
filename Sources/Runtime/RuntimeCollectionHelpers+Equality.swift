@@ -171,14 +171,16 @@ private func runtimeKTypeEquals(_ lhs: RuntimeKTypeBox, _ rhs: RuntimeKTypeBox) 
     return true
 }
 
-func runtimeValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool {
+func runtimeValuesEqual(
+    _ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Bool {
     if lhs == rhs {
         return true
     }
     if lhs == runtimeNullSentinelInt || rhs == runtimeNullSentinelInt {
         return false
     }
-    return runtimeNonNullValuesEqual(lhs, rhs)
+    return runtimeNonNullValuesEqual(lhs, rhs, outThrown: outThrown)
 }
 
 /// Lookup-key equality for runtime collection internals (hash-table probing
@@ -197,9 +199,28 @@ func runtimeLookupValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool {
         || runtimeEnumTaggedBoxMatchesOrdinal(rhs, rawSide: lhs)
 }
 
-private func runtimeListElementsEqual(_ lhs: [Int], _ rhs: [Int]) -> Bool {
+private func runtimeListElementsEqual(
+    _ lhs: [Int], _ rhs: [Int], outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Bool {
     guard lhs.count == rhs.count else { return false }
-    return zip(lhs, rhs).allSatisfy { runtimeValuesEqual($0.0, $0.1) }
+    guard let outThrown else {
+        return zip(lhs, rhs).allSatisfy { runtimeValuesEqual($0.0, $0.1) }
+    }
+    // List.equals invokes the non-null left element's equals even for an
+    // identical element handle or a null right element. Stop at the first
+    // failure, preserving its original exception without clearing the channel
+    // during a nested List comparison.
+    for (left, right) in zip(lhs, rhs) {
+        if outThrown.pointee != 0 { return false }
+        let equal = if left == runtimeNullSentinelInt {
+            right == runtimeNullSentinelInt
+        } else {
+            runtimeAnyObjectEquality(left, right, outThrown: outThrown)
+                ?? runtimeValuesEqual(left, right, outThrown: outThrown)
+        }
+        if outThrown.pointee != 0 || !equal { return false }
+    }
+    return true
 }
 
 private func runtimeEnumTaggedBoxMatchesOrdinal(_ boxedSide: Int, rawSide: Int) -> Bool {
@@ -225,7 +246,9 @@ private func runtimeEnumTaggedBoxMatchesOrdinal(_ boxedSide: Int, rawSide: Int) 
 /// raw (never-boxed) `Long`/`ULong` value that happens to equal the sentinel's
 /// bit pattern (`Long.MIN_VALUE`, `ULong` `2^63`), so routing through it would
 /// reintroduce exactly the ambiguity the caller already resolved.
-func runtimeNonNullValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool {
+func runtimeNonNullValuesEqual(
+    _ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Bool {
     if lhs == rhs {
         return true
     }
@@ -408,7 +431,7 @@ func runtimeNonNullValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool {
     if let lhsList = runtimeListBox(from: lhs),
        let rhsList = runtimeListBox(from: rhs)
     {
-        return runtimeListElementsEqual(lhsList.elements, rhsList.elements)
+        return runtimeListElementsEqual(lhsList.elements, rhsList.elements, outThrown: outThrown)
     }
     if let lhsList = runtimeListBox(from: lhs),
        let rhsTypeID = runtimeObjectTypeID(rawValue: rhs),
@@ -543,7 +566,7 @@ public func __kk_objects_equals(_ lhs: Int, _ rhs: Int, _ outThrown: UnsafeMutab
                     || left.value.bitPattern == right.value.bitPattern ? 1 : 0)
             }
         }
-        return kk_box_bool((runtimeAnyObjectEquality(lhs, rhs) ?? runtimeValuesEqual(lhs, rhs)) ? 1 : 0)
+        return kk_box_bool((runtimeAnyObjectEquality(lhs, rhs) ?? runtimeValuesEqual(lhs, rhs, outThrown: outThrown)) ? 1 : 0)
     }
 }
 
@@ -657,7 +680,7 @@ func runtimeValuesEqual(_ lhs: RuntimeValue, _ rhs: RuntimeValue) -> Bool {
 private func runtimeStructuralEquality(
     _ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Bool {
-    runtimeAnyObjectEquality(lhs, rhs, outThrown: outThrown) ?? runtimeValuesEqual(lhs, rhs)
+    runtimeAnyObjectEquality(lhs, rhs, outThrown: outThrown) ?? runtimeValuesEqual(lhs, rhs, outThrown: outThrown)
 }
 
 @_cdecl("kk_structural_eq")

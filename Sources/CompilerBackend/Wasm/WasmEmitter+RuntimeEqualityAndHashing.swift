@@ -401,6 +401,7 @@ extension WasmRuntimeHelpers {
         code.elementAddress(array: bHeap, index: iL)
         code.i64Load(offset: 0)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
+        emitReturnIfThrown(&code, ctx: ctx)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
         code.i64Const(0)

@@ -11095,7 +11095,50 @@ private fun caseVarargArrayToMap() {
     println(copyPairsInto(out, mutableMapOf()))
 }
 
+private class ThrowingListEqualityElement(val failure: IllegalStateException) {
+    var calls = 0
+    override fun equals(other: Any?): Boolean {
+        calls++
+        throw failure
+    }
+    override fun hashCode(): Int = 0
+}
+
+private fun caseCheckedListEqualityThrows() {
+    val failure = IllegalStateException("original list element equals")
+    val a = ThrowingListEqualityElement(failure)
+    val b = ThrowingListEqualityElement(failure)
+    val later = ThrowingListEqualityElement(failure)
+    val left = listOf(a, later)
+    val right = listOf(b, later)
+    try { println(left == right) }
+    catch (caught: IllegalStateException) { println("ordered:${caught === failure}:${a.calls}:${later.calls}") }
+    println(left == left)
+    try { println(listOf(a) == listOf(a)) }
+    catch (caught: IllegalStateException) { println("same-element:${caught === failure}:${a.calls}") }
+    try { println(listOf(a) == listOf<Any?>(null)) }
+    catch (caught: IllegalStateException) { println("right-null:${caught === failure}:${a.calls}") }
+    println(listOf<Any?>(null) == listOf(a))
+    try { println(left.equals(right)) }
+    catch (caught: IllegalStateException) { println("explicit:${caught === failure}:${a.calls}") }
+    try { println(listOf(left) == listOf(right)) }
+    catch (caught: IllegalStateException) { println("nested:${caught === failure}:${a.calls}:${later.calls}") }
+    val erasedLeft: Any = left
+    val erasedRight: Any = right
+    try { println(erasedLeft == erasedRight) }
+    catch (caught: IllegalStateException) { println("erased:${caught === failure}:${a.calls}") }
+    try { println(left != right) }
+    catch (caught: IllegalStateException) { println("not-equal:${caught === failure}:${a.calls}") }
+    println(b.calls)
+    println(later.calls)
+    println(listOf(1, 2) == listOf(1, 2))
+    println(listOf(1, 2) == listOf(2, 1))
+    println(listOf(1) == listOf(1, 2))
+}
+
 fun main() {
+    println("[checked_list_equality_throws]")
+    caseCheckedListEqualityThrows()
     println("[hashmap_subclass_members]")
     caseHashMapSubclassMembers()
     println("[kuu_4043_vararg_array_tomap]")
