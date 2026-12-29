@@ -1,4 +1,5 @@
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -85,6 +86,15 @@ struct ImportedMethodDispatchTests {
 
     @Test(arguments: [OptimizationLevel.O0, .O2])
     func separatelyProducedSubclassesRetainInheritedVtableEntries(level: OptimizationLevel) throws {
+        try verifySeparateSubclassArtifacts(level: level, execute: false)
+    }
+
+    @Test(arguments: [OptimizationLevel.O0, .O2])
+    func separatelyProducedSubclassesExecuteInheritedMethods(level: OptimizationLevel) throws {
+        try verifySeparateSubclassArtifacts(level: level, execute: true)
+    }
+
+    private func verifySeparateSubclassArtifacts(level: OptimizationLevel, execute: Bool) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         func compile(_ source: String, module: String, emit: EmitMode, imports: [String] = []) throws -> String {
@@ -155,17 +165,47 @@ struct ImportedMethodDispatchTests {
         let childRecords = try metadata(child), grandchildRecords = try metadata(grandchild)
         let childSlots = try slots(childRecords, owner: "inherited.Child")
         let grandchildSlots = try slots(grandchildRecords, owner: "inherited.Grandchild")
+        var requiredSlots = Set<Int>()
         for name in ["inherited.Base.prior#", "inherited.Base.added#", "pget:inherited.Base.inheritedProperty@"] {
             let row = try #require(baseSlots.first { $0.hasPrefix(name) })
             #expect(childSlots.contains(row))
             #expect(grandchildSlots.contains(row))
+            requiredSlots.insert(try #require(row.split(separator: "@").last.flatMap { Int($0) }))
         }
         for name in ["inherited.Child.changed#", "inherited.Child.marker#"] {
             let row = try #require(childSlots.first { $0.hasPrefix(name) })
             #expect(grandchildSlots.contains(row))
+            requiredSlots.insert(try #require(row.split(separator: "@").last.flatMap { Int($0) }))
         }
         #expect(!childRecords.contains { $0.fqName.hasPrefix("inherited.Base.") })
         #expect(!grandchildRecords.contains { $0.fqName.hasPrefix("inherited.Base.") || $0.fqName.hasPrefix("inherited.Child.") })
+        if !execute {
+            let input = directory.appendingPathComponent("ConsumerStructural.kt")
+            try consumerSource.write(to: input, atomically: true, encoding: .utf8)
+            let options = CompilerOptions(moduleName: "ConsumerStructural", inputs: [input.path],
+                outputPath: directory.appendingPathComponent("consumer-structural").path,
+                emit: .object, searchPaths: [base, child, grandchild], target: .hostDefault(), optLevel: level,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let ctx = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try CompilerTestSupport.runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let kir = try #require(ctx.kir)
+            let main = try #require(kir.arena.declarations.compactMap { entry -> KIRFunction? in
+                guard case let .function(function) = entry, ctx.interner.resolve(function.name) == "main" else { return nil }
+                return function
+            }.first)
+            var constants: [KIRExprID: Int] = [:], registrations: [KIRExprID: Set<Int>] = [:]
+            for instruction in main.body {
+                if case let .constValue(result, .intLiteral(value)) = instruction { constants[result] = Int(value) }
+                if case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                   ctx.interner.resolve(callee) == "kk_object_register_vtable_method", arguments.count == 3,
+                   let slot = constants[arguments[1]] {
+                    registrations[arguments[0], default: []].insert(slot)
+                }
+            }
+            #expect(registrations.values.filter { requiredSlots.isSubset(of: $0) }.count == 2)
+            return
+        }
         let executable = try compile(consumerSource, module: "Consumer", emit: .executable, imports: [base, child, grandchild])
         let result = try CommandRunner.run(executable: executable, arguments: [])
         #expect(result.exitCode == 0, "Separate execution stderr: \(result.stderr)")
