@@ -166,7 +166,7 @@ struct CPointerGenericIndexOwnershipTests {
             #expect(scope.lookupMergingChain(ctx.interner.intern("readElement")).contains(wideIntID))
             #expect(!inference.isImportedSymbolShadowedBySource(wideIntID))
             #expect(!inference.isImportedSymbolShadowedBySource(narrowID))
-            #expect(areDistinctLinkedGenericExtensionOverloads(fallback: wideIntID, ordinary: narrowID, symbols: sema.symbols, types: sema.types))
+            #expect(areDistinctLinkedGenericExtensionOverloads(fallback: wideIntID, ordinary: narrowID, symbols: sema.symbols, types: sema.types, sourceManager: ctx.sourceManager))
             let indexExpr = try #require(indices.first)
             let indexType = try #require(sema.bindings.exprType(for: indexExpr))
             #expect(indexType == sema.types.intType)
@@ -313,8 +313,8 @@ extension CPointerGenericIndexOwnershipTests {
             typeParameterSymbols: [binder], typeParameterUpperBoundsList: bounds
         ), for: twin)
         sema.symbols.setExternalLinkName("kk_cpointer_get", for: twin)
-        #expect(!areDistinctLinkedGenericExtensionOverloads(fallback: twin, ordinary: source, symbols: sema.symbols, types: sema.types))
-        #expect(!hasOnlyDistinctLinkedGenericExtensionOverloads(twin, symbols: sema.symbols, types: sema.types))
+        #expect(!areDistinctLinkedGenericExtensionOverloads(fallback: twin, ordinary: source, symbols: sema.symbols, types: sema.types, sourceManager: ctx.sourceManager))
+        #expect(!hasOnlyDistinctLinkedGenericExtensionOverloads(twin, symbols: sema.symbols, types: sema.types, sourceManager: ctx.sourceManager))
         let file = try #require(ast.sortedFiles.first { ctx.sourceManager.path(of: $0.fileID) == path })
         let scopes = TypeCheckScopeBuilder().buildFileScopes(ast: ast, sema: sema, interner: ctx.interner, sourceManager: ctx.sourceManager)
         let scope = try #require(scopes[file.fileID.rawValue])
@@ -337,5 +337,59 @@ extension CPointerGenericIndexOwnershipTests {
         #expect(diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlinx.cinterop.CPointer") && $0.message.contains("'get'")
         })
+    }
+}
+
+extension CPointerGenericIndexOwnershipTests {
+    @Test(arguments: ["plain", "suppressed", "unlinked"])
+    func userExtensionCannotClaimLinkedFallbackDistinction(mode: String) throws {
+        let path = "/virtual/user-pointer-index.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let userDeclaration: String
+        switch mode {
+        case "plain":
+            userDeclaration = """
+            @KsSymbolName("kk_cpointer_get")
+            external operator fun <T : CVariable> CPointer<T>.get(index: Int): T
+            """
+        case "suppressed":
+            userDeclaration = """
+            @Suppress("KSWIFTK-SEMA-0007", "KSWIFTK-SEMA-0008")
+            @KsSymbolName("kk_cpointer_get")
+            external operator fun <T : CVariable> CPointer<T>.get(index: Int): T
+            """
+        default:
+            userDeclaration = "operator fun <T : CVariable> CPointer<T>.get(index: Int): T = pointed"
+        }
+        let userFile = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            package kotlinx.cinterop
+            import kotlin.internal.KsSymbolName
+            \(userDeclaration)
+            """.utf8))
+        try addFixtures(to: ctx, mode: .bare)
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlinx", "cinterop", "get"].map(ctx.interner.intern)
+        let all = sema.symbols.lookupAll(fqName: fqName)
+        let ordinary = try #require(all.first { sema.symbols.symbol($0)?.declSite?.start.file == userFile })
+        let pointed = try #require(ctx.symbol("kotlinx.cinterop.CPointed"))
+        let pointedType = sema.types.make(.classType(ClassType(classSymbol: pointed, args: [], nullability: .nonNull)))
+        let fallback = try #require(all.first {
+            sema.symbols.isSyntheticStubSymbol($0)
+                && sema.symbols.externalLinkName(for: $0) == "kk_cpointer_get"
+                && sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.intType]
+                && sema.symbols.functionSignature(for: $0)?.typeParameterUpperBoundsList == [[pointedType]]
+        })
+        #expect(ctx.sourceManager.origin(of: userFile) == .user)
+        #expect(sema.symbols.isSourceBackedSymbol(ordinary))
+        #expect(sema.symbols.externalLinkName(for: ordinary) == (mode == "unlinked" ? nil : "kk_cpointer_get"))
+        if mode != "unlinked" {
+            for code in ["KSWIFTK-SEMA-0007", "KSWIFTK-SEMA-0008"] {
+                #expect(ctx.diagnostics.diagnostics.contains { $0.code == code })
+            }
+        }
+        #expect(!areDistinctLinkedGenericExtensionOverloads(fallback: fallback, ordinary: ordinary, symbols: sema.symbols, types: sema.types, sourceManager: ctx.sourceManager),
+                "An untrusted source symbol cannot claim stdlib fallback distinction; diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

@@ -455,7 +455,8 @@ struct TypeCheckScopeBuilder {
                 // generic overload beside the authored declarations. Leave
                 // the default-import synthetic operator policy unchanged.
                 (!shouldSkipDefaultImport(symbolID, sema: sema)
-                    || hasOnlyDistinctLinkedGenericExtensionOverloads(symbolID, symbols: sema.symbols, types: sema.types))
+                    || hasOnlyDistinctLinkedGenericExtensionOverloads(symbolID, symbols: sema.symbols, types: sema.types,
+                        sourceManager: sourceManager))
                     && isAccessibleWildcardSymbol(symbolID)
             }
             for symbolID in packageSymbols where include(symbolID) {

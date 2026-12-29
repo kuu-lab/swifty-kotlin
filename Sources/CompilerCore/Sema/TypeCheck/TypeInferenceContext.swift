@@ -832,9 +832,11 @@ struct TypeInferenceContext: CustomStringConvertible {
                 // registered fallback must not hide a narrower imported
                 // ordinary declaration just because its erased shape agrees.
                 if (isSyntheticStandIn && areDistinctLinkedGenericExtensionOverloads(
-                    fallback: id, ordinary: other, symbols: sema.symbols, types: sema.types
+                    fallback: id, ordinary: other, symbols: sema.symbols, types: sema.types,
+                    sourceManager: visibilityChecker.sourceManager
                 )) || areDistinctLinkedGenericExtensionOverloads(
-                    fallback: other, ordinary: id, symbols: sema.symbols, types: sema.types
+                    fallback: other, ordinary: id, symbols: sema.symbols, types: sema.types,
+                    sourceManager: visibilityChecker.sourceManager
                 ) {
                     return false
                 }

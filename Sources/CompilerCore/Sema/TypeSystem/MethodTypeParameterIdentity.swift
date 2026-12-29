@@ -197,14 +197,22 @@ private func methodIdentityTypesMatch(
 /// extension shapes after alpha-aligning the function binders, not their
 /// erased nominal names. Stay conservative outside this exact linked shape.
 func areDistinctLinkedGenericExtensionOverloads(
-    fallback: SymbolID, ordinary: SymbolID, symbols: SymbolTable, types: TypeSystem
+    fallback: SymbolID, ordinary: SymbolID, symbols: SymbolTable, types: TypeSystem,
+    sourceManager: SourceManager?
 ) -> Bool {
     guard fallback != ordinary,
           let fallbackDecl = symbols.symbol(fallback), fallbackDecl.kind == .function,
           fallbackDecl.flags.contains(.synthetic), !symbols.isSourceBackedSymbol(fallback),
           let ordinaryDecl = symbols.symbol(ordinary), ordinaryDecl.kind == .function,
           symbols.isSourceBackedSymbol(ordinary), !symbols.isSyntheticStubSymbol(ordinary),
-          !ordinaryDecl.flags.contains(.importedLibrary) || symbols.isImportedStdlibSymbol(ordinary),
+          // A reserved link on a user declaration can remain in Sema even
+          // after its diagnostic. Only actual stdlib declaration authority
+          // can exempt a compiler fallback from normal shadowing.
+          (symbols.isImportedStdlibSymbol(ordinary) ||
+              (!ordinaryDecl.flags.contains(.importedLibrary) &&
+                  ordinaryDecl.declSite.map {
+                      sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+                  } == true)),
           fallbackDecl.fqName == ordinaryDecl.fqName,
           fallbackDecl.flags.contains(.operatorFunction) == ordinaryDecl.flags.contains(.operatorFunction),
           let link = symbols.externalLinkName(for: fallback), !link.isEmpty,
@@ -248,7 +256,8 @@ func areDistinctLinkedGenericExtensionOverloads(
 /// ordinary same-name candidate can be proven distinct. A true source twin
 /// must still shadow it and retain the duplicate-registration diagnostic.
 func hasOnlyDistinctLinkedGenericExtensionOverloads(
-    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem
+    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem,
+    sourceManager: SourceManager?
 ) -> Bool {
     guard let declaration = symbols.symbol(fallback), declaration.kind == .function,
           declaration.flags.contains(.synthetic), !symbols.isSourceBackedSymbol(fallback),
@@ -261,6 +270,6 @@ func hasOnlyDistinctLinkedGenericExtensionOverloads(
             && symbols.isSourceBackedSymbol(id) && !symbols.isSyntheticStubSymbol(id)
     }
     return !ordinary.isEmpty && ordinary.allSatisfy {
-        areDistinctLinkedGenericExtensionOverloads(fallback: fallback, ordinary: $0, symbols: symbols, types: types)
+        areDistinctLinkedGenericExtensionOverloads(fallback: fallback, ordinary: $0, symbols: symbols, types: types, sourceManager: sourceManager)
     }
 }
