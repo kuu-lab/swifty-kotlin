@@ -100,6 +100,10 @@ package struct BundledDeclarationIndex: Sendable {
 
     package static var precomputedMemberIndexFormatVersion: UInt32 { PrecomputedBundledMemberIndex.version }
 
+    package static func hasCurrentPrecomputedMemberIndexHeader(_ data: Data, totalByteCount: UInt64) -> Bool {
+        PrecomputedBundledMemberIndex.entryCount(in: data, totalByteCount: totalByteCount) != nil
+    }
+
     package static func precomputedMemberIndexData(
         records: [MetadataRecord],
         interner: StringInterner

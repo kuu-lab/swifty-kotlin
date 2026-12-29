@@ -208,6 +208,8 @@ extension CodegenPhaseTimingTests {
         try encoder.serializeCompactIndexed(records).write(
             to: directory.appendingPathComponent("metadata.bin"), options: .atomic
         )
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+            .write(to: directory.appendingPathComponent("bundled-members.bin"))
         try Data().write(to: directory.appendingPathComponent("objects/provider.o"))
         let manifest: [String: Any] = [
             "formatVersion": 2,
@@ -219,6 +221,7 @@ extension CodegenPhaseTimingTests {
             "compilerVersion": CompilerBuildInfo.version,
             "sourceVarargStorageABI": "array-v1",
             "metadata": "metadata.bin",
+            "bundledMemberIndex": "bundled-members.bin",
             "inlineKIRDir": "inline-kir",
             "objects": ["objects/provider.o"],
             "runtimeReflectionMetadataScope": "public"

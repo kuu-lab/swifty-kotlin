@@ -144,6 +144,13 @@ struct ImportedStdlibIndexMergeTests {
         var obsolete = data
         obsolete[4] = 1 // KKMI v1 may contain List/Iterable aliases.
         #expect(PrecomputedBundledMemberIndex(data: obsolete, interner: interner) == nil)
+        let empty = PrecomputedBundledMemberIndex.encode(keys: [], interner: interner)
+        var missingEntries = empty
+        missingEntries[8] = 1
+        #expect(PrecomputedBundledMemberIndex(data: missingEntries, interner: interner) == nil)
+        var trailing = empty
+        trailing.append(0)
+        #expect(PrecomputedBundledMemberIndex(data: trailing, interner: interner) == nil)
     }
 
     @Test

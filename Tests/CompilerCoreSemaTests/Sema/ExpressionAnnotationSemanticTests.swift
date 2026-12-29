@@ -75,6 +75,7 @@ private enum ExpressionAnnotationStdlibFixture {
             withIntermediateDirectories: true
         )
         var metadataData = Data()
+        var memberIndexData = Data()
         try withTemporaryFile(contents: source) { path in
             let context = makeCompilationContext(inputs: [path], moduleName: "KSwiftKStdlib", includeStdlib: false)
             try runSema(context)
@@ -90,8 +91,10 @@ private enum ExpressionAnnotationStdlibFixture {
                 includeSynthetic: false
             )
             metadataData = encoder.serializeCompactIndexed(records)
+            memberIndexData = BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: context.interner)
         }
         try metadataData.write(to: root.appendingPathComponent("metadata.bin"))
+        try memberIndexData.write(to: root.appendingPathComponent("bundled-members.bin"))
         try Data().write(to: root.appendingPathComponent("stdlib.o"))
 
         let target = TargetTriple.hostDefault()
@@ -104,6 +107,7 @@ private enum ExpressionAnnotationStdlibFixture {
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "compilerVersion": CompilerBuildInfo.version,
             "metadata": "metadata.bin",
+            "bundledMemberIndex": "bundled-members.bin",
             "inlineKIRDir": "inline-kir",
             "objects": ["stdlib.o"],
         ]
