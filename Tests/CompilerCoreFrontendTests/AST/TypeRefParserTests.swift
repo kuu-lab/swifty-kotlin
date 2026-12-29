@@ -6,14 +6,21 @@ import Testing
 @Suite("TypeRefParser")
 struct TypeRefParserTests {
     @Test(arguments: [
-        "T?.() -> Int", "T? .() -> Int", "T.() -> Int",
-        "suspend T?.() -> Int", "suspend T? .() -> Int", "suspend T.() -> Int",
-        "kotlin.collections.List<T>?.() -> Int",
-        "suspend kotlin.collections.List<T>?.() -> Int",
-        "(T?).() -> Int", "(T)?.() -> Int", "(T)? .() -> Int",
-        "suspend (T?).() -> Int", "suspend (T)?.() -> Int",
+        ("T?.() -> Int", false, true),
+        ("T? .() -> Int", false, true),
+        ("T.() -> Int", false, false),
+        ("suspend T?.() -> Int", true, true),
+        ("suspend T? .() -> Int", true, true),
+        ("suspend T.() -> Int", true, false),
+        ("kotlin.collections.List<T>?.() -> Int", false, true),
+        ("suspend kotlin.collections.List<T>?.() -> Int", true, true),
+        ("(T?).() -> Int", false, true),
+        ("(T)?.() -> Int", false, true),
+        ("(T)? .() -> Int", false, true),
+        ("suspend (T?).() -> Int", true, true),
+        ("suspend (T)?.() -> Int", true, true),
     ])
-    func receiverFunctionTypePreservesNullability(_ source: String) throws {
+    func receiverFunctionTypePreservesNullability(_ source: String, expectsSuspend: Bool, expectsNullableReceiver: Bool) throws {
         let lexed = lex(source)
         let arena = ASTArena()
         let result = try #require(TypeRefParserCore.parseTypeRefPrefix(
@@ -25,16 +32,23 @@ struct TypeRefParserTests {
         ))
         #expect(result.consumed == lexed.tokens.count - 1)
         #expect(!lexed.diagnostics.hasError)
-        try checkReceiverFunctionType(result.ref, in: arena, source: source)
+        try checkReceiverFunctionType(result.ref, in: arena, source: source, expectsSuspend: expectsSuspend, expectsNullableReceiver: expectsNullableReceiver)
     }
 
     @Test(arguments: [
-        "T?.() -> Int", "T? .() -> Int", "T.() -> Int",
-        "suspend T?.() -> Int", "suspend T? .() -> Int", "suspend T.() -> Int",
-        "kotlin.collections.List<T>?.() -> Int", "(T?).() -> Int", "(T)?.() -> Int",
-        "suspend (T?).() -> Int", "suspend (T)?.() -> Int",
+        ("T?.() -> Int", false, true),
+        ("T? .() -> Int", false, true),
+        ("T.() -> Int", false, false),
+        ("suspend T?.() -> Int", true, true),
+        ("suspend T? .() -> Int", true, true),
+        ("suspend T.() -> Int", true, false),
+        ("kotlin.collections.List<T>?.() -> Int", false, true),
+        ("(T?).() -> Int", false, true),
+        ("(T)?.() -> Int", false, true),
+        ("suspend (T?).() -> Int", true, true),
+        ("suspend (T)?.() -> Int", true, true),
     ])
-    func explicitReceiverFunctionTypeArgumentIsNotAComparison(_ type: String) throws {
+    func explicitReceiverFunctionTypeArgumentIsNotAComparison(_ type: String, expectsSuspend: Bool, expectsNullableReceiver: Bool) throws {
         for source in ["makeIt<\(type)>({ 1 })", "makeIt<\(type)> { 1 }"] {
             let lexed = lex(source)
             let arena = ASTArena()
@@ -53,12 +67,12 @@ struct TypeRefParserTests {
             #expect(args.count == 1)
             #expect(parser.current() == nil)
             #expect(!lexed.diagnostics.hasError)
-            try checkReceiverFunctionType(try #require(typeArgs.first), in: arena, source: type)
+            try checkReceiverFunctionType(try #require(typeArgs.first), in: arena, source: type, expectsSuspend: expectsSuspend, expectsNullableReceiver: expectsNullableReceiver)
         }
     }
 
-    @Test(arguments: ["makeIt < value", "makeIt < value?.read()"])
-    func failedTypeArgumentLookaheadPreservesComparison(_ source: String) throws {
+    @Test(arguments: [("makeIt < value", false), ("makeIt < value?.read()", true)])
+    func failedTypeArgumentLookaheadPreservesComparison(_ source: String, expectsSafeMemberCall: Bool) throws {
         let lexed = lex(source)
         let arena = ASTArena()
         let parser = makeLexedExpressionParser(lexed, arena: arena)
@@ -69,7 +83,7 @@ struct TypeRefParserTests {
         }
         #expect(parser.current() == nil)
         #expect(!lexed.diagnostics.hasError)
-        if source.contains("?.") {
+        if expectsSafeMemberCall {
             #expect(arena.exprs.contains { if case .safeMemberCall = $0 { true } else { false } })
         }
     }
@@ -161,7 +175,7 @@ struct TypeRefParserTests {
         }
         #expect(!ctx.diagnostics.hasError)
         #expect(typeArgs.count == 1)
-        try checkReceiverFunctionType(try #require(typeArgs.first), in: ast.arena, source: "T?.() -> Int")
+        try checkReceiverFunctionType(try #require(typeArgs.first), in: ast.arena, source: "T?.() -> Int", expectsSuspend: false, expectsNullableReceiver: true)
     }
 
     @Test(arguments: [
@@ -396,19 +410,21 @@ struct TypeRefParserTests {
         #expect(result == nil || result!.consumed < lexed.tokens.count - 1)
     }
 
-    private func checkReceiverFunctionType(_ ref: TypeRefID, in arena: ASTArena, source: String) throws {
+    private func checkReceiverFunctionType(
+        _ ref: TypeRefID, in arena: ASTArena, source: String, expectsSuspend: Bool, expectsNullableReceiver: Bool
+    ) throws {
         guard case let .functionType(_, receiver, params, returnType, isSuspend, nullable) = arena.typeRef(ref) else {
             Issue.record("Expected a receiver function type for \(source)")
             return
         }
         #expect(params.isEmpty)
         #expect(!nullable)
-        #expect(isSuspend == source.hasPrefix("suspend "))
+        #expect(isSuspend == expectsSuspend)
         guard case let .named(_, _, receiverNullable) = arena.typeRef(try #require(receiver)) else {
             Issue.record("Expected a named receiver")
             return
         }
-        #expect(receiverNullable == source.contains("?"))
+        #expect(receiverNullable == expectsNullableReceiver)
         guard case let .named(_, _, returnNullable) = arena.typeRef(returnType) else {
             Issue.record("Expected a named return type")
             return

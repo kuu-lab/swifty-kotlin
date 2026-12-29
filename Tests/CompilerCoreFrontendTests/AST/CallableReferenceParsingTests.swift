@@ -199,10 +199,13 @@ struct CallableReferenceParsingTests {
     }
 
     @Test(arguments: [
-        "::target", "receiver::target", "::`when`", "receiver::`when`",
-        "::get", "receiver::get", "::suspend", "receiver::suspend", "String::class",
+        ("::target", true, "target"), ("receiver::target", false, "target"),
+        ("::`when`", true, "when"), ("receiver::`when`", false, "when"),
+        ("::get", true, "get"), ("receiver::get", false, "get"),
+        ("::suspend", true, "suspend"), ("receiver::suspend", false, "suspend"),
+        ("String::class", false, "class"),
     ])
-    func validMemberPreservesCallableReference(_ source: String) throws {
+    func validMemberPreservesCallableReference(_ source: String, expectsNoReceiver: Bool, expectedMember: String) throws {
         let lexed = lex(source)
         let arena = ASTArena()
         let parser = makeLexedExpressionParser(lexed, arena: arena)
@@ -213,8 +216,7 @@ struct CallableReferenceParsingTests {
         }
 
         #expect(lexed.diagnostics.diagnostics.isEmpty)
-        #expect((receiver == nil) == source.hasPrefix("::"))
-        let expectedMember = source.components(separatedBy: "::")[1].replacingOccurrences(of: "`", with: "")
+        #expect((receiver == nil) == expectsNoReceiver)
         #expect(member == lexed.interner.intern(expectedMember))
         #expect(range.start.offset == 0)
         #expect(range.end.offset == source.utf8.count)
@@ -274,15 +276,15 @@ struct CallableReferenceParsingTests {
     }
 
     @Test(arguments: [
-        "Tgt::class.findAssociatedObject<AOK>()",
-        "Foo::class.findAssociatedObject<Associated1>()",
-        "I1ImplHolder()::class.findAssociatedObject<Associated1>()",
-        "10::class.findAssociatedObject<Associated2>()",
-        "Tgt::class.findAnnotation<AOK>()",
-        "Tgt::class.member<AOK>",
-        "a.b<T>::c.d<E>::f",
+        ("Tgt::class.findAssociatedObject<AOK>()", false),
+        ("Foo::class.findAssociatedObject<Associated1>()", false),
+        ("I1ImplHolder()::class.findAssociatedObject<Associated1>()", false),
+        ("10::class.findAssociatedObject<Associated2>()", false),
+        ("Tgt::class.findAnnotation<AOK>()", false),
+        ("Tgt::class.member<AOK>", false),
+        ("a.b<T>::c.d<E>::f", true),
     ])
-    func memberTypeArgsAfterCallableReferenceDoNotRewind(_ source: String) throws {
+    func memberTypeArgsAfterCallableReferenceDoNotRewind(_ source: String, expectsCallableReference: Bool) throws {
         let lexed = lex(source)
         let arena = ASTArena()
         let parser = BuildASTPhase.ExpressionParser(
@@ -293,7 +295,7 @@ struct CallableReferenceParsingTests {
         #expect(parser.current() == nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
 
-        if source.hasSuffix("::f") {
+        if expectsCallableReference {
             guard case let .callableRef(receiver, member, _) = arena.expr(exprID) else {
                 Issue.record("Expected a callable reference")
                 return
