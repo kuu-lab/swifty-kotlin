@@ -25,13 +25,8 @@ extension LeanParser {
         case returnType = 11
     }
 
-    private typealias SignatureQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, Int) -> UInt8
-    private typealias MatchFunctionSignature = @convention(c) (
-        UnsafeMutableRawPointer, SignatureQuery, Int, Int, UInt8
-    ) -> UInt8
-
-    private static let matchFunctionSignatureEntry = featureSymbol(
-        "kswiftk_lean_parser_match_expect_actual_function_signature", as: MatchFunctionSignature.self
+    private static let matchFunctionSignatureEntry = ExpectActualSignatureBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class FunctionSignatureQueryState {
@@ -42,7 +37,7 @@ extension LeanParser {
         }
     }
 
-    private static let functionSignatureQuery: SignatureQuery = { state, rawCheck, index in
+    private static let functionSignatureQuery: ExpectActualSignatureBorrowedQueryScan.Query = { state, rawCheck, index in
         guard let check = ExpectActualFunctionSignatureCheck(rawValue: rawCheck) else {
             preconditionFailure("Lean requested an invalid expect/actual function signature check")
         }
@@ -62,7 +57,7 @@ extension LeanParser {
         return withoutActuallyEscaping(query) { query in
             let state = FunctionSignatureQueryState(query)
             let result = withExtendedLifetime(state) {
-                match(
+                match.call(
                     Unmanaged.passUnretained(state).toOpaque(), functionSignatureQuery,
                     expectTypeParameterCount, actualTypeParameterCount, deferReturnType ? 1 : 0
                 )
