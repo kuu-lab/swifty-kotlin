@@ -615,12 +615,25 @@ extension CallTypeChecker {
     }
 }
 
-/// Argument shape of the supported declarationless List window bridge.
+/// Argument shape of the supported declarationless List window/chunk bridges.
 /// Mapping uses the same Lean scan as a real declaration; this is not a
 /// synthetic symbol or overload candidate. Both phases consume this shape.
-struct BootstrapListWindowedArguments {
+struct BootstrapListWindowChunkArguments {
+    enum Shape: String {
+        case windowed, chunked
+
+        init?(name: InternedString, knownNames: KnownCompilerNames) {
+            if name == knownNames.windowed { self = .windowed }
+            else if name == knownNames.chunked { self = .chunked }
+            else { return nil }
+        }
+
+        var transformParameter: Int { self == .windowed ? 3 : 1 }
+        var booleanParameter: Int? { self == .windowed ? 2 : nil }
+    }
+    let shape: Shape
     let argumentByParameter: [Int: Int]
-    var transformArgument: Int? { argumentByParameter[3] }
+    var transformArgument: Int? { argumentByParameter[shape.transformParameter] }
 
     static func isDeclarationless(sema: SemaModule, interner: StringInterner) -> Bool {
         let names = KnownCompilerNames(interner: interner)
@@ -630,25 +643,25 @@ struct BootstrapListWindowedArguments {
     }
 
     static func resolve(
-        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        shape: Shape, args: [CallArgument], callRange: SourceRange, ast: ASTModule,
         sema: SemaModule, interner: StringInterner
     ) -> Self? {
         guard isDeclarationless(sema: sema, interner: interner),
               !args.contains(where: \.isSpread)
         else { return nil }
-        let names: [InternedString?] = [interner.intern("size"), interner.intern("step"),
-                                       interner.intern("partialWindows"), interner.intern("transform")]
+        let labels = shape == .windowed ? ["size", "step", "partialWindows", "transform"] : ["size", "transform"]
+        let names: [InternedString?] = labels.map(interner.intern)
         let callArgs = args.map {
             CallArg.source($0, type: sema.bindings.exprType(for: $0.expr) ?? sema.types.anyType,
                            callRange: callRange, ast: ast)
         }
         func mapping(transform: Bool) -> Self? {
-            let count = transform ? 4 : 3
-            let defaults = transform ? [false, true, true, false] : [false, true, true]
+            let count = shape.transformParameter + (transform ? 1 : 0)
+            let defaults = (0..<count).map { $0 > 0 && $0 < shape.transformParameter }
             guard case let .success(mappings) = OverloadResolver.mapArgumentShape(
                 names: Array(names.prefix(count)),
                 hasDefaults: defaults, isVararg: Array(repeating: false, count: count),
-                isCallableParameter: { transform && $0 == 3 }, callArgs: callArgs,
+                isCallableParameter: { transform && $0 == shape.transformParameter }, callArgs: callArgs,
                 isCallableArgument: { index in
                     let argument = callArgs[index]
                     return argument.isLambdaLiteral || argument.isCallableReference
@@ -656,7 +669,7 @@ struct BootstrapListWindowedArguments {
                         || sema.types.nominalFunctionType(for: argument.type) != nil
                 }
             ) else { return nil }
-            return Self(argumentByParameter: Dictionary(uniqueKeysWithValues:
+            return Self(shape: shape, argumentByParameter: Dictionary(uniqueKeysWithValues:
                 mappings.parameterMapping.map { ($0.value, $0.key) }))
         }
         return mapping(transform: true) ?? mapping(transform: false)

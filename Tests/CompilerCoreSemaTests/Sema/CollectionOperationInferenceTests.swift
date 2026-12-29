@@ -443,3 +443,34 @@ struct BootstrapListWindowedArgumentTests {
         """, expecting: [.error("KSWIFTK-SEMA-0024", count: 5)], includeStdlib: false)
     }
 }
+
+@Suite
+struct BootstrapListChunkedArgumentTests {
+    @Test
+    func typedChunkedUsesSameMappedSlotsInDirectAndSafeCalls() throws {
+        _ = try semaContext(from: """
+        fun positional(xs: List<Int>, op:(List<Int>)->String): List<String> = xs.chunked(2, op)
+        fun named(xs: List<Int>, op:(List<Int>)->String): List<String> = xs.chunked(transform=op, size=2)
+        fun safe(xs: List<Int>?, op:(List<Int>)->String): List<String>? = xs?.chunked(transform=op, size=2)
+        fun nullable(xs: List<Int>?, op:(List<Int>)->String?): List<String?>? = xs?.chunked(2, op)
+        fun plain(xs: List<Int>?): List<List<Int>>? = xs?.chunked(size=2)
+        fun literal(xs: List<Int>): List<String> = xs.chunked(2) { "x" }
+        fun factory(): (List<Int>)->String = { "v" }
+        fun made(xs: List<Int>): List<String> = xs.chunked(transform=factory(), size=2)
+        private fun text(xs: List<Int>): String = "v"
+        fun reference(xs: List<Int>): List<String> = xs.chunked(2, ::text)
+        """, includeStdlib: false)
+    }
+
+    @Test
+    func invalidChunkedOperandsDoNotBecomeRuntimeArguments() throws {
+        _ = try semaContext(from: """
+        fun domain(xs:List<Int>, op:(String)->String) = xs.chunked(2,op)
+        fun wrongLabel(xs:List<Int>) = xs.chunked(width=2)
+        fun size(xs:List<Int>) = xs.chunked("two")
+        fun nullable(xs:List<Int>, op:((List<Int>)->String)?) = xs.chunked(size=2, transform=op)
+        fun tooMany(xs:List<Int>) = xs.chunked(2,3,4)
+        fun missing(xs:List<Int>, op:(List<Int>)->String) = xs.chunked(transform=op)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
+    }
+}

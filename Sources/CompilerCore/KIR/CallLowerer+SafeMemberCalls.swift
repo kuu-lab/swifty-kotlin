@@ -1087,11 +1087,11 @@ extension CallLowerer {
             loweredReceiverID = snapshot
         }
 
-        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+        let bootstrapWindowChunkPlan = unboundBootstrapListWindowChunkPlan(
             exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
             chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
         )
-        if bootstrapWindowedPlan != nil, precomputedReceiverID == nil,
+        if bootstrapWindowChunkPlan != nil, precomputedReceiverID == nil,
            needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
            anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast)
         {
@@ -1116,7 +1116,7 @@ extension CallLowerer {
                 argument.expr,
                 shared: shared, emit: &instructions
             )
-            if bootstrapWindowedPlan != nil,
+            if bootstrapWindowChunkPlan != nil,
                needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
                laterArgumentMayMutateState(
                    after: argumentIndex, args: args, ast: ast,
@@ -1156,12 +1156,12 @@ extension CallLowerer {
             instructions.append(.copy(from: raw, to: snapshot))
             return snapshot
         }
-        if let bootstrapWindowedPlan,
+        if let bootstrapWindowChunkPlan,
            let lowered = lowerLegacyListWindowChunkCall(
                receiverExpr: receiverExpr, calleeNameStr: calleeStr, args: args, ast: ast,
                sema: sema, arena: arena, interner: interner, chosenCallee: chosen,
                loweredReceiverID: loweredReceiverID, normalizedArgIDs: loweredArgIDs,
-               parameterMapping: [:], bootstrapWindowedPlan: bootstrapWindowedPlan,
+               parameterMapping: [:], bootstrapWindowChunkPlan: bootstrapWindowChunkPlan,
                result: memberResult, instructions: &instructions.instructions
            )
         {

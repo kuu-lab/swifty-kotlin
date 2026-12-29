@@ -497,3 +497,54 @@ struct BootstrapListWindowedCallbackABITests {
         })
     }
 }
+
+@Suite
+struct BootstrapListChunkedCallbackABITests {
+    @Test
+    func mappedChunkedPreservesOpaqueCarrierAndConditionalEvaluation() throws {
+        let ctx = try kirContext(from: """
+        var calls = 0
+        fun factory(): (List<Int>)->String { calls++; return { "v" } }
+        fun size(): Int = 2
+        fun direct(xs: List<Int>): List<String> = xs.chunked(transform=factory(), size=size())
+        fun safe(xs: List<Int>?): List<String>? = xs?.chunked(transform=factory(), size=size())
+        fun typed(xs: List<Int>, op:(List<Int>)->String): List<String> = xs.chunked(2,op)
+        fun scalar(xs: List<Int>?): List<List<Int>>? = xs?.chunked(size=2)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for name in ["direct", "safe", "typed"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = kirCalls(in: body)
+            let bridge = try #require(calls.first {
+                ctx.interner.resolve($0.callee) == "__kk_list_chunked_transform"
+            })
+            try #require(bridge.arguments.count == 4)
+            let pointer = try #require(calls.first {
+                ctx.interner.resolve($0.callee) == "kk_function_value_fn_ptr"
+            }?.result)
+            let environment = try #require(calls.first {
+                ctx.interner.resolve($0.callee) == "kk_function_value_closure_raw"
+            }?.result)
+            #expect(bridge.arguments[2] == pointer && bridge.arguments[3] == environment)
+            #expect(bridge.canThrow)
+            if name != "typed" {
+                let factoryCalls = calls.filter { ctx.interner.resolve($0.callee) == "factory" }
+                let sizeCalls = calls.filter { ctx.interner.resolve($0.callee) == "size" }
+                try #require(factoryCalls.count == 1 && sizeCalls.count == 1)
+                #expect(factoryCalls[0].index < sizeCalls[0].index && sizeCalls[0].index < bridge.index)
+                #expect(bridge.arguments[1] == sizeCalls[0].result)
+                if name == "safe" {
+                    let check = try #require(body.firstIndex {
+                        if case .jumpIfNotNull = $0 { return true }
+                        return false
+                    })
+                    #expect(check < factoryCalls[0].index)
+                }
+            }
+        }
+        let scalar = try findKIRFunctionBody(named: "scalar", in: module, interner: ctx.interner)
+        #expect(kirCalls(in: scalar).contains {
+            ctx.interner.resolve($0.callee) == "__kk_list_chunked" && $0.arguments.count == 2
+        })
+    }
+}

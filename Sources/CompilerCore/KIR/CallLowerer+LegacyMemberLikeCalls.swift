@@ -394,7 +394,7 @@ extension CallLowerer {
             }
             return !sema.symbols.isSourceBackedSymbol(chosenCallee)
         }()
-        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+        let bootstrapWindowChunkPlan = unboundBootstrapListWindowChunkPlan(
             exprID: exprID, receiverExpr: receiverExpr, calleeName: calleeName,
             chosenCallee: chosenCalleeForArgumentAdaptation, args: args, ast: ast,
             sema: sema, interner: interner
@@ -402,7 +402,7 @@ extension CallLowerer {
         let normalizedArgIDs: [KIRExprID] = {
             // The typed bootstrap plan needs source-order operands, then
             // expands just its selected callback after argument mapping.
-            guard shouldAdaptCollectionHOFArguments, bootstrapWindowedPlan == nil else {
+            guard shouldAdaptCollectionHOFArguments, bootstrapWindowChunkPlan == nil else {
                 return loweredArgIDs
             }
             let closureAdapted = addCollectionHOFClosureArguments(
@@ -615,7 +615,7 @@ extension CallLowerer {
                 loweredReceiverID: loweredReceiverID,
                 normalizedArgIDs: normalizedArgIDs,
                 parameterMapping: callBinding?.parameterMapping ?? [:],
-                bootstrapWindowedPlan: bootstrapWindowedPlan,
+                bootstrapWindowChunkPlan: bootstrapWindowChunkPlan,
                 result: result,
                 instructions: &instructions
             ) {

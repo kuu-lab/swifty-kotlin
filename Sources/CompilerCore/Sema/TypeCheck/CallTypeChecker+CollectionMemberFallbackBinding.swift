@@ -412,12 +412,13 @@ extension CallTypeChecker {
             return nil
         }
 
+        let bootstrapWindowChunkShape = BootstrapListWindowChunkArguments.Shape(name: calleeName, knownNames: knownNames)
         if hasApplicableScopedCollectionExtension(
             callID: id, named: calleeName, args: args, receiverType: receiverType,
             safeCall: safeCall, ctx: ctx, locals: locals,
             includesBundledDeclarations: isReceiverOnlyNarrowingFallback
-                || calleeName == knownNames.windowed,
-            allowsTypedFunctionArguments: calleeName == knownNames.windowed
+                || bootstrapWindowChunkShape != nil,
+            allowsTypedFunctionArguments: bootstrapWindowChunkShape != nil
         ) {
             // The applicable declaration must go through ordinary resolution;
             // do not let a receiver-only runtime fallback bind ahead of it.
@@ -426,13 +427,13 @@ extension CallTypeChecker {
 
         let receiverElementType = collectionFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
 
-        if calleeName == knownNames.windowed, isListReceiver, !isSequenceReceiver,
+        if let bootstrapWindowChunkShape, isListReceiver, !isSequenceReceiver,
            !isSuperReceiver,
            let options = driver.compilationContext?.options,
            !options.includeStdlib, options.stdlibLibraryPath == nil, !options.emit.isJVM
         {
-            return bindBootstrapListWindowed(
-                id, args: args, receiverElementType: receiverElementType, safeCall: safeCall,
+            return bindBootstrapListWindowChunk(
+                id, shape: bootstrapWindowChunkShape, args: args, receiverElementType: receiverElementType, safeCall: safeCall,
                 ctx: ctx, locals: &locals
             )
         }
@@ -763,8 +764,8 @@ extension CallTypeChecker {
         return mapping
     }
 
-    private func bindBootstrapListWindowed(
-        _ id: ExprID, args: [CallArgument], receiverElementType: TypeID, safeCall: Bool,
+    private func bindBootstrapListWindowChunk(
+        _ id: ExprID, shape: BootstrapListWindowChunkArguments.Shape, args: [CallArgument], receiverElementType: TypeID, safeCall: Bool,
         ctx: TypeInferenceContext, locals: inout LocalBindings
     ) -> TypeID? {
         let sema = ctx.sema
@@ -779,8 +780,8 @@ extension CallTypeChecker {
             return nil
         }
         guard ctx.builderInference == nil,
-              let plan = BootstrapListWindowedArguments.resolve(
-                  args: args, callRange: range, ast: ctx.ast, sema: sema, interner: ctx.interner
+              let plan = BootstrapListWindowChunkArguments.resolve(
+                  shape: shape, args: args, callRange: range, ast: ctx.ast, sema: sema, interner: ctx.interner
               ),
               let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName)
         else { return nil }
@@ -796,13 +797,13 @@ extension CallTypeChecker {
         for (index, argument) in args.enumerated() {
             guard let parameter = plan.argumentByParameter.first(where: { $0.value == index })?.key
             else { return nil }
-            let expected = parameter == 3 ? callbackType
-                : parameter == 2 ? sema.types.booleanType : sema.types.intType
-            if parameter == 3, ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
+            let expected = parameter == shape.transformParameter ? callbackType
+                : parameter == shape.booleanParameter ? sema.types.booleanType : sema.types.intType
+            if parameter == shape.transformParameter, ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
                 sema.bindings.markCollectionHOFLambdaExpr(argument.expr)
             }
             let inferred = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expected)
-            if parameter == 3 {
+            if parameter == shape.transformParameter {
                 guard let witness = sema.types.functionTypeWitness(from: inferred, compatibleWith: expected),
                       case let .functionType(function) = sema.types.kind(of: witness)
                 else { return nil }
@@ -815,7 +816,7 @@ extension CallTypeChecker {
                 }
             } else {
                 guard sema.types.isSubtype(inferred, expected)
-                    || (parameter < 2 && integerLiteralFitsParameter(argument.expr, parameterType: expected, ctx: ctx))
+                    || (parameter != shape.booleanParameter && integerLiteralFitsParameter(argument.expr, parameterType: expected, ctx: ctx))
                 else { return nil }
             }
         }
