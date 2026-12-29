@@ -89,8 +89,9 @@ public fun <T> List<T>.slice(indices: IntRange): List<T> {
 }
 
 public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
-    if (indices.collectionSizeOrDefault(10) == 0) return emptyList()
-    val result = mutableListOf<T>()
+    val size = indices.collectionSizeOrDefault(10)
+    if (size == 0) return emptyList()
+    val result = ArrayList<T>(size)
     for (index in indices) {
         result.add(this[index])
     }
