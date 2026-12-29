@@ -170,7 +170,11 @@ struct LateinitKIRTests {
             override fun setup() { s = "ready" }
         }
         """
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let files = ctx.sourceManager.fileIDs()
+        #expect(files.count == 1)
+        #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)
@@ -202,7 +206,11 @@ struct LateinitKIRTests {
             }
         }
         """
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let files = ctx.sourceManager.fileIDs()
+        #expect(files.count == 1)
+        #expect(files.allSatisfy { ctx.sourceManager.origin(of: $0) == .user })
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)

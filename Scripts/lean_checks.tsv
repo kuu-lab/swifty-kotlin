@@ -133,6 +133,7 @@ sema	^CompilerCoreKIRLoweringTests\.(InlineExpansionIndexTests|InlineTermination
 sema	^CompilerCoreKIRLoweringTests\.CoroutineCapturePrefixTests/
 sema	^CompilerCoreKIRLoweringTests\.CoroutineStartRuntimeLoweringTests/
 sema	^CompilerCoreKIRLoweringTests\.FunctionValueSAMWrapperLeanTests/
+sema	^CompilerCoreKIRLoweringTests\.LateinitKIRTests/(testLateinitSentinelStorePrecedesSuperConstructorCall|testObjectAndCompanionLazyInitSeedLateinitSentinel)	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
 sema	^CompilerCoreKIRLoweringTests\.InlineExpansionTargetTests/
 sema	^CompilerCoreKIRLoweringTests\.InlineNestedCaptureTests/
 sema	^CompilerCoreKIRLoweringTests\.InlineTypeSubstitutionTests/
