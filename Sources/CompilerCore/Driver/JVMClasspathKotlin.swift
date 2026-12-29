@@ -60,7 +60,7 @@ extension JVMClasspathIndex {
             hasDefault: function.parameters.contains(where: \.hasDefault),
             isStatic: method.isStatic,
             isSuspend: function.isSuspend,
-            hasAnnotation: method.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" },
+            hasAnnotation: ComposePlugin.hasJVMComposableAnnotation(method.annotations),
             hasComposer: suffix.first?.referenceName == JVMCompose.composer,
             masksAreInt: masks.allSatisfy { $0 == .int }
         ))
@@ -264,7 +264,7 @@ extension JVMClasspathIndex {
             let result = kotlinSourceType(result, parameters: parameters)
             let contextClause = context.isEmpty ? ""
                 : "context(" + context.map { kotlinSourceType($0, parameters: parameters) }.joined(separator: ", ") + ") "
-            let declaration = (composable ? "@androidx.compose.runtime.Composable " : "") + contextClause
+            let declaration = ComposePlugin.jvmSourceAnnotationPrefix(composable: composable) + contextClause
                 + (suspend ? "suspend " : "") + receiver + "(" + inputs + ") -> " + result
             return nullable ? "(" + declaration + ")?" : declaration
         }

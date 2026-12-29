@@ -8,23 +8,7 @@ extension WasmCodegenTests {
   @Test func kClassSealedSubclassesRequireCurrentSealedMetadata() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var declarations: [KIRDeclID] = []
-    func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
-      let result = arena.appendExpr(.unit)
-      body.append(
-        .call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
-      return result
-    }
-    func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-      declarations.append(
-        arena.appendDecl(
-          .function(
-            makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
-    }
-    func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
-    func param(_ n: Int) -> [KIRParameter] {
-      (0..<n).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
-    }
+    var fixture = WasmRuntimeKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     #expect(
       WasmRuntimeHelpers.isEmittedHelperName("__kk_kclass_sealed_subclasses", argumentCount: 1))
     #expect(
@@ -33,7 +17,7 @@ extension WasmCodegenTests {
       "get", "create", "register", "companion", "badRegister", "object", "size", "item", "array",
       "set", "list", "mutate", "nested", "registerNested", "metadata", "badMetadata",
     ].enumerated() {
-      let p = param(
+      let p = fixture.param(
         ["register", "companion", "set", "mutate", "registerNested"].contains(name)
           ? 3 : ["create", "badRegister", "item", "list", "metadata"].contains(name) ? 2 : 1)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
@@ -42,37 +26,37 @@ extension WasmCodegenTests {
       }
       let result: KIRExprID
       switch name {
-      case "get": result = call("__kk_kclass_sealed_subclasses", a, &body)
-      case "create": result = call("__kk_kclass_create", a, &body)
-      case "register": result = call("__kk_kclass_register_sealed_subclass", a, &body)
-      case "companion": result = call("__kk_kclass_register_companion", a, &body)
-      case "badRegister": result = call("__kk_kclass_register_sealed_subclass", a, &body)
-      case "object": result = call("kk_object_new", [int(11), a[0]], &body)
-      case "size": result = call("__kk_list_size", a, &body)
-      case "item": result = call("__kk_list_get", a, &body)
-      case "array": result = call("kk_array_new", a, &body)
-      case "set": result = call("kk_array_set", a, &body)
-      case "list": result = call("__kk_list_of", a, &body)
-      case "nested": result = call("__kk_kclass_nested_classes", a, &body)
-      case "registerNested": result = call("__kk_kclass_register_nested_class", a, &body)
+      case "get": result = fixture.call("__kk_kclass_sealed_subclasses", a, &body)
+      case "create": result = fixture.call("__kk_kclass_create", a, &body)
+      case "register": result = fixture.call("__kk_kclass_register_sealed_subclass", a, &body)
+      case "companion": result = fixture.call("__kk_kclass_register_companion", a, &body)
+      case "badRegister": result = fixture.call("__kk_kclass_register_sealed_subclass", a, &body)
+      case "object": result = fixture.call("kk_object_new", [fixture.int(11), a[0]], &body)
+      case "size": result = fixture.call("__kk_list_size", a, &body)
+      case "item": result = fixture.call("__kk_list_get", a, &body)
+      case "array": result = fixture.call("kk_array_new", a, &body)
+      case "set": result = fixture.call("kk_array_set", a, &body)
+      case "list": result = fixture.call("__kk_list_of", a, &body)
+      case "nested": result = fixture.call("__kk_kclass_nested_classes", a, &body)
+      case "registerNested": result = fixture.call("__kk_kclass_register_nested_class", a, &body)
       case "metadata":
-        result = call(
+        result = fixture.call(
           "__kk_kclass_register_metadata",
-          [a[0], int(0), int(0), int(0), a[1], int(0), int(0), int(0)], &body)
-      case "badMetadata": result = call("__kk_kclass_register_metadata", a, &body)
-      default: result = call("__kk_mutable_list_set", a, &body)
+          [a[0], fixture.int(0), fixture.int(0), fixture.int(0), a[1], fixture.int(0), fixture.int(0), fixture.int(0)], &body)
+      case "badMetadata": result = fixture.call("__kk_kclass_register_metadata", a, &body)
+      default: result = fixture.call("__kk_mutable_list_set", a, &body)
       }
       body.append(.returnValue(result))
-      function(Int32(30 + i), name, p, body)
+      fixture.function(Int32(30 + i), name, p, body)
     }
     for (i, name) in ["A", "B", "C", "D", "Different"].enumerated() {
       let k = KIRExprKind.stringLiteral(interner.intern(name))
       let v = arena.appendExpr(k)
-      function(
+      fixture.function(
         Int32(70 + i), "name" + String(i), [], [.constValue(result: v, value: k), .returnValue(v)])
     }
     let module = KIRModule(
-      files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+      files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena)
     let emission = try WasmEmitter().emitModule(
       module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
       target: .wasmJS, diagnostics: nil)

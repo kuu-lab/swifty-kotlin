@@ -924,6 +924,173 @@ struct StdlibArtifactCacheTests {
         #expect(builds == (corruptIndex ? 2 : 1))
     }
 
+    @Test
+    func identicalImagesWithDifferentTimestampsAndPathsHit() throws {
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let original = try fixture.images(in: "original", main: "main-bytes", dependency: "dependency")
+        let copy = try fixture.images(in: "copy", main: "main-bytes", dependency: "dependency")
+        for path in copy {
+            try fixture.setModificationDate(Date(timeIntervalSince1970: 1_600_000_000), of: path)
+        }
+        let first = try fixture.resolve(imagePaths: original)
+        #expect(try fixture.resolve(imagePaths: copy) == first)
+        try fixture.setModificationDate(Date(timeIntervalSince1970: 1_500_000_000), of: original[0])
+        #expect(try fixture.resolve(imagePaths: original) == first)
+        #expect(fixture.builds == 1)
+    }
+
+    @Test(arguments: [0, 1])
+    func changedBytesWithSameSizeAndTimestampMiss(changedImage: Int) throws {
+        let fm = FileManager.default
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let images = try fixture.images(in: "images", main: "main-bytes", dependency: "dependency")
+        let changed = images[changedImage]
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try fixture.setModificationDate(date, of: changed)
+        let before = try fm.attributesOfItem(atPath: changed)
+        let first = try fixture.resolve(imagePaths: images)
+
+        var bytes = try Data(contentsOf: URL(fileURLWithPath: changed))
+        bytes[0] ^= 1
+        try bytes.write(to: URL(fileURLWithPath: changed))
+        try fixture.setModificationDate(date, of: changed)
+        let after = try fm.attributesOfItem(atPath: changed)
+        #expect(before[.size] as? NSNumber == after[.size] as? NSNumber)
+        #expect(before[.modificationDate] as? Date == after[.modificationDate] as? Date)
+
+        #expect(try fixture.resolve(imagePaths: images) != first)
+        #expect(fixture.builds == 2)
+    }
+
+    @Test
+    func unknownImageIdentityNeverReusesAnArtifact() throws {
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let images = try fixture.images(in: "images", main: "main-bytes", dependency: "dependency")
+        let missing = images + [fixture.root.appendingPathComponent("missing").path]
+        #expect(CompilerImageIdentity.fingerprint(imagePaths: nil, context: []) == nil)
+        #expect(CompilerImageIdentity.fingerprint(imagePaths: [], context: []) == nil)
+        #expect(CompilerImageIdentity.fingerprint(imagePaths: missing, context: []) == nil)
+        let first = try fixture.resolve(imagePaths: missing)
+        #expect(try fixture.resolve(imagePaths: missing) != first)
+        #expect(fixture.builds == 2)
+    }
+
+    @Test
+    func wasmStdlibSourcesAreOnlyPartOfWasmIdentity() throws {
+        let fm = FileManager.default
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let source = fixture.root.appendingPathComponent("Stdlib/wasm/Fixture.kt")
+        try fm.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("package fixture".utf8).write(to: source)
+        let wasm = Self.wasmTarget
+        func identity(_ target: TargetTriple) -> String? {
+            CompilerImageIdentity.targetFingerprint(
+                "images", target: target, profile: .full, resourcePath: fixture.root.path
+            )
+        }
+        #expect(CompilerImageIdentity.targetFingerprint("images", target: wasm, profile: .full) != nil)
+        let wasmBefore = try #require(identity(wasm))
+        #expect(identity(TargetTriple.hostDefault()) == "images")
+        try Data("package changed".utf8).write(to: source)
+        #expect(try #require(identity(wasm)) != wasmBefore)
+        #expect(identity(TargetTriple.hostDefault()) == "images")
+        try fm.removeItem(at: fixture.root.appendingPathComponent("Stdlib"))
+        #expect(identity(wasm) == nil)
+    }
+
+    @Test
+    func onlyNativeImageListsIncludeLLVM() throws {
+        func names(_ target: TargetTriple) throws -> [String] {
+            try #require(CompilerImageIdentity.imagePaths(for: target))
+                .map { URL(fileURLWithPath: $0).lastPathComponent }
+        }
+        let native = try names(TargetTriple.hostDefault())
+        #expect(native.contains { $0.hasPrefix("liblean_parser") })
+        #expect(native.contains { $0.hasPrefix("libLLVM") })
+        let wasm = try names(Self.wasmTarget)
+        #expect(wasm.contains { $0.hasPrefix("liblean_parser") })
+        #expect(!wasm.contains { $0.hasPrefix("libLLVM") })
+    }
+
+    @Test
+    func unavailableLLVMOnlyPreventsNativeReuse() throws {
+        let fixture = try ImageFixture()
+        defer { fixture.remove() }
+        let images = try fixture.images(in: "images", main: "main-bytes", dependency: "dependency")
+        var llvmLoads = 0
+        func resolve(_ target: TargetTriple) throws -> String {
+            try fixture.resolve(
+                imagePaths: CompilerImageIdentity.imagePaths(
+                    for: target,
+                    beforeLLVM: { images },
+                    withLLVM: {
+                        llvmLoads += 1
+                        return nil
+                    }
+                ),
+                target: target
+            )
+        }
+        let wasm = try resolve(Self.wasmTarget)
+        #expect(try resolve(Self.wasmTarget) == wasm)
+        #expect(fixture.builds == 1)
+        #expect(llvmLoads == 0)
+        let native = try resolve(TargetTriple.hostDefault())
+        #expect(try resolve(TargetTriple.hostDefault()) != native)
+        #expect(fixture.builds == 3)
+        #expect(llvmLoads == 2)
+    }
+
+    private static let wasmTarget = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+
+    private final class ImageFixture {
+        let root: URL
+        private(set) var builds = 0
+
+        init() throws {
+            root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("kswiftk-image-identity-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+            )
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        func images(in directory: String, main: String, dependency: String) throws -> [String] {
+            let base = root.appendingPathComponent(directory, isDirectory: true)
+            try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+            return try [("kswiftc", main), ("libdependency.dylib", dependency)].map { name, contents in
+                let url = base.appendingPathComponent(name)
+                try Data(contents.utf8).write(to: url)
+                return url.path
+            }
+        }
+
+        func setModificationDate(_ date: Date, of path: String) throws {
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+        }
+
+        func resolve(imagePaths: [String]?, target: TargetTriple = .hostDefault()) throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
+                target: target,
+                cacheDirectory: root.appendingPathComponent("cache", isDirectory: true),
+                compilerFingerprint: CompilerImageIdentity.fingerprint(imagePaths: imagePaths, context: [])
+            ) { outputBase in
+                builds += 1
+                return try StdlibArtifactCacheTests.writeFakeArtifact(
+                    at: outputBase, target: target, inlineMangledNames: []
+                )
+            }
+        }
+    }
+
     private func makeTemporaryCacheDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("kswiftk-cache-test-\(UUID().uuidString)", isDirectory: true)

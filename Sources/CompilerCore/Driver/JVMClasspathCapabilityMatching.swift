@@ -15,12 +15,11 @@ extension JVMClasspathIndex {
 
     /// Apply only the declared framework exclusions, preserving their order.
     func isExcludedByFrameworkClasspathRules(_ method: JVMForeignMethod) -> Bool {
-        JVMFrameworkClasspathExposureRules.ordered.contains { rule in
-            if rule.requiresKotlinMetadata, classes[method.owner]?.hasKotlinMetadata != true {
-                return false
-            }
+        let hasKotlinMetadata = classes[method.owner]?.hasKotlinMetadata == true
+        return JVMFrameworkClasspathExposureRules.ordered.contains { rule in
+            if rule.requiresKotlinMetadata, !hasKotlinMetadata { return false }
             return Self.matchesClasspathCapabilityMethod(method, probe: rule.methodProbe)
-        }
+        } || JVMFrameworkClasspathExposureRules.excludesPlannerOwnedMethod(method, hasKotlinMetadata: hasKotlinMetadata)
     }
 
     /// Match only exact binary names and the original signature fragment.

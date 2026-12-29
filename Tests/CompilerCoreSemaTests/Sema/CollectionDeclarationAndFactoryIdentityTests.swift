@@ -4,7 +4,7 @@ import Testing
 
 @Suite
 struct CollectionDeclarationIdentityTests {
-    @Test(arguments: ["Collection", "MutableCollection"], ["count", "toList"])
+    @Test(arguments: ["Collection", "MutableCollection", "Iterable"], ["count", "toList"])
     func missingMemberOnUnrelatedCollectionIsNotInvented(owner: String, member: String) throws {
         _ = try semaContext(from: """
         package shadows
@@ -56,15 +56,6 @@ struct CollectionDeclarationIdentityTests {
 
 @Suite
 struct IterableDeclarationIdentityTests {
-    @Test(arguments: ["count", "toList"])
-    func missingMemberOnUnrelatedIterableIsNotInvented(member: String) throws {
-        _ = try semaContext(from: """
-        package shadows
-        class Iterable<T>(val item: T)
-        fun invalid(s: Iterable<Int>) = s.\(member)()
-        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: member)], includeStdlib: false)
-    }
-
     @Test
     func unrelatedIterableUsesDeclaredMembers() throws {
         let ctx = try semaContext(from: """

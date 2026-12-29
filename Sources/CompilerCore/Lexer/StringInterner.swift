@@ -8,13 +8,19 @@ struct StringInternerKey: Hashable {
     }
 
     static func == (lhs: StringInternerKey, rhs: StringInternerKey) -> Bool {
-        lhs.string.utf16.elementsEqual(rhs.string.utf16)
+        let sameBytes = lhs.string.utf8.withContiguousStorageIfAvailable { left in
+            rhs.string.utf8.withContiguousStorageIfAvailable { right in
+                left.count == right.count
+                    && (left.count == 0 || memcmp(left.baseAddress!, right.baseAddress!, left.count) == 0)
+            }
+        }
+        return (sameBytes ?? nil) ?? lhs.string.utf16.elementsEqual(rhs.string.utf16)
     }
 
     func hash(into hasher: inout Hasher) {
-        for codeUnit in string.utf16 {
-            hasher.combine(codeUnit)
-        }
+        var contiguous = string
+        contiguous.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
+        hasher.combine(UInt8(0xFF))
     }
 }
 

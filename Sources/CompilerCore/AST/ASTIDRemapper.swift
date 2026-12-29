@@ -383,15 +383,8 @@ struct ASTIDRemapper {
 
     func remap(_ value: Expr) -> Expr {
         switch value {
-        case .intLiteral: value
-        case .longLiteral: value
-        case .uintLiteral: value
-        case .ulongLiteral: value
-        case .floatLiteral: value
-        case .doubleLiteral: value
-        case .charLiteral: value
-        case .nullLiteral: value
-        case .boolLiteral: value
+        case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral,
+             .doubleLiteral, .charLiteral, .nullLiteral, .boolLiteral: value
         case let .stringLiteral(name, range):
             .stringLiteral(remap(name), range)
         case let .stringTemplate(parts, range):

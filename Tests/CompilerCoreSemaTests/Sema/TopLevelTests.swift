@@ -143,7 +143,10 @@ struct TopLevelFunctionReachabilityTests {
 
         var leanResult = Set<DeclID>()
         var leanMilliseconds = Double.infinity
-        for _ in 0 ..< 5 {
+        // The correctness test still exercises all 300 candidates. Repeated
+        // timing samples are available with KSWIFTK_SEMA_BENCHMARKS=1.
+        let benchmarkEnabled = ProcessInfo.processInfo.environment["KSWIFTK_SEMA_BENCHMARKS"] == "1"
+        for _ in 0 ..< (benchmarkEnabled ? 5 : 1) {
             leanMilliseconds = min(leanMilliseconds, milliseconds {
                 leanResult = TopLevelFunctionReachability.unreachableFunctionDecls(
                     ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
@@ -151,9 +154,11 @@ struct TopLevelFunctionReachabilityTests {
             })
         }
         #expect(leanResult.count == 299)
-        print(
-            "reachability measurement: lean input preparation+decision \(String(format: "%.3f", leanMilliseconds)) ms (300 candidates)"
-        )
+        if benchmarkEnabled {
+            print(
+                "reachability measurement: lean input preparation+decision \(String(format: "%.3f", leanMilliseconds)) ms (300 candidates)"
+            )
+        }
     }
 
     @Test

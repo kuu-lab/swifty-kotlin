@@ -15,6 +15,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -102,6 +103,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -177,7 +179,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: baseDir) }
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -245,25 +247,37 @@ struct ImportedInlineFunctionStoreTests {
                 guard case let .function(function) = decl else { return nil }
                 return function
             }
-            // No adapter thunk may wrap the inline call's lambda argument.
-            #expect(!functions.contains {
-                ctx.interner.resolve($0.name).hasPrefix("kk_function_value_adapter")
-            })
-            // The call keeps the raw lambda symbol reference, so the lowering
-            // expansion can splice the captured non-local-return body inline.
-            let lambdaSymbol = try #require(functions.first {
-                ctx.interner.resolve($0.name).hasPrefix("kk_lambda_")
-            }?.symbol)
-            let applyCallArguments = functions.flatMap(\.body).compactMap { instruction -> [KIRExprID]? in
+            let box = try findKIRFunction(named: "box", in: module, interner: ctx.interner)
+            // The captured non-local return identifies the real inline-only body,
+            // independently of generated symbol spelling.
+            let lambdas = functions.filter { function in
+                function.isInlineOnly && function.body.contains {
+                    guard case let .nonLocalReturn(_, target) = $0 else { return false }
+                    return target == .function(box.symbol)
+                }
+            }
+            try #require(lambdas.count == 1)
+            let lambda = try #require(lambdas.first)
+            #expect(!(module.arena.lambdaCaptureArgsBySymbol[lambda.symbol] ?? []).isEmpty)
+            let applyCallArguments = box.body.compactMap { instruction -> [KIRExprID]? in
                 guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
                       symbol == applySymbol
                 else { return nil }
                 return arguments
             }
-            #expect(applyCallArguments.contains { arguments in
-                arguments.contains { argument in
-                    guard case let .symbolRef(target) = module.arena.expr(argument) else { return false }
-                    return target == lambdaSymbol
+            try #require(applyCallArguments.count == 1)
+            #expect(applyCallArguments[0].contains {
+                module.arena.expr($0) == .symbolRef(lambda.symbol)
+            })
+            // An adapter would call the inline-only symbol at runtime, even
+            // if its wrapped value were not used by the selected apply call.
+            #expect(!functions.flatMap(\.body).contains { instruction in
+                switch instruction {
+                case let .call(symbol, _, _, _, _, _, _, _),
+                     let .virtualCall(symbol, _, _, _, _, _, _, _):
+                    return symbol == lambda.symbol
+                default:
+                    return false
                 }
             })
         }
@@ -278,6 +292,7 @@ struct ImportedInlineFunctionStoreTests {
         let libDir = baseDir.appendingPathExtension("kklib")
         let inlineDir = libDir.appendingPathComponent("inline-kir")
         try fm.createDirectory(at: inlineDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 

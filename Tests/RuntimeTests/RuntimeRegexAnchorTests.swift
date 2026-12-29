@@ -4,35 +4,26 @@ import Testing
 
 @Suite
 struct RuntimeRegexAnchorTests {
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        Array(value.utf8).withUnsafeBufferPointer { buffer in
-            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
-        }
-    }
-
     private func makeRegex(_ pattern: String) -> Int {
-        withFlatString(pattern) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(pattern) { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
         }
     }
 
-    private func find(regexRaw: Int, input: String) -> Int {
-        withFlatString(input) { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash)
+    private func find(regexRaw: Int, input: String, startIndex: Int = 0) -> Int {
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, startIndex)
         }
     }
 
     private func matchEntire(regexRaw: Int, input: String) -> Int {
-        withFlatString(input) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
             kk_regex_matchEntire_flat(regexRaw, data, length, byteCount, hash)
         }
     }
 
     private func stringMatches(regexRaw: Int, input: String) -> Bool {
-        withFlatString(input) { data, length, byteCount, hash in
+        withRuntimeTestScopedFlatString(input) { data, length, byteCount, hash in
             kk_unbox_bool(kk_string_matches_regex_flat(data, length, byteCount, hash, regexRaw)) == 1
         }
     }
@@ -125,6 +116,16 @@ struct RuntimeRegexAnchorTests {
     }
 
     @Test
+    func testFindStartsSearchAtUTF16Offset() {
+        #expect(group0(find(regexRaw: makeRegex("aa"), input: "aaa", startIndex: 1)) == "aa")
+        #expect(find(regexRaw: makeRegex("^a"), input: "aaa", startIndex: 1) == runtimeNullSentinelInt)
+        #expect(group0(find(regexRaw: makeRegex("(?<=a)b"), input: "ab", startIndex: 1)) == "b")
+        #expect(find(regexRaw: makeRegex("\\ba"), input: "aaa", startIndex: 1) == runtimeNullSentinelInt)
+        #expect(group0(find(regexRaw: makeRegex("."), input: "x\u{1F600}y", startIndex: 1)) == "\u{1F600}")
+        #expect(find(regexRaw: makeRegex("a"), input: "a", startIndex: 2) == runtimeNullSentinelInt)
+    }
+
+    @Test
     func testNextFindsSubsequentUnanchoredMatchWithOriginalOffsets() {
         let regexRaw = makeRegex("\\d+")
         let first = find(regexRaw: regexRaw, input: "a1b22")
@@ -154,7 +155,7 @@ struct RuntimeRegexAnchorTests {
 
     @Test
     func testNextHonorsMultilineCaretOnOriginalInput() {
-        let regexRaw = withFlatString("^.") { data, length, byteCount, hash in
+        let regexRaw = withRuntimeTestScopedFlatString("^.") { data, length, byteCount, hash in
             kk_regex_create_with_option_flat(data, length, byteCount, hash, kk_box_int(1), nil)
         }
         let first = find(regexRaw: regexRaw, input: "ab\ncd")

@@ -22,10 +22,7 @@ struct NativeElvisLoweringTests {
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             includeStdlib: false, allowDefaultStdlibLibrary: false
         )
-        let ctx = CompilationContext(
-            options: options, sourceManager: SourceManager(),
-            diagnostics: DiagnosticEngine(), interner: StringInterner()
-        )
+        let ctx = makeBackendTestContext(options: options)
         try runToLowering(ctx)
         try assertNoDiagnosticErrors(ctx)
         let module = try #require(ctx.kir)

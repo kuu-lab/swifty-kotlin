@@ -87,9 +87,9 @@ struct RuntimeDelegatedPropertyStubCacheTests {
     @Test
     func reusesStubForTheSameDelegatedPropertyIdentity() {
         let identity = "test-delegated-property-\(UUID().uuidString)"
-        let nameRaw = makeStringRaw("value")
-        let returnTypeRaw = makeStringRaw("String")
-        let identityRaw = makeStringRaw(identity)
+        let nameRaw = runtimeString("value")
+        let returnTypeRaw = runtimeString("String")
+        let identityRaw = runtimeString(identity)
 
         let first = kk_kproperty_stub_create_cached(nameRaw, returnTypeRaw, identityRaw)
         let second = kk_kproperty_stub_create_cached(nameRaw, returnTypeRaw, identityRaw)
@@ -99,9 +99,9 @@ struct RuntimeDelegatedPropertyStubCacheTests {
 
     @Test
     func typedAndPlainStubsShareIdentityButLocalStubIsSeparate() {
-        let identity = makeStringRaw("test-delegated-shared-\(UUID().uuidString)")
-        let name = makeStringRaw("value")
-        let returnType = makeStringRaw("String")
+        let identity = runtimeString("test-delegated-shared-\(UUID().uuidString)")
+        let name = runtimeString("value")
+        let returnType = runtimeString("String")
         let plain = kk_kproperty_stub_create_cached(name, returnType, identity)
         let typed = kk_kproperty_stub_create_cached_typed(name, returnType, identity, 0, 1, 0)
         let local = kk_kproperty_stub_create_local(name, returnType, identity, 0)
@@ -110,13 +110,6 @@ struct RuntimeDelegatedPropertyStubCacheTests {
         #expect(kk_kproperty_stub_create_local(name, returnType, identity, 0) == local)
     }
 
-    private func makeStringRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in
-                Int(bitPattern: kk_string_from_utf8(pointer, Int32(value.utf8.count)))
-            }
-        }
-    }
 }
 
 import Foundation
@@ -146,7 +139,7 @@ struct RuntimeLocalDelegatedPropertyStubTests {
     func memberStyleCachedStubIsNotKProperty0() {
         let identity = "member-delegated-\(UUID().uuidString)"
         let stub = kk_kproperty_stub_create_cached(
-            makeStringRaw("value"), makeStringRaw("String"), makeStringRaw(identity)
+            runtimeString("value"), runtimeString("String"), runtimeString(identity)
         )
         #expect(kk_op_is(stub, nominalTypeToken(for: "kotlin.reflect.KProperty0")) == 0)
         #expect(kk_op_is(stub, nominalTypeToken(for: "kotlin.reflect.KProperty")) == 1)
@@ -216,9 +209,9 @@ struct RuntimeLocalDelegatedPropertyStubTests {
         // resolves to, so __kk_kproperty0_get keeps rejecting them rather than
         // dispatching a mismatched-arity call.
         let stub = kk_kproperty_stub_create_cached_typed(
-            makeStringRaw("value"),
-            makeStringRaw("String"),
-            makeStringRaw("nonlocal-\(UUID().uuidString)"),
+            runtimeString("value"),
+            runtimeString("String"),
+            runtimeString("nonlocal-\(UUID().uuidString)"),
             0,
             0,
             0
@@ -260,9 +253,9 @@ struct RuntimeLocalDelegatedPropertyStubTests {
     @Test
     func localStubsAreCachedPerIdentity() {
         let identity = "local-delegated-\(UUID().uuidString)"
-        let nameRaw = makeStringRaw("value")
-        let returnTypeRaw = makeStringRaw("String")
-        let identityRaw = makeStringRaw(identity)
+        let nameRaw = runtimeString("value")
+        let returnTypeRaw = runtimeString("String")
+        let identityRaw = runtimeString(identity)
         let first = kk_kproperty_stub_create_local(nameRaw, returnTypeRaw, identityRaw, 0)
         let second = kk_kproperty_stub_create_local(nameRaw, returnTypeRaw, identityRaw, 0)
         #expect(first == second)
@@ -271,9 +264,9 @@ struct RuntimeLocalDelegatedPropertyStubTests {
     @Test
     func localStubDoesNotCollideWithMemberStubIdentity() {
         let identity = "shared-identity-\(UUID().uuidString)"
-        let nameRaw = makeStringRaw("value")
-        let returnTypeRaw = makeStringRaw("String")
-        let identityRaw = makeStringRaw(identity)
+        let nameRaw = runtimeString("value")
+        let returnTypeRaw = runtimeString("String")
+        let identityRaw = runtimeString(identity)
         let member = kk_kproperty_stub_create_cached(nameRaw, returnTypeRaw, identityRaw)
         let local = kk_kproperty_stub_create_local(nameRaw, returnTypeRaw, identityRaw, 0)
         #expect(member != local)
@@ -288,17 +281,17 @@ struct RuntimeLocalDelegatedPropertyStubTests {
         // through the same builtin-name qualification `property.returnType`
         // uses — `val value: kotlin.Int`, matching kotlinc.
         let valStub = kk_kproperty_stub_create_local(
-            makeStringRaw("value"),
-            makeStringRaw("Int"),
-            makeStringRaw("local-delegated-\(UUID().uuidString)"),
+            runtimeString("value"),
+            runtimeString("Int"),
+            runtimeString("local-delegated-\(UUID().uuidString)"),
             0
         )
         #expect(runtimeRenderAnyForPrint(valStub) == "val value: kotlin.Int")
 
         let varStub = kk_kproperty_stub_create_local(
-            makeStringRaw("count"),
-            makeStringRaw("Int?"),
-            makeStringRaw("local-delegated-\(UUID().uuidString)"),
+            runtimeString("count"),
+            runtimeString("Int?"),
+            runtimeString("local-delegated-\(UUID().uuidString)"),
             1
         )
         #expect(runtimeRenderAnyForPrint(varStub) == "var count: kotlin.Int?")
@@ -306,18 +299,11 @@ struct RuntimeLocalDelegatedPropertyStubTests {
 
     private func makeStub(isMutable: Int) -> Int {
         kk_kproperty_stub_create_local(
-            makeStringRaw("value"),
-            makeStringRaw("String"),
-            makeStringRaw("local-delegated-\(UUID().uuidString)"),
+            runtimeString("value"),
+            runtimeString("String"),
+            runtimeString("local-delegated-\(UUID().uuidString)"),
             isMutable
         )
     }
 
-    private func makeStringRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in
-                Int(bitPattern: kk_string_from_utf8(pointer, Int32(value.utf8.count)))
-            }
-        }
-    }
 }

@@ -557,7 +557,12 @@ extension CallTypeChecker {
                             sema: sema
                         )
                     }
-                case .callableRef:
+                case .callableRef, .blockExpr:
+                    if case .blockExpr = argumentExpr,
+                       !ast.arena.isAnonymousFunction(argument.expr)
+                    {
+                        break
+                    }
                     contextualExpectedType = contextualCallableReferenceArgumentType(
                         at: index,
                         argumentLabel: argument.label,
@@ -572,30 +577,7 @@ extension CallTypeChecker {
                         resolver: ctx.resolver,
                         ctx: ctx
                     )
-                case .blockExpr where ast.arena.isAnonymousFunction(argument.expr):
-                    contextualExpectedType = contextualCallableReferenceArgumentType(
-                        at: index,
-                        argumentLabel: argument.label,
-                        args: args,
-                        callRange: callRange,
-                        expectedCandidates: expectedTypeCandidates,
-                        callCandidates: candidates,
-                        explicitTypeArgs: explicitTypeArgs,
-                        receiverType: receiverType,
-                        inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
-                        callResultType: contextualCallResultType,
-                        resolver: ctx.resolver,
-                        ctx: ctx
-                    )
-                case .ifExpr:
-                    contextualExpectedType = uniformContextualParameterType(
-                        for: argument,
-                        at: index,
-                        candidates: expectedTypeCandidates,
-                        receiverType: receiverType ?? ctx.implicitReceiverType,
-                        ctx: ctx
-                    )
-                case let .binary(op, _, _, _) where op == .elvis:
+                case .ifExpr, .binary(.elvis, _, _, _):
                     contextualExpectedType = uniformContextualParameterType(
                         for: argument,
                         at: index,

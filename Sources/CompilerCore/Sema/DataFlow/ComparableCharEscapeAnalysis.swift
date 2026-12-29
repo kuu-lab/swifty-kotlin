@@ -170,15 +170,26 @@ final class ComparableCharEscapeAnalyzer {
             return
         }
         switch expr {
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            if let initializer { visit(initializer, depth, false) }
-        case let .localAssign(_, value, _):
-            visit(value, depth, false)
-        case let .memberAssign(receiver, _, value, _),
-             let .safeMemberAssign(receiver, _, value, _):
-            visit(receiver, depth, false)
-            visit(value, depth, false)
-        case let .indexedAssign(receiver, indices, value, _):
+        case let .localDecl(_, _, _, child, _, _, _),
+             let .returnExpr(child, _, _), let .callableRef(child, _, _):
+            if let child { visit(child, depth, false) }
+        case let .localAssign(_, child, _), let .compoundAssign(_, _, child, _),
+             let .unaryExpr(_, child, _), let .isCheck(child, _, _, _),
+             let .asCast(child, _, _, _), let .nullAssert(child, _),
+             let .throwExpr(child, _), let .destructuringDecl(_, _, child, _):
+            visit(child, depth, false)
+        case let .memberAssign(first, _, second, _),
+             let .safeMemberAssign(first, _, second, _),
+             let .memberCompoundAssign(_, first, _, second, _),
+             let .binary(_, first, second, _),
+             let .inExpr(first, second, _), let .notInExpr(first, second, _),
+             let .forExpr(_, first, second, _, _),
+             let .forDestructuringExpr(_, first, second, _, _),
+             let .whileExpr(first, second, _, _), let .doWhileExpr(first, second, _, _):
+            visit(first, depth, false)
+            visit(second, depth, false)
+        case let .indexedAssign(receiver, indices, value, _),
+             let .indexedCompoundAssign(_, receiver, indices, value, _):
             visit(receiver, depth, false)
             for index in indices { visit(index, depth, false) }
             visit(value, depth, false)
@@ -192,9 +203,6 @@ final class ComparableCharEscapeAnalyzer {
         case let .indexedAccess(receiver, indices, _):
             visit(receiver, depth, false)
             for index in indices { visit(index, depth, false) }
-        case let .binary(_, lhs, rhs, _):
-            visit(lhs, depth, false)
-            visit(rhs, depth, false)
         case let .whenExpr(subject, branches, elseExpr, _):
             if let subject { visit(subject, depth, false) }
             for branch in branches {
@@ -203,8 +211,6 @@ final class ComparableCharEscapeAnalyzer {
                 visit(branch.body, depth, false)
             }
             if let elseExpr { visit(elseExpr, depth, false) }
-        case let .returnExpr(value, _, _):
-            if let value { visit(value, depth, false) }
         case let .ifExpr(condition, thenExpr, elseExpr, _):
             visit(condition, depth, false)
             visit(thenExpr, depth, false)
@@ -213,23 +219,6 @@ final class ComparableCharEscapeAnalyzer {
             visit(body, depth, false)
             for clause in catchClauses { visit(clause.body, depth, false) }
             if let finallyExpr { visit(finallyExpr, depth, false) }
-        case let .unaryExpr(_, operand, _):
-            visit(operand, depth, false)
-        case let .isCheck(subject, _, _, _), let .asCast(subject, _, _, _):
-            visit(subject, depth, false)
-        case let .nullAssert(inner, _):
-            visit(inner, depth, false)
-        case let .compoundAssign(_, _, value, _):
-            visit(value, depth, false)
-        case let .indexedCompoundAssign(_, receiver, indices, value, _):
-            visit(receiver, depth, false)
-            for index in indices { visit(index, depth, false) }
-            visit(value, depth, false)
-        case let .memberCompoundAssign(_, receiver, _, value, _):
-            visit(receiver, depth, false)
-            visit(value, depth, false)
-        case let .throwExpr(value, _):
-            visit(value, depth, false)
         case let .lambdaLiteral(_, body, _, _):
             visit(body, depth + 1, false)
         case let .localFunDecl(_, _, valueParams, _, body, _, _, _, _):
@@ -237,8 +226,6 @@ final class ComparableCharEscapeAnalyzer {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth + 1, false) }
             }
             eachBody(body, depth: depth + 1, visit)
-        case let .callableRef(receiver, _, _):
-            if let receiver { visit(receiver, depth, false) }
         case let .blockExpr(statements, trailingExpr, _):
             for statement in statements { visit(statement, depth, true) }
             if let trailingExpr { visit(trailingExpr, depth, false) }
@@ -246,23 +233,6 @@ final class ComparableCharEscapeAnalyzer {
             for part in parts {
                 if case let .expression(partExpr) = part { visit(partExpr, depth, false) }
             }
-        case let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
-            visit(lhs, depth, false)
-            visit(rhs, depth, false)
-        case let .destructuringDecl(_, _, initializer, _):
-            visit(initializer, depth, false)
-        case let .forExpr(_, iterable, body, _, _):
-            visit(iterable, depth, false)
-            visit(body, depth, false)
-        case let .forDestructuringExpr(_, iterable, body, _, _):
-            visit(iterable, depth, false)
-            visit(body, depth, false)
-        case let .whileExpr(condition, body, _, _):
-            visit(condition, depth, false)
-            visit(body, depth, false)
-        case let .doWhileExpr(body, condition, _, _):
-            visit(body, depth, false)
-            visit(condition, depth, false)
         case let .objectLiteral(_, declID, _):
             guard let declID, let decl = ast.arena.decl(declID),
                   case let .objectDecl(objectDecl) = decl

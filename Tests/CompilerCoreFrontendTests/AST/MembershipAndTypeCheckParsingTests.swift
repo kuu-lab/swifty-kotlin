@@ -104,6 +104,6 @@ struct MembershipAndTypeCheckParsingTests {
         let diagnostic = try #require(lexed.diagnostics.diagnostics.first {
             $0.code == expected && $0.message == message
         })
-        #expect(diagnostic.range == token.range)
+        #expect(diagnostic.primaryRange == token.range)
     }
 }

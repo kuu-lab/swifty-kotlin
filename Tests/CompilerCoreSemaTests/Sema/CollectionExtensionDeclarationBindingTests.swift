@@ -99,7 +99,7 @@ struct CollectionRandomDeclarationBindingTests {
     }
 
     @Test
-    func sameShapedImportedExtensionDoesNotDisplaceNativeCollectionMember() throws {
+    func collectionInterfaceRetainsOrdinaryMembersWithoutInventingRandomExtensions() throws {
         let interner = StringInterner()
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -108,43 +108,51 @@ struct CollectionRandomDeclarationBindingTests {
         let iterable = phase.registerSyntheticIterableStub(
             symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: package
         )
-        var queried: Set<InternedString> = []
         _ = phase.registerSyntheticCollectionStub(
             symbols: symbols, types: types, interner: interner,
-            kotlinCollectionsPkg: package, iterableInterfaceSymbol: iterable,
-            importedStdlibTopLevelFunctionExtension: { key in
-                queried.insert(key.name)
-                // A bundled Collection.containsAll extension really has the same
-                // name and arity as the interface method. It must not suppress it.
-                return ["random", "randomOrNull", "containsAll"].map(interner.intern).contains(key.name)
-            }
+            kotlinCollectionsPkg: package, iterableInterfaceSymbol: iterable
         )
         let owner = package + [interner.intern("Collection")]
-        #expect(queried == Set(["random", "randomOrNull"].map(interner.intern)))
         #expect(symbols.lookup(fqName: owner + [interner.intern("random")]) == nil)
         #expect(symbols.lookup(fqName: owner + [interner.intern("randomOrNull")]) == nil)
         let containsAll = try #require(symbols.lookup(fqName: owner + [interner.intern("containsAll")]))
-        #expect(symbols.externalLinkName(for: containsAll) == "__kk_collection_containsAll")
+        #expect(symbols.externalLinkName(for: containsAll) == "__kk_collection_containsAll_checked")
     }
 
-    @Test
-    func noStdlibRetainsRuntimeFallbacks() throws {
+    @Test(arguments: [false, true])
+    func noStdlibRequiresBothRandomDeclarations(isJVM: Bool) throws {
         let ctx = makeContextFromSource("""
         fun explicit(values: Collection<Int>): Int = values.random()
-        fun Collection<Int>.implicit(): Int? = randomOrNull()
-        """, includeStdlib: false)
+        fun Collection<Int>.implicit(): Int = random()
+        fun explicitNullable(values: Collection<Int>): Int? = values.randomOrNull()
+        fun Collection<Int>.implicitNullable(): Int? = randomOrNull()
+        fun lexical(values: Collection<Int>): String {
+            fun Collection<Int>.random(): String = "local"
+            return values.random()
+        }
+        fun lexicalNullable(values: Collection<Int>): String {
+            fun Collection<Int>.randomOrNull(): String = "local"
+            return values.randomOrNull()
+        }
+        """, emit: isJVM ? .jvmJar : .kirDump, includeStdlib: false, allowDefaultStdlibLibrary: false)
         try runSema(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let errors = ctx.errorDiagnostics
+        #expect(errors.map(\.code).sorted() == [
+            "KSWIFTK-SEMA-0023", "KSWIFTK-SEMA-0023", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0024",
+        ])
         let sema = try #require(ctx.sema)
-        let collection = try #require(ctx.symbol("kotlin.collections.Collection"))
         let selected = try calls(in: ctx)
-        #expect(selected.count == 2)
-        for call in selected {
-            let binding = try #require(sema.bindings.callBinding(for: call.id))
-            #expect(sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+        for name in ["random", "randomOrNull"] {
+            #expect(errors.filter { $0.message.contains("'\(name)'") }.count == 2)
+            #expect(sema.symbols.lookupAll(fqName: ["kotlin", "collections", "Collection", name].map(ctx.interner.intern)).isEmpty)
+            let namedCalls = selected.filter { $0.name == name }
+            #expect(namedCalls.count == 3)
+            let lexical = namedCalls.compactMap { sema.bindings.callBinding(for: $0.id) }
+            #expect(lexical.count == 1)
+            let binding = try #require(lexical.first)
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
             #expect(binding.parameterMapping.isEmpty)
-            #expect(sema.symbols.parentSymbol(for: binding.chosenCallee) == collection)
-            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == "kk_list_\(call.name)")
+            #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.returnType == sema.types.stringType)
         }
     }
 

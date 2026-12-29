@@ -19,7 +19,7 @@ struct ObjectLiteralMemberHeadTests {
                 && $0.message == "modifier 'companion' is not applicable inside 'local class'."
         }
         #expect(diagnostics.count == 1)
-        #expect(diagnostics.first?.range == companion.range)
+        #expect(diagnostics.first?.primaryRange == companion.range)
     }
 
     @Test

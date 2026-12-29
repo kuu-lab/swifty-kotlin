@@ -224,6 +224,7 @@ struct AtomicfuBundledSourceRegistrationTests {
         #expect(expected.filter { $0.visibility == "internal" }.count == 8)
         var matched: Set<SymbolID> = []
         var matchedIdentities: Set<String> = []
+        let snapshotDestination = ProcessInfo.processInfo.environment["ATOMICFU_API_SNAPSHOT_DIR"]
         var actualRows: [[String: Any]] = []
         for row in expected {
             let matching = candidates(row, sema: sema, ctx: ctx).filter {
@@ -294,35 +295,37 @@ struct AtomicfuBundledSourceRegistrationTests {
                     parameters: declaredParameters, sema: sema, ctx: ctx)
             }
             #expect(bounds == row.type_parameter_bounds, "type parameter bounds: \(row.api_identity)")
-            let actualReturn: Any = function.map {
-                canonicalType($0.returnType, parameters: $0.typeParameterSymbols, sema: sema, ctx: ctx)
-            } as Any? ?? NSNull()
-            let actualReceiver: Any
-            if row.receiver_type != nil, let function, let receiver = function.receiverType {
-                actualReceiver = canonicalType(receiver, parameters: function.typeParameterSymbols, sema: sema, ctx: ctx)
-            } else { actualReceiver = NSNull() }
-            actualRows.append([
-                "api_identity": row.api_identity,
-                "symbol_id": id.rawValue,
-                "actual_fq_name": qualifiedName(id, sema, ctx),
-                "kind": row.kind,
-                "actual_kind": String(describing: symbol.kind),
-                "source_backed": sema.symbols.isSourceBackedSymbol(id),
-                "visibility": String(describing: symbol.visibility),
-                "parameter_types": function?.parameterTypes.map {
-                    canonicalType($0, parameters: function!.typeParameterSymbols, sema: sema, ctx: ctx)
-                } ?? [],
-                "return_type": actualReturn,
-                "receiver_type": actualReceiver,
-                "is_inline": symbol.flags.contains(.inlineFunction),
-                "parameter_has_defaults": function?.parameterTypes.indices.map {
-                    $0 < function!.valueParameterHasDefaultValues.count && function!.valueParameterHasDefaultValues[$0]
-                } ?? [],
-                "type_parameter_bounds": bounds,
-                "mutable": symbol.flags.contains(.mutable),
-                "imported_library": symbol.flags.contains(.importedLibrary),
-                "annotations": annotations.map { ["name": $0.annotationFQName, "arguments": $0.arguments] },
-            ])
+            if snapshotDestination != nil {
+                let actualReturn: Any = function.map {
+                    canonicalType($0.returnType, parameters: $0.typeParameterSymbols, sema: sema, ctx: ctx)
+                } as Any? ?? NSNull()
+                let actualReceiver: Any
+                if row.receiver_type != nil, let function, let receiver = function.receiverType {
+                    actualReceiver = canonicalType(receiver, parameters: function.typeParameterSymbols, sema: sema, ctx: ctx)
+                } else { actualReceiver = NSNull() }
+                actualRows.append([
+                    "api_identity": row.api_identity,
+                    "symbol_id": id.rawValue,
+                    "actual_fq_name": qualifiedName(id, sema, ctx),
+                    "kind": row.kind,
+                    "actual_kind": String(describing: symbol.kind),
+                    "source_backed": sema.symbols.isSourceBackedSymbol(id),
+                    "visibility": String(describing: symbol.visibility),
+                    "parameter_types": function?.parameterTypes.map {
+                        canonicalType($0, parameters: function!.typeParameterSymbols, sema: sema, ctx: ctx)
+                    } ?? [],
+                    "return_type": actualReturn,
+                    "receiver_type": actualReceiver,
+                    "is_inline": symbol.flags.contains(.inlineFunction),
+                    "parameter_has_defaults": function?.parameterTypes.indices.map {
+                        $0 < function!.valueParameterHasDefaultValues.count && function!.valueParameterHasDefaultValues[$0]
+                    } ?? [],
+                    "type_parameter_bounds": bounds,
+                    "mutable": symbol.flags.contains(.mutable),
+                    "imported_library": symbol.flags.contains(.importedLibrary),
+                    "annotations": annotations.map { ["name": $0.annotationFQName, "arguments": $0.arguments] },
+                ])
+            }
         }
         #expect(matchedIdentities.count == 150)
         #expect(matched.count == 132)
@@ -355,7 +358,7 @@ struct AtomicfuBundledSourceRegistrationTests {
             return VisibilityChecker(symbols: sema.symbols, sourceManager: ctx.sourceManager, interner: ctx.interner).isPublicAPI(symbol)
         }.map { qualifiedName($0.id, sema, ctx) }
         #expect(extras.isEmpty, "unexpected atomicfu public/PublishedApi API: \(extras)")
-        if let destination = ProcessInfo.processInfo.environment["ATOMICFU_API_SNAPSHOT_DIR"] {
+        if let destination = snapshotDestination {
             let directory = URL(fileURLWithPath: destination)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let snapshot: [String: Any] = ["schema_version": 1,

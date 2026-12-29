@@ -1,10 +1,74 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import TestStdlibCache
 import Testing
 
 @Suite
 struct LegacyAtomicValueSourceTests {
+
+    @Test
+    func mutableAccessorOwnershipRequiresActualBundledNominalProperty() throws {
+        let bundled = """
+            package ownership
+            class Box {
+                var computed: Int
+                    get() = 0
+                    set(value) { println(value) }
+                val readOnly: Int get() = 0
+                var stored: Int = 0
+                private var hidden: Int
+                    get() = 0
+                    set(value) { println(value) }
+                var privateSetter: Int
+                    get() = 0
+                    private set(value) { println(value) }
+                fun method(): Int = 0
+                class Nested {
+                    var computed: Int
+                        get() = 0
+                        set(value) { println(value) }
+                }
+            }
+            var Box.extensionProperty: Int
+                get() = 0
+                set(value) { println(value) }
+            """
+        let user = """
+            package ownership
+            class UserBox {
+                var computed: Int
+                    get() = 0
+                    set(value) { println(value) }
+            }
+            """
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: "__bundled_ownership.kt", contents: Data(bundled.utf8), origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(path: "user-ownership.kt", contents: Data(user.utf8), origin: .user)
+        try LexPhase().run(ctx)
+        try ParsePhase().run(ctx)
+        try BuildASTPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let ast = try #require(ctx.ast)
+        let index = BundledDeclarationIndex.build(
+            ast: ast, symbols: SymbolTable(), types: TypeSystem(),
+            sourceManager: ctx.sourceManager, interner: ctx.interner,
+            includeUserSources: true
+        )
+        let box = ["ownership", "Box"].map(ctx.interner.intern)
+        let nested = box + [ctx.interner.intern("Nested")]
+        let userBox = ["ownership", "UserBox"].map(ctx.interner.intern)
+        let computed = ctx.interner.intern("computed")
+        #expect(index.containsSourceComputedMutableMemberProperty(ownerFQName: box, name: computed))
+        #expect(index.containsSourceComputedMutableMemberProperty(ownerFQName: nested, name: computed))
+        #expect(index.contains(ownerFQName: userBox, name: computed, arity: 0))
+        #expect(!index.containsSourceComputedMutableMemberProperty(ownerFQName: userBox, name: computed))
+        for name in ["readOnly", "stored", "hidden", "privateSetter", "method", "extensionProperty"] {
+            let member = ctx.interner.intern(name)
+            #expect(index.contains(ownerFQName: box, name: member, arity: 0), "\(name)")
+            #expect(!index.containsSourceComputedMutableMemberProperty(ownerFQName: box, name: member), "\(name)")
+        }
+    }
 
     @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
     func legacyNumericAtomicsUseOrdinaryMembersAndExplicitAliases(mode: NativeStdlibOwnershipMode) throws {

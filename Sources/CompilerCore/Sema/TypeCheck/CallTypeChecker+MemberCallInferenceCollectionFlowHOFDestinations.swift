@@ -103,10 +103,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 projection0: destinationHOFProjection(destinationClassArguments, at: 0),
                 projection1: destinationHOFProjection(destinationClassArguments, at: 1)
             )
-            let destinationBoundName = switch destinationHOFPlan.bound {
-            case .mutableMap: "MutableMap"
-            case .mutableCollection: "MutableCollection"
-            }
+            // Map destinations are resolved by declarations before entering this path.
+            precondition(destinationHOFPlan.bound == .mutableCollection)
             let destinationBoundArity = destinationHOFPlan.arity
             let destinationBoundArguments: [TypeArg] = (0 ..< destinationBoundArity).map { index in
                 switch destinationHOFPlan.argument(at: index) {
@@ -122,7 +120,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
             if let destinationBoundSymbol = lookupStdlibSymbol(
-                destinationBoundName,
+                "MutableCollection",
                 symbols: sema.symbols,
                 interner: interner
             ) {
@@ -165,12 +163,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
             var destinationElementType = destinationTypeArgument(at: 0, minimumArity: 1)
-            var destinationMapKeyType = destinationTypeArgument(at: 0, minimumArity: 2)
-            var destinationMapValueType = destinationTypeArgument(at: 1, minimumArity: 2)
+            let destinationSecondArgumentType = destinationTypeArgument(at: 1, minimumArity: 2)
             let destinationNeedsDeferredInference = isInferableNestedCallExpr(args[0].expr, ast: ast)
                 && (typeContainsNothingType(destinationElementType, sema: sema)
-                    || typeContainsNothingType(destinationMapKeyType, sema: sema)
-                    || typeContainsNothingType(destinationMapValueType, sema: sema)
+                    || typeContainsNothingType(destinationSecondArgumentType, sema: sema)
                     || nestedDestinationCallLeavesTypeParametersUnfixed(args[0].expr))
             let lambdaExpectedType: TypeID = switch calleeName {
             case knownNames.filterTo, knownNames.filterNotTo, knownNames.filterIndexedTo:
@@ -185,7 +181,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.types.make(.functionType(FunctionType(
                     params: calleeName == knownNames.mapIndexedTo
                         ? [sema.types.intType, collectionElementType] : [collectionElementType],
-                    returnType: !isListReceiver && !isSequenceReceiver && !isArrayReceiver && !isMapReceiver
+                    returnType: !isListReceiver && !isSequenceReceiver && !isArrayReceiver
                         ? sema.types.nullableAnyType
                         : destinationElementType,
                     isSuspend: false,
@@ -204,8 +200,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     let indexed = calleeName == knownNames.flatMapIndexedTo
                     if !isSequenceReceiver,
                        isIterableReceiver || receiverClassification.isListReceiver,
-                       !receiverClassification.isSetReceiver,
-                       !receiverClassification.isMapReceiver
+                       !receiverClassification.isSetReceiver
                     {
                         return sema.types.make(.functionType(FunctionType(
                             params: indexed ? [sema.types.intType, collectionElementType] : [collectionElementType],
@@ -386,8 +381,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         destinationType = reinferredType
                         nonNullableDestinationType = sema.types.makeNonNullable(destinationType)
                         destinationElementType = destinationTypeArgument(at: 0, minimumArity: 1)
-                        destinationMapKeyType = destinationTypeArgument(at: 0, minimumArity: 2)
-                        destinationMapValueType = destinationTypeArgument(at: 1, minimumArity: 2)
                     } else {
                         ctx.sema.diagnostics.rollback(to: reinferDiagnosticsCheckpoint)
                         for diagnostic in firstPassDestinationDiagnostics {
@@ -459,11 +452,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             } else {
                 nil
             }
-            let receiverDeclaresMapArguments = resolveClassType(receiverType, sema: sema)
-                .map { $0.args.count >= 2 } ?? false
             let receiverDeclaresElementArgument = collectionElementType != sema.types.anyType
                 || (resolveClassType(receiverType, sema: sema).map { !$0.args.isEmpty } ?? false)
-            let requiredMapTypes: (key: TypeID, value: TypeID)? = receiverDeclaresMapArguments ? collectionMapTypes : nil
             let requiredCollectionElement: TypeID? = switch calleeName {
             case knownNames.filterTo, knownNames.filterNotTo, knownNames.filterIndexedTo:
                 receiverDeclaresElementArgument ? collectionElementType : nil
@@ -479,25 +469,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             default:
                 nil
             }
-            let requiredDestinationBound: TypeID? = if destinationHOFPlan.bound == .mutableMap {
-                requiredMapTypes.flatMap { mapTypes in
-                    lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner).map { mutableMapSymbol in
-                        sema.types.make(.classType(ClassType(
-                            classSymbol: mutableMapSymbol,
-                            args: [.in(mapTypes.key), .in(mapTypes.value)],
-                            nullability: .nonNull
-                        )))
-                    }
-                }
-            } else {
-                requiredCollectionElement.flatMap { elementType in
-                    lookupStdlibSymbol("MutableCollection", symbols: sema.symbols, interner: interner).map { mutableCollectionSymbol in
-                        sema.types.make(.classType(ClassType(
-                            classSymbol: mutableCollectionSymbol,
-                            args: [.in(elementType)],
-                            nullability: .nonNull
-                        )))
-                    }
+            let requiredDestinationBound: TypeID? = requiredCollectionElement.flatMap { elementType in
+                lookupStdlibSymbol("MutableCollection", symbols: sema.symbols, interner: interner).map { mutableCollectionSymbol in
+                    sema.types.make(.classType(ClassType(
+                        classSymbol: mutableCollectionSymbol,
+                        args: [.in(elementType)],
+                        nullability: .nonNull
+                    )))
                 }
             }
             if let requiredDestinationBound,
@@ -535,7 +513,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 )
                 let didBindIterableSource = !didBindListSource
                     && !isArrayReceiver
-                    && !isMapReceiver
                     && bindBundledIterableSourceFunction(
                         typeArguments: [collectionElementType, nonNullableDestinationType]
                     )
@@ -547,8 +524,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
             if [knownNames.mapTo, knownNames.mapNotNullTo, knownNames.flatMapTo, knownNames.mapIndexedTo, knownNames.mapIndexedNotNullTo, knownNames.flatMapIndexedTo].contains(calleeName),
-               !isSequenceReceiver,
-               !isMapReceiver
+               !isSequenceReceiver
             {
                 let rawLambdaReturnType = inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
                 let resultElementType: TypeID
@@ -586,8 +562,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 let didBindIterableSource: Bool
                 if !boundIterableDestination,
                    !didBindListSource,
-                   !isArrayReceiver,
-                   !isMapReceiver
+                   !isArrayReceiver
                 {
                     didBindIterableSource = bindBundledIterableSourceFunction(
                         typeArguments: [collectionElementType, resultElementType, nonNullableDestinationType]

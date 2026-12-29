@@ -8,8 +8,7 @@ struct InheritedNestedClassConstructorExecutionTests {
 
     @Test
     func sourceModeAllowsUnqualifiedInheritedNestedConstructors() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let source = directory.appendingPathComponent("source.kt").path
@@ -28,8 +27,7 @@ struct InheritedNestedClassConstructorExecutionTests {
 
     @Test
     func freshLibraryAllowsSubclassAndRejectsUnrelatedProtectedCall() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         // Pin the prepared stdlib artifact explicitly for both modules. Supplying
@@ -185,8 +183,7 @@ struct InnerTypeAliasConstructorExecutionTests {
     }
 
     private func compileAndRun(optimization: Int, stdlib: String?) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let sourcePath = directory.appendingPathComponent("inner_typealias_constructor.kt")
@@ -205,8 +202,7 @@ struct InnerTypeAliasConstructorExecutionTests {
             allowDefaultStdlibLibrary: false
         )
 
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: outputPath, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: outputPath)
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
         #expect(result.stdout == expectedOutput)
     }

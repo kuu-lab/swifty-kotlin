@@ -13,23 +13,6 @@ struct RuntimeStringLocaleTests {
         return box.value
     }
 
-    private func withFlatString<T>(
-        _ value: String,
-        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
-    ) -> T {
-        var length = 0
-        var byteCount = 0
-        var hash = 0
-        let data = runtimeRegisterFlatString(
-            value,
-            outLength: &length,
-            outByteCount: &byteCount,
-            outHash: &hash
-        )
-        let constData = data.map { UnsafePointer($0) }
-        return body(constData, length, byteCount, hash)
-    }
-
     private func flatLocaleStringValue(
         _ value: String,
         locale: Int,
@@ -44,7 +27,7 @@ struct RuntimeStringLocaleTests {
             UnsafeMutablePointer<Int>?
         ) -> UnsafeMutablePointer<UInt8>?
     ) -> String {
-        withFlatString(value) { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString(value) { data, length, byteCount, hash in
             var outLength = 0
             var outByteCount = 0
             var outHash = 0
@@ -59,7 +42,7 @@ struct RuntimeStringLocaleTests {
     }
 
     private func makeLocale(_ identifier: String) -> Int {
-        withFlatString(identifier) { data, length, byteCount, hash in
+        withRuntimeTestRegisteredFlatString(identifier) { data, length, byteCount, hash in
             __kk_locale_new_flat(data, length, byteCount, hash)
         }
     }
@@ -165,8 +148,8 @@ struct RuntimeStringLocaleTests {
     @Test
     func testLocaleCompareToFlatMatchesBasicOrdering() {
         let locale = makeLocale("en_US")
-        withFlatString("abc") { lhsData, lhsLength, lhsByteCount, lhsHash in
-            withFlatString("abd") { rhsData, rhsLength, rhsByteCount, rhsHash in
+        withRuntimeTestRegisteredFlatString("abc") { lhsData, lhsLength, lhsByteCount, lhsHash in
+            withRuntimeTestRegisteredFlatString("abd") { rhsData, rhsLength, rhsByteCount, rhsHash in
                 let result = __kk_string_compareTo_locale_flat(
                     lhsData,
                     lhsLength,

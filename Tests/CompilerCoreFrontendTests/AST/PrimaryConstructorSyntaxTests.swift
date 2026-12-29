@@ -43,8 +43,13 @@ struct PrimaryConstructorVisibilityTests {
 #if canImport(Testing)
 @Suite
 struct PrimaryConstructorDefaultExpressionTests {
-    @Test(arguments: ["fun(): Int { return 7 }", "object {}", "object : Any() {}", "{ 7 }"])
-    func multilineDefaultPreservesConstructorAndFollowingDeclarations(expression: String) throws {
+    @Test(arguments: [
+        ("fun(): Int { return 7 }", "anonymousFunction"),
+        ("object {}", "object"),
+        ("object : Any() {}", "object"),
+        ("{ 7 }", "lambda"),
+    ])
+    func multilineDefaultPreservesConstructorAndFollowingDeclarations(expression: String, expectedKind: String) throws {
         let source = """
         class Target constructor(val value: Any =
             \(expression))
@@ -71,9 +76,9 @@ struct PrimaryConstructorDefaultExpressionTests {
         let value = try #require(parameter.defaultValue)
         switch ast.arena.expr(value) {
         case .lambdaLiteral:
-            #expect(expression == "{ 7 }")
+            #expect(expectedKind == "lambda")
         case let .blockExpr(statements, trailingExpr, _):
-            #expect(expression.hasPrefix("fun"))
+            #expect(expectedKind == "anonymousFunction")
             #expect(statements.count == 1)
             let callable = try #require(trailingExpr)
             guard case .callableRef = ast.arena.expr(callable) else {
@@ -81,7 +86,7 @@ struct PrimaryConstructorDefaultExpressionTests {
                 return
             }
         case .objectLiteral:
-            #expect(expression.hasPrefix("object"))
+            #expect(expectedKind == "object")
         default:
             Issue.record("Expected a function or object default expression")
         }
@@ -130,8 +135,24 @@ struct PrimaryConstructorDefaultExpressionTests {
         #expect(kinds == [.classDecl, .funDecl, .classDecl, .objectDecl])
     }
 
-    @Test(arguments: ["fun after() = 1", "class Following", "object Named {}"])
-    func missingDefaultExpressionDoesNotAbsorbNamedDeclaration(declaration: String) {
+    enum ExpectedFollowingDeclaration: Sendable {
+        case function, classDeclaration, object
+
+        var syntaxKind: SyntaxKind {
+            switch self {
+            case .function: .funDecl
+            case .classDeclaration: .classDecl
+            case .object: .objectDecl
+            }
+        }
+    }
+
+    @Test(arguments: [
+        ("fun after() = 1", ExpectedFollowingDeclaration.function),
+        ("class Following", .classDeclaration),
+        ("object Named {}", .object),
+    ])
+    func missingDefaultExpressionDoesNotAbsorbNamedDeclaration(declaration: String, expectedKind: ExpectedFollowingDeclaration) {
         let parsed = parse("class Target constructor(val value: Any =\n\(declaration)")
         #expect(parsed.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-PARSE-0004"])
         let declarations = parsed.arena.children(of: parsed.root).compactMap { child -> SyntaxNode? in
@@ -140,8 +161,7 @@ struct PrimaryConstructorDefaultExpressionTests {
         }
         #expect(declarations.count == 2)
         #expect(declarations.first?.kind == .classDecl)
-        #expect(declarations.last?.kind == (declaration.hasPrefix("fun") ? .funDecl :
-            declaration.hasPrefix("class") ? .classDecl : .objectDecl))
+        #expect(declarations.last?.kind == expectedKind.syntaxKind)
         #expect(declarations.last?.range.start.offset == "class Target constructor(val value: Any =\n".utf8.count)
     }
 

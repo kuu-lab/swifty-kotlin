@@ -234,20 +234,6 @@ extension CallLowerer {
             return kFunctionResult
         }
 
-        if let kParameterResult = tryLowerKParameterMemberAccess(
-            exprID,
-            receiverExpr: receiverExpr,
-            calleeName: calleeName,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions.instructions
-        ) {
-            return kParameterResult
-        }
-
         if let contextualKProperty1GetResult = tryLowerContextualKProperty1GetInvocation(
             exprID,
             receiverExpr: receiverExpr,

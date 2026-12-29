@@ -61,8 +61,7 @@ struct SuperInterfacePropertyExecutionTests {
             println(Overrides().callThisFunction())
         }
         """
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("KUU2195.kt")
         let executable = directory.appendingPathComponent("KUU2195")

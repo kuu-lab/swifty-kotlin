@@ -333,8 +333,8 @@ enum CLIWatchMode {
         return shouldAppend ? args + ["--incremental"] : args
     }
 
-    private static func fileSignatures(paths: [String]) -> [String: String] {
-        Dictionary(uniqueKeysWithValues: paths.map { path in
+    static func fileSignatures(paths: [String]) -> [String: String] {
+        Dictionary(paths.map { path in
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else {
                 return (path, "missing")
             }
@@ -342,7 +342,7 @@ enum CLIWatchMode {
             let size = (attributes[.size] as? NSNumber)?.int64Value ?? -1
             let inode = (attributes[.systemFileNumber] as? NSNumber)?.int64Value ?? -1
             return (path, "\(Int64(date * 1_000_000_000)):\(size):\(inode)")
-        })
+        }, uniquingKeysWith: { first, _ in first })
     }
 }
 @main

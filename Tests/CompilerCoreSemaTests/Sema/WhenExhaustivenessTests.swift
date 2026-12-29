@@ -198,7 +198,10 @@ struct WhenCoverageLeanTests {
             hasTrueCase: true,
             hasFalseCase: true
         )
-        let iterations = 30_000
+        // Keep the first and repeated Lean bridge calls in ordinary tests.
+        // Opt in to the historical timing sample with KSWIFTK_SEMA_BENCHMARKS=1.
+        let benchmarkEnabled = ProcessInfo.processInfo.environment["KSWIFTK_SEMA_BENCHMARKS"] == "1"
+        let iterations = benchmarkEnabled ? 30_000 : 2
 
         var leanPasses = 0
         let leanStart = DispatchTime.now().uptimeNanoseconds
@@ -210,8 +213,10 @@ struct WhenCoverageLeanTests {
         let leanElapsed = DispatchTime.now().uptimeNanoseconds - leanStart
 
         #expect(leanPasses == iterations)
-        let leanPerCall = leanElapsed / UInt64(iterations)
-        print("KUU-4812 Boolean when hot path: Lean plus Swift conversion \(leanPerCall) ns/call")
+        if benchmarkEnabled {
+            let leanPerCall = leanElapsed / UInt64(iterations)
+            print("KUU-4812 Boolean when hot path: Lean plus Swift conversion \(leanPerCall) ns/call")
+        }
     }
 }
 
