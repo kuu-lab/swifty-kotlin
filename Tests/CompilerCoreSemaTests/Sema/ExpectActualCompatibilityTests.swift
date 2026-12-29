@@ -297,7 +297,8 @@ struct ExpectActualCompatibilityTests {
         let ctx = try semaContext(from: """
             package common
             expect fun platformName(): String
-            """, frontendFlags: ["common-module"], includeStdlib: true)
+            """, frontendFlags: ["common-module"], includeStdlib: false)
+        assertBareLinkedActualContext(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Common modules may retain expect declarations: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -771,7 +772,8 @@ struct ExpectActualCompatibilityTests {
             class IntPool : Pool<Int>(1) {
                 override fun produce(): Int = 42
             }
-            """, includeStdlib: true)
+            """, includeStdlib: false)
+        assertBareLinkedActualContext(ctx)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
