@@ -816,6 +816,17 @@ struct LibMetadataImportIntegrationTests {
                     fqName: "dup.Owner.value",
                     typeSignature: "I"
                 ),
+                MetadataRecord(
+                    kind: .class,
+                    mangledName: "_KK_\(moduleName)_Nested",
+                    fqName: "dup.Owner.Nested"
+                ),
+                MetadataRecord(
+                    kind: .property,
+                    mangledName: "_KK_\(moduleName)_Nested_value",
+                    fqName: "dup.Owner.Nested.value",
+                    typeSignature: "I"
+                ),
             ]
             if extraMember {
                 records.append(
@@ -823,6 +834,14 @@ struct LibMetadataImportIntegrationTests {
                         kind: .property,
                         mangledName: "_KK_\(moduleName)_Owner_extra",
                         fqName: "dup.Owner.extra",
+                        typeSignature: "I"
+                    )
+                )
+                records.append(
+                    MetadataRecord(
+                        kind: .property,
+                        mangledName: "_KK_\(moduleName)_Nested_extra",
+                        fqName: "dup.Owner.Nested.extra",
                         typeSignature: "I"
                     )
                 )
@@ -863,6 +882,22 @@ struct LibMetadataImportIntegrationTests {
                     fqName: ["dup", "Owner", "extra"].map(ctx.interner.intern)
                 )
                 #expect(extraSymbols.isEmpty != winnerHasExtra)
+                for symbol in extraSymbols {
+                    #expect(sema.symbols.moduleFQN(for: symbol) == ctx.interner.intern(expectedModule))
+                }
+
+                let nested = try #require(ctx.symbol("dup.Owner.Nested"))
+                #expect(sema.symbols.moduleFQN(for: nested) == ctx.interner.intern(expectedModule))
+                #expect(sema.symbols.lookupAll(
+                    fqName: ["dup", "Owner", "Nested", "value"].map(ctx.interner.intern)
+                ).count == 1)
+                let nestedExtra = sema.symbols.lookupAll(
+                    fqName: ["dup", "Owner", "Nested", "extra"].map(ctx.interner.intern)
+                )
+                #expect(nestedExtra.isEmpty != winnerHasExtra)
+                for symbol in nestedExtra {
+                    #expect(sema.symbols.moduleFQN(for: symbol) == ctx.interner.intern(expectedModule))
+                }
             }
         }
 
