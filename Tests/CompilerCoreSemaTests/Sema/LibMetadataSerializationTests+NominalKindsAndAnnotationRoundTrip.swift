@@ -383,17 +383,18 @@ extension LibMetadataSerializationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtSealedClass",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=1
-        class _kk_Shape fq=ext.Shape schema=v1 fields=0 layoutWords=2 vtable=0 itable=0 sealedClass=1
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .class, mangledName: "_kk_Shape", fqName: "ext.Shape",
+                           declaredFieldCount: 0, declaredInstanceSizeWords: 2, declaredVtableSize: 0,
+                           declaredItableSize: 0, isSealedClass: true),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -424,7 +425,7 @@ extension LibMetadataSerializationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtAnnotated",
           "metadata": "metadata.bin"
         }
@@ -440,15 +441,9 @@ extension LibMetadataSerializationTests {
                 MetadataAnnotationRecord(annotationFQName: "kotlin.Deprecated", arguments: ["replaced"]),
             ]
         )
-        let serialized = encoder.serialize([annotatedRecord])
-        // Extract the single line for the function
-        let functionLine = serialized.split(whereSeparator: \.isNewline)
-            .first { $0.hasPrefix("function") }
-        #expect(functionLine != nil)
-
-        let metadata = "symbols=1\n\(functionLine!)\n"
+        let metadata = encoder.serializeCompactIndexed([annotatedRecord])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
@@ -480,7 +475,7 @@ extension LibMetadataSerializationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ExtStable",
           "metadata": "metadata.bin"
         }
@@ -498,14 +493,9 @@ extension LibMetadataSerializationTests {
                 ),
             ]
         )
-        let serialized = encoder.serialize([annotatedRecord])
-        let functionLine = serialized.split(whereSeparator: \.isNewline)
-            .first { $0.hasPrefix("function") }
-        #expect(functionLine != nil)
-
-        let metadata = "symbols=1\n\(functionLine!)\n"
+        let metadata = encoder.serializeCompactIndexed([annotatedRecord])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
