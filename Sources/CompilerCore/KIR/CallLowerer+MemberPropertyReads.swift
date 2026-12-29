@@ -1,6 +1,7 @@
 extension CallLowerer {
     func appendPropertyGetterCall(
         getterSymbol: SymbolID,
+        dispatch: KIRDispatchKind? = nil,
         receiver: KIRExprID,
         callExprID: ExprID?,
         bindingOverride: CallBinding? = nil,
@@ -20,7 +21,19 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions
         )
-        instructions.append(.call(symbol: getterSymbol, callee: interner.intern("get"), arguments: getterArguments, result: result, canThrow: false))
+        if let dispatch {
+            instructions.append(.virtualCall(
+                symbol: getterSymbol,
+                callee: interner.intern("get"),
+                receiver: getterArguments[0],
+                arguments: Array(getterArguments.dropFirst()),
+                result: result,
+                canThrow: false,
+                dispatch: dispatch
+            ))
+        } else {
+            instructions.append(.call(symbol: getterSymbol, callee: interner.intern("get"), arguments: getterArguments, result: result, canThrow: false))
+        }
     }
 
     func appendVirtualPropertyGetterCall(
@@ -35,25 +48,12 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let getterArguments = propertyAccessorArguments(
-            for: getterSymbol,
-            arguments: [receiver],
-            callExprID: callExprID,
-            bindingOverride: bindingOverride,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
+        appendPropertyGetterCall(
+            getterSymbol: getterSymbol, dispatch: .vtable(slot: getterSlot),
+            receiver: receiver, callExprID: callExprID,
+            bindingOverride: bindingOverride, result: result,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        instructions.append(.virtualCall(
-            symbol: getterSymbol,
-            callee: interner.intern("get"),
-            receiver: getterArguments[0],
-            arguments: Array(getterArguments.dropFirst()),
-            result: result,
-            canThrow: false,
-            dispatch: .vtable(slot: getterSlot)
-        ))
     }
 
     func tryLowerCoroutineElementKeyRead(
@@ -228,6 +228,11 @@ extension CallLowerer {
         }
     }
 
+    private func isUnboundNameRef(_ expr: ExprID, ast: ASTModule, sema: SemaModule) -> Bool {
+        guard case .nameRef = ast.arena.expr(expr) else { return false }
+        return sema.bindings.identifierSymbol(for: expr) == nil
+    }
+
     private func isClassLikeQualifierSymbol(_ symbol: SymbolID, sema: SemaModule) -> Bool {
         switch sema.symbols.symbol(symbol)?.kind {
         case .class, .interface, .object, .enumClass, .annotationClass:
@@ -285,12 +290,7 @@ extension CallLowerer {
             return id
         }
         let isFQNQualifiedValue = sema.bindings.isFQNQualifiedValueExpr(exprID)
-        let receiverIsUnboundNameRef: Bool
-        if case .nameRef = ast.arena.expr(receiverExpr) {
-            receiverIsUnboundNameRef = sema.bindings.identifierSymbol(for: receiverExpr) == nil
-        } else {
-            receiverIsUnboundNameRef = false
-        }
+        let receiverIsUnboundNameRef = isUnboundNameRef(receiverExpr, ast: ast, sema: sema)
         let receiverIsNestedObjectQualifier: Bool = {
             guard case let .memberCall(ownerExpr, _, _, args, _) = ast.arena.expr(receiverExpr),
                   args.isEmpty,
@@ -386,12 +386,7 @@ extension CallLowerer {
         // stale default value after setValue has updated the delegate.
         if objectMemberPropertyUsesGetterAccessor(propertySymbol, sema: sema) {
             let receiverID: KIRExprID
-            let receiverIsUnboundNameRef: Bool
-            if case .nameRef = ast.arena.expr(receiverExpr) {
-                receiverIsUnboundNameRef = sema.bindings.identifierSymbol(for: receiverExpr) == nil
-            } else {
-                receiverIsUnboundNameRef = false
-            }
+            let receiverIsUnboundNameRef = isUnboundNameRef(receiverExpr, ast: ast, sema: sema)
             if let loweredReceiverID {
                 receiverID = loweredReceiverID
             } else if isFQNQualifiedValue || receiverIsUnboundNameRef,
@@ -659,16 +654,13 @@ extension CallLowerer {
                let (accessor, dispatch) = resolvePropertyAccessorVirtualDispatch(
                    propertySymbol: propertySymbol, accessorKind: .getter, sema: sema
                ) {
-                let arguments = propertyAccessorArguments(
-                    for: accessor, arguments: [loweredReceiverID], callExprID: callExprID,
+                appendPropertyGetterCall(
+                    getterSymbol: accessor, dispatch: dispatch,
+                    receiver: loweredReceiverID, callExprID: callExprID,
                     bindingOverride: callBindingOverride,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    result: result, sema: sema, arena: arena,
+                    interner: interner, instructions: &instructions
                 )
-                instructions.append(.virtualCall(
-                    symbol: accessor, callee: interner.intern("get"), receiver: arguments[0],
-                    arguments: Array(arguments.dropFirst()), result: result, canThrow: false,
-                    dispatch: dispatch
-                ))
             } else {
                 appendPropertyGetterCall(
                     getterSymbol: getter, receiver: loweredReceiverID, callExprID: callExprID,
@@ -772,8 +764,7 @@ extension CallLowerer {
             // property bridges; keep the read on the interface itable path so
             // the override's getter runs instead of kk_channel_* (KUU-4376).
             let isBroadcastChannelBridgeRead =
-                (externalLinkName.hasPrefix("kk_channel_")
-                    || externalLinkName.hasPrefix("__kk_channel_"))
+                isChannelRuntimeBridgeName(externalLinkName)
                 && isBroadcastChannelReceiverType(
                     receiverType, sema: sema, interner: interner
                 )
@@ -893,29 +884,20 @@ extension CallLowerer {
                 interner: interner
             ) {
                 let result = arena.appendTemporary(type: propertyCallResultType)
-                let virtualAccessorArguments = propertyAccessorArguments(
-                    for: accessorSymbol, arguments: [loweredReceiverID], callExprID: callExprID,
+                appendPropertyGetterCall(
+                    getterSymbol: accessorSymbol, dispatch: dispatch,
+                    receiver: loweredReceiverID, callExprID: callExprID,
                     bindingOverride: callBindingOverride,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    result: result, sema: sema, arena: arena,
+                    interner: interner, instructions: &instructions
                 )
-                instructions.append(.virtualCall(
-                    symbol: accessorSymbol,
-                    callee: interner.intern("get"),
-                    receiver: virtualAccessorArguments[0],
-                    arguments: Array(virtualAccessorArguments.dropFirst()),
-                    result: result,
-                    canThrow: false,
-                    dispatch: dispatch
-                ))
                 return result
             }
             let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
             let getterUsesRuntimeBridge = kirIsRuntimeBridgedCallee(getterSymbol, sema: sema)
             let isBroadcastChannelBridgeRead = getterUsesRuntimeBridge
-                && sema.symbols.externalLinkName(for: propertySymbol).map {
-                    $0.hasPrefix("kk_channel_") || $0.hasPrefix("__kk_channel_")
-                } == true
+                && isChannelRuntimeBridgeCallee(propertySymbol, sema: sema)
                 && isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner)
             if isSuperQualifiedReceiver || ownerInfo.kind != .interface
                 || (getterUsesRuntimeBridge && !isBroadcastChannelBridgeRead)
@@ -974,20 +956,13 @@ extension CallLowerer {
             interner: interner
         ) {
             let result = arena.appendTemporary(type: propertyCallResultType)
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: accessorSymbol, arguments: [loweredReceiverID], callExprID: callExprID,
+            appendPropertyGetterCall(
+                getterSymbol: accessorSymbol, dispatch: dispatch,
+                receiver: loweredReceiverID, callExprID: callExprID,
                 bindingOverride: callBindingOverride,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: dispatch
-            ))
             return result
         }
 
@@ -1481,19 +1456,12 @@ extension CallLowerer {
             sema: sema,
             interner: interner
         ) {
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: accessorSymbol, arguments: [loweredReceiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: accessorSymbol, dispatch: dispatch,
+                receiver: loweredReceiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: dispatch
-            ))
             return result
         }
 
@@ -1517,9 +1485,7 @@ extension CallLowerer {
         }
 
         if kirIsRuntimeBridgedCallee(getterSymbol, sema: sema),
-           (sema.symbols.externalLinkName(for: propertySymbol).map {
-               $0.hasPrefix("kk_channel_") || $0.hasPrefix("__kk_channel_")
-           } == true),
+           isChannelRuntimeBridgeCallee(propertySymbol, sema: sema),
            isBroadcastChannelReceiverType(
                sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
                sema: sema,
@@ -1726,9 +1692,9 @@ extension CallLowerer {
         let link: String
         switch member {
         case "start", "first":
-            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(kind: kind, wantLast: false)
+            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: false)
         case "end", "endInclusive", "last":
-            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(kind: kind, wantLast: true)
+            link = MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: true)
         case "endExclusive":
             return (interner.intern("__kk_range_endExclusive"), true)
         case "step":
@@ -1756,27 +1722,8 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        tryLowerExternalMemberPropertyRead(
-            exprID, loweredReceiverID: loweredReceiverID, receiverExpr: receiverExpr,
-            calleeName: calleeName, args: args, ast: ast, sema: sema, arena: arena,
-            interner: interner, instructions: &instructions, invocationProperty: nil
-        )
-    }
-
-    func tryLowerExternalMemberPropertyRead(
-        _ exprID: ExprID,
-        loweredReceiverID: KIRExprID,
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
         instructions: inout [KIRInstruction],
-        invocationProperty: (symbol: SymbolID, type: TypeID)?
+        invocationProperty: (symbol: SymbolID, type: TypeID)? = nil
     ) -> KIRExprID? {
         let property = invocationProperty?.symbol ?? sema.bindings.identifierSymbol(for: exprID)
         let chosen = sema.bindings.callBindings[exprID]?.chosenCallee
@@ -1817,7 +1764,7 @@ extension CallLowerer {
             return nil
         }
 
-        if (externalLinkName.hasPrefix("kk_channel_") || externalLinkName.hasPrefix("__kk_channel_")),
+        if isChannelRuntimeBridgeName(externalLinkName),
            isBroadcastChannelReceiverType(
                sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
                sema: sema,
@@ -2041,15 +1988,17 @@ extension CallLowerer {
             return nil
         }
 
-        switch valueSymbol.kind {
-        case .property where valueSymbol.flags.contains(.static)
-            && receiverSymbol.kind == .enumClass:
+        func emitStaticMemberReference() -> KIRExprID {
             let valueType = sema.bindings.exprTypes[exprID]
                 ?? sema.symbols.propertyType(for: valueSymbolID)
                 ?? sema.types.anyType
-            let valueID = arena.appendExpr(.symbolRef(valueSymbolID), type: valueType)
-            instructions.append(.constValue(result: valueID, value: .symbolRef(valueSymbolID)))
-            return valueID
+            return emitConstant(.symbolRef(valueSymbolID), type: valueType, arena: arena, into: &instructions)
+        }
+
+        switch valueSymbol.kind {
+        case .property where valueSymbol.flags.contains(.static)
+            && receiverSymbol.kind == .enumClass:
+            return emitStaticMemberReference()
 
         case .property where valueSymbol.flags.contains(.constValue):
             guard let constant = sema.symbols.constValueExprKind(for: valueSymbolID) else {
@@ -2066,12 +2015,7 @@ extension CallLowerer {
             guard isEnumEntryField(valueSymbolID, sema: sema) else {
                 return nil
             }
-            let valueType = sema.bindings.exprTypes[exprID]
-                ?? sema.symbols.propertyType(for: valueSymbolID)
-                ?? sema.types.anyType
-            let valueID = arena.appendExpr(.symbolRef(valueSymbolID), type: valueType)
-            instructions.append(.constValue(result: valueID, value: .symbolRef(valueSymbolID)))
-            return valueID
+            return emitStaticMemberReference()
 
         case .object, .class, .interface, .enumClass, .annotationClass:
             // the same way: otherwise this falls through to the generic
@@ -2125,12 +2069,7 @@ extension CallLowerer {
             guard sema.symbols.parentSymbol(for: candidate) == ownerSymbol else {
                 return false
             }
-            switch sema.symbols.symbol(candidate)?.kind {
-            case .class, .interface, .enumClass, .object, .annotationClass:
-                return true
-            default:
-                return false
-            }
+            return isClassLikeQualifierSymbol(candidate, sema: sema)
         }
     }
 
@@ -2139,12 +2078,7 @@ extension CallLowerer {
             return nil
         }
         return sema.symbols.lookupByShortName(name).first { candidate in
-            switch sema.symbols.symbol(candidate)?.kind {
-            case .class, .interface, .enumClass, .object, .annotationClass:
-                true
-            default:
-                false
-            }
+            isClassLikeQualifierSymbol(candidate, sema: sema)
         }
     }
 

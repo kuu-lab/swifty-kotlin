@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve class output and both official/self-hosted JVM runtimes.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
 private var collectionAccessorOutput = StringBuilder()
 
 private fun <T> observeAccessorLine(value: T) {
@@ -282,7 +284,64 @@ private fun casePrecompiledPrimitiveCollectionConversion() {
     println(emptyList<Float>().toFloatArray().size)
 }
 
+private fun Map<Int, Int>.implicitMapSizeProbe(): Int = size
+private fun Collection<Int>.implicitCollectionSizeProbe(): Int = size
+private fun java.util.HashMap<Int, Int>.implicitHashMapSizeProbe(): Int = size
+private fun java.util.ArrayList<Int>.implicitArrayListSizeProbe(): Int = size
+private fun IntArray.implicitArraySizeProbe(): Int = size
+private fun Map<Int, Int>.implicitShadowSizeProbe(size: Int): Int = size
+
+private fun caseImplicitReceiverSizeRoutes() {
+    val map: Map<Int, Int> = mapOf(1 to 10, 2 to 20)
+    val collection: Collection<Int> = listOf(1, 2, 3)
+    println(map.implicitMapSizeProbe())
+    println(collection.implicitCollectionSizeProbe())
+    val hashMap = java.util.HashMap<Int, Int>()
+    hashMap.put(1, 10)
+    println(hashMap.implicitHashMapSizeProbe())
+    hashMap.put(2, 20)
+    println(hashMap.implicitHashMapSizeProbe())
+    val arrayList = java.util.ArrayList<Int>()
+    arrayList.add(1)
+    arrayList.add(2)
+    println(arrayList.implicitArrayListSizeProbe())
+    println(intArrayOf(1, 2, 3, 4).implicitArraySizeProbe())
+    println(map.implicitShadowSizeProbe(99))
+}
+
+private fun caseArrayUtilitiesFacade() {
+    println(arrayOf<String?>("x", null).contentToString())
+    println((null as Array<String>?).contentToString())
+    println(byteArrayOf(-1, 1).contentToString())
+    println(shortArrayOf(-2, 2).contentToString())
+    println(intArrayOf(-3, 3).contentToString())
+    println(longArrayOf(-4L, 4L).contentToString())
+    println(floatArrayOf(-0.0f, Float.NaN).contentToString())
+    println(doubleArrayOf(-0.0, Double.NaN).contentToString())
+    println(booleanArrayOf(true, false).contentToString())
+    println(charArrayOf('a', 'z').contentToString())
+    println((null as IntArray?).contentToString())
+    val signed = intArrayOf(3, -1, 2)
+    signed.sort()
+    println(signed.contentToString())
+    println(signed.binarySearch(2))
+    println(signed.contentEquals(intArrayOf(-1, 2, 3)))
+    println(ubyteArrayOf(255u, 1u).contentToString())
+    println(ushortArrayOf(65535u, 2u).contentToString())
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).contentToString())
+    println(ulongArrayOf(ULong.MAX_VALUE, 2uL).contentToString())
+    val unsigned = uintArrayOf(UInt.MAX_VALUE, 1u, 2u)
+    unsigned.sort()
+    println(unsigned.contentToString())
+    println(unsigned.binarySearch(2u))
+    println(unsigned.contentEquals(uintArrayOf(1u, 2u, UInt.MAX_VALUE)))
+}
+
 fun main() {
+    println("[implicit_receiver_size_routes]")
+    caseImplicitReceiverSizeRoutes()
+    println("[array_utilities_facade]")
+    caseArrayUtilitiesFacade()
     println("[PrecompiledSnapshotCollection]")
     casePrecompiledSnapshotCollection()
     println("[PrecompiledPrimitiveCollectionConversion]")

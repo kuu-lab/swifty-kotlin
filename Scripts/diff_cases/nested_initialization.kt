@@ -91,6 +91,18 @@ private interface NestedCtorTag { fun tag(): String }
 private class NestedInterfaceCtorOuter {
     object M : NestedInterfaceCtorBase(5), NestedCtorTag { override fun tag(): String = "M" }
 }
+private open class AnonymousSuperArgumentSnapshot(val first: Int, val second: Int)
+
+private fun caseAnonymousSuperArgumentSnapshot() {
+    var operand = 10
+    val changed = object : AnonymousSuperArgumentSnapshot(
+        operand, if (operand == 10) { operand = 20; 15 } else 0
+    ) {}
+    println("anonymous_super=${changed.first}:${changed.second}:$operand")
+    val stable = object : AnonymousSuperArgumentSnapshot(operand, 15) {}
+    println("anonymous_super_control=${stable.first}:${stable.second}:$operand")
+}
+
 private fun caseNestedObjectIfaceSuperCtor() {
     println(NestedInterfaceCtorOuter.M.v)
     println(NestedInterfaceCtorOuter.M.tag())
@@ -185,8 +197,30 @@ private fun caseNestedSingletonScope() {
 }
 
 
+private class InnerArgumentSnapshotOwner(val label: Int) {
+    inner class Record(val first: Int, val second: Int) {
+        fun outerLabel(): Int = label
+    }
+}
+
+private fun caseInnerConstructorArgumentSnapshot() {
+    val owner = InnerArgumentSnapshotOwner(99)
+    var operand = 10
+    val positional = owner.Record(operand, if (operand == 10) { operand = 20; 15 } else 0)
+    println("inner_positional=${positional.first}:${positional.second}:${positional.outerLabel()}:$operand")
+
+    operand = 10
+    val named = owner.Record(second = operand, first = if (operand == 10) { operand = 20; 15 } else 0)
+    println("inner_named=${named.first}:${named.second}:${named.outerLabel()}:$operand")
+
+    val stable = owner.Record(operand, 15)
+    println("inner_control=${stable.first}:${stable.second}:${stable.outerLabel()}")
+}
+
 fun main() {
     caseNestedSingletonScope()
+    println("[inner_constructor_argument_snapshot]")
+    caseInnerConstructorArgumentSnapshot()
     println("[nested_super_constructor_object_receiver]")
     caseNestedSuperConstructorObjectReceiver()
     println("[NestedObjectProperties]")
@@ -195,6 +229,8 @@ fun main() {
     caseNestedObjectLazyInitialization()
     println("[nested_object_super_ctor_args]")
     caseNestedObjectSuperCtorArgs()
+    println("[anonymous_super_argument_snapshot]")
+    caseAnonymousSuperArgumentSnapshot()
     println("[nested_object_iface_super_ctor]")
     caseNestedObjectIfaceSuperCtor()
     println("[nested_object_first_member_access]")

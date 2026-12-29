@@ -82,6 +82,77 @@ final class AnnotationRepeatabilityLeanTests {
         try expectRanges(in: ctx, code: repeated, lines: [14, 16], columns: [8, 6], tokens: ["Alias", "Alias"])
     }
 
+    @Test func fixedAnnotationGroupsReportDuplicatesBeforeTargetDiagnostics() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let fileID = FileID(rawValue: 0)
+        let fileRange = makeRange(file: fileID, start: 0, end: 100)
+        let classRange = makeRange(file: fileID, start: 10, end: 50)
+        let propertyRange = makeRange(file: fileID, start: 51, end: 90)
+        let getterRange = makeRange(file: fileID, start: 60, end: 70)
+        let setterRange = makeRange(file: fileID, start: 75, end: 85)
+
+        func pair(_ name: String, offset: Int) -> [AnnotationNode] {
+            let spelling = interner.intern(name)
+            let symbol = symbols.define(kind: .annotationClass, name: spelling, fqName: [spelling],
+                                        declSite: nil, visibility: .public)
+            symbols.setAnnotations([
+                MetadataAnnotationRecord(annotationFQName: "kotlin.annotation.Target",
+                                         arguments: ["AnnotationTarget.FUNCTION"]),
+            ], for: symbol)
+            return [offset, offset + 1].map {
+                AnnotationNode(name: name, constructionTokens: [
+                    Token(kind: .identifier(spelling), range: makeRange(file: fileID, start: $0, end: $0 + 1)),
+                ])
+            }
+        }
+
+        let fileAnnotations = pair("FileMark", offset: 1)
+        let typeParam = TypeParamDecl(name: interner.intern("T"), annotations: pair("TypeParamMark", offset: 11))
+        let root = arena.appendDecl(.classDecl(ClassDecl(
+            range: classRange, name: interner.intern("Owner"), modifiers: [],
+            typeParams: [typeParam], primaryConstructorAnnotations: pair("PrimaryMark", offset: 15),
+            enumEntries: [EnumEntryDecl(range: classRange, name: interner.intern("Entry"),
+                                       annotations: pair("EntryMark", offset: 30))],
+            secondaryConstructors: [ConstructorDecl(range: classRange, annotations: pair("SecondaryMark", offset: 25))]
+        )))
+        let property = arena.appendDecl(.propertyDecl(PropertyDecl(
+            range: propertyRange, name: interner.intern("value"), modifiers: [], type: nil, isVar: true,
+            getter: PropertyAccessorDecl(range: getterRange, kind: .getter, annotations: pair("GetterMark", offset: 61)),
+            setter: PropertyAccessorDecl(range: setterRange, kind: .setter, annotations: pair("SetterMark", offset: 76))
+        )))
+        let file = ASTFile(fileID: fileID, packageFQName: [], imports: [], topLevelDecls: [root, property],
+                           scriptBody: [], annotations: fileAnnotations, range: fileRange)
+        let ast = ASTModule(files: [file], arena: arena, declarationCount: 2, tokenCount: 0)
+        let diagnostics = DiagnosticEngine()
+        DataFlowSemaPhase().validateAnnotationTargets(
+            ast: ast, symbols: symbols, types: sema.types, bindings: sema.bindings,
+            diagnostics: diagnostics, interner: interner
+        )
+
+        let target = "KSWIFTK-SEMA-ANNOTATION-TARGET"
+        let groups: [(String, Int, SourceRange)] = [
+            ("FileMark", 2, fileRange), ("TypeParamMark", 12, classRange),
+            ("PrimaryMark", 16, classRange), ("SecondaryMark", 26, classRange), ("EntryMark", 31, classRange),
+            ("GetterMark", 62, getterRange), ("SetterMark", 77, setterRange),
+        ]
+        // The second identical target diagnostic is deduplicated by DiagnosticEngine;
+        // the duplicate annotation itself is reported first at its own token range.
+        #expect(diagnostics.diagnostics.map(\.code) == groups.flatMap { _ in [repeated, target] })
+        #expect(diagnostics.diagnostics.compactMap(\.primaryRange) == groups.flatMap {
+            [makeRange(file: fileID, start: $0.1, end: $0.1 + 1), $0.2]
+        })
+        #expect(diagnostics.diagnostics.filter { $0.code == target }.map(\.message) == [
+            "Annotation 'FileMark' is not applicable to the file.",
+            "Annotation 'TypeParamMark' is not applicable to a type parameter.",
+            "Annotation 'PrimaryMark' is not applicable to a constructor.",
+            "Annotation 'SecondaryMark' is not applicable to a constructor.",
+            "Annotation 'EntryMark' is not applicable to an enum entry.",
+            "Annotation 'GetterMark' is not applicable to a property getter.",
+            "Annotation 'SetterMark' is not applicable to a property setter.",
+        ])
+    }
+
     private func expectRanges(
         in ctx: CompilationContext,
         code: String,
@@ -99,6 +170,72 @@ final class AnnotationRepeatabilityLeanTests {
 
 @Suite
 struct AnnotationContextDiagnosticsTests {}
+
+extension AnnotationContextDiagnosticsTests {
+    @Test
+    func nestedTypeAnnotationDiagnosticsKeepDeclarationAndExpressionOrder() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let fileID = FileID(rawValue: 0)
+        let classRange = makeRange(file: fileID, start: 1, end: 10)
+        let functionRange = makeRange(file: fileID, start: 11, end: 20)
+        let expressionRange = makeRange(file: fileID, start: 21, end: 30)
+        let plain = arena.appendTypeRef(.named(path: [interner.intern("Base")], args: [], nullable: false))
+        func marked(_ name: String, base: TypeRefID? = nil) -> TypeRefID {
+            arena.appendTypeRef(.annotated(base: base ?? plain, annotations: [AnnotationNode(name: name)]))
+        }
+        func param(_ name: String, _ type: TypeRefID?) -> ValueParamDecl {
+            ValueParamDecl(name: interner.intern(name), type: type)
+        }
+
+        let projected = arena.appendTypeRef(.qualifiedNamed(segments: [
+            NamedTypeSegment(name: interner.intern("Outer"), args: [.out(marked("MissingOuter"))]),
+            NamedTypeSegment(name: interner.intern("Inner"), args: [.star, .in(marked("MissingInner"))]),
+        ], nullable: false))
+        let named = arena.appendTypeRef(.named(path: [interner.intern("Box")],
+                                               args: [.invariant(marked("MissingInvariant"))], nullable: false))
+        let intersection = arena.appendTypeRef(.intersection(parts: [plain, marked("MissingPart")]))
+        let nested = arena.appendTypeRef(.functionType(
+            contextReceivers: [], receiver: projected, params: [intersection, named],
+            returnType: marked("MissingResult", base: marked("MissingNested")), isSuspend: false, nullable: false
+        ))
+        let root = arena.appendDecl(.classDecl(ClassDecl(
+            range: classRange, name: interner.intern("Owner"), modifiers: [],
+            primaryConstructorParams: [param("primary", marked("MissingPrimary")), param("untyped", nil)],
+            superTypeEntries: [SuperTypeEntry(typeRef: nested)],
+            secondaryConstructors: [
+                ConstructorDecl(range: classRange, valueParams: [param("secondary", marked("MissingSecondary"))]),
+            ]
+        )))
+        let fun = arena.appendDecl(.funDecl(FunDecl(
+            range: functionRange, name: interner.intern("call"), modifiers: [],
+            receiverType: marked("MissingReceiver"),
+            valueParams: [param("arg", marked("MissingArgument")), param("untyped", nil)],
+            returnType: marked("MissingReturn")
+        )))
+        let operand = arena.appendExpr(.intLiteral(1, expressionRange))
+        _ = arena.appendExpr(.isCheck(expr: operand, type: plain, negated: false, range: expressionRange))
+        _ = arena.appendExpr(.isCheck(expr: operand, type: nested, negated: false, range: expressionRange))
+        let file = ASTFile(fileID: fileID, packageFQName: [], imports: [],
+                           topLevelDecls: [root, fun], scriptBody: [])
+        let ast = ASTModule(files: [file], arena: arena, declarationCount: 2, tokenCount: 0)
+        let diagnostics = DiagnosticEngine()
+        DataFlowSemaPhase().validateAnnotationTargets(
+            ast: ast, symbols: symbols, types: sema.types, bindings: sema.bindings,
+            diagnostics: diagnostics, interner: interner
+        )
+        let nestedNames = ["MissingOuter", "MissingInner", "MissingPart", "MissingInvariant", "MissingResult", "MissingNested"]
+        let classNames = nestedNames + ["MissingPrimary", "MissingSecondary"]
+        let functionNames = ["MissingReceiver", "MissingArgument", "MissingReturn"]
+        let expected = classNames + functionNames + nestedNames
+        #expect(diagnostics.diagnostics.map(\.message) == expected.map { "Unresolved reference '\($0)'." })
+        #expect(diagnostics.diagnostics.compactMap(\.primaryRange) ==
+            Array(repeating: classRange, count: classNames.count)
+                + Array(repeating: functionRange, count: functionNames.count)
+                + Array(repeating: expressionRange, count: nestedNames.count))
+        #expect(diagnostics.diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0022" && $0.severity == .error })
+    }
+}
 
 extension AnnotationContextDiagnosticsTests {
     @Test

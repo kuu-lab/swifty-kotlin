@@ -3,7 +3,119 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct KIRVarargParameterTypeTests {
+    @Test
+    func varargArrayTypePrefersPrimitiveThenReferenceThenElement() {
+        let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
+        let types = fixture.types
+        let nullableInt = types.make(.primitive(.int, .nullable))
+
+        func lower(_ element: TypeID) -> TypeID {
+            kirVarargParameterType(elementType: element, sema: fixture.sema, interner: fixture.interner)
+        }
+
+        #expect(lower(types.intType) == types.intType)
+        #expect(lower(nullableInt) == nullableInt)
+
+        let array = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "Array"])
+        let referenceInt = types.make(.classType(ClassType(
+            classSymbol: array, args: [.out(types.intType)], nullability: .nonNull
+        )))
+        let referenceNullable = types.make(.classType(ClassType(
+            classSymbol: array, args: [.out(nullableInt)], nullability: .nonNull
+        )))
+        #expect(lower(types.intType) == referenceInt)
+        #expect(lower(nullableInt) == referenceNullable)
+
+        let intArray = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", "IntArray"])
+        let primitiveInt = types.make(.classType(ClassType(
+            classSymbol: intArray, args: [], nullability: .nonNull
+        )))
+        #expect(lower(types.intType) == primitiveInt)
+        #expect(lower(nullableInt) == referenceNullable)
+    }
+}
+
+@Suite
 struct KIRInterfacePropertyDispatchTests {
+    @Test
+    func matchingMethodUsesFallbackOnlyWhenSignatureInformationIsMissing() {
+        let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
+        let iface = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Contract"])
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Owner"])
+        fixture.symbols.setDirectSupertypes([iface], for: owner)
+
+        func method(_ parent: SymbolID, _ path: [String], parameters: [TypeID]?) -> SymbolID {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: path)
+            fixture.symbols.setParentSymbol(parent, for: symbol)
+            if let parameters {
+                fixture.symbols.setFunctionSignature(
+                    FunctionSignature(parameterTypes: parameters, returnType: fixture.types.unitType),
+                    for: symbol
+                )
+            }
+            return symbol
+        }
+
+        let requirement = method(iface, ["Contract", "run"], parameters: [fixture.types.intType])
+        _ = method(owner, ["Owner", "run"], parameters: [fixture.types.stringType])
+        func match(_ requirement: SymbolID) -> SymbolID? {
+            // Exercise just the class search through the module-visible
+            // entry: the owner has no superclass and default-interface
+            // candidates are explicitly disabled in this fixture.
+            kirFindOverrideMethod(
+                for: requirement, in: owner, sema: fixture.sema,
+                interner: fixture.interner, transitiveInterfaces: []
+            )
+        }
+        // Equal arity must not make two incompatible complete signatures a fallback.
+        #expect(match(requirement) == nil)
+        let missing = method(owner, ["Owner", "run"], parameters: nil)
+        #expect(match(requirement) == missing)
+        let exact = method(owner, ["Owner", "run"], parameters: [fixture.types.intType])
+        #expect(match(requirement) == exact)
+
+        let incompleteRequirement = method(iface, ["Contract", "other"], parameters: nil)
+        let completeCandidate = method(owner, ["Owner", "other"], parameters: [])
+        #expect(match(incompleteRequirement) == completeCandidate)
+    }
+
+    @Test
+    func itableMethodEntriesKeepSortedSlotsAndMutableIterableIteratorFallback() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let iterablePath = ["kotlin", "collections", "MutableIterable"]
+        let mutable = defineSemanticSymbol(in: fixture, kind: .interface, fqName: iterablePath)
+        let ordinary = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Ordinary"])
+        let iterator = defineSemanticSymbol(in: fixture, kind: .function, fqName: iterablePath + ["iterator"])
+        let first = defineSemanticSymbol(in: fixture, kind: .function, fqName: iterablePath + ["first"])
+        let second = defineSemanticSymbol(in: fixture, kind: .function, fqName: iterablePath + ["second"])
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: iterablePath + ["value"])
+
+        func entries(_ owner: SymbolID, _ slots: [SymbolID: Int]) -> [(methodSymbol: SymbolID, methodSlot: Int)] {
+            let layout = NominalLayout(
+                objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+                vtableSlots: slots, itableSlots: [:], superClass: nil
+            )
+            return kirItableMethodEntries(
+                for: owner, interfaceLayout: layout, sema: fixture.sema, interner: fixture.interner
+            )
+        }
+        let slots = [second: 3, first: 3, property: 1]
+        let plain = entries(ordinary, slots)
+        #expect(plain.map(\.methodSymbol) == [first, second])
+        #expect(plain.map(\.methodSlot) == [3, 3])
+        let synthesized = entries(mutable, slots)
+        #expect(synthesized.map(\.methodSymbol) == [iterator, first, second])
+        #expect(synthesized.map(\.methodSlot) == [0, 3, 3])
+        var existing = slots
+        existing[iterator] = 7
+        let preserved = entries(mutable, existing)
+        #expect(preserved.map(\.methodSymbol) == [first, second, iterator])
+        #expect(preserved.map(\.methodSlot) == [3, 3, 7])
+    }
+
     @Test
     func bothAccessorsSkipPrivateAndStaticDirectProperties() throws {
         let fixture = makeKIRDirectLoweringFixture()
@@ -329,6 +441,73 @@ struct KIRInterfacePropertyDispatchTests {
     }
 
     @Test
+    func boxedEnumInterfaceSlotsFollowSymbolOrderAndUnboxKeepsTypeGuard() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let first = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["First"])
+        let second = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["Second"])
+        let enumSymbol = defineSemanticSymbol(in: fixture, kind: .enumClass, fqName: ["Choice"])
+        fixture.symbols.setDirectSupertypes([first, second, first], for: enumSymbol)
+        fixture.symbols.setDirectSupertypes([first], for: second)
+        fixture.symbols.setNominalLayout(
+            NominalLayout(
+                objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+                vtableSlots: [:], itableSlots: [first: 9, second: 2], superClass: nil
+            ),
+            for: enumSymbol
+        )
+        let enumType = fixture.types.make(
+            .classType(ClassType(classSymbol: enumSymbol, args: [], nullability: .nonNull))
+        )
+        let ordinal = fixture.kirArena.appendExpr(.intLiteral(0), type: enumType)
+        let result = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        var body: [KIRInstruction] = []
+        // This path exercises the layout-only registrations without requiring
+        // an additional full compilation or an interface method fixture.
+        emitEnumOrdinalBoxCall(
+            ordinal: ordinal, classSymbol: enumSymbol, result: result,
+            types: fixture.types, symbols: fixture.symbols, interner: fixture.interner,
+            arena: fixture.kirArena, into: &body
+        )
+        var constants: [KIRExprID: Int64] = [:]
+        var slots: [Int64] = []
+        for instruction in body {
+            if case let .constValue(value, .intLiteral(number)) = instruction {
+                constants[value] = number
+            }
+            if case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+               callee == KIRRuntimeFunction.registerITableInterface.name(in: fixture.interner) {
+                try #require(arguments.count == 3)
+                #expect(arguments[0] == result)
+                #expect(!canThrow)
+                slots.append(try #require(constants[arguments[2]]))
+            }
+        }
+        #expect(slots == (first.rawValue < second.rawValue ? [9, 2] : [2, 9]))
+
+        var unboxing: [KIRInstruction] = []
+        for type in [nil, fixture.types.intType] as [TypeID?] {
+            #expect(unboxIfEnumTyped(
+                ordinal, staticType: type, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, into: &unboxing
+            ) == ordinal)
+        }
+        #expect(unboxing.isEmpty)
+        let unboxed = unboxIfEnumTyped(
+            ordinal, staticType: enumType, sema: fixture.sema, arena: fixture.kirArena,
+            interner: fixture.interner, into: &unboxing
+        )
+        try #require(unboxing.count == 1)
+        guard case let .call(_, callee, args, callResult, canThrow, _, _, _) = unboxing[0] else {
+            Issue.record("Expected enum ordinal unboxing")
+            return
+        }
+        #expect(callee == ABILoweringPass.primitiveUnboxingCallee(for: .int, interner: fixture.interner))
+        #expect(args == [ordinal])
+        #expect(callResult == unboxed)
+        #expect(!canThrow)
+    }
+
+    @Test
     func privateSuperclassPropertyDoesNotOverrideInterfaceProperty() throws {
         let source = """
         interface Iface {
@@ -361,6 +540,77 @@ struct KIRInterfacePropertyDispatchTests {
 
 #if canImport(Testing)
 @Suite struct VirtualDispatchRouteTests {
+    @Test
+    func pluginMemberLookupAndEmissionRetainDispatchSelection() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let types = fixture.types
+        let iface = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["PluginInterface"])
+        let base = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["PluginBase"], flags: [.openType])
+        let leaf = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["PluginLeaf"])
+        let requirement = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["PluginInterface", "write"])
+        let inherited = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["PluginBase", "write"])
+        let direct = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["PluginLeaf", "direct"])
+        for (symbol, owner) in [(requirement, iface), (inherited, base), (direct, leaf)] {
+            symbols.setParentSymbol(owner, for: symbol)
+        }
+        symbols.setDirectSupertypes([base, iface], for: leaf)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.unitType), for: requirement)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.intType), for: inherited)
+
+        func lookup() -> SymbolID? {
+            fixture.driver.findPluginMethodSymbol(
+                on: leaf, named: "write", arity: 1, sema: fixture.sema, interner: fixture.interner
+            )
+        }
+        #expect(lookup() == requirement)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType), for: inherited)
+        #expect(lookup() == inherited)
+
+        symbols.setNominalLayout(NominalLayout(
+            objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+            vtableSlots: [requirement: 3], itableSlots: [requirement: 5], superClass: nil
+        ), for: iface)
+        symbols.setNominalLayout(NominalLayout(
+            objectHeaderWords: 1, instanceFieldCount: 0, instanceSizeWords: 1,
+            vtableSlots: [inherited: 7, direct: 9], itableSlots: [:], superClass: base
+        ), for: leaf)
+        let linkName = "pluginExternalProbe"
+        symbols.setExternalLinkName(linkName, for: direct)
+        let receiverType = types.make(.classType(ClassType(classSymbol: leaf, args: [], nullability: .nonNull)))
+        let receiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let argument = fixture.kirArena.appendTemporary(type: types.intType)
+        let interfaceID = RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: iface, sema: fixture.sema, interner: fixture.interner
+        )
+        let cases: [(method: SymbolID, dispatch: KIRDispatchKind?, returnType: TypeID)] = [
+            (requirement, .itableDynamic(interfaceTypeID: interfaceID, methodSlot: 3), types.unitType),
+            (inherited, .vtable(slot: 7), types.intType),
+            (direct, nil, types.intType),
+        ]
+        for entry in cases {
+            var instructions: [KIRInstruction] = []
+            let result = fixture.driver.emitPluginMemberCall(
+                receiver: receiver, receiverNominalSymbol: leaf, methodSymbol: entry.method,
+                arguments: [argument], returnType: entry.returnType, sema: fixture.sema,
+                arena: fixture.kirArena, interner: fixture.interner, instructions: &instructions
+            )
+            #expect((result == nil) == (entry.returnType == types.unitType))
+            if let dispatch = entry.dispatch {
+                let name = try #require(symbols.symbol(entry.method)?.name)
+                #expect(instructions == [.virtualCall(
+                    symbol: entry.method, callee: name, receiver: receiver, arguments: [argument],
+                    result: result, canThrow: false, dispatch: dispatch
+                )])
+            } else {
+                #expect(instructions == [.call(
+                    symbol: entry.method, callee: fixture.interner.intern(linkName),
+                    arguments: [receiver, argument], result: result, canThrow: false
+                )])
+            }
+        }
+    }
+
     @Test(arguments: ["Job", "Deferred"])
     func opaqueCoroutineCompletionUsesDirectCall(receiverName: String) {
         let fixture = makeKIRDirectLoweringFixture()
@@ -435,6 +685,31 @@ struct KIRInterfacePropertyDispatchTests {
         #expect(extractVirtualCallees(from: emit.instructions, interner: fixture.interner).isEmpty)
     }
 
+    @Test(arguments: [0, 1, 2, 3])
+    func contextCancelOnlyLowersExactlyOneCause(arity: Int) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let owner = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "coroutines", "CoroutineContext"])
+        let type = fixture.types.make(.classType(ClassType(classSymbol: owner, nullability: .nonNull)))
+        let receiver = appendTypedExpr(.nullLiteral(makeRange()), type: type, fixture: fixture)
+        let args = (0..<arity).map { _ in
+            CallArgument(expr: appendTypedExpr(.nullLiteral(makeRange()), type: fixture.types.nullableAnyType, fixture: fixture))
+        }
+        let callee = fixture.interner.intern("cancel")
+        let expr = appendTypedExpr(.memberCall(receiver: receiver, callee: callee, typeArgs: [], args: args, range: makeRange()),
+                                   type: fixture.types.unitType, fixture: fixture)
+        var emit = KIRLoweringEmitContext()
+        let result = fixture.driver.callLowerer.lowerMemberCallExpr(
+            expr, receiverExpr: receiver, calleeName: callee, args: args, shared: fixture.makeShared(), emit: &emit)
+        let arguments = try #require(emit.instructions.compactMap { instruction -> [KIRExprID]? in
+            if case let .call(_, _, arguments, callResult, false, _, _, _) = instruction, callResult == result { return arguments }
+            return nil
+        }.last)
+        #expect(arguments.count == (arity == 1 ? 2 : 1))
+        #expect(emit.instructions.filter {
+            if case .constValue(_, .null) = $0 { true } else { false }
+        }.count == arguments.count)
+    }
+
     @Test func nominalCallsKeepVtableAndInterfaceCallsKeepDynamicItable() throws {
         let ctx = try kirContext(from: """
         open class Base {
@@ -453,6 +728,12 @@ struct KIRInterfacePropertyDispatchTests {
 
         fun throughBase(value: Base) = value.member()
         fun throughContract(value: Contract) = value.member()
+        class MembershipBox(val mark: Int)
+        operator fun MembershipBox.contains(value: Int): Boolean = mark == value
+        fun membership(flag: Boolean): Boolean {
+            var box = MembershipBox(10)
+            return (if (flag) { box = MembershipBox(20); 10 } else 10) in box
+        }
         """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let classBody = try findKIRFunctionBody(named: "throughBase", in: module, interner: ctx.interner)
@@ -468,6 +749,20 @@ struct KIRInterfacePropertyDispatchTests {
             return false
         })
         #expect(extractCallees(from: privateBody, interner: ctx.interner).contains("hidden"))
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let membershipExpr = try #require(ast.arena.exprs.firstIndex { if case .inExpr = $0 { return true }; return false })
+        let binding = try #require(sema.bindings.callBinding(for: ExprID(rawValue: Int32(membershipExpr))))
+        #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType != nil)
+        let membershipBody = try findKIRFunctionBody(named: "membership", in: module, interner: ctx.interner)
+        let call = try #require(kirCalls(to: binding.chosenCallee, in: membershipBody).first)
+        try #require(call.arguments.count == 2)
+        let saved = call.arguments[0]
+        let snapshot = try #require(membershipBody[..<call.index].lastIndex { if case let .copy(_, to) = $0 { return to == saved }; return false })
+        guard case let .copy(storage, _) = membershipBody[snapshot] else { Issue.record("Expected saved container"); return }
+        #expect(storage != saved)
+        #expect(module.arena.exprType(storage) == module.arena.exprType(saved))
+        #expect(membershipBody[(snapshot + 1)..<call.index].contains { if case let .copy(_, to) = $0 { return to == storage }; return false })
         #expect(extractVirtualCallees(from: privateBody, interner: ctx.interner).isEmpty)
     }
 }

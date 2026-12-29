@@ -20,7 +20,10 @@ extension BundledStdlibExecutionTests {
                 + "constructor-both-neg:IAE\nconstructor-both-high:IAE\nconstructor-equal-high:IOOB\n"
                 + "unsafe-read-only-identity:true:0102\nunsafe-throw:1\nunsafe-nlr:7\n"
                 + "appendable-identity:true:AA==\nunsigned-factory:80ff\n"
-                + "order-less:true\norder-unsigned:true\nhex-cr:0102\nhex-range:IOOB\n",
+                + "order-less:true\norder-unsigned:true\n"
+                + "read-counted:8193:7:42:1\nread-zero:0:1\nread-negative:IAE:1\nread-eof:EOF:1\n"
+                + "read-tail:63:0\nread-closed-negative:IAE\nread-closed-zero:ISE\n"
+                + "hex-cr:0102\nhex-range:IOOB\n",
             moduleName: "KUU1760ByteStringApiSupplements",
             allowDefaultStdlibLibrary: false
         )

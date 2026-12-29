@@ -123,15 +123,40 @@ package enum LeanJVMBinaryEmission {
 
 // MARK: - JVMClassfileAccess
 
-extension LeanParser {
-    static func jvmClassfileAccessDecision(
-        access: Int,
+package enum LeanJVMClassfileAccess {
+    package struct Decision {
+        private let bits: Int
+
+        fileprivate init(bits: Int) {
+            self.bits = bits
+        }
+
+        private func bit(_ position: Int) -> Bool {
+            bits & (1 << position) != 0
+        }
+
+        package var isDefaultArgumentMethod: Bool { bit(0) }
+        package var isSyntheticConstructor: Bool { bit(1) }
+        package var isKotlinMetadataSynthetic: Bool { bit(8) }
+        package var isPackagePrivate: Bool { bit(12) }
+
+        package func isMetroAccessor(hasProvidesAnnotation: Bool) -> Bool {
+            bit(hasProvidesAnnotation ? 10 : 9)
+        }
+
+        package func includes(hasProvidesAnnotation: Bool) -> Bool {
+            bit(hasProvidesAnnotation ? 14 : 13)
+        }
+    }
+
+    package static func plan(
+        access: UInt16,
         hasKotlinMetadata: Bool,
         hasMetroAnnotation: Bool,
         owner: String,
         name: String,
         descriptor: String
-    ) -> Int? {
+    ) -> Decision? {
         var payload: [UInt8] = []
         func appendUInt64LE(_ value: UInt64) {
             for shift in stride(from: 0, through: 56, by: 8) {
@@ -146,15 +171,11 @@ extension LeanParser {
         appendString(name)
         appendString(descriptor)
         let flags = (hasKotlinMetadata ? 1 : 0) | (hasMetroAnnotation ? 2 : 0)
-        guard let result = runScan(
+        guard let result = LeanParser.runScan(
             JVMClassfileAccessInput(bytes: payload, access: UInt64(access), flags: UInt64(flags)),
             capacityBoost: 8
         ), result.words.count == 2, result.words[0] == 1, result.words[1] <= UInt64(Int.max) else { return nil }
-        return Int(result.words[1])
-    }
-
-    static func jvmClassfileAccessBit(_ bits: Int, _ position: Int) -> Bool {
-        bits & (1 << position) != 0
+        return Decision(bits: Int(result.words[1]))
     }
 }
 
@@ -282,20 +303,27 @@ package enum JVMMetadataContractEffect: Equatable {
     case callsInPlace(parameterReference: Int, invocation: Int)
 }
 
-package func jvmMetadataContractEffects(for function: JVMFunction) -> [JVMMetadataContractEffect] {
-    let calls = function.callsInPlaceEffects.flatMap { parameter, kind -> [UInt64] in
-        let tag: UInt64 = switch kind {
-        case .unknown: 0
-        case .atMostOnce: 1
-        case .exactlyOnce: 2
-        case .atLeastOnce: 3
-        }
+package enum JVMMetadataContractInvocation: UInt64 {
+    case unknown = 0
+    case atMostOnce = 1
+    case exactlyOnce = 2
+    case atLeastOnce = 3
+}
+
+package func jvmMetadataContractEffects<Kind>(
+    callsInPlaceEffects: [Int: Kind],
+    parameterCount: @autoclosure () -> Int,
+    normalReturnConditionParameter: @autoclosure () -> Int?,
+    invocation: (Kind) -> JVMMetadataContractInvocation
+) -> [JVMMetadataContractEffect] {
+    let calls = callsInPlaceEffects.flatMap { parameter, kind -> [UInt64] in
+        let tag = invocation(kind).rawValue
         return [UInt64(parameter), tag]
     }
     let input = JVMMetadataContractInput(
         calls: calls,
-        parameterCount: UInt64(function.parameterNames.count),
-        condition: function.normalReturnConditionParameter.flatMap(UInt64.init(exactly:)) ?? .max
+        parameterCount: UInt64(parameterCount()),
+        condition: normalReturnConditionParameter().flatMap(UInt64.init(exactly:)) ?? .max
     )
     // Each pair is a one-based parameter reference and an invocation ordinal.
     // Tag 3 marks the parameter in a normal-return implication.
@@ -323,72 +351,112 @@ package enum LeanJVMMetadataFlags {
     private static let parameterBinding = JVMMetadataParameterFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
 
     package static func method(
-        _ method: JVMFunction,
-        constructor: Bool = false,
-        customAccessor: Bool = false,
-        inlineAccessor: Bool = false
+        access: @autoclosure () -> UInt16?,
+        isPrivate: @autoclosure () -> Bool,
+        isInternal: @autoclosure () -> Bool,
+        isAbstract: @autoclosure () -> Bool,
+        hasAnnotations: @autoclosure () -> Bool,
+        isOperator: @autoclosure () -> Bool,
+        isInfix: @autoclosure () -> Bool,
+        isInline: @autoclosure () -> Bool,
+        isSuspend: @autoclosure () -> Bool,
+        isConstructor: @autoclosure () -> Bool,
+        isSecondary: @autoclosure () -> Bool,
+        isCustomAccessor: @autoclosure () -> Bool,
+        isInlineAccessor: @autoclosure () -> Bool
     ) -> Int? {
         methodBinding?.call(JVMMetadataMethodFlagsInput(
-            access: method.access,
-            isPrivate: method.isPrivate,
-            isInternal: method.isInternal,
-            isAbstract: method.isAbstract,
-            hasAnnotations: !method.annotations.isEmpty,
-            isOperator: method.isOperator,
-            isInfix: method.isInfix,
-            isInline: method.isInline,
-            isSuspend: method.isSuspend,
-            isConstructor: constructor,
-            isSecondary: method.isSecondaryConstructor,
-            isCustomAccessor: customAccessor,
-            isInlineAccessor: inlineAccessor
+            access: access(),
+            isPrivate: isPrivate(),
+            isInternal: isInternal(),
+            isAbstract: isAbstract(),
+            hasAnnotations: hasAnnotations(),
+            isOperator: isOperator(),
+            isInfix: isInfix(),
+            isInline: isInline(),
+            isSuspend: isSuspend(),
+            isConstructor: isConstructor(),
+            isSecondary: isSecondary(),
+            isCustomAccessor: isCustomAccessor(),
+            isInlineAccessor: isInlineAccessor()
         )).map { Int($0.flags) }
     }
 
     package static func property(
-        _ property: JVMProperty, getter: JVMFunction?, hasSetter: Bool
+        getterAccess: @autoclosure () -> UInt16,
+        isPrivate: @autoclosure () -> Bool,
+        isProtected: @autoclosure () -> Bool,
+        isInternal: @autoclosure () -> Bool,
+        isGetterAbstract: @autoclosure () -> Bool,
+        isConst: @autoclosure () -> Bool,
+        hasAnnotationsMethod: @autoclosure () -> Bool,
+        hasSetter: @autoclosure () -> Bool,
+        isLateinit: @autoclosure () -> Bool,
+        hasDelegate: @autoclosure () -> Bool,
+        isMovedFromInterfaceCompanion: @autoclosure () -> Bool
     ) -> (flags: Int, jvmFlags: Int)? {
         propertyBinding?.call(JVMMetadataPropertyFlagsInput(
-            getterAccess: getter?.access ?? 0,
-            isPrivate: property.modifiers.contains(.private),
-            isProtected: property.modifiers.contains(.protected),
-            isInternal: property.modifiers.contains(.internal),
-            isGetterAbstract: getter?.isAbstract == true,
-            isConst: property.modifiers.contains(.const),
-            hasAnnotationsMethod: property.annotationsMethod != nil,
-            hasSetter: hasSetter,
-            isLateinit: property.modifiers.contains(.lateinit),
-            hasDelegate: property.delegateSymbol != nil,
-            isMovedFromInterfaceCompanion: property.isMovedFromInterfaceCompanion
+            getterAccess: getterAccess(),
+            isPrivate: isPrivate(),
+            isProtected: isProtected(),
+            isInternal: isInternal(),
+            isGetterAbstract: isGetterAbstract(),
+            isConst: isConst(),
+            hasAnnotationsMethod: hasAnnotationsMethod(),
+            hasSetter: hasSetter(),
+            isLateinit: isLateinit(),
+            hasDelegate: hasDelegate(),
+            isMovedFromInterfaceCompanion: isMovedFromInterfaceCompanion()
         )).map { (Int($0.flags), Int($0.jvmFlags)) }
     }
 
-    package static func classDeclaration(_ type: JVMClass) -> (flags: Int, jvmFlags: Int)? {
+    package static func classDeclaration(
+        access: @autoclosure () -> UInt16,
+        isPrivate: @autoclosure () -> Bool,
+        isProtected: @autoclosure () -> Bool,
+        isInternal: @autoclosure () -> Bool,
+        isSealed: @autoclosure () -> Bool,
+        isInterface: @autoclosure () -> Bool,
+        hasAnnotations: @autoclosure () -> Bool,
+        isValue: @autoclosure () -> Bool,
+        isFunInterface: @autoclosure () -> Bool,
+        isData: @autoclosure () -> Bool,
+        isInner: @autoclosure () -> Bool,
+        isCompanion: @autoclosure () -> Bool,
+        isObject: @autoclosure () -> Bool,
+        isEnum: @autoclosure () -> Bool,
+        isAnnotation: @autoclosure () -> Bool
+    ) -> (flags: Int, jvmFlags: Int)? {
         classBinding?.call(JVMMetadataClassFlagsInput(
-            access: type.access,
-            isPrivate: type.modifiers.contains(.private),
-            isProtected: type.modifiers.contains(.protected),
-            isInternal: type.modifiers.contains(.internal),
-            isSealed: type.isSealed,
-            isInterface: type.isInterface,
-            hasAnnotations: !type.annotations.isEmpty,
-            isValue: type.isValue,
-            isFunInterface: type.isFunInterface,
-            isData: type.isData,
-            isInner: type.isInner,
-            isCompanion: type.isCompanion,
-            isObject: type.isObject,
-            isEnum: type.isEnum,
-            isAnnotation: type.isAnnotation
+            access: access(),
+            isPrivate: isPrivate(),
+            isProtected: isProtected(),
+            isInternal: isInternal(),
+            isSealed: isSealed(),
+            isInterface: isInterface(),
+            hasAnnotations: hasAnnotations(),
+            isValue: isValue(),
+            isFunInterface: isFunInterface(),
+            isData: isData(),
+            isInner: isInner(),
+            isCompanion: isCompanion(),
+            isObject: isObject(),
+            isEnum: isEnum(),
+            isAnnotation: isAnnotation()
         )).map { (Int($0.flags), Int($0.jvmFlags)) }
     }
 
-    package static func typeAlias(_ alias: JVMTypeAlias) -> Int? {
+    package static func typeAlias(
+        isPrivate: @autoclosure () -> Bool,
+        isProtected: @autoclosure () -> Bool,
+        isInternal: @autoclosure () -> Bool,
+        hasAnnotations: @autoclosure () -> Bool
+    ) -> Int? {
         typeAliasBinding?.call(JVMMetadataTypeAliasFlagsInput(
-            isPrivate: alias.modifiers.contains(.private),
-            isProtected: alias.modifiers.contains(.protected),
-            isInternal: alias.modifiers.contains(.internal),
-            hasAnnotations: !alias.annotations.isEmpty
+            isPrivate: isPrivate(),
+            isProtected: isProtected(),
+            isInternal: isInternal(),
+            hasAnnotations: hasAnnotations()
         )).map { Int($0.flags) }
     }
 

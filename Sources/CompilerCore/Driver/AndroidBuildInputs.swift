@@ -40,7 +40,8 @@ package final class AndroidBuildInputs {
             let repositories = MavenRepositorySet(
                 repositories: options.mavenRepositories,
                 cacheDirectory: options.mavenCachePath ?? MavenRepositorySet.defaultCacheDirectory,
-                offline: options.offline
+                offline: options.offline,
+                allowLocalRepositories: options.allowLocalMavenRepositories
             )
             for artifact in try MavenDependencyResolver(repositories: repositories).resolve(roots) {
                 inputs.append((artifact.coordinate.description, artifact.file))

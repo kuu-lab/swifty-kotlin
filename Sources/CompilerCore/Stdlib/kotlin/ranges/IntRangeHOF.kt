@@ -26,19 +26,22 @@ public fun IntRange.filter(predicate: (Int) -> Boolean): List<Int> {
 
 public fun IntRange.toList(): List<Int> {
     val result = mutableListOf<Int>()
-    if (step > 0) {
+    val stride = step
+    if (stride > 0) {
         var current = first
-        while (current <= last) {
+        val end = last
+        while (current <= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
-    } else if (step < 0) {
+    } else if (stride < 0) {
         var current = first
-        while (current >= last) {
+        val end = last
+        while (current >= end) {
             result.add(current)
-            if (current == last) break
-            current += step
+            if (current == end) break
+            current += stride
         }
     }
     return result
@@ -97,12 +100,13 @@ public fun IntRange.sorted(): List<Int> = if (step < 0) toList().reversed() else
 
 public fun IntRange.take(n: Int): List<Int> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return emptyList()
     val result = mutableListOf<Int>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }
@@ -110,10 +114,21 @@ public fun IntRange.take(n: Int): List<Int> {
 public fun IntRange.drop(n: Int): List<Int> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     val result = mutableListOf<Int>()
-    var count = 0
-    for (element in this) {
-        if (count < n) { count++; continue }
-        result.add(element)
+    val stride = step.toLong()
+    if (stride == 0L) return result
+    var current = first.toLong() + n.toLong() * stride
+    val end = last.toLong()
+    // Widen the skipped offset and stepping so crossing an Int endpoint cannot wrap.
+    if (stride > 0L) {
+        while (current <= end) {
+            result.add(current.toInt())
+            current += stride
+        }
+    } else {
+        while (current >= end) {
+            result.add(current.toInt())
+            current += stride
+        }
     }
     return result
 }
@@ -254,13 +269,18 @@ public fun IntRange.chunked(size: Int): List<List<Int>> {
 }
 
 public fun IntRange.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): List<List<Int>> {
-    require(size > 0 && step > 0) { "Both size $size and step $step must be greater than zero." }
+    require(size > 0 && step > 0) {
+        if (size != step) "Both size $size and step $step must be greater than zero."
+        else "size $size must be greater than zero."
+    }
     val result = mutableListOf<List<Int>>()
     val values = toList()
     var i = 0
     while (i < values.size) {
-        val end = i + size
-        if (end > values.size && !partialWindows) break
+        val remaining = values.size - i
+        val windowSize = size.coerceAtMost(remaining)
+        if (windowSize < size && !partialWindows) break
+        val end = i + windowSize
         val window = mutableListOf<Int>()
         var j = i
         while (j < values.size && j < end) {
@@ -268,6 +288,7 @@ public fun IntRange.windowed(size: Int, step: Int = 1, partialWindows: Boolean =
             j++
         }
         result.add(window)
+        if (step >= remaining) break
         i += step
     }
     return result

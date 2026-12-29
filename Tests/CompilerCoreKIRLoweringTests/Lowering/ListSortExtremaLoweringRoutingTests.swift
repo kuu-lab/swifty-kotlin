@@ -28,6 +28,29 @@ import Testing
 /// name in an allowlist.
 @Suite
 struct ListSortExtremaLoweringRoutingTests {
+    @Test(arguments: ["sortWith", "maxWith", "maxWithOrNull", "minWith", "minWithOrNull", "map", "sortedWith"],
+          [0, 1, 2])
+    func legacyComparatorObjectAddsOnlyTheMissingEnvironment(name: String, arity: Int) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let args = (0 ..< arity).map {
+            fixture.kirArena.appendExpr(.intLiteral(Int64($0 + 1)), type: fixture.types.anyType)
+        }
+        var body: [KIRInstruction] = []
+        let adapted = fixture.driver.callLowerer.adaptComparatorFactoryArgumentsForCollectionHOF(
+            calleeName: fixture.interner.intern(name), loweredArgIDs: args, sema: fixture.sema,
+            arena: fixture.kirArena, interner: fixture.interner, instructions: &body
+        )
+        if arity == 1, name != "map", name != "sortedWith" {
+            let environment = try #require(adapted.last)
+            #expect(adapted == args + [environment])
+            #expect(body == [.constValue(result: environment, value: .intLiteral(0))])
+            #expect(fixture.kirArena.exprType(environment) == fixture.types.intType)
+        } else {
+            #expect(adapted == args)
+            #expect(body.isEmpty)
+        }
+    }
+
     /// The legacy `kk_list_*` ABI surface for the List sorting/extrema APIs,
     /// as registered in `RuntimeABISpec+CollectionsAndText.swift`.  Matched exactly
     /// so `kk_list_sorted` does not also match `kk_list_sortedWith`.

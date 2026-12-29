@@ -6,6 +6,28 @@ import Testing
 
 @Suite(.serialized)
 struct BuildASTDeterminismTests {
+    @Test
+    func typedInnermostExpressionScanRetainsTriplesAndTieBreaks() throws {
+        let cases: [([UInt64], UInt64, UInt64?)] = [
+            ([10, 20, 1], 15, 1),
+            ([10, 40, 1, 12, 20, 2], 15, 2),
+            ([10, 20, 1], 25, nil),
+            ([10, 20, 1], 10, 1),
+            ([10, 20, 1], 20, 1),
+            ([10, 20, 5, 10, 20, 3], 15, 3),
+            ([10, 10, 1], 10, 1),
+            ([10, 10, 1], 11, nil),
+            ([10, 20, 1, 30, 40, 2], 15, 1),
+            ([0, 100, 1, 10, 20, 2, 50, 60, 3], 15, 2),
+            ([], 10, nil),
+        ]
+        for (entries, offset, expected) in cases {
+            let scan = try #require(LeanParser.innermostExpr(entries: entries, offset: offset))
+            #expect(scan == expected)
+        }
+        #expect(LeanParser.innermostExpr(entries: [10, 20], offset: 15) == nil)
+    }
+
     private func build(
         paths: [String], jobs: Int,
         cached: IncrementalFrontendState? = nil,
@@ -69,6 +91,30 @@ struct BuildASTDeterminismTests {
         #expect(actualAST.tokenCount == expectedAST.tokenCount)
         #expect(actual.interner.snapshotValues() == expected.interner.snapshotValues())
         #expect(actual.diagnostics.diagnostics == expected.diagnostics.diagnostics)
+    }
+
+    @Test
+    func expressionRangeIndexIgnoresMixedFileEndpoints() {
+        let arena = ASTArena()
+        let first = FileID(rawValue: 0)
+        let second = FileID(rawValue: 1)
+        func range(_ startFile: FileID, _ start: Int, _ endFile: FileID, _ end: Int) -> SourceRange {
+            SourceRange(start: SourceLocation(file: startFile, offset: start),
+                        end: SourceLocation(file: endFile, offset: end))
+        }
+        let firstExpr = arena.appendExpr(.intLiteral(1, range(first, 0, first, 20)))
+        let secondExpr = arena.appendExpr(.intLiteral(2, range(second, 0, second, 20)))
+        #expect(arena.indexedInnermostExpr(at: 5, in: first) == firstExpr)
+        #expect(arena.indexedInnermostExpr(at: 5, in: second) == secondExpr)
+
+        _ = arena.appendExpr(.intLiteral(3, range(first, 4, second, 6)))
+        _ = arena.appendExpr(.intLiteral(4, range(second, 4, first, 6)))
+        _ = arena.appendExpr(.intLiteral(5, range(first, 30, second, 40)))
+        _ = arena.appendExpr(.intLiteral(6, range(second, 30, first, 40)))
+        #expect(arena.indexedInnermostExpr(at: 5, in: first) == firstExpr)
+        #expect(arena.indexedInnermostExpr(at: 5, in: second) == secondExpr)
+        #expect(arena.indexedInnermostExpr(at: 35, in: first) == nil)
+        #expect(arena.indexedInnermostExpr(at: 35, in: second) == nil)
     }
 
     @Test(arguments: [false, true])
@@ -169,7 +215,6 @@ struct BuildASTDeterminismTests {
             let phase = BuildASTPhase(diagnostics: legacy.diagnostics)
             var files: [ASTFile] = []
             for (fileID, cst, root) in legacy.syntaxTrees {
-                phase.tokenCache.removeAll()
                 let file = phase.buildFileAST(fileID: fileID, cst: cst, root: root,
                                               interner: legacy.interner, arena: arena)
                 files.append(ASTFile(fileID: fileID, packageFQName: file.packageFQName,
@@ -185,6 +230,37 @@ struct BuildASTDeterminismTests {
                 }
             }
         }
+    }
+
+    @Test func reusedFileBuilderDoesNotReadTokensFromPreviousArena() throws {
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let phase = BuildASTPhase(diagnostics: diagnostics)
+        let arena = ASTArena()
+        func syntax(_ source: String, file: FileID) -> (arena: SyntaxArena, root: NodeID) {
+            let lexer = KotlinLexer(file: file, source: Data(source.utf8), interner: interner, diagnostics: diagnostics)
+            return KotlinParser(tokens: lexer.lexAll(), interner: interner, diagnostics: diagnostics).parseFile()
+        }
+        let firstFile = FileID(rawValue: 0)
+        let secondFile = FileID(rawValue: 1)
+        let first = syntax("val a = 1", file: firstFile)
+        let second = syntax("val b = 2", file: secondFile)
+        #expect(first.root == second.root)
+        _ = phase.buildFileAST(fileID: firstFile, cst: first.arena, root: first.root, interner: interner, arena: arena)
+        let firstTokens = phase.collectTokens(from: first.root, in: first.arena)
+        #expect(firstTokens.contains { $0.kind == .intLiteral("1") })
+        let result = phase.buildFileAST(fileID: secondFile, cst: second.arena, root: second.root, interner: interner, arena: arena)
+        let secondTokens = phase.collectTokens(from: second.root, in: second.arena)
+        #expect(secondTokens.contains { $0.kind == .intLiteral("2") })
+        #expect(secondTokens.allSatisfy { $0.range.start.file == secondFile })
+        let id = try #require(result.topLevelDecls.first)
+        guard case let .propertyDecl(property) = arena.decl(id) else { Issue.record("Expected second property"); return }
+        #expect(interner.resolve(property.name) == "b")
+        let initializer = try #require(property.initializer)
+        guard case let .intLiteral(value, range) = arena.expr(initializer) else { Issue.record("Expected second initializer"); return }
+        #expect(value == 2)
+        #expect(range.start.file == secondFile)
+        #expect(!diagnostics.hasError)
     }
 
     @Test func incrementalArenaPrefixAndUnchangedFileReferencesArePreserved() throws {
@@ -247,6 +323,35 @@ struct BuildASTDeterminismTests {
         }
     }
 
+    @Test(arguments: [1, 2, 4])
+    func mixedFilesKeepExactTopLevelDeclarationCounts(jobs: Int) throws {
+        try withTemporaryFiles(contents: [
+            "class C {}\ninterface I {}\nobject O {}\nfun f() {}\nval n = 1\ntypealias Alias = Int",
+            "package empty",
+        ]) { ordinaryPaths in
+            try withTemporaryFiles(contents: [
+                "fun first() {}\nval x = 1\nx + 2",
+            ], fileExtension: "kts") { scriptPaths in
+                let context = try build(paths: ordinaryPaths + scriptPaths, jobs: jobs)
+                let ast = try #require(context.ast)
+                #expect(!context.diagnostics.hasError)
+                #expect(ast.files.map { $0.topLevelDecls.count } == [6, 0, 2])
+                #expect(ast.declarationCount == 8)
+                #expect(ast.activeDeclsByFileRawID == Dictionary(uniqueKeysWithValues: ast.files.map {
+                    ($0.fileID.rawValue, $0.topLevelDecls)
+                }))
+                let script = try #require(ast.files.last)
+                #expect(!script.scriptBody.isEmpty)
+                let mainID = try #require(script.topLevelDecls.last)
+                guard case let .funDecl(main) = ast.arena.decl(mainID) else {
+                    Issue.record("Synthesized script main must remain a top-level declaration")
+                    return
+                }
+                #expect(main.isScriptEntryPoint)
+            }
+        }
+    }
+
     @Test func reversedInputsRetainTheirDeclarationOrder() throws {
         try withTemporaryFiles(contents: ["fun first(): Int = 1", "fun second(): Int = 2"]) { paths in
             for jobs in [1, 2, 4] {
@@ -293,6 +398,9 @@ struct BuildASTDeterminismTests {
         _ = arena.appendTypeRef(.named(path: [], args: [], nullable: false))
         // Prime the index before appending so a stale cache cannot hide the new file.
         #expect(arena.indexedInnermostExpr(at: 10, in: file) == nil)
+        #expect(arena.indexedInnermostExpr(at: -1, in: file) == nil)
+        #expect(arena.indexedInnermostExpr(at: Int.min, in: file) == nil)
+        #expect(arena.indexedInnermostExpr(at: 0, in: file) == prefixExpr)
         let remap = arena.appendFileSnapshot(snapshot, sharedStringCount: 1, addedStrings: [sharedName])
         let mergedExpr = ExprID(rawValue: 1)
         let mergedType = TypeRefID(rawValue: 1)

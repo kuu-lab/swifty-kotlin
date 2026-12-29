@@ -67,7 +67,7 @@ extension CoroutineLoweringPass {
               let lowered = rewrite.loweredBySymbol[symbol]
         else {
             let entryExpr: KIRExprID
-            let envExpr: KIRExprID
+            let captures: [KIRExprID]
             var instructions: [KIRInstruction] = []
             if let info = callableInfo,
                !isFunctionValueAdapterSymbol(info.symbol, using: rewrite) {
@@ -76,22 +76,12 @@ extension CoroutineLoweringPass {
                     result: entryExpr,
                     value: .symbolRef(info.symbol)
                 ))
-                switch info.captureArguments.count {
-                case 0:
-                    envExpr = arena.appendExpr(.intLiteral(0), type: rewrite.intType)
-                    instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
-                default:
-                    envExpr = emitPackedCaptureEnvironment(
-                        info.captureArguments,
-                        using: rewrite,
-                        into: &instructions
-                    )
-                }
+                captures = info.captureArguments
             } else {
                 entryExpr = suspendArgExpr
-                envExpr = arena.appendExpr(.intLiteral(0), type: rewrite.intType)
-                instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
+                captures = []
             }
+            let envExpr = emitLauncherCaptureEnvironment(captures, using: rewrite, into: &instructions)
             instructions.append(.call(
                 symbol: call.symbol,
                 callee: call.callee,

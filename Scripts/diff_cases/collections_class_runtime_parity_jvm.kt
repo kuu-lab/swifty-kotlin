@@ -13,6 +13,21 @@ import kotlin.sequences.iterator
 import kotlin.sequences.sequence as seq
 import kotlin.sequences.iterator as iter
 
+private fun caseSharedIteratorAbi() {
+    val items: Iterable<Int> = listOf(2, 3, 4)
+    println(items.sum())
+    println(items.fold(1) { acc, item -> println("fold:$item"); acc + item })
+    println(items.reduce { acc, item -> println("reduce:$item"); acc + item })
+    println(items.runningReduce { acc, item -> println("running:$item"); acc + item })
+    println(emptyList<Int>().runningReduce { acc, item -> acc + item })
+    println(emptyList<Int>().sum())
+    val map = linkedMapOf("a" to 1, "b" to 2)
+    println(map.mapValues { entry -> println("map:${entry.key}"); entry.value * 2 })
+    println(map.filterValues { value -> println("filter:$value"); value > 1 })
+    println(map)
+    println(emptyMap<String, Int>().mapValues { entry -> entry.value })
+}
+
 private fun caseIterableSignedSum() {
     val byteSum: Int = listOf(127.toByte(), 1.toByte()).sum()
     val shortSum: Int = listOf(32767.toShort(), 1.toShort()).sum()
@@ -831,7 +846,29 @@ private fun caseSequenceAveragePublicFacade() {
     println("$mean:$reads")
 }
 
+private fun caseNumericAggregateAccumulatorInitialization() {
+    val bytes: Iterable<UByte> = listOf(255.toUByte(), 1.toUByte())
+    val shorts: Iterable<UShort> = listOf(65535.toUShort(), 1.toUShort())
+    val uints: Iterable<UInt> = listOf(UInt.MAX_VALUE, 1u)
+    val ulongs: Iterable<ULong> = listOf(ULong.MAX_VALUE, 1uL)
+    println(bytes.sum())
+    println(shorts.sum())
+    println(uints.sum())
+    println(ulongs.sum())
+    println(emptyList<UByte>().sum())
+    println(emptyList<UShort>().sum())
+    println(emptyList<UInt>().sum())
+    println(emptyList<ULong>().sum())
+    println(1.0 / emptyList<Double>().sum())
+    println(1.0 / listOf(-0.0).sum())
+    println(1.0f / emptyList<Float>().sum())
+    println(1.0f / listOf(-0.0f).sum())
+    println(emptyList<Float>().average())
+}
+
 fun main() {
+    println("[numeric_aggregate_accumulator_initialization]")
+    caseNumericAggregateAccumulatorInitialization()
     println("[sequence_average_public_facade]")
     caseSequenceAveragePublicFacade()
     println("[PrecompiledMapSequenceJoin]")
@@ -920,6 +957,8 @@ fun main() {
     caseOwnedM21CaptureGenericHelpersAndReceiverFunctions()
     println("[owned_m21_restricted_receiver_types_and_function_values]")
     caseOwnedM21RestrictedReceiverTypesAndFunctionValues()
+    println("[shared_iterator_abi]")
+    caseSharedIteratorAbi()
     println("[iterable_filter_not_owned_stdlib]")
     caseIterableFilterNotOwnedStdlib()
 }

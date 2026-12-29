@@ -16,6 +16,14 @@ class ThrowingEquality {
     override fun hashCode(): Int = 0
 }
 
+private class NullEqualityProbe(private val trace: MutableList<String>) {
+    override fun equals(other: Any?): Boolean {
+        trace.add(if (other == null) "a:null" else "a:other")
+        return this === other
+    }
+    override fun hashCode(): Int = 0
+}
+
 fun main() {
     println(same(null, null))
     println(same(null, "x"))
@@ -88,5 +96,21 @@ fun main() {
         println("not thrown")
     } catch (failure: IllegalStateException) {
         println("nested: " + failure.message)
+    }
+
+    val nullTrace = mutableListOf<String>()
+    val nullProbe = NullEqualityProbe(nullTrace)
+    println("equals-null-right:${Objects.equals(nullProbe, null)}:$nullTrace")
+    nullTrace.clear()
+    println("equals-null-left:${Objects.equals(null, nullProbe)}:$nullTrace")
+    nullTrace.clear()
+    println("equals-identity:${Objects.equals(nullProbe, nullProbe)}:$nullTrace")
+    nullTrace.clear()
+    println("deep-equals-null-right:${Objects.deepEquals(nullProbe, null)}:$nullTrace")
+    try {
+        Objects.equals(throwing, null)
+        println("equals-null-throw:missing")
+    } catch (failure: IllegalStateException) {
+        println("equals-null-throw:${failure.message}")
     }
 }

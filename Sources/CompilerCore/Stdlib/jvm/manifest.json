@@ -139,6 +139,7 @@
     "kotlin/collections/ArrayReverse.kt",
     "kotlin/time/InstantParsing.kt",
     "kotlin/time/TimedValue.kt",
+    "kotlin/collections/IterableSortedOrder.kt",
     "kotlin/collections/IterableSortedNatural.kt",
     "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/sequences/SequenceToHashSet.kt",
@@ -197,6 +198,7 @@
       "path": "kotlin/text/CharStringPlus.kt",
       "virtualPath": "<kswiftk-jvm>/m20-char-string-plus-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["plus"]
     },
@@ -204,6 +206,7 @@
       "path": "kotlin/FloatingFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-floating-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["mod"]
     },
@@ -211,6 +214,7 @@
       "path": "kotlin/SignedIntegralFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-signed-integral-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["floorDiv", "mod"]
     },
@@ -218,6 +222,7 @@
       "path": "kotlin/UnsignedFlooring.kt",
       "virtualPath": "<kswiftk-jvm>/m20-unsigned-flooring-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "consumerIdentifiers": ["floorDiv", "mod"]
     },
@@ -585,6 +590,7 @@
     {
       "path": "declarations/Text.kt",
       "virtualPath": "<kswiftk-jvm>/text.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true
     },
     {
@@ -620,6 +626,7 @@
     {
       "path": "kotlin/text/StringsReversal.kt",
       "virtualPath": "<kswiftk-jvm>/text-reversal.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -678,6 +685,7 @@
     {
       "path": "declarations/TextRuntimeFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/text-runtime-functions.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true
     },
     {
@@ -772,6 +780,7 @@
     {
       "path": "kotlin/text/TextFolds.kt",
       "virtualPath": "<kswiftk-jvm>/text-folds.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -779,6 +788,7 @@
     {
       "path": "kotlin/text/TextMapping.kt",
       "virtualPath": "<kswiftk-jvm>/text-mapping.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -786,11 +796,13 @@
     {
       "path": "declarations/TextHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/text/TextFiltering.kt",
       "virtualPath": "<kswiftk-jvm>/text-filtering.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -798,6 +810,7 @@
     {
       "path": "kotlin/text/TextPredicateSlices.kt",
       "virtualPath": "<kswiftk-jvm>/text-predicate-slices.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -805,11 +818,13 @@
     {
       "path": "kotlin/text/TextPrivateInlineFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-text-private-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/text/TextWindows.kt",
       "virtualPath": "<kswiftk-jvm>/text-windows.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -891,7 +906,8 @@
     {
       "path": "declarations/ReversedViews.kt",
       "virtualPath": "<kswiftk-jvm>/m20-reversed-views.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "declarations/IndexedValue.kt",
@@ -912,7 +928,8 @@
     {
       "path": "kotlin/Synchronized.kt",
       "virtualPath": "<kswiftk-jvm>/m20-synchronized-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "declarations/MonitorBridges.kt",
@@ -922,12 +939,14 @@
     {
       "path": "declarations/PairFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-pair-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/collections/ListTakeLastWhile.kt",
       "virtualPath": "<kswiftk-jvm>/m20-list-take-last-while-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
@@ -954,7 +973,8 @@
     {
       "path": "declarations/CollectionHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "declarations/IterableIdentity.kt",
@@ -1207,6 +1227,7 @@
     {
       "path": "kotlin/text/CollectionTextFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/text-collection-functions.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -1227,6 +1248,7 @@
       "path": "declarations/ArrayIsEmptyInline.kt",
       "virtualPath": "<kswiftk-jvm>/m20-array-is-empty-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
@@ -1238,7 +1260,8 @@
     {
       "path": "declarations/SequenceHigherOrderFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "kotlin/sequences/SequenceInlineAggregates.kt",
@@ -1311,7 +1334,8 @@
     {
       "path": "declarations/SequenceBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m21-sequence-builder.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceAssociateWithDestination.kt",
@@ -1414,7 +1438,8 @@
     {
       "path": "declarations/SequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/collections/IterableComparatorSort.kt",
@@ -1436,7 +1461,8 @@
     {
       "path": "declarations/ArrayFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-runtime.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": false,
+      "legacyFunctionFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/collections/ArrayMapIndexedNotNull.kt",
@@ -1456,7 +1482,8 @@
     {
       "path": "declarations/ArrayUtilities.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/collections/ArrayReverse.kt",
@@ -1818,6 +1845,7 @@
       "path": "kotlin/collections/ListSortBy.kt",
       "virtualPath": "<kswiftk-jvm>/m20-list-sort-by-inline.kt",
       "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
@@ -1872,6 +1900,7 @@
     {
       "path": "kotlin/text/TextQuantifiers.kt",
       "virtualPath": "<kswiftk-jvm>/text-quantifiers.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -1886,6 +1915,7 @@
     {
       "path": "kotlin/text/TextListMaterialization.kt",
       "virtualPath": "<kswiftk-jvm>/text-list-materialization.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -1893,6 +1923,7 @@
     {
       "path": "kotlin/text/TextSetMaterialization.kt",
       "virtualPath": "<kswiftk-jvm>/text-set-materialization.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -1900,11 +1931,13 @@
     {
       "path": "declarations/TextCollectionFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-text-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "kotlin/text/TextVisiting.kt",
       "virtualPath": "<kswiftk-jvm>/text-visiting.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -2041,6 +2074,7 @@
     {
       "path": "kotlin/text/TextPredicateSearch.kt",
       "virtualPath": "<kswiftk-jvm>/text-predicate-search.kt",
+      "textOperationFallback": true,
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -2048,7 +2082,8 @@
     {
       "path": "declarations/TextSearchFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m19-search.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "kotlin/collections/IterableNaturalSort.kt",
@@ -2206,6 +2241,7 @@
     {
       "path": "kotlin/text/TextLastIndex.kt",
       "virtualPath": "<kswiftk-jvm>/text-last-index.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
@@ -2235,6 +2271,7 @@
     {
       "path": "declarations/TextIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/text-indexing.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
@@ -2350,7 +2387,8 @@
     {
       "path": "declarations/ArraySequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-source.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyFunctionFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/SuspendCoroutine.kt",
@@ -2378,6 +2416,7 @@
     {
       "path": "declarations/TextPlatform.kt",
       "virtualPath": "<kswiftk-jvm>/text-platform.kt",
+      "textOperationFallback": true,
       "excludeFromStdlibBuild": false,
       "onlyForStdlibBuild": true
     },
@@ -2449,6 +2488,13 @@
       "virtualPath": "<kswiftk-jvm>/set-operators.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/SetsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableSortedOrder.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-sorted-order-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/IterableSortedNatural.kt",
@@ -2844,7 +2890,8 @@
     {
       "path": "declarations/GroupingAggregate.kt",
       "virtualPath": "<kswiftk-jvm>/m20-grouping-aggregate-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
     },
     {
       "path": "declarations/GroupingFoldTo.kt",

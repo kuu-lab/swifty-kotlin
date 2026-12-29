@@ -5,6 +5,76 @@ import Testing
 
 @Suite
 struct MapEntriesSourceOwnershipTests {
+    @Test
+    func syntheticMapBindersPreserveDeclaredOwnersAndExistingIdentity() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        BundledSyntheticStubRegistration.types = types
+        BundledSyntheticStubRegistration.skippedCount = 0
+        let packageFQName = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        for name in ["Map", "MutableMap", "Set", "Collection", "MutableSet", "MutableCollection"] {
+            _ = phase.ensureInterfaceSymbol(named: name, in: packageFQName, symbols: symbols, interner: interner)
+        }
+        let mapPath = packageFQName + [interner.intern("Map")]
+        let mutableMapPath = packageFQName + [interner.intern("MutableMap")]
+        let entryPath = mapPath + [interner.intern("Entry")]
+        let mutableEntryPath = mutableMapPath + [interner.intern("MutableEntry")]
+        let keyName = interner.intern("K")
+        let existingKey = symbols.define(
+            kind: .typeParameter, name: keyName, fqName: mapPath + [keyName],
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        )
+        var previousBinders: [SymbolID] = []
+        for _ in 0 ..< 2 {
+            phase.registerSyntheticMapEntryResiduals(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: packageFQName, bundledIndex: .empty
+            )
+            phase.registerSyntheticMapRuntimeResiduals(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: packageFQName, bundledIndex: .empty
+            )
+            var allBinders: [SymbolID] = []
+            for path in [mapPath, mutableEntryPath, mutableMapPath] {
+                let owner = try #require(symbols.lookup(fqName: path))
+                var binders: [SymbolID] = []
+                for name in ["K", "V"].map(interner.intern) {
+                    let candidates = symbols.lookupAll(fqName: path + [name])
+                    try #require(candidates.count == 1)
+                    let binder = try #require(candidates.first)
+                    let info = try #require(symbols.symbol(binder))
+                    #expect(info.kind == .typeParameter)
+                    #expect(info.visibility == .private)
+                    #expect(info.flags == (binder == existingKey ? [.synthetic] : []))
+                    #expect(info.fqName == path + [name])
+                    binders.append(binder)
+                }
+                #expect(types.nominalTypeParameterSymbols(for: owner) == binders)
+                allBinders.append(contentsOf: binders)
+            }
+            #expect(allBinders.first == existingKey)
+            #expect(Set(allBinders).count == 6)
+            let entry = try #require(symbols.lookup(fqName: entryPath))
+            #expect(types.nominalTypeParameterSymbols(for: entry) == Array(allBinders.prefix(2)))
+            if !previousBinders.isEmpty {
+                #expect(allBinders == previousBinders)
+            }
+            previousBinders = allBinders
+        }
+    }
+
     @Test(arguments: [false, true])
     func nominalEntriesUsesDeclaredCheckedRuntimeRoute(withSourceLink: Bool) throws {
         let source = """
@@ -228,6 +298,81 @@ struct MapSizeSourceOwnershipTests {
                 guard case let .call(_, callee, _, _, _, _, _, _) = inst else { return false }
                 return ctx.interner.resolve(callee) == link
             })
+        }
+    }
+}
+
+extension MapEntriesSourceOwnershipTests {
+    @Test
+    func syntheticMapPropertiesKeepDistinctOwnersAndCollectionShapes() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let packagePath = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        for name in ["Map", "MutableMap", "Set", "Collection", "MutableSet", "MutableCollection"] {
+            _ = phase.ensureInterfaceSymbol(named: name, in: packagePath, symbols: symbols, interner: interner)
+        }
+        let mapPath = packagePath + [interner.intern("Map")]
+        let mutablePath = packagePath + [interner.intern("MutableMap")]
+        _ = phase.ensureInterfaceSymbol(named: "Entry", in: mapPath, symbols: symbols, interner: interner)
+        _ = phase.ensureInterfaceSymbol(named: "MutableEntry", in: mutablePath, symbols: symbols, interner: interner)
+        let map = try #require(symbols.lookup(fqName: mapPath))
+        let keysName = interner.intern("keys")
+        let existingKeys = symbols.define(
+            kind: .property, name: keysName, fqName: mapPath + [keysName],
+            declSite: nil, visibility: .public, flags: []
+        )
+        symbols.setParentSymbol(map, for: existingKeys)
+        symbols.setPropertyType(types.intType, for: existingKeys)
+
+        let rows = [
+            (mapPath, [("entries", "Set"), ("keys", "Set"), ("values", "Collection"), ("size", "Int")]),
+            (mutablePath, [("entries", "MutableSet"), ("keys", "MutableSet"), ("values", "MutableCollection")]),
+        ]
+        var previousIDs: [SymbolID] = []
+        for _ in 0 ..< 2 {
+            phase.registerSyntheticMapRuntimeResiduals(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: packagePath, bundledIndex: .empty
+            )
+            var ids: [SymbolID] = []
+            for (ownerPath, propertyRows) in rows {
+                let owner = try #require(symbols.lookupNominal(fqName: ownerPath))
+                for (propertyName, typeName) in propertyRows {
+                    let path = ownerPath + [interner.intern(propertyName)]
+                    let candidates = symbols.lookupAll(fqName: path)
+                    try #require(candidates.count == 1)
+                    let id = try #require(candidates.first)
+                    #expect(symbols.symbol(id)?.kind == .property)
+                    #expect(symbols.parentSymbol(for: id) == owner)
+                    if owner == map, propertyName == "keys" {
+                        #expect(id == existingKeys)
+                    }
+                    let type = try #require(symbols.propertyType(for: id))
+                    if typeName == "Int" {
+                        #expect(type == types.intType)
+                    } else {
+                        let typePath = packagePath + [interner.intern(typeName)]
+                        let typeSymbol = try #require(symbols.lookupNominal(fqName: typePath))
+                        guard case let .classType(classType) = types.kind(of: type) else {
+                            Issue.record("Expected collection property type")
+                            continue
+                        }
+                        #expect(classType.classSymbol == typeSymbol)
+                        #expect(classType.args.count == 1)
+                    }
+                    #expect(symbols.externalLinkName(for: id)?.isEmpty == false)
+                    ids.append(id)
+                }
+            }
+            #expect(ids.count == 7)
+            #expect(Set(ids).count == 7)
+            if !previousIDs.isEmpty {
+                #expect(ids == previousIDs)
+            }
+            previousIDs = ids
         }
     }
 }

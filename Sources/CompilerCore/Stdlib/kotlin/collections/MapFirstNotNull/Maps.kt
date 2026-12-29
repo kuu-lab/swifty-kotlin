@@ -5,11 +5,8 @@ package kotlin.collections
 public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOf(
     transform: (Map.Entry<K, V>) -> R?
 ): R {
-    for (entry in this.entries) {
-        val result = transform(entry)
-        if (result != null) return result
-    }
-    throw NoSuchElementException("No element of the map was transformed to a non-null value.")
+    return firstNotNullOfOrNull(transform)
+        ?: throw NoSuchElementException("No element of the map was transformed to a non-null value.")
 }
 
 @SinceKotlin("1.5")

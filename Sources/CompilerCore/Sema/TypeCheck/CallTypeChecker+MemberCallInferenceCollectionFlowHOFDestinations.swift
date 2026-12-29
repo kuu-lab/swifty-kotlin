@@ -173,38 +173,42 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     || typeContainsNothingType(destinationMapValueType, sema: sema)
                     || nestedDestinationCallLeavesTypeParametersUnfixed(args[0].expr))
             let lambdaExpectedType: TypeID = switch calleeName {
-            case knownNames.filterTo, knownNames.filterNotTo:
+            case knownNames.filterTo, knownNames.filterNotTo, knownNames.filterIndexedTo:
                 sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
+                    params: calleeName == knownNames.filterIndexedTo
+                        ? [sema.types.intType, collectionElementType] : [collectionElementType],
                     returnType: sema.types.booleanType,
                     isSuspend: false,
                     nullability: .nonNull
                 )))
-            case knownNames.filterIndexedTo:
+            case knownNames.mapTo, knownNames.mapIndexedTo:
                 sema.types.make(.functionType(FunctionType(
-                    params: [sema.types.intType, collectionElementType],
-                    returnType: sema.types.booleanType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-            case knownNames.mapTo:
-                sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
+                    params: calleeName == knownNames.mapIndexedTo
+                        ? [sema.types.intType, collectionElementType] : [collectionElementType],
                     returnType: !isListReceiver && !isSequenceReceiver && !isArrayReceiver && !isMapReceiver
                         ? sema.types.nullableAnyType
                         : destinationElementType,
                     isSuspend: false,
                     nullability: .nonNull
                 )))
-            case knownNames.flatMapTo:
+            case knownNames.mapNotNullTo, knownNames.mapIndexedNotNullTo:
+                sema.types.make(.functionType(FunctionType(
+                    params: calleeName == knownNames.mapIndexedNotNullTo
+                        ? [sema.types.intType, collectionElementType] : [collectionElementType],
+                    returnType: sema.types.makeNullable(destinationElementType),
+                    isSuspend: false,
+                    nullability: .nonNull
+                )))
+            case knownNames.flatMapTo, knownNames.flatMapIndexedTo:
                 {
+                    let indexed = calleeName == knownNames.flatMapIndexedTo
                     if !isSequenceReceiver,
                        isIterableReceiver || receiverClassification.isListReceiver,
                        !receiverClassification.isSetReceiver,
                        !receiverClassification.isMapReceiver
                     {
                         return sema.types.make(.functionType(FunctionType(
-                            params: [collectionElementType],
+                            params: indexed ? [sema.types.intType, collectionElementType] : [collectionElementType],
                             returnType: sema.types.anyType,
                             isSuspend: false,
                             nullability: .nonNull
@@ -218,91 +222,19 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             nullability: .nonNull
                         )))
                         return sema.types.make(.functionType(FunctionType(
-                            params: [collectionElementType],
+                            params: indexed ? [sema.types.intType, collectionElementType] : [collectionElementType],
                             returnType: iterableType,
                             isSuspend: false,
                             nullability: .nonNull
                         )))
                     }
                     return sema.types.make(.functionType(FunctionType(
-                        params: [collectionElementType],
+                        params: indexed ? [sema.types.intType, collectionElementType] : [collectionElementType],
                         returnType: sema.types.anyType,
                         isSuspend: false,
                         nullability: .nonNull
                     )))
                 }()
-            case knownNames.mapNotNullTo:
-                sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: sema.types.makeNullable(destinationElementType),
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-            case knownNames.mapIndexedTo:
-                sema.types.make(.functionType(FunctionType(
-                    params: [sema.types.intType, collectionElementType],
-                    returnType: !isListReceiver && !isSequenceReceiver && !isArrayReceiver && !isMapReceiver
-                        ? sema.types.nullableAnyType
-                        : destinationElementType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-            case knownNames.mapIndexedNotNullTo:
-                sema.types.make(.functionType(FunctionType(
-                    params: [sema.types.intType, collectionElementType],
-                    returnType: sema.types.makeNullable(destinationElementType),
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-            case knownNames.flatMapIndexedTo:
-                {
-                    if !isSequenceReceiver,
-                       isIterableReceiver || receiverClassification.isListReceiver,
-                       !receiverClassification.isSetReceiver,
-                       !receiverClassification.isMapReceiver
-                    {
-                        return sema.types.make(.functionType(FunctionType(
-                            params: [sema.types.intType, collectionElementType],
-                            returnType: sema.types.anyType,
-                            isSuspend: false,
-                            nullability: .nonNull
-                        )))
-                    }
-                    if !isSequenceReceiver,
-                       let collectionSymbol = lookupStdlibSymbol("Collection", symbols: sema.symbols, interner: interner) {
-                        let iterableType = sema.types.make(.classType(ClassType(
-                            classSymbol: collectionSymbol,
-                            args: [.invariant(destinationElementType)],
-                            nullability: .nonNull
-                        )))
-                        return sema.types.make(.functionType(FunctionType(
-                            params: [sema.types.intType, collectionElementType],
-                            returnType: iterableType,
-                            isSuspend: false,
-                            nullability: .nonNull
-                        )))
-                    }
-                    return sema.types.make(.functionType(FunctionType(
-                        params: [sema.types.intType, collectionElementType],
-                        returnType: sema.types.anyType,
-                        isSuspend: false,
-                        nullability: .nonNull
-                    )))
-                }()
-            case knownNames.mapKeysTo:
-                sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: destinationMapKeyType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-            case knownNames.mapValuesTo:
-                sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: destinationMapValueType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
             default:
                 sema.types.anyType
             }
@@ -404,34 +336,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default:
                     sema.types.anyType
                 }
-                func mutableMapExpectedType(key: TypeID, value: TypeID) -> TypeID? {
-                    guard let mutableMapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) else {
-                        didReturnNil = true
-                        return nil
-                    }
-                    return sema.types.make(.classType(ClassType(
-                        classSymbol: mutableMapSymbol,
-                        args: [.in(key), .in(value)],
+                let reinferBoundType: TypeID? = if let mutableCollectionSymbol = lookupStdlibSymbol("MutableCollection", symbols: sema.symbols, interner: interner) {
+                    sema.types.make(.classType(ClassType(
+                        classSymbol: mutableCollectionSymbol,
+                        args: [.in(deferredDestinationElementType)],
                         nullability: .nonNull
                     )))
-                }
-                let reinferBoundType: TypeID? = switch calleeName {
-                case knownNames.mapKeysTo:
-                    mutableMapExpectedType(key: rawLambdaReturnType, value: collectionMapTypes.value)
-                case knownNames.mapValuesTo:
-                    mutableMapExpectedType(key: collectionMapTypes.key, value: rawLambdaReturnType)
-                case knownNames.filterTo where isMapReceiver, knownNames.filterNotTo where isMapReceiver:
-                    mutableMapExpectedType(key: collectionMapTypes.key, value: collectionMapTypes.value)
-                default:
-                    if let mutableCollectionSymbol = lookupStdlibSymbol("MutableCollection", symbols: sema.symbols, interner: interner) {
-                        sema.types.make(.classType(ClassType(
-                            classSymbol: mutableCollectionSymbol,
-                            args: [.in(deferredDestinationElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        nil
-                    }
+                } else {
+                    nil
                 }
                 let reinferExpectedType: TypeID? = reinferBoundType.flatMap { boundType in
                     let boundSteered = concreteNestedCallExpectedType(
@@ -551,18 +463,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 .map { $0.args.count >= 2 } ?? false
             let receiverDeclaresElementArgument = collectionElementType != sema.types.anyType
                 || (resolveClassType(receiverType, sema: sema).map { !$0.args.isEmpty } ?? false)
-            let requiredMapTypes: (key: TypeID, value: TypeID)? = switch calleeName {
-            case knownNames.mapKeysTo:
-                receiverDeclaresMapArguments
-                    ? boundLambdaReturnType.map { (key: $0, value: collectionMapTypes.value) }
-                    : nil
-            case knownNames.mapValuesTo:
-                receiverDeclaresMapArguments
-                    ? boundLambdaReturnType.map { (key: collectionMapTypes.key, value: $0) }
-                    : nil
-            default:
-                receiverDeclaresMapArguments ? collectionMapTypes : nil
-            }
+            let requiredMapTypes: (key: TypeID, value: TypeID)? = receiverDeclaresMapArguments ? collectionMapTypes : nil
             let requiredCollectionElement: TypeID? = switch calleeName {
             case knownNames.filterTo, knownNames.filterNotTo, knownNames.filterIndexedTo:
                 receiverDeclaresElementArgument ? collectionElementType : nil
@@ -730,11 +631,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     typeArguments: typeArguments,
                     returnsSequence: sequenceTransformReturnsSequence
                 )
-            }
-            if isMapReceiver,
-               [knownNames.filterTo, knownNames.filterNotTo, knownNames.mapTo, knownNames.mapNotNullTo, knownNames.mapKeysTo, knownNames.mapValuesTo].contains(calleeName)
-            {
-                _ = bindBundledMapSourceFunction(locals: &locals)
             }
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             sema.bindings.bindExprType(id, type: finalType)

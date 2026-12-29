@@ -228,15 +228,14 @@ fileprivate struct ASTExpressionRangeIndex: Sendable {
     /// Lean-driven scan: same binary-search-then-reverse-scan algorithm,
     /// fed with `(start, end, id)` triples and the query offset.
     private func leanInnermostExpr(entries: [Entry], offset: Int) -> ExprID? {
-        var input: [UInt64] = [UInt64(entries.count)]
-        input.reserveCapacity(2 + 3 * entries.count)
+        var words: [UInt64] = []
+        words.reserveCapacity(3 * entries.count)
         for entry in entries {
-            input.append(UInt64(entry.startOffset))
-            input.append(UInt64(entry.endOffset))
-            input.append(UInt64(Int64(entry.exprID.rawValue)))
+            words.append(UInt64(entry.startOffset))
+            words.append(UInt64(entry.endOffset))
+            words.append(UInt64(Int64(entry.exprID.rawValue)))
         }
-        input.append(UInt64(offset))
-        let outcome = requireLeanResult(LeanParser.innermostExpr(input))
+        let outcome = requireLeanResult(LeanParser.innermostExpr(entries: words, offset: UInt64(offset)))
         guard let raw = outcome else { return nil }
         return ExprID(rawValue: Int32(truncatingIfNeeded: raw))
     }
@@ -412,6 +411,7 @@ public final class ASTArena: @unchecked Sendable {
         _exprs.append(contentsOf: snapshot.expressions.map { remapper.remap($0) })
         _typeRefs.append(contentsOf: snapshot.typeRefs.map { remapper.remap($0) })
         _expressionRangeIndex = nil
+        _callArgumentParentsByExpr = nil
         for (key, value) in snapshot.loopLabels {
             _loopLabels[remapper.remap(key)] = remapper.remap(value)
         }
@@ -657,6 +657,7 @@ public final class ASTArena: @unchecked Sendable {
     public func indexedInnermostExpr(at offset: Int, in fileID: FileID) -> ExprID? {
         lock.lock()
         defer { lock.unlock() }
+        guard offset >= 0 else { return nil }
         return expressionRangeIndexLocked().innermostExpr(at: offset, in: fileID)
     }
 
@@ -672,7 +673,8 @@ public final class ASTArena: @unchecked Sendable {
         }
         var entriesByFile: [FileID: [ASTExpressionRangeIndex.Entry]] = [:]
         for (index, expr) in _exprs.enumerated() {
-            guard let range = Self.expressionRange(of: expr) else { continue }
+            guard let range = Self.expressionRange(of: expr),
+                  range.start.file == range.end.file else { continue }
             entriesByFile[range.start.file, default: []].append(
                 ASTExpressionRangeIndex.Entry(
                     startOffset: range.start.offset,

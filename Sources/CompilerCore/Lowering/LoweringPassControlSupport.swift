@@ -186,12 +186,6 @@ final class NormalizeBlocksPass: LoweringPass {
     func run(module: KIRModule, ctx _: KIRContext) throws {
         module.arena.transformFunctions { function in
             var updated = function
-            let hasBlockMarkers = function.body.contains { instruction in
-                switch instruction {
-                case .beginBlock, .endBlock: return true
-                default: return false
-                }
-            }
             let endsInReturn: Bool
             if let last = function.body.last {
                 switch last {
@@ -204,7 +198,12 @@ final class NormalizeBlocksPass: LoweringPass {
                 endsInReturn = false
             }
             let needsLocationRepair = function.instructionLocations.count != function.body.count
-            guard hasBlockMarkers || !endsInReturn || needsLocationRepair else {
+            guard !endsInReturn || needsLocationRepair || function.body.contains(where: { instruction in
+                switch instruction {
+                case .beginBlock, .endBlock: return true
+                default: return false
+                }
+            }) else {
                 return updated
             }
             let kinds = function.body.map { instruction -> UInt8 in

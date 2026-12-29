@@ -7,6 +7,7 @@ import kotlin.time.Duration.Companion.INFINITE
 import kotlin.time.Duration.Companion.ZERO as zeroDuration
 import kotlin.coroutines.*
 import kotlin.reflect.*
+import kotlin.reflect.KProperty
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction1
@@ -15,6 +16,8 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.KVisibility
 import kotlin.reflect.typeOf
+import kotlinx.coroutines.CopyableThrowable
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 class CoercedCallableReceiver { fun target(): String = "" }
 
@@ -31,6 +34,110 @@ private fun caseCallableReferenceUnitCoercionEquality() {
     println(firstStringReference == firstUnitReference)
     println(firstUnitReference == firstStringReference)
     println(firstUnitReference.hashCode() == secondUnitReference.hashCode())
+}
+
+class CaptureDelegate(var value: Int)
+fun capturedOperators(seed: Int) {
+    operator fun CaptureDelegate.provideDelegate(thisRef: Any?, property: KProperty<*>): CaptureDelegate = CaptureDelegate(seed)
+    operator fun CaptureDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = value + seed
+    operator fun CaptureDelegate.setValue(thisRef: Any?, property: KProperty<*>, newValue: Int) { value = newValue - seed }
+    var answer by CaptureDelegate(0)
+    println(answer)
+    answer = 50
+    println(answer)
+    answer += 2
+    println(answer)
+    val read = { answer }
+    fun readLocal(): Int = answer
+    println(read())
+    println(readLocal())
+    val create = { val nested by CaptureDelegate(0); nested }
+    fun createLocal(): Int {
+        val nested by CaptureDelegate(0)
+        return nested
+    }
+    println(create())
+    println(createLocal())
+}
+
+class CountingDelegate
+fun mutableCapture() {
+    var count = 0
+    operator fun CountingDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int {
+        count += 1
+        return count
+    }
+    val answer by CountingDelegate()
+    println(answer)
+    println(answer)
+    println(count)
+}
+
+private fun case_kuu2023_local_operator_captures() {
+    capturedOperators(20)
+    mutableCapture()
+}
+
+class LocalDelegate
+fun localOnly() {
+    operator fun LocalDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 3
+    val answer by LocalDelegate()
+    println(answer)
+}
+
+class OuterDelegate
+operator fun OuterDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 1
+fun nonOperatorFallback() {
+    fun OuterDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 4
+    val answer by OuterDelegate()
+    println(answer)
+}
+fun ordinaryLocalCall() {
+    fun OuterDelegate.read(): Int = 4
+    println(OuterDelegate().read())
+}
+fun inapplicableLocalFallback() {
+    operator fun OuterDelegate.getValue(thisRef: String, property: KProperty<*>): Int = 0
+    val answer by OuterDelegate()
+    println(answer)
+}
+
+class MemberDelegate {
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = 9
+}
+fun memberPriority() {
+    operator fun MemberDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 0
+    val answer by MemberDelegate()
+    println(answer)
+}
+class Owner {
+    operator fun LocalDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 7
+    fun localPriority() {
+        operator fun LocalDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 8
+        val answer by LocalDelegate()
+        println(answer)
+    }
+}
+
+class MutableDelegate(var value: Int)
+fun mutableLocalOperators() {
+    operator fun MutableDelegate.provideDelegate(thisRef: Any?, property: KProperty<*>): MutableDelegate = MutableDelegate(13)
+    operator fun MutableDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = value
+    operator fun MutableDelegate.setValue(thisRef: Any?, property: KProperty<*>, newValue: Int) { value = newValue }
+    var answer by MutableDelegate(0)
+    println(answer)
+    answer = 14
+    println(answer)
+}
+
+private fun case_kuu2023_local_operator_controls() {
+    localOnly()
+    nonOperatorFallback()
+    ordinaryLocalCall()
+    inapplicableLocalFallback()
+    memberPriority()
+    Owner().localPriority()
+    mutableLocalOperators()
 }
 
 // KUU-3743: erased results must be checked at their actual value boundary.
@@ -58,6 +165,43 @@ private fun CachedErasedAcceptsAny(value: Any?): Boolean = value is CachedErased
 private fun CachedErasedAcceptsParent(value: CachedErasedParent?): Boolean = value is CachedErasedMarker
 private fun <T> CachedErasedIdentity(value: T): T = value
 private fun <T> CachedErasedWrongString(): T = Any() as T
+
+open class Tokenizer
+class DefaultTokenizer : Tokenizer()
+abstract class Grammar<out T> {
+    open val tokenizer: Tokenizer by lazy { DefaultTokenizer() }
+}
+class Demo : Grammar<Int>()
+
+open class MemberBase {
+    protected operator fun Lazy<Int>.getValue(thisRef: MemberBase, property: KProperty<*>): Int = 41
+}
+class MemberGrammar : MemberBase() {
+    val answer by lazy { 1 }
+}
+
+class ValueDelegate
+operator fun ValueDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 42
+class LexicalGrammar {
+    operator fun String.getValue(thisRef: LexicalGrammar, property: KProperty<*>): Int = 0
+    val answer by ValueDelegate()
+}
+class WrongArgumentGrammar {
+    operator fun ValueDelegate.getValue(thisRef: String, property: KProperty<*>): Int = 0
+    val answer by ValueDelegate()
+}
+operator fun Lazy<Int>.getValue(thisRef: Any?, property: KProperty<*>): Int = 43
+class LexicalLazyGrammar {
+    val answer by lazy { 1 }
+}
+
+private fun caseKuu2008LazyDelegateScopeControls() {
+    println(Demo().tokenizer is DefaultTokenizer)
+    println(MemberGrammar().answer)
+    println(LexicalGrammar().answer)
+    println(WrongArgumentGrammar().answer)
+    println(LexicalLazyGrammar().answer)
+}
 
 private fun caseCachedErasedGenericValueDestinations() {
     try { println(CachedErasedMarker().CachedErasedUncheckedCast<Int?>()) }
@@ -263,6 +407,23 @@ private fun caseDefinitelyNonNullTypeOfMetadata() {
     println(reifiedDefinitelyNonNullMetadataList<String?>())
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
+class CopyableError(val code: Int) : Exception("copy"), CopyableThrowable<CopyableError> {
+    override fun createCopy(): CopyableError? = CopyableError(code)
+}
+@OptIn(ExperimentalCoroutinesApi::class)
+class OptOutError : Exception(), CopyableThrowable<OptOutError> {
+    override fun createCopy(): OptOutError? = null
+}
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun caseCopyableThrowableRecursiveBound() {
+    val error: Throwable = CopyableError(7)
+    if (error is CopyableThrowable<*>) {
+        println((error.createCopy() as CopyableError).code)
+    }
+    println(OptOutError().createCopy() == null)
+}
+
 private fun caseKTypeClassifierKClassCast() {
     val classifier = Number::class.supertypes[1].classifier
     try {
@@ -277,6 +438,52 @@ annotation class Label(vararg val names: String)
 class TextBundle(vararg values: String) { val count: Int = values.size }
 class IntBundle(vararg values: Int) { val count: Int = values.size; val total: Int = values[0] + values[1] }
 class DoubleBundle(vararg values: Double) { val count: Int = values.size; val total: Double = values[0] + values[1] }
+fun isEven(value: Int): Boolean = value % 2 == 0
+
+fun countWithEarlyReturn(values: Collection<Int>): Int {
+    return values.count {
+        if (it == 1) return 42
+        it % 2 == 0
+    }
+}
+
+private fun caseKuu1926CollectionCountVariants() {
+    val values: Collection<Int> = listOf(0, 1, 2)
+    println(values.count())
+    println(values.count(::isEven))
+    println(values.count(predicate = { it > 0 }))
+    val lower = 0
+    val upper = 2
+    var visits = 0
+    println(values.count {
+        visits++
+        it >= lower && it <= upper
+    })
+    println(visits)
+    val predicate: (Int) -> Boolean = { it == 1 }
+    println(values.count(predicate))
+    val empty: Collection<Int> = emptyList<Int>()
+    println(empty.count { true })
+    val nullableElements: Collection<Int?> = listOf(null, 1, null)
+    println(nullableElements.count { it == null })
+    val mutable: MutableCollection<Int> = mutableListOf(0, 1, 2)
+    println(mutable.count { it % 2 == 0 })
+    val setCollection: Collection<Int> = setOf(0, 1, 2)
+    println(setCollection.count { it % 2 == 0 })
+    println(mapOf("a" to 0, "b" to 1, "c" to 2).values.count { it % 2 == 0 })
+    val nullable: Collection<Int>? = values
+    println(nullable?.count { it % 2 == 0 })
+    val absent: Collection<Int>? = null
+    println(absent?.count { it % 2 == 0 })
+    val iterable: Iterable<Int> = Iterable { listOf(0, 1, 2).iterator() }
+    println(iterable.count { it % 2 == 0 })
+    println(countWithEarlyReturn(values))
+    println(listOf(0, 1, 2).count { it % 2 == 0 })
+    println(setOf(0, 1, 2).count { it % 2 == 0 })
+    println(mapOf("a" to 0, "b" to 1, "c" to 2).count { it.value % 2 == 0 })
+    println(sequenceOf(0, 1, 2).count { it % 2 == 0 })
+}
+
 private fun caseReflectionConstructorVarargArrays() {
     println(Label("a", "b").names.size)
     println(TextBundle("a", "b").count)
@@ -1342,6 +1549,51 @@ private fun caseGenericUncheckedCastNullAssertion() {
 private fun <A> genericErasedFold(seed: A, step: (Int, A) -> A): A = step(1, seed)
 private fun <A> genericErasedFoldLongFirst(seed: A, step: (Long, A) -> A): A = step(1L, seed)
 private fun <A> genericErasedFoldMiddle(seed: A, step: (A, Int, A) -> A): A = step(seed, 2, seed)
+// KUU-2065: List.reduce must retain S independently from T : S.
+open class ReduceBase(val total: Int)
+class ReduceLeaf(total: Int) : ReduceBase(total)
+
+fun ReduceBase.combine(other: ReduceBase): ReduceBase = ReduceBase(total + other.total)
+
+fun userExtension(): String {
+    fun List<Int>.reduce(): String = "user"
+    return listOf(1).reduce()
+}
+
+fun inferred(values: List<ReduceLeaf>): ReduceBase =
+    values.reduce<ReduceBase, ReduceLeaf> { acc, item -> item.combine(acc) }
+
+fun explicit(values: List<ReduceLeaf>): ReduceBase =
+    values.reduce<ReduceBase, ReduceLeaf> { acc: ReduceBase, item: ReduceLeaf -> item.combine(acc) }
+
+fun iterable(values: Iterable<ReduceLeaf>): ReduceBase =
+    values.reduce<ReduceBase, ReduceLeaf> { acc, item -> item.combine(acc) }
+
+fun earlyReturn(values: List<Int>): Int {
+    values.reduce { acc, item -> if (item == 2) return 42 else acc + item }
+    return -1
+}
+
+private fun caseListReduceAccumulatorIndependentType() {
+    val values = listOf(ReduceLeaf(1), ReduceLeaf(2), ReduceLeaf(3))
+    println(inferred(values).total)
+    println(explicit(values).total)
+    println(iterable(values).total)
+    println(values.reduce<ReduceBase, ReduceLeaf>(operation = { acc, item -> item.combine(acc) }).total)
+    val operation: (ReduceBase, ReduceLeaf) -> ReduceBase = { acc, item -> item.combine(acc) }
+    println(values.reduce(operation).total)
+    println(values.reduce<ReduceLeaf, ReduceLeaf> { _, item -> item }.total)
+    println(inferred(listOf(ReduceLeaf(7))).total)
+    println(listOf(1, 2, 3).reduce { acc, item -> acc + item })
+    println(userExtension())
+    println(earlyReturn(listOf(1, 2, 3)))
+    try {
+        inferred(emptyList<ReduceLeaf>())
+    } catch (error: UnsupportedOperationException) {
+        println(error.message)
+    }
+}
+
 private fun caseGenericFoldLambdaCheckcastUnbox() {
     println(genericErasedFold(0) { element: Int, accumulator: Long -> accumulator + element })
     println(genericErasedFold(0L) { element: Int, accumulator: Long -> accumulator + element })
@@ -2092,6 +2344,8 @@ private fun caseAsWithGenericBox() {
 fun main() {
     println("[migrated_bound_map_size_property_reference]")
     caseMigratedBoundMapSizePropertyReference()
+    println("[lazy_delegate_extension_scope_controls]")
+    caseKuu2008LazyDelegateScopeControls()
     println("[erased_generic_value_boundaries]")
     caseCachedErasedGenericValueDestinations()
     println("[migrated_generic_bound_checkcast]")
@@ -2104,6 +2358,8 @@ fun main() {
 
     println("[inline_dependent_return_carrier]")
     caseInlineDependentReturnCarrier()
+    println("[collection_count_predicate_variants]")
+    caseKuu1926CollectionCountVariants()
     println("[erased_generic_claim_consumers]")
     caseErasedGenericClaimConsumers()
     println("[erased_generic_member_result_claim]")
@@ -2150,6 +2406,10 @@ fun main() {
     caseUserCallableImplementationsKeepSourceDispatch()
     println("[function_nominal_type_dispatch]")
     caseFunctionNominalTypeDispatch()
+    println("[kuu2023_local_operator_captures]")
+    case_kuu2023_local_operator_captures()
+    println("[kuu2023_local_operator_controls]")
+    case_kuu2023_local_operator_controls()
     println("[reference_vararg_array_higher_order_functions]")
     caseReferenceVarargArrayHigherOrderFunctions()
     println("[boolean_to_string_sam_reference_uses_boolean_receiver]")
@@ -2195,6 +2455,8 @@ fun main() {
     caseGenericUncheckedCastNullAssertion()
     println("[generic_fold_lambda_checkcast_unbox]")
     caseGenericFoldLambdaCheckcastUnbox()
+    println("[list_reduce_accumulator_independent_type]")
+    caseListReduceAccumulatorIndependentType()
     caseGenericExtensionLambdaBridgeCast()
     println("[definitely_nonnull_type_parameter_cast]")
     case_codegen_definitely_nonnull_type_parameter_cast()
@@ -2265,6 +2527,8 @@ fun main() {
     caseDefinitelyNonNullTypeOfMetadata()
     println("[ktype_classifier_kclass_cast]")
     caseKTypeClassifierKClassCast()
+    println("[copyable_throwable_recursive_bound]")
+    caseCopyableThrowableRecursiveBound()
     println("[reflection_constructor_vararg_arrays]")
     caseReflectionConstructorVarargArrays()
     println("[list_unbound_property_reference]")
@@ -2308,6 +2572,8 @@ fun main() {
     caseFixturePclaTypeInfoSourceBuilderParameters()
     println("[fixture_inference_pcla_type_info_source_builder_receivers]")
     caseFixturePclaTypeInfoSourceBuilderReceivers()
+    println("[kuu2045_array_max_by]")
+    case_kuu2045_array_max_by()
 }
 
 
@@ -2484,4 +2750,77 @@ private fun caseFixturePclaTypeInfoSourceBuilderReceivers() {
     caseGenericNonNullCast()
     println("[as_with_generic]")
     caseAsWithGenericBox()
+}
+
+// KUU-2045: Array<out T>.maxBy selector, empty/singleton, and first-tie contracts.
+// Consumer call: https://github.com/xenomachina/xenocom/blob/745f41619f2e230b2705fa50835bb85ea6532963/src/main/kotlin/TextTerm.kt
+fun largest(xs: Array<MutableList<String>>): MutableList<String> = xs.maxBy { it.size }
+
+fun largest(xs: List<MutableList<String>>): MutableList<String> = xs.maxBy { it.size }
+
+fun clear(xs: Array<Any?>) { for (i in 1 until 2) xs[i] = null }
+
+fun columnHeight(columns: Array<MutableList<String>>): Int {
+    val height = columns.maxBy { it.size }?.size ?: 0
+    return height
+}
+
+fun projectedLongest(xs: Array<out CharSequence>): CharSequence = xs.maxBy { it.length }
+
+fun earlyReturn(xs: Array<String>): String {
+    xs.maxBy { if (it == "stop") return "returned" else it.length }
+    return "finished"
+}
+
+class Rank(val value: Int) : Comparable<Rank> {
+    override fun compareTo(other: Rank): Int = value.compareTo(other.value)
+}
+
+private fun case_kuu2045_array_max_by() {
+    val first = mutableListOf("a", "b")
+    val tied = mutableListOf("c", "d")
+    val columns = arrayOf(mutableListOf("x"), first, tied)
+    println(largest(columns) === first)
+    println(columnHeight(columns))
+    val listColumns: List<MutableList<String>> = listOf(mutableListOf("x"), first, tied)
+    println(largest(listColumns) === first)
+    val slots = arrayOf<Any?>("kept", "cleared")
+    clear(slots)
+    println(slots[0])
+    println(slots[1] == null)
+
+    var calls = 0
+    try {
+        emptyArray<String>().maxBy { calls++; it.length }
+        println("missing exception")
+    } catch (e: NoSuchElementException) {
+        println("empty")
+        println(e.message == null)
+    }
+    println(calls)
+    println(arrayOf("only").maxBy { calls++; it.length })
+    println(calls)
+
+    var visited = ""
+    println(arrayOf("short", "longest", "equal!!").maxBy {
+        calls++
+        visited += it + ";"
+        it.length
+    })
+    println(calls)
+    println(visited)
+    println(arrayOf(3, 1, 4, 2).maxBy { -it })
+    println(arrayOf("b", "a", "c").maxBy { it })
+    println(arrayOf("aa", "bbbb", "cccc").maxBy { Rank(it.length) })
+    println(projectedLongest(arrayOf("a", "long", "same")))
+    println(arrayOf<String?>("a", null, "bb").maxBy { it?.length ?: 10 } == null)
+    val selector: (String) -> Int = { it.length }
+    println(arrayOf("x", "yyy", "zz").maxBy(selector))
+    println(earlyReturn(arrayOf("go", "stop", "later")))
+    try {
+        arrayOf("a", "b").maxBy { if (it == "b") throw IllegalStateException("selector") else it.length }
+        println("missing selector exception")
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
 }

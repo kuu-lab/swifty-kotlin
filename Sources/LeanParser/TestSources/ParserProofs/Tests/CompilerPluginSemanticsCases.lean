@@ -298,3 +298,46 @@ private def validGraph : ByteArray :=
 end ParserProofs.Tests.ParcelizeEligibilityWire
 
 end
+
+section
+namespace ParserProofs.Tests.PowerAssertCaptureWire
+
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] 1 2 == #[9, 10]
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] 2 4 == #[10, 0, 0, 0]
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] (2^130) 2 == #[0, 0]
+#guard ParserProofs.PowerAssertCaptures.sliceWords #[8, 9, 10] (2^130) 0 == #[]
+
+private def captureWire (words : Array UInt64) : UInt8 × Array UInt64 :=
+  let result := ParserProofs.Runtime.PowerAssertCaptures.run ⟨words, 0, 0⟩
+  (result.valid, result.captures)
+
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 97] == (1, #[42, 0])
+#guard captureWire #[1, 3, 43, 1, 2, 0, 0, 0, 1, 2, 2, 2, 1, 3, 195, 169, 97] == (1, #[43, 1])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 0, 0, 0] == (1, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 2, 1, 97] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 0, 0] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 256] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 97, 0] == (0, #[])
+#guard captureWire #[1, 3, 42, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1] == (0, #[])
+
+end ParserProofs.Tests.PowerAssertCaptureWire
+end
+
+section
+namespace ParserProofs.Tests.PluginOptionFirstByte
+
+#guard ParserProofs.PluginOptions.findByte [] 0 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 0 1 == some 0
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 1 1 == some 2
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 2 0 == some 3
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 4 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 100 0 == none
+#guard ParserProofs.PluginOptions.findByte [1, 2, 1, 0] 1 3 == none
+#guard ParserProofs.PluginOptions.findByte [255, 0, 255] 1 255 == some 2
+
+-- The independent public fuel-bounded helper preserves its zero-default behavior.
+#guard ParserProofs.PluginOptions.findByteLoop [] 5 6 0 1 == some 5
+#guard ParserProofs.PluginOptions.findByteLoop [1, 2, 1] 1 3 1 1 == none
+
+end ParserProofs.Tests.PluginOptionFirstByte
+end

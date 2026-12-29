@@ -31,6 +31,63 @@ private fun case_stdlib_kotlin_collections_Sequence_n() {
     println(emptyDestination)
 }
 
+
+private fun caseSequenceToMapEmptyFactory() {
+    for (values in listOf(
+        emptyList<Pair<Int, String?>>(),
+        listOf<Pair<Int, String?>>(1 to null),
+        listOf<Pair<Int, String?>>(1 to "first", 1 to "last"),
+        listOf<Pair<Int, String?>>(1 to null, 2 to "second", 1 to "last")
+    )) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Pair<Int, String?>> {
+            override fun iterator(): Iterator<Pair<Int, String?>> {
+                trace.add("iterator")
+                val cursor = values.iterator()
+                return object : Iterator<Pair<Int, String?>> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        return cursor.hasNext()
+                    }
+
+                    override fun next(): Pair<Int, String?> {
+                        trace.add("next:" + index)
+                        index++
+                        return cursor.next()
+                    }
+                }
+            }
+        }
+        val result = source.toMap()
+        println(trace.joinToString())
+        println(result.entries.map { Pair(it.key, it.value) })
+        if (values.isEmpty()) {
+            println(result === emptyMap<Int, String?>())
+            try {
+                (result as MutableMap<Int, String?>)[9] = "unexpected"
+                println("mutated")
+            } catch (e: ClassCastException) {
+                println("ClassCastException")
+            } catch (e: UnsupportedOperationException) {
+                println("UnsupportedOperationException")
+            }
+            println(result)
+        }
+        println(values)
+    }
+    val trace = mutableListOf<String>()
+    val broken = object : Sequence<Pair<Int, String?>> {
+        override fun iterator(): Iterator<Pair<Int, String?>> {
+            trace.add("iterator")
+            throw IllegalStateException("source")
+        }
+    }
+    try { println(broken.toMap()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+}
+
 private fun caseInfiniteGenerateSequenceTake() {
     val naturals = generateSequence(1) { it + 1 }
     val first5 = naturals.take(5).toList()
@@ -685,6 +742,33 @@ private fun caseConstrainOnce() {
     } catch (e: IllegalStateException) {
         println("constrain-once-error")
     }
+
+    val direct = sequenceOf(7).constrainOnce()
+    println(direct.iterator().next())
+    try {
+        direct.iterator()
+        println("unexpected second iterator")
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+
+    val trace = mutableListOf<String>()
+    val throwing = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            trace.add("acquire")
+            throw IllegalStateException("upstream acquisition")
+        }
+    }.constrainOnce()
+    println(trace)
+    repeat(2) {
+        try {
+            throwing.iterator()
+            println("unexpected acquired")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+    }
+    println(trace)
 }
 
 var edgeSequenceAnyShortCircuitCounter = 0
@@ -999,6 +1083,58 @@ private fun caseEdgeSequenceMinus() {
     exclude = 3
     println(retained.toList())
     println("$sourceReads/$otherReads")
+    val snapshotTrace = mutableListOf<String>()
+    val snapshotSource = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("source.iterator")
+            return listOf(1, 2, 3).iterator()
+        }
+    }
+    val snapshotOther = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("rhs.iterator")
+            return object : Iterator<Int> {
+                private var available = true
+                override fun hasNext(): Boolean {
+                    snapshotTrace.add("rhs.hasNext:$available")
+                    return available
+                }
+                override fun next(): Int {
+                    snapshotTrace.add("rhs.next")
+                    available = false
+                    return 2
+                }
+            }
+        }
+    }
+    val snapshotResult = snapshotSource.minus(elements = snapshotOther)
+    println(snapshotTrace)
+    val snapshotIterator = snapshotResult.iterator()
+    println(snapshotTrace)
+    println(snapshotIterator.next())
+    snapshotTrace.clear()
+    val emptyOther = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("empty.iterator")
+            return emptyList<Int>().iterator()
+        }
+    }
+    println(snapshotSource.minus(elements = emptyOther).iterator().next())
+    println(snapshotTrace)
+    snapshotTrace.clear()
+    val failingOther = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            snapshotTrace.add("failing.iterator")
+            return object : Iterator<Int> {
+                override fun hasNext(): Boolean = true
+                override fun next(): Int = error("rhs-stop")
+            }
+        }
+    }
+    try { snapshotSource.minus(elements = failingOther).iterator() }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(snapshotTrace)
+
     val singlePass = sequenceOf(1, 2, 3).minus(sequenceOf(2).constrainOnce())
     println(singlePass.toList())
     try {
@@ -1197,6 +1333,83 @@ private class SequenceCollectionTraceDestination(
     override fun retainAll(elements: Collection<Any?>): Boolean = values.retainAll(elements)
 }
 
+private class NativeRetainEmptyDestination(
+    initial: List<Int?>,
+    private val mode: Int,
+    private val trace: MutableList<String>
+) : MutableCollection<Int?> {
+    val values = initial.toMutableList()
+    override val size: Int get() {
+        trace.add("size")
+        if (mode == 4) throw IllegalStateException("size-stop")
+        return values.size
+    }
+    override fun isEmpty(): Boolean {
+        trace.add("empty")
+        if (mode == 1) return true
+        if (mode == 2) return false
+        if (mode == 3) throw IllegalStateException("empty-stop")
+        return values.isEmpty()
+    }
+    override fun clear() {
+        trace.add("clear")
+        if (mode == 5) {
+            if (values.isNotEmpty()) values.removeAt(0)
+            throw IllegalStateException("clear-stop")
+        }
+        values.clear()
+    }
+    override fun retainAll(elements: Collection<Int?>): Boolean {
+        trace.add("retain")
+        return values.retainAll(elements)
+    }
+    override fun contains(element: Int?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Int?>): Boolean = values.containsAll(elements)
+    override fun iterator(): MutableIterator<Int?> = values.iterator()
+    override fun add(element: Int?): Boolean = values.add(element)
+    override fun addAll(elements: Collection<Int?>): Boolean = values.addAll(elements)
+    override fun remove(element: Int?): Boolean = values.remove(element)
+    override fun removeAll(elements: Collection<Int?>): Boolean = values.removeAll(elements)
+}
+
+private fun caseNativeRetainEmptyDispatch() {
+    for (initial in listOf(emptyList<Int?>(), listOf(1, null))) {
+        for (mode in 0..5) {
+            for (data in listOf(emptyArray<Int?>(), arrayOf<Int?>(null))) {
+                for (sourceMode in 0..2) {
+                    val trace = mutableListOf<String>()
+                    val destination = NativeRetainEmptyDestination(initial, mode, trace)
+                    val receiver: MutableCollection<Int?> = destination
+                    val source = object : Sequence<Int?> {
+                        override fun iterator(): Iterator<Int?> {
+                            trace.add("iterator")
+                            return object : Iterator<Int?> {
+                                var index = 0
+                                override fun hasNext(): Boolean {
+                                    trace.add("has:$index")
+                                    if (sourceMode == 2) throw IllegalStateException("source-stop")
+                                    return index < data.size
+                                }
+                                override fun next(): Int? {
+                                    trace.add("next:$index")
+                                    return data[index++]
+                                }
+                            }
+                        }
+                    }
+                    try {
+                        println(if (sourceMode == 0) receiver.retainAll(data) else receiver.retainAll(source))
+                    } catch (e: IllegalStateException) {
+                        println(e.message)
+                    }
+                    println(trace)
+                    println(destination.values)
+                }
+            }
+        }
+    }
+}
+
 private fun caseSequenceSharedToCollection() {
     for (data in listOf(emptyArray<String?>(), arrayOf("a", "skip", null, "a"), arrayOf("a", "stop", "never"))) {
         val trace = mutableListOf<String>()
@@ -1272,6 +1485,53 @@ private fun caseEdgeSequenceZipWithNextTransform() {
     println(single.toList())
 }
 
+private fun caseSequenceNullableTransformReadySlots() {
+    fun consume(source: Sequence<String?>) {
+        val cursor = source.iterator()
+        println(cursor.hasNext())
+        println(cursor.hasNext())
+        println(cursor.next())
+        println(cursor.next())
+        while (cursor.hasNext()) {
+            println(cursor.hasNext())
+            println(cursor.next())
+        }
+        println(cursor.hasNext())
+        try {
+            cursor.next()
+            println("unexpected next")
+        } catch (_: NoSuchElementException) {
+            println("exhausted")
+        }
+    }
+
+    val windows: Sequence<String?> = sequenceOf<Int?>(null, 2, null, 4, 5).windowed(2, 1, true) { window ->
+        if (window[0] == null) null else "window:" + window[0]
+    }
+    consume(windows)
+    consume(windows)
+    val pairs: Sequence<String?> = sequenceOf<Int?>(null, 2, null, 4, 5).zipWithNext { left, right ->
+        if (left == null) null else "pair:$left:$right"
+    }
+    consume(pairs)
+    consume(pairs)
+
+    val emptyWindows: Sequence<String?> = emptySequence<Int>().windowed(2) { null }
+    val emptyPairs: Sequence<String?> = sequenceOf(1).zipWithNext { _, _ -> null }
+    println(emptyWindows.iterator().hasNext())
+    println(emptyPairs.iterator().hasNext())
+    val throwingWindow: Sequence<String?> = sequenceOf(1, 2).windowed(2) { error("window failed") }
+    val throwingPair: Sequence<String?> = sequenceOf(1, 2).zipWithNext { _, _ -> error("pair failed") }
+    for (source in listOf(throwingWindow, throwingPair)) {
+        try {
+            source.iterator().next()
+            println("unexpected transform")
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+    }
+}
+
 private fun caseEdgeSequenceOnEachIndexed() {
     var trace = ""
     val result = sequenceOf(10, 20, 30)
@@ -1317,6 +1577,44 @@ private fun caseEdgeSequenceMaxRuntime() {
         println("NoSuchElementException")
         println("empty")
     }
+
+    // The required extrema use the no-message exception for valid empty sequences.
+    val intKey: (Int) -> Int = { error("selector must not run") }
+    val floatKey: (Int) -> Float = { error("selector must not run") }
+    val doubleKey: (Int) -> Double = { error("selector must not run") }
+    val comparator = Comparator<Int> { _, _ -> error("comparator must not run") }
+    try { println(emptySequence<Int>().min()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Float>().min()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Double>().min()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().max()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Float>().max()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Double>().max()) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minBy(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxBy(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOf(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOf(selector = floatKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOf(selector = doubleKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOf(selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOf(selector = floatKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOf(selector = doubleKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().minOfWith(comparator = comparator, selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
+    try { println(emptySequence<Int>().maxOfWith(comparator = comparator, selector = intKey)) }
+    catch (e: NoSuchElementException) { println(e.message) }
 }
 
 private fun caseEdgeSequenceMaxOfOrNull() {
@@ -1360,7 +1658,44 @@ private fun caseEdgeSequenceMinOrNull() {
     println(emptySequence<Int>().minOrNull() == null)
 }
 
+private fun sequenceMaxByNonLocal(): String {
+    sequenceOf(1, 2).maxBy { value ->
+        if (value == 1) return "maxBy-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
+private fun sequenceMinByNonLocal(): String {
+    sequenceOf(1, 2).minBy { value ->
+        if (value == 1) return "minBy-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
+private fun sequenceMaxByOrNullNonLocal(): String {
+    sequenceOf(1, 2).maxByOrNull { value ->
+        if (value == 1) return "maxByOrNull-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
+private fun sequenceMinByOrNullNonLocal(): String {
+    sequenceOf(1, 2).minByOrNull { value ->
+        if (value == 1) return "minByOrNull-nonlocal"
+        value
+    }
+    return "unexpected"
+}
+
 private fun caseEdgeSequenceMaxByOrNullRuntime() {
+    println(sequenceMaxByNonLocal())
+    println(sequenceMinByNonLocal())
+    println(sequenceMaxByOrNullNonLocal())
+    println(sequenceMinByOrNullNonLocal())
+
     println(sequenceOf(3, 1, 4, 2).maxByOrNull { -it })
     println(emptySequence<Int>().maxByOrNull { it } == null)
 
@@ -2907,9 +3242,131 @@ private fun case_migrated_sequence_of_boxes_primitive_elements() {
     println(mixed.filterIsInstance<String>().toList())
 }
 
+private fun caseNonOverlappingTransformedWindowCursor() {
+    for (size in listOf(1, 2, 3)) {
+        for (step in listOf(size, size + 1, size + 3)) {
+            for (partial in listOf(false, true)) {
+                for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "gap-probe", "gap-pull", "transform")) {
+                    val trace = mutableListOf<String>()
+                    val source = object : Sequence<Int?> {
+                        override fun iterator(): Iterator<Int?> {
+                            trace.add("source")
+                            if (mode == "acquire") throw IllegalStateException("acquire")
+                            return object : Iterator<Int?> {
+                                var position = 0
+                                var probes = 0
+                                override fun hasNext(): Boolean {
+                                    probes++
+                                    trace.add("has:" + position + ":" + probes)
+                                    if (mode == "initial-probe" && probes == 1 ||
+                                        mode == "gap-probe" && probes == size + 2) {
+                                        throw IllegalStateException("probe")
+                                    }
+                                    if (mode == "empty") return false
+                                    if (mode == "alternate") return position < 5 && probes % 2 != 0
+                                    return position < 5
+                                }
+                                override fun next(): Int? {
+                                    val current = position++
+                                    trace.add("next:" + current)
+                                    if (mode == "gap-pull" && current == size) throw IllegalStateException("pull")
+                                    if (current >= 5) throw NoSuchElementException()
+                                    return if (current % 2 == 0) null else current
+                                }
+                            }
+                        }
+                    }
+                    var callbacks = 0
+                    val selected = source.windowed(size, step, partial) { window ->
+                        callbacks++
+                        trace.add("transform:" + callbacks + ":" + window.joinToString())
+                        if (mode == "transform" && callbacks == 1) throw IllegalStateException("transform")
+                        if (callbacks % 2 == 0) null else window.size
+                    }
+                    trace.add("selected")
+                    try {
+                        val cursor = selected.iterator()
+                        trace.add("created")
+                        for (op in "hhnhnnhhhnhnnh") {
+                            try {
+                                if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                                else trace.add("next-result:" + cursor.next())
+                            } catch (e: IllegalStateException) {
+                                trace.add("failure:" + e.message)
+                            } catch (e: NoSuchElementException) {
+                                trace.add("end")
+                            }
+                        }
+                    } catch (e: IllegalStateException) {
+                        trace.add("creation:" + e.message)
+                    }
+                    println(trace.joinToString())
+                }
+            }
+        }
+    }
+}
+
 private fun caseSequenceFilterNotRuntime() {
     val values = sequenceOf(1, 2, 3, 4, 5)
     println(values.filterNot { value -> value % 2 == 0 }.toList())
+}
+
+private fun caseZipSharedCursorContract() {
+    for (transformed in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val left = ZipDirectProbe("L", 2, trace)
+        val right = ZipDirectProbe("R", 2, trace)
+        val selected = if (transformed) {
+            left.zip(right) { a, b -> trace.add("T"); Pair(a, b) }
+        } else left.zip(right)
+        println(trace.joinToString())
+        val first = selected.iterator()
+        val second = selected.iterator()
+        println(first.next())
+        println(first.hasNext())
+        println(second.next())
+        println(first.next())
+        println(second.next())
+        println(first.hasNext())
+        println(second.hasNext())
+        println(trace.joinToString())
+    }
+
+    val nullableLeft = sequenceOf<Int?>(null, 4)
+    val nullableRight = sequenceOf<Pair<Int, Int>?>(Pair(1, 2), null)
+    val nested = nullableLeft.zip(nullableRight).iterator()
+    println(nested.next())
+    println(nested.next())
+    val mapped = nullableLeft.zip(nullableRight) { a, b ->
+        if (a == null) null else Pair(a, b)
+    }.iterator()
+    println(mapped.next())
+    println(mapped.next())
+
+    for (transformed in listOf(false, true)) {
+        for (leftFails in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val left = object : Sequence<Int> {
+                override fun iterator(): Iterator<Int> {
+                    trace.add("LI")
+                    if (leftFails) throw IllegalStateException("left acquire")
+                    return listOf(1).iterator()
+                }
+            }
+            val right = object : Sequence<Int> {
+                override fun iterator(): Iterator<Int> {
+                    trace.add("RI")
+                    throw IllegalStateException("right acquire")
+                }
+            }
+            val selected = if (transformed) left.zip(right) { a, b -> Pair(a, b) } else left.zip(right)
+            println(trace.joinToString())
+            try { selected.iterator() }
+            catch (e: IllegalStateException) { println(e.message) }
+            println(trace.joinToString())
+        }
+    }
 }
 
 private fun caseSequenceFilterIsInstanceToRuntime() {
@@ -2920,6 +3377,66 @@ private fun caseSequenceFilterIsInstanceToRuntime() {
     println(destination)
 }
 
+private fun caseDistinctSharedCursorContract() {
+    val integers = sequenceOf(1, 2, 1, 3, 2)
+    println(integers.distinct().toList())
+    println(integers.distinctBy { it }.toList())
+    val characters = sequenceOf('a', 'b', 'a', 'c', 'b')
+    println(characters.distinct().toList())
+    println(characters.distinctBy { it }.toList())
+
+    for (selected in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        return index < 4
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (current >= 4) throw NoSuchElementException()
+                        return if (current % 2 == 0) null else 7
+                    }
+                }
+            }
+        }
+        val sequence = if (selected) source.distinctBy { item ->
+            trace.add("selector:" + item)
+            item
+        } else source.distinct()
+        println(trace.joinToString())
+        val first = sequence.iterator()
+        val second = sequence.iterator()
+        println(first.hasNext())
+        println(first.hasNext())
+        println(second.next())
+        println(first.next())
+        println(second.next())
+        println(first.next())
+        println(first.hasNext())
+        println(second.hasNext())
+        println(trace.joinToString())
+    }
+
+    val trace = mutableListOf<String>()
+    val projected = sequenceOf("alpha", "apple", "beta", "bravo", "cat").distinctBy { value ->
+        trace.add(value)
+        value[0]
+    }.iterator()
+    println(projected.hasNext())
+    println(projected.hasNext())
+    println(projected.next())
+    println(projected.next())
+    println(projected.next())
+    println(projected.hasNext())
+    println(trace.joinToString())
+}
+
 private fun caseSequenceFilterToRuntime() {
     val values = sequenceOf(1, 2, 3, 4, 5)
     val destination = mutableListOf<Int>(99)
@@ -2928,12 +3445,138 @@ private fun caseSequenceFilterToRuntime() {
     println(destination)
 }
 
+private fun caseSequenceGroupByDelegationContract() {
+    val trace = mutableListOf<String>()
+    val source = sequenceOf<Int?>(1, null, 3, 2, null, 4).map { item ->
+        trace.add("source:" + item)
+        item
+    }
+    val grouped = source.groupBy { item ->
+        trace.add("key:" + item)
+        if (item == null) null else item % 2
+    }
+    println(grouped)
+    println(trace.joinToString())
+    trace.clear()
+    val mapped = source.groupBy(
+        keySelector = { item ->
+            trace.add("key:" + item)
+            if (item == null) null else item % 2
+        },
+        valueTransform = { item ->
+            trace.add("value:" + item)
+            if (item == null) null else item * 10
+        }
+    )
+    println(mapped)
+    println(trace.joinToString())
+    trace.clear()
+    try {
+        source.groupBy(
+            keySelector = { item ->
+                trace.add("key:" + item)
+                if (item == 3) throw IllegalStateException("key")
+                item
+            },
+            valueTransform = { item ->
+                trace.add("value:" + item)
+                item
+            }
+        )
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+    trace.clear()
+    try {
+        source.groupBy(
+            keySelector = { item ->
+                trace.add("key:" + item)
+                item
+            },
+            valueTransform = { item ->
+                trace.add("value:" + item)
+                if (item == null) throw IllegalStateException("value")
+                item
+            }
+        )
+    } catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+    println(emptySequence<Int>().groupBy { it })
+    println(emptySequence<Int>().groupBy({ it }, { it * 2 }))
+}
+
 private fun caseSequenceFilterNotToRuntime() {
     val values = sequenceOf(1, 2, 3, 4, 5)
     val destination = mutableListOf<Int>(99)
     val result = values.filterNotTo(destination) { value -> value % 2 == 0 }
     println(result)
     println(destination)
+}
+
+private fun caseSequenceOnEachSharedTransform() {
+    for (mode in listOf("normal", "empty", "acquire", "probe", "pull", "action")) {
+        val trace = mutableListOf<String>()
+        var actions = 0
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    var probes = 0
+                    override fun hasNext(): Boolean {
+                        probes++
+                        trace.add("has:" + index + ":" + probes)
+                        if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                        if (mode == "empty") return false
+                        return index < 3
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 3 || mode == "empty") throw NoSuchElementException()
+                        return if (current % 2 == 0) null else current
+                    }
+                }
+            }
+        }
+        val selected = source.onEach { item ->
+            actions++
+            trace.add("action:" + item + ":" + actions)
+            if (mode == "action" && actions == 1) throw IllegalStateException("action")
+        }
+        trace.add("selected")
+        try {
+            val cursor = selected.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnh") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+        } catch (e: IllegalStateException) {
+            trace.add("creation:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    val firstItem = Pair(3, 4)
+    val secondItem = Pair(5, 6)
+    val observed = mutableListOf<Pair<Int, Int>?>()
+    val selected = sequenceOf<Pair<Int, Int>?>(firstItem, null, secondItem).onEach { item -> observed.add(item) }
+    val first = selected.iterator()
+    val second = selected.iterator()
+    println(first.next() === firstItem)
+    println(second.next() === firstItem)
+    println(first.next() == null)
+    println(first.next() === secondItem)
+    println(observed[0] === firstItem)
+    println(observed[2] == null)
+    println(observed[3] === secondItem)
 }
 
 private fun case_sequence_scan_indexed() {
@@ -2961,6 +3604,74 @@ private fun case_sequence_sumbydouble() {
     println(emptySequence<Int>().sumByDouble { 5.0 })
 }
 
+private fun caseFilterSharedCursorContract() {
+    for (sendWhen in listOf(true, false)) {
+        for (mode in listOf("normal", "empty", "acquire", "probe", "pull", "predicate")) {
+            val trace = mutableListOf<String>()
+            var predicateCalls = 0
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    trace.add("source")
+                    if (mode == "acquire") throw IllegalStateException("acquire")
+                    return object : Iterator<Int?> {
+                        var index = 0
+                        var probes = 0
+                        override fun hasNext(): Boolean {
+                            probes++
+                            trace.add("has:" + index + ":" + probes)
+                            if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                            if (mode == "empty") return false
+                            return index < 4
+                        }
+                        override fun next(): Int? {
+                            val current = index++
+                            trace.add("next:" + current)
+                            if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                            if (current >= 4) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current
+                        }
+                    }
+                }
+            }
+            val predicate: (Int?) -> Boolean = { item ->
+                predicateCalls++
+                trace.add("predicate:" + item + ":" + predicateCalls)
+                if (mode == "predicate" && predicateCalls == 2) throw IllegalStateException("predicate")
+                item == null
+            }
+            val selected = if (sendWhen) source.filter(predicate) else source.filterNot(predicate)
+            trace.add("selected")
+            try {
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+    var calls = 0
+    val reusable = sequenceOf<Int?>(null, 1, null, 2).filterNot { item -> calls++; item == null }
+    println(calls)
+    val first = reusable.iterator()
+    val second = reusable.iterator()
+    println(first.next())
+    println(second.next())
+    println(first.next())
+    println(second.next())
+    println(calls)
+}
+
 private fun caseSequenceFilter() {
     val result = sequenceOf(1, 2, 3, 4, 5)
         .filter { value -> value % 2 == 0 }
@@ -2968,11 +3679,132 @@ private fun caseSequenceFilter() {
     println(result)
 }
 
+private fun caseSequenceAverageDelegationContract() {
+    println(sequenceOf(Byte.MIN_VALUE, Byte.MAX_VALUE).average())
+    println(sequenceOf(Short.MIN_VALUE, Short.MAX_VALUE).average())
+    println(sequenceOf(Int.MIN_VALUE, Int.MAX_VALUE).average())
+    println(sequenceOf(Long.MIN_VALUE, Long.MAX_VALUE).average())
+    println(sequenceOf(16777216.0f, 1.0f, -16777216.0f).average())
+    println(sequenceOf(9007199254740992.0, 1.0, -9007199254740992.0).average())
+    println(emptySequence<Byte>().average().isNaN())
+    println(emptySequence<Short>().average().isNaN())
+    println(emptySequence<Int>().average().isNaN())
+    println(emptySequence<Long>().average().isNaN())
+    println(emptySequence<Float>().average().isNaN())
+    println(emptySequence<Double>().average().isNaN())
+    println(sequenceOf(Float.NaN, 1.0f).average().isNaN())
+    println(sequenceOf(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).average().isNaN())
+    println(sequenceOf(Float.POSITIVE_INFINITY).average())
+    println(1.0 / sequenceOf(-0.0f).average())
+    println(1.0 / sequenceOf(-0.0).average())
+
+    for (mode in listOf("normal", "acquire", "probe", "pull")) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int> {
+            override fun iterator(): Iterator<Int> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        if (mode == "probe" && index == 1) throw IllegalStateException("probe")
+                        return index < 3
+                    }
+                    override fun next(): Int {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 3) throw NoSuchElementException()
+                        return current + 1
+                    }
+                }
+            }
+        }.constrainOnce()
+        try { println(source.average()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        try { println(source.average()) }
+        catch (e: IllegalStateException) { println("once") }
+        println(trace.joinToString())
+    }
+}
+
 private fun caseSequenceFilterIndexed() {
     val result = sequenceOf(10, 20, 30, 40)
         .filterIndexed { index, value -> index % 2 == 0 || value > 30 }
         .toList()
     println(result)
+}
+
+
+private class PlusSequenceObserved(
+    val label: String, val values: List<Int?>, val record: (String) -> Unit
+) : Sequence<Int?> {
+    override fun iterator(): Iterator<Int?> {
+        record(label + ":iterator")
+        return object : Iterator<Int?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                record(label + ":has:" + index)
+                return index < values.size
+            }
+
+            override fun next(): Int? {
+                val current = index++
+                record(label + ":next:" + current)
+                if (current >= values.size) throw NoSuchElementException()
+                return values[current]
+            }
+        }
+    }
+}
+
+private fun casePlusSequenceDeferredCursor() {
+    for (failAt in listOf("none", "L:iterator", "L:has:0", "L:next:0", "R:iterator", "R:has:0", "R:next:0")) {
+        val trace = mutableListOf<String>()
+        var failed = false
+        val record: (String) -> Unit = { event ->
+            trace.add(event)
+            if (!failed && event == failAt) {
+                failed = true
+                throw IllegalStateException(event)
+            }
+        }
+        val left: Sequence<Int?> = PlusSequenceObserved("L", listOf<Int?>(null, 1), record)
+        val right: Sequence<Int?> = PlusSequenceObserved("R", listOf<Int?>(2, null), record)
+        val combined: Sequence<Int?> = left.plus(right)
+        trace.add("selected")
+        try {
+            val unused = combined.iterator()
+            val cursor = combined.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnh") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+            trace.add("other:" + unused.next())
+        } catch (e: IllegalStateException) {
+            trace.add("creation-or-other:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    val trace = mutableListOf<String>()
+    val once: Sequence<Int?> = PlusSequenceObserved("once", listOf<Int?>(1)) { trace.add(it) }.constrainOnce()
+    val repeated: Sequence<Int?> = once.plus(PlusSequenceObserved("right", listOf<Int?>(2)) { trace.add(it) })
+    val unused = repeated.iterator()
+    val cursor = repeated.iterator()
+    println(trace.joinToString())
+    println(cursor.next())
+    try { println(unused.hasNext()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(cursor.next())
+    println(trace.joinToString())
 }
 
 private fun caseSequenceFilterIndexedTo() {
@@ -2989,6 +3821,90 @@ private fun case_sequence_sumof() {
     println(sequenceOf(-3, 5, -2).sumOf { value -> value * value })
 }
 
+
+private class PlusIterableProbe(
+    val label: String, val values: List<Int?>, val record: (String) -> Unit
+) : Iterable<Int?> {
+    override fun iterator(): Iterator<Int?> {
+        record(label + ":iterator")
+        return object : Iterator<Int?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                record(label + ":has:" + index)
+                return index < values.size
+            }
+
+            override fun next(): Int? {
+                val current = index++
+                record(label + ":next:" + current)
+                if (current >= values.size) throw NoSuchElementException()
+                return values[current]
+            }
+        }
+    }
+}
+
+private fun casePlusIterableDeferredCursor() {
+    for (leftEmpty in listOf(false, true)) {
+        for (failAt in listOf("none", "L:iterator", "L:has:0", "R:iterator", "R:has:0", "R:next:0")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val leftValues = if (leftEmpty) emptyList<Int?>() else listOf<Int?>(null, 1)
+            val left = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> = PlusIterableProbe("L", leftValues, record).iterator()
+            }
+            val right: Iterable<Int?> = PlusIterableProbe("R", listOf<Int?>(null, 3), record)
+            val combined: Sequence<Int?> = left.plus(right)
+            trace.add("selected")
+            try {
+                val unused = combined.iterator()
+                val cursor = combined.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+                trace.add("other:" + unused.next())
+            } catch (e: IllegalStateException) {
+                trace.add("creation-or-other:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+    val trace = mutableListOf<String>()
+    var acquired = false
+    val right = object : Iterable<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            if (acquired) throw IllegalStateException("right already acquired")
+            acquired = true
+            return PlusIterableProbe("once", listOf<Int?>(2)) { trace.add(it) }.iterator()
+        }
+    }
+    val combined: Sequence<Int?> = sequenceOf<Int?>(1).plus(right)
+    val unused = combined.iterator()
+    val cursor = combined.iterator()
+    println(trace.joinToString())
+    println(cursor.next())
+    println(cursor.next())
+    println(unused.next())
+    try { println(unused.next()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.joinToString())
+}
+
 private fun case_sequence_tocollection() {
     val listDestination = mutableListOf(0)
     val listResult = sequenceOf(1, 2, 3).toCollection(listDestination)
@@ -2999,6 +3915,87 @@ private fun case_sequence_tocollection() {
     val setResult = sequenceOf(1, 2, 2, 3).toCollection(setDestination)
     setResult.add(4)
     println(setDestination)
+}
+
+
+private class PlusElementProbe(
+    val trace: MutableList<String>, val failAt: String
+) : Sequence<Int?> {
+    var failed = false
+    private fun record(event: String) {
+        trace.add(event)
+        if (!failed && event == failAt) {
+            failed = true
+            throw IllegalStateException(event)
+        }
+    }
+
+    override fun iterator(): Iterator<Int?> {
+        record("source")
+        return object : Iterator<Int?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                record("has:" + index)
+                return index < 2
+            }
+            override fun next(): Int? {
+                val current = index++
+                record("next:" + current)
+                if (current >= 2) throw NoSuchElementException()
+                return if (current == 0) null else current
+            }
+        }
+    }
+}
+
+private fun casePlusElementDeferredCursor() {
+    for (failAt in listOf("none", "source", "has:0", "next:0", "has:2")) {
+        val trace = mutableListOf<String>()
+        val combined: Sequence<Int?> = PlusElementProbe(trace, failAt).plus<Int?>(element = null)
+        trace.add("selected")
+        try {
+            val unused = combined.iterator()
+            val cursor = combined.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhn") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+            trace.add("other:" + unused.next())
+        } catch (e: IllegalStateException) {
+            trace.add("creation-or-other:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    val trace = mutableListOf<String>()
+    val once: Sequence<Int?> = PlusElementProbe(trace, "none").constrainOnce()
+    val combined: Sequence<Int?> = once.plus<Int?>(element = 7)
+    val unused = combined.iterator()
+    val cursor = combined.iterator()
+    println(trace.joinToString())
+    println(cursor.next())
+    try { println(unused.hasNext()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(cursor.next())
+    println(cursor.next())
+    println(cursor.hasNext())
+    println(trace.joinToString())
+
+    val nestedTrace = mutableListOf<String>()
+    val nested: Sequence<Int?> = PlusElementProbe(nestedTrace, "none")
+    val initial: Sequence<Sequence<Int?>> = sequenceOf(emptySequence<Int?>())
+    val nestedCombined: Sequence<Sequence<Int?>> = initial.plus<Sequence<Int?>>(element = nested)
+    val nestedCursor = nestedCombined.iterator()
+    println(nestedCursor.next() === nested)
+    println(nestedCursor.next() === nested)
+    println(nestedCursor.hasNext())
+    println(nestedTrace.joinToString())
 }
 
 private fun caseSequenceSharedHashSet() {
@@ -3027,6 +4024,79 @@ private fun caseSequenceSharedHashSet() {
     println("${empty.isEmpty()}:${empty.add(8)}:${empty.size}")
 }
 
+
+private fun casePlusArrayLiveCursor() {
+    for (failAt in listOf("none", "L:iterator", "L:has:0", "L:next:0")) {
+        val trace = mutableListOf<String>()
+        var failed = false
+        val record: (String) -> Unit = { event ->
+            trace.add(event)
+            if (!failed && event == failAt) {
+                failed = true
+                throw IllegalStateException(event)
+            }
+        }
+        val left = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> =
+                PlusIterableProbe("L", listOf<Int?>(null, 1), record).iterator()
+        }
+        val array = arrayOf<Int?>(2, 3)
+        val combined: Sequence<Int?> = left.plus<Int?>(elements = array)
+        array[0] = 4
+        trace.add("selected")
+        try {
+            val unused = combined.iterator()
+            val cursor = combined.iterator()
+            trace.add("created")
+            var tick = 0
+            for (op in "hhnhnnhhhnhnnh") {
+                array[0] = if (tick % 2 == 0) null else tick
+                array[1] = tick + 20
+                tick++
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+            trace.add("other:" + unused.next())
+            trace.add("other:" + unused.next())
+            array[0] = 99
+            trace.add("other-h:" + unused.hasNext())
+            array[0] = 100
+            trace.add("other:" + unused.next())
+        } catch (e: IllegalStateException) {
+            trace.add("creation-or-other:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+
+    val nestedTrace = mutableListOf<String>()
+    val first = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            nestedTrace.add("first")
+            return listOf(1).iterator()
+        }
+    }
+    val second = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            nestedTrace.add("second")
+            return listOf(2).iterator()
+        }
+    }
+    val array = arrayOf<Sequence<Int>>(first)
+    val nested: Sequence<Sequence<Int>> = emptySequence<Sequence<Int>>().plus<Sequence<Int>>(elements = array)
+    val cursor = nested.iterator()
+    println(cursor.hasNext())
+    array[0] = second
+    println(cursor.next() === second)
+    println(cursor.hasNext())
+    println(nestedTrace.joinToString())
+}
+
 private fun case_sequence_tohashset() {
     val hashSet = sequenceOf(3, 1, 2, 1, 3).toHashSet()
     println(hashSet.size)
@@ -3034,6 +4104,68 @@ private fun case_sequence_tohashset() {
     println(hashSet.contains(99))
     hashSet.add(77)
     println(hashSet.contains(77))
+}
+
+
+private class SequenceToSetKey(val group: Int, val label: String) {
+    override fun equals(other: Any?): Boolean =
+        other is SequenceToSetKey && other.group == group
+    override fun hashCode(): Int = group
+}
+
+private fun caseSequenceToSetCardinality() {
+    val first = SequenceToSetKey(1, "first")
+    val duplicate = SequenceToSetKey(1, "duplicate")
+    val second = SequenceToSetKey(2, "second")
+    for (values in listOf(
+        emptyList<SequenceToSetKey?>(),
+        listOf<SequenceToSetKey?>(null),
+        listOf<SequenceToSetKey?>(null, null),
+        listOf<SequenceToSetKey?>(first),
+        listOf<SequenceToSetKey?>(first, duplicate),
+        listOf<SequenceToSetKey?>(first, duplicate, second, null)
+    )) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<SequenceToSetKey?> {
+            override fun iterator(): Iterator<SequenceToSetKey?> {
+                trace.add("iterator")
+                val upstream = values.iterator()
+                return object : Iterator<SequenceToSetKey?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:" + index)
+                        return upstream.hasNext()
+                    }
+                    override fun next(): SequenceToSetKey? {
+                        trace.add("next:" + index)
+                        index++
+                        return upstream.next()
+                    }
+                }
+            }
+        }
+        val result = source.toSet()
+        println(trace.joinToString())
+        println(result.map { it?.label })
+        println(result === emptySet<SequenceToSetKey?>())
+        if (values.isNotEmpty()) println(result.first() === values[0])
+        try {
+            val cursor = result.iterator() as MutableIterator<SequenceToSetKey?>
+            if (cursor.hasNext()) {
+                cursor.next()
+                cursor.remove()
+                println("removed")
+            } else {
+                println("mutable empty iterator")
+            }
+        } catch (e: ClassCastException) {
+            println("ClassCastException")
+        } catch (e: UnsupportedOperationException) {
+            println("UnsupportedOperationException")
+        }
+        println(result.map { it?.label })
+        println(values.map { it?.label })
+    }
 }
 
 private fun case_sequence_tosortedset() {
@@ -3057,6 +4189,60 @@ private fun case_sequence_withindex() {
     println(empty)
 }
 
+
+private fun caseDistinctFailedHasNext() {
+    for (selected in listOf(false, true)) {
+        for (failAt in listOf("none", "source-h:0", "source-n:0", "source-h:2", "source-n:2", "selector:1")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    record("source")
+                    return object : Iterator<Int?> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            record("source-h:" + index)
+                            return index < 5
+                        }
+
+                        override fun next(): Int? {
+                            val current = index++
+                            record("source-n:" + current)
+                            if (current >= 5) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current % 2
+                        }
+                    }
+                }
+            }
+            val sequence = if (selected) source.distinctBy { item ->
+                record("selector:" + item)
+                item
+            } else source.distinct()
+            val cursor = sequence.iterator()
+            for (op in "hhnhhnnhnnh") {
+                try {
+                    if (op == 'h') trace.add("result-h:" + cursor.hasNext())
+                    else trace.add("result-n:" + cursor.next())
+                } catch (e: IllegalArgumentException) {
+                    trace.add("failed-h:" + e.message)
+                } catch (e: IllegalStateException) {
+                    trace.add("first:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun caseSequenceTakeLastRuntime() {
     println(sequenceOf(1, 2, 3, 4).toList().takeLast(2))
     println(sequenceOf(1, 2).toList().takeLast(5))
@@ -3066,6 +4252,72 @@ private fun caseSequenceTakeLastRuntime() {
         println("missing-negative")
     } catch (e: IllegalArgumentException) {
         println("negative-takeLast")
+    }
+}
+
+private fun caseNonOverlappingWindowCursor() {
+    for (size in listOf(1, 2, 3)) {
+        for (step in listOf(size, size + 1, size + 3)) {
+            for (partial in listOf(false, true)) {
+                for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "gap-probe", "gap-pull")) {
+                    val trace = mutableListOf<String>()
+                    val source = object : Sequence<Int?> {
+                        override fun iterator(): Iterator<Int?> {
+                            trace.add("source")
+                            if (mode == "acquire") throw IllegalStateException("acquire")
+                            return object : Iterator<Int?> {
+                                var position = 0
+                                var probes = 0
+                                override fun hasNext(): Boolean {
+                                    probes++
+                                    trace.add("has:" + position + ":" + probes)
+                                    if (mode == "initial-probe" && probes == 1 ||
+                                        mode == "gap-probe" && probes == size + 2) {
+                                        throw IllegalStateException("probe")
+                                    }
+                                    if (mode == "empty") return false
+                                    if (mode == "alternate") return position < 5 && probes % 2 != 0
+                                    return position < 5
+                                }
+
+                                override fun next(): Int? {
+                                    val current = position++
+                                    trace.add("next:" + current)
+                                    if (mode == "gap-pull" && current == size) throw IllegalStateException("pull")
+                                    if (current >= 5) throw NoSuchElementException()
+                                    return if (current % 2 == 0) null else current
+                                }
+                            }
+                        }
+                    }
+                    val selected = source.windowed(size, step, partial)
+                    trace.add("selected")
+                    try {
+                        val cursor = selected.iterator()
+                        trace.add("created")
+                        val retained = mutableListOf<List<Int?>>()
+                        for (op in "hhnhnnhhhnhnnh") {
+                            try {
+                                if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                                else {
+                                    val window = cursor.next()
+                                    retained.add(window)
+                                    trace.add("next-result:" + window)
+                                }
+                            } catch (e: IllegalStateException) {
+                                trace.add("failure:" + e.message)
+                            } catch (e: NoSuchElementException) {
+                                trace.add("end")
+                            }
+                        }
+                        trace.add("retained:" + retained)
+                    } catch (e: IllegalStateException) {
+                        trace.add("creation:" + e.message)
+                    }
+                    println(trace.joinToString())
+                }
+            }
+        }
     }
 }
 
@@ -3079,6 +4331,68 @@ private fun caseSequenceTakeLastWhileRuntime() {
 fun nonEdgeCapturedSequenceWindows(bonus: Int): Sequence<Int> =
     sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size + bonus }
 
+
+private fun caseChunkedPlainObservedCursor() {
+    for (size in listOf(1, 2, 4)) {
+        for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "later-probe", "pull")) {
+            val trace = mutableListOf<String>()
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    trace.add("source")
+                    if (mode == "acquire") throw IllegalStateException("acquire")
+                    return object : Iterator<Int?> {
+                        var position = 0
+                        var probes = 0
+                        override fun hasNext(): Boolean {
+                            probes++
+                            trace.add("has:" + position + ":" + probes)
+                            if (mode == "initial-probe" && probes == 1 ||
+                                mode == "later-probe" && probes == 3) {
+                                throw IllegalStateException("probe")
+                            }
+                            if (mode == "empty") return false
+                            if (mode == "alternate") return position < 4 && probes % 2 != 0
+                            return position < 4
+                        }
+                        override fun next(): Int? {
+                            val current = position++
+                            trace.add("next:" + current)
+                            if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                            if (current >= 4) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current
+                        }
+                    }
+                }
+            }
+            val selected = source.chunked(size)
+            trace.add("selected")
+            try {
+                val cursor = selected.iterator()
+                trace.add("created")
+                val retained = mutableListOf<List<Int?>>()
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else {
+                            val chunk = cursor.next()
+                            retained.add(chunk)
+                            trace.add("next-result:" + chunk)
+                        }
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+                trace.add("retained:" + retained)
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun caseSequenceWindowedTransformCapture() {
     println(sequenceOf(1, 2, 3).windowed(2, 1, false) { it.size }.toList())
     println(sequenceOf(1, 2, 3).windowed(2) { it.size }.toList())
@@ -3089,6 +4403,67 @@ private fun caseSequenceWindowedTransformCapture() {
     println(sequenceOf(1, 2, 3).windowed(2) { "$label:${it.size}" }.toList())
     println(emptySequence<Int>().windowed(2) { it.size }.toList())
     println(sequenceOf(1, 2, 3).windowed(2, 1, false).toList())
+}
+
+
+private class DropDirectProbe(
+    val trace: MutableList<String>, val mode: String
+) : Sequence<Int?> {
+    override fun iterator(): Iterator<Int?> {
+        trace.add("source")
+        if (mode == "acquire") throw IllegalStateException("acquire")
+        return object : Iterator<Int?> {
+            var position = 0
+            var probes = 0
+            override fun hasNext(): Boolean {
+                probes++
+                trace.add("has:" + position + ":" + probes)
+                if (mode == "probe" && probes == 1) throw IllegalStateException("probe")
+                return when (mode) {
+                    "false" -> false
+                    "alternate" -> probes % 2 == 0 && position < 4
+                    else -> position < 4
+                }
+            }
+            override fun next(): Int? {
+                val current = position++
+                trace.add("next:" + current)
+                if (mode == "pull" && current == 0) throw IllegalStateException("pull")
+                if (current >= 4) throw NoSuchElementException()
+                return if (current % 2 == 0) null else current
+            }
+        }
+    }
+}
+
+private fun caseSequenceDropDirectCursor() {
+    for (skip in listOf(-1, 0, 1, 2, 5)) {
+        for (mode in listOf("normal", "acquire", "probe", "false", "alternate", "pull")) {
+            val trace = mutableListOf<String>()
+            try {
+                val source = DropDirectProbe(trace, mode)
+                val dropped = source.drop(skip)
+                trace.add("same:" + (source === dropped))
+                val iterator = dropped.iterator()
+                trace.add("created")
+                for (op in "hhnnhnhnnn") {
+                    try {
+                        if (op == 'h') trace.add("result-h:" + iterator.hasNext())
+                        else trace.add("result-n:" + iterator.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                trace.add(e.message ?: "invalid")
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
 }
 
 private fun case_sequence_yieldall_range() {
@@ -3118,6 +4493,74 @@ private fun case_codegen_sequence_foreach_after_filter() {
     sequenceOf(1, 2, 3, 4, 5)
         .filter { value -> value % 2 == 0 }
         .forEach { value -> println(value) }
+}
+
+private fun caseMapNotNullSharedCursorContract() {
+    for (mode in listOf("normal", "empty", "acquire", "probe", "pull", "transform", "all-null")) {
+        val trace = mutableListOf<String>()
+        var transforms = 0
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    var probes = 0
+                    override fun hasNext(): Boolean {
+                        probes++
+                        trace.add("has:" + index + ":" + probes)
+                        if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                        if (mode == "empty") return false
+                        return index < 5
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 5) throw NoSuchElementException()
+                        return if (current % 2 == 0) null else current
+                    }
+                }
+            }
+        }
+        val selected: Sequence<Int> = source.mapNotNull { item ->
+            transforms++
+            trace.add("transform:" + item + ":" + transforms)
+            if (mode == "transform" && transforms == 2) throw IllegalStateException("transform")
+            if (mode == "all-null" || item == null) null else item * 10
+        }
+        trace.add("selected")
+        try {
+            val cursor = selected.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnh") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+        } catch (e: IllegalStateException) {
+            trace.add("creation:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    println(sequenceOf(1, 2, 3).mapNotNull { value -> if (value == 2) null else if (value == 1) 'a' else 'c' }.toList())
+    val item = Pair(7, 9)
+    val other = Pair(1, 2)
+    val mapped: Sequence<Pair<Int, Int>> = sequenceOf(0, 1, 2, 3).mapNotNull { value ->
+        if (value == 1) item else if (value == 3) other else null
+    }
+    val first = mapped.iterator()
+    val second = mapped.iterator()
+    println(first.next() === item)
+    println(second.next() === item)
+    println(first.next() === other)
+    println(first.hasNext())
+    println(second.next() === other)
 }
 
 private fun caseArtifactArrayAsSequenceFilterIsInstanceSharedPath() {
@@ -3231,6 +4674,67 @@ private open class SequenceNaturalRank(val rank: Int, val label: String) : Compa
 
 private class SequenceNaturalChild(rank: Int, label: String) : SequenceNaturalRank(rank, label)
 
+private fun caseFilterNotNullSharedCursorContract() {
+    for (mode in listOf("normal", "empty", "acquire", "probe", "pull")) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                trace.add("source")
+                if (mode == "acquire") throw IllegalStateException("acquire")
+                return object : Iterator<Int?> {
+                    var index = 0
+                    var probes = 0
+                    override fun hasNext(): Boolean {
+                        probes++
+                        trace.add("has:" + index + ":" + probes)
+                        if (mode == "probe" && probes == 2) throw IllegalStateException("probe")
+                        if (mode == "empty") return false
+                        return index < 5
+                    }
+                    override fun next(): Int? {
+                        val current = index++
+                        trace.add("next:" + current)
+                        if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                        if (current >= 5) throw NoSuchElementException()
+                        return if (current % 2 == 0) null else current
+                    }
+                }
+            }
+        }
+        val selected: Sequence<Int> = source.filterNotNull()
+        trace.add("selected")
+        try {
+            val cursor = selected.iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnh") {
+                try {
+                    if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                    else trace.add("next-result:" + cursor.next())
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:" + e.message)
+                } catch (e: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+        } catch (e: IllegalStateException) {
+            trace.add("creation:" + e.message)
+        }
+        println(trace.joinToString())
+    }
+    println(sequenceOf<Char?>(null, 'x', null, 'y').filterNotNull().toList())
+    println(sequenceOf<Int?>(null, null).filterNotNull().toList())
+    val item = Pair(7, 9)
+    val other = Pair(1, 2)
+    val nonNull: Sequence<Pair<Int, Int>> = sequenceOf<Pair<Int, Int>?>(null, item, null, other).filterNotNull()
+    val first = nonNull.iterator()
+    val second = nonNull.iterator()
+    println(first.next() === item)
+    println(second.next() === item)
+    println(first.next() === other)
+    println(first.hasNext())
+    println(second.next() === other)
+}
+
 private fun caseSequenceSharedNaturalSortedSet() {
     val source = sequenceOf(SequenceNaturalChild(2, "two"), SequenceNaturalChild(1, "one"),
         SequenceNaturalChild(2, "duplicate"), SequenceNaturalChild(3, "three"))
@@ -3268,6 +4772,8 @@ private fun caseSequenceNaturalSortedFailure() {
 
 
 fun main() {
+    println("[distinct_failed_hasnext]")
+    caseDistinctFailedHasNext()
     println("[shared_sequence_reified_filter]")
     caseSharedSequenceReifiedFilter()
     println("[checked_sequence_materializers]")
@@ -3280,8 +4786,12 @@ fun main() {
     println("[migrated_sequence_builder_rewrite]")
     caseMigratedSequenceBuilderRewrite()
 
+    println("[sequence_drop_direct_cursor]")
+    caseSequenceDropDirectCursor()
     println("[artifact_array_as_sequence_filter]")
     caseArtifactArrayAsSequenceFilterIsInstanceSharedPath()
+    println("[zip_direct_next]")
+    caseZipDirectNext()
     println("[artifact_sequence_reduce]")
     caseArtifactSequenceReduceSharedPath()
     println("[SequenceConversionsAfterSorting]")
@@ -3296,16 +4806,28 @@ fun main() {
     caseSequenceSelectorSortContract()
     println("[sequence_selector_sort_shadow]")
     caseSequenceSelectorSortShadow()
+    println("[indexed_observation_retries]")
+    caseIndexedObservationRetries()
     println("[SequenceIdentityLazyIterator]")
     caseSequenceIdentityLazyIterator()
+    println("[indexed_lookahead_retries]")
+    caseIndexedLookaheadRetries()
     println("[SequenceAsIterableConsumer]")
     caseSequenceAsIterableConsumer()
+    println("[sequence_take_direct_next]")
+    caseSequenceTakeDirectNext()
     println("[ConstrainOnce]")
     caseConstrainOnce()
+    println("[require_nonnull_description]")
+    caseRequireNoNullsDescription()
     println("[SequenceAnyShortCircuit]")
     caseSequenceAnyShortCircuit()
+    println("[flatmap_observed_inner_cache]")
+    caseFlatMapObservedInnerCache()
     println("[SequenceAllShortCircuit]")
     caseSequenceAllShortCircuit()
+    println("[flatten_observed_child_cache]")
+    caseFlattenObservedChildCache()
     println("[SequenceFindShortCircuit]")
     caseSequenceFindShortCircuit()
     println("[SequenceFindLastRuntime]")
@@ -3314,6 +4836,8 @@ fun main() {
     caseGenerateSequenceChar()
     println("[SequenceFlatMapLazy]")
     caseSequenceFlatMapLazy()
+    println("[flatmap_indexed_coroutine_states]")
+    caseFlatMapIndexedCoroutineStates()
     println("[generate_sequence_double]")
     caseGenerateSequenceDouble()
     println("[generate_sequence_int]")
@@ -3330,14 +4854,20 @@ fun main() {
     caseSequenceBuilderPrimitives()
     println("[for_in_generic_object_expression_sequence_execution]")
     caseForInGenericObjectExpressionSequenceExecution()
+    println("[sequence_to_map_empty_factory]")
+    caseSequenceToMapEmptyFactory()
     println("[stdlib_kotlin_collections_Sequence_n]")
     case_stdlib_kotlin_collections_Sequence_n()
     println("[SequenceDistinct]")
     caseSequenceDistinct()
     println("[SequenceDistinctBy]")
     caseSequenceDistinctBy()
+    println("[distinct_shared_cursor_contract]")
+    caseDistinctSharedCursorContract()
     println("[SequenceZip]")
     caseSequenceZip()
+    println("[zip_with_next_deferred_failures]")
+    caseZipWithNextDeferredFailures()
     println("[SequenceDrop]")
     caseSequenceDrop()
     println("[SequenceElementAtOrElse]")
@@ -3374,10 +4904,16 @@ fun main() {
     caseSequenceFilterNotRuntime()
     println("[SequenceFilterIsInstanceToRuntime]")
     caseSequenceFilterIsInstanceToRuntime()
+    println("[zip_shared_cursor_contract]")
+    caseZipSharedCursorContract()
     println("[SequenceFilterToRuntime]")
     caseSequenceFilterToRuntime()
+    println("[filter_shared_cursor_contract]")
+    caseFilterSharedCursorContract()
     println("[SequenceFilterNotToRuntime]")
     caseSequenceFilterNotToRuntime()
+    println("[sequence_groupby_delegation_contract]")
+    caseSequenceGroupByDelegationContract()
     println("[sequence_foreach_empty]")
     case_codegen_sequence_foreach_empty()
     println("[sequence_foreach_after_filter]")
@@ -3423,10 +4959,14 @@ fun main() {
     caseEdgeSequenceToCollectionEdgeCases()
     println("[sequence_to_collection_interleaved]")
     caseSequenceSharedToCollection()
+    println("[native_retain_empty_dispatch]")
+    caseNativeRetainEmptyDispatch()
     println("[edge_sequence_flat_map_indexed_edge_cases]")
     caseEdgeSequenceFlatMapIndexedEdgeCases()
     println("[edge_sequence_zip_with_next_transform]")
     caseEdgeSequenceZipWithNextTransform()
+    println("[sequence_nullable_transform_ready_slots]")
+    caseSequenceNullableTransformReadySlots()
     println("[edge_sequence_on_each_indexed]")
     caseEdgeSequenceOnEachIndexed()
     println("[edge_sequence_on_each]")
@@ -3556,6 +5096,8 @@ fun main() {
     caseSequenceMapIndexedRuntime()
     println("[SequenceMapNotNullRuntime]")
     caseSequenceMapNotNullRuntime()
+    println("[mapnotnull_shared_cursor_contract]")
+    caseMapNotNullSharedCursorContract()
     println("[SequenceMapIndexedNotNullRuntime]")
     caseSequenceMapIndexedNotNullRuntime()
     println("[sequence_flatmap_indexed]")
@@ -3620,6 +5162,8 @@ fun main() {
     case_sequence_scan()
     println("[sequence_scan_indexed]")
     case_sequence_scan_indexed()
+    println("[sequence_oneach_shared_transform]")
+    caseSequenceOnEachSharedTransform()
     println("[EmptySequenceTerminals]")
     caseEmptySequenceTerminals()
     println("[SequenceFirstRuntime]")
@@ -3638,16 +5182,28 @@ fun main() {
     case_sequence_sumof()
     println("[SequenceFilter]")
     caseSequenceFilter()
+    println("[plus_iterable_deferred_cursor]")
+    casePlusIterableDeferredCursor()
     println("[SequenceFilterIndexed]")
     caseSequenceFilterIndexed()
+    println("[plus_sequence_deferred_cursor]")
+    casePlusSequenceDeferredCursor()
     println("[SequenceFilterIndexedTo]")
     caseSequenceFilterIndexedTo()
+    println("[filter_notnull_shared_cursor_contract]")
+    caseFilterNotNullSharedCursorContract()
     println("[sequence_tocollection]")
     case_sequence_tocollection()
+    println("[plus_array_live_cursor]")
+    casePlusArrayLiveCursor()
     println("[sequence_tohashset]")
     case_sequence_tohashset()
+    println("[plus_element_deferred_cursor]")
+    casePlusElementDeferredCursor()
     println("[sequence_shared_hash_set]")
     caseSequenceSharedHashSet()
+    println("[sequence_to_set_cardinality]")
+    caseSequenceToSetCardinality()
     println("[sequence_tosortedset]")
     case_sequence_tosortedset()
     println("[sequence_withindex]")
@@ -3656,8 +5212,14 @@ fun main() {
     caseSequenceTakeLastRuntime()
     println("[SequenceTakeLastWhileRuntime]")
     caseSequenceTakeLastWhileRuntime()
+    println("[windowed_nonoverlap_cursor]")
+    caseNonOverlappingWindowCursor()
+    println("[chunked_plain_observed_cursor]")
+    caseChunkedPlainObservedCursor()
     println("[SequenceWindowedTransformCapture]")
     caseSequenceWindowedTransformCapture()
+    println("[windowed_nonoverlap_transform_cursor]")
+    caseNonOverlappingTransformedWindowCursor()
     println("[sequence_yieldall_range]")
     case_sequence_yieldall_range()
     println("[sequence_flatmap_callbacks]")
@@ -3672,10 +5234,86 @@ fun main() {
     caseSequenceNaturalSortLocalExtensions()
     println("[edge_sequence_terminal_ops]")
     caseEdgeSequenceTerminalOps()
+    println("[sequence_average_delegation_contract]")
+    caseSequenceAverageDelegationContract()
     println("[edge_sequence_first_variants_unbounded]")
     caseEdgeSequenceFirstVariantsUnbounded()
+    println("[chunked_transform_observed_cursor]")
+    caseChunkedTransformObservedCursor()
     println("[SequenceMapTakeLazy]")
     caseSequenceMapTakeLazy()
+}
+
+
+private fun observedFlatMapInner(outer: Int, trace: MutableList<String>): Iterator<String?> {
+    trace.add("inner-init:" + outer)
+    return object : Iterator<String?> {
+        var probes = 0
+        var pulls = 0
+        override fun hasNext(): Boolean {
+            probes++
+            trace.add("inner-h:" + outer)
+            if (outer == 0 && probes == 1) throw IllegalStateException("first inner probe")
+            return outer != 2 && pulls < 2
+        }
+
+        override fun next(): String? {
+            pulls++
+            trace.add("inner-n:" + outer)
+            if (outer == 1 && pulls == 1) throw IllegalStateException("inner next")
+            if (pulls > 2) throw NoSuchElementException()
+            return null
+        }
+    }
+}
+
+private fun caseFlatMapObservedInnerCache() {
+    for (sequenceResult in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = object : Sequence<Int> {
+            override fun iterator(): Iterator<Int> {
+                trace.add("outer-init")
+                return object : Iterator<Int> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("outer-h:" + index)
+                        return index < 3
+                    }
+
+                    override fun next(): Int {
+                        trace.add("outer-n:" + index)
+                        return index++
+                    }
+                }
+            }
+        }
+        val asSequence: (Int) -> Sequence<String?> = { outer ->
+            trace.add("transform:" + outer)
+            object : Sequence<String?> {
+                override fun iterator(): Iterator<String?> = observedFlatMapInner(outer, trace)
+            }
+        }
+        val asIterable: (Int) -> Iterable<String?> = { outer ->
+            trace.add("transform:" + outer)
+            object : Iterable<String?> {
+                override fun iterator(): Iterator<String?> = observedFlatMapInner(outer, trace)
+            }
+        }
+        val iterator = (if (sequenceResult) source.flatMap(asSequence) else source.flatMap(asIterable)).iterator()
+        try { println(iterator.hasNext()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(iterator.hasNext())
+        println(iterator.next())
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: NoSuchElementException) { println("end") }
+        println(trace.joinToString())
+    }
 }
 
 private fun case_sequence_flatmap_callbacks() {
@@ -3691,6 +5329,99 @@ private fun case_sequence_flatmap_callbacks() {
 
 private data class NaturalSequenceRank(val key: Int, val name: String) : Comparable<NaturalSequenceRank> {
     override fun compareTo(other: NaturalSequenceRank): Int = key.compareTo(other.key)
+}
+
+
+private class RequireNoNullsSource(
+    val trace: MutableList<String>, val failDescribe: Boolean
+) : Sequence<Int?> {
+    override fun iterator(): Iterator<Int?> {
+        trace.add("iterator")
+        val upstream = listOf<Int?>(1, null, 3, null).iterator()
+        return object : Iterator<Int?> {
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return upstream.hasNext()
+            }
+
+            override fun next(): Int? {
+                val value = upstream.next()
+                trace.add("pull:" + value)
+                return value
+            }
+        }
+    }
+
+    override fun toString(): String {
+        trace.add("describe")
+        if (failDescribe) throw IllegalStateException("describe")
+        return "described-source"
+    }
+}
+
+private fun caseRequireNoNullsDescription() {
+    for (failDescribe in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val checked = RequireNoNullsSource(trace, failDescribe).requireNoNulls()
+        println(trace.joinToString())
+        val iterator = checked.iterator()
+        repeat(4) {
+            println(iterator.hasNext())
+            try { println(iterator.next()) }
+            catch (e: IllegalArgumentException) { println(e.message) }
+            catch (e: IllegalStateException) { println(e.message) }
+            println(trace.joinToString())
+        }
+        println(iterator.hasNext())
+    }
+
+    val trace = mutableListOf<String>()
+    val item = Pair(7, 9)
+    val source = object : Sequence<Pair<Int, Int>?> {
+        override fun iterator(): Iterator<Pair<Int, Int>?> {
+            trace.add("source")
+            return object : Iterator<Pair<Int, Int>?> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("probe")
+                    throw IllegalStateException("probe")
+                }
+                override fun next(): Pair<Int, Int>? {
+                    val current = index++
+                    trace.add("pull:" + current)
+                    if (current >= 3) throw NoSuchElementException()
+                    return if (current == 1) null else item
+                }
+            }
+        }
+        override fun toString(): String {
+            trace.add("describe")
+            return "direct-source"
+        }
+    }
+    val checked = source.requireNoNulls()
+    println(trace.joinToString())
+    val first = checked.iterator()
+    val second = checked.iterator()
+    println(first.next() === item)
+    println(second.next() === item)
+    try { first.hasNext() }
+    catch (e: IllegalStateException) { println(e.message) }
+    try { first.next() }
+    catch (e: IllegalArgumentException) { println(e.message) }
+    println(first.next() === item)
+    try { first.next() }
+    catch (e: NoSuchElementException) { println("end") }
+    println(trace.joinToString())
+
+    val failingSource = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            throw IllegalStateException("acquire")
+        }
+    }
+    val failing = failingSource.requireNoNulls()
+    try { failing.iterator() }
+    catch (e: IllegalStateException) { println(e.message) }
 }
 
 private fun caseSequenceNaturalSortTraversal() {
@@ -3711,6 +5442,87 @@ private fun caseSequenceNaturalSortTraversal() {
     input.add(NaturalSequenceRank(0, "d"))
     println("changed:${asc.toList().map { it.name }}:$reads")
     println("empty:${emptySequence<Int>().sorted().toList()}:${emptySequence<Int>().sortedDescending().toList()}")
+}
+
+
+private fun flattenProbeCursor(id: Int, trace: MutableList<String>): Iterator<String?> {
+    trace.add("child-init:" + id)
+    if (id == 1) throw IllegalStateException("child init")
+    return object : Iterator<String?> {
+        var probes = 0
+        var pulls = 0
+        override fun hasNext(): Boolean {
+            probes++
+            trace.add("child-h:" + id)
+            if (id == 0 && probes == 1) throw IllegalStateException("child probe")
+            return id != 3 && pulls < 2
+        }
+
+        override fun next(): String? {
+            pulls++
+            trace.add("child-n:" + id)
+            if (id == 2 && pulls == 1) throw IllegalStateException("child next")
+            if (pulls > 2) throw NoSuchElementException()
+            return null
+        }
+    }
+}
+
+private fun caseFlattenObservedChildCache() {
+    for (sequenceChild in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val outer = object : Sequence<Int> {
+            override fun iterator(): Iterator<Int> {
+                trace.add("outer-init")
+                return object : Iterator<Int> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("outer-h:" + index)
+                        return index < 4
+                    }
+
+                    override fun next(): Int {
+                        trace.add("outer-n:" + index)
+                        return index++
+                    }
+                }
+            }
+        }
+        val flattened = if (sequenceChild) {
+            val children: Sequence<Sequence<String?>> = outer.map { id ->
+                trace.add("child:" + id)
+                object : Sequence<String?> {
+                    override fun iterator(): Iterator<String?> = flattenProbeCursor(id, trace)
+                }
+            }
+            children.flatten()
+        } else {
+            val children: Sequence<Iterable<String?>> = outer.map { id ->
+                trace.add("child:" + id)
+                object : Iterable<String?> {
+                    override fun iterator(): Iterator<String?> = flattenProbeCursor(id, trace)
+                }
+            }
+            children.flatten()
+        }
+        println(trace.joinToString())
+        val iterator = flattened.iterator()
+        repeat(2) {
+            try { println(iterator.hasNext()) }
+            catch (e: IllegalStateException) { println(e.message) }
+        }
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(iterator.hasNext())
+        println(iterator.next())
+        println(iterator.hasNext())
+        println(iterator.hasNext())
+        try { println(iterator.next()) }
+        catch (e: NoSuchElementException) { println("end") }
+        println(trace.joinToString())
+    }
 }
 
 private fun caseSequenceNaturalSortFailures() {
@@ -3739,11 +5551,155 @@ private fun caseSequenceNaturalSortFailures() {
     }
 }
 
+
+private fun caseZipWithNextDeferredFailures() {
+    for (transformed in listOf(false, true)) {
+        for (failAt in listOf("none", "source", "has:0", "next:0", "has:2", "next:2", "transform")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    record("source")
+                    return object : Iterator<Int?> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            record("has:" + index)
+                            return index < 3
+                        }
+                        override fun next(): Int? {
+                            val current = index++
+                            record("next:" + current)
+                            return if (current == 0) null else current
+                        }
+                    }
+                }
+            }
+            val selected: Sequence<Any?> = if (transformed) source.zipWithNext { a, b ->
+                record("transform")
+                Pair(a, b)
+            } else source.zipWithNext()
+            println(trace.joinToString())
+            try {
+                val unused = selected.iterator()
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("exhausted")
+                    }
+                }
+                trace.add("other:" + unused.next())
+                trace.add("other:" + unused.next())
+                trace.add("other-done:" + unused.hasNext())
+            } catch (e: IllegalStateException) {
+                trace.add("creation-or-other:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun caseSequenceNaturalSortLocalExtensions() {
     fun Sequence<Int>.sorted(): String = "local-sort"
     fun Sequence<Int>.sortedDescending(): String = "local-desc"
     println(sequenceOf(1, 2, 3).sorted())
     println(sequenceOf(1, 2, 3).sortedDescending())
+}
+
+
+private fun flatMapIndexedProbeInner(
+    value: Int, record: (String) -> Unit
+): Iterator<String?> {
+    record("inner-init:" + value)
+    return object : Iterator<String?> {
+        var position = 0
+        override fun hasNext(): Boolean {
+            record("inner-h:" + value + ":" + position)
+            return position < 2
+        }
+
+        override fun next(): String? {
+            val current = position++
+            record("inner-n:" + value + ":" + current)
+            return if (current == 0) null else value.toString() + ":" + current
+        }
+    }
+}
+
+private fun caseFlatMapIndexedCoroutineStates() {
+    for (sequenceResult in listOf(false, true)) {
+        for (failAt in listOf("none", "outer-init", "transform:0:0", "inner-init:0",
+            "inner-h:0:0", "inner-n:0:0", "inner-h:0:1")) {
+            val trace = mutableListOf<String>()
+            var failed = false
+            val record: (String) -> Unit = { event ->
+                trace.add(event)
+                if (!failed && event == failAt) {
+                    failed = true
+                    throw IllegalStateException(event)
+                }
+            }
+            val source = object : Sequence<Int> {
+                override fun iterator(): Iterator<Int> {
+                    record("outer-init")
+                    return object : Iterator<Int> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            record("outer-h:" + index)
+                            return index < 2
+                        }
+                        override fun next(): Int {
+                            val current = index++
+                            record("outer-n:" + current)
+                            return current
+                        }
+                    }
+                }
+            }
+            val toSequence: (Int, Int) -> Sequence<String?> = { index, value ->
+                record("transform:" + index + ":" + value)
+                object : Sequence<String?> {
+                    override fun iterator(): Iterator<String?> = flatMapIndexedProbeInner(value, record)
+                }
+            }
+            val toIterable: (Int, Int) -> Iterable<String?> = { index, value ->
+                record("transform:" + index + ":" + value)
+                object : Iterable<String?> {
+                    override fun iterator(): Iterator<String?> = flatMapIndexedProbeInner(value, record)
+                }
+            }
+            try {
+                val selected = if (sequenceResult) source.flatMapIndexed(toSequence) else source.flatMapIndexed(toIterable)
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnhnh") {
+                    try {
+                        if (op == 'h') trace.add("has:" + cursor.hasNext())
+                        else trace.add("next:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                trace.add("creation failure:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
 }
 
 private fun caseSequencePredicateIndexTraversal() {
@@ -3786,6 +5742,60 @@ private fun caseSequencePredicateIndexTraversal() {
     println(emptySequence<Int>().indexOfLast { true })
 }
 
+
+private class TakeDirectProbe(
+    val trace: MutableList<String>, val mode: String
+) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("source")
+        if (mode == "acquire") throw IllegalStateException("acquire")
+        return object : Iterator<Int> {
+            var position = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:" + position)
+                if (mode == "probe") throw IllegalStateException("probe")
+                return mode != "false" && position < 3
+            }
+            override fun next(): Int {
+                val current = position++
+                trace.add("next:" + current)
+                if (mode == "pull" && current == 0) throw IllegalStateException("pull")
+                if (current >= 3) throw NoSuchElementException()
+                return current
+            }
+        }
+    }
+}
+
+private fun caseSequenceTakeDirectNext() {
+    for (limit in listOf(-1, 0, 1, 2, 4)) {
+        for (mode in listOf("normal", "acquire", "probe", "false", "pull")) {
+            val trace = mutableListOf<String>()
+            try {
+                val selected = TakeDirectProbe(trace, mode).take(limit)
+                trace.add("selected")
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hnhnnhnn") {
+                    try {
+                        if (op == 'h') trace.add("result-h:" + cursor.hasNext())
+                        else trace.add("result-n:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                trace.add(e.message ?: "invalid")
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
+        }
+    }
+}
+
 private fun caseEdgeSequenceTerminalOps() {
     println("[sequence_signed_aggregate_boundaries]")
     println(sequenceOf(1, 2, 3, 4).sum())
@@ -3824,6 +5834,61 @@ private fun caseEdgeSequenceTerminalOps() {
     println(grouped["even"])
 }
 
+
+private class IndexedLookaheadProbe(val trace: MutableList<String>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("iterator")
+        return object : Iterator<Int> {
+            var pulls = 0
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return pulls < 6
+            }
+            override fun next(): Int {
+                pulls++
+                trace.add("next:" + pulls)
+                if (pulls == 1) throw IllegalStateException("source")
+                if (pulls > 6) throw NoSuchElementException()
+                return pulls
+            }
+        }
+    }
+}
+
+private fun caseIndexedLookaheadRetries() {
+    for (mapping in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val source = IndexedLookaheadProbe(trace)
+        val selected = if (mapping) source.mapIndexedNotNull { index, value ->
+            trace.add("transform:" + index + ":" + value)
+            if (value == 2) throw IllegalArgumentException("transform")
+            if (value % 2 == 0) index else null
+        } else source.filterIndexed { index, value ->
+            trace.add("predicate:" + index + ":" + value)
+            if (value == 2) throw IllegalArgumentException("predicate")
+            value % 2 == 0
+        }
+        println(trace.joinToString())
+        repeat(2) {
+            val iterator = selected.iterator()
+            try { println(iterator.hasNext()) }
+            catch (e: IllegalStateException) { println(e.message) }
+            try { println(iterator.next()) }
+            catch (e: IllegalArgumentException) { println(e.message) }
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            println(iterator.next())
+            println(iterator.next())
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            try { println(iterator.next()) }
+            catch (e: NoSuchElementException) { println("exhausted") }
+            println(trace.joinToString())
+            trace.clear()
+        }
+    }
+}
+
 private fun caseEdgeSequenceFirstVariantsUnbounded() {
     var calls = 0
     println(generateSequence(0) { calls++; it + 1 }.first())
@@ -3843,6 +5908,49 @@ private fun caseEdgeSequenceFirstVariantsUnbounded() {
 
 var edgeSequenceMapTakeLazyCounter = 0
 
+
+private class IndexedObservationProbe(val trace: MutableList<String>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("iterator")
+        return object : Iterator<Int> {
+            var pulls = 0
+            override fun hasNext(): Boolean {
+                trace.add("hasNext")
+                return pulls < 4
+            }
+            override fun next(): Int {
+                pulls++
+                trace.add("next:" + pulls)
+                if (pulls == 1) throw IllegalStateException("source")
+                if (pulls > 4) throw NoSuchElementException()
+                return pulls
+            }
+        }
+    }
+}
+
+private fun caseIndexedObservationRetries() {
+    val trace = mutableListOf<String>()
+    val observed = IndexedObservationProbe(trace).onEachIndexed { index, value ->
+        trace.add("action:" + index + ":" + value)
+        if (value == 2) throw IllegalArgumentException("action")
+    }
+    println(trace.joinToString())
+    repeat(2) {
+        val iterator = observed.iterator()
+        println(iterator.hasNext())
+        repeat(5) {
+            try { println(iterator.next()) }
+            catch (e: IllegalStateException) { println(e.message) }
+            catch (e: IllegalArgumentException) { println(e.message) }
+            catch (e: NoSuchElementException) { println("exhausted") }
+        }
+        println(iterator.hasNext())
+        println(trace.joinToString())
+        trace.clear()
+    }
+}
+
 private fun caseSequenceMapTakeLazy() {
     val result = sequenceOf(1, 2, 3, 4, 5)
         .map { edgeSequenceMapTakeLazyCounter++; it * 2 }
@@ -3850,6 +5958,69 @@ private fun caseSequenceMapTakeLazy() {
         .toList()
     println(result)
     println(edgeSequenceMapTakeLazyCounter)
+}
+
+
+private class ZipDirectProbe(
+    val label: String, val count: Int, val trace: MutableList<String>,
+    val failProbe: Boolean = false
+) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add(label + "I")
+        return object : Iterator<Int> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add(label + "H")
+                if (failProbe) throw IllegalStateException("probe")
+                return index < count
+            }
+            override fun next(): Int {
+                trace.add(label + "N")
+                if (index >= count) throw NoSuchElementException()
+                index++
+                return index
+            }
+        }
+    }
+}
+
+private fun caseZipDirectNext() {
+    for (transformed in listOf(false, true)) {
+        for (lengths in listOf(Pair(2, 1), Pair(0, 2), Pair(2, 0))) {
+            val trace = mutableListOf<String>()
+            val left = ZipDirectProbe("L", lengths.first, trace)
+            val right = ZipDirectProbe("R", lengths.second, trace)
+            val iterator = if (transformed) {
+                left.zip(right) { a, b -> trace.add("T"); Pair(a, b) }.iterator()
+            } else left.zip(right).iterator()
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            repeat(3) {
+                try { println(iterator.next()) }
+                catch (e: NoSuchElementException) { println("exhausted") }
+            }
+            println(trace.joinToString())
+        }
+        val directTrace = mutableListOf<String>()
+        val probeLeft = ZipDirectProbe("L", 1, directTrace, true)
+        val probeRight = ZipDirectProbe("R", 1, directTrace, true)
+        val direct = if (transformed) {
+            probeLeft.zip(probeRight) { a, b -> directTrace.add("T"); Pair(a, b) }.iterator()
+        } else probeLeft.zip(probeRight).iterator()
+        try { println(direct.next()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(directTrace.joinToString())
+    }
+    val trace = mutableListOf<String>()
+    val throwing = ZipDirectProbe("L", 2, trace).zip(ZipDirectProbe("R", 2, trace)) { a, b ->
+        trace.add("T")
+        if (a == 1) throw IllegalStateException("transform")
+        a + b
+    }.iterator()
+    try { println(throwing.next()) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(throwing.next())
+    println(trace.joinToString())
 }
 
 private class MaterializationFailureSequence : Sequence<Pair<Int, Int>> {
@@ -3860,6 +6031,67 @@ private class MaterializationFailureSequence : Sequence<Pair<Int, Int>> {
             advances++
             if (advances > 1) throw IllegalStateException("sequence materialization")
             return Pair(7, 9)
+        }
+    }
+}
+
+private fun caseChunkedTransformObservedCursor() {
+    for (size in listOf(1, 2, 4)) {
+        for (mode in listOf("normal", "empty", "alternate", "acquire", "initial-probe", "later-probe", "pull", "transform")) {
+            val trace = mutableListOf<String>()
+            val source = object : Sequence<Int?> {
+                override fun iterator(): Iterator<Int?> {
+                    trace.add("source")
+                    if (mode == "acquire") throw IllegalStateException("acquire")
+                    return object : Iterator<Int?> {
+                        var position = 0
+                        var probes = 0
+                        override fun hasNext(): Boolean {
+                            probes++
+                            trace.add("has:" + position + ":" + probes)
+                            if (mode == "initial-probe" && probes == 1 ||
+                                mode == "later-probe" && probes == 3) {
+                                throw IllegalStateException("probe")
+                            }
+                            if (mode == "empty") return false
+                            if (mode == "alternate") return position < 3 && probes % 2 != 0
+                            return position < 3
+                        }
+                        override fun next(): Int? {
+                            val current = position++
+                            trace.add("next:" + current)
+                            if (mode == "pull" && current == 1) throw IllegalStateException("pull")
+                            if (current >= 3) throw NoSuchElementException()
+                            return if (current % 2 == 0) null else current
+                        }
+                    }
+                }
+            }
+            var callbacks = 0
+            val selected = source.chunked(size) { chunk ->
+                callbacks++
+                trace.add("transform:" + callbacks + ":" + chunk.joinToString())
+                if (mode == "transform" && callbacks == 1) throw IllegalStateException("transform")
+                if (callbacks % 2 == 0) null else chunk.size
+            }
+            trace.add("selected")
+            try {
+                val cursor = selected.iterator()
+                trace.add("created")
+                for (op in "hhnhnnhhhnhnnh") {
+                    try {
+                        if (op == 'h') trace.add("has-result:" + cursor.hasNext())
+                        else trace.add("next-result:" + cursor.next())
+                    } catch (e: IllegalStateException) {
+                        trace.add("failure:" + e.message)
+                    } catch (e: NoSuchElementException) {
+                        trace.add("end")
+                    }
+                }
+            } catch (e: IllegalStateException) {
+                trace.add("creation:" + e.message)
+            }
+            println(trace.joinToString())
         }
     }
 }

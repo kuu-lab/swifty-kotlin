@@ -2,11 +2,15 @@ extension TypeSystem {
     func functionTypeWitness(from source: TypeID, compatibleWith target: TypeID) -> TypeID? {
         var visitedParameters: Set<SymbolID> = []
 
+        func compatibleWitness(_ candidate: TypeID) -> TypeID? {
+            let converted = functionArgumentConversionType(from: candidate, to: target) ?? candidate
+            return isSubtype(converted, target) ? candidate : nil
+        }
+
         func find(_ candidate: TypeID) -> TypeID? {
             switch kind(of: candidate) {
             case .functionType:
-                let converted = functionArgumentConversionType(from: candidate, to: target) ?? candidate
-                return isSubtype(converted, target) ? candidate : nil
+                return compatibleWitness(candidate)
 
             case let .intersection(parts):
                 for part in parts {
@@ -30,9 +34,7 @@ extension TypeSystem {
                 guard case let .functionType(targetFunction) = kind(of: target) else {
                     return nil
                 }
-                let arity = targetFunction.contextReceivers.count
-                    + (targetFunction.receiver == nil ? 0 : 1)
-                    + targetFunction.params.count
+                let arity = targetFunction.inputCount
                 let sourceFunction = nominalFunctionType(for: candidate)
                     ?? inheritedFunctionInterfaceClassType(
                         of: classType,
@@ -43,11 +45,7 @@ extension TypeSystem {
                     }
                 guard let sourceFunction else { return nil }
                 let sourceFunctionType = make(.functionType(sourceFunction))
-                let converted = functionArgumentConversionType(
-                    from: sourceFunctionType,
-                    to: target
-                ) ?? sourceFunctionType
-                return isSubtype(converted, target) ? sourceFunctionType : nil
+                return compatibleWitness(sourceFunctionType)
 
             default:
                 return nil

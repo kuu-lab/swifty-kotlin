@@ -72,7 +72,7 @@ public open class PrintWriter : Writer {
     }
 
     public fun checkError(): Boolean {
-        flush()
+        if (output != null) flush()
         return trouble
     }
 }

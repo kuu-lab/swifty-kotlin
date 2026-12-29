@@ -8,6 +8,89 @@ import RuntimeABI
 @Suite
 struct CollectionMarkerDeclarationTests {
     @Test
+    func syntheticIteratorMembersKeepSourceGatesAndCallableShapes() throws {
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        defer { BundledSyntheticStubRegistration.bundledIndex = previousIndex }
+        let rows: [(owner: String, member: String, canThrow: Bool, isOperator: Bool)] = [
+            ("Iterable", "iterator", true, true),
+            ("Iterator", "hasNext", false, true),
+            ("Iterator", "next", false, true),
+            ("MutableIterator", "remove", false, false),
+        ]
+        for bundled in [false, true] {
+            let phase = DataFlowSemaPhase()
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            types.symbolTable = symbols
+            let packagePath = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+            let keys = Set(rows.map {
+                BundledMemberKey(ownerFQName: packagePath + [interner.intern($0.owner)],
+                                 name: interner.intern($0.member), arity: 0)
+            })
+            BundledSyntheticStubRegistration.bundledIndex = bundled
+                ? BundledDeclarationIndex(keys: keys) : .empty
+            var previousIDs: [SymbolID] = []
+            for _ in 0 ..< 2 {
+                _ = phase.registerSyntheticIterableStub(
+                    symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: packagePath
+                )
+                var ids: [SymbolID] = []
+                for row in rows {
+                    let ownerPath = packagePath + [interner.intern(row.owner)]
+                    let owner = try #require(symbols.lookupNominal(fqName: ownerPath))
+                    let candidates = symbols.lookupAll(fqName: ownerPath + [interner.intern(row.member)])
+                    if bundled, row.member != "remove" {
+                        #expect(candidates.isEmpty)
+                        continue
+                    }
+                    try #require(candidates.count == 1)
+                    let member = try #require(candidates.first)
+                    let binder = try #require(types.nominalTypeParameterSymbols(for: owner).first)
+                    let binderType = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+                    let ownerType = types.make(.classType(ClassType(
+                        classSymbol: owner, args: [.out(binderType)], nullability: .nonNull
+                    )))
+                    let result: TypeID
+                    switch row.member {
+                    case "iterator":
+                        let iterator = try #require(symbols.lookupNominal(fqName: packagePath + [interner.intern("Iterator")]))
+                        result = types.make(.classType(ClassType(
+                            classSymbol: iterator, args: [.out(binderType)], nullability: .nonNull
+                        )))
+                    case "hasNext": result = types.booleanType
+                    case "next": result = binderType
+                    default: result = types.unitType
+                    }
+                    let info = try #require(symbols.symbol(member))
+                    let signature = try #require(symbols.functionSignature(for: member))
+                    let expectedFlags: SymbolFlags = row.isOperator ? [.synthetic, .operatorFunction] : [.synthetic]
+                    #expect(info.flags == expectedFlags)
+                    #expect(info.visibility == .public)
+                    #expect(symbols.parentSymbol(for: member) == owner)
+                    #expect(signature.receiverType == ownerType)
+                    #expect(signature.parameterTypes.isEmpty)
+                    #expect(signature.returnType == result)
+                    #expect(signature.canThrow == row.canThrow)
+                    #expect(signature.typeParameterSymbols == [binder])
+                    #expect(signature.classTypeParameterCount == 1)
+                    let propertyType = types.make(.functionType(FunctionType(
+                        params: [], returnType: result, isSuspend: false, nullability: .nonNull
+                    )))
+                    #expect(symbols.propertyType(for: member) == propertyType)
+                    #expect((symbols.externalLinkName(for: member) != nil) == row.isOperator)
+                    ids.append(member)
+                }
+                #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
+                if !previousIDs.isEmpty {
+                    #expect(ids == previousIDs)
+                }
+                previousIDs = ids
+            }
+        }
+    }
+
+    @Test
     func abstractCollectionFamilyRequiresTheFullNativeSourceClosure() {
         for (sourceCount, isJVMTarget) in [(0, false), (1, false), (3, false), (4, false), (4, true)] {
             let symbols = SymbolTable()
@@ -27,6 +110,44 @@ struct CollectionMarkerDeclarationTests {
             for name in ["Collection", "MutableCollection", "List", "MutableList"] {
                 #expect(symbols.lookupNominal(fqName: pkg + [interner.intern(name)]) != nil)
             }
+        }
+    }
+
+    @Test
+    func iterableClassificationKeepsExactNominalAndRangePoliciesDistinct() {
+        let fixture = makeTypeCheckFixture()
+        let types = fixture.types
+        let classifier = ReceiverClassifier(sema: fixture.sema, interner: fixture.interner)
+        func nominal(_ name: String, fqName: [String]) -> (SymbolID, TypeID) {
+            let symbol = fixture.symbols.define(
+                kind: .interface, name: fixture.interner.intern(name),
+                fqName: fqName.map(fixture.interner.intern), declSite: nil, visibility: .public
+            )
+            return (symbol, types.make(.classType(ClassType(classSymbol: symbol))))
+        }
+        let iterable = nominal("Iterable", fqName: ["kotlin", "collections", "Iterable"])
+        let shadow = nominal("Iterable", fqName: ["shadow", "Iterable"])
+        let derived = nominal("Derived", fqName: ["shadow", "Derived"])
+        let stdlibRange = nominal("IntRange", fqName: ["kotlin", "ranges", "IntRange"])
+        let shadowRange = nominal("IntRange", fqName: ["shadow", "IntRange"])
+        let unqualifiedRange = nominal("IntRange", fqName: [])
+        for subtype in [derived, stdlibRange, shadowRange, unqualifiedRange] {
+            types.setNominalDirectSupertypes([iterable.0], for: subtype.0)
+        }
+
+        let cases: [(TypeID, Bool, Bool, Bool)] = [
+            (iterable.1, true, true, true),
+            (shadow.1, false, false, false),
+            (derived.1, false, true, true),
+            (stdlibRange.1, false, true, false),
+            (shadowRange.1, false, true, true),
+            (unqualifiedRange.1, false, true, false),
+            (types.intType, false, false, false),
+        ]
+        for (type, exact, nominal, iterableLike) in cases {
+            #expect(classifier.isExactIterableType(type) == exact)
+            #expect(classifier.isNominalIterableType(type) == nominal)
+            #expect(classifier.isIterableLikeType(type) == iterableLike)
         }
     }
 

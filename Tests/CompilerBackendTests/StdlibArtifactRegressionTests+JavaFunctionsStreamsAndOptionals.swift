@@ -15,7 +15,7 @@ extension StdlibArtifactRegressionTests {
             outputPath: artifactDirectory.appendingPathComponent("KSwiftKStdlib").path
         )
         let source = try diffCaseSource("java_util_function_stream_optionals.kt", file: #filePath)
-        let expected = "6\ntrue\n7\n6\npair:9\n2\n2,4,6\n6\n6\n6\n5\n2,3,4\n2,4,6\nvalue\n5\n9\n5\n8\n2.5\n"
+        let expected = "6\ntrue\n7\n6\npair:9\n2\n2,4,6\n6\n6\n6\n5\n2,3,4\n2,4,6\nvalue\n5\n9\n5\n8\n2.5\noptional-int:I-2147483648,E,I-1,E,I0,E,I1,E,I2147483647,E,\noptional-long:L-9223372036854775808,E,L-1,E,L0,E,L1,E,L9223372036854775807,E,\noptional-double:D-0.0,E,D0.0,E,D2.5,E,DNaN,E,DInfinity,E,\noptional-errors:int:empty:long:empty:double:empty:0\n"
 
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory

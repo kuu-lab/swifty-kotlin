@@ -17,25 +17,23 @@ private fun buildStringFromCharRange(chars: List<Char>, startIndex: Int, endInde
 }
 
 public fun String.substring(startIndex: Int): String {
-    val chars = this.toString().toList()
-    val length = chars.size
+    val length = this.length
     if (startIndex < 0 || startIndex > length) {
         throw java.lang.StringIndexOutOfBoundsException(
             "Range [$startIndex, $length) out of bounds for length $length"
         )
     }
-    return buildStringFromCharRange(chars, startIndex, length)
+    return StringBuilder().appendRange(this, startIndex, length).toString()
 }
 
 public fun String.substring(startIndex: Int, endIndex: Int): String {
-    val chars = this.toString().toList()
-    val length = chars.size
+    val length = this.length
     if (startIndex < 0 || endIndex > length || startIndex > endIndex) {
         throw java.lang.StringIndexOutOfBoundsException(
             "Range [$startIndex, $endIndex) out of bounds for length $length"
         )
     }
-    return buildStringFromCharRange(chars, startIndex, endIndex)
+    return StringBuilder().appendRange(this, startIndex, endIndex).toString()
 }
 
 @kotlin.internal.InlineOnly
@@ -66,6 +64,7 @@ public fun String.slice(indices: IntRange): String {
 }
 
 public fun String.slice(indices: Iterable<Int>): String {
+    if (indices is Collection<*> && indices.size == 0) return ""
     val chars = this.toString().toList()
     val length = chars.size
     val sb = StringBuilder()
@@ -125,26 +124,8 @@ public fun String.removeRange(startIndex: Int, endIndex: Int): String {
 public fun String.removeRange(range: IntRange): String =
     this.removeRange(range.first, range.last + 1)
 
-public fun String.replaceRange(startIndex: Int, endIndex: Int, replacement: CharSequence): String {
-    // JVM appends through StringBuilder(CharSequence, start, end): the reversed
-    // range check runs first, then the start bound, then the end bound.
-    if (endIndex < startIndex) {
-        throw IndexOutOfBoundsException("End index ($endIndex) is less than start index ($startIndex).")
-    }
-    val chars = this.toString().toList()
-    val length = chars.size
-    if (startIndex < 0 || startIndex > length) {
-        throw IndexOutOfBoundsException("Range [0, $startIndex) out of bounds for length $length")
-    }
-    if (endIndex > length) {
-        throw IndexOutOfBoundsException("Range [$endIndex, $length) out of bounds for length $length")
-    }
-    val sb = StringBuilder()
-    sb.append(buildStringFromCharRange(chars, 0, startIndex))
-    sb.append(replacement.toString())
-    sb.append(buildStringFromCharRange(chars, endIndex, length))
-    return sb.toString()
-}
+public fun String.replaceRange(startIndex: Int, endIndex: Int, replacement: CharSequence): String =
+    (this as CharSequence).replaceRange(startIndex, endIndex, replacement).toString()
 
 public fun String.replaceRange(range: IntRange, replacement: CharSequence): String =
     this.replaceRange(range.first, range.last + 1, replacement)

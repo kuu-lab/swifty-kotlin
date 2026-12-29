@@ -173,18 +173,7 @@ extension BuildASTPhase.ExpressionParser {
         default:
             isScalarMutation = false
         }
-        let isIndexedMutation: Bool = {
-            guard case let .indexedAssign(_, _, valueExpr, _) = astArena.expr(mutation),
-                  case let .memberCall(_, callee, typeArgs, args, _) = astArena.expr(valueExpr),
-                  typeArgs.isEmpty,
-                  args.isEmpty,
-                  astArena.isExplicitCall(valueExpr)
-            else {
-                return false
-            }
-            let name = interner.resolve(callee)
-            return name == "inc" || name == "dec"
-        }()
+        let isIndexedMutation = isIndexedIncDec(mutation)
         guard isScalarMutation || isIndexedMutation else {
             if let diagnosticsCheckpoint {
                 diagnostics?.rollback(to: diagnosticsCheckpoint)
@@ -205,6 +194,19 @@ extension BuildASTPhase.ExpressionParser {
             }
             return nil
         }
+    }
+
+    func isIndexedIncDec(_ mutation: ExprID) -> Bool {
+        guard case let .indexedAssign(_, _, valueExpr, _) = astArena.expr(mutation),
+              case let .memberCall(_, callee, typeArgs, args, _) = astArena.expr(valueExpr),
+              typeArgs.isEmpty,
+              args.isEmpty,
+              astArena.isExplicitCall(valueExpr)
+        else {
+            return false
+        }
+        let name = interner.resolve(callee)
+        return name == "inc" || name == "dec"
     }
 
     private func classifyStatementRangeToken(_ kind: TokenKind) -> UInt64 {
@@ -243,30 +245,7 @@ extension BuildASTPhase.ExpressionParser {
     /// zero-depth points, so every prefix-sensitive sub-check sees the same
     /// effective state.
     private func leanStatementRanges(_ tokens: [Token]) -> [(Int, Int)]? {
-        func hasLeadingNewline(_ token: Token) -> Bool {
-            token.leadingTrivia.contains { piece in
-                if case .newline = piece { return true }
-                return false
-            }
-        }
-        var input: [UInt64] = [UInt64(tokens.count)]
-        input.reserveCapacity(1 + tokens.count)
-        for (idx, token) in tokens.enumerated() {
-            var word = classifyStatementRangeToken(token.kind)
-            if hasLeadingNewline(token) {
-                word += 256
-                if idx > 0,
-                   BuildASTPhase.isContinuationBoundary(
-                       previousTail: tokens[0 ... (idx - 1)],
-                       nextHead: tokens[idx...],
-                       diagnostics: diagnostics
-                   )
-                {
-                    word += 512
-                }
-            }
-            input.append(word)
-        }
+        let input = BuildASTPhase.statementScanInput(tokens, diagnostics: diagnostics, classify: classifyStatementRangeToken)
         return LeanParser.lambdaBodyRangesScan(input)
     }
 
@@ -320,6 +299,11 @@ extension BuildASTPhase.ExpressionParser {
                 }
                 return expression
             },
+            diagnostics: self.diagnostics
+        )
+        guard let declaration = BuildASTPhase.LocalStatementCore.parseLocalDeclaration(
+            from: tokens,
+            context: context,
             parseTypeReference: { typeTokens in
                 guard let first = typeTokens.first else {
                     return nil
@@ -352,11 +336,6 @@ extension BuildASTPhase.ExpressionParser {
                     return nil
                 }
             },
-            diagnostics: self.diagnostics
-        )
-        guard let declaration = BuildASTPhase.LocalStatementCore.parseLocalDeclaration(
-            from: tokens,
-            context: context,
             options: requiresCompleteInitializer ? .declaration : .blockExpression
         ) else {
             return nil
@@ -387,8 +366,6 @@ extension BuildASTPhase.ExpressionParser {
                 }
                 return expression
             },
-            parseTypeReference: { _ in nil },
-            resolveDeclarationName: { _, _ in nil },
             diagnostics: self.diagnostics
         )
         return BuildASTPhase.LocalStatementCore.parseLocalAssignment(
@@ -398,21 +375,18 @@ extension BuildASTPhase.ExpressionParser {
         )
     }
 
-    func skipBalancedParenthesisIfNeeded() {
-        guard matches(.symbol(.lParen)) else {
+    func skipBalanced(open: Symbol, close: Symbol) {
+        guard matches(.symbol(open)) else {
             return
         }
         _ = consume()
         var depth = 1
         while let token = current(), depth > 0 {
             _ = consume()
-            switch token.kind {
-            case .symbol(.lParen):
+            if token.kind == .symbol(open) {
                 depth += 1
-            case .symbol(.rParen):
+            } else if token.kind == .symbol(close) {
                 depth -= 1
-            default:
-                continue
             }
         }
     }

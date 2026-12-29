@@ -52,6 +52,8 @@ public class EnumSet<E : Enum<E>> private constructor(
 
     override fun iterator(): MutableIterator<E> = EnumSetIterator(elements, ArrayList<E>(elements))
 
+    public fun clone(): EnumSet<E> = EnumSet.copyOf<E>(this)
+
     public companion object {
         public fun <E : Enum<E>> noneOf(elementType: Class<E>?): EnumSet<E> {
             if (elementType == null) throw NullPointerException()
@@ -81,8 +83,10 @@ public class EnumSet<E : Enum<E>> private constructor(
             return result
         }
 
+        @Suppress("UNCHECKED_CAST")
         public fun <E : Enum<E>> copyOf(source: Collection<E>?): EnumSet<E> {
             val nonNullSource = source ?: throw NullPointerException()
+            if (nonNullSource is EnumSet<*>) return copyOf<E>(nonNullSource as EnumSet<E>)
             val iterator = nonNullSource.iterator()
             if (!iterator.hasNext()) throw IllegalArgumentException("Collection is empty")
             val first = iterator.next()

@@ -224,6 +224,12 @@ struct CodegenBackendThrowablePrintStackTraceTests {
             println("BEGIN")
             println(outer.stackTraceToString())
             println("END")
+            println(StackTraceElement("n.Native", "run", "N.java", -2))
+            println(StackTraceElement("n.Native", "run", null, -2))
+            println(StackTraceElement("n.Native", "run", "N.java", -3))
+            println(StackTraceElement("n.Native", "run", null, -1))
+            println(StackTraceElement("n.Native", "run", "N.java", 0))
+            println(StackTraceElement("n.Native", "run", null, 42))
         }
         """
         try withTemporaryFile(contents: source) { path in
@@ -264,6 +270,15 @@ struct CodegenBackendThrowablePrintStackTraceTests {
                 "Caused by: java.lang.IllegalArgumentException: outer-cause",
                 "\tat i.Top.z(I.kt:7)",
                 "\t... 2 more",
+            ])
+            #expect(Array(lines.dropFirst(end + 1)) == [
+                "n.Native.run(Native Method)",
+                "n.Native.run(Native Method)",
+                "n.Native.run(N.java)",
+                "n.Native.run(Unknown Source)",
+                "n.Native.run(N.java:0)",
+                "n.Native.run(Unknown Source)",
+                "",
             ])
         }
     }

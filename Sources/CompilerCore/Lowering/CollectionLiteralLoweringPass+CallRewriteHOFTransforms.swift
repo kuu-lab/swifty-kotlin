@@ -214,23 +214,17 @@ extension CollectionLiteralLoweringSupport {
     case .zipWithNextTransform: bridge = lookup.kkListZipWithNextTransformBridgeName
     case .none: return false
     }
-    let hofResult = module.arena.appendTemporary(type: nil)
-    loweredBody.append(.call(
+    appendCallWithTrackedResult(
         callee: bridge,
         arguments: bridgeArguments,
-        result: hofResult,
+        result: rewritePlan.copiesResult ? result : nil,
         canThrow: rewritePlan.canThrow,
-        thrownResult: rewritePlan.forwardsThrownResult ? thrownResult : nil
-    ))
-    if let result {
-        if rewritePlan.tracksListResult {
-            state.listExprIDs.insert(result.rawValue)
-            state.listExprIDs.insert(hofResult.rawValue)
-        }
-        if rewritePlan.copiesResult {
-            loweredBody.append(.copy(from: hofResult, to: result))
-        }
-    }
+        thrownResult: rewritePlan.forwardsThrownResult ? thrownResult : nil,
+        trackedAs: rewritePlan.tracksListResult ? .list : nil,
+        module: module,
+        state: &state,
+        loweredBody: &loweredBody
+    )
     return true
     }
 }

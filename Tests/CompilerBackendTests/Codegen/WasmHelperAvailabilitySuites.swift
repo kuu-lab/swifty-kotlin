@@ -104,6 +104,18 @@ struct WasmUnavailableHelperDiagnosticTests {
         let entry = SymbolID(rawValue: 1)
         let value = arena.appendExpr(.unit)
         let missing = interner.intern("kk_missing_diagnostic_probe")
+        // Existing nonthrowing, two-word RuntimeABI bridges must not be stubs.
+        let extrema = ["kk_min_float", "kk_max_float", "kk_min_double", "kk_max_double"]
+        var extremaCalls: [KIRInstruction] = []
+        for name in extrema {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            #expect(!spec.isThrowing)
+            #expect(spec.parameters.count == 2)
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(spec.name, argumentCount: 2))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(spec.name, argumentCount: 1))
+            extremaCalls.append(.call(callee: interner.intern(spec.name),
+                                      arguments: [value, value], result: nil, canThrow: false))
+        }
         let function = KIRFunction(
             symbol: entry, name: interner.intern("main"), params: [], returnType: TypeID(rawValue: 0),
             body: [
@@ -115,8 +127,7 @@ struct WasmUnavailableHelperDiagnosticTests {
                       arguments: [value], result: nil, canThrow: false),
                 .call(callee: interner.intern("__kk_io_fs_close"), arguments: [], result: nil, canThrow: false),
                 .call(callee: interner.intern("__kk_wasm_noop"), arguments: [], result: nil, canThrow: false),
-                .returnUnit,
-            ],
+            ] + extremaCalls + [.returnUnit],
             isSuspend: false, isInline: false
         )
         let decl = arena.appendDecl(.function(function))
@@ -157,12 +168,32 @@ struct WasmUnavailableHelperDiagnosticTests {
                 kir: KIRModule(files: [], arena: KIRArena()), interner: StringInterner(),
                 symbols: nil, types: nil, isWASI: target.isWASI, target: target
             )
-            let index = context.emittedHelperIndex(for: "__kk_io_fs_close", argumentCount: 1)
-            #expect(context.emittedHelperIndex(for: "__kk_io_fs_close", argumentCount: 1) == index)
-            #expect(context.unresolvedCallees == [
-                WasmStubRecord(callee: "__kk_io_fs_close", argumentCount: 1, target: target,
-                               reason: target.isWASI ? .hostImportUnavailable : .targetUnavailable),
-            ])
+            let absentHost: WasmStubReason = target.isWASI ? .hostImportUnavailable : .targetUnavailable
+            let clockBridges = WasmRuntimeHelpers.wasiClockBridgeArities.sorted { $0.key < $1.key }
+                .map { ($0.key, $0.value) }
+            let missingImports = clockBridges + [
+                (WasmRuntimeHelpers.wasiRandomSeedBridge, 0),
+                (WasmRuntimeHelpers.wasiCloseBridge, 1),
+                (WasmRuntimeHelpers.wasiReadBridge, 4),
+            ]
+            var expected: [WasmStubRecord] = []
+            func expectStub(_ name: String, _ arity: Int, _ reason: WasmStubReason) {
+                let index = context.emittedHelperIndex(for: name, argumentCount: arity)
+                #expect(context.emittedHelperIndex(for: name, argumentCount: arity) == index)
+                expected.append(WasmStubRecord(callee: name, argumentCount: arity, target: target, reason: reason))
+            }
+            for (name, arity) in missingImports {
+                expectStub(name, arity, absentHost)
+                expectStub(name, arity + 1, .invalidArity)
+            }
+            for name in WasmRuntimeHelpers.instantAccessorOffsets.keys.sorted() {
+                expectStub(name, 2, .invalidArity)
+            }
+            expectStub(WasmRuntimeHelpers.wasiWriteBridge, 3, .invalidArity)
+            if !target.isWASI {
+                expectStub(WasmRuntimeHelpers.wasiWriteBridge, 4, .targetUnavailable)
+            }
+            #expect(context.unresolvedCallees == expected)
         }
     }
 

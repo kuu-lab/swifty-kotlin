@@ -72,6 +72,30 @@ struct MethodIdentityTests {
     }
 
     @Test
+    func overrideSignatureIdentityIgnoresReturnTypeButNotParameters() {
+        let (_, symbols, types, interner) = makeSemaModule()
+        func member(_ ownerName: String, result: TypeID, parameter: TypeID) -> (SymbolID, SymbolID) {
+            let name = interner.intern(ownerName)
+            let owner = symbols.define(kind: .class, name: name, fqName: [name], declSite: nil, visibility: .public)
+            let f = interner.intern("f")
+            let function = symbols.define(kind: .function, name: f, fqName: [name, f], declSite: nil, visibility: .public)
+            symbols.setParentSymbol(owner, for: function)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [parameter], returnType: result), for: function)
+            return (owner, function)
+        }
+        let (_, parent) = member("Parent", result: types.intType, parameter: types.intType)
+        let (owner, child) = member("Child", result: types.stringType, parameter: types.intType)
+        let (otherOwner, other) = member("Other", result: types.stringType, parameter: types.stringType)
+        let phase = DataFlowSemaPhase()
+        #expect(phase.overrideFunctionSignatureMatches(
+            childMember: child, parentMember: parent, childOwner: owner, symbols: symbols, types: types
+        ))
+        #expect(!phase.overrideFunctionSignatureMatches(
+            childMember: other, parentMember: parent, childOwner: otherOwner, symbols: symbols, types: types
+        ))
+    }
+
+    @Test
     func comparesFunctionChildrenInTheirOwnRoles() {
         let types = TypeSystem()
         let unit = types.unitType
@@ -336,6 +360,31 @@ struct VtableOverrideMatchingTests {
 
         #expect(inherited.count == 2)
         #expect(symbols.nominalLayout(for: named)?.vtableSlots[overriding] == slot)
+
+        let types = sema.types
+        for method in inherited {
+            let source = try #require(symbols.functionSignature(for: method))
+            #expect(methodUpperBoundsMatch(
+                source: source, target: target, sourceOwner: base, targetOwner: named, types: types
+            ) == (method == matching))
+            #expect(alignedMethodParameterTypes(
+                source: source, target: target, sourceOwner: base, instanceOwner: named, types: types
+            ) == target.parameterTypes)
+            let projectionOwner = SymbolID(rawValue: 100_000)
+            let sourceType = try #require(source.parameterTypes.first)
+            let targetType = try #require(target.parameterTypes.first)
+            func projected(_ type: TypeID) -> TypeID {
+                types.make(.classType(ClassType(classSymbol: projectionOwner, args: [.out(type), .star])))
+            }
+            #expect(alignedMethodParameterTypes(
+                source: source, target: target, sourceOwner: base, instanceOwner: named, types: types,
+                parameterTypes: [projected(sourceType), types.intType]
+            ) == [projected(targetType), types.intType])
+            #expect(alignedMethodParameterTypes(
+                source: source, target: target, sourceOwner: base, instanceOwner: named, types: types,
+                parameterTypes: []
+            ).isEmpty)
+        }
     }
 }
 #endif

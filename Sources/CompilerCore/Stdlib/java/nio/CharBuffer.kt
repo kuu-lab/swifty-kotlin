@@ -117,7 +117,10 @@ public class CharBuffer private constructor(
 
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
         if (startIndex < 0 || endIndex < startIndex || endIndex > remaining()) throw IndexOutOfBoundsException()
-        return String(chars, start + currentPosition + startIndex, endIndex - startIndex)
+        val result = CharBuffer(chars, start, extent, readOnly)
+        result.currentPosition = currentPosition + startIndex
+        result.currentLimit = currentPosition + endIndex
+        return result
     }
 
     override fun toString(): String = String(chars, start + currentPosition, remaining())

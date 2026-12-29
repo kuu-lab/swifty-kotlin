@@ -230,30 +230,25 @@ final class LambdaLowerer {
             driver.ctx.syntheticLambdaSymbol(for: exprID)
         }
 
-        let hasReceiverParam = functionType?.receiver != nil
-            && sema.bindings.coroutineScopeLambdaReceiverTypes[exprID] == nil
-        let needsClosureParam = sema.bindings.isCollectionHOFLambdaExpr(exprID) && !isSamConversion
         // A receiver lambda always takes its own receiver parameter, even when the
         // enclosing implicit receiver has a compatible type: `"a".run { "b".apply { this } }`
         // must see "b", and `this@run` must still reach "a".
-        let needsExplicitReceiver = hasReceiverParam
-        let effectiveParamCount: Int = {
-            let baseCount: Int = if params.isEmpty, let functionType, !functionType.params.isEmpty {
-                functionType.params.count
-            } else {
-                params.count
-            }
-            return baseCount + (needsExplicitReceiver ? 1 : 0)
-        }()
+        let hasReceiverParam = functionType?.receiver != nil
+            && sema.bindings.coroutineScopeLambdaReceiverTypes[exprID] == nil
+        let needsClosureParam = sema.bindings.isCollectionHOFLambdaExpr(exprID) && !isSamConversion
+        let valueParamCount: Int = if params.isEmpty, let functionType, !functionType.params.isEmpty {
+            functionType.params.count
+        } else {
+            params.count
+        }
         let contextParameterTypes = functionType?.contextReceivers ?? []
         let contextParameterCount = contextParameterTypes.count
 
         let lambdaParameterTypes: [TypeID] = {
             var types = contextParameterTypes
-            if needsExplicitReceiver, let receiverType = functionType?.receiver {
+            if hasReceiverParam, let receiverType = functionType?.receiver {
                 types.append(receiverType)
             }
-            let valueParamCount = effectiveParamCount - (needsExplicitReceiver ? 1 : 0)
             for index in 0 ..< valueParamCount {
                 if let functionType, index < functionType.params.count {
                     types.append(functionType.params[index])
@@ -278,7 +273,7 @@ final class LambdaLowerer {
 
         let captureSymbols = computeCaptureSymbolsForLambda(
             lambdaExprID: exprID,
-            lambdaParamCount: effectiveParamCount + contextParameterCount,
+            lambdaParamCount: lambdaParameterTypes.count,
             lambdaBodyExprID: bodyExpr,
             ast: ast,
             sema: sema,
@@ -293,7 +288,7 @@ final class LambdaLowerer {
                 params: params,
                 bodyExpr: bodyExpr,
                 allowsNonLocalReturn: allowsNonLocalReturn,
-                hasExplicitReceiverParam: needsExplicitReceiver,
+                hasExplicitReceiverParam: hasReceiverParam,
                 lambdaParameterTypes: lambdaParameterTypes,
                 lambdaReturnType: lambdaReturnType,
                 substitutedReturnType: substitutedReturnType,
@@ -355,7 +350,7 @@ final class LambdaLowerer {
         }
         let usesClosureRawCapture = needsClosureParam && captureBindings.count == 1
         let usesClosureObjectCapture = needsClosureParam && captureBindings.count >= 2
-        let functionCaptureBindings = (usesClosureRawCapture || usesClosureObjectCapture) ? [] : captureBindings
+        let functionCaptureBindings = needsClosureParam ? [] : captureBindings
 
         let scopeSnapshot = driver.ctx.saveScope()
         let savedReceiverSymbol = scopeSnapshot.currentImplicitReceiverSymbol
@@ -378,7 +373,7 @@ final class LambdaLowerer {
                 // lambda has no receiver of its own; a `SequenceScope.() -> Unit`-style
                 // receiver lambda must keep its receiver param innermost so member
                 // calls like `yield` dispatch on it.
-                if !needsExplicitReceiver {
+                if !hasReceiverParam {
                     driver.ctx.setImplicitReceiver(symbol: receiverSymbol, exprID: value)
                 }
                 driver.ctx.setLocalDeclaredType(capture.declaredType, for: receiverSymbol)
@@ -412,7 +407,7 @@ final class LambdaLowerer {
             }
             driver.ctx.setLocalValue(normalizedParamExpr, for: lambdaParam.symbol)
             let receiverParamIndex = (needsClosureParam ? 1 : 0) + contextParameterCount
-            if needsExplicitReceiver, paramIndex == receiverParamIndex {
+            if hasReceiverParam, paramIndex == receiverParamIndex {
                 driver.ctx.setImplicitReceiver(symbol: lambdaParam.symbol, exprID: normalizedParamExpr)
             }
         }
@@ -470,7 +465,7 @@ final class LambdaLowerer {
         // captured enclosing `this`. Re-assert the receiver parameter here so
         // e.g. `iterator { yield(w) }` dispatches `yield` on the
         // SequenceScope parameter rather than the captured class instance.
-        if needsExplicitReceiver {
+        if hasReceiverParam {
             let receiverParam = lambdaParameters[(needsClosureParam ? 1 : 0) + contextParameterCount]
             if let receiverValue = driver.ctx.localValue(for: receiverParam.symbol) {
                 driver.ctx.setImplicitReceiver(symbol: receiverParam.symbol, exprID: receiverValue)
@@ -484,53 +479,23 @@ final class LambdaLowerer {
             params
         }
         let valueParamStart = (needsClosureParam ? 1 : 0) + contextParameterCount
-            + (needsExplicitReceiver ? 1 : 0)
+            + (hasReceiverParam ? 1 : 0)
         for (i, paramName) in effectiveParamNames.enumerated() where valueParamStart + i < lambdaParameters.count {
             driver.ctx.registerLambdaParam(symbol: lambdaParameters[valueParamStart + i].symbol, forName: paramName)
         }
 
-        let contextReceiverValues: [KIRLoweringContext.ContextReceiverValue] = contextParameterTypes
-            .enumerated()
-            .compactMap { index, type in
-                let parameterIndex = (needsClosureParam ? 1 : 0) + index
-                guard lambdaParameters.indices.contains(parameterIndex),
-                      let value = driver.ctx.localValue(for: lambdaParameters[parameterIndex].symbol)
-                else {
-                    return nil
-                }
-                return KIRLoweringContext.ContextReceiverValue(type: type, exprID: value)
-            }
-        let loweredBody = driver.ctx.withContextReceiverValues(contextReceiverValues) {
-            driver.ctx.withErasedLambdaReturnClaim(
-                returnsErasedGeneric ? erasedLambdaReturnClaim : nil
-            ) {
-                driver.lowerExpr(
-                    bodyExpr,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &lambdaBody
-                )
-            }
-        }
-        if !driver.controlFlowLowerer.isTerminatedExpr(loweredBody, arena: arena, sema: sema) {
-            let returnedBody = boxErasedReturnValue(
-                loweredBody,
-                returnType: substitutedReturnType,
-                returnsErasedGeneric: returnsErasedGeneric,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &lambdaBody
-            )
-            lambdaBody.append(.returnValue(returnedBody))
-        }
-        lambdaBody.append(.endBlock)
+        lowerLambdaBody(
+            bodyExpr: bodyExpr, lambdaParameters: lambdaParameters,
+            contextParameterTypes: contextParameterTypes, closureParamCount: needsClosureParam ? 1 : 0,
+            substitutedReturnType: substitutedReturnType, returnsErasedGeneric: returnsErasedGeneric,
+            erasedLambdaReturnClaim: erasedLambdaReturnClaim,
+            shared: .init(ast: ast, sema: sema, arena: arena, interner: interner,
+                          propertyConstantInitializers: propertyConstantInitializers),
+            lambdaBody: &lambdaBody
+        )
 
         let receiverFirstLauncherABI = sema.bindings.isCoroutineLauncherLambdaExpr(exprID)
-            && needsExplicitReceiver
+            && hasReceiverParam
         if receiverFirstLauncherABI {
             driver.ctx.receiverFirstLauncherLambdaSymbols.insert(lambdaSymbol)
         }
@@ -602,7 +567,7 @@ final class LambdaLowerer {
             )
         let lambdaValueExpr = arena.appendExpr(.symbolRef(lambdaSymbol), type: lambdaValueType)
         instructions.append(.constValue(result: lambdaValueExpr, value: .symbolRef(lambdaSymbol)))
-        let captureArgs = (usesClosureRawCapture || usesClosureObjectCapture) ? captureBindings.map(\.valueExpr) : functionCaptureBindings.map(\.valueExpr)
+        let captureArgs = captureBindings.map(\.valueExpr)
         driver.ctx.registerCallableValue(
             lambdaValueExpr,
             symbol: lambdaSymbol,
@@ -759,6 +724,56 @@ final class LambdaLowerer {
         }
     }
 
+    private func lowerLambdaBody(
+        bodyExpr: ExprID, lambdaParameters: [KIRParameter],
+        contextParameterTypes: [TypeID], closureParamCount: Int,
+        substitutedReturnType: TypeID, returnsErasedGeneric: Bool,
+        erasedLambdaReturnClaim: (declaredSymbol: SymbolID, substituted: TypeID)?,
+        shared: KIRLoweringSharedContext, lambdaBody: inout [KIRInstruction]
+    ) {
+        let (ast, sema, arena, interner) = (shared.ast, shared.sema, shared.arena, shared.interner)
+        let propertyConstantInitializers = shared.propertyConstantInitializers
+        let contextReceiverValues: [KIRLoweringContext.ContextReceiverValue] = contextParameterTypes
+            .enumerated()
+            .compactMap { index, type in
+                let parameterIndex = closureParamCount + index
+                guard lambdaParameters.indices.contains(parameterIndex),
+                      let value = driver.ctx.localValue(for: lambdaParameters[parameterIndex].symbol)
+                else {
+                    return nil
+                }
+                return KIRLoweringContext.ContextReceiverValue(type: type, exprID: value)
+            }
+        let loweredBody = driver.ctx.withContextReceiverValues(contextReceiverValues) {
+            driver.ctx.withErasedLambdaReturnClaim(
+                returnsErasedGeneric ? erasedLambdaReturnClaim : nil
+            ) {
+                driver.lowerExpr(
+                    bodyExpr,
+                    ast: ast,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    propertyConstantInitializers: propertyConstantInitializers,
+                    instructions: &lambdaBody
+                )
+            }
+        }
+        if !driver.controlFlowLowerer.isTerminatedExpr(loweredBody, arena: arena, sema: sema) {
+            let returnedBody = boxErasedReturnValue(
+                loweredBody,
+                returnType: substitutedReturnType,
+                returnsErasedGeneric: returnsErasedGeneric,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &lambdaBody
+            )
+            lambdaBody.append(.returnValue(returnedBody))
+        }
+        lambdaBody.append(.endBlock)
+    }
+
     private func lowerNonCapturingLambda(
         exprID: ExprID,
         params: [InternedString],
@@ -817,44 +832,15 @@ final class LambdaLowerer {
             driver.ctx.registerLambdaParam(symbol: lambdaParameters[valueParamStart + i].symbol, forName: paramName)
         }
 
-        let contextReceiverValues: [KIRLoweringContext.ContextReceiverValue] = contextParameterTypes
-            .enumerated()
-            .compactMap { index, type in
-                guard lambdaParameters.indices.contains(index),
-                      let value = driver.ctx.localValue(for: lambdaParameters[index].symbol)
-                else {
-                    return nil
-                }
-                return KIRLoweringContext.ContextReceiverValue(type: type, exprID: value)
-            }
-        let loweredBody = driver.ctx.withContextReceiverValues(contextReceiverValues) {
-            driver.ctx.withErasedLambdaReturnClaim(
-                returnsErasedGeneric ? erasedLambdaReturnClaim : nil
-            ) {
-                driver.lowerExpr(
-                    bodyExpr,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &lambdaBody
-                )
-            }
-        }
-        if !driver.controlFlowLowerer.isTerminatedExpr(loweredBody, arena: arena, sema: sema) {
-            let returnedBody = boxErasedReturnValue(
-                loweredBody,
-                returnType: substitutedReturnType,
-                returnsErasedGeneric: returnsErasedGeneric,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &lambdaBody
-            )
-            lambdaBody.append(.returnValue(returnedBody))
-        }
-        lambdaBody.append(.endBlock)
+        lowerLambdaBody(
+            bodyExpr: bodyExpr, lambdaParameters: lambdaParameters,
+            contextParameterTypes: contextParameterTypes, closureParamCount: 0,
+            substitutedReturnType: substitutedReturnType, returnsErasedGeneric: returnsErasedGeneric,
+            erasedLambdaReturnClaim: erasedLambdaReturnClaim,
+            shared: .init(ast: ast, sema: sema, arena: arena, interner: interner,
+                          propertyConstantInitializers: propertyConstantInitializers),
+            lambdaBody: &lambdaBody
+        )
 
         let effectiveIsSuspend = (functionType?.isSuspend ?? false)
             || lambdaBodyRequiresSuspend(lambdaBody, arena: arena, sema: sema, interner: interner)

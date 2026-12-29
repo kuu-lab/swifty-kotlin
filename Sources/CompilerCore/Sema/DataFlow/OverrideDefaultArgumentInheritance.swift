@@ -75,12 +75,10 @@ extension DataFlowSemaPhase {
 
         var queue = roots
         var enqueued: Set<SymbolID> = Set(roots)
-        var computed: Set<SymbolID> = []
         var cursor = 0
         while cursor < queue.count {
             let id = queue[cursor]
             cursor += 1
-            guard computed.insert(id).inserted else { continue }
             let index = intern(id)
             nodeHasDefault[index] = hasOwnDefault(id)
             nodeIsOverride[index] = symbols.symbol(id)?.flags.contains(.overrideMember) ?? false
@@ -101,12 +99,12 @@ extension DataFlowSemaPhase {
             isOverride: nodeIsOverride,
             candidates: candidateIndices
         )
-        let rootIndices = queue.isEmpty ? [] : roots.map { intern($0) }
+        let rootIndices = roots.map { intern($0) }
         let resolution = LeanOverrideDefaultProviderPlanner.authoritativeResolve(
             graph: graph, roots: rootIndices
         )
-        for (position, root) in roots.enumerated() {
-            guard position < resolution.count, let hit = resolution[position] else { continue }
+        for (root, hit) in zip(roots, resolution) {
+            guard let hit else { continue }
             resolvedBase[root] = nodeList[hit]
         }
 

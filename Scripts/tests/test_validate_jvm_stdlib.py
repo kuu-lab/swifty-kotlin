@@ -1,14 +1,190 @@
 #!/usr/bin/env python3
 """Regression controls for the JVM runtime linkage audit (requires a JDK)."""
+from jvm_mutf8_controls import ModifiedUtf8AuditTests
+
 import pathlib
+import struct
 import subprocess
+from jvm_duplicate_member_controls import DuplicateMemberDeclarationTests
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
 
 
+class DiscardedClassPayloadTests(unittest.TestCase):
+    def parser(self):
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+        try:
+            import validate_jvm_stdlib
+            return validate_jvm_stdlib
+        finally:
+            sys.path.pop(0)
+
+    def class_bytes(self, payload_size=2 * 1024 * 1024, code_size=60000, code_length_delta=0):
+        import struct
+
+        def utf(value):
+            raw = value.encode("ascii")
+            return struct.pack(">BH", 1, len(raw)) + raw
+
+        pool = (utf("kotlin/probe/Skip") + struct.pack(">BH", 7, 1)
+                + utf("java/lang/Object") + struct.pack(">BH", 7, 3)
+                + utf("IgnoredAttribute") + utf("Code") + utf("run") + utf("()V"))
+        code = bytes(code_size - 1) + bytes([0xb1])  # NOPs and return
+        code_body = struct.pack(">HHI", 0, 0, len(code)) + code + struct.pack(">HH", 0, 0)
+        method = struct.pack(">HHHHHI", 0x9, 7, 8, 1, 6, len(code_body) + code_length_delta) + code_body
+        return (struct.pack(">IHHH", 0xCAFEBABE, 0, 52, 9) + pool
+                + struct.pack(">HHHHHH", 0x21, 2, 4, 0, 0, 1) + method
+                + struct.pack(">HHI", 1, 5, payload_size) + bytes(payload_size))
+
+    def test_discarded_code_and_unknown_attribute_payload_not_sliced(self):
+        class ObservedBytes(bytes):
+            copied = 0
+
+            def __getitem__(self, key):
+                if isinstance(key, slice):
+                    size = len(range(*key.indices(len(self))))
+                    if size > 1024:
+                        self.copied += size
+                return super().__getitem__(key)
+
+        data = ObservedBytes(self.class_bytes())
+        info = self.parser().read_class(data)
+        self.assertEqual(info.name, "kotlin/probe/Skip")
+        self.assertEqual(info.methods, {("run", "()V")})
+        self.assertEqual(data.copied, 0)
+
+    def test_skip_bounds_and_malformed_attribute_behavior(self):
+        audit = self.parser()
+        reader = audit.Reader(b"abc")
+        for size in (-1, 4):
+            with self.assertRaisesRegex(ValueError, "Truncated class file"):
+                reader.skip(size)
+            self.assertEqual(reader.offset, 0)
+        reader.skip(2)
+        self.assertEqual(reader.take(1), b"c")
+        reader.skip(0)
+        self.assertEqual(reader.offset, 3)
+        with self.assertRaisesRegex(ValueError, "Truncated class file"):
+            reader.skip(1)
+        self.assertEqual(reader.offset, 3)
+
+        data = self.class_bytes(payload_size=40, code_size=20)
+        with self.assertRaisesRegex(ValueError, "Truncated class file"):
+            audit.read_class(data[:-1])
+        with self.assertRaisesRegex(ValueError, "Invalid attribute size"):
+            audit.read_class(self.class_bytes(payload_size=40, code_size=20, code_length_delta=-1))
+        with self.assertRaisesRegex(ValueError, "Trailing data after class file"):
+            audit.read_class(data + b"x")
+
+
 AUDIT = pathlib.Path(__file__).resolve().parents[1] / "validate_jvm_stdlib.py"
+
+
+class CompletedMemberLookupCacheTests(unittest.TestCase):
+    # Generate only the class-file structures the static audit reads. The
+    # fixture uses a local Object stand-in, not a JDK or executable product.
+    def class_bytes(self, name, parent, refs=(), methods=(), fields=()):
+        import struct
+
+        pool = []
+
+        def add(data):
+            pool.append(data)
+            return len(pool)
+
+        def utf(value):
+            raw = value.encode("ascii")
+            return add(struct.pack(">BH", 1, len(raw)) + raw)
+
+        def klass(value):
+            return add(struct.pack(">BH", 7, utf(value)))
+
+        def pair(name, descriptor):
+            return add(struct.pack(">BHH", 12, utf(name), utf(descriptor)))
+
+        this = klass(name)
+        superclass = klass(parent) if parent else 0
+        for tag, owner, name, descriptor in refs:
+            add(struct.pack(">BHH", tag, klass(owner), pair(name, descriptor)))
+
+        def declarations(items):
+            return struct.pack(">H", len(items)) + b"".join(
+                struct.pack(">HHHH", flag, utf(name), utf(descriptor), 0)
+                for flag, name, descriptor in items
+            )
+
+        field_data, method_data = declarations(fields), declarations(methods)
+        return (struct.pack(">IHHH", 0xCAFEBABE, 0, 52, len(pool) + 1)
+                + b"".join(pool) + struct.pack(">HHHH", 0x0021, this, superclass, 0)
+                + field_data + method_data + struct.pack(">H", 0))
+
+    def make_jar(self, path, count, present):
+        root, child, middle, leaf = ("kotlin/probe/" + name for name in ("Root", "Child", "Middle", "Leaf"))
+        with zipfile.ZipFile(path, "w") as artifact:
+            def add(name, parent, **kwargs):
+                artifact.writestr(name + ".class", self.class_bytes(name, parent, **kwargs))
+
+            add("java/lang/Object", None)
+            add(root, "java/lang/Object",
+                methods=[(0x109, "answer", "()I")] if present else [],
+                fields=[(0x9, "value", "I")] if present else [])
+            add(child, root)
+            add(middle, child)
+            add(leaf, middle)
+            for i in range(count):
+                add(f"kotlin/probe/C{i}", "java/lang/Object",
+                    refs=[(10, leaf, "answer", "()I"), (9, leaf, "value", "I")])
+
+    def observe(self, path):
+        import contextlib
+        import io
+        from unittest.mock import patch
+
+        sys.path.insert(0, str(AUDIT.parent))
+        try:
+            import validate_jvm_stdlib as audit
+        finally:
+            sys.path.pop(0)
+
+        calls = 0
+        def trace(frame, event, arg):
+            nonlocal calls
+            if event == "call" and frame.f_code.co_name == "contains" and frame.f_code.co_filename == str(AUDIT):
+                calls += 1
+
+        with patch.object(sys, "argv", [str(AUDIT), str(path)]), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            previous = sys.getprofile()
+            sys.setprofile(trace)
+            try:
+                failed = audit.main()
+            finally:
+                sys.setprofile(previous)
+        return failed, out.getvalue(), err.getvalue(), calls
+
+    def test_completed_hits_and_misses_reused_only_within_one_audit(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "fixture.jar"
+            count = 256
+            self.make_jar(path, count, present=True)
+            failed, out, err, calls = self.observe(path)
+            self.assertFalse(failed, err)
+            self.assertEqual(out, "Checked 261 classes and 512 member references; 0 unresolved references.\n")
+            self.assertEqual(calls, 8)
+
+            # Same path/owner identities but different class bytes: a second
+            # audit must not reuse completed results from the first.
+            count = 12
+            self.make_jar(path, count, present=False)
+            failed, out, err, calls = self.observe(path)
+            self.assertTrue(failed)
+            self.assertEqual(out, "Checked 17 classes and 24 member references; 24 unresolved references.\n")
+            self.assertEqual(calls, 10)
+            expected = sorted(f"kotlin/probe/C{i}: missing {suffix}" for i in range(count)
+                              for suffix in ("method kotlin/probe/Leaf.answer()I", "field kotlin/probe/Leaf.valueI"))
+            self.assertEqual(err.splitlines(), expected)
 
 
 class RuntimeLinkageAuditTests(unittest.TestCase):
@@ -390,6 +566,69 @@ public record RecordConsumer(@ComponentMarker String value) {}""")
         result = self.audit_artifacts(self.root, plain_jar)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("0 unresolved references", result.stdout)
+
+
+class DuplicateClassEntryTests(unittest.TestCase):
+    # These static-audit cases use a minimal JVM class-file structure and
+    # intentionally require no javac, java or javap.
+    entry = "kotlin/probe/Only.class"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        def utf8(value):
+            raw = value.encode("ascii")
+            return struct.pack(">BH", 1, len(raw)) + raw
+
+        self.class_bytes = (
+            struct.pack(">IHHH", 0xCAFEBABE, 0, 52, 5)
+            + utf8(self.entry[:-6]) + struct.pack(">BH", 7, 1)
+            + utf8("java/lang/Object") + struct.pack(">BH", 7, 3)
+            + struct.pack(">HHHHHHH", 0x0021, 2, 4, 0, 0, 0, 0)
+        )
+
+    def jar(self, name, entries):
+        path = self.root / name
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with zipfile.ZipFile(path, "w") as archive:
+                for entry, data in entries:
+                    archive.writestr(entry, data)
+        return path
+
+    def audit(self, *artifacts):
+        return subprocess.run([sys.executable, str(AUDIT), *map(str, artifacts)],
+                              capture_output=True, text=True)
+
+    def test_duplicate_class_entries_are_rejected_before_class_reads(self):
+        for first in (b"not a class", self.class_bytes):
+            with self.subTest(first=first):
+                artifact = self.jar("duplicate.jar", [
+                    (self.entry, first), (self.entry, self.class_bytes),
+                ])
+                result = self.audit(artifact)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("duplicate class entry " + repr(self.entry), result.stderr)
+                self.assertNotIn("unresolved references", result.stdout)
+
+    def test_unique_ignored_and_separate_artifacts_preserve_audit(self):
+        unique = self.jar("unique.jar", [(self.entry, self.class_bytes)])
+        ignored = self.jar("ignored.jar", [
+            (self.entry, self.class_bytes),
+            ("META-INF/versions/9/" + self.entry, b"ignored"),
+            ("META-INF/versions/9/" + self.entry, b"ignored"),
+            ("notes.txt", b"ignored"), ("notes.txt", b"ignored"),
+        ])
+        class_dir = self.root / "classes"
+        path = class_dir / self.entry
+        path.parent.mkdir(parents=True)
+        path.write_bytes(self.class_bytes)
+        for artifacts in ((unique,), (ignored,), (class_dir,), (unique, ignored), (class_dir, unique)):
+            with self.subTest(artifacts=artifacts):
+                result = self.audit(*artifacts)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Checked 1 classes and 0 member references; 0 unresolved references.", result.stdout)
 
 
 if __name__ == "__main__":

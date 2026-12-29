@@ -5,15 +5,101 @@ import Testing
 
 @Suite
 struct TypeCheckDelegateCoverageTests {
+    @Test func joinMemberFlowKeepsOnlyFactsPresentInEveryReachingBranch() {
+        let fixture = makeTypeCheckFixture()
+        let checker = fixture.driver.controlFlowChecker
+        let kept = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 11)])
+        let missingLater = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 12)])
+        let onlyLater = DataFlowReference(root: SymbolID(rawValue: 10), properties: [SymbolID(rawValue: 13)])
+        let stablePlatform = VariableFlowState(
+            possibleTypes: [fixture.types.intType], nullability: .platformType, isStable: true,
+            valueFacts: DataFlowValueFacts(possibleValues: [.boolean(true)])
+        )
+        let unstableNullable = VariableFlowState(
+            possibleTypes: [fixture.types.stringType], nullability: .nullable, isStable: false
+        )
+        var first: LocalBindings = [:]
+        first.memberFlow = [kept: stablePlatform, missingLater: stablePlatform]
+        var second: LocalBindings = [:]
+        second.memberFlow = [kept: unstableNullable, missingLater: unstableNullable, onlyLater: unstableNullable]
+        var third: LocalBindings = [:]
+        third.memberFlow = [kept: stablePlatform, onlyLater: stablePlatform]
+        let base = [onlyLater: stablePlatform]
+        #expect(checker.joinMemberFlow(from: [], base: base) == base)
+        #expect(checker.joinMemberFlow(from: [first], base: base) == first.memberFlow)
+        #expect(checker.joinMemberFlow(from: [first, second, third], base: base) == [
+            kept: VariableFlowState(
+                possibleTypes: [fixture.types.intType, fixture.types.stringType],
+                nullability: .nullable, isStable: false
+            ),
+        ])
+        #expect(checker.joinMemberFlow(from: [first, first], base: base)[kept] == VariableFlowState(
+            possibleTypes: [fixture.types.intType], nullability: .nonNull, isStable: true
+        ))
+    }
+
+    @Test func receiverCopyingKeepsExplicitNilAndGenericEnclosingLookup() throws {
+        let fixture = makeTypeCheckFixture()
+        let base = fixture.makeInferenceContext()
+        let markerName = fixture.interner.intern("Marker")
+        let marker = fixture.symbols.define(
+            kind: .annotationClass, name: markerName,
+            fqName: [fixture.interner.intern("sample"), markerName], declSite: nil, visibility: .public
+        )
+        fixture.symbols.setAnnotations([MetadataAnnotationRecord(annotationFQName: "kotlin.DslMarker")], for: marker)
+        base.scope.insert(marker)
+        let ownerName = fixture.interner.intern("GenericOwner")
+        let owner = fixture.symbols.define(
+            kind: .class, name: ownerName, fqName: [ownerName],
+            declSite: nil, visibility: .public
+        )
+        let parameterName = fixture.interner.intern("T")
+        let parameter = fixture.symbols.define(
+            kind: .typeParameter, name: parameterName, fqName: [ownerName, parameterName],
+            declSite: nil, visibility: .private
+        )
+        fixture.types.setNominalTypeParameterSymbols([parameter], for: owner)
+        fixture.symbols.setAnnotations([
+            MetadataAnnotationRecord(annotationFQName: "sample.Marker"),
+            MetadataAnnotationRecord(annotationFQName: "Marker"),
+        ], for: owner)
+        let genericReceiver = fixture.types.make(.classType(ClassType(
+            classSymbol: owner,
+            args: [.invariant(fixture.types.make(.typeParam(TypeParamType(symbol: parameter))))],
+            nullability: .nonNull
+        )))
+        let withOwner = base.copying(enclosingClassSymbol: .some(owner))
+        #expect(withOwner.implicitReceiverMemberLookupTypes() == [genericReceiver])
+        let entries = withOwner.implicitReceiverMemberLookupEntries()
+        #expect(entries.map { $0.type } == [genericReceiver])
+        #expect(entries.first?.symbol == owner)
+        #expect(withOwner.excludingEnclosingClassReceiver().implicitReceiverMemberLookupTypes().isEmpty)
+        #expect(withOwner.excludingEnclosingClassReceiver().implicitReceiverMemberLookupEntries().isEmpty)
+
+        let markers: Set<String> = ["sample.Marker", "Marker"]
+        let withReceiver = base.with(implicitReceiverType: genericReceiver)
+        #expect(withReceiver.implicitReceiverType == genericReceiver)
+        #expect(withReceiver.activeDslMarkerAnnotations == markers)
+        #expect(withReceiver.copying().implicitReceiverType == genericReceiver)
+        #expect(withReceiver.copying().activeDslMarkerAnnotations == markers)
+        let cleared = withReceiver.with(implicitReceiverType: nil)
+        #expect(cleared.implicitReceiverType == nil)
+        #expect(cleared.activeDslMarkerAnnotations.isEmpty)
+        #expect(withReceiver.copying(implicitReceiverType: .some(nil)).activeDslMarkerAnnotations.isEmpty)
+        #expect(withReceiver.activeDslMarkerAnnotations == markers)
+        #expect(base.implicitReceiverType == nil)
+        #expect(base.activeDslMarkerAnnotations.isEmpty)
+    }
+
     @Test func rangeClassificationsUseTheDeclaredElementType() {
         let fixture = makeTypeCheckFixture()
         let helpers = TypeCheckHelpers()
 
-        func nominalType(_ name: String, args: [TypeArg] = []) -> TypeID {
+        func nominalType(_ name: String, args: [TypeArg] = [], root: String = "kotlin") -> TypeID {
             let interned = fixture.interner.intern(name)
             let symbol = fixture.symbols.define(
                 kind: .class, name: interned,
-                fqName: [fixture.interner.intern("kotlin"), fixture.interner.intern("ranges"), interned],
+                fqName: [fixture.interner.intern(root), fixture.interner.intern("ranges"), interned],
                 declSite: nil, visibility: .public
             )
             return fixture.types.make(.classType(ClassType(classSymbol: symbol, args: args, nullability: .nonNull)))
@@ -39,11 +125,61 @@ struct TypeCheckDelegateCoverageTests {
             #expect(helpers.isRangeLikeType(type, sema: fixture.sema, interner: fixture.interner))
             #expect(helpers.isRangeInterfaceType(type, sema: fixture.sema, interner: fixture.interner))
             #expect(helpers.rangeLikeDeclaredElementType(for: type, sema: fixture.sema, interner: fixture.interner) == fixture.types.doubleType)
+            if case let .classType(classType) = fixture.types.kind(of: type) {
+                let starred = fixture.types.make(.classType(ClassType(classSymbol: classType.classSymbol, args: [.star])))
+                #expect(helpers.isRangeLikeType(starred, sema: fixture.sema, interner: fixture.interner))
+                #expect(helpers.isRangeInterfaceType(starred, sema: fixture.sema, interner: fixture.interner))
+                #expect(helpers.rangeLikeDeclaredElementType(for: starred, sema: fixture.sema, interner: fixture.interner) == nil)
+            } else {
+                Issue.record("Expected a nominal range interface type")
+            }
         }
+        for element in [fixture.types.intType, fixture.types.longType, fixture.types.uintType, fixture.types.ulongType] {
+            #expect(helpers.iterableElementType(for: element, isRangeExpr: true, sema: fixture.sema, interner: fixture.interner) == element)
+        }
+        #expect(helpers.iterableElementType(for: fixture.types.intType, isRangeExpr: true, isCharRangeExpr: true, sema: fixture.sema, interner: fixture.interner) == fixture.types.charType)
+        let foreign = nominalType("IntRange", root: "user")
+        #expect(!helpers.isRangeLikeType(foreign, sema: fixture.sema, interner: fixture.interner))
+        #expect(!helpers.isRangeInterfaceType(foreign, sema: fixture.sema, interner: fixture.interner))
         let other = nominalType("CustomRange")
         #expect(!helpers.isRangeLikeType(other, sema: fixture.sema, interner: fixture.interner))
         #expect(!helpers.isRangeInterfaceType(other, sema: fixture.sema, interner: fixture.interner))
         #expect(helpers.rangeLikeDeclaredElementType(for: other, sema: fixture.sema, interner: fixture.interner) == nil)
+    }
+
+    @Test
+    func resolvedCollectionElementTypeDoesNotDependOnReceiverSyntax() {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let range = makeRange()
+        let name = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("receiver"), range))
+        let call = fixture.astArena.appendExpr(.call(callee: name, typeArgs: [], args: [], range: range))
+        let absent = ExprID(rawValue: .max)
+
+        let fqName = ["kotlin", "collections", "List"].map(fixture.interner.intern)
+        let list = fixture.symbols.define(
+            kind: .interface, name: fqName[2], fqName: fqName,
+            declSite: nil, visibility: .public
+        )
+        let concrete = types.make(.classType(ClassType(
+            classSymbol: list, args: [.out(types.stringType)]
+        )))
+        let star = types.make(.classType(ClassType(classSymbol: list, args: [.star])))
+        let cases: [(TypeID, TypeID)] = [
+            (concrete, types.stringType),
+            (types.makeNullable(concrete), types.stringType),
+            (star, types.anyType),
+            (types.intType, types.anyType),
+        ]
+        for receiver in [name, call, absent] {
+            for (type, expected) in cases {
+                #expect(fixture.driver.callChecker.resolvedCollectionElementType(
+                    receiverID: receiver, receiverType: type, sema: fixture.sema,
+                    interner: fixture.interner, ctx: ctx
+                ) == expected)
+            }
+        }
     }
 
     @Test
@@ -702,6 +838,8 @@ struct TypeCheckDelegateCoverageTests {
         #expect(ControlFlowTypeChecker.isRangeExpression(downToExpr, ast: fixture.ast))
         #expect(ControlFlowTypeChecker.isRangeExpression(stepExpr, ast: fixture.ast))
         #expect(!(ControlFlowTypeChecker.isRangeExpression(addExpr, ast: fixture.ast)))
+        #expect(!ControlFlowTypeChecker.isRangeExpression(lhs, ast: fixture.ast))
+        #expect(!ControlFlowTypeChecker.isRangeExpression(bodyExpr, ast: fixture.ast))
         #expect(!(ControlFlowTypeChecker.isRangeExpression(ExprID(rawValue: 9999), ast: fixture.ast)))
     }
 
@@ -781,6 +919,41 @@ struct TypeCheckDelegateCoverageTests {
             )
         }
         #expect(!(fixture.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-PLATFORM" }))
+    }
+
+    @Test
+    func qualifiedEnumEntryReceiverUsesOnlyTheLastMatchingLabel() {
+        let fixture = makeTypeCheckFixture()
+        let base = fixture.makeInferenceContext()
+        let label = fixture.interner.intern("A")
+
+        func enumReceiver(_ name: String) -> (owner: SymbolID, type: TypeID, entry: SymbolID) {
+            let ownerName = fixture.interner.intern(name)
+            let owner = fixture.symbols.define(
+                kind: .enumClass, name: ownerName, fqName: [ownerName],
+                declSite: nil, visibility: .public
+            )
+            let type = fixture.types.make(.classType(ClassType(classSymbol: owner)))
+            let entry = fixture.symbols.define(
+                kind: .field, name: label, fqName: [ownerName, label],
+                declSite: nil, visibility: .public
+            )
+            fixture.symbols.setParentSymbol(owner, for: entry)
+            return (owner, type, entry)
+        }
+
+        let outer = enumReceiver("Outer")
+        let inner = enumReceiver("Inner")
+        #expect(base.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == nil)
+        let outerContext = base.withOuterReceiver(label: label, type: outer.type, symbol: outer.owner)
+        #expect(outerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == outer.entry)
+        let innerContext = outerContext.withOuterReceiver(label: label, type: inner.type, symbol: inner.owner)
+        #expect(innerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == inner.entry)
+        let noSymbol = innerContext.withOuterReceiver(label: label, type: fixture.types.intType)
+        #expect(noSymbol.resolveQualifiedThis(label: label) == fixture.types.intType)
+        #expect(noSymbol.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == nil)
+        #expect(innerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: fixture.interner.intern("missing")) == nil)
+        #expect(outerContext.enumEntryReceiverSymbol(forQualifiedThisLabel: label) == outer.entry)
     }
 
     @Test

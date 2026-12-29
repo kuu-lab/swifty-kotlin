@@ -41,8 +41,10 @@ struct NestedCallArgumentCandidateFailureTests {
         let sema = try #require(context.sema)
         let ast = try #require(context.ast)
         let chooseCall = try #require(nameRefCallExprID(named: "choose", in: ast, interner: context.interner))
-        let chosen = try #require(sema.bindings.callBinding(for: chooseCall)?.chosenCallee)
-        #expect(sema.symbols.functionSignature(for: chosen)?.parameterTypes == [sema.types.stringType, sema.types.stringType])
+        let chooseBinding = try #require(sema.bindings.callBinding(for: chooseCall))
+        #expect(sema.symbols.functionSignature(for: chooseBinding.chosenCallee)?.parameterTypes == [sema.types.stringType, sema.types.stringType])
+        #expect(chooseBinding.parameterMapping == [0: 0, 1: 1])
+        #expect(sema.bindings.exprType(for: chooseCall) == sema.types.stringType)
         for factoryName in ["first", "second"] {
             let factoryCall = try #require(nameRefCallExprID(named: factoryName, in: ast, interner: context.interner))
             #expect(sema.bindings.exprType(for: factoryCall) == sema.types.stringType)

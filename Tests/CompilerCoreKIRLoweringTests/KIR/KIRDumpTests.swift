@@ -307,4 +307,31 @@ struct KirDumpSkippedBundledObjectLazyInitTests {
         """, includeStdlib: true)
     }
 }
+
+@Suite
+struct KIRFingerprintSymbolOrdinalTests {
+    @Test
+    func equalBaseKeysUseDefinitionOrderAcrossLookupAndQueryOrder() {
+        let (_, symbols, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        let name = interner.intern("same")
+        func define(_ fqName: [InternedString]) -> SymbolID {
+            symbols.define(kind: .function, name: name, fqName: fqName, declSite: nil, visibility: .public)
+        }
+        let first = define([name])
+        let differentSignature = define([name])
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.unitType), for: differentSignature)
+        let second = define([name])
+        let otherOwner = define([interner.intern("other"), name])
+        let third = define([name])
+        let canonicalizer = KIRCanonicalizer(arena: arena, interner: interner, symbols: symbols, types: types)
+
+        #expect(canonicalizer.symbolKey(third) == "function|same#2")
+        #expect(canonicalizer.symbolKey(first) == "function|same#0")
+        #expect(canonicalizer.symbolKey(second) == "function|same#1")
+        #expect(canonicalizer.symbolKey(differentSignature) == "function|same(_;)Unit")
+        #expect(canonicalizer.symbolKey(otherOwner) == "function|other.same")
+        #expect(canonicalizer.symbolKey(third) == "function|same#2")
+    }
+}
 #endif

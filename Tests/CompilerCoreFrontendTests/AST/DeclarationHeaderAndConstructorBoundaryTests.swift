@@ -5,6 +5,22 @@ import Testing
 
 @Suite
 struct EnumHeaderScanLeanTests {
+    @Test
+    func typedEnumHeaderScanPreservesRelativeBoundaryAndBodyFlag() throws {
+        let cases: [([UInt64], Bool, Int)] = [
+            ([], false, 0), ([0, 1], true, 1), ([0, 2], false, 1),
+            ([0, 0], false, 2), ([0, 3, 1, 2, 4, 1], true, 5),
+            ([12, 13, 1, 2, 1], true, 4), ([0, 192], false, 1),
+            ([7, 1, 2, 8, 1], true, 4), ([12, 9, 1], true, 2),
+            ([12, 14, 1, 2, 1], true, 4),
+        ]
+        for (words, bodyFound, index) in cases {
+            let outcome = try #require(LeanParser.enumHeaderScan(words: words))
+            #expect(outcome.bodyFound == bodyFound)
+            #expect(outcome.index == index)
+        }
+    }
+
     private func parseMembers(_ source: String) -> (kinds: [SyntaxKind], diagnostics: DiagnosticEngine, interner: StringInterner) {
         let lexed = lex(source)
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
@@ -103,6 +119,26 @@ struct NamedDeclarationPrimaryConstructorTests {
 
 @Suite
 struct PrimaryConstructorHeaderLeanTests {
+    @Test(arguments: [
+        ("class Box @A private @B(1) constructor(val value: Int)\nfun next() = 0", true),
+        ("class C private @A constructor()", true),
+        ("class C @A private @B @C constructor(val x: Int)", true),
+        ("class C @A private constructor()", true),
+        ("class C private constructor()", true),
+        ("class C(val x: Int)", true),
+        ("class Empty\nprivate @A fun next() = 0", true),
+        ("class Empty\nprivate @A class Next", true),
+        ("class C private @A( constructor()", false),
+        ("class C @A private @B(1) constructor(val value:)", false),
+        ("class C private @A constructor(,)", false),
+    ])
+    func validatesJVMInterleavedPrimaryConstructorHeader(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     @Test
     func annotationArgumentsSplitAtTopLevelAndFoldStringConcatenation() throws {
         let (ast, context) = try buildASTModule(from: #"""

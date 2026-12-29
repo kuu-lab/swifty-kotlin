@@ -244,6 +244,25 @@ struct BufferedStreamSourceOwnershipTests {
             #expect(baseReads == 1)
             if sources.isEmpty {
                 baseCalls = directCalls
+                // Existing bare registration path: every individually declared
+                // class retains its own nominal type and cached package parent.
+                for names in [
+                    ["java", "io", "File"],
+                    ["java", "lang", "ClassLoader"],
+                    ["java", "io", "BufferedInputStream"],
+                    ["kotlin", "text", "Charset"],
+                ] {
+                    let fqName = names.map(ctx.interner.intern)
+                    let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+                    let info = try #require(sema.symbols.symbol(owner))
+                    #expect(info.kind == .class)
+                    let packageSymbol = try #require(sema.symbols.lookup(fqName: Array(fqName.dropLast())))
+                    #expect(sema.symbols.parentSymbol(for: owner) == packageSymbol)
+                    let nominal = try #require(sema.symbols.propertyType(for: owner))
+                    #expect(sema.types.kind(of: nominal) == .classType(ClassType(
+                        classSymbol: owner, args: [], nullability: .nonNull
+                    )))
+                }
                 for member in ["readLines", "iterator"] {
                     let fqName = ["java", "io", "BufferedReader", member].map(ctx.interner.intern)
                     #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)

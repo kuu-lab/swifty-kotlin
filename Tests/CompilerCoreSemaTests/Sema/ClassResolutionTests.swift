@@ -77,6 +77,41 @@ struct ClassMemberScopeDeferredCandidatesTests {
     }
 
     @Test
+    func sharedTransitiveBaseKeepsBreadthFirstOrderAndMemoDependencies() {
+        let fixture = makeFixture()
+        let siblingName = fixture.interner.intern("Sibling")
+        let rootName = fixture.interner.intern("Root")
+        let sibling = fixture.symbols.define(
+            kind: .class, name: siblingName, fqName: [siblingName], declSite: nil, visibility: .public
+        )
+        let root = fixture.symbols.define(
+            kind: .class, name: rootName, fqName: [rootName], declSite: nil, visibility: .public
+        )
+        // A synthetic diamond at the symbol-table level tests visit-once and
+        // ordering independently of Kotlin's single superclass restriction.
+        fixture.symbols.setDirectSupertypes([fixture.base, sibling], for: fixture.owner)
+        fixture.symbols.setDirectSupertypes([root], for: fixture.base)
+        fixture.symbols.setDirectSupertypes([root], for: sibling)
+        let own = addNestedClassifier(fixture, name: "Target", parent: fixture.owner)
+        let base = addNestedClassifier(fixture, name: "Target")
+        let siblingTarget = addNestedClassifier(fixture, name: "Target", parent: sibling)
+        let rootTarget = addNestedClassifier(fixture, name: "Target", parent: root)
+        let name = fixture.interner.intern("Target")
+        fixture.symbols.attribution = TypeCheckAttribution()
+
+        #expect(fixture.scope.deferredCandidates(for: name) == [own, base, siblingTarget, rootTarget])
+        let scanned = fixture.symbols.attribution?.value(.memberScopeCandidatesScanned) ?? -1
+        #expect(scanned > 0)
+        #expect(fixture.scope.deferredCandidates(for: name) == [own, base, siblingTarget, rootTarget])
+        #expect(fixture.symbols.attribution?.value(.memberScopeCandidatesScanned) == scanned)
+
+        fixture.symbols.setVisibility(.private, for: rootTarget)
+        #expect(fixture.scope.deferredCandidates(for: name) == [own, base, siblingTarget])
+        fixture.symbols.setVisibility(.public, for: rootTarget)
+        #expect(fixture.scope.deferredCandidates(for: name) == [own, base, siblingTarget, rootTarget])
+    }
+
+    @Test
     func newNestedClassifierOnVisitedSupertypeInvalidatesMemo() {
         let fixture = makeFixture()
         fixture.symbols.attribution = TypeCheckAttribution()

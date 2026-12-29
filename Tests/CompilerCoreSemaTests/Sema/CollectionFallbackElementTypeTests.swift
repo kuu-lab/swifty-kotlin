@@ -7,6 +7,43 @@ import Testing
 @Suite
 struct CollectionFallbackElementTypeTests {
     @Test
+    func catalogCallbackExpectationsPreserveReceiverElementAndResultTypes() throws {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let range = makeRange()
+        let callback = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("callback"), range))
+        let args = [CallArgument(expr: callback)]
+        let elementType = types.makeNullable(types.stringType)
+
+        for (name, sequence, callbackReturn, result) in [
+            ("forEach", false, types.unitType, types.unitType),
+            ("indexOfFirst", true, types.booleanType, types.intType),
+            ("indexOfLast", true, types.booleanType, types.intType),
+        ] {
+            let memberName = fixture.interner.intern(name)
+            let expectation = try #require(fixture.driver.callChecker.collectionFallbackLambdaExpectation(
+                memberName: memberName, argCount: args.count,
+                receiverElementType: elementType, isMapReceiver: false, isSetReceiver: false,
+                isMutableMapReceiver: false, args: args, ctx: ctx,
+                interner: fixture.interner, sema: fixture.sema
+            ))
+            let functionType = types.make(.functionType(FunctionType(
+                params: [elementType], returnType: callbackReturn, isSuspend: false, nullability: .nonNull
+            )))
+            #expect(expectation.argumentIndex == 0)
+            #expect(expectation.expectedType == functionType)
+            fixture.bindings.bindExprType(callback, type: functionType)
+            #expect(fixture.driver.callChecker.collectionFallbackResultType(
+                memberName: memberName, receiverElementType: elementType,
+                isMapReceiver: false, isListReceiver: !sequence, isSetReceiver: false,
+                isSequenceReceiver: sequence, args: args, ctx: ctx,
+                sema: fixture.sema, interner: fixture.interner
+            ) == result)
+        }
+    }
+
+    @Test
     func nullableAliasAndDeclaredUpperBoundPreserveTheElementType() throws {
         let context = try semaContext(from: """
         package fallback
@@ -65,6 +102,42 @@ struct CollectionFallbackElementTypeTests {
     }
 
     @Test
+    func collectionFallbackDoesNotAdmitMapOnlyOrUnrelatedNames() {
+        let fixture = Fixture()
+        func admits(_ name: String, map: Bool, list: Bool = false, mutable: Bool = false) -> Bool {
+            fixture.driver.callChecker.isSupportedCollectionFallbackMember(
+                fixture.interner.intern(name),
+                isIterableReceiver: !map,
+                isNominalIterableReceiver: !map,
+                isListReceiver: list,
+                isSequenceReceiver: false,
+                isMapReceiver: map,
+                isSetReceiver: false,
+                isMutableCollectionReceiver: mutable,
+                isMutableListReceiver: mutable && list,
+                isMutableMapReceiver: mutable && map,
+                interner: fixture.interner
+            )
+        }
+        // The Map source declarations own these ordinary calls; the collection
+        // compatibility predicate should not introduce them as legacy members.
+        #expect(!admits("containsKey", map: true))
+        #expect(!admits("containsKey", map: true, mutable: true))
+        #expect(!admits("contains", map: true))
+        #expect(!admits("forEach", map: true))
+        #expect(!admits("requireNoNulls", map: true))
+        #expect(admits("contains", map: false, list: true))
+        #expect(admits("forEach", map: false, list: true))
+        #expect(admits("requireNoNulls", map: false, list: true))
+        #expect(admits("get", map: false, list: true))
+        #expect(!admits("get", map: true))
+        #expect(admits("sortBy", map: false, list: true, mutable: true))
+        #expect(!admits("sortBy", map: false, list: true))
+        #expect(!admits("unrelatedMember", map: true))
+        #expect(!admits("unrelatedMember", map: false, list: true))
+    }
+
+    @Test
     func mapEntryUsesBothProjectionsAndRequiresItsNominalSymbol() {
         let fixture = Fixture()
         let types = fixture.sema.types
@@ -77,6 +150,36 @@ struct CollectionFallbackElementTypeTests {
         ))))
         let malformed = fixture.nominal(["kotlin", "collections", "Map"], args: [.invariant(types.intType)])
         #expect(fixture.element(malformed) == types.intType)
+    }
+
+    @Test
+    func setClassificationDistinguishesCanonicalMutableAndForeignNames() throws {
+        let fixture = Fixture()
+        let names = KnownCompilerNames(interner: fixture.interner)
+        func classify(_ components: [String], fqName: [String]? = nil) throws -> (Bool, Bool) {
+            let id = fixture.symbol(components, fqName: fqName)
+            let symbol = try #require(fixture.sema.symbols.symbol(id))
+            return (names.isSetLikeSymbol(symbol), names.isMutableSetSymbol(symbol))
+        }
+
+        let readOnly = try classify(["kotlin", "collections", "Set"])
+        #expect(readOnly.0 && !readOnly.1)
+        let unqualifiedReadOnly = try classify(["Set"], fqName: [])
+        #expect(unqualifiedReadOnly.0 && !unqualifiedReadOnly.1)
+        for components in [["kotlin", "collections", "MutableSet"], ["kotlin", "collections", "HashSet"],
+                           ["kotlin", "collections", "LinkedHashSet"], ["java", "util", "TreeSet"],
+                           ["java", "util", "SortedSet"], ["java", "util", "NavigableSet"]] {
+            let result = try classify(components)
+            #expect(result.0 && result.1)
+        }
+        for name in ["MutableSet", "HashSet", "LinkedHashSet"] {
+            let result = try classify([name], fqName: [])
+            #expect(result.0 && result.1)
+        }
+        for name in ["Set", "MutableSet", "HashSet", "LinkedHashSet", "TreeSet"] {
+            let result = try classify(["shadow", name])
+            #expect(!result.0 && !result.1)
+        }
     }
 
     @Test
@@ -97,6 +200,42 @@ struct CollectionFallbackElementTypeTests {
 
         #expect(fixture.element(range) == types.intType)
         #expect(fixture.element(progression) == types.intType)
+    }
+
+    @Test
+    func sequenceChunkedTransformFallbackRetainsBoundResultAndUnknownResult() {
+        let fixture = makeTypeCheckFixture()
+        let ctx = fixture.makeInferenceContext()
+        let types = fixture.types
+        let fqName = ["kotlin", "sequences", "Sequence"].map(fixture.interner.intern)
+        let sequence = fixture.symbols.define(
+            kind: .interface, name: fqName[2], fqName: fqName,
+            declSite: nil, visibility: .public
+        )
+        let range = makeRange()
+        let size = fixture.astArena.appendExpr(.intLiteral(2, range))
+        let transform = fixture.astArena.appendExpr(.nameRef(fixture.interner.intern("transform"), range))
+        let args = [CallArgument(expr: size), CallArgument(expr: transform)]
+        func result() -> TypeID {
+            fixture.driver.callChecker.collectionFallbackResultType(
+                memberName: fixture.interner.intern("chunked"),
+                receiverElementType: types.intType,
+                isMapReceiver: false, isListReceiver: false, isSetReceiver: false,
+                isSequenceReceiver: true, args: args, ctx: ctx,
+                sema: fixture.sema, interner: fixture.interner
+            )
+        }
+        func sequenceOf(_ element: TypeID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: sequence, args: [.out(element)])))
+        }
+
+        #expect(result() == sequenceOf(types.anyType))
+        fixture.bindings.bindExprType(transform, type: types.make(.functionType(FunctionType(
+            params: [types.anyType], returnType: types.stringType
+        ))))
+        #expect(result() == sequenceOf(types.stringType))
+        fixture.bindings.bindExprType(transform, type: types.intType)
+        #expect(result() == sequenceOf(types.anyType))
     }
 
     private struct Fixture {

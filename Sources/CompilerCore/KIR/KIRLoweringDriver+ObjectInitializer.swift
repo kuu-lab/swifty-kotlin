@@ -32,8 +32,7 @@ extension KIRLoweringDriver {
         let sema = shared.sema
         let arena = shared.arena
         let boolType = sema.types.booleanType
-        let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-        body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
+        let trueExpr = emitConstant(.boolLiteral(true), type: boolType, arena: arena, into: &body)
         let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
         body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
         let alreadyInitializedLabel = ctx.makeLoopLabel()
@@ -199,13 +198,11 @@ extension KIRLoweringDriver {
         let intType = sema.types.intType
         let layout = sema.symbols.nominalLayout(for: objectSymbol)
         let slotCount = Int64(max(layout?.instanceSizeWords ?? 1, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        body.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &body)
         let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: objectSymbol, sema: sema, interner: interner
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        body.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+        let classIDExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &body)
         let allocatedObj = arena.appendTemporary(type: objectType)
         let externalLink = sema.symbols.externalLinkNameIfKnown(for: objectSymbol)
         body.append(.call(
@@ -236,10 +233,8 @@ extension KIRLoweringDriver {
                     sema: sema,
                     interner: interner
                 )
-                let interfaceTypeExpr = arena.appendExpr(.intLiteral(interfaceTypeID), type: intType)
-                body.append(.constValue(result: interfaceTypeExpr, value: .intLiteral(interfaceTypeID)))
-                let ifaceSlotExpr = arena.appendExpr(.intLiteral(ifaceSlot), type: intType)
-                body.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(ifaceSlot)))
+                let interfaceTypeExpr = emitConstant(.intLiteral(interfaceTypeID), type: intType, arena: arena, into: &body)
+                let ifaceSlotExpr = emitConstant(.intLiteral(ifaceSlot), type: intType, arena: arena, into: &body)
                 let registerIfaceResult = arena.appendTemporary(type: intType)
                 body.append(.call(
                     callee: interner.intern("kk_object_register_itable_iface"),
@@ -270,10 +265,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         interner: interner
                     )
-                    let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
-                    body.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
-                    let methodFnExpr = arena.appendExpr(.symbolRef(bridgeSymbol), type: intType)
-                    body.append(.constValue(result: methodFnExpr, value: .symbolRef(bridgeSymbol)))
+                    let methodSlotExpr = emitConstant(.intLiteral(methodSlot), type: intType, arena: arena, into: &body)
+                    let methodFnExpr = emitConstant(.symbolRef(bridgeSymbol), type: intType, arena: arena, into: &body)
                     let registerMethodResult = arena.appendTemporary(type: intType)
                     body.append(.call(
                         callee: interner.intern("kk_object_register_itable_method"),
@@ -447,8 +440,7 @@ extension KIRLoweringDriver {
         let doneLabel = ctx.makeLoopLabel()
         let slotExpr = arena.appendExpr(.symbolRef(objectSymbol), type: intType)
         body.append(.loadGlobal(result: slotExpr, symbol: objectSymbol))
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-        body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
         body.append(.jumpIfEqual(lhs: slotExpr, rhs: zeroExpr, target: initLabel))
         body.append(.jump(doneLabel))
         body.append(.label(initLabel))

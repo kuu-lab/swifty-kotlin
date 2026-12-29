@@ -27,10 +27,10 @@ public object Collections {
     }
 
     public fun <T> emptyIterator(): MutableIterator<T> =
-        CollectionsUnmodifiableIterator(kotlin.collections.emptyList<T>().iterator())
+        CollectionsEmptyIterator<T>()
 
     public fun <T> emptyListIterator(): MutableListIterator<T> =
-        CollectionsUnmodifiableListIterator(kotlin.collections.emptyList<T>().listIterator())
+        CollectionsEmptyListIterator<T>()
 
     public fun <T> emptyEnumeration(): Enumeration<T> = object : Enumeration<T> {
         override fun hasMoreElements(): Boolean = false
@@ -133,10 +133,9 @@ public object Collections {
     @Suppress("UNCHECKED_CAST")
     public fun swap(list: MutableList<*>?, first: Int, second: Int) {
         val target = list!! as MutableList<Any?>
-        if (first == second) return
-        val temporary = target[first]
-        target[first] = target[second]
-        target[second] = temporary
+        val firstValue = target[first]
+        val secondValue = target.set(second, firstValue)
+        target[first] = secondValue
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -291,7 +290,7 @@ private fun <T> collectionsMinOrMax(
     return selected
 }
 
-private class CollectionsCopiesBacking<E>(private val count: Int, private val element: E) : AbstractList<E>() {
+private class CollectionsCopiesBacking<E>(private val count: Int, private val element: E) : AbstractList<E>(), RandomAccess {
     override val size: Int get() = count
     override fun get(index: Int): E {
         if (index < 0 || index >= count) throw IndexOutOfBoundsException("Index: $index, Size: $count")
@@ -443,6 +442,24 @@ private class CollectionsSynchronizedListIterator<E>(
 }
 
 private fun collectionsRejectMutation(): Nothing = throw UnsupportedOperationException()
+
+private class CollectionsEmptyIterator<E> : MutableIterator<E> {
+    override fun hasNext(): Boolean = false
+    override fun next(): E = throw NoSuchElementException()
+    override fun remove(): Unit = throw IllegalStateException()
+}
+
+private class CollectionsEmptyListIterator<E> : MutableListIterator<E> {
+    override fun hasNext(): Boolean = false
+    override fun next(): E = throw NoSuchElementException()
+    override fun hasPrevious(): Boolean = false
+    override fun previous(): E = throw NoSuchElementException()
+    override fun nextIndex(): Int = 0
+    override fun previousIndex(): Int = -1
+    override fun remove(): Unit = throw IllegalStateException()
+    override fun set(element: E): Unit = throw IllegalStateException()
+    override fun add(element: E): Unit = collectionsRejectMutation()
+}
 
 private class CollectionsUnmodifiableIterator<E>(private val backing: Iterator<E>) : MutableIterator<E> {
     override fun hasNext(): Boolean = backing.hasNext()

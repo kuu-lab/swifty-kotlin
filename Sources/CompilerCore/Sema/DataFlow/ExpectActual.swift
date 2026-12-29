@@ -78,11 +78,7 @@ private struct ExpectActualTypeShapeBuffer {
             )
         case let .classType(classType):
             nominalSymbols.insert(classType.classSymbol)
-            let edgeStart = edges.count / 2
-            reserveEdges(classType.args.count)
-            for (offset, argument) in classType.args.enumerated() {
-                append(argument, types: types, edgeIndex: edgeStart + offset)
-            }
+            let edgeStart = appendEdges(classType.args, types: types)
             set(
                 tag: 9,
                 nullability: classType.nullability,
@@ -92,18 +88,13 @@ private struct ExpectActualTypeShapeBuffer {
                 at: nodeIndex
             )
         case let .functionType(function):
-            let edgeStart = edges.count / 2
             var children = function.contextReceivers
             if let receiver = function.receiver {
                 children.append(receiver)
             }
             children.append(contentsOf: function.params)
             children.append(function.returnType)
-            reserveEdges(children.count)
-            for (offset, childType) in children.enumerated() {
-                let child = append(childType, types: types)
-                setEdge(kind: 0, child: child, at: edgeStart + offset)
-            }
+            let edgeStart = appendEdges(children, types: types)
             set(
                 tag: 10,
                 nullability: function.nullability,
@@ -128,12 +119,7 @@ private struct ExpectActualTypeShapeBuffer {
                 at: nodeIndex
             )
         case let .intersection(parts):
-            let edgeStart = edges.count / 2
-            reserveEdges(parts.count)
-            for (offset, part) in parts.enumerated() {
-                let child = append(part, types: types)
-                setEdge(kind: 0, child: child, at: edgeStart + offset)
-            }
+            let edgeStart = appendEdges(parts, types: types)
             set(
                 tag: 12,
                 edgeStart: UInt64(edgeStart),
@@ -147,11 +133,7 @@ private struct ExpectActualTypeShapeBuffer {
     mutating func appendTypeArguments(_ arguments: [TypeArg], types: TypeSystem) -> Int {
         let nodeIndex = nodes.count / Self.nodeWidth
         nodes.append(contentsOf: repeatElement(0, count: Self.nodeWidth))
-        let edgeStart = edges.count / 2
-        reserveEdges(arguments.count)
-        for (offset, argument) in arguments.enumerated() {
-            append(argument, types: types, edgeIndex: edgeStart + offset)
-        }
+        let edgeStart = appendEdges(arguments, types: types)
         set(
             tag: 13,
             edgeStart: UInt64(edgeStart),
@@ -159,6 +141,25 @@ private struct ExpectActualTypeShapeBuffer {
             at: nodeIndex
         )
         return nodeIndex
+    }
+
+    private mutating func appendEdges(_ children: [TypeID], types: TypeSystem) -> Int {
+        let edgeStart = edges.count / 2
+        reserveEdges(children.count)
+        for (offset, childType) in children.enumerated() {
+            let child = append(childType, types: types)
+            setEdge(kind: 0, child: child, at: edgeStart + offset)
+        }
+        return edgeStart
+    }
+
+    private mutating func appendEdges(_ arguments: [TypeArg], types: TypeSystem) -> Int {
+        let edgeStart = edges.count / 2
+        reserveEdges(arguments.count)
+        for (offset, argument) in arguments.enumerated() {
+            append(argument, types: types, edgeIndex: edgeStart + offset)
+        }
+        return edgeStart
     }
 
     private mutating func append(_ argument: TypeArg, types: TypeSystem, edgeIndex: Int) {

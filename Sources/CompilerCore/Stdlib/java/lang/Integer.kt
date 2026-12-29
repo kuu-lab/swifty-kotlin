@@ -34,12 +34,6 @@ public class Integer(private val value: Int) {
 
         public fun parseUnsignedInt(value: String, radix: Int): Int = value.toUInt(radix).toInt()
 
-        public fun valueOf(value: Int): Int = value
-
-        public fun valueOf(value: String): Int = parseInt(value)
-
-        public fun valueOf(value: String, radix: Int): Int = parseInt(value, radix)
-
         public fun toString(value: Int): String = value.toString()
 
         public fun toString(value: Int, radix: Int): String = value.toString(radix)

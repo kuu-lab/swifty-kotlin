@@ -589,7 +589,7 @@ def decodeWireExpr (words : Array Nat) (nodeCount : Nat) : Nat → Nat → Optio
       | _ => none
 
 def sliceWords (words : Array Nat) (start count : Nat) : Array Nat :=
-  (List.range count).foldl (fun values index => values.push (wordAt words (start + index))) #[]
+  Array.ofFn (fun index : Fin count => wordAt words (start + index.val))
 
 def natSum (values : Array Nat) : Nat :=
   values.toList.foldl (· + ·) 0
@@ -717,7 +717,7 @@ private def findByteLoopFast (bytes : List UInt8) (pos finish : Nat) (needle : U
   exact findByteFastGo_eq bytes pos finish needle fuel
 
 def findByte (bytes : List UInt8) (start : Nat) (needle : UInt8) : Option Nat :=
-  findByteLoop bytes start bytes.length needle (bytes.length + 1)
+  List.findIdx?.go (· == needle) (bytes.drop start) start
 
 structure PluginOption where
   pluginID : List UInt8

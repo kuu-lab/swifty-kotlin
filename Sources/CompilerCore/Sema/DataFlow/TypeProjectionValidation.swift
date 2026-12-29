@@ -5,24 +5,8 @@ final class TypeProjectionValidator {
     let diagnostics: DiagnosticEngine?
     let range: SourceRange?
 
-    private struct Substitution: Hashable {
-        let symbol: SymbolID
-        let argument: TypeArg
-    }
-
-    private struct AliasUse: Hashable {
-        let symbol: SymbolID
-        let arguments: [TypeArg]
-        let substitutions: [Substitution]
-    }
-
-    private struct TypeUse: Hashable {
-        let type: TypeID
-        let substitutions: [Substitution]
-    }
-
-    private var visitedAliases: [AliasUse: Int] = [:]
-    private var visitedTypes: [TypeUse: Int] = [:]
+    private var visitedAliases: [TypeArgumentValidationKey.AliasUse: Int] = [:]
+    private var visitedTypes: [TypeArgumentValidationKey.TypeUse: Int] = [:]
 
     init(symbols: SymbolTable, types: TypeSystem, interner: StringInterner?, diagnostics: DiagnosticEngine?, range: SourceRange?) {
         self.symbols = symbols
@@ -56,9 +40,9 @@ final class TypeProjectionValidator {
             let parameters = symbols.typeAliasTypeParameters(for: symbol)
             guard parameters.count == arguments.count else { return }
             let replacements = arguments.map { resolve($0, substitutions: substitutions) }
-            let use = AliasUse(
+            let use = TypeArgumentValidationKey.AliasUse(
                 symbol: symbol, arguments: replacements,
-                substitutions: substitutionKey(substitutions)
+                substitutions: TypeArgumentValidationKey.substitutionKey(substitutions)
             )
             if let previousDepth = visitedAliases[use], previousDepth <= depth { return }
             visitedAliases[use] = depth
@@ -84,7 +68,7 @@ final class TypeProjectionValidator {
 
     private func visit(_ type: TypeID, substitutions: [SymbolID: TypeArg], depth: Int) {
         guard depth < DataFlowSemaPhase.maxStructuralRecursionDepth else { return }
-        let use = TypeUse(type: type, substitutions: substitutionKey(substitutions))
+        let use = TypeArgumentValidationKey.TypeUse(type: type, substitutions: TypeArgumentValidationKey.substitutionKey(substitutions))
         if let previousDepth = visitedTypes[use], previousDepth <= depth { return }
         visitedTypes[use] = depth
         switch types.kind(of: type) {
@@ -110,10 +94,6 @@ final class TypeProjectionValidator {
         }
     }
 
-    private func substitutionKey(_ substitutions: [SymbolID: TypeArg]) -> [Substitution] {
-        substitutions.map { Substitution(symbol: $0.key, argument: $0.value) }
-            .sorted { $0.symbol.rawValue < $1.symbol.rawValue }
-    }
 
     private func check(
         _ argument: TypeArg, formal: TypeVariance, owner: String,

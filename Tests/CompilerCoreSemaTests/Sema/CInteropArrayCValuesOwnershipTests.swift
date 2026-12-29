@@ -5,6 +5,97 @@ import Testing
 
 @Suite
 struct CInteropArrayCValuesOwnershipTests {
+    @Test
+    func syntheticCInteropBinderSetupPreservesAliasesAndNominalProjections() throws {
+        for existing in [false, true] {
+            let phase = DataFlowSemaPhase()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let interner = StringInterner()
+            types.symbolTable = symbols
+            let packagePath = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+            let packageID = try #require(symbols.lookup(fqName: packagePath))
+            let base = phase.ensureClassSymbol(named: "Base", in: packagePath, symbols: symbols, interner: interner)
+            let owner = phase.ensureClassSymbol(named: "Owner", in: packagePath, symbols: symbols, interner: interner)
+            let aliasPath = packagePath + [interner.intern("Alias")]
+            let ownerPath = packagePath + [interner.intern("Owner")]
+            let parameterName = interner.intern("T")
+            var existingBinders: [SymbolID] = []
+            if existing {
+                _ = try #require(phase.ensureSyntheticCInteropTypeAliasSymbol(
+                    named: "Alias", in: packagePath, packageSymbol: packageID,
+                    symbols: symbols, interner: interner
+                ))
+                for path in [aliasPath, ownerPath] {
+                    let id = symbols.define(
+                        kind: .typeParameter, name: parameterName, fqName: path + [parameterName],
+                        declSite: nil, visibility: .private, flags: [.synthetic]
+                    )
+                    existingBinders.append(id)
+                }
+            }
+            var previousIDs: [SymbolID] = []
+            for _ in 0 ..< 2 {
+                phase.registerSyntheticCInteropSingleTypeParameterTypeAlias(
+                    named: "Alias", in: packagePath, packageSymbol: packageID,
+                    parameterName: "T", targetSymbol: base,
+                    symbols: symbols, types: types, interner: interner
+                )
+                phase.configureSingleTypeParameterNominal(
+                    ownerSymbol: owner, fqName: ownerPath, parameterName: "T",
+                    supertype: base, supertypeIsGeneric: !existing,
+                    symbols: symbols, types: types, interner: interner
+                )
+                let alias = try #require(symbols.lookup(fqName: aliasPath))
+                #expect(symbols.symbol(alias)?.kind == .typeAlias)
+                #expect(symbols.parentSymbol(for: alias) == packageID)
+                var ids: [SymbolID] = []
+                for path in [aliasPath, ownerPath] {
+                    let binders = symbols.lookupAll(fqName: path + [parameterName])
+                    try #require(binders.count == 1)
+                    let binder = try #require(binders.first)
+                    let info = try #require(symbols.symbol(binder))
+                    #expect(info.kind == .typeParameter)
+                    #expect(info.visibility == .private)
+                    #expect(info.flags == (existing ? [.synthetic] : []))
+                    ids.append(binder)
+                }
+                #expect(ids[0] != ids[1])
+                #expect(symbols.typeAliasTypeParameters(for: alias) == [ids[0]])
+                #expect(types.nominalTypeParameterSymbols(for: owner) == [ids[1]])
+                #expect(types.nominalTypeParameterVariances(for: owner) == [.invariant])
+                let aliasParamType = types.make(.typeParam(TypeParamType(symbol: ids[0], nullability: .nonNull)))
+                let ownerParamType = types.make(.typeParam(TypeParamType(symbol: ids[1], nullability: .nonNull)))
+                #expect(symbols.typeAliasUnderlyingType(for: alias) == types.make(.classType(ClassType(
+                    classSymbol: base, args: [.invariant(aliasParamType)], nullability: .nonNull
+                ))))
+                #expect(symbols.propertyType(for: owner) == types.make(.classType(ClassType(
+                    classSymbol: owner, args: [.invariant(ownerParamType)], nullability: .nonNull
+                ))))
+                let expectedArgs: [TypeArg] = existing ? [] : [.invariant(ownerParamType)]
+                #expect(symbols.directSupertypes(for: owner) == [base])
+                #expect(types.directNominalSupertypes(for: owner) == [base])
+                #expect(symbols.supertypeTypeArgs(for: owner, supertype: base) == expectedArgs)
+                #expect(types.nominalSupertypeTypeArgs(for: owner, supertype: base) == expectedArgs)
+                if existing {
+                    #expect(ids == existingBinders)
+                }
+                if !previousIDs.isEmpty {
+                    #expect(ids == previousIDs)
+                }
+                previousIDs = ids
+            }
+            #expect(phase.syntheticClassType(
+                packagePath: ["kotlinx", "cinterop"], name: "Owner",
+                symbols: symbols, types: types, interner: interner
+            ) == types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull))))
+            #expect(phase.syntheticClassType(
+                packagePath: ["kotlinx", "cinterop"], name: "Missing",
+                symbols: symbols, types: types, interner: interner
+            ) == types.anyType)
+        }
+    }
+
     @Test(arguments: NativeStdlibOwnershipMode.allCases)
     func arraysRetainDistinctConcreteLinkedOverloads(mode: NativeStdlibOwnershipMode) throws {
         let ctx = try mode.context(for: """

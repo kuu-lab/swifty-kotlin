@@ -22,25 +22,13 @@ extension DataFlowSemaPhase {
         }
 
         let annotationMetadata = symbols.annotations(for: annotationSymbol)
-        guard !annotationMetadata.contains(where: {
-            KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-        }) else {
+        guard !containsOptInMarkerAnnotation(annotationMetadata) else {
             return
         }
 
         var requiredMarkers: [SymbolID] = []
-        for metadata in annotationMetadata {
-            guard let marker = resolveAnnotationSymbol(
-                named: metadata.annotationFQName,
-                in: file,
-                symbols: symbols,
-                interner: interner
-            ), symbols.annotations(for: marker).contains(where: {
-                KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-            }) else {
-                continue
-            }
-            requiredMarkers.append(marker)
+        forEachOptInMarker(in: annotationMetadata, file: file, symbols: symbols, interner: interner) {
+            requiredMarkers.append($0)
         }
         guard !requiredMarkers.isEmpty else {
             return
@@ -124,20 +112,9 @@ extension DataFlowSemaPhase {
         requiredMarkers: [SymbolID],
         optedInMarkers: Set<SymbolID>
     ) -> [SymbolID] {
-        var markerKeyBySymbol: [SymbolID: UInt64] = [:]
-        var symbolsByKey: [SymbolID] = []
-        var requiredKeys: [UInt64] = []
-        requiredKeys.reserveCapacity(requiredMarkers.count)
-        for marker in requiredMarkers {
-            if let key = markerKeyBySymbol[marker] {
-                requiredKeys.append(key)
-                continue
-            }
-            let key = UInt64(symbolsByKey.count)
-            markerKeyBySymbol[marker] = key
-            symbolsByKey.append(marker)
-            requiredKeys.append(key)
-        }
+        var seen: Set<SymbolID> = []
+        let symbolsByKey = requiredMarkers.filter { seen.insert($0).inserted }
+        let requiredKeys = symbolsByKey.indices.map { UInt64($0) }
 
         let optedInKeys = symbolsByKey.enumerated().compactMap { index, marker in
             optedInMarkers.contains(marker) ? UInt64(index) : nil
@@ -203,24 +180,36 @@ extension DataFlowSemaPhase {
             ) else {
                 continue
             }
-            if symbols.annotations(for: annotationSymbol).contains(where: {
-                KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-            }) {
+            if containsOptInMarkerAnnotation(symbols.annotations(for: annotationSymbol)) {
                 markers.insert(annotationSymbol)
             }
-            for metaAnnotation in symbols.annotations(for: annotationSymbol) {
-                guard let marker = resolveAnnotationSymbol(
-                    named: metaAnnotation.annotationFQName,
-                    in: file,
-                    symbols: symbols,
-                    interner: interner
-                ), symbols.annotations(for: marker).contains(where: {
-                    KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-                }) else {
-                    continue
-                }
-                markers.insert(marker)
+            forEachOptInMarker(in: symbols.annotations(for: annotationSymbol), file: file, symbols: symbols, interner: interner) {
+                markers.insert($0)
             }
+        }
+    }
+
+    private func containsOptInMarkerAnnotation(_ annotations: [MetadataAnnotationRecord]) -> Bool {
+        annotations.contains { KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName) }
+    }
+
+    private func forEachOptInMarker(
+        in annotations: [MetadataAnnotationRecord],
+        file: ASTFile,
+        symbols: SymbolTable,
+        interner: StringInterner,
+        _ body: (SymbolID) -> Void
+    ) {
+        for metadata in annotations {
+            guard let marker = resolveAnnotationSymbol(
+                named: metadata.annotationFQName,
+                in: file,
+                symbols: symbols,
+                interner: interner
+            ), containsOptInMarkerAnnotation(symbols.annotations(for: marker)) else {
+                continue
+            }
+            body(marker)
         }
     }
 

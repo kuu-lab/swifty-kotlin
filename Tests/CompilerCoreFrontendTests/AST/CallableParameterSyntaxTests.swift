@@ -7,6 +7,27 @@ import Testing
 @Suite
 struct FunctionAndLambdaParameterSyntaxTests {
     @Test
+    func lambdaParameterRangesKeepEmptyPolicyAndNestedCommas() {
+        let cases: [(String, [Range<Int>], [Range<Int>])] = [
+            ("", [], []),
+            (",x,,", [0 ..< 0, 1 ..< 2, 3 ..< 3, 4 ..< 4], [1 ..< 2]),
+            ("x: Map<Int, String>, y", [0 ..< 8, 9 ..< 10], [0 ..< 8, 9 ..< 10]),
+            ("(x,y), z", [0 ..< 5, 6 ..< 7], [0 ..< 5, 6 ..< 7]),
+        ]
+        for (source, preserving, dropping) in cases {
+            let lexed = lex(source)
+            let tokens = Array(lexed.tokens.dropLast())
+            #expect(LeanParser.lambdaParameterRanges(
+                in: tokens, preservingEmptyRanges: true, diagnostics: lexed.diagnostics
+            ) == preserving)
+            #expect(LeanParser.lambdaParameterRanges(
+                in: tokens, preservingEmptyRanges: false, diagnostics: lexed.diagnostics
+            ) == dropping)
+            #expect(lexed.diagnostics.diagnostics.isEmpty)
+        }
+    }
+
+    @Test
     func receiverFunctionTypeParameterArrowStaysInLambdaPrefix() throws {
         let source = "fun demo() = { transform: Int.() -> String -> transform }"
         let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
@@ -223,11 +244,32 @@ struct SetterParameterLeanTests {
             set(@Outer(Inner([Decoy::class])) \(spelling): Int) { field = \(spelling) }
         """
         let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
+        try JVMSourceValidationPhase().run(context)
         let property = try #require(topLevelProperty(named: "item", in: ast, interner: context.interner))
         let name = try #require(property.setter?.parameterName)
 
         #expect(context.interner.resolve(name) == (spelling == "out" ? "out" : "private"))
         #expect(context.errorDiagnostics.isEmpty)
+    }
+
+    @Test(arguments: [
+        ("var item: Int = 0\nset(@A v) { field = v }", true),
+        ("var item: Int = 0\nset(@A @B out: Int) { field = out }", true),
+        ("var item: Int = 0\nset(@pkg.A v: Int) { field = v }", true),
+        ("var item: Int = 0\nset(@Outer(Inner([Decoy::class])) out: Int) { field = out }", true),
+        ("var item: Int = 0\nset(@A(\"text\") `private`: Int) { field = `private` }", true),
+        ("var item: Int = 0\nset(v: Int) { field = v }", true),
+        ("var item: Int = 0\nprivate set", true),
+        ("var item: Int = 0\nset(@A) { }", false),
+        ("var item: Int = 0\nset(@A v:) { }", false),
+        ("var item: Int = 0\nset(@A v, other) { }", false),
+        ("var item: Int = 0\nset(@A( v) { }", false),
+    ])
+    func validatesJVMSetterParameterAnnotationPrefix(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 
     @Test

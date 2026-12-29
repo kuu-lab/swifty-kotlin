@@ -5,6 +5,28 @@ import ParserProofs.KlibBinary
 import Batteries.Tactic.OpenPrivate
 import ParserProofs.KlibIr
 import ParserProofs.Runtime.KlibIrPlanToRuntime
+import ParserProofs.Runtime.KlibLinkageAndManifestRuntime
+
+namespace ParserProofs.Tests.KlibCompatibility
+
+#guard ParserProofs.KlibCompatibility.versionLE ⟨2^130, 0, 9⟩ ⟨2^130, 0, 9⟩
+#guard !(ParserProofs.KlibCompatibility.versionLE ⟨2^130, 0, 10⟩ ⟨2^130, 0, 9⟩)
+#guard ParserProofs.KlibCompatibility.versionLE ⟨1, 2^130, 2^130⟩ ⟨2, 0, 0⟩
+#guard ParserProofs.KlibCompatibility.versionLE ⟨2, 1, 2^130⟩ ⟨2, 2, 0⟩
+#guard !(ParserProofs.KlibCompatibility.versionLE ⟨2, 2, 0⟩ ⟨2, 1, 2^130⟩)
+
+private def compatibilityWire (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := ParserProofs.Runtime.KlibCompatibility.run ⟨words⟩
+  (result.status, result.reason)
+
+#guard compatibilityWire #[1, 5, 50, 46, 51, 46, 48, 0, 0] == (0, 0)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 48, 0, 0] == (0, 0)
+#guard compatibilityWire #[1, 5, 50, 46, 50, 46, 57, 0, 0] == (1, 3)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 49, 0, 0] == (1, 3)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 48, 1, 1, 51] == (1, 4)
+#guard compatibilityWire #[1, 5, 50, 46, 52, 46, 49, 1, 1, 51] == (1, 3)
+
+end ParserProofs.Tests.KlibCompatibility
 
 /- Original module: KlibChunkInt32. -/
 
@@ -316,15 +338,10 @@ end ParserProofs.Tests.KlibFunctionTypeShape
 namespace ParserProofs.KlibIrFlags
 
 private theorem mask7_fin : ∀ j : Fin 64, (7#64)[j.val] = decide (j.val < 3) := by decide
-private theorem mask3_fin : ∀ j : Fin 64, (3#64)[j.val] = decide (j.val < 2) := by decide
 
 private theorem mask7_getElem (i : Nat) (hi : i < 64) :
     (7#64)[i] = decide (i < 3) :=
   mask7_fin ⟨i, hi⟩
-
-private theorem mask3_getElem (i : Nat) (hi : i < 64) :
-    (3#64)[i] = decide (i < 2) :=
-  mask3_fin ⟨i, hi⟩
 
 /-- A three-bit field starting at bit 1 exactly recovers values encoded by
     shifting them into that field. -/
@@ -348,7 +365,7 @@ theorem modality_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind
@@ -374,7 +391,7 @@ theorem member_kind_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind
@@ -387,7 +404,7 @@ theorem variance_field_roundtrip (x : UInt64) :
   ext i hi
   have hi' := congrArg (fun v : UInt64 => v.toBitVec[i]) h
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_ofNat, BitVec.getElem_and,
-    mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
+    _root_.ParserProofs.KlibBinaryEncoding.mask3_getElem, Bool.and_eq_left_iff_imp, decide_eq_true_eq, UInt64.toBitVec_shiftRight,
     UInt64.toBitVec_shiftLeft, BitVec.ofNat_eq_ofNat, BitVec.ushiftRight_eq',
     BitVec.getElem_ushiftRight] at hi' ⊢
   grind

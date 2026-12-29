@@ -5,6 +5,66 @@ import Testing
 
 extension TypeSystemTests {
     @Test
+    func samSubtypePreservesProjectionBindingsAndCompleteSignatureEligibility() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let ownerName = interner.intern("Mapper")
+        let owner = symbols.define(
+            kind: .interface, name: ownerName, fqName: [ownerName],
+            declSite: nil, visibility: .public, flags: .funInterface
+        )
+        func child(_ name: String, kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+            let id = interner.intern(name)
+            let symbol = symbols.define(
+                kind: kind, name: id, fqName: [ownerName, id],
+                declSite: nil, visibility: .public, flags: flags
+            )
+            symbols.setParentSymbol(owner, for: symbol)
+            return symbol
+        }
+        let parameter = child("T", kind: .typeParameter)
+        let parameterType = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        types.setNominalTypeParameterSymbols([parameter], for: owner)
+        let method = child("map", kind: .function, flags: .abstractType)
+        let signature = FunctionSignature(parameterTypes: [parameterType, types.intType], returnType: parameterType)
+        symbols.setFunctionSignature(signature, for: method)
+        let concrete = child("concrete", kind: .function)
+        symbols.setFunctionSignature(signature, for: concrete)
+        _ = child("property", kind: .property, flags: .abstractType)
+        let incomplete = child("incomplete", kind: .function, flags: .abstractType)
+
+        func nominal(_ arg: TypeArg) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: [arg])))
+        }
+        func target(_ params: [TypeID], _ result: TypeID, isSuspend: Bool = false) -> TypeID {
+            types.make(.functionType(FunctionType(params: params, returnType: result, isSuspend: isSuspend)))
+        }
+        let expected = target([types.stringType, types.intType], types.stringType)
+        let broadReturn = target([types.stringType, types.intType], types.anyType)
+        let readableArgs: [TypeArg] = [.invariant(types.stringType), .out(types.stringType)]
+        for arg in readableArgs {
+            #expect(types.isSubtype(nominal(arg), expected))
+            #expect(!types.isSubtype(nominal(arg), target([types.intType, types.intType], types.stringType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType, types.stringType], types.stringType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType, types.intType], types.intType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType], types.stringType)))
+            #expect(!types.isSubtype(nominal(arg), target([types.stringType, types.intType], types.stringType, isSuspend: true)))
+        }
+        let erasedArgs: [TypeArg] = [.in(types.stringType), .star]
+        for arg in erasedArgs {
+            #expect(types.isSubtype(nominal(arg), broadReturn))
+            #expect(!types.isSubtype(nominal(arg), expected))
+        }
+
+        // An abstract member with no signature was skipped above; making
+        // its signature available creates a second eligible candidate.
+        symbols.setFunctionSignature(signature, for: incomplete)
+        #expect(!types.isSubtype(nominal(.invariant(types.stringType)), expected))
+    }
+
+    @Test
     func functionLUBJoinsCallableReferenceReturnTypes() {
         let types = TypeSystem()
         let stringType = types.stringType
@@ -73,6 +133,43 @@ extension TypeSystemTests {
         #expect(types.lub([receiverIntReference, receiverBooleanReference]) == expected)
         #expect(types.isSubtype(receiverIntReference, expected))
         #expect(types.isSubtype(receiverBooleanReference, expected))
+    }
+
+    @Test
+    func nominalFunctionArityKeepsOrdinaryShapeAndSuspendConversionPrecedence() {
+        let types = TypeSystem()
+        let ordinary = SymbolID(rawValue: 70)
+        let suspended = SymbolID(rawValue: 71)
+        let shared = SymbolID(rawValue: 72)
+        let duplicated = SymbolID(rawValue: 73)
+        let unknown = SymbolID(rawValue: 74)
+        types.functionNInterfaceSymbols = [0: ordinary, 2: shared, 3: duplicated, 4: duplicated]
+        types.suspendFunctionNInterfaceSymbols = [0: suspended, 1: shared]
+
+        func nominal(_ symbol: SymbolID, _ arguments: [TypeID]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol, args: arguments.map { .invariant($0) })))
+        }
+        #expect(types.nominalFunctionType(for: nominal(ordinary, [types.unitType])) == FunctionType(
+            params: [], returnType: types.unitType
+        ))
+        #expect(types.nominalFunctionType(for: nominal(suspended, [types.unitType])) == FunctionType(
+            params: [], returnType: types.unitType, isSuspend: true
+        ))
+
+        // Synthetic overlapping registrations preserve the two existing
+        // callers' different priorities rather than merging the catalogs.
+        #expect(types.nominalFunctionInterfaceShape(of: shared)?.arity == 2)
+        #expect(types.nominalFunctionInterfaceShape(of: shared)?.isSuspend == false)
+        #expect(types.nominalFunctionType(for: nominal(shared, [types.intType, types.unitType])) == FunctionType(
+            params: [types.intType], returnType: types.unitType, isSuspend: true
+        ))
+        #expect(types.nominalFunctionType(for: nominal(shared, [types.intType, types.intType, types.unitType])) == nil)
+
+        let firstDuplicate = types.functionNInterfaceSymbols.first { $0.value == duplicated }?.key
+        #expect(firstDuplicate != nil)
+        #expect(types.nominalFunctionInterfaceShape(of: duplicated)?.arity == firstDuplicate)
+        #expect(types.nominalFunctionInterfaceShape(of: unknown) == nil)
+        #expect(types.nominalFunctionType(for: nominal(unknown, [types.unitType])) == nil)
     }
 
     @Test
@@ -184,6 +281,45 @@ extension TypeSystemTests {
         #expect(!types.isSubtype(wrongSuspend, extensionType))
         #expect(!types.isSubtype(types.makeNullable(ordinaryType), extensionType))
         #expect(types.isSubtype(ordinaryType, types.makeNullable(extensionType)))
+    }
+
+    @Test
+    func testInheritedFunctionWitnessAndSuspendConversionCountAllInputSlots() {
+        let types = TypeSystem()
+        let functionInterface = SymbolID(rawValue: 80)
+        let implementation = SymbolID(rawValue: 81)
+        types.functionNInterfaceSymbols[3] = functionInterface
+        types.setNominalDirectSupertypes([functionInterface], for: implementation)
+        types.setNominalSupertypeTypeArgs([
+            .invariant(types.intType), .invariant(types.stringType),
+            .invariant(types.booleanType), .invariant(types.unitType),
+        ], for: implementation, supertype: functionInterface)
+        let nominal = types.make(.classType(ClassType(classSymbol: implementation)))
+        let structural = types.make(.functionType(FunctionType(
+            params: [types.intType, types.stringType, types.booleanType], returnType: types.unitType
+        )))
+        let targetShape = FunctionType(
+            contextReceivers: [types.intType], receiver: types.stringType,
+            params: [types.booleanType], returnType: types.unitType
+        )
+        let target = types.make(.functionType(targetShape))
+        #expect(targetShape.inputCount == 3)
+        #expect(types.functionTypeWitness(from: structural, compatibleWith: target) == structural)
+        #expect(types.functionTypeWitness(from: nominal, compatibleWith: target) == structural)
+
+        let suspendTarget = types.make(.functionType(FunctionType(
+            contextReceivers: [types.intType], receiver: types.stringType,
+            params: [types.booleanType], returnType: types.unitType, isSuspend: true
+        )))
+        #expect(types.suspendConversionSourceFunctionType(from: nominal, to: suspendTarget) == structural)
+        #expect(types.suspendConversionType(from: nominal, to: suspendTarget) == types.make(.functionType(FunctionType(
+            params: [types.intType, types.stringType, types.booleanType], returnType: types.unitType, isSuspend: true
+        ))))
+        let tooFewInputs = types.make(.functionType(FunctionType(
+            contextReceivers: [types.intType], receiver: types.stringType,
+            params: [], returnType: types.unitType
+        )))
+        #expect(types.functionTypeWitness(from: nominal, compatibleWith: tooFewInputs) == nil)
     }
 
     @Test

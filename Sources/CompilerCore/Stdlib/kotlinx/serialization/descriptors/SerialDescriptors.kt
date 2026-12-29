@@ -85,11 +85,11 @@ internal class SerialDescriptorImpl(
     override val serialNames: Set<String> = builder.elementNames.toHashSet()
 
     private val elementNames: Array<String> = builder.elementNames.toTypedArray()
-    private val elementDescriptors: Array<SerialDescriptor> = builder.elementDescriptors.compactArray()
+    private val elementDescriptors: Array<SerialDescriptor> = builder.elementDescriptors.toTypedArray<SerialDescriptor>()
     private val elementAnnotations: Array<List<Annotation>> = builder.elementAnnotations.toTypedArray()
     private val elementOptionality: BooleanArray = builder.elementOptionality.toBooleanArray()
     private val name2Index: Map<String, Int> = elementNames.withIndex().map { it.value to it.index }.toMap()
-    private val typeParametersDescriptors: Array<SerialDescriptor> = typeParameters.compactArray()
+    private val typeParametersDescriptors: Array<SerialDescriptor> = typeParameters.toTypedArray<SerialDescriptor>()
     private val _hashCode: Int by lazy { hashCodeImpl(typeParametersDescriptors) }
 
     override fun getElementName(index: Int): String = elementNames[index]
@@ -115,8 +115,6 @@ internal class SerialDescriptorImpl(
 
     override fun toString(): String = toStringImpl()
 }
-
-private fun List<SerialDescriptor>.compactArray(): Array<SerialDescriptor> = toTypedArray()
 
 private fun SerialDescriptor.hashCodeImpl(typeParams: Array<SerialDescriptor>): Int {
     var result = serialName.hashCode()

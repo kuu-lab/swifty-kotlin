@@ -62,6 +62,40 @@ struct SourceManagerTests {
     }
 
     @Test
+    func testSameContentPreservesOriginAndSnapshotWhileChangedContentReindexesUTF16() {
+        let manager = SourceManager()
+        let original = Data("A😀\nZ".utf8)
+        let updated = Data("head\nB𐐷Y\n".utf8)
+        let id = manager.addFile(path: "mixed.kt", contents: original, origin: .bundledStdlib)
+        let other = manager.addFile(path: "other.kt", contents: Data("other".utf8))
+        let snapshot = manager.makeSnapshotCopy()
+
+        #expect(manager.addFile(path: "mixed.kt", contents: original, origin: .user) == id)
+        #expect(manager.origin(of: id) == .bundledStdlib)
+        #expect(manager.addFile(path: "mixed.kt", contents: updated, origin: .residualStdlib) == id)
+        #expect(manager.addFile(path: "mixed.kt", contents: updated, origin: .user) == id)
+        #expect(manager.origin(of: id) == .residualStdlib)
+        #expect(manager.fileIDs() == [id, other])
+        #expect(manager.fileID(forPath: "mixed.kt") == id)
+        #expect(manager.contents(of: other) == Data("other".utf8))
+        #expect(manager.contents(of: id) == updated)
+
+        let originalEnd = SourceLocation(file: id, offset: 5)
+        #expect(snapshot.contents(of: id) == original)
+        #expect(snapshot.origin(of: id) == .bundledStdlib)
+        #expect(snapshot.lspPosition(of: originalEnd).line == 0)
+        #expect(snapshot.lspPosition(of: originalEnd).character == 3)
+        let updatedEnd = SourceLocation(file: id, offset: 10)
+        #expect(manager.lspPosition(of: updatedEnd).line == 1)
+        #expect(manager.lspPosition(of: updatedEnd).character == 3)
+        #expect(manager.lineColumn(of: updatedEnd) == LineColumn(line: 2, column: 3))
+        #expect(snapshot.fileIDs() == [id, other])
+        #expect(snapshot.fileID(forPath: "mixed.kt") == id)
+        #expect(manager.addFile(path: "third.kt", contents: Data()).rawValue == other.rawValue + 1)
+        #expect(snapshot.fileCount == 2)
+    }
+
+    @Test
     func testInvalidFileIDUsesSafeFallbacks() {
         let manager = SourceManager()
         let invalid = FileID(rawValue: 999)
@@ -108,6 +142,37 @@ struct SourceManagerTests {
     }
 
     @Test
+    func testLSPByteOffsetsRetainOriginalMalformedUTF8Coordinates() {
+        let manager = SourceManager()
+        let payload: [UInt8] = [0xFF, 0xF0, 0x9F, 0x98, 0x80, 0x61, 0x0D, 0x0A, 0xE2, 0x82]
+        let padded = Data([0x78] + payload + [0x79])
+        for (index, data) in [Data(payload), padded[1 ..< padded.count - 1]].enumerated() {
+            #expect(data.startIndex == index)
+            let id = manager.addFile(path: "malformed\(index).kt", contents: data)
+            // Replacement of one byte, both UTF-16 halves of an emoji, ASCII, then CRLF.
+            for (character, offset) in [(Int.min, 0), (0, 0), (1, 1), (2, 5), (3, 5), (4, 6), (Int.max, 6)] {
+                #expect(manager.offset(ofLine: 0, utf16Character: character, in: id) == offset)
+            }
+            // One replacement for the truncated two-byte maximal subpart at EOF.
+            #expect(manager.offset(ofLine: 1, utf16Character: 0, in: id) == 8)
+            #expect(manager.offset(ofLine: 1, utf16Character: 1, in: id) == 10)
+            #expect(manager.offset(ofLine: 1, utf16Character: Int.max, in: id) == 10)
+            #expect(manager.offset(ofLine: Int.max, utf16Character: 1, in: id) == 10)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 1)).character == 1)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 6)).character == 4)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 10)).character == 1)
+        }
+        let singleByte = manager.addFile(path: "single-byte.kt", contents: Data([0xFF]))
+        #expect(manager.offset(ofLine: 0, utf16Character: 1, in: singleByte) == 1)
+        // A three-byte invalid maximal subpart and a real U+FFFD both keep their byte width.
+        for (index, bytes) in [[UInt8(0xF0), 0x90, 0x80], [0xEF, 0xBF, 0xBD]].enumerated() {
+            let id = manager.addFile(path: "same-width\(index).kt", contents: Data(bytes))
+            #expect(manager.offset(ofLine: 0, utf16Character: 1, in: id) == 3)
+            #expect(manager.offset(ofLine: 0, utf16Character: Int.max, in: id) == 3)
+        }
+    }
+
+    @Test
     func testLineColumnReturnsDefaultForEmptyFile() {
         let manager = SourceManager()
         let id = manager.addFile(path: "empty.kt", contents: Data())
@@ -142,6 +207,27 @@ struct SourceManagerTests {
 
         let sliceC = manager.slice(makeRange(file: id, start: 2, end: 99))
         #expect(String(sliceC) == "cdef")
+    }
+
+    @Test
+    func testSliceRejectsMixedFileEndpointsAndRetainsOriginalByteOffsets() {
+        let manager = SourceManager()
+        let data = Data("p😀éq".utf8).dropFirst()
+        let first = manager.addFile(path: "first-slice.kt", contents: data)
+        let second = manager.addFile(path: "second-slice.kt", contents: Data("uvwxyz".utf8))
+        func range(_ startFile: FileID, _ start: Int, _ endFile: FileID, _ end: Int) -> SourceRange {
+            SourceRange(start: SourceLocation(file: startFile, offset: start),
+                        end: SourceLocation(file: endFile, offset: end))
+        }
+
+        #expect(manager.slice(range(first, 0, first, 6)) == "😀é")
+        #expect(manager.slice(range(first, -1, first, 99)) == "😀éq")
+        #expect(manager.slice(range(second, 1, second, 3)) == "vw")
+        #expect(manager.slice(range(first, 0, second, 6)).isEmpty)
+        #expect(manager.slice(range(second, 1, first, 3)).isEmpty)
+        #expect(manager.slice(range(first, 0, .invalid, 4)).isEmpty)
+        #expect(manager.slice(range(.invalid, 0, first, 4)).isEmpty)
+        #expect(manager.contents(of: first) == data)
     }
 
     // MARK: - Additional Coverage

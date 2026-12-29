@@ -206,14 +206,9 @@ extension CallLowerer {
            let signature = sema.symbols.functionSignature(for: symbol),
            signature.receiverType != nil
         {
-            let parameterMapping = normalizedParameterMapping(
-                existingBinding?.parameterMapping,
+            return recoveredMemberCallBinding(
+                chosenCallee: symbol, parameterMapping: existingBinding?.parameterMapping,
                 argumentCount: argumentCount
-            )
-            return CallBinding(
-                chosenCallee: symbol,
-                substitutedTypeArguments: [],
-                parameterMapping: parameterMapping
             )
         }
         return nil
@@ -256,28 +251,27 @@ extension CallLowerer {
             return nil
         }
 
-        let parameterMapping = normalizedParameterMapping(
-            existingBinding?.parameterMapping,
+        return recoveredMemberCallBinding(
+            chosenCallee: chosen, parameterMapping: existingBinding?.parameterMapping,
             argumentCount: argumentExprs.count
-        )
-        return CallBinding(
-            chosenCallee: chosen,
-            substitutedTypeArguments: [],
-            parameterMapping: parameterMapping
         )
     }
 
-    private func normalizedParameterMapping(
-        _ parameterMapping: [Int: Int]?,
+    private func recoveredMemberCallBinding(
+        chosenCallee: SymbolID,
+        parameterMapping: [Int: Int]?,
         argumentCount: Int
-    ) -> [Int: Int] {
+    ) -> CallBinding {
+        let mapping: [Int: Int]
         if let parameterMapping, !parameterMapping.isEmpty {
-            return parameterMapping
+            mapping = parameterMapping
+        } else {
+            var positionalMapping: [Int: Int] = [:]
+            for index in 0 ..< argumentCount {
+                positionalMapping[index] = index
+            }
+            mapping = positionalMapping
         }
-        var positionalMapping: [Int: Int] = [:]
-        for index in 0 ..< argumentCount {
-            positionalMapping[index] = index
-        }
-        return positionalMapping
+        return CallBinding(chosenCallee: chosenCallee, substitutedTypeArguments: [], parameterMapping: mapping)
     }
 }

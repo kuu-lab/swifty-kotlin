@@ -34,36 +34,29 @@ extension LambdaLowerer {
             type: callableFunctionType.params[0]
         )
 
-        var body: [KIRInstruction] = [.beginBlock]
-        let value = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
-        body.append(.constValue(result: value, value: .symbolRef(valueParam.symbol)))
-        guard let samValue = lowerFunctionValueSamWrapper(
-            expression,
-            value: value,
-            functionType: samFunctionType,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &body
-        ) else {
-            return nil
-        }
-        body.append(.returnValue(samValue))
-        body.append(.endBlock)
-
-        let declaration = arena.appendDecl(.function(KIRFunction(
-            symbol: callableSymbol,
-            name: callableName,
-            params: (closureParam.map { [$0] } ?? []) + [valueParam],
+        var thunk = CallableRefThunkBuilder(
+            symbol: callableSymbol, name: callableName, closureParam: closureParam,
+            captureParams: [], valueParams: [valueParam],
             returnType: callableFunctionType.returnType,
-            body: body,
-            isSuspend: callableFunctionType.isSuspend,
-            isInline: false
-        )))
-        driver.ctx.appendGeneratedCallableDecl(declaration)
+            isSuspend: callableFunctionType.isSuspend, arena: arena
+        )
+        let value = thunk.loadParameter(valueParam)
+        let samValue = thunk.emit { body in
+            lowerFunctionValueSamWrapper(
+                expression,
+                value: value,
+                functionType: samFunctionType,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &body
+            )
+        }
+        guard let samValue else { return nil }
+        thunk.returnValue(samValue)
+        thunk.finish(in: driver.ctx)
 
-        let callableExpr = arena.appendExpr(.symbolRef(callableSymbol), type: boundType)
-        instructions.append(.constValue(result: callableExpr, value: .symbolRef(callableSymbol)))
+        let callableExpr = emitConstant(.symbolRef(callableSymbol), type: boundType, arena: arena, into: &instructions)
         let isCollectionHOFReference = sema.bindings.isCollectionHOFLambdaExpr(expression)
         driver.ctx.registerCallableValue(
             callableExpr,

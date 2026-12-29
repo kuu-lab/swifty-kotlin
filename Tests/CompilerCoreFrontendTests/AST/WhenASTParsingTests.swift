@@ -148,6 +148,51 @@ struct WhenBranchBodyConsumedCountLeanTests {
 @Suite
 struct WhenBranchBodyEndLeanTests {
 
+    @Test(arguments: [
+        ("value as Box<Int>", true),
+        ("value >", false),
+        ("downTo", true),
+        ("value downTo", false),
+        ("value step downTo", true),
+    ])
+    func authoritativeScannerPreservesCastAndInfixBoundaries(body: String, stopsAtElse: Bool) throws {
+        let lexed = lex(body + "\nelse ->")
+        let tokens = lexed.tokens.dropLast()
+        let scanner = BuildASTPhase.ExpressionParser(
+            tokens: tokens, interner: lexed.interner, astArena: ASTArena(),
+            diagnostics: lexed.diagnostics
+        )
+        let elseIndex = try #require(tokens.firstIndex { $0.kind == .keyword(.else) })
+        #expect(scanner.findWhenBranchBodyEnd(startIndex: tokens.startIndex)
+                == (stopsAtElse ? elseIndex : tokens.endIndex))
+    }
+
+    @Test
+    func typedWhenBranchBodyEndRetainsDelimiterAndContinuationOffsets() {
+        func word(_ bits: [UInt64]) -> UInt64 {
+            bits.reduce(0) { $0 | (UInt64(1) << $1) }
+        }
+        let identifier = word([29, 35, 44])
+        let semicolon = word([8])
+        let newlineElse = word([30, 38])
+        let arrow = word([9, 28, 43])
+        let cases: [([UInt64], UInt64)] = [
+            ([], 0),
+            ([semicolon, identifier], 0),
+            ([word([5]), identifier], 0),
+            ([identifier, word([0]), semicolon, word([1]), semicolon], 4),
+            ([identifier, newlineElse, word([31, 45]), identifier, arrow], 1),
+            ([identifier, newlineElse, arrow], 1),
+            ([identifier, word([22, 27, 28, 43]), newlineElse, arrow], 4),
+            ([identifier, word([12, 27, 43]), newlineElse, arrow], 4),
+            ([identifier, word([34, 43]), identifier, word([11, 27, 28, 43]),
+              identifier, word([12, 27, 43]), newlineElse, arrow], 6),
+        ]
+        for (words, expected) in cases {
+            #expect(LeanParser.whenBranchBodyEnd(words: words) == expected)
+        }
+    }
+
     @Test
     func nestedWhenBranchesStillParse() throws {
         let source = """
@@ -169,6 +214,33 @@ struct WhenBranchBodyEndLeanTests {
         }
         #expect(branches.count == 3)
         #expect(elseExpr != nil)
+    }
+
+    @Test(arguments: ["Box", "`Box`", "pkg.`Box`", "`pkg`.Box"], ["as", "is"])
+    func escapedGenericTypeEndsWhenBranch(typeName: String, operation: String) throws {
+        let lexed = lex("when (x) { 1 -> value \(operation) \(typeName)<Int>\nelse -> 0 }")
+        let tokens = lexed.tokens.dropLast()
+        let arena = ASTArena()
+        let parser = BuildASTPhase.ExpressionParser(tokens: tokens, interner: lexed.interner,
+                                                     astArena: arena, diagnostics: lexed.diagnostics)
+        let firstArrow = try #require(tokens.firstIndex { $0.kind == .symbol(.arrow) })
+        let elseIndex = try #require(tokens.firstIndex { $0.kind == .keyword(.else) })
+        #expect(parser.findWhenBranchBodyEnd(startIndex: firstArrow + 1) == elseIndex)
+
+        let id = try #require(parser.parse())
+        guard case let .whenExpr(_, branches, elseExpr, _) = arena.expr(id) else {
+            Issue.record("Expected complete when expression")
+            return
+        }
+        #expect(branches.count == 1)
+        #expect(elseExpr != nil)
+        let branch = try #require(branches.first)
+        switch arena.expr(branch.body) {
+        case .asCast: #expect(operation == "as")
+        case .isCheck: #expect(operation == "is")
+        default: Issue.record("Expected cast or type check branch")
+        }
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
 }
 

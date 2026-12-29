@@ -298,9 +298,7 @@ func runtimeRunBlockingOnEventLoop(
     // Job/Deferred values may escape through the block's result or captures.
     // Joining only consumes the scope's retain, not the live Kotlin handle.
     let childThrown = ownedScope?.waitForChildren(releaseOriginalHandles: false) ?? 0
-    let thrown = priorChildFailure != 0 ? priorChildFailure
-        : (childThrown != 0 && (bodyThrown == 0 || kk_is_cancellation_exception(bodyThrown) != 0)
-            ? childThrown : bodyThrown)
+    let thrown = runtimeResolveScopeFailure(body: bodyThrown, priorChild: priorChildFailure, child: childThrown)
     outThrown?.pointee = thrown
     return thrown != 0 ? 0 : result
 }

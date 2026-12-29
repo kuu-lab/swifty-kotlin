@@ -40,21 +40,158 @@ struct IterableSetOperationDeclarationTests {
                 set.intersect(other = 7)
                 set.subtract(elements = list)
             }
-            """, expecting: [.error(count: 3)], includeStdlib: true, allowDefaultStdlibLibrary: true)
-        #expect(ctx.errorDiagnostics.count == 3)
+            fun Collection<Int>.sumOf(marker: Int): String = marker.toString()
+            fun MutableCollection<Int>.sumOf(marker: Int): String = marker.toString()
+            fun MutableSet<Int>.sumOf(marker: Int): String = marker.toString()
+            fun scalarCollection(collectionValues: Collection<Int>): String = collectionValues.sumOf(7)
+            fun scalarMutableCollection(mutableCollectionValues: MutableCollection<Int>): String = mutableCollectionValues.sumOf(7)
+            fun scalarMutableSet(mutableSetValues: MutableSet<Int>): String = mutableSetValues.sumOf(7)
+            fun badCollection(badValues: Collection<Int>) = badValues.sumOf(true)
+            fun badMutableCollection(badValues: MutableCollection<Int>) = badValues.sumOf(true)
+            fun badMutableSet(badValues: MutableSet<Int>) = badValues.sumOf(true)
+            fun contextualCollection(contextualValues: Collection<Int>): Int = contextualValues.sumOf { it }
+            fun contextualMutableCollection(contextualValues: MutableCollection<Int>): Int = contextualValues.sumOf { it }
+            fun contextualMutableSet(contextualValues: MutableSet<Int>): Int = contextualValues.sumOf { it }
+            fun List<Int>.sumOf(marker: Int): String = marker.toString()
+            fun MutableList<Int>.sumOf(marker: Int): String = marker.toString()
+            fun Set<Int>.sumOf(marker: Int): String = marker.toString()
+            fun scalarList(listValues: List<Int>): String = listValues.sumOf(7)
+            fun scalarMutableList(mutableListValues: MutableList<Int>): String = mutableListValues.sumOf(7)
+            fun scalarSet(setValues: Set<Int>): String = setValues.sumOf(7)
+            fun badList(badValues: List<Int>) = badValues.sumOf(true)
+            fun badMutableList(badValues: MutableList<Int>) = badValues.sumOf(true)
+            fun badSet(badValues: Set<Int>) = badValues.sumOf(true)
+            fun contextualList(contextualValues: List<Int>): Int = contextualValues.sumOf { it }
+            fun contextualMutableList(contextualValues: MutableList<Int>): Int = contextualValues.sumOf { it }
+            fun contextualSet(contextualValues: Set<Int>): Int = contextualValues.sumOf { it }
+            fun Collection<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedCollection(collectionValues: Collection<Int>, operation: (Int, Int) -> Int): String = collectionValues.sumOf(operation)
+            fun badNamedCollection(badValues: Collection<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedCollection(contextualValues: Collection<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun MutableCollection<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedMutableCollection(mutableCollectionValues: MutableCollection<Int>, operation: (Int, Int) -> Int): String = mutableCollectionValues.sumOf(operation)
+            fun badNamedMutableCollection(badValues: MutableCollection<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedMutableCollection(contextualValues: MutableCollection<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun MutableSet<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedMutableSet(mutableSetValues: MutableSet<Int>, operation: (Int, Int) -> Int): String = mutableSetValues.sumOf(operation)
+            fun badNamedMutableSet(badValues: MutableSet<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedMutableSet(contextualValues: MutableSet<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun List<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedList(listValues: List<Int>, operation: (Int, Int) -> Int): String = listValues.sumOf(operation)
+            fun badNamedList(badValues: List<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedList(contextualValues: List<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun MutableList<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedMutableList(mutableListValues: MutableList<Int>, operation: (Int, Int) -> Int): String = mutableListValues.sumOf(operation)
+            fun badNamedMutableList(badValues: MutableList<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedMutableList(contextualValues: MutableList<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            fun Set<Int>.sumOf(operation: (Int, Int) -> Int): String = operation(1, 2).toString()
+            fun namedSet(setValues: Set<Int>, operation: (Int, Int) -> Int): String = setValues.sumOf(operation)
+            fun badNamedSet(badValues: Set<Int>, operation: () -> Int) = badValues.sumOf(operation)
+            fun unaryNamedSet(contextualValues: Set<Int>, operation: (Int) -> Int): Int = contextualValues.sumOf(operation)
+            """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var originalRanges: [SourceRange] = []
+        var invalidRanges: [SourceRange] = []
+        var lexicalOwners: [String] = []
+        var contextualCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            let member = ctx.interner.resolve(name)
+            if ["union", "intersect", "subtract"].contains(member) {
+                originalRanges.append(range)
+                continue
+            }
+            guard member == "sumOf" else { continue }
+            let receiverText = ctx.interner.resolve(receiverName)
+            if receiverText == "badValues" {
+                #expect(ctx.errorDiagnostics.contains {
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains($0.code)
+                        && $0.primaryRange.map { range.contains($0.start.offset) } == true
+                })
+                invalidRanges.append(range)
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            if receiverText == "contextualValues" {
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                contextualCalls += 1
+                continue
+            }
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["sumOf"])
+            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let receiverType = try #require(signature.receiverType)
+            guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                Issue.record("Expected nominal extension receiver")
+                continue
+            }
+            let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+            let expectedOwner: String = switch receiverText {
+            case "collectionValues": "Collection"
+            case "mutableCollectionValues": "MutableCollection"
+            case "mutableSetValues": "MutableSet"
+            case "listValues": "List"
+            case "mutableListValues": "MutableList"
+            case "setValues": "Set"
+            default: ""
+            }
+            #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", expectedOwner])
+            lexicalOwners.append(expectedOwner)
+        }
+        #expect(originalRanges.count == 3)
+        #expect(ctx.errorDiagnostics.filter { diagnostic in
+            diagnostic.primaryRange.map { site in originalRanges.contains { $0.contains(site.start.offset) } } == true
+        }.count == 3)
+        #expect(lexicalOwners.sorted() == [
+            "Collection", "Collection", "List", "List", "MutableCollection", "MutableCollection",
+            "MutableList", "MutableList", "MutableSet", "MutableSet", "Set", "Set",
+        ])
+        #expect(contextualCalls == 12)
+        #expect(invalidRanges.count == 12)
+        #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
+            diagnostic.primaryRange.map { site in
+                (originalRanges + invalidRanges).contains { $0.contains(site.start.offset) }
+            } == true
+        })
     }
 
     @Test
     func preservesWideningNamedArgumentsAndLexicalOverloads() throws {
         let ctx = try semaContext(from: """
             fun List<Int>.union(other: String): String = other
+            fun MutableSet<Int>.sum(marker: Int, action: (Int) -> String): String = action(marker)
+            fun MutableSet<Int>.average(marker: Int, action: (Int) -> String): String = action(marker)
+            fun ownMutableSum(values: MutableSet<Int>): String = values.sum(1) { it.toString() }
+            fun ownMutableAverage(values: MutableSet<Int>): String = values.average(2) { it.toString() }
+            fun standardMutableSum(values: MutableSet<Int>): Int = values.sum()
+            fun standardMutableAverage(values: MutableSet<Double>): Double = values.average()
+            fun badMutableSum(badValues: MutableSet<Int>) = badValues.sum(1)
+            fun badMutableAverage(badValues: MutableSet<Int>) = badValues.average(1)
+            fun MutableSet<String>.sum(): String = "words"
+            fun MutableSet<Boolean>.average(): String = "flags"
+            fun ownWordSum(words: MutableSet<String>): String = words.sum()
+            fun ownWordAverage(words: MutableSet<Boolean>): String = words.average()
+            fun badWordSum(badValues: MutableSet<Boolean>) = badValues.sum()
+            fun badWordAverage(badValues: MutableSet<String>) = badValues.average()
+            fun Set<Boolean>.average(): String = "set flags"
+            fun ownSetAverage(flags: Set<Boolean>): String = flags.average()
+            fun standardSetAverage(values: Set<Double>): Double = values.average()
+            fun badSetAverage(badValues: Set<String>) = badValues.average()
             fun check(list: List<Int>, set: Set<Number?>, optional: Set<Number?>?) {
                 val joined: Set<Number?> = list.union(other = set)
                 val common: Set<Number?> = list intersect set
                 val remainder: Set<Number?>? = optional?.subtract(other = list)
                 val lexical: String = list.union(other = "local")
             }
-            """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+            """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
         let sema = try #require(ctx.sema)
         for name in ["union", "intersect", "subtract"] {
             #expect(sema.bindings.callBindings.values.contains { binding in
@@ -65,6 +202,57 @@ struct IterableSetOperationDeclarationTests {
         }
         #expect(sema.bindings.callBindings.values.contains { binding in
             sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["union"]
+        })
+        let ast = try #require(ctx.ast)
+        var lexicalTargets: [String] = []
+        var zeroArgumentCalls = 0
+        var invalidRanges: [SourceRange] = []
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ["sum", "average"].contains(ctx.interner.resolve(name)),
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            if ctx.interner.resolve(receiverName) == "badValues" {
+                invalidRanges.append(range)
+                #expect(ctx.errorDiagnostics.contains { error in
+                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                })
+            } else if ["words", "flags"].contains(ctx.interner.resolve(receiverName)) {
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                lexicalTargets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+                #expect(binding.parameterMapping.isEmpty)
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                let receiverType = try #require(signature.receiverType)
+                guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                    Issue.record("Expected nominal Set or MutableSet extension receiver")
+                    continue
+                }
+                let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                let ownerName = ctx.interner.resolve(receiverName) == "flags" ? "Set" : "MutableSet"
+                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
+            } else if arguments.isEmpty {
+                let expected = ctx.interner.resolve(name) == "sum" ? sema.types.intType : sema.types.doubleType
+                #expect(sema.bindings.exprType(for: id) == expected)
+                zeroArgumentCalls += 1
+            } else {
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                lexicalTargets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+                #expect(binding.parameterMapping == [0: 0, 1: 1])
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            }
+        }
+        #expect(lexicalTargets.sorted() == ["average", "average", "average", "sum", "sum"])
+        #expect(zeroArgumentCalls == 3)
+        #expect(invalidRanges.count == 5)
+        #expect(ctx.errorDiagnostics.allSatisfy { error in
+            guard let range = error.primaryRange else { return false }
+            return invalidRanges.contains { $0.contains(range.start.offset) }
         })
     }
 
@@ -90,24 +278,106 @@ struct IterableSetOperationDeclarationTests {
             fun ownAverage(): String = setOf(1).average(5)
             fun standardSum(): Int = setOf(1, 2).sum()
             fun standardAverage(): Double = setOf(1.0, 2.0).average()
-            """, includeStdlib: true)
+            fun Collection<Int>.sum(marker: Int, action: (Int) -> String): String = action(marker)
+            fun Collection<Int>.average(marker: Int, action: (Int) -> String): String = action(marker)
+            fun ownCollectionSum(values: Collection<Int>): String = values.sum(1) { it.toString() }
+            fun ownCollectionAverage(values: Collection<Int>): String = values.average(2) { it.toString() }
+            fun standardCollectionSum(values: Collection<Int>): Int = values.sum()
+            fun standardCollectionAverage(values: Collection<Double>): Double = values.average()
+            fun badCollectionSum(badValues: Collection<Int>) = badValues.sum(1)
+            fun badCollectionAverage(badValues: Collection<Int>) = badValues.average(1)
+            fun MutableCollection<Int>.sum(marker: Int, action: (Int) -> String): String = action(marker)
+            fun MutableCollection<Int>.average(marker: Int, action: (Int) -> String): String = action(marker)
+            fun ownMutableCollectionSum(mutableValues: MutableCollection<Int>): String = mutableValues.sum(1) { it.toString() }
+            fun ownMutableCollectionAverage(mutableValues: MutableCollection<Int>): String = mutableValues.average(2) { it.toString() }
+            fun standardMutableCollectionSum(mutableValues: MutableCollection<Int>): Int = mutableValues.sum()
+            fun standardMutableCollectionAverage(mutableValues: MutableCollection<Double>): Double = mutableValues.average()
+            fun badMutableCollectionSum(badValues: MutableCollection<Int>) = badValues.sum(1)
+            fun badMutableCollectionAverage(badValues: MutableCollection<Int>) = badValues.average(1)
+            fun Collection<String>.sum(): String = "words"
+            fun Collection<Boolean>.average(): String = "flags"
+            fun MutableCollection<String>.sum(): String = "mutable words"
+            fun MutableCollection<Boolean>.average(): String = "mutable flags"
+            fun ownWords(words: Collection<String>): String = words.sum()
+            fun ownFlags(words: Collection<Boolean>): String = words.average()
+            fun ownMutableWords(mutableWords: MutableCollection<String>): String = mutableWords.sum()
+            fun ownMutableFlags(mutableWords: MutableCollection<Boolean>): String = mutableWords.average()
+            fun badCollectionWordSum(badValues: Collection<Boolean>) = badValues.sum()
+            fun badCollectionWordAverage(badValues: Collection<String>) = badValues.average()
+            fun badMutableWordSum(badValues: MutableCollection<Boolean>) = badValues.sum()
+            fun badMutableWordAverage(badValues: MutableCollection<String>) = badValues.average()
+            """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         var targets: [String] = []
+        var invalidRanges: [SourceRange] = []
+        var zeroArgumentCollectionCalls = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+            guard case let .memberCall(receiver, name, _, arguments, range) = ast.arena.expr(id),
                   ctx.sourceManager.origin(of: range.start.file) == .user,
                   ["sum", "average"].contains(ctx.interner.resolve(name))
             else { continue }
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver) {
+                let receiverText = ctx.interner.resolve(receiverName)
+                if receiverText == "badValues" {
+                    invalidRanges.append(range)
+                    #expect(ctx.errorDiagnostics.contains { error in
+                        ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
+                            && error.primaryRange.map { range.contains($0.start.offset) } == true
+                    })
+                    continue
+                }
+                if ["values", "mutableValues"].contains(receiverText), arguments.isEmpty {
+                    let expected = ctx.interner.resolve(name) == "sum" ? sema.types.intType : sema.types.doubleType
+                    #expect(sema.bindings.exprType(for: id) == expected)
+                    zeroArgumentCollectionCalls += 1
+                    continue
+                }
+            }
             let binding = try #require(sema.bindings.callBinding(for: id))
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ["values", "mutableValues"].contains(ctx.interner.resolve(receiverName)) {
+                #expect(binding.parameterMapping == [0: 0, 1: 1])
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                let receiverType = try #require(signature.receiverType)
+                guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                    Issue.record("Expected nominal extension receiver")
+                    continue
+                }
+                let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                let ownerName = ctx.interner.resolve(receiverName) == "mutableValues" ? "MutableCollection" : "Collection"
+                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
+            }
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ["words", "mutableWords"].contains(ctx.interner.resolve(receiverName)) {
+                #expect(binding.parameterMapping.isEmpty)
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                let receiverType = try #require(signature.receiverType)
+                guard case let .classType(classType) = sema.types.kind(of: receiverType) else {
+                    Issue.record("Expected nominal extension receiver")
+                    continue
+                }
+                let owner = try #require(sema.symbols.symbol(classType.classSymbol))
+                let ownerName = ctx.interner.resolve(receiverName) == "mutableWords" ? "MutableCollection" : "Collection"
+                #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ownerName])
+            }
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
         }
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",
-            "probe.average", "probe.sum", "probe.sum",
+            "probe.average", "probe.average", "probe.average", "probe.average", "probe.average",
+            "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum", "probe.sum",
         ])
+        #expect(zeroArgumentCollectionCalls == 4)
+        #expect(invalidRanges.count == 8)
+        #expect(ctx.errorDiagnostics.allSatisfy { error in
+            guard let range = error.primaryRange else { return false }
+            return invalidRanges.contains { $0.contains(range.start.offset) }
+        })
     }
 }
 

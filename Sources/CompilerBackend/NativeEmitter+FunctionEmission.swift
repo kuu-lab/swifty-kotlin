@@ -35,50 +35,6 @@ struct NativeStackTraceLocationCache {
     }
 }
 
-extension NativeEmitter {
-
-    func emitFunctionBody(
-        function: KIRFunction,
-        llvmFunction: NativeEmitter.LLVMFunction,
-        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
-        context: LLVMCAPIBindings.LLVMContextRef,
-        int64Type: LLVMCAPIBindings.LLVMTypeRef,
-        typeLowering: LLVMTypeLowering?,
-        outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
-        internalFunctions: NativeEmitter.InternalFunctionAccess,
-        internalSignatures: [SymbolID: (parameters: [TypeID], returnType: TypeID)],
-        internalFunctionsByLookupKey: [NativeEmitter.FunctionLookupKey: [KIRFunction]],
-        globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
-        runtimeCallbackRawReturnSymbols: Set<SymbolID> = [],
-        usesRuntimeCallbackRawABI: Bool = false,
-        returnsRawStringRuntimeCallback: Bool = false,
-        nameCounter: GeneratedNameCounter,
-        diContext: DebugInfoContext? = nil
-    ) throws {
-        let emission = FunctionEmissionContext(
-            emitter: self,
-            function: function,
-            llvmFunction: llvmFunction,
-            llvmModule: llvmModule,
-            context: context,
-            int64Type: int64Type,
-            typeLowering: typeLowering,
-            outThrownPointerType: outThrownPointerType,
-            internalFunctions: internalFunctions,
-            internalSignatures: internalSignatures,
-            internalFunctionsByLookupKey: internalFunctionsByLookupKey,
-            globalVariables: globalVariables,
-            runtimeCallbackRawReturnSymbols: runtimeCallbackRawReturnSymbols,
-            usesRuntimeCallbackRawABI: usesRuntimeCallbackRawABI,
-            returnsRawStringRuntimeCallback: returnsRawStringRuntimeCallback,
-            nameCounter: nameCounter,
-            diContext: diContext
-        )
-        try emission.emitBody()
-    }
-
-}
-
 extension NativeEmitter.FunctionEmissionContext {
 
     func prepareRuntimeStackTraceEntry() {
@@ -137,6 +93,33 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
+    private func debugSourceCoordinates(
+        for choice: LeanNativeSourceLocationPlanner.PositionChoice,
+        instructionIndex: Int? = nil
+    ) -> (line: Int, column: Int)? {
+        guard let range = sourceRange(for: choice, instructionIndex: instructionIndex),
+              let sourceManager else { return nil }
+        let position = sourceManager.lineColumn(of: range.start)
+        return (position.line, position.column)
+    }
+
+    private func debugSourceFile(
+        for choice: LeanNativeSourceLocationPlanner.FileChoice,
+        instructionIndex: Int? = nil,
+        in diContext: NativeEmitter.DebugInfoContext
+    ) -> LLVMCAPIBindings.LLVMMetadataRef {
+        switch choice {
+        case .defaultFile:
+            return diContext.file
+        case .function:
+            return function.sourceRange.flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
+        case .instruction:
+            guard let instructionIndex else { return diContext.file }
+            return sourceRange(for: .instruction, instructionIndex: instructionIndex)
+                .flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
+        }
+    }
+
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func emitBody() throws {
         guard let builder = bindings.createBuilder(context: context) else {
@@ -154,15 +137,9 @@ extension NativeEmitter.FunctionEmissionContext {
            let subprogram = diContext.subprograms[function.symbol],
            bindings.debugLocationAvailable
         {
-            var funcLine: UInt32 = 0
-            var funcCol: UInt32 = 0
-            if let sourceRange = sourceRange(for: sourceLocationPlan.functionPosition),
-               let sm = sourceManager
-            {
-                let lc = sm.lineColumn(of: sourceRange.start)
-                funcLine = UInt32(lc.line)
-                funcCol = UInt32(lc.column)
-            }
+            let position = debugSourceCoordinates(for: sourceLocationPlan.functionPosition)
+            let funcLine = UInt32(position?.line ?? 0)
+            let funcCol = UInt32(position?.column ?? 0)
             if let loc = bindings.createDebugLocation(
                 context: context,
                 line: funcLine,
@@ -187,16 +164,8 @@ extension NativeEmitter.FunctionEmissionContext {
             }
         }
 
-        for instruction in function.body {
-            guard case let .label(id) = instruction else {
-                continue
-            }
-            if labelBlocks[id] != nil {
-                continue
-            }
-            if let block = bindings.appendBasicBlock(context: context, function: llvmFunction.value, name: nameCounter.nextName("L")) {
-                labelBlocks[id] = block
-            }
+        for case let .label(id) in function.body {
+            _ = blockForLabel(id)
         }
 
         for (index, parameter) in function.params.enumerated() {
@@ -214,20 +183,8 @@ extension NativeEmitter.FunctionEmissionContext {
            bindings.localVariableAvailable,
            bindings.debugLocationAvailable
         {
-            var funcLine: UInt32 = 0
-            if let sourceRange = sourceRange(for: sourceLocationPlan.functionPosition),
-               let sm = sourceManager
-            {
-                funcLine = UInt32(sm.lineColumn(of: sourceRange.start).line)
-            }
-            let funcDIFile: LLVMCAPIBindings.LLVMMetadataRef? = switch sourceLocationPlan.functionFile {
-            case .defaultFile:
-                diContext.file
-            case .function:
-                function.sourceRange.flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
-            case .instruction:
-                diContext.file
-            }
+            let funcLine = UInt32(debugSourceCoordinates(for: sourceLocationPlan.functionPosition)?.line ?? 0)
+            let funcDIFile = debugSourceFile(for: sourceLocationPlan.functionFile, in: diContext)
             let emptyExpr = bindings.diBuilderCreateExpression(diContext.diBuilder)
             for (index, parameter) in function.params.enumerated() {
                 guard let paramValue = parameterValues[parameter.symbol] else {
@@ -247,11 +204,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 let parameterType = usesRuntimeCallbackRawABI
                     ? int64Type
-                    : loweredLLVMType(
-                        for: parameter.type,
-                        lowering: typeLowering,
-                        defaultType: int64Type
-                    )
+                    : loweredLLVMType(for: parameter.type)
                 let paramAlloca = bindings.buildAlloca(builder, type: parameterType, name: "dbg_\(paramName)")
                 if let paramAlloca {
                     _ = bindings.buildStore(builder, value: paramValue, pointer: paramAlloca)
@@ -282,12 +235,7 @@ extension NativeEmitter.FunctionEmissionContext {
         zeroReturnValue = if returnsRawStringRuntimeCallback {
             zeroValue
         } else {
-            zeroLLVMValue(
-                for: function.returnType,
-                lowering: typeLowering,
-                int64Type: int64Type,
-                context: context
-            ) ?? zeroValue
+            zeroLLVMValue(for: function.returnType) ?? zeroValue
         }
         guard let undefThrownPointer = bindings.getUndef(type: outThrownPointerType) else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMGetUndef for outThrown pointer returned null")
@@ -320,20 +268,11 @@ extension NativeEmitter.FunctionEmissionContext {
             if copyTargetAllocas[target.rawValue] == nil,
                let alloca = bindings.buildAlloca(
                    builder,
-                   type: loweredLLVMType(
-                       for: module.arena.exprType(target),
-                       lowering: typeLowering,
-                       defaultType: int64Type
-                   ),
+                   type: loweredLLVMType(for: module.arena.exprType(target)),
                    name: nameCounter.nextName("copy_slot_")
                )
             {
-                let initialValue = zeroLLVMValue(
-                    for: module.arena.exprType(target),
-                    lowering: typeLowering,
-                    int64Type: int64Type,
-                    context: context
-                ) ?? zeroValue
+                let initialValue = zeroLLVMValue(for: module.arena.exprType(target)) ?? zeroValue
                 _ = bindings.buildStore(builder, value: initialValue, pointer: alloca)
                 copyTargetAllocas[target.rawValue] = alloca
             }
@@ -360,7 +299,7 @@ extension NativeEmitter.FunctionEmissionContext {
         // mutator and publishes them together. The frame (and its stack-trace
         // entry) is entered before the overflow check so a StackOverflowError
         // still records the overflowing frame.
-        try prepareGCRootFrame(allocaBuilder: allocaBuilder)
+        try prepareGCRootFrame()
         try emitGCFrameEnter()
         emitStackOverflowGuard()
         emitGCShadowParameterRoots()
@@ -393,17 +332,23 @@ extension NativeEmitter.FunctionEmissionContext {
 
         let iteratorNext = interner.intern("kk_iterator_next")
         let iteratorNextDiscard = interner.intern("__kk_iterator_next_discard")
-        let hasIteratorNext = function.body.contains {
-            if case let .call(_, callee, _, _, true, _, false, _) = $0 {
-                return callee == iteratorNext
+        var unreadIteratorResults: Set<KIRExprID> = []
+        for instruction in function.body {
+            if case let .call(_, callee, arguments, result?, true, _, false, _) = instruction,
+               callee == iteratorNext, arguments.count == 1
+            {
+                unreadIteratorResults.insert(result)
             }
-            return false
         }
         // Only application-level uses count. The emitter's own root bookkeeping
-        // is not an observable use of the element.
-        let readExpressions: Set<KIRExprID> = hasIteratorNext
-            ? Set(function.body.flatMap { useExpressions(for: $0) })
-            : []
+        // is not an observable use of the element. Track only results that can
+        // actually be discarded, including reads in the original dead tails.
+        if !unreadIteratorResults.isEmpty {
+            for instruction in function.body {
+                unreadIteratorResults.subtract(useExpressions(for: instruction))
+                if unreadIteratorResults.isEmpty { break }
+            }
+        }
 
         for (instructionIndex, instruction) in function.body.enumerated() {
             // Lowering may leave dead expression tails after an unconditional
@@ -434,16 +379,12 @@ extension NativeEmitter.FunctionEmissionContext {
                let subprogram = diContext.subprograms[function.symbol],
                bindings.debugLocationAvailable
             {
-                var instrLine: UInt32 = 0
-                var instrCol: UInt32 = 0
-                if let debugRange = sourceRange(
+                let position = debugSourceCoordinates(
                     for: instructionPlan.debugPosition,
                     instructionIndex: instructionIndex
-                ), let sm = sourceManager {
-                    let lc = sm.lineColumn(of: debugRange.start)
-                    instrLine = UInt32(lc.line)
-                    instrCol = UInt32(lc.column)
-                }
+                )
+                let instrLine = UInt32(position?.line ?? 0)
+                let instrCol = UInt32(position?.column ?? 0)
                 if instrLine > 0,
                    let loc = bindings.createDebugLocation(
                        context: context,
@@ -526,24 +467,15 @@ extension NativeEmitter.FunctionEmissionContext {
                    !parameterValues.keys.contains(localSymbol)
                 {
                     let varName = nameCounter.nextName("local_")
-                    var varLine: UInt32 = 0
-                    if let localRange = sourceRange(
+                    let varLine = UInt32(debugSourceCoordinates(
                         for: instructionPlan.localVariablePosition,
                         instructionIndex: instructionIndex
-                    ), let srcMgr = sourceManager {
-                        varLine = UInt32(srcMgr.lineColumn(of: localRange.start).line)
-                    }
-                    let varDIFile: LLVMCAPIBindings.LLVMMetadataRef? = switch instructionPlan.localVariableFile {
-                    case .defaultFile:
-                        diContext.file
-                    case .function:
-                        function.sourceRange.flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
-                    case .instruction:
-                        sourceRange(
-                            for: .instruction,
-                            instructionIndex: instructionIndex
-                        ).flatMap { diContext.diFiles[$0.start.file] } ?? diContext.file
-                    }
+                    )?.line ?? 0)
+                    let varDIFile = debugSourceFile(
+                        for: instructionPlan.localVariableFile,
+                        instructionIndex: instructionIndex,
+                        in: diContext
+                    )
                     if let diVar = bindings.diBuilderCreateAutoVariable(
                         diContext.diBuilder,
                         scope: subprogram,
@@ -553,11 +485,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         type: int64DIType
                     ) {
                         let emptyExpr = bindings.diBuilderCreateExpression(diContext.diBuilder)
-                        let debugStorageType = loweredLLVMType(
-                            for: module.arena.exprType(result),
-                            lowering: typeLowering,
-                            defaultType: int64Type
-                        )
+                        let debugStorageType = loweredLLVMType(for: module.arena.exprType(result))
                         let localAlloca = copyTargetAllocas[result.rawValue]
                             ?? stringAggregateBridge.buildEntrySlot(name: "dbg_\(varName)", type: debugStorageType)
                         if let localAlloca {
@@ -645,68 +573,43 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 if operandProbeCannotBeNull {
                     storeResult(result, operandValue)
-                    continue
+                    // Still run the per-instruction dead-root clearance.
+                    break
                 }
                 if let notNullFunc = declareExternalFunction(
                     named: "kk_op_notnull",
                     argumentCount: 1,
                     appendThrownChannel: true
-                ) {
-                    let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "notnull_thrown_\(instructionIndex)")
-                    if let thrownSlot {
-                        _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
-                        let callValue = bindings.buildCall(
-                            builder,
-                            functionType: notNullFunc.type,
-                            callee: notNullFunc.value,
-                            arguments: [operandValue, thrownSlot],
-                            name: "notnull_\(instructionIndex)"
+                ),
+                   let thrownSlot = allocateI64Slot(name: "notnull_thrown_\(instructionIndex)")
+                {
+                    let callValue = bindings.buildCall(
+                        builder,
+                        functionType: notNullFunc.type,
+                        callee: notNullFunc.value,
+                        arguments: [operandValue, thrownSlot],
+                        name: "notnull_\(instructionIndex)"
+                    )
+                    storeResult(result, callValue)
+                    if let thrownValue = bindings.buildLoad(
+                        builder,
+                        type: int64Type,
+                        pointer: thrownSlot,
+                        name: "notnull_thrown_val_\(instructionIndex)"
+                    ) {
+                        emitThrownSlotBranch(
+                            from: thrownValue, instructionIndex: instructionIndex,
+                            namePrefix: "notnull_", continuationName: "notnull_cont_\(instructionIndex)"
                         )
-                        storeResult(result, callValue)
-                        if let thrownValue = bindings.buildLoad(
-                            builder,
-                            type: int64Type,
-                            pointer: thrownSlot,
-                            name: "notnull_thrown_val_\(instructionIndex)"
-                        ),
-                            let hasThrown = buildThrownSlotCondition(
-                                from: thrownValue,
-                                name: "notnull_has_thrown_\(instructionIndex)"
-                            ),
-                            let thrownBlock = bindings.appendBasicBlock(
-                                context: context,
-                                function: llvmFunction.value,
-                                name: "notnull_thrown_\(instructionIndex)"
-                            ),
-                            let continueBlock = bindings.appendBasicBlock(
-                                context: context,
-                                function: llvmFunction.value,
-                                name: "notnull_cont_\(instructionIndex)"
-                            )
-                        {
-                            _ = bindings.buildCondBr(
-                                builder,
-                                condition: hasThrown,
-                                thenBlock: thrownBlock,
-                                elseBlock: continueBlock
-                            )
-                            bindings.positionBuilder(builder, at: thrownBlock)
-                            storeOutThrownIfNonNull(thrownValue, suffix: "notnull_throw_\(instructionIndex)")
-                            emitGCFrameExit(handoff: thrownValue, thrown: thrownValue, returnValue: zeroReturnValue)
-                            currentBlock = continueBlock
-                            bindings.positionBuilder(builder, at: continueBlock)
-                        }
-                    } else {
-                        storeResult(result, operandValue)
                     }
                 } else {
                     storeResult(result, operandValue)
                 }
 
-            case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, qualifiedSuperType):
+            case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, _):
                 let discardIteratorValue = callee == iteratorNext && usesThrownChannel
                     && !isSuperCall && arguments.count == 1
-                    && (result.map { !readExpressions.contains($0) } ?? true)
+                    && (result.map { unreadIteratorResults.contains($0) } ?? true)
                 emitDirectCall(
                     symbol: discardIteratorValue ? nil : symbol,
                     callee: discardIteratorValue ? iteratorNextDiscard : callee,
@@ -714,8 +617,6 @@ extension NativeEmitter.FunctionEmissionContext {
                     result: discardIteratorValue ? nil : result,
                     usesThrownChannel: usesThrownChannel,
                     thrownResult: thrownResult,
-                    isSuperCall: isSuperCall,
-                    qualifiedSuperType: qualifiedSuperType,
                     instructionIndex: instructionIndex
                 )
 
@@ -735,6 +636,22 @@ extension NativeEmitter.FunctionEmissionContext {
             case let .jumpIfNotNull(value, target):
                 let resolved = resolveValue(value)
                 let valueType = module.arena.exprType(value)
+                func emitBranch(_ condition: LLVMCAPIBindings.LLVMValueRef) -> Bool {
+                    guard let targetBlock = blockForLabel(target),
+                          let fallthroughBlock = bindings.appendBasicBlock(
+                              context: context,
+                              function: llvmFunction.value,
+                              name: "jnn_cont_\(instructionIndex)"
+                          )
+                    else { return false }
+                    _ = bindings.buildCondBr(builder, condition: condition, thenBlock: targetBlock, elseBlock: fallthroughBlock)
+                    currentBlock = fallthroughBlock
+                    bindings.positionBuilder(builder, at: fallthroughBlock)
+                    if instructionIndex < liveness.deadOnFallthrough.count {
+                        clearDeadGCRoots(liveness.deadOnFallthrough[instructionIndex])
+                    }
+                    return true
+                }
                 if let valueType,
                    let typeLowering,
                    let typeSystem,
@@ -752,19 +669,8 @@ extension NativeEmitter.FunctionEmissionContext {
                        rhs: nullPointer,
                        name: "jnn_string_nonnull_\(instructionIndex)"
                    ),
-                   let targetBlock = blockForLabel(target),
-                   let fallthroughBlock = bindings.appendBasicBlock(
-                       context: context,
-                       function: llvmFunction.value,
-                       name: "jnn_cont_\(instructionIndex)"
-                   )
+                   emitBranch(condition)
                 {
-                    _ = bindings.buildCondBr(builder, condition: condition, thenBlock: targetBlock, elseBlock: fallthroughBlock)
-                    currentBlock = fallthroughBlock
-                    bindings.positionBuilder(builder, at: fallthroughBlock)
-                    if instructionIndex < liveness.deadOnFallthrough.count {
-                        clearDeadGCRoots(liveness.deadOnFallthrough[instructionIndex])
-                    }
                     continue
                 }
                 let nullSentinel = bindings.constInt(
@@ -798,20 +704,8 @@ extension NativeEmitter.FunctionEmissionContext {
                 } else {
                     nil
                 }
-                if let condition,
-                   let targetBlock = blockForLabel(target),
-                   let fallthroughBlock = bindings.appendBasicBlock(
-                       context: context,
-                       function: llvmFunction.value,
-                       name: "jnn_cont_\(instructionIndex)"
-                   )
-                {
-                    _ = bindings.buildCondBr(builder, condition: condition, thenBlock: targetBlock, elseBlock: fallthroughBlock)
-                    currentBlock = fallthroughBlock
-                    bindings.positionBuilder(builder, at: fallthroughBlock)
-                    if instructionIndex < liveness.deadOnFallthrough.count {
-                        clearDeadGCRoots(liveness.deadOnFallthrough[instructionIndex])
-                    }
+                if let condition {
+                    _ = emitBranch(condition)
                 }
 
             case let .copy(from, to):
@@ -830,24 +724,11 @@ extension NativeEmitter.FunctionEmissionContext {
                     }
                     emitGCGlobalStore(symbol: targetSymbol, pointer: globalPtr, value: copySource)
                 } else {
-                    if stringAggregateBridge.isStringAggregateType(fromType), !stringAggregateBridge.isStringAggregateType(toType) {
-                        copySource = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                            copySource,
-                            suffix: "copy_\(instructionIndex)"
-                        ) ?? copySource
-                    } else if !stringAggregateBridge.isStringAggregateType(fromType), stringAggregateBridge.isStringAggregateType(toType) {
-                        copySource = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                            copySource,
-                            suffix: "copy_\(instructionIndex)"
-                        ) ?? copySource
-                    }
-                    if let alloca = copyTargetAllocas[to.rawValue] {
-                        _ = bindings.buildStore(builder, value: copySource, pointer: alloca)
-                        emitGCShadowSet(to, value: copySource)
-                        storeGCRoot(for: to, value: copySource)
-                    } else {
-                        storeResult(to, copySource)
-                    }
+                    copySource = coerceStringValueForType(
+                        copySource, from: fromType, to: toType,
+                        suffix: "copy_\(instructionIndex)"
+                    )
+                    storeAssignment(to, copySource)
                 }
 
             case let .storeGlobal(value, symbol):
@@ -894,8 +775,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
             case let .rethrow(value):
                 let resolved = resolveValue(value)
-                storeOutThrownIfNonNull(resolved, suffix: "rethrow_\(instructionIndex)")
-                emitGCFrameExit(handoff: resolved, thrown: resolved, returnValue: zeroReturnValue)
+                emitThrowingReturn(resolved, suffix: "rethrow_\(instructionIndex)")
 
             case let .returnIfEqual(lhs, rhs):
                 guard let trueBlock = bindings.appendBasicBlock(
@@ -917,7 +797,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 _ = bindings.buildCondBr(builder, condition: condition, thenBlock: trueBlock, elseBlock: falseBlock)
 
                 bindings.positionBuilder(builder, at: trueBlock)
-                emitGCFrameExit(handoff: lhsValue, result: lhsValue, returnValue: lhsValue)
+                emitGCFrameExit(result: lhsValue, returnValue: lhsValue)
 
                 currentBlock = falseBlock
                 bindings.positionBuilder(builder, at: falseBlock)
@@ -926,24 +806,11 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case .returnUnit:
-                emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+                emitGCFrameExit(returnValue: zeroReturnValue)
 
             case let .returnValue(value):
-                let resolvedReturnValue = resolveValue(value)
-                let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
-                    stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                        resolvedReturnValue,
-                        suffix: "return_\(instructionIndex)"
-                    ) ?? resolvedReturnValue
-                } else {
-                    coerceStringValueForType(
-                        resolvedReturnValue,
-                        from: module.arena.exprType(value),
-                        to: function.returnType,
-                        suffix: "return_\(instructionIndex)"
-                    )
-                }
-                emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
+                let returnValue = valueForReturn(value, label: "return", instructionIndex: instructionIndex)
+                emitGCFrameExit(result: returnValue, returnValue: returnValue)
 
             case .resumeNonLocalReturn:
                 assertionFailure("resumeNonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
@@ -952,23 +819,10 @@ extension NativeEmitter.FunctionEmissionContext {
             case let .nonLocalReturn(value, _):
                 assertionFailure("nonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
                 if let value {
-                    let resolvedReturnValue = resolveValue(value)
-                    let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
-                        stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                            resolvedReturnValue,
-                            suffix: "nonlocal_return_\(instructionIndex)"
-                        ) ?? resolvedReturnValue
-                    } else {
-                        coerceStringValueForType(
-                            resolvedReturnValue,
-                            from: module.arena.exprType(value),
-                            to: function.returnType,
-                            suffix: "nonlocal_return_\(instructionIndex)"
-                        )
-                    }
-                    emitGCFrameExit(handoff: returnValue, result: returnValue, returnValue: returnValue)
+                    let returnValue = valueForReturn(value, label: "nonlocal_return", instructionIndex: instructionIndex)
+                    emitGCFrameExit(result: returnValue, returnValue: returnValue)
                 } else {
-                    emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+                    emitGCFrameExit(returnValue: zeroReturnValue)
                 }
             }
             if instructionIndex < liveness.deadAfterInstruction.count {
@@ -977,7 +831,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         if !bindings.hasTerminator(currentBlock) {
-            emitGCFrameExit(handoff: nil, returnValue: zeroReturnValue)
+            emitGCFrameExit(returnValue: zeroReturnValue)
         }
     }
 

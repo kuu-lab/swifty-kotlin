@@ -39,8 +39,7 @@ extension LambdaLowerer {
             let nonNullLabel = driver.ctx.makeLoopLabel()
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfNotNull(value: value, target: nonNullLabel))
-            let nullValue = arena.appendExpr(.null, type: interfaceID)
-            instructions.append(.constValue(result: nullValue, value: .null))
+            let nullValue = emitConstant(.null, type: interfaceID, arena: arena, into: &instructions)
             instructions.append(.copy(from: nullValue, to: result))
             instructions.append(.jump(endLabel))
             instructions.append(.label(nonNullLabel))
@@ -97,8 +96,7 @@ extension LambdaLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         var arguments = ([capture] + params).map { param in
-            let value = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: value, value: .symbolRef(param.symbol)))
+            let value = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             return value
         }
         let sourceParams = functionType.contextReceivers

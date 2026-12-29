@@ -143,7 +143,7 @@ struct TestRunnerGeneratorTests {
 
     @Test
     func inheritedTestsGetBodyForBodylessClassAndIgnoredSuiteNeedsNoConstructor() throws {
-        let (_, generated) = try discover("""
+        let (context, generated) = try discover("""
         import kotlin.test.*
         abstract class Base { @Test open fun inherited() {} }
         class Derived: Base();
@@ -155,6 +155,31 @@ struct TestRunnerGeneratorTests {
         #expect(overlays.contains("\"Ignored.ignored\""))
         #expect(overlays.contains("reporter.skip("))
         #expect(!overlays.contains("`Ignored`()"))
+
+        // Reuse the real frontend state; only the source collection indices differ.
+        let slicedSources = SourceManager()
+        for file in context.sourceManager.fileIDs() {
+            let original = context.sourceManager.contents(of: file)
+            let padding = original.count + 1
+            var backing = Data(repeating: 0x70, count: padding)
+            backing.append(original)
+            let sliced = backing.dropFirst(padding)
+            #expect(sliced.startIndex == padding)
+            let id = slicedSources.addFile(path: context.sourceManager.path(of: file), contents: sliced,
+                                           origin: try #require(context.sourceManager.origin(of: file)))
+            #expect(id == file)
+            #expect(slicedSources.contents(of: id).startIndex == padding)
+        }
+        let slicedContext = CompilationContext(options: context.options, sourceManager: slicedSources,
+                                               diagnostics: DiagnosticEngine(), interner: context.interner)
+        slicedContext.storeLexResults(allTokens: context.tokens, tokensByFile: context.tokensByFile)
+        slicedContext.storeAST(try #require(context.ast))
+        slicedContext.storeSema(try #require(context.sema))
+        let slicedResult = try #require(TestRunnerGenerator(context: slicedContext).generate())
+        #expect(!slicedContext.diagnostics.hasError)
+        #expect(slicedResult.runnerPath == result.runnerPath)
+        #expect(slicedResult.sources == result.sources)
+
         var options = CompilerOptions(moduleName: "Overlay", inputs: Array(result.sources.keys).sorted(), outputPath: "/tmp/overlay",
                                       emit: .executable, target: defaultTargetTriple(), includeStdlib: false)
         options.entryPointFQName = TestRunnerGenerator.entryPoint
@@ -223,6 +248,37 @@ struct TestRunnerGeneratorTests {
         #expect(runner.components(separatedBy: "reporter.skip(").count - 1 == 3)
     }
 
+    @Test
+    func testInheritanceTypedInputPreservesMethodOrderAndMasks() throws {
+        let methods: [UInt64] = [10, 1, 0, 3, 11, 2, 0, 8, 12, 1, 1, 5, 13, 1, 0, 8]
+        let cases: [(UInt64, Bool, Bool, Bool, Bool, UInt64, [Int], UInt64, Bool)] = [
+            (1, true, true, true, true, 4, [10, 13], 15, true),
+            (1, true, true, true, true, 1, [10, 13], 9, true),
+            (1, false, true, true, true, 0, [], 0, false),
+            (1, true, false, true, true, 4, [], 4, true),
+            (1, true, true, false, true, 4, [], 4, true),
+            (1, true, true, true, false, 4, [], 4, true),
+            (2, true, true, true, true, 0, [11], 8, true),
+        ]
+        for (name, isOverride, parametersEmpty, receiverNil, contextEmpty, tags, removed, annotations, kept) in cases {
+            let outcome = try #require(LeanParser.testInheritance(TestInheritanceInput(
+                methods: methods, declNameId: name, declOverride: isOverride,
+                declParamsEmpty: parametersEmpty, declReceiverNil: receiverNil,
+                declContextEmpty: contextEmpty, declTags: tags, testBit: 1, ignoreBit: 2, lifecycleMask: 15
+            )))
+            let result = try #require(outcome)
+            #expect(result.removeIDs == removed)
+            #expect(result.annotations == annotations)
+            #expect(result.kept == kept)
+        }
+        let emptyOutcome = try #require(LeanParser.testInheritance(TestInheritanceInput(
+            methods: [], declNameId: 1, declOverride: true, declParamsEmpty: true,
+            declReceiverNil: true, declContextEmpty: true, declTags: 0, testBit: 1, ignoreBit: 2, lifecycleMask: 15
+        )))
+        let empty = try #require(emptyOutcome)
+        #expect(empty.removeIDs.isEmpty && empty.annotations == 0 && !empty.kept)
+    }
+
     @Test(arguments: [
         ("@Test @Ignore", "@Test", false),
         ("@Test", "@Ignore", false),
@@ -264,6 +320,41 @@ struct TestRunnerGeneratorTests {
         #expect(overlays.contains("`Suite`.__kswiftk_test_suite_hooks_suite_"))
         #expect(overlays.contains("fun before(): Unit"))
         #expect(overlays.contains("fun after(): Unit"))
+    }
+
+    @Test
+    func packagedRunnerQualifiesCasesAndSuiteHooksInOrder() throws {
+        let (context, generated) = try discover("""
+        package sample.tools
+        import kotlin.test.*
+        import kotlin.test.Test as ActualTest
+        annotation class Local
+        @Local fun unrelated() {}
+        @BeforeClass fun setupSuite() {}
+        @BeforeTest fun setup() {}
+        @ActualTest fun active() {}
+        @ActualTest @Ignore fun ignored() {}
+        @AfterTest fun cleanup() {}
+        @AfterClass fun cleanupSuite() {}
+        """)
+        let result = try #require(generated)
+        let runner = String(decoding: try #require(result.sources[result.runnerPath]), as: UTF8.self)
+        let prefix = "`sample`.`tools`.__kswiftk_test_"
+        let before = try #require(runner.range(of: prefix + "BeforeClass_file_"))
+        let active = try #require(runner.range(of: prefix + "case_"))
+        let ignored = try #require(runner.range(of: "reporter.skip(\"sample.tools.ignored [tests.kt]\")"))
+        let after = try #require(runner.range(of: prefix + "AfterClass_file_"))
+        #expect(before.lowerBound < active.lowerBound)
+        #expect(active.lowerBound < ignored.lowerBound)
+        #expect(ignored.lowerBound < after.lowerBound)
+        let overlay = String(decoding: try #require(result.sources[context.options.inputs.last!]), as: UTF8.self)
+        #expect(overlay.contains("`setupSuite`()"))
+        #expect(overlay.contains("`cleanupSuite`()"))
+        #expect(overlay.contains("`setup`()"))
+        #expect(overlay.contains("`active`()"))
+        #expect(overlay.contains("`cleanup`()"))
+        #expect(!overlay.contains("`ignored`()"))
+        #expect(!overlay.contains("`unrelated`()"))
     }
 
     @Test

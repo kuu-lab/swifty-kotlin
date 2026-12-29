@@ -132,8 +132,10 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let withComparableMarksFQName = ensureExperimentalTimeNestedInterface(
+        let withComparableMarksFQName = ensureExperimentalTimeNestedType(
             named: "WithComparableMarks",
+            kind: .interface,
+            flags: [.synthetic],
             ownerSymbol: timeSourceSymbol,
             ownerFQName: kotlinTimePkg + [interner.intern("TimeSource")],
             symbols: symbols,
@@ -163,8 +165,10 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let monotonicFQName = ensureExperimentalTimeNestedObject(
+        let monotonicFQName = ensureExperimentalTimeNestedType(
             named: "Monotonic",
+            kind: .object,
+            flags: [.synthetic, .static],
             ownerSymbol: timeSourceSymbol,
             ownerFQName: kotlinTimePkg + [interner.intern("TimeSource")],
             symbols: symbols,
@@ -194,29 +198,31 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func ensureExperimentalTimeNestedInterface(
-        named interfaceName: String,
+    private func ensureExperimentalTimeNestedType(
+        named name: String,
+        kind: SymbolKind,
+        flags: SymbolFlags,
         ownerSymbol: SymbolID,
         ownerFQName: [InternedString],
         symbols: SymbolTable,
         interner: StringInterner
     ) -> [InternedString] {
-        let interned = interner.intern(interfaceName)
+        let interned = interner.intern(name)
         let fqName = ownerFQName + [interned]
         if let existing = symbols.lookup(fqName: fqName),
            let info = symbols.symbol(existing)
         {
             return info.fqName
         }
-        let interfaceSymbol = symbols.define(
-            kind: .interface,
+        let symbol = symbols.define(
+            kind: kind,
             name: interned,
             fqName: fqName,
             declSite: nil,
             visibility: .public,
-            flags: [.synthetic]
+            flags: flags
         )
-        symbols.setParentSymbol(ownerSymbol, for: interfaceSymbol)
+        symbols.setParentSymbol(ownerSymbol, for: symbol)
         return fqName
     }
 
@@ -324,32 +330,6 @@ extension DataFlowSemaPhase {
         )
     }
 
-    private func ensureExperimentalTimeNestedObject(
-        named objectName: String,
-        ownerSymbol: SymbolID,
-        ownerFQName: [InternedString],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [InternedString] {
-        let interned = interner.intern(objectName)
-        let fqName = ownerFQName + [interned]
-        if let existing = symbols.lookup(fqName: fqName),
-           let info = symbols.symbol(existing)
-        {
-            return info.fqName
-        }
-        let objectSymbol = symbols.define(
-            kind: .object,
-            name: interned,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .static]
-        )
-        symbols.setParentSymbol(ownerSymbol, for: objectSymbol)
-        return fqName
-    }
-
     private func registerExperimentalTimeExtensionFunction(
         named name: String,
         externalLinkName: String,
@@ -433,15 +413,13 @@ extension DataFlowSemaPhase {
 
     private func registerExperimentalTimeMemberFunction(
         named name: String,
-        externalLinkName: String?,
+        externalLinkName: String,
         ownerSymbol: SymbolID,
         ownerType: TypeID,
         parameters: [(name: String, type: TypeID)],
         returnType: TypeID,
         symbols: SymbolTable,
         interner: StringInterner,
-        isOperator: Bool = false,
-        visibility: Visibility = .public,
         flags explicitFlags: SymbolFlags? = nil
     ) {
         guard let ownerInfo = symbols.symbol(ownerSymbol) else {
@@ -460,8 +438,6 @@ extension DataFlowSemaPhase {
                 returnType: returnType,
                 symbols: symbols,
                 interner: interner,
-                isOperator: isOperator,
-                visibility: visibility,
                 flags: explicitFlags
             )
         }) {
@@ -475,31 +451,24 @@ extension DataFlowSemaPhase {
                 signature.parameterTypes == desiredParameterTypes &&
                 signature.returnType == returnType
         }) {
-            if let externalLinkName {
-                symbols.setExternalLinkName(externalLinkName, for: existing)
-            }
+            symbols.setExternalLinkName(externalLinkName, for: existing)
             if let explicitFlags {
                 symbols.insertFlags(explicitFlags, for: existing)
             }
             return
         }
 
-        var flags: SymbolFlags = explicitFlags ?? [.synthetic]
-        if isOperator {
-            flags.insert(.operatorFunction)
-        }
+        let flags: SymbolFlags = explicitFlags ?? [.synthetic]
         let memberSymbol = symbols.define(
             kind: .function,
             name: memberName,
             fqName: memberFQName,
             declSite: nil,
-            visibility: visibility,
+            visibility: .public,
             flags: flags
         )
         symbols.setParentSymbol(ownerSymbol, for: memberSymbol)
-        if let externalLinkName {
-            symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
-        }
+        symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
 
         var valueParameterSymbols: [SymbolID] = []
         for parameter in parameters {

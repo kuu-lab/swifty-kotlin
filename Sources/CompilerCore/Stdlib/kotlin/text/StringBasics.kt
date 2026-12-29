@@ -38,6 +38,9 @@ public fun CharSequence.codePointCount(startIndex: Int = 0, endIndex: Int): Int 
 
 public fun String.repeat(count: Int): String {
     if (count < 0) throw IllegalArgumentException("Count 'n' must be non-negative, but was $count.")
+    if (count == 0) return ""
+    if (count == 1) return this
+    if (isEmpty()) return ""
     val sb = StringBuilder()
     var i = 0
     while (i < count) { sb.append(this); i += 1 }
@@ -77,42 +80,9 @@ public fun CharSequence.repeat(n: Int): String {
     }
 }
 
-private fun reversedBuilder(content: String): StringBuilder {
-    val sb = StringBuilder()
-    var i = content.length - 1
-    while (i >= 0) {
-        val current = content[i]
-        if (i > 0 && (current.isLowSurrogate() || current.isHighSurrogate())) {
-            val previous = content[i - 1]
-            if (current.isLowSurrogate() && previous.isHighSurrogate()) {
-                val pair = CharArray(2)
-                pair[0] = previous
-                pair[1] = current
-                sb.append(pair)
-                i -= 2
-                continue
-            } else if (current.isHighSurrogate() && previous.isLowSurrogate()) {
-                val pair = CharArray(2)
-                pair[0] = current
-                pair[1] = previous
-                sb.append(pair)
-                i -= 2
-                continue
-            }
-        }
-        sb.append(current)
-        i -= 1
-    }
-    return sb
-}
+public fun String.reversed(): String = (this as CharSequence).reversed().toString()
 
-public fun String.reversed(): String = reversedBuilder(this).toString()
-
-public fun CharSequence.reversed(): CharSequence {
-    val source = StringBuilder(this.length)
-    source.append(this)
-    return reversedBuilder(source.toString())
-}
+public fun CharSequence.reversed(): CharSequence = StringBuilder(this).reverse()
 
 public fun String.padStart(length: Int, padChar: Char = ' '): String {
     if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")

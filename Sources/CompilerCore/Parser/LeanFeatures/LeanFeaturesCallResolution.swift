@@ -181,19 +181,9 @@ extension LeanParser {
     }()
 
     static func callableInvokeABISelection(
-        contextReceiverCount: UInt64,
-        valueParameterCount: UInt64,
-        hasExtensionReceiver: UInt8,
-        isSuspend: UInt8
+        _ input: CallableInvokeABIInput
     ) -> CallableInvokeABIResult? {
-        callableInvokeABIScalarBinding?.call(
-            CallableInvokeABIInput(
-                contextReceiverCount: contextReceiverCount,
-                valueParameterCount: valueParameterCount,
-                hasExtensionReceiver: hasExtensionReceiver,
-                isSuspend: isSuspend
-            )
-        )
+        callableInvokeABIScalarBinding?.call(input)
     }
 }
 
@@ -226,33 +216,27 @@ enum LeanPropertyReferenceOwnerKind: UInt64 {
 }
 
 extension LeanParser {
-    private static func appendDescriptionU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
     private static func appendDescriptionBool(_ bytes: inout [UInt8], _ value: Bool) {
-        appendDescriptionU64(&bytes, value ? 1 : 0)
+        appendUInt64LE(&bytes, value ? 1 : 0)
     }
 
     private static func appendDescriptionString(_ bytes: inout [UInt8], _ string: String) {
         let stringBytes = [UInt8](string.utf8)
-        appendDescriptionU64(&bytes, UInt64(stringBytes.count))
+        appendUInt64LE(&bytes, UInt64(stringBytes.count))
         bytes.append(contentsOf: stringBytes)
     }
 
     private static func appendDescriptionOptionalString(_ bytes: inout [UInt8], _ string: String?) {
         guard let string else {
-            appendDescriptionU64(&bytes, 0)
+            appendUInt64LE(&bytes, 0)
             return
         }
-        appendDescriptionU64(&bytes, 1)
+        appendUInt64LE(&bytes, 1)
         appendDescriptionString(&bytes, string)
     }
 
     private static func appendDescriptionStringList(_ bytes: inout [UInt8], _ strings: [String]) {
-        appendDescriptionU64(&bytes, UInt64(strings.count))
+        appendUInt64LE(&bytes, UInt64(strings.count))
         for string in strings {
             appendDescriptionString(&bytes, string)
         }
@@ -291,7 +275,7 @@ extension LeanParser {
     ) -> String {
         var bytes: [UInt8] = []
         appendDescriptionString(&bytes, name)
-        appendDescriptionU64(&bytes, targetKind.rawValue)
+        appendUInt64LE(&bytes, targetKind.rawValue)
         appendDescriptionBool(&bytes, targetIsMemberExtension)
         appendDescriptionBool(&bytes, callableType != nil)
         if let callableType {
@@ -326,7 +310,7 @@ extension LeanParser {
         appendDescriptionBool(&bytes, isMutable)
         appendDescriptionString(&bytes, returnTypeName)
         appendDescriptionBool(&bytes, hasPropertySymbol)
-        appendDescriptionU64(&bytes, ownerKind.rawValue)
+        appendUInt64LE(&bytes, ownerKind.rawValue)
         appendDescriptionString(&bytes, ownerQualifiedName)
         appendDescriptionOptionalString(&bytes, extensionReceiverTypeName)
 
@@ -576,15 +560,15 @@ extension LeanParser {
             let word = result.packedBytes[index / 8]
             bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
         }
-        let propertyBytes = Array(bytes.prefix(propertyCount))
-        let helperBytes = Array(bytes.dropFirst(propertyCount))
+        let propertyBytes = bytes.prefix(propertyCount)
+        let helperBytes = bytes.dropFirst(propertyCount)
         guard helperBytes.count == helperCount else { return nil }
 
         // Transport validation only: the stable helper is constructed in Lean
         // as accessor prefix + property, with no owner symbol ID component.
-        let expectedPrefix = Array(access.prefix.utf8)
+        let expectedPrefix = access.prefix.utf8
         guard helperBytes.starts(with: expectedPrefix),
-              Array(helperBytes.dropFirst(expectedPrefix.count)) == propertyBytes
+              helperBytes.dropFirst(expectedPrefix.count).elementsEqual(propertyBytes)
         else { return nil }
 
         return .match(EnumConstructorPropertyPlaceholder(
@@ -756,9 +740,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let externalCalleeNamesScalarBinding: ExternalCalleeNamesScalar? = {
-        ExternalCalleeNamesScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let externalCalleeNamesScalarBinding: ExternalCalleeNamesScalar? = ExternalCalleeNamesScalar(resolve: resolveFeatureSymbol)
 
     static func externalCalleePrimitiveAlias(
         kind: LeanBindings.ExternalCalleeNames.CalleeKind,
@@ -974,9 +956,7 @@ extension LeanParser {
 extension LeanParser {
     /// Cached per-feature resolution of the generated scalar binding: a
     /// missing symbol disables only this feature.
-    private static let safeMemberCallScalarBinding: SafeMemberCallScalar? = {
-        SafeMemberCallScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let safeMemberCallScalarBinding: SafeMemberCallScalar? = SafeMemberCallScalar(resolve: resolveFeatureSymbol)
 
     static func safeMemberCallStrategy(
         lateinitForm: Bool, scopeFunction: Bool, noArgs: Bool, constCallee: Bool, receiverNonNullable: Bool
@@ -1082,16 +1062,7 @@ extension LeanParser {
         case 1:
             let words = result.words.dropFirst()
             guard !words.isEmpty else { return nil }
-            var indices: [Int] = []
-            indices.reserveCapacity(words.count)
-            var previous = -1
-            for word in words {
-                guard word <= UInt64(Int.max) else { return nil }
-                let index = Int(word)
-                guard index > previous, index < facts.candidates.count else { return nil }
-                indices.append(index)
-                previous = index
-            }
+            guard let indices = decodeIncreasingIndices(words, upperBound: facts.candidates.count) else { return nil }
             return .candidates(indices)
         default:
             return nil
@@ -1167,7 +1138,7 @@ extension LeanParser {
         return tokens
     }
 
-    private static func decodeIncreasingIndices(
+    static func decodeIncreasingIndices(
         _ words: ArraySlice<UInt64>, upperBound: Int
     ) -> [Int]? {
         var indices: [Int] = []
@@ -1641,9 +1612,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let safeMemberExpressionPlanScalarBinding: SafeMemberExpressionPlanScalar? = {
-        SafeMemberExpressionPlanScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let safeMemberExpressionPlanScalarBinding: SafeMemberExpressionPlanScalar? = SafeMemberExpressionPlanScalar(resolve: resolveFeatureSymbol)
 
     static func safeMemberExpressionPlan(_ input: SafeMemberExpressionPlanInput) -> SafeMemberExpressionPlanResult? {
         safeMemberExpressionPlanScalarBinding?.call(input)
@@ -2005,17 +1974,7 @@ extension LeanParser {
               result.valid != 0,
               result.indices.count <= rows.count
         else { return nil }
-        var survivors: [Int] = []
-        survivors.reserveCapacity(result.indices.count)
-        var previous = -1
-        for word in result.indices {
-            guard let index = Int(exactly: word), index >= 0, index < rows.count, index > previous else {
-                return nil
-            }
-            previous = index
-            survivors.append(index)
-        }
-        return survivors
+        return decodeIncreasingIndices(result.indices[...], upperBound: rows.count)
     }
 }
 
@@ -2053,15 +2012,11 @@ extension LeanParser {
         objectSingleton: SymbolID?,
         localReceiver: SymbolID?
     ) -> (symbol: SymbolID?, useLocalType: Bool)? {
-        func encode(_ symbol: SymbolID?) -> UInt64 {
-            symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? UInt64.max
-        }
-
         guard let result = qualifiedThisBindingScalar?.call(QualifiedThisBindingInput(
-            receiverParameter: encode(receiverParameter),
-            extensionReceiver: encode(extensionReceiver),
-            objectSingleton: encode(objectSingleton),
-            localReceiver: encode(localReceiver)
+            receiverParameter: idWord(receiverParameter?.rawValue),
+            extensionReceiver: idWord(extensionReceiver?.rawValue),
+            objectSingleton: idWord(objectSingleton?.rawValue),
+            localReceiver: idWord(localReceiver?.rawValue)
         )) else {
             return nil
         }

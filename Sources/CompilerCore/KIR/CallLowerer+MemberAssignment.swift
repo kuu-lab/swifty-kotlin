@@ -52,6 +52,50 @@ extension CallLowerer {
         )
     }
 
+    private func appendMemberPropertySetterCall(
+        setterSymbol: SymbolID,
+        receiverID: KIRExprID,
+        valueID: KIRExprID,
+        callExprID: ExprID,
+        dispatch: KIRDispatchKind? = nil,
+        erasedValueProperty: SymbolID? = nil,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        let result = arena.appendTemporary(type: sema.types.unitType)
+        let setterValueID = erasedValueProperty.map {
+            erasedVirtualSetterValue(
+                valueID, propertySymbol: $0,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
+        } ?? valueID
+        let arguments = propertyAccessorArguments(
+            for: setterSymbol, arguments: [receiverID, setterValueID], callExprID: callExprID,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        if let dispatch {
+            instructions.append(.virtualCall(
+                symbol: setterSymbol,
+                callee: interner.intern("set"),
+                receiver: arguments[0],
+                arguments: Array(arguments.dropFirst()),
+                result: result,
+                canThrow: false,
+                dispatch: dispatch
+            ))
+        } else {
+            instructions.append(.call(
+                symbol: setterSymbol,
+                callee: interner.intern("set"),
+                arguments: arguments,
+                result: result,
+                canThrow: false
+            ))
+        }
+    }
+
     func lowerMemberAssignExpr(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -65,7 +109,7 @@ extension CallLowerer {
         instructions: inout [KIRInstruction],
         precomputedReceiverID: KIRExprID? = nil
     ) -> KIRExprID {
-        let receiverID = precomputedReceiverID ?? driver.lowerExpr(
+        var receiverID = precomputedReceiverID ?? driver.lowerExpr(
             receiverExpr,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
@@ -85,6 +129,37 @@ extension CallLowerer {
                 interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
+            )
+        }
+        // Preserve the evaluated receiver of an ordinary member assignment
+        // before the RHS can overwrite the local storage slot.
+        if precomputedReceiverID == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(valueExpr, ast: ast),
+           let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
+           let propertyInfo = sema.symbols.symbol(propertySymbol),
+           propertyInfo.kind == .property,
+           propertyInfo.flags.contains(.mutable),
+           !propertyInfo.flags.contains(.static),
+           sema.symbols.isSourceBackedSymbol(propertySymbol),
+           !sema.symbols.isSyntheticStubSymbol(propertySymbol),
+           let owner = sema.symbols.parentSymbol(for: propertySymbol),
+           sema.symbols.symbol(owner)?.kind == .class,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           arena.exprType(receiverID) == receiverType,
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.nullability == .nonNull,
+           let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+           receiverSymbol.kind == .class,
+           !receiverSymbol.flags.contains(.valueType),
+           driver.ctx.callableValueInfo(for: receiverID) == nil,
+           arena.callableValueInfo(for: receiverID) == nil,
+           arena.platformNullAssertMessages[receiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(receiverID)
+        {
+            receiverID = freezeEvaluationOrderOperand(
+                receiverID, arena: arena, instructions: &instructions
             )
         }
         let valueID = driver.lowerExpr(
@@ -182,42 +257,23 @@ extension CallLowerer {
                 sema: sema,
                 interner: interner
             ) {
-                let result = arena.appendTemporary(type: sema.types.unitType)
-                let setterValueID = erasedVirtualSetterValue(
-                    valueID, propertySymbol: propertySymbol,
+                appendMemberPropertySetterCall(
+                    setterSymbol: accessorSymbol, receiverID: receiverID, valueID: valueID,
+                    callExprID: exprID,
+                    dispatch: dispatch, erasedValueProperty: propertySymbol,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                let virtualAccessorArguments = propertyAccessorArguments(
-                    for: accessorSymbol, arguments: [receiverID, setterValueID], callExprID: exprID,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-                instructions.append(.virtualCall(
-                    symbol: accessorSymbol,
-                    callee: interner.intern("set"),
-                    receiver: virtualAccessorArguments[0],
-                    arguments: Array(virtualAccessorArguments.dropFirst()),
-                    result: result,
-                    canThrow: false,
-                    dispatch: dispatch
-                ))
                 let unit = arena.appendExpr(.unit, type: sema.types.unitType)
                 instructions.append(.constValue(result: unit, value: .unit))
                 return unit
             }
             let setterSymbol = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol)
                 ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
-            let result = arena.appendTemporary(type: sema.types.unitType)
-            let setterArguments = propertyAccessorArguments(
-                for: setterSymbol, arguments: [receiverID, valueID], callExprID: exprID,
+            appendMemberPropertySetterCall(
+                setterSymbol: setterSymbol, receiverID: receiverID, valueID: valueID,
+                callExprID: exprID,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
-            instructions.append(.call(
-                symbol: setterSymbol,
-                callee: interner.intern("set"),
-                arguments: setterArguments,
-                result: result,
-                canThrow: false
-            ))
             let unit = arena.appendExpr(.unit, type: sema.types.unitType)
             instructions.append(.constValue(result: unit, value: .unit))
             return unit
@@ -234,18 +290,11 @@ extension CallLowerer {
            sema.symbols.parentSymbol(for: propertySymbol).flatMap({ sema.symbols.symbol($0) })?.kind != .interface,
            let setterSymbol = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol)
         {
-            let result = arena.appendTemporary(type: sema.types.unitType)
-            let setterArguments = propertyAccessorArguments(
-                for: setterSymbol, arguments: [receiverID, valueID], callExprID: exprID,
+            appendMemberPropertySetterCall(
+                setterSymbol: setterSymbol, receiverID: receiverID, valueID: valueID,
+                callExprID: exprID,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
-            instructions.append(.call(
-                symbol: setterSymbol,
-                callee: interner.intern("set"),
-                arguments: setterArguments,
-                result: result,
-                canThrow: false
-            ))
             let unit = arena.appendExpr(.unit, type: sema.types.unitType)
             instructions.append(.constValue(result: unit, value: .unit))
             return unit
@@ -304,18 +353,11 @@ extension CallLowerer {
             {
                 let setterSymbol = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol)
                     ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
-                let result = arena.appendTemporary(type: sema.types.unitType)
-                let setterArguments = propertyAccessorArguments(
-                    for: setterSymbol, arguments: [receiverID, valueID], callExprID: exprID,
+                appendMemberPropertySetterCall(
+                    setterSymbol: setterSymbol, receiverID: receiverID, valueID: valueID,
+                    callExprID: exprID,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                instructions.append(.call(
-                    symbol: setterSymbol,
-                    callee: interner.intern("set"),
-                    arguments: setterArguments,
-                    result: result,
-                    canThrow: false
-                ))
                 let unit = arena.appendExpr(.unit, type: sema.types.unitType)
                 instructions.append(.constValue(result: unit, value: .unit))
                 return unit
@@ -354,24 +396,12 @@ extension CallLowerer {
                 sema: sema,
                 interner: interner
             ) {
-                let result = arena.appendTemporary(type: sema.types.unitType)
-                let setterValueID = erasedVirtualSetterValue(
-                    valueID, propertySymbol: propertySymbol,
+                appendMemberPropertySetterCall(
+                    setterSymbol: accessorSymbol, receiverID: receiverID, valueID: valueID,
+                    callExprID: exprID,
+                    dispatch: dispatch, erasedValueProperty: propertySymbol,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                let virtualAccessorArguments = propertyAccessorArguments(
-                    for: accessorSymbol, arguments: [receiverID, setterValueID], callExprID: exprID,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-                instructions.append(.virtualCall(
-                    symbol: accessorSymbol,
-                    callee: interner.intern("set"),
-                    receiver: virtualAccessorArguments[0],
-                    arguments: Array(virtualAccessorArguments.dropFirst()),
-                    result: result,
-                    canThrow: false,
-                    dispatch: dispatch
-                ))
                 let unit = arena.appendExpr(.unit, type: sema.types.unitType)
                 instructions.append(.constValue(result: unit, value: .unit))
                 return unit
@@ -488,7 +518,7 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let receiverID = driver.lowerExpr(
+        var receiverID = driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -502,6 +532,37 @@ extension CallLowerer {
         instructions.append(.jumpIfNotNull(value: receiverID, target: nonNullLabel))
         instructions.append(.jump(endLabel))
         instructions.append(.label(nonNullLabel))
+        // Snapshot only in the selected non-null arm, before the RHS can
+        // reassign the local receiver slot passed to the ordinary setter.
+        if sema.pluginOverloadedAssignments[exprID] == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(valueExpr, ast: ast),
+           let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
+           let propertyInfo = sema.symbols.symbol(propertySymbol),
+           propertyInfo.kind == .property,
+           propertyInfo.flags.contains(.mutable),
+           !propertyInfo.flags.contains(.static),
+           sema.symbols.isSourceBackedSymbol(propertySymbol),
+           !sema.symbols.isSyntheticStubSymbol(propertySymbol),
+           let owner = sema.symbols.parentSymbol(for: propertySymbol),
+           sema.symbols.symbol(owner)?.kind == .class,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           arena.exprType(receiverID) == receiverType,
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+           let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+           receiverSymbol.kind == .class,
+           !receiverSymbol.flags.contains(.valueType),
+           driver.ctx.callableValueInfo(for: receiverID) == nil,
+           arena.callableValueInfo(for: receiverID) == nil,
+           arena.platformNullAssertMessages[receiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(receiverID)
+        {
+            receiverID = freezeEvaluationOrderOperand(
+                receiverID, arena: arena, instructions: &instructions
+            )
+        }
         _ = lowerMemberAssignExpr(
             exprID,
             receiverExpr: receiverExpr,
@@ -535,12 +596,45 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let receiverID = driver.lowerExpr(
+        var receiverID = driver.lowerExpr(
             receiverExpr,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        // Keep the explicit receiver stable across both the property load
+        // and the later write, even if the RHS reassigns the receiver local.
+        if !ast.arena.isIncrementDecrement(exprID),
+           ast.arena.incrementDecrementCachedValue(for: exprID) == nil,
+           sema.pluginOverloadedAssignments[exprID] == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(valueExpr, ast: ast),
+           let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
+           let propertyInfo = sema.symbols.symbol(propertySymbol),
+           propertyInfo.kind == .property,
+           propertyInfo.flags.contains(.mutable),
+           !propertyInfo.flags.contains(.static),
+           sema.symbols.isSourceBackedSymbol(propertySymbol),
+           !sema.symbols.isSyntheticStubSymbol(propertySymbol),
+           let owner = sema.symbols.parentSymbol(for: propertySymbol),
+           sema.symbols.symbol(owner)?.kind == .class,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           arena.exprType(receiverID) == receiverType,
+           case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+           receiverClass.nullability == .nonNull,
+           let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+           receiverSymbol.kind == .class,
+           !receiverSymbol.flags.contains(.valueType),
+           driver.ctx.callableValueInfo(for: receiverID) == nil,
+           arena.callableValueInfo(for: receiverID) == nil,
+           arena.platformNullAssertMessages[receiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(receiverID)
+        {
+            receiverID = freezeEvaluationOrderOperand(
+                receiverID, arena: arena, instructions: &instructions
+            )
+        }
         return lowerMemberCompoundAssignExpr(
             exprID,
             op: op,
@@ -796,19 +890,12 @@ extension CallLowerer {
             currentValue = itableValue
         } else if let virtualGetterDispatch {
             let result = arena.appendTemporary(type: propType)
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: virtualGetterDispatch.accessorSymbol, arguments: [receiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: virtualGetterDispatch.accessorSymbol, dispatch: virtualGetterDispatch.dispatch,
+                receiver: receiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: virtualGetterDispatch.accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: virtualGetterDispatch.dispatch
-            ))
             currentValue = result
         } else if let enumHelperCallees {
             let result = arena.appendTemporary(type: propType)
@@ -1055,26 +1142,12 @@ extension CallLowerer {
                       ) != nil
             {
             } else if let virtualSetterDispatch {
-                let setterResult = arena.appendTemporary(type: sema.types.unitType)
-                let setterValueID = propertySymbol.map {
-                    erasedVirtualSetterValue(
-                        newValue, propertySymbol: $0,
-                        sema: sema, arena: arena, interner: interner, instructions: &instructions
-                    )
-                } ?? newValue
-                let virtualAccessorArguments = propertyAccessorArguments(
-                    for: virtualSetterDispatch.accessorSymbol, arguments: [receiverID, setterValueID], callExprID: exprID,
+                appendMemberPropertySetterCall(
+                    setterSymbol: virtualSetterDispatch.accessorSymbol, receiverID: receiverID, valueID: newValue,
+                    callExprID: exprID,
+                    dispatch: virtualSetterDispatch.dispatch, erasedValueProperty: propertySymbol,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                instructions.append(.virtualCall(
-                    symbol: virtualSetterDispatch.accessorSymbol,
-                    callee: interner.intern("set"),
-                    receiver: virtualAccessorArguments[0],
-                    arguments: Array(virtualAccessorArguments.dropFirst()),
-                    result: setterResult,
-                    canThrow: false,
-                    dispatch: virtualSetterDispatch.dispatch
-                ))
             } else if let enumHelperCallees {
                 instructions.append(.call(
                     callee: enumHelperCallees.setter,
@@ -1085,18 +1158,11 @@ extension CallLowerer {
             } else if usesSetterAccessor, let propertySymbol {
                 let setterSymbol = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol)
                     ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
-                let setterResult = arena.appendTemporary(type: sema.types.unitType)
-                let setterArguments = propertyAccessorArguments(
-                    for: setterSymbol, arguments: [receiverID, newValue], callExprID: exprID,
+                appendMemberPropertySetterCall(
+                    setterSymbol: setterSymbol, receiverID: receiverID, valueID: newValue,
+                    callExprID: exprID,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
-                instructions.append(.call(
-                    symbol: setterSymbol,
-                    callee: interner.intern("set"),
-                    arguments: setterArguments,
-                    result: setterResult,
-                    canThrow: false
-                ))
             } else if let fieldOffset {
                 let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
                 instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
@@ -1408,19 +1474,12 @@ extension CallLowerer {
             targetExprID = itableValue
         } else if let virtualGetterDispatch {
             let result = arena.appendTemporary(type: propType)
-            let virtualAccessorArguments = propertyAccessorArguments(
-                for: virtualGetterDispatch.accessorSymbol, arguments: [receiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: virtualGetterDispatch.accessorSymbol, dispatch: virtualGetterDispatch.dispatch,
+                receiver: receiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
             )
-            instructions.append(.virtualCall(
-                symbol: virtualGetterDispatch.accessorSymbol,
-                callee: interner.intern("get"),
-                receiver: virtualAccessorArguments[0],
-                arguments: Array(virtualAccessorArguments.dropFirst()),
-                result: result,
-                canThrow: false,
-                dispatch: virtualGetterDispatch.dispatch
-            ))
             targetExprID = result
         } else if usesGetterAccessor, let propertySymbol {
             let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)

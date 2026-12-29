@@ -10,8 +10,9 @@ extension LambdaLowerer {
         let arity = Int64(functionType.contextReceivers.count
             + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
         let functionTypePayload = arity | (functionType.isSuspend ? 0x100 : 0)
-        let payloadExpr = arena.appendExpr(.intLiteral(functionTypePayload), type: sema.types.intType)
-        instructions.append(.constValue(result: payloadExpr, value: .intLiteral(functionTypePayload)))
+        let payloadExpr = emitConstant(
+            .intLiteral(functionTypePayload), type: sema.types.intType, arena: arena, into: &instructions
+        )
         instructions.append(.call(
             callee: interner.intern("kk_function_value_tag_arity"),
             arguments: [callableExpr, payloadExpr],
@@ -34,8 +35,9 @@ extension LambdaLowerer {
     ) -> KIRExprID? {
         if let exprID, functionType.receiver != nil, !functionType.isSuspend {
             guard lambdaReturnType == functionType.returnType else { return nil }
-            let callable = arena.appendExpr(.symbolRef(lambdaSymbol), type: sema.types.make(.functionType(functionType)))
-            instructions.append(.constValue(result: callable, value: .symbolRef(lambdaSymbol)))
+            let callable = emitConstant(
+                .symbolRef(lambdaSymbol), type: sema.types.make(.functionType(functionType)), arena: arena, into: &instructions
+            )
             driver.ctx.registerCallableValue(
                 callable,
                 symbol: lambdaSymbol,
@@ -99,8 +101,7 @@ extension LambdaLowerer {
         }
 
         var body: [KIRInstruction] = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         let thrownResult = arena.appendTemporary(type: sema.types.nullableAnyType)
         let continueLabel = driver.ctx.makeLoopLabel()
@@ -110,8 +111,9 @@ extension LambdaLowerer {
         var callArguments: [KIRExprID] = []
         for (captureIndex, captureExpr) in captureArguments.enumerated() {
             let captureType = arena.exprType(captureExpr) ?? sema.types.anyType
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(captureIndex + 2)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(captureIndex + 2))))
+            let offsetExpr = emitConstant(
+                .intLiteral(Int64(captureIndex + 2)), type: sema.types.intType, arena: arena, into: &body
+            )
             let loadedExpr = arena.appendTemporary(type: captureType)
             body.append(.call(callee: arrayGet, arguments: [closureExpr, offsetExpr], result: loadedExpr, canThrow: false))
             let normalizedLoadedExpr = normalizeHOFPrimitiveParameter(
@@ -128,8 +130,7 @@ extension LambdaLowerer {
 
         for (paramIndex, param) in valueParams.enumerated() {
             let declaredParamType = invocationTypes[paramIndex]
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             var forwardedExpr = paramExpr
             if let checkType = kirCheckableCastErasure(of: declaredParamType, sema: sema),
                kirErasedBoundaryCheckable(checkType, sema: sema) {
@@ -247,10 +248,10 @@ extension LambdaLowerer {
             captureCount: captureArguments.count,
             captureIndex: 0
         ).slotCount
-        let slotCountExpr = arena.appendExpr(.intLiteral(closureSlotCount), type: sema.types.intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(closureSlotCount)))
-        let classIDExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(0)))
+        let slotCountExpr = emitConstant(
+            .intLiteral(closureSlotCount), type: sema.types.intType, arena: arena, into: &instructions
+        )
+        let classIDExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         let closureObj = arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
             callee: interner.intern("kk_object_new"),
@@ -263,8 +264,7 @@ extension LambdaLowerer {
                 captureCount: captureArguments.count,
                 captureIndex: captureIndex
             ).fieldOffset
-            let offsetExpr = arena.appendExpr(.intLiteral(captureOffset), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(captureOffset)))
+            let offsetExpr = emitConstant(.intLiteral(captureOffset), type: sema.types.intType, arena: arena, into: &instructions)
             let setResult = arena.appendTemporary(type: sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
@@ -274,8 +274,7 @@ extension LambdaLowerer {
             ))
         }
 
-        let adapterExpr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.intType)
-        instructions.append(.constValue(result: adapterExpr, value: .symbolRef(adapterSymbol)))
+        let adapterExpr = emitConstant(.symbolRef(adapterSymbol), type: sema.types.intType, arena: arena, into: &instructions)
         let materializedExpr = arena.appendTemporary(type: sema.types.make(.functionType(functionType)))
         instructions.append(.call(callee: createCallee, arguments: [adapterExpr, closureObj], result: materializedExpr, canThrow: false))
         if functionType.isSuspend {

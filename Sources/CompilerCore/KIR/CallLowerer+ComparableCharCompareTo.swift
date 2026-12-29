@@ -91,7 +91,7 @@ extension CallLowerer {
         guard decision.route == .directPrimitiveCompare else {
             return nil
         }
-        let lhsID = precomputedReceiver ?? driver.lowerExpr(
+        let rawReceiverID = precomputedReceiver ?? driver.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -100,6 +100,30 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
+        let lhsID: KIRExprID
+        // The direct compare consumes the receiver after evaluating the
+        // argument; preserve its old handle if the argument reassigns it.
+        if precomputedReceiver == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           expressionMayMutateState(args[0].expr, ast: ast),
+           let symbol = sema.bindings.identifierSymbol(for: receiverExpr),
+           driver.ctx.localValue(for: symbol) == rawReceiverID,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           driver.ctx.localDeclaredType(for: symbol) == receiverType,
+           arena.exprType(rawReceiverID) == receiverType,
+           case let .classType(nominal) = sema.types.kind(of: receiverType),
+           nominal.classSymbol == sema.types.comparableInterfaceSymbol,
+           nominal.nullability == .nonNull,
+           driver.ctx.callableValueInfo(for: rawReceiverID) == nil,
+           arena.callableValueInfo(for: rawReceiverID) == nil,
+           arena.platformNullAssertMessages[rawReceiverID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawReceiverID)
+        {
+            lhsID = freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
+        } else {
+            lhsID = rawReceiverID
+        }
         let rhsID = driver.lowerExpr(
             args[0].expr,
             ast: ast,
@@ -121,6 +145,7 @@ extension CallLowerer {
         calleeName: InternedString,
         args: [CallArgument],
         loweredReceiverID: KIRExprID,
+        allowReceiverSnapshot: Bool,
         boundType: TypeID?,
         shared: KIRLoweringSharedContext,
         emit instructions: inout KIRLoweringEmitContext
@@ -163,6 +188,27 @@ extension CallLowerer {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         if decision.unwrapsReceiver {
             receiverArgument = arena.appendTemporary(type: nonNullReceiverType)
+            instructions.append(.copy(from: loweredReceiverID, to: receiverArgument))
+        } else if allowReceiverSnapshot,
+                  args[0].label == nil, !args[0].isSpread,
+                  !sema.symbols.isRecordingOverloadReads,
+                  needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+                  expressionMayMutateState(args[0].expr, ast: ast),
+                  let symbol = sema.bindings.identifierSymbol(for: receiverExpr),
+                  driver.ctx.localValue(for: symbol) == loweredReceiverID,
+                  driver.ctx.localDeclaredType(for: symbol) == receiverType,
+                  arena.exprType(loweredReceiverID) == receiverType,
+                  case let .classType(nominal) = sema.types.kind(of: receiverType),
+                  nominal.classSymbol == sema.types.comparableInterfaceSymbol,
+                  nominal.nullability == .nonNull,
+                  driver.ctx.callableValueInfo(for: loweredReceiverID) == nil,
+                  arena.callableValueInfo(for: loweredReceiverID) == nil,
+                  arena.platformNullAssertMessages[loweredReceiverID] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredReceiverID)
+        {
+            // A redundant safe call on a nonnull receiver does not unwrap
+            // it, but an argument can still overwrite its local storage.
+            receiverArgument = arena.appendTemporary(type: receiverType)
             instructions.append(.copy(from: loweredReceiverID, to: receiverArgument))
         }
         let argumentID = driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)

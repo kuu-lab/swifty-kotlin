@@ -40,9 +40,11 @@ final class RuntimeLinkInputPrefetch: @unchecked Sendable {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             var result: Inputs?
             if let cacheKey = try? CodegenRuntimeSupport.runtimeBuildCacheKey(target: target, configuration: configuration) {
-                let manifestURL = CodegenRuntimeSupport.runtimeSharedScratchRoot()
-                    .appendingPathComponent(cacheKey, isDirectory: true)
-                    .appendingPathComponent("objects-\(configuration.rawValue).manifest")
+                let manifestURL = CodegenRuntimeSupport.runtimeObjectsManifestURL(
+                    in: CodegenRuntimeSupport.runtimeSharedScratchRoot()
+                        .appendingPathComponent(cacheKey, isDirectory: true),
+                    configuration: configuration
+                )
                 if FileManager.default.fileExists(atPath: manifestURL.path) {
                     result = try? CodegenRuntimeSupport.runtimeLinkInputs(target: target, configuration: configuration)
                 }
@@ -64,9 +66,11 @@ final class RuntimeLinkInputPrefetch: @unchecked Sendable {
             if current.finished {
                 slot = nil
                 guard let result = current.result else { return nil }
-                let manifestURL = CodegenRuntimeSupport.runtimeSharedScratchRoot()
-                    .appendingPathComponent(result.fingerprint, isDirectory: true)
-                    .appendingPathComponent("objects-\(configuration.rawValue).manifest")
+                let manifestURL = CodegenRuntimeSupport.runtimeObjectsManifestURL(
+                    in: CodegenRuntimeSupport.runtimeSharedScratchRoot()
+                        .appendingPathComponent(result.fingerprint, isDirectory: true),
+                    configuration: configuration
+                )
                 guard CodegenRuntimeSupport.manifestValidatedRuntimeObjectPaths(manifestURL: manifestURL) == result.objects
                 else { return nil }
                 return result
@@ -87,9 +91,11 @@ public func incrementalEnvironmentFingerprint(for options: CompilerOptions) -> [
             target: options.target, configuration: configuration
         )
         parts.append("runtimeBuildKey=\(cacheKey)")
-        let manifestURL = CodegenRuntimeSupport.runtimeSharedScratchRoot()
-            .appendingPathComponent(cacheKey, isDirectory: true)
-            .appendingPathComponent("objects-\(configuration.rawValue).manifest")
+        let manifestURL = CodegenRuntimeSupport.runtimeObjectsManifestURL(
+            in: CodegenRuntimeSupport.runtimeSharedScratchRoot()
+                .appendingPathComponent(cacheKey, isDirectory: true),
+            configuration: configuration
+        )
         let objects = CodegenRuntimeSupport.manifestValidatedRuntimeObjectPaths(
             manifestURL: manifestURL
         )

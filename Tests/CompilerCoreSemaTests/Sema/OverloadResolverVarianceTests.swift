@@ -4,6 +4,40 @@ import Testing
 @testable import CompilerTestSupport
 
 extension OverloadResolverTests {
+    @Test func contravariantFunctionInputsKeepTheCorrespondingRigidSymbols() throws {
+        let (resolver, types, symbols, interner, _) = makeEnv()
+        let parameter = defineSymbol(kind: .typeParameter, name: "T", suffix: "rigid_input_T",
+                                     symbols: symbols, interner: interner)
+        let t = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        let variable = TypeVarID(rawValue: 0)
+        let withT = types.make(.functionType(FunctionType(params: [t], returnType: types.unitType)))
+        let withInt = types.make(.functionType(FunctionType(params: [types.intType], returnType: types.unitType)))
+        let blame = makeRange(start: 0, end: 2)
+
+        for rigid in [false, true] {
+            let marked: Set<SymbolID> = rigid ? [parameter] : []
+            let reverseRight = resolver.decomposeSubtypeConstraint(
+                subtype: withT, supertype: withInt, typeVarBySymbol: [parameter: variable],
+                typeSystem: types, blameRange: blame, rigidSubtypeTypeParameters: marked
+            )
+            let right = try #require(reverseRight.first)
+            #expect(right.kind == .subtype)
+            #expect(right.left == .type(types.intType))
+            #expect(right.right == (rigid ? .type(t) : .variable(variable)))
+            #expect(right.blameRange == blame)
+
+            let reverseLeft = resolver.decomposeSubtypeConstraint(
+                subtype: withInt, supertype: withT, typeVarBySymbol: [parameter: variable],
+                typeSystem: types, blameRange: blame, rigidSupertypeTypeParameters: marked
+            )
+            let left = try #require(reverseLeft.first)
+            #expect(left.kind == .subtype)
+            #expect(left.left == (rigid ? .type(t) : .variable(variable)))
+            #expect(left.right == .type(types.intType))
+            #expect(left.blameRange == blame)
+        }
+    }
+
     @Test func testUnifiedInference_StarProjectionProducesNoConstraint() {
         let (resolver, types, symbols, interner, ctx) = makeEnv()
         let intType = types.make(.primitive(.int, .nonNull))
@@ -78,6 +112,40 @@ extension OverloadResolverTests {
         #expect(resolved.diagnostic == nil)
         // Invariant fallback means T = Int (both directions)
         #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
+    }
+
+    @Test func projectionDecompositionKeepsRigidSideAndConstraintOrder() {
+        let (resolver, types, symbols, interner, _) = makeEnv()
+        let t = defineSymbol(kind: .typeParameter, name: "T", suffix: "rigid_T", symbols: symbols, interner: interner)
+        let u = defineSymbol(kind: .typeParameter, name: "U", suffix: "rigid_U", symbols: symbols, interner: interner)
+        let box = defineSymbol(kind: .class, name: "Box", suffix: "rigid_Box", symbols: symbols, interner: interner)
+        let tType = types.make(.typeParam(TypeParamType(symbol: t)))
+        let uType = types.make(.typeParam(TypeParamType(symbol: u)))
+        let uVar = TypeVarID(rawValue: 1)
+        let variables = [t: TypeVarID(rawValue: 0), u: uVar]
+        let range = makeRange(start: 1, end: 2)
+        func nominal(_ argument: TypeArg) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: box, args: [argument])))
+        }
+        let cases: [(TypeArg, TypeArg, [ConstraintOperand], [ConstraintOperand])] = [
+            (.invariant(tType), .invariant(uType), [.type(tType), .variable(uVar)], [.variable(uVar), .type(tType)]),
+            (.out(tType), .out(uType), [.type(tType)], [.variable(uVar)]),
+            (.in(tType), .in(uType), [.variable(uVar)], [.type(tType)]),
+            (.out(tType), .in(uType), [.variable(uVar)], [.type(types.nothingType)]),
+            (.in(tType), .out(uType), [.type(types.nullableAnyType)], [.variable(uVar)]),
+            (.out(tType), .invariant(uType), [.type(tType), .variable(uVar)], [.variable(uVar), .type(tType)]),
+            (.star, .invariant(uType), [.type(types.nullableAnyType), .variable(uVar)], [.variable(uVar), .type(types.nullableAnyType)]),
+        ]
+        for (sub, sup, left, right) in cases {
+            let constraints = resolver.decomposeSubtypeConstraint(
+                subtype: nominal(sub), supertype: nominal(sup),
+                typeVarBySymbol: variables, typeSystem: types, blameRange: range,
+                rigidSubtypeTypeParameters: [t]
+            )
+            #expect(constraints.map(\.left) == left)
+            #expect(constraints.map(\.right) == right)
+            #expect(constraints.allSatisfy { $0.kind == .subtype && $0.blameRange == range })
+        }
     }
 
     // MARK: - Coverage: nullability mismatch in class type falls through to simple constraint
@@ -187,6 +255,26 @@ extension OverloadResolverTests {
         #expect(resolved.chosenCallee == fn)
         #expect(resolved.diagnostic == nil)
         #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
+
+        // The intersection walk must preserve its part order and forward the
+        // original rigid-supertype set to each recursive decomposition.
+        let range = makeRange(start: 6080, end: 6090)
+        let variable = TypeVarID(rawValue: 0)
+        let intersection = types.make(.intersection([tType, intType, tType]))
+        let flexible = resolver.decomposeSubtypeConstraint(
+            subtype: intType, supertype: intersection, typeVarBySymbol: [tSym: variable],
+            typeSystem: types, blameRange: range
+        )
+        let rigid = resolver.decomposeSubtypeConstraint(
+            subtype: intType, supertype: intersection, typeVarBySymbol: [tSym: variable],
+            typeSystem: types, blameRange: range, rigidSupertypeTypeParameters: [tSym]
+        )
+        #expect(flexible.map(\.right) == [.variable(variable), .type(intType), .variable(variable)])
+        #expect(rigid.map(\.right) == [.type(tType), .type(intType), .type(tType)])
+        for row in flexible + rigid {
+            #expect(row.left == .type(intType))
+            #expect(row.kind == .subtype && row.blameRange == range)
+        }
     }
 
     // MARK: - Coverage: isSuspend mismatch in function type falls through

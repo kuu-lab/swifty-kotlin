@@ -40,62 +40,15 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let enumName = interner.intern("AnnotationTarget")
-        let enumFQName = packageFQName + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-            if packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: existing)
-            }
-        } else {
-            enumSymbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: enumSymbol)
-            }
-        }
-
-        let enumType = types.make(.classType(ClassType(
-            classSymbol: enumSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-
-        for entryName in SyntheticAnnotationAPISurfaceForHelpers.targetEntries {
-            let entry = interner.intern(entryName)
-            let entryFQName = enumFQName + [entry]
-            let entrySymbol: SymbolID
-            if let existing = symbols.lookup(fqName: entryFQName) {
-                entrySymbol = existing
-            } else {
-                entrySymbol = symbols.define(
-                    kind: .field,
-                    name: entry,
-                    fqName: entryFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic]
-                )
-            }
-            symbols.setParentSymbol(enumSymbol, for: entrySymbol)
-            if symbols.deferUntilAfterImportedShellMaterializes(entrySymbol, work: {
-                if symbols.propertyType(for: entrySymbol) == nil {
-                    symbols.setPropertyType(enumType, for: entrySymbol)
-                }
-            }) {
-                continue
-            }
-            if symbols.propertyType(for: entrySymbol) == nil {
-                symbols.setPropertyType(enumType, for: entrySymbol)
-            }
-        }
+        registerSyntheticAnnotationEnum(
+            named: "AnnotationTarget",
+            entries: { SyntheticAnnotationAPISurfaceForHelpers.targetEntries },
+            packageFQName: packageFQName,
+            packageSymbol: packageSymbol,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
     }
 
     func registerSyntheticAnnotationRetentionEnum(
@@ -105,7 +58,27 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let enumName = interner.intern("AnnotationRetention")
+        registerSyntheticAnnotationEnum(
+            named: "AnnotationRetention",
+            entries: { SyntheticAnnotationAPISurfaceForHelpers.retentionEntries },
+            packageFQName: packageFQName,
+            packageSymbol: packageSymbol,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+    }
+
+    private func registerSyntheticAnnotationEnum(
+        named name: String,
+        entries: () -> [String],
+        packageFQName: [InternedString],
+        packageSymbol: SymbolID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        let enumName = interner.intern(name)
         let enumFQName = packageFQName + [enumName]
         let enumSymbol: SymbolID
         if let existing = symbols.lookup(fqName: enumFQName) {
@@ -133,7 +106,7 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        for entryName in SyntheticAnnotationAPISurfaceForHelpers.retentionEntries {
+        for entryName in entries() {
             let entry = interner.intern(entryName)
             let entryFQName = enumFQName + [entry]
             let entrySymbol: SymbolID

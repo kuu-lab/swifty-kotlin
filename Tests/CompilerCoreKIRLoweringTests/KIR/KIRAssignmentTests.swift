@@ -481,3 +481,42 @@ struct AtomicfuParkingClosureAdapterTests {
         }
     }
 }
+
+@Suite
+struct IndexedOperandLoweringTests {
+    @Test(arguments: [false, true])
+    func indexedOperandLowersBeforeInvokingFreezePolicy(freezes: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let operand = appendTypedExpr(
+            .intLiteral(19, makeRange()), type: fixture.types.intType, fixture: fixture
+        )
+        let expressionCount = fixture.kirArena.expressions.count
+        var policyInvocations = 0
+        var instructions: [KIRInstruction] = []
+        let lowered = fixture.driver.callLowerer.lowerIndexedOperand(
+            operand, ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena,
+            interner: fixture.interner, propertyConstantInitializers: [:], instructions: &instructions
+        ) {
+            policyInvocations += 1
+            #expect(fixture.kirArena.expressions.count == expressionCount + 1)
+            #expect(fixture.kirArena.expressions.last == .intLiteral(19))
+            return freezes
+        }
+        #expect(policyInvocations == 1)
+        guard case let .constValue(raw, .intLiteral(19))? = instructions.first else {
+            Issue.record("Expected the raw operand to be emitted before its freeze")
+            return
+        }
+        if freezes {
+            #expect(instructions == [
+                .constValue(result: raw, value: .intLiteral(19)),
+                .copy(from: raw, to: lowered),
+            ])
+            #expect(lowered != raw)
+        } else {
+            #expect(instructions == [.constValue(result: raw, value: .intLiteral(19))])
+            #expect(lowered == raw)
+        }
+        #expect(fixture.kirArena.exprType(lowered) == fixture.types.intType)
+    }
+}

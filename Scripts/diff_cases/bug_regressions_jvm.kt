@@ -1,6 +1,16 @@
 // DIFF_JVM
 // JVM-origin regressions also run in the native lane to preserve shared behavior coverage.
 
+import kotlin.reflect.KProperty
+
+class ValueDelegate
+operator fun ValueDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 1
+private fun case_kuu2023_local_operator_priority() {
+    operator fun ValueDelegate.getValue(thisRef: Any?, property: KProperty<*>): Int = 2
+    val answer by ValueDelegate()
+    println(answer)
+}
+
 // KUU-1082: .next() on iterator {} builder results
 // (KIR verifier: expression read but never defined; exhaustion must throw
 // a catchable NoSuchElementException, not panic)
@@ -385,6 +395,12 @@ private fun case_kuu_3413_string_builder_get_chars() {
     println(destination.concatToString())
 }
 
+interface Reader { fun read(): Int }
+fun String.reader(): Reader = object : Reader {
+    override fun read(): Int = get(0).code
+}
+private fun caseKuu2050ImplicitStringReceiver() { println("A".reader().read()) }
+
 // KUU-3471: Char.toFloat() converts the UTF-16 code unit to Float like the
 // other deprecated Char numeric conversions.
 private fun case_kuu_3471_char_tofloat() {
@@ -609,6 +625,42 @@ private fun case_kuu_3952_jvm_int_progression_step_last() {
     // equals/hashCode observe the aligned last element.
     println((1..6 step 2) == (1..5 step 2))
     println((1..6 step 2).hashCode() == (1..5 step 2).hashCode())
+}
+
+fun oneCapture(a: Double): Double {
+    fun within(x: Double, y: Double): Double = x + y + a
+    var x = 1.0
+    var y = 2.0
+    fun rxy(): Double = within(x, y)
+    return rxy()
+}
+
+fun twoCaptures(a: Double, b: Double): Double {
+    fun within(x: Double, y: Double): Double = x + y + a + b
+    var x = 1.0
+    var y = 2.0
+    fun rxy(): Double = within(x, y)
+    return rxy()
+}
+
+fun directCall(a: Double, b: Double): Double {
+    fun within(x: Double, y: Double): Double = x + y + a + b
+    return within(1.0, 2.0)
+}
+
+fun noCapture(): Double {
+    fun within(x: Double, y: Double): Double = x + y
+    var x = 1.0
+    var y = 2.0
+    fun rxy(): Double = within(x, y)
+    return rxy()
+}
+
+private fun caseKuu2328SiblingLocalFunctionCaptures() {
+    println(oneCapture(10.0))
+    println(twoCaptures(10.0, 20.0))
+    println(directCall(10.0, 20.0))
+    println(noCapture())
 }
 
 // KUU-4037: a function value stored into an array-backed generic collection
@@ -1126,7 +1178,43 @@ private fun caseJvmRuntimeNumericMod() {
     println(1.0 / zero.mod(-two))
 }
 
+// KUU-3179: inline object init blocks must forward captures through enclosing lambdas.
+fun doSomething(action: () -> Unit) {
+    action()
+}
+
+class CompilerBug1(result: String) {
+    var result = "Failed"
+    init {
+        run { object { init { doSomething { completed(result) } } } }
+    }
+    fun completed(value: String) { this.result = value }
+}
+
+private fun case_kuu3179_nested_init_lambda_capture() {
+    println(CompilerBug1("OK").result)
+}
+
+// KUU-3590: preserve the enclosing receiver through run and an object initializer.
+class C(result: String) {
+    var result: String = "Failed"
+    init {
+        run {
+            object {
+                init { completed(result) }
+            }
+        }
+    }
+    fun completed(value: String) { this.result = value }
+}
+
+private fun case_kuu3590_nested_init_outer_member() { println(C("OK").result) }
+
 fun main() {
+    println("[kuu3179_nested_init_lambda_capture]")
+    case_kuu3179_nested_init_lambda_capture()
+    println("[kuu3590_nested_init_outer_member]")
+    case_kuu3590_nested_init_outer_member()
     caseJvmFloorDivNamedSafe()
     caseJvmRuntimeNumericMod()
     println("[jvm_m4_class_dispatch]"); case_jvm_m4_class_dispatch()
@@ -1158,6 +1246,8 @@ fun main() {
     case_kuu_1860_mutable_map_put_if_absent()
     println("[kuu_2207_minimal_local_generic_class]")
     case_kuu_2207_minimal_local_generic_class()
+    println("[kuu2023_local_operator_priority]")
+    case_kuu2023_local_operator_priority()
     println("[kuu_2790_lambda_postfix_increment]")
     case_kuu_2790_lambda_postfix_increment()
     println("[kuu_2851_jvm_collection_element_accessors]")
@@ -1172,6 +1262,8 @@ fun main() {
     case_kuu_3374_deprecated_string_case_conversion()
     println("[kuu_3413_string_builder_get_chars]")
     case_kuu_3413_string_builder_get_chars()
+    println("[object_literal_implicit_string_receiver]")
+    caseKuu2050ImplicitStringReceiver()
     println("[kuu_3471_char_tofloat]")
     case_kuu_3471_char_tofloat()
     println("[kuu_3638_callref_primitive_tostring]")
@@ -1186,6 +1278,8 @@ fun main() {
     case_kuu_3819_map_values_maxornull()
     println("[kuu_3952_jvm_int_progression_step_last]")
     case_kuu_3952_jvm_int_progression_step_last()
+    println("[sibling_local_function_captures]")
+    caseKuu2328SiblingLocalFunctionCaptures()
     println("[kuu_4037_function_value_identity_in_collections]")
     case_kuu_4037_function_value_identity_in_collections()
     println("[kuu_4052_jvm_int_progression_membership]")
@@ -1204,4 +1298,42 @@ fun main() {
     case_kuu_4363_lambda_param_import()
     println("[kuu_4515_local_class_member_capture]")
     case_kuu_4515_local_class_member_capture()
+    println("[kuu1971_local_class_sibling_scopes]")
+    case_kuu1971_local_class_sibling_scopes()
+}
+
+// KUU-1971: same-named local classes must keep their own members.
+private fun case_kuu1971_local_class_sibling_scopes() {
+    run {
+        class S { val a = 1 }
+        val s = S(); println("a=${s.a}")
+    }
+    run {
+        class S { var got = 0 }
+        val s = S()
+        s.got = 5
+        println("got=${s.got}")
+    }
+
+    run {
+        class S { fun first() = "first"; fun shared() = 10 }
+        val s: S = S()
+        println(s.first())
+        println(s.shared())
+    }
+    run {
+        class S { fun second() = "second"; fun shared() = 20 }
+        val s: S = S()
+        println(s.second())
+        println(s.shared())
+    }
+
+    class S { val outer = 70 }
+    run {
+        class S { val inner = 80 }
+        val s: S = S()
+        println(s.inner)
+    }
+    val s: S = S()
+    println(s.outer)
 }

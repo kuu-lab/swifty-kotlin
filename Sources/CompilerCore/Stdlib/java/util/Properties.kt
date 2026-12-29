@@ -22,9 +22,22 @@ public class Properties : Hashtable<Any, Any>() {
 
     public fun setProperty(key: String, value: String): Any? = put(key, value)
 
-    public fun propertyNames(): Enumeration<Any> = keys()
+    public fun propertyNames(): Enumeration<Any> {
+        val names = LinkedHashSet<Any>()
+        collectPropertyNames(names)
+        return IteratorBackedEnumeration<Any>(names.iterator())
+    }
 
-    public fun stringPropertyNames(): kotlin.collections.Set<String> {
+    private fun collectPropertyNames(names: MutableSet<Any>) {
+        val inherited = defaults
+        if (inherited != null) inherited.collectPropertyNames(names)
+        for (key in keys) names.add(key as String)
+    }
+
+    public fun stringPropertyNames(): kotlin.collections.Set<String> =
+        Collections.unmodifiableSet(collectStringPropertyNames())
+
+    private fun collectStringPropertyNames(): kotlin.collections.Set<String> {
         val names = LinkedHashSet<String>()
         for (entry in entries) {
             val key = entry.key
@@ -32,7 +45,7 @@ public class Properties : Hashtable<Any, Any>() {
             if (key is String && value is String) names.add(key)
         }
         val inherited = defaults
-        if (inherited != null) names.addAll(inherited.stringPropertyNames())
+        if (inherited != null) names.addAll(inherited.collectStringPropertyNames())
         return names
     }
 }

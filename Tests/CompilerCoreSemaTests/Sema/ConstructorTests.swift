@@ -43,6 +43,41 @@ struct ConstructorClassOptInTests {
 @Suite
 struct ConstructorDelegationCompatibilityTests {
     @Test
+    func delegationTargetFollowsBindingReplacementAndWorkerCopies() {
+        let table = BindingTable()
+        let source = SymbolID(rawValue: 1)
+        let other = SymbolID(rawValue: 2)
+        let first = SymbolID(rawValue: 3)
+        let second = SymbolID(rawValue: 4)
+        func binding(_ target: SymbolID, mapping: [Int: Int] = [:]) -> CallBinding {
+            CallBinding(chosenCallee: target, substitutedTypeArguments: [], parameterMapping: mapping)
+        }
+        #expect(table.constructorDelegationTargets.isEmpty)
+        #expect(table.constructorDelegationTarget(for: source) == nil)
+        #expect(table.hasOnlyIndependentScalarBindings(allowingSourceDeclaredExpectedTypeExprIDs: []))
+
+        table.bindConstructorDelegationCall(source, binding: binding(first))
+        table.bindConstructorDelegationCall(source, binding: binding(second, mapping: [0: 1]))
+        // A present binding retains even the invalid sentinel as a value.
+        table.bindConstructorDelegationCall(other, binding: binding(.invalid))
+        #expect(table.constructorDelegationTargets == [source: second, other: .invalid])
+        #expect(table.constructorDelegationTarget(for: source) == second)
+        #expect(table.constructorDelegationTarget(for: other) == SymbolID.invalid)
+        #expect(table.constructorDelegationCallBinding(for: source)?.parameterMapping == [0: 1])
+        #expect(!table.hasOnlyIndependentScalarBindings(allowingSourceDeclaredExpectedTypeExprIDs: []))
+
+        let worker = table.makeSemaWorkerBindings()
+        #expect(worker.constructorDelegationTargets == table.constructorDelegationTargets)
+        worker.bindConstructorDelegationCall(source, binding: binding(first))
+        #expect(worker.constructorDelegationTarget(for: source) == first)
+        #expect(worker.constructorDelegationTarget(for: other) == SymbolID.invalid)
+        #expect(worker.constructorDelegationCallBinding(for: source)?.parameterMapping.isEmpty == true)
+        #expect(table.constructorDelegationTarget(for: source) == second)
+        #expect(table.constructorDelegationCallBinding(for: source)?.parameterMapping == [0: 1])
+        #expect(!worker.hasOnlyIndependentScalarBindings(allowingSourceDeclaredExpectedTypeExprIDs: []))
+    }
+
+    @Test
     func semaPreservesConstructorSymbolsTypesAndDiagnosticRanges() throws {
         let ctx = try semaContext(from: """
             package delegationparity
@@ -262,6 +297,18 @@ struct ConstructorLambdaExpectedTypeTests {
         #expect(errors.isEmpty, "Constructor arguments should type-check: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(!sema.bindings.constructorDelegationTargets.isEmpty)
+
+        if source.contains("class Derived<U> : Base<U>") {
+            let derived = try #require(ctx.symbol("Derived"))
+            let base = try #require(ctx.symbol("Base"))
+            let delegation = try #require(sema.bindings.constructorDelegationTargets.first {
+                sema.symbols.parentSymbol(for: $0.key) == derived
+                    && sema.symbols.parentSymbol(for: $0.value) == base
+            })
+            let binding = try #require(sema.bindings.constructorDelegationCallBinding(for: delegation.key))
+            #expect(binding.chosenCallee == delegation.value)
+            #expect(binding.parameterMapping == [0: 1, 1: 0])
+        }
     }
 
     @Test(arguments: [

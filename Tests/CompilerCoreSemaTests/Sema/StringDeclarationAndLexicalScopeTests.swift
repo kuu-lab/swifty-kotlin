@@ -213,6 +213,72 @@ struct StringCompareIgnoreCaseResolutionTests {
 @Suite
 struct StringLexicalScopeTests {
     @Test
+    func bundledInternalStringExtensionCannotBeRecoveredAfterVisibilityFiltering() throws {
+        let ctx = makeContextFromSources([
+            """
+            package client
+            fun direct(invalidText: String) = invalidText.normalizeLineSeparators()
+            fun safe(invalidText: String?) = invalidText?.normalizeLineSeparators()
+            fun publicWrapper(text: String): String = text.trimIndent()
+            """,
+            """
+            package localcontrol
+            internal fun String.normalizeLineSeparators(): String = this
+            fun local(text: String): String = text.normalizeLineSeparators()
+            """,
+        ], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/text/StringIndentFormat.kt", contents: Data("""
+            package kotlin.text
+            internal fun String.normalizeLineSeparators(): String = this
+            fun String.trimIndent(): String = this.normalizeLineSeparators()
+            """.utf8), origin: .bundledStdlib)
+        try? runSema(ctx)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var invalidRanges: [SourceRange] = []
+        var targets: [String] = []
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let receiver: ExprID
+            let callee: InternedString
+            let range: SourceRange
+            switch expression {
+            case let .memberCall(value, name, _, _, site), let .safeMemberCall(value, name, _, _, site):
+                (receiver, callee, range) = (value, name, site)
+            default:
+                continue
+            }
+            guard ["normalizeLineSeparators", "trimIndent"].contains(ctx.interner.resolve(callee))
+            else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
+               ctx.interner.resolve(receiverName) == "invalidText" {
+                invalidRanges.append(range)
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                #expect(ctx.errorDiagnostics.contains { error in
+                    error.code == "KSWIFTK-SEMA-0044"
+                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                })
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping.isEmpty)
+            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+            targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(targets.sorted() == [
+            "kotlin.text.normalizeLineSeparators", "kotlin.text.trimIndent",
+            "localcontrol.normalizeLineSeparators",
+        ])
+        #expect(invalidRanges.count == 2)
+        #expect(ctx.errorDiagnostics.allSatisfy { error in
+            guard let range = error.primaryRange else { return false }
+            return invalidRanges.contains { $0.contains(range.start.offset) }
+        })
+    }
+
+    @Test
     func filePrivateTextExtensionRequiresItsDeclaringFile() throws {
         let owner = """
         package kotlin.text

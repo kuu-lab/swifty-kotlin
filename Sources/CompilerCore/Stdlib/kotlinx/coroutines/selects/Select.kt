@@ -77,18 +77,14 @@ public interface SelectBuilder<R> {
     public fun <E> Channel<E>.onSend(element: E, block: suspend (Channel<E>) -> R) {
         val channel = this
         this@SelectBuilder.registerClause({ token ->
-            val status = __kkSelectPollSend(channel, token, element)
-            if (status == 1 || status == 2) throw IllegalStateException("Channel was closed")
-            status == 0
+            selectSendReady(__kkSelectPollSend(channel, token, element))
         }) { block(channel) }
     }
 
     public fun <E> SendChannel<E>.onSend(element: E, block: suspend (SendChannel<E>) -> R) {
         val channel = this
         this@SelectBuilder.registerClause({ token ->
-            val status = __kkSelectPollSend(channel, token, element)
-            if (status == 1 || status == 2) throw IllegalStateException("Channel was closed")
-            status == 0
+            selectSendReady(__kkSelectPollSend(channel, token, element))
         }) { block(channel) }
     }
 
@@ -154,6 +150,11 @@ internal external fun __kkSelectPollSend(channel: Any, clause: Any, value: Any?)
 
 @KsSymbolName("__kk_select_poll_lock")
 internal external fun __kkSelectPollLock(mutex: Mutex, clause: Any, owner: Any?): Int
+
+internal fun selectSendReady(status: Int): Boolean {
+    if (status == 1 || status == 2) throw IllegalStateException("Channel was closed")
+    return status == 0
+}
 
 // A lock poll returns 1 once the clause owns the mutex, 0 while the mutex is
 // held elsewhere or the select already decided for another clause, and 2 for

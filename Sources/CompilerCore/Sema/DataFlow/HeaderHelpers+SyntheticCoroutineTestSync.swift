@@ -33,11 +33,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let testSchedulerType = types.make(.classType(ClassType(
-            classSymbol: testSchedulerSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let testSchedulerType = nominalType(testSchedulerSymbol, types: types)
         symbols.setPropertyType(testSchedulerType, for: testSchedulerSymbol)
         // The source constructor returns the same opaque RuntimeTestScheduler
         // handle. TestScope's synthetic property still needs this nominal
@@ -61,11 +57,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let testScopeType = types.make(.classType(ClassType(
-            classSymbol: testScopeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let testScopeType = nominalType(testScopeSymbol, types: types)
         symbols.setPropertyType(testScopeType, for: testScopeSymbol)
         symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
         types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
@@ -123,11 +115,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let mutexType = types.make(.classType(ClassType(
-            classSymbol: mutexSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let mutexType = nominalType(mutexSymbol, types: types)
         symbols.setPropertyType(mutexType, for: mutexSymbol)
 
         let mutexMembers = coroutineMemberRows(of: mutexSymbol, type: mutexType, symbols: symbols, interner: interner)
@@ -151,11 +139,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let semaphoreType = types.make(.classType(ClassType(
-            classSymbol: semaphoreSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let semaphoreType = nominalType(semaphoreSymbol, types: types)
         symbols.setPropertyType(semaphoreType, for: semaphoreSymbol)
 
         let semaphoreMembers = coroutineMemberRows(of: semaphoreSymbol, type: semaphoreType, symbols: symbols, interner: interner)

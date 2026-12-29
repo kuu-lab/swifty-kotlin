@@ -153,7 +153,6 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner,
             isSuspend: true,
-            isAbstract: true,
             usesRuntimeInvokeBridge: arity <= 6
         )
     }
@@ -190,7 +189,6 @@ extension DataFlowSemaPhase {
         // を意味するようにする（以前は [R, P...] 順で、書かれた型引数と
         // invoke のシグネチャが逆順に束縛されていた）。
         var typeParamSymbols: [SymbolID] = []
-        var typeParamTypes: [TypeID] = []
 
         if arity > 0 {
             for i in 1...arity {
@@ -205,10 +203,10 @@ extension DataFlowSemaPhase {
                     flags: []
                 )
                 typeParamSymbols.append(paramSymbol)
-                typeParamTypes.append(types.make(.typeParam(TypeParamType(
+                _ = types.make(.typeParam(TypeParamType(
                     symbol: paramSymbol,
                     nullability: .nonNull
-                ))))
+                )))
             }
         }
 
@@ -223,10 +221,10 @@ extension DataFlowSemaPhase {
             flags: []
         )
         typeParamSymbols.append(returnParamSymbol)
-        typeParamTypes.append(types.make(.typeParam(TypeParamType(
+        _ = types.make(.typeParam(TypeParamType(
             symbol: returnParamSymbol,
             nullability: .nonNull
-        ))))
+        )))
 
         var variances: [TypeVariance] = []
         if arity > 0 {
@@ -246,7 +244,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             types: types,
             interner: interner,
-            isAbstract: true,
             usesRuntimeInvokeBridge: arity <= 22
         )
     }
@@ -260,16 +257,11 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         isSuspend: Bool = false,
-        isAbstract: Bool = false,
         usesRuntimeInvokeBridge: Bool = true
     ) {
         let invokeName = interner.intern("invoke")
         let invokeFQName = interfaceFQName + [invokeName]
 
-        var invokeFlags: SymbolFlags = [.synthetic, .operatorFunction]
-        if isAbstract {
-            invokeFlags.insert(.abstractType)
-        }
         let invokeSymbol = symbols.define(
             kind: .function,
             name: invokeName,
@@ -277,7 +269,7 @@ extension DataFlowSemaPhase {
             declSite: nil,
             visibility: .public,
             // SAM discovery must see the compiler-known invoke as an abstract member.
-            flags: invokeFlags
+            flags: [.synthetic, .operatorFunction, .abstractType]
         )
         symbols.setParentSymbol(ownerSymbol, for: invokeSymbol)
         if usesRuntimeInvokeBridge {

@@ -19,10 +19,62 @@ extension ExprLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let boolType = sema.types.make(.primitive(.boolean, .nonNull))
-        let containerID = lowerExpr(
+        let rawContainerID = lowerExpr(
             rhsExpr, ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
         )
+        let containerID: KIRExprID
+        // The standalone receiver is evaluated before its element, which may
+        // reassign the original local before the selected extension consumes it.
+        if preLoweredLhsID == nil,
+           !sema.symbols.isRecordingOverloadReads,
+           driver.callLowerer.needsEvaluationOrderFreeze(rhsExpr, ast: ast, sema: sema),
+           driver.callLowerer.expressionMayMutateState(lhsExpr, ast: ast),
+           let localSymbol = sema.bindings.identifierSymbol(for: rhsExpr),
+           driver.ctx.localValue(for: localSymbol) == rawContainerID,
+           let containerType = sema.bindings.exprTypes[rhsExpr],
+           driver.ctx.localDeclaredType(for: localSymbol) == containerType,
+           arena.exprType(rawContainerID) == containerType,
+           case let .classType(nominal) = sema.types.kind(of: containerType),
+           nominal.nullability == .nonNull,
+           nominal.args.isEmpty,
+           let container = sema.symbols.symbol(nominal.classSymbol),
+           container.kind == .class,
+           !container.flags.contains(.valueType),
+           sema.bindings.floatingPointRangeElementType(forExpr: rhsExpr) == nil,
+           sema.bindings.floatingPointRangeElementType(forSymbol: localSymbol) == nil,
+           let binding = sema.bindings.callBinding(for: exprID),
+           binding.parameterMapping[0] == 0,
+           binding.contextParameterArgumentMapping.isEmpty,
+           binding.contextParameterReceiverSymbols.isEmpty,
+           binding.boundContextParameterTypes.isEmpty,
+           binding.dispatchReceiverSymbol == nil,
+           let selected = sema.symbols.symbol(binding.chosenCallee),
+           selected.kind == .function,
+           selected.flags.contains(.operatorFunction),
+           !selected.flags.contains(.localFunction),
+           sema.symbols.isSourceBackedSymbol(binding.chosenCallee),
+           sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee) == nil,
+           sema.symbols.externalLinkNameIfKnown(for: binding.chosenCallee) == nil,
+           let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+           signature.receiverType == containerType,
+           signature.typeParameterSymbols.isEmpty,
+           signature.contextReceiverTypes.isEmpty,
+           signature.contextParameterTypes.isEmpty,
+           !signature.isSuspend,
+           signature.parameterTypes == [sema.types.intType],
+           sema.bindings.exprTypes[lhsExpr] == sema.types.intType,
+           signature.returnType == boolType,
+           !signature.valueParameterIsVararg.contains(true),
+           driver.ctx.callableValueInfo(for: rawContainerID) == nil,
+           arena.callableValueInfo(for: rawContainerID) == nil,
+           arena.platformNullAssertMessages[rawContainerID] == nil,
+           !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawContainerID)
+        {
+            containerID = driver.callLowerer.freezeEvaluationOrderOperand(rawContainerID, arena: arena, instructions: &instructions)
+        } else {
+            containerID = rawContainerID
+        }
         let elementID = preLoweredLhsID ?? lowerExpr(
             lhsExpr, ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions

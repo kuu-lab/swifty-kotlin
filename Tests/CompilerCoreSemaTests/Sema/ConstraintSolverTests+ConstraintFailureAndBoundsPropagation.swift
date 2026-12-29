@@ -4,6 +4,47 @@ import Testing
 @testable import CompilerTestSupport
 
 extension ConstraintSolverTests {
+    @Test func selectionAcceptsCompleteRowsAndTerminalFailurePrefix() throws {
+        let (_, types) = makeDeps()
+        let first = TypeVarID(rawValue: 0)
+        let second = TypeVarID(rawValue: 1)
+        let third = TypeVarID(rawValue: 2)
+        let vars = [first, second, third]
+        let empty = try #require(LeanConstraintSolutionSelection.select(
+            variables: [], explicitBindings: [:], bounds: [:], typeSystem: types
+        ))
+        #expect(empty.isEmpty)
+        let complete = try #require(LeanConstraintSolutionSelection.select(
+            variables: vars, explicitBindings: [first: types.intType, third: types.stringType],
+            bounds: [:], typeSystem: types
+        ))
+        #expect(complete.map(\.row) == [0, 1, 2])
+        #expect(complete.allSatisfy { !$0.isFailure })
+
+        let conflict = try #require(LeanConstraintSolutionSelection.select(
+            variables: vars, explicitBindings: [first: types.intType],
+            bounds: [second: ConstraintBounds(lower: [types.intType], upper: [types.stringType])],
+            typeSystem: types
+        ))
+        #expect(conflict.map(\.row) == [0, 1])
+        if case let .conflictingBounds(row, lower, upper)? = conflict.last {
+            #expect(row == 1 && lower == types.intType && upper == types.stringType)
+        } else {
+            Issue.record("Expected a conflicting-bounds terminal step")
+        }
+
+        let failure = try #require(LeanConstraintSolutionSelection.select(
+            variables: vars, explicitBindings: [first: types.intType],
+            bounds: [second: ConstraintBounds(upper: [types.errorType])], typeSystem: types
+        ))
+        #expect(failure.map(\.row) == [0, 1])
+        if case let .candidateError(row, candidate)? = failure.last {
+            #expect(row == 1 && candidate == types.errorType)
+        } else {
+            Issue.record("Expected a candidate-error terminal step")
+        }
+    }
+
     @Test func testSolveUsesCommonComparableSupertypeForMixedLowerBounds() {
         let (solver, types) = makeDeps()
         let comparableSymbol = SymbolID(rawValue: 290)

@@ -23,6 +23,12 @@ struct BatchModeTests {
             channels.map { root.appendingPathComponent("\(job).\($0)").path }
         }
 
+        // Also cover an existing world-readable output; successful capture
+        // must replace old content and reduce its permissions.
+        for path in paths("failure") {
+            try Data("old\n".utf8).write(to: URL(fileURLWithPath: path))
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        }
         let compile = ["--emit", "kir", "--no-stdlib", "--no-incremental", "-o", output]
         let rows = [
             paths("help") + ["--help"],
@@ -55,6 +61,52 @@ struct BatchModeTests {
         #expect(success == ["", "", "0\n"])
         #expect(FileManager.default.fileExists(atPath: output + ".kir"))
         #expect(paths("incomplete").allSatisfy { !FileManager.default.fileExists(atPath: $0) })
+        for job in ["help", "failure", "success"] {
+            for path in paths(job) {
+                let attributes = try FileManager.default.attributesOfItem(atPath: path)
+                let mode = try #require(attributes[.posixPermissions] as? NSNumber)
+                #expect(mode.intValue == 0o600)
+            }
+        }
+    }
+
+    @Test(arguments: 0 ... 2)
+    func batchRejectsSymlinkOutputWithoutRunningJob(channel: Int) throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("kswiftk-batch-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let target = root.appendingPathComponent("untouched.txt")
+        let witness = Data("original\n".utf8)
+        try witness.write(to: target)
+        let paths = ["stdout", "stderr", "exit"].map { root.appendingPathComponent($0) }
+        for path in paths { try witness.write(to: path) }
+        try fm.removeItem(at: paths[channel])
+        try fm.createSymbolicLink(at: paths[channel], withDestinationURL: target)
+
+        let source = root.appendingPathComponent("program.kt")
+        try "fun main() {}\n".write(to: source, atomically: true, encoding: .utf8)
+        let output = root.appendingPathComponent("program").path
+        let manifest = root.appendingPathComponent("manifest.tsv")
+        let args = ["--emit", "kir", "--no-stdlib", "--no-incremental", "-o", output, source.path]
+        try (paths.map(\.path) + args).joined(separator: "\t")
+            .write(to: manifest, atomically: true, encoding: .utf8)
+        #if os(macOS)
+        let products = Bundle(for: BatchModeTestBundle.self).bundleURL.deletingLastPathComponent()
+        #else
+        let products = try #require(Bundle.main.executableURL).deletingLastPathComponent()
+        #endif
+        let compiler = products.appendingPathComponent("kswiftc").path
+        do {
+            _ = try CommandRunner.run(executable: compiler, arguments: ["--batch", manifest.path], timeout: 30)
+            Issue.record("Batch unexpectedly accepted a symlink output")
+        } catch CommandRunnerError.nonZeroExit(let result) {
+            #expect(result.exitCode == 1)
+        }
+        #expect(try Data(contentsOf: target) == witness)
+        for path in paths { #expect(try Data(contentsOf: path) == witness) }
+        #expect(!fm.fileExists(atPath: output + ".kir"))
     }
 
 }

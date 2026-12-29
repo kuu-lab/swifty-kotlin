@@ -228,9 +228,11 @@ struct GenericMemberExtensionInferenceTests {
         let ctx = try kirContext(from: """
         open class GenericOffset<T>(private val offset: T) {
             fun Int.getOffset(): T = offset
+            fun memberValue(): T = offset
         }
         class DerivedOffset : GenericOffset<String>("value") {
             fun run(n: Int) = n.getOffset()
+            fun memberRun() = memberValue()
         }
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
@@ -238,9 +240,17 @@ struct GenericMemberExtensionInferenceTests {
             sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("getOffset")
         })
         #expect(sema.bindings.exprType(for: call.key) == sema.types.stringType)
+        let memberCall = try #require(sema.bindings.callBindings.first { _, binding in
+            sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("memberValue")
+        })
+        #expect(sema.bindings.exprType(for: memberCall.key) == sema.types.stringType)
+        let memberSignature = try #require(sema.symbols.functionSignature(for: memberCall.value.chosenCallee))
+        #expect(memberSignature.receiverType == nil)
         let module = try #require(ctx.kir)
         let run = try findKIRFunction(named: "run", in: module, interner: ctx.interner)
         #expect(run.returnType == sema.types.stringType)
+        let memberRun = try findKIRFunction(named: "memberRun", in: module, interner: ctx.interner)
+        #expect(memberRun.returnType == sema.types.stringType)
     }
 
     @Test

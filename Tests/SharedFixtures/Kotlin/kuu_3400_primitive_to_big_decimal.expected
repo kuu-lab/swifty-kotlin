@@ -9,3 +9,6 @@
 1.24
 1.0E+3
 0.1
+math-context:true:false:false:false:false
+math-context-hash:true:true
+math-context-text:precision=7 roundingMode=HALF_EVEN:precision=0 roundingMode=HALF_UP:precision=2147483647 roundingMode=UNNECESSARY

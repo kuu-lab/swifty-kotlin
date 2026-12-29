@@ -12,6 +12,14 @@ public class MathContext(
 
     public constructor(precision: Int) : this(precision, RoundingMode.HALF_UP)
 
+    override fun equals(other: Any?): Boolean =
+        other is MathContext && precision == other.precision && roundingMode == other.roundingMode
+
+    override fun hashCode(): Int = precision + 59 * roundingMode.hashCode()
+
+    override fun toString(): String =
+        "precision=$precision roundingMode=${roundingMode.name}"
+
     public companion object {
         public val UNLIMITED: MathContext = MathContext(0, RoundingMode.HALF_UP)
         public val DECIMAL32: MathContext = MathContext(7, RoundingMode.HALF_EVEN)

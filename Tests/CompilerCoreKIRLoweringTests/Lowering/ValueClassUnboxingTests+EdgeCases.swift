@@ -222,11 +222,13 @@ extension ValueClassUnboxingTests {
         let source = """
         class Outer {
             @JvmInline value class V(val x: Int, val y: Int)
+            @JvmInline value class Empty()
+            @JvmInline value class Single(val x: Int)
         }
         """
         _ = try semaContext(
             from: source,
-            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter")],
+            expecting: [.error("KSWIFTK-SEMA-0070", containing: "exactly one primary constructor parameter", count: 2)],
             includeStdlib: true
         )
     }

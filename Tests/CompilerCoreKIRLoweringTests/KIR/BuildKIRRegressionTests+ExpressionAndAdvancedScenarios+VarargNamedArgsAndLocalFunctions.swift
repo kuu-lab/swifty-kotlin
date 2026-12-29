@@ -293,5 +293,43 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         #expect(module.functionCount >= 2, "Expected KIR to contain both main and local function 'add'")
     }
+
+    @Test func collectedDefaultsKeepFunctionAndConstructorParameterPositions() throws {
+        let ctx = makeContextFromSource("""
+            fun none(a: Int) = a
+            fun all(a: Int = 1, b: Int = 2) = a + b
+            fun mixed(a: Int = 3, b: Int, c: Int = 4) = a + b + c
+            class C(val a: Int, val b: Int = 2, val c: Int) {
+                constructor(x: Long = 1L, y: Long, z: Long = 3L): this(1, 2, 3)
+                constructor(required: Boolean): this(1, 2, 3)
+            }
+            class N(val a: Int)
+            """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
+        let actual = CallSupportLowerer(driver: driver).collectFunctionDefaultArgumentExpressions(ast: ast, sema: sema)
+        var expected: [SymbolID: [ExprID?]] = [:]
+        func record(_ params: [ValueParamDecl], _ symbol: SymbolID?) {
+            let defaults = params.map(\.defaultValue)
+            if let symbol, defaults.contains(where: { $0 != nil }) { expected[symbol] = defaults }
+        }
+        func constructor(_ range: SourceRange) -> SymbolID? {
+            sema.symbols.symbols(atDeclSite: range).compactMap { sema.symbols.symbol($0) }.first { $0.kind == .constructor }?.id
+        }
+        for id in ast.sortedFiles.flatMap(\.topLevelDecls) {
+            switch ast.arena.decl(id) {
+            case let .funDecl(fun)?: record(fun.valueParams, sema.bindings.declSymbols[id])
+            case let .classDecl(klass)?:
+                record(klass.primaryConstructorParams, constructor(klass.range))
+                for ctor in klass.secondaryConstructors { record(ctor.valueParams, constructor(ctor.range)) }
+            default: break
+            }
+        }
+        #expect(expected.count == 4)
+        #expect(actual == expected)
+    }
 }
 #endif

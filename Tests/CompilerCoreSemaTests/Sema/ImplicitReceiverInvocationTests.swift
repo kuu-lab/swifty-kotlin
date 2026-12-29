@@ -74,8 +74,9 @@ import Testing
             }
             #expect(refs.count == 1)
             let ref = try #require(refs.first)
-            #expect(sema.bindings.implicitReceiverMemberNames[ref] != nil)
+            #expect(sema.bindings.implicitReceiverMemberNames[ref] == ctx.interner.intern(member))
             let binding = try #require(sema.bindings.callBinding(for: ref))
+            #expect(binding.parameterMapping.isEmpty)
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(callee.fqName == [
                 ctx.interner.intern("kotlin"),
@@ -84,6 +85,7 @@ import Testing
             ])
             // The List receiver overload must win over the Array/Collection ones.
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.parameterTypes.isEmpty)
             let receiver = try #require(signature.receiverType)
             guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
                 Issue.record("expected classType receiver for \(member), got \(receiver)")

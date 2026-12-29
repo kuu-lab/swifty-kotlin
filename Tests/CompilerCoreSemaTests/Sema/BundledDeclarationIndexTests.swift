@@ -6,6 +6,52 @@ import Testing
 @Suite
 struct BundledDeclarationIndexTests {
     @Test
+    func semaModuleInitializersPreserveDefaultAndExplicitState() {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let bindings = BindingTable()
+        let diagnostics = DiagnosticEngine()
+        let interner = StringInterner()
+        let store = ImportedInlineFunctionStore()
+        let owner = intern(["test", "Owner"], interner)
+        let name = interner.intern("member")
+        let index = BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: owner, name: name, arity: 1)])
+
+        let defaults = SemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics)
+        let secondDefaults = SemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics)
+        let explicit = SemaModule(
+            symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics,
+            interner: interner, nameBasedDestructuringMode: .complete, importedInlineFunctions: store
+        )
+        let indexed = SemaModule(
+            symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics,
+            interner: interner, importedInlineFunctions: store,
+            nameBasedDestructuringMode: .complete, bundledIndex: index
+        )
+
+        for module in [defaults, secondDefaults, explicit, indexed] {
+            #expect(module.symbols === symbols)
+            #expect(module.types === types)
+            #expect(module.bindings === bindings)
+            #expect(module.diagnostics === diagnostics)
+            #expect(module.wellKnownSymbols.collectionFactory(for: SymbolID(rawValue: 1)) == nil)
+        }
+        #expect(defaults.interner == nil)
+        #expect(defaults.nameBasedDestructuringMode == .disabled)
+        #expect(defaults.importedInlineFunctions !== secondDefaults.importedInlineFunctions)
+        #expect(!defaults.bundledIndex.contains(ownerFQName: owner, name: name, arity: 1))
+        #expect(!secondDefaults.bundledIndex.contains(ownerFQName: owner, name: name, arity: 1))
+        #expect(explicit.interner === interner)
+        #expect(indexed.interner === interner)
+        #expect(explicit.nameBasedDestructuringMode == .complete)
+        #expect(indexed.nameBasedDestructuringMode == .complete)
+        #expect(explicit.importedInlineFunctions === store)
+        #expect(indexed.importedInlineFunctions === store)
+        #expect(!explicit.bundledIndex.contains(ownerFQName: owner, name: name, arity: 1))
+        #expect(indexed.bundledIndex.contains(ownerFQName: owner, name: name, arity: 1))
+    }
+
+    @Test
     func nameLookupRecognizesDefaultArgumentCallArities() {
         let interner = StringInterner()
         let owner = intern(["kotlinx", "coroutines", "flow", "Flow"], interner)

@@ -444,20 +444,10 @@ extension CallLowerer {
                 // whose context has its free variables but no callable-value
                 // metadata. Rebuild the direct-call environment from Sema's
                 // declaration-time capture list.
-                var captureArguments: [KIRExprID] = []
-                for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: chosen) {
-                    guard let captureValue = driver.lambdaLowerer.captureValueExpr(
-                        for: capturedSymbol,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    ) else {
-                        assertionFailure("BuildKIRPhase: missing local function capture '\(capturedSymbol)'")
-                        continue
-                    }
-                    captureArguments.append(captureValue)
-                }
+                let captureArguments = driver.lambdaLowerer.localFunctionCaptureValues(
+                    for: chosen, missingCaptureKind: "local function", sema: sema,
+                    arena: arena, interner: interner, instructions: &instructions
+                )
                 finalArgIDs.insert(contentsOf: captureArguments, at: 0)
             }
         } else if let chosen,
@@ -1006,22 +996,20 @@ extension CallLowerer {
                 return result
             }
         }
-        let defaultStubOwner = chosen.map { driver.callSupportLowerer.defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding) }
-        if callNormalized.hasOmittedDefaultArguments,
-           let chosen,
-           let defaultStubOwner,
-           (sema.symbols.externalLinkName(for: chosen)?.isEmpty ?? true ||
-            sema.symbols.externalLinkName(for: driver.callSupportLowerer.defaultStubSymbol(for: defaultStubOwner)) != nil)
-        {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions,
-                arguments: &finalArgIDs
-            )
+        let defaultStubOwner = driver.callSupportLowerer.selectedDefaultStubOwnerSymbol(
+            for: chosen, hasOmittedDefaultArguments: callNormalized.hasOmittedDefaultArguments,
+            sema: sema, callBinding: callBinding
+        )
+        appendReifiedTypeTokens(
+            chosenCallee: chosen,
+            callBinding: callBinding,
+            sema: sema,
+            interner: interner,
+            arena: arena,
+            instructions: &instructions,
+            arguments: &finalArgIDs
+        )
+        if let defaultStubOwner {
             appendDefaultMaskArguments(
                 callNormalized.defaultMaskWords,
                 sema: sema,
@@ -1033,15 +1021,6 @@ extension CallLowerer {
             let stubSym = driver.callSupportLowerer.defaultStubSymbol(for: defaultStubOwner)
             instructions.append(.call(symbol: stubSym, callee: stubName, arguments: finalArgIDs, result: result, canThrow: false))
         } else {
-            appendReifiedTypeTokens(
-                chosenCallee: chosen,
-                callBinding: callBinding,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions,
-                arguments: &finalArgIDs
-            )
             let loweredCalleeName: InternedString = if let callableInvokeCallee {
                 callableInvokeCallee
             } else if let chosen,
@@ -1094,7 +1073,8 @@ extension CallLowerer {
                 instructions.append(.constValue(result: nullCauseExpr, value: .intLiteral(0)))
                 finalArgIDs.append(nullCauseExpr)
             } else if loweredCalleeName == interner.intern("kk_channel_send")
-                || loweredCalleeName == interner.intern("kk_channel_receive")
+                || (loweredCalleeName == interner.intern("kk_channel_receive")
+                    && chosen.map { sema.symbols.isUnlinkedOrdinaryTopLevelSourceFunction($0, named: loweredCalleeName) } != true)
                 || loweredCalleeName == interner.intern("__kk_channel_receive_catching")
                 || loweredCalleeName == interner.intern("kk_mutex_lock")
                 || loweredCalleeName == interner.intern("__kk_mutex_lock_owner")

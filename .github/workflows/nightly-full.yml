@@ -428,6 +428,9 @@ jobs:
     name: Build release kswiftc once
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      jvm_worker_compiler_outcome: ${{ steps.build_release_compiler.outcome }}
+      jvm_worker_compiler_artifact_id: ${{ steps.upload_jvm_worker_compiler.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Swift
@@ -452,10 +455,58 @@ jobs:
           build-variant: release-kswiftc
           save: ${{ github.ref == 'refs/heads/master' }}
       - name: Build release kswiftc
+        id: build_release_compiler
         env:
           SWIFT_BUILD_JOBS: "4"
           SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency -Xswiftc -gline-tables-only -Xcc -gline-tables-only -Xlinker --compress-debug-sections=zstd
         run: swift build -c release --product kswiftc -j "$SWIFT_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      # Snapshot only the compiler and its bundled inputs, before a failing
+      # producer can prevent diagnostics. The ordinary full release artifact
+      # below still requires both successful stdlib producers.
+      - name: Package compiler-only JVM worker diagnostic artifact
+        id: package_jvm_worker_compiler
+        if: github.event_name == 'workflow_dispatch' && inputs.jvm_stdlib_worker_diagnostic
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          release_bin_dir="$(swift build -c release --show-bin-path)"
+          artifact_dir="$RUNNER_TEMP/jvm-worker-compiler"
+          mkdir "$artifact_dir"
+          test -f "$release_bin_dir/kswiftc"
+          test -x "$release_bin_dir/kswiftc"
+          test ! -L "$release_bin_dir/kswiftc"
+          resources=()
+          for resource in KSwiftK_CompilerCore.resources CompilerCore_CompilerCore.resources; do
+            if [[ -d "$release_bin_dir/$resource/Stdlib" &&
+                  -f "$release_bin_dir/$resource/LeanParserResources/liblean_parser.so" &&
+                  ! -L "$release_bin_dir/$resource" ]]; then
+              resources+=("$resource")
+            fi
+          done
+          if ((${#resources[@]} != 1)); then
+            echo "Expected exactly one bundled CompilerCore resource directory." >&2
+            exit 1
+          fi
+          archive_name="kswiftc-jvm-worker-compiler.tar.zst"
+          tar -I 'zstd -T0 -1' -cf "$artifact_dir/$archive_name" -C "$release_bin_dir" kswiftc "${resources[0]}"
+          (
+            cd "$artifact_dir"
+            sha256sum "$archive_name" > "$archive_name.sha256"
+          )
+      - name: Upload compiler-only JVM worker diagnostic artifact
+        id: upload_jvm_worker_compiler
+        if: github.event_name == 'workflow_dispatch' && inputs.jvm_stdlib_worker_diagnostic && steps.package_jvm_worker_compiler.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kswiftc-jvm-worker-compiler-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/jvm-worker-compiler/kswiftc-jvm-worker-compiler.tar.zst
+            ${{ runner.temp }}/jvm-worker-compiler/kswiftc-jvm-worker-compiler.tar.zst.sha256
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
       - name: Build packaged Native stdlib
         run: |
           release_bin_dir="$(swift build -c release --show-bin-path)"
@@ -683,16 +734,24 @@ jobs:
           DIFF_RUN_TIMEOUT: "30"
         run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
 
-  # Opt-in diagnostic, independent of the normal JVM gate. Both worker counts
-  # use the very same verified release artifact and runner; neither result can
-  # substitute for the normal JVM diff lane.
+  # Opt-in diagnostic, independent of the normal JVM gate. A producer failure
+  # after the compiler was built does not prevent this diagnostic; both worker
+  # counts use the same pre-producer compiler snapshot and runner.
   diagnose-jvm-stdlib-workers:
     name: Diagnose JVM stdlib frontend worker counts
-    if: github.event_name == 'workflow_dispatch' && inputs.jvm_stdlib_worker_diagnostic
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.jvm_stdlib_worker_diagnostic && needs.build-release-kswiftc.outputs.jvm_worker_compiler_outcome == 'success' }}
     needs: build-release-kswiftc
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Require compiler-only JVM worker diagnostic artifact
+        env:
+          JVM_WORKER_COMPILER_ARTIFACT_ID: ${{ needs.build-release-kswiftc.outputs.jvm_worker_compiler_artifact_id }}
+        run: |
+          if ! [[ "$JVM_WORKER_COMPILER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Requested JVM worker diagnostic compiler artifact was not uploaded." >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Swift
         uses: ./.github/actions/setup-swift
@@ -703,24 +762,26 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Download release compiler artifact
+      - name: Download compiler-only JVM worker diagnostic artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: kswiftc-release-${{ github.run_id }}
+          artifact-ids: ${{ needs.build-release-kswiftc.outputs.jvm_worker_compiler_artifact_id }}
           path: ${{ runner.temp }}/jvm-worker-release-artifact
-      - name: Verify and extract release compiler artifact
+          merge-multiple: true
+      - name: Verify and extract compiler-only JVM worker diagnostic artifact
         run: |
           artifact_dir="$RUNNER_TEMP/jvm-worker-release-artifact"
           install_dir="$RUNNER_TEMP/jvm-worker-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          archive_name="kswiftc-jvm-worker-compiler.tar.zst"
           (
             cd "$artifact_dir"
-            sha256sum --check kswiftc-release.tar.zst.sha256
+            sha256sum --check "$archive_name.sha256"
           )
           mkdir "$install_dir"
-          tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
+          tar -I zstd -xf "$artifact_dir/$archive_name" -C "$install_dir"
           test -x "$install_dir/kswiftc"
           echo "JVM_WORKER_RELEASE_DIR=$install_dir" >> "$GITHUB_ENV"
-          echo "JVM_WORKER_RELEASE_SHA256=$(cut -d ' ' -f 1 "$artifact_dir/kswiftc-release.tar.zst.sha256")" >> "$GITHUB_ENV"
+          echo "JVM_WORKER_RELEASE_SHA256=$(cut -d ' ' -f 1 "$artifact_dir/$archive_name.sha256")" >> "$GITHUB_ENV"
       - name: Record toolchain versions
         run: |
           swift --version

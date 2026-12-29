@@ -170,7 +170,7 @@ final class ConstraintSolver {
                         return failureSolution(
                             vars: vars,
                             typeSystem: typeSystem,
-                            blameRange: relation.blame,
+                            blameRange: constraint.blameRange,
                             code: constraint.origin == .callArgument
                                 ? "KSWIFTK-SEMA-0473"
                                 : nil,
@@ -306,23 +306,20 @@ final class ConstraintSolver {
             }
         }
 
-        for variable in vars where substitution[variable] == nil {
-            substitution[variable] = typeSystem.errorType
-        }
         return Solution(substitution: substitution, isSuccess: true, failure: nil)
     }
 
-    private func normalize(_ constraint: VariableConstraint) -> [(left: ConstraintOperand, right: ConstraintOperand, blame: SourceRange?)] {
+    private func normalize(_ constraint: VariableConstraint) -> [(left: ConstraintOperand, right: ConstraintOperand)] {
         switch constraint.kind {
         case .subtype:
-            [(constraint.left, constraint.right, constraint.blameRange)]
+            [(constraint.left, constraint.right)]
         case .equal:
             [
-                (constraint.left, constraint.right, constraint.blameRange),
-                (constraint.right, constraint.left, constraint.blameRange),
+                (constraint.left, constraint.right),
+                (constraint.right, constraint.left),
             ]
         case .supertype:
-            [(constraint.right, constraint.left, constraint.blameRange)]
+            [(constraint.right, constraint.left)]
         }
     }
 

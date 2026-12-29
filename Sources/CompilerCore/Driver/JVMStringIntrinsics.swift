@@ -104,7 +104,7 @@ extension JVMFunctionBuilder {
         guard let binding = program.sema.bindings.callBinding(for: id),
               let symbol = program.sema.symbols.symbol(binding.chosenCallee),
               let site = symbol.declSite,
-              context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text"),
+              context.jvmTextOperationFallbackFiles.contains(site.start.file),
               let semantic = program.sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType,
               let receiver = implicitExtensionReceiver(id) else { return nil }
         let type = try program.type(semantic)
@@ -138,7 +138,7 @@ extension JVMFunctionBuilder {
                   symbol.name == context.interner.intern("toBigDecimal"),
                   symbol.fqName == ["kotlin", "text", "toBigDecimal"].map({ context.interner.intern($0) }),
                   let site = symbol.declSite,
-                  context.sourceManager.path(of: site.start.file) == "<kswiftk-jvm>/text-runtime-functions.kt"
+                  context.jvmStdlibDeclarationFiles.contains(site.start.file)
             else { return false }
             return true
         } ?? false
@@ -180,7 +180,7 @@ extension JVMFunctionBuilder {
 
     func textStubName(_ symbol: SymbolID) -> String? {
         guard let declared = program.sema.symbols.symbol(symbol), let site = declared.declSite,
-              context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text") else { return nil }
+              context.jvmTextOperationFallbackFiles.contains(site.start.file) else { return nil }
         return context.interner.resolve(declared.name)
     }
 
@@ -197,8 +197,7 @@ extension JVMFunctionBuilder {
             instructions.append(.unary(.not, result, result)); return result
         }
         if name == "uppercase" || name == "lowercase" {
-            let locale = try value(.reference("java/util/Locale", nullable: false))
-            instructions.append(.getStatic(JVMField(owner: "java/util/Locale", name: "ROOT", type: locale.type, access: 0x19), locale))
+            let locale = try loadStatic(JVMField(owner: "java/util/Locale", name: "ROOT", type: .reference("java/util/Locale", nullable: false), access: 0x19))
             return try jdkCall("java/lang/String", name == "uppercase" ? "toUpperCase" : "toLowerCase", [locale.type], .string, receiver: source, arguments: [locale])!
         }
         if name == "reversed" {

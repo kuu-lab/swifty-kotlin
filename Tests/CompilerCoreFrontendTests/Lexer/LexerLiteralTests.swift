@@ -355,10 +355,10 @@ struct RawStringQuoteRunTests {
             #expect(diagnostic?.message == "Unterminated raw string literal.")
             #expect(diagnostic?.primaryRange?.start.offset == 0)
             #expect(diagnostic?.primaryRange?.end.offset == end)
-            #expect(result.tokens.contains {
+            #expect(result.tokens.dropLast().last.map {
                 $0.kind == .stringSegment(interner.intern("abc" + String(repeating: "\"", count: quoteCount)))
                     && $0.range.start.offset == end - quoteCount - 3 && $0.range.end.offset == end
-            })
+            } == true)
         } else {
             #expect(result.diagnostics.diagnostics.isEmpty)
             let closing = result.tokens.dropLast().last

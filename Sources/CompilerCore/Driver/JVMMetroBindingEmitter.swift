@@ -57,7 +57,7 @@ final class JVMMetroBindingEmitter {
         } else if candidates.isEmpty {
             binding = try implicitBinding(key)
         } else {
-            throw fail(candidates.isEmpty ? "cannot resolve binding for \(key)" : "has multiple bindings for \(key)")
+            throw fail("has multiple bindings for \(key)")
         }
         if let scope = binding.scope, !scopes.contains(scope) {
             throw fail("cannot resolve \(key) scoped to \(scope)")
@@ -166,9 +166,7 @@ final class JVMMetroBindingEmitter {
         if let info = program.context.jvmImports?.metroClassInfo(owner),
            info.fields.contains(where: { $0.name == "INSTANCE" && $0.isPublic && $0.isStatic && $0.descriptor == "L" + owner + ";" }) {
             let type = JVMValueType.reference(owner, nullable: false)
-            let result = try builder.value(type)
-            builder.instructions.append(.getStatic(JVMField(owner: owner, name: "INSTANCE", type: type, access: 0x0019), result))
-            return result
+            return try builder.loadStatic(JVMField(owner: owner, name: "INSTANCE", type: type, access: 0x0019))
         }
         if let source = program.classes.values.first(where: { $0.name == owner }), source.isObject {
             return try builder.singleton(source)
@@ -183,7 +181,7 @@ final class JVMMetroBindingEmitter {
             }
             name = implementation + "$Module" + String(modules.count)
             modules[owner] = name
-            var functions = [program.metroConstructor(name, fields: [])]
+            var functions = [program.fieldInitializingConstructor(name, fields: [])]
             // `-jvm-default=disable` puts interface method bodies on
             // `<owner>$DefaultImpls` as statics taking the instance first.
             // Without these delegating members, a provider body calling a
@@ -199,21 +197,13 @@ final class JVMMetroBindingEmitter {
                         defer { slot += type.width }
                         return JVMValue(slot: slot, type: type)
                     }
-                    let instructions: [JVMInstruction]
                     var locals = [receiver] + arguments
-                    if body.result == .unit {
-                        instructions = [
-                            .foreignCall(body, receiver: nil, arguments: [receiver] + arguments, result: nil),
-                            .returnValue(nil),
-                        ]
-                    } else {
-                        let result = JVMValue(slot: slot, type: body.result)
-                        locals.append(result)
-                        instructions = [
-                            .foreignCall(body, receiver: nil, arguments: [receiver] + arguments, result: result),
-                            .returnValue(result),
-                        ]
-                    }
+                    let result = body.result == .unit ? nil : JVMValue(slot: slot, type: body.result)
+                    if let result { locals.append(result) }
+                    let instructions: [JVMInstruction] = [
+                        .foreignCall(body, receiver: nil, arguments: [receiver] + arguments, result: result),
+                        .returnValue(result),
+                    ]
                     functions.append(program.rawFunction(
                         name, name: body.name, parameters: Array(parameters), result: body.result,
                         access: 0x0011, locals: locals,

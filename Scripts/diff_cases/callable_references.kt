@@ -42,7 +42,20 @@ private class PrimitiveReferenceLabel {
     override fun toString(): String = "label"
 }
 
+private class SafeStoredCallableArgumentSnapshot(val action: (Int, Int) -> Int)
+
+private fun safeStoredCallableArgumentSnapshot(present: Boolean) {
+    val holder: SafeStoredCallableArgumentSnapshot? =
+        if (present) SafeStoredCallableArgumentSnapshot { a, b -> a * 100 + b } else null
+    var operand = 10
+    println(holder?.action(operand, if (operand == 10) { operand = 20; 15 } else 0))
+    println(operand)
+    println(holder?.action(operand, 1))
+}
+
 private fun casePrimitiveToStringCallableReference() {
+    safeStoredCallableArgumentSnapshot(true)
+    safeStoredCallableArgumentSnapshot(false)
     val boolToString: (Boolean) -> String = Boolean::toString
     println(boolToString(true))
     println(boolToString(false))
@@ -287,6 +300,13 @@ private fun caseTypedConstructorReferences() {
     println(t(1, 2, 3).third)
     val e: (String) -> IllegalStateException = ::IllegalStateException
     println(e("m").message)
+    val empty: () -> Any = ::Any
+    println(empty() != empty())
+    val wide: (Long, Double, String) -> Triple<Long, Double, String> = ::Triple
+    val triple = wide(4294967297L, -2.5, "wide")
+    println(triple.first)
+    println(triple.second)
+    println(triple.third)
     val ia: (Int) -> IntArray = ::IntArray
     val values = ia(2)
     println(values.size)
@@ -898,6 +918,27 @@ private fun caseVarargAndDefaultReferenceAdaptation() {
     println(isAdaptedReferenceReflective(packed))
 }
 
+fun lengthFunction(): (String) -> Int = String::length
+fun bracket(value: String): String = "[$value]"
+
+fun caseKuu1180StringLengthPropertyReferences() {
+    println(listOf("a", "bb").map(String::length))
+    val length: (String) -> Int = String::length
+    println(length("abc"))
+    println(listOf("", "kotlin").map(length))
+    val property = String::length
+    println(property.get("abcd"))
+    println(property("abcde"))
+    println(listOf("", "🙂", "e\u0301").map(String::length))
+    val bound = "kotlin"::length
+    println(bound.get())
+    println(bound())
+    println("direct".length)
+    println(lengthFunction()("return"))
+    println(listOf("x", "yy").map(::bracket))
+    println(bracket("z"))
+}
+
 fun foldCharArrayWithStringPlusReference() = charArrayOf('O', 'K').fold("", String::plus)
 private fun caseStringPlusCallableArrayFold() {
     println("[string_plus_callable_array_fold]")
@@ -1245,10 +1286,21 @@ class Operator {
     operator fun invoke(value: Int): Int = value + 20
 }
 
+private class StoredCallableArgumentSnapshot(val action: (Int, Int) -> Int)
+
 private fun caseMigratedExplicitCallableReference() {
     val reference = ::add
     println(reference.invoke(3, 4))
     println(reference(3, 4))
+    val typedInvoke: (Int, Int) -> Int = ::add
+    var n = 10
+    println(typedInvoke.invoke(n, if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    n = 10
+    val typedLambda: (Int, Int) -> Int = { a, b -> a - b }
+    println(typedLambda.invoke(n, if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    println(typedInvoke.invoke(n, 1))
     println(reference.name)
     println(reference.call(3, 4))
     var changing = ::add
@@ -1296,6 +1348,11 @@ private fun caseMigratedExplicitCallableReference() {
     println(forwarded.invoke { it + 2 })
     val boundHigher = Counter(10)::applyMapped
     println(boundHigher.invoke { it + 3 })
+    val stored = StoredCallableArgumentSnapshot { a, b -> a * 100 + b }
+    var operand = 10
+    println(stored.action(operand, if (operand == 10) { operand = 20; 15 } else 0))
+    println(operand)
+    println(stored.action(operand, 1))
     val explicitlyInline = ::explicitInline
     println(explicitlyInline.invoke { it + 1 })
     val receiverReference: Int.(() -> Int) -> Int = ::applyAt
@@ -1346,6 +1403,8 @@ fun main() {
     case_migrated_sam_explicit_callable_reference_comparator()
     println("[migrated_sam_explicit_function_value_comparator]")
     case_migrated_sam_explicit_function_value_comparator()
+    println("[kuu1180_string_length_property_references]")
+    caseKuu1180StringLengthPropertyReferences()
     caseStringPlusCallableArrayFold()
     caseInlineInnerConstructorReference()
     caseDefaultedCallableReferenceThroughGeneric()

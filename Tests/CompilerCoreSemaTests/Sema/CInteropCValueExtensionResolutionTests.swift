@@ -190,6 +190,19 @@ struct CInteropUseContentsResolutionTests {
         }.first)
         #expect(sema.bindings.scopeFunctionKind(for: call) == .scopeUseContents)
         #expect(sema.bindings.exprType(for: call) == sema.types.makeNullable(sema.types.intType))
+        guard case let .safeMemberCall(_, _, _, args, _) = ast.arena.expr(call) else {
+            Issue.record("Expected safe member call")
+            return
+        }
+        let argument = try #require(args.first)
+        let argumentType = try #require(sema.bindings.exprType(for: argument.expr))
+        guard case let .functionType(lambda) = sema.types.kind(of: argumentType) else {
+            Issue.record("Expected a typed scope lambda")
+            return
+        }
+        #expect(sema.types.makeNonNullable(lambda.returnType) == sema.types.intType)
+        #expect(lambda.receiver != nil)
+        #expect(lambda.params.isEmpty)
     }
 
 }

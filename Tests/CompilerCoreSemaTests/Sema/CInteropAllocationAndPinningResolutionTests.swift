@@ -45,6 +45,34 @@ struct NativePlacementAllocResolutionTests {
                 Issue.record("Expected the explicit reified IntVar type argument")
             }
         }
+
+        let nativePtr = try #require(sema.symbols.lookupNominal(
+            fqName: qualifiedPackage + [interner.intern("NativePtr")]
+        ))
+        let nativePtrType = try #require(sema.symbols.propertyType(for: nativePtr))
+        let rawNominals: [(String, TypeID)] = [
+            ("CFunction", sema.types.anyType),
+            ("BooleanVarOf", sema.types.booleanType),
+            ("ByteVarOf", sema.types.byteType),
+        ]
+        for (name, bound) in rawNominals {
+            let ownerFQName = qualifiedPackage + [interner.intern(name)]
+            let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+            let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+            #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [bound])
+            let constructor = try #require(sema.symbols.lookupAll(
+                fqName: ownerFQName + [interner.intern("<init>")]
+            ).first { symbol in
+                sema.symbols.symbol(symbol)?.kind == .constructor
+                    && sema.symbols.functionSignature(for: symbol)?.parameterTypes == [nativePtrType]
+            })
+            #expect(sema.symbols.parentSymbol(for: constructor) == owner)
+            let signature = try #require(sema.symbols.functionSignature(for: constructor))
+            let parameterType = sema.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+            #expect(sema.types.kind(of: signature.returnType) == .classType(ClassType(
+                classSymbol: owner, args: [.invariant(parameterType)], nullability: .nonNull
+            )))
+        }
     }
 
     @Test
@@ -147,6 +175,24 @@ struct CInteropUsePinnedResolutionTests {
         }.first)
         #expect(sema.bindings.scopeFunctionKind(for: call) == .scopeUsePinned)
         #expect(sema.bindings.exprType(for: call) == sema.types.makeNullable(sema.types.intType))
+        guard case let .safeMemberCall(_, _, _, args, _) = ast.arena.expr(call) else {
+            Issue.record("Expected safe member call")
+            return
+        }
+        let argument = try #require(args.first)
+        let argumentType = try #require(sema.bindings.exprType(for: argument.expr))
+        guard case let .functionType(lambda) = sema.types.kind(of: argumentType) else {
+            Issue.record("Expected a typed scope lambda")
+            return
+        }
+        #expect(sema.types.makeNonNullable(lambda.returnType) == sema.types.intType)
+        #expect(lambda.receiver == nil)
+        #expect(lambda.params.count == 1)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(binding.parameterMapping == [0: 0])
+        #expect(binding.substitutedTypeArguments.count == 2)
+        let resultArgument = try #require(binding.substitutedTypeArguments.last)
+        #expect(sema.types.makeNonNullable(resultArgument) == sema.types.intType)
     }
 
 }

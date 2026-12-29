@@ -173,35 +173,18 @@ private func delegatedProvidedMembers(
                       symbols.parentSymbolIfKnown(for: memberID) == ownerInterface,
                       !member.flags.contains(.extensionMemberAlias)
                 else { continue }
-                let isMemberExtension = symbols.memberExtensionOwnerSymbol(for: memberID) != nil
-                switch member.kind {
-                case .function:
-                    guard let signature = symbols.functionSignature(for: memberID) else { continue }
-                    provided.append(DelegatedProvidedMember(
-                        name: member.name,
-                        kind: .function,
-                        parameterTypes: signature.parameterTypes.map(substitute),
-                        resultType: substitute(signature.returnType),
-                        extensionReceiverType: isMemberExtension
-                            ? signature.receiverType.map(substitute) : nil,
-                        isSuspend: signature.isSuspend,
-                        isMutable: false
-                    ))
-                case .property:
-                    guard let propertyType = symbols.propertyType(for: memberID) else { continue }
-                    provided.append(DelegatedProvidedMember(
-                        name: member.name,
-                        kind: .property,
-                        parameterTypes: [],
-                        resultType: substitute(propertyType),
-                        extensionReceiverType: isMemberExtension
-                            ? symbols.extensionPropertyReceiverType(for: memberID).map(substitute) : nil,
-                        isSuspend: false,
-                        isMutable: member.flags.contains(.mutable)
-                    ))
-                default:
-                    continue
-                }
+                guard let view = abstractMemberView(
+                    memberID, member: member, symbols: symbols, substitute: substitute
+                ) else { continue }
+                provided.append(DelegatedProvidedMember(
+                    name: member.name,
+                    kind: member.kind,
+                    parameterTypes: view.parameterTypes,
+                    resultType: view.resultType,
+                    extensionReceiverType: view.extensionReceiverType,
+                    isSuspend: view.isSuspend,
+                    isMutable: view.isMutable
+                ))
             }
         }
     }
@@ -228,18 +211,27 @@ func abstractMemberViewFromClass(
         ownerTypeParams: ownerTypeParams, ownerArgs: ownerArgs, types: types
     )
 
-    let isMemberExtension = symbols.memberExtensionOwnerSymbol(for: abstractMember) != nil
+    return abstractMemberView(abstractMember, member: member, symbols: symbols, substitute: substitute)
+}
+
+private func abstractMemberView(
+    _ memberID: SymbolID,
+    member: SemanticSymbol,
+    symbols: SymbolTable,
+    substitute: (TypeID) -> TypeID
+) -> (parameterTypes: [TypeID], resultType: TypeID, extensionReceiverType: TypeID?, isSuspend: Bool, isMutable: Bool)? {
+    let isMemberExtension = symbols.memberExtensionOwnerSymbol(for: memberID) != nil
     switch member.kind {
     case .function:
-        guard let signature = symbols.functionSignature(for: abstractMember) else { return nil }
+        guard let signature = symbols.functionSignature(for: memberID) else { return nil }
         return (signature.parameterTypes.map(substitute), substitute(signature.returnType),
                 isMemberExtension ? signature.receiverType.map(substitute) : nil,
                 signature.isSuspend, false)
     case .property:
-        guard let propertyType = symbols.propertyType(for: abstractMember) else { return nil }
+        guard let propertyType = symbols.propertyType(for: memberID) else { return nil }
         return ([], substitute(propertyType),
                 isMemberExtension
-                    ? symbols.extensionPropertyReceiverType(for: abstractMember).map(substitute) : nil,
+                    ? symbols.extensionPropertyReceiverType(for: memberID).map(substitute) : nil,
                 false, member.flags.contains(.mutable))
     default:
         return nil
@@ -396,7 +388,6 @@ private func declaredMemberSatisfiesAbstractRequirement(
                 childMember: childID,
                 parentMember: abstractMember,
                 childOwner: classSymbol,
-                requireCovariantReturn: false,
                 symbols: symbols,
                 types: types
             ) {

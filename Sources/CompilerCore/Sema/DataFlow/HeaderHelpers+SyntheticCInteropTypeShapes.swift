@@ -140,103 +140,53 @@ extension DataFlowSemaPhase {
         symbols.setDirectSupertypes([cVariableTypeSymbol], for: cPointerVarOfCompanionSymbol)
         types.setNominalDirectSupertypes([cVariableTypeSymbol], for: cPointerVarOfCompanionSymbol)
 
-        configureSingleTypeParameterNominal(
-            ownerSymbol: cFunctionSymbol,
-            fqName: cinteropPkg + [interner.intern("CFunction")],
-            parameterName: "T",
-            supertype: cPointedSymbol,
-            supertypeIsGeneric: false,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        if let cFunctionTypeParameterSymbol = types.nominalTypeParameterSymbols(for: cFunctionSymbol).first {
-            symbols.setTypeParameterUpperBounds([types.anyType], for: cFunctionTypeParameterSymbol)
-            let cFunctionTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: cFunctionTypeParameterSymbol,
+        func registerRawPointerNominal(
+            _ owner: SymbolID,
+            name: String,
+            supertype: SymbolID,
+            bound: () -> TypeID
+        ) {
+            self.configureSingleTypeParameterNominal(
+                ownerSymbol: owner,
+                fqName: cinteropPkg + [interner.intern(name)],
+                parameterName: "T",
+                supertype: supertype,
+                supertypeIsGeneric: false,
+                symbols: symbols,
+                types: types,
+                interner: interner
+            )
+            guard let parameter = types.nominalTypeParameterSymbols(for: owner).first else { return }
+            symbols.setTypeParameterUpperBounds([bound()], for: parameter)
+            let parameterType = types.make(.typeParam(TypeParamType(
+                symbol: parameter,
                 nullability: .nonNull
             )))
-            let cFunctionType = types.make(.classType(ClassType(
-                classSymbol: cFunctionSymbol,
-                args: [.invariant(cFunctionTypeParameterType)],
+            let ownerType = types.make(.classType(ClassType(
+                classSymbol: owner,
+                args: [.invariant(parameterType)],
                 nullability: .nonNull
             )))
-            registerNativeConcurrentConstructor(
-                ownerSymbol: cFunctionSymbol,
-                ownerType: cFunctionType,
+            self.registerNativeConcurrentConstructor(
+                ownerSymbol: owner,
+                ownerType: ownerType,
                 parameters: [(name: "rawPtr", type: nativePtrType)],
                 defaultValues: [false],
-                typeParameterSymbols: [cFunctionTypeParameterSymbol],
+                typeParameterSymbols: [parameter],
                 classTypeParameterCount: 1,
                 symbols: symbols,
                 interner: interner
             )
         }
-        configureSingleTypeParameterNominal(
-            ownerSymbol: booleanVarOfSymbol,
-            fqName: cinteropPkg + [interner.intern("BooleanVarOf")],
-            parameterName: "T",
-            supertype: cPrimitiveVarSymbol,
-            supertypeIsGeneric: false,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        if let booleanVarOfTypeParameterSymbol = types.nominalTypeParameterSymbols(for: booleanVarOfSymbol).first {
-            symbols.setTypeParameterUpperBounds([types.booleanType], for: booleanVarOfTypeParameterSymbol)
-            let booleanVarOfTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: booleanVarOfTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            let booleanVarOfType = types.make(.classType(ClassType(
-                classSymbol: booleanVarOfSymbol,
-                args: [.invariant(booleanVarOfTypeParameterType)],
-                nullability: .nonNull
-            )))
-            registerNativeConcurrentConstructor(
-                ownerSymbol: booleanVarOfSymbol,
-                ownerType: booleanVarOfType,
-                parameters: [(name: "rawPtr", type: nativePtrType)],
-                defaultValues: [false],
-                typeParameterSymbols: [booleanVarOfTypeParameterSymbol],
-                classTypeParameterCount: 1,
-                symbols: symbols,
-                interner: interner
-            )
 
+        registerRawPointerNominal(cFunctionSymbol, name: "CFunction", supertype: cPointedSymbol) {
+            types.anyType
         }
-        configureSingleTypeParameterNominal(
-            ownerSymbol: byteVarOfSymbol,
-            fqName: cinteropPkg + [interner.intern("ByteVarOf")],
-            parameterName: "T",
-            supertype: cPrimitiveVarSymbol,
-            supertypeIsGeneric: false,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        if let byteVarOfTypeParameterSymbol = types.nominalTypeParameterSymbols(for: byteVarOfSymbol).first {
-            symbols.setTypeParameterUpperBounds([types.byteType], for: byteVarOfTypeParameterSymbol)
-            let byteVarOfTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: byteVarOfTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            let byteVarOfType = types.make(.classType(ClassType(
-                classSymbol: byteVarOfSymbol,
-                args: [.invariant(byteVarOfTypeParameterType)],
-                nullability: .nonNull
-            )))
-            registerNativeConcurrentConstructor(
-                ownerSymbol: byteVarOfSymbol,
-                ownerType: byteVarOfType,
-                parameters: [(name: "rawPtr", type: nativePtrType)],
-                defaultValues: [false],
-                typeParameterSymbols: [byteVarOfTypeParameterSymbol],
-                classTypeParameterCount: 1,
-                symbols: symbols,
-                interner: interner
-            )
-
+        registerRawPointerNominal(booleanVarOfSymbol, name: "BooleanVarOf", supertype: cPrimitiveVarSymbol) {
+            types.booleanType
+        }
+        registerRawPointerNominal(byteVarOfSymbol, name: "ByteVarOf", supertype: cPrimitiveVarSymbol) {
+            types.byteType
         }
     }
 

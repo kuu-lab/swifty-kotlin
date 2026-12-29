@@ -192,7 +192,6 @@ public class BigDecimal : Number(), Comparable<BigDecimal> {
 
     public fun pow(n: Int): BigDecimal {
         if (n < 0 || n > 999999999) throw ArithmeticException("Invalid operation")
-        if (n == 0) return ONE
         var result = ONE
         var base = this
         var remaining = n
@@ -254,7 +253,7 @@ public class BigDecimal : Number(), Comparable<BigDecimal> {
             val shift = ((3 - (exponent % 3)) % 3 + 3) % 3
             if (shift == 0) return plain
             val newExponent = exponent + shift
-            val mantissa = "0" + (if (shift > 0) "." + "0".repeat(shift) else "")
+            val mantissa = "0" + ("." + "0".repeat(shift))
             val exponentText = if (newExponent >= 0) "+" + newExponent else newExponent.toString()
             return mantissa + "E" + exponentText
         }

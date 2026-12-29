@@ -53,6 +53,13 @@ private fun caseOwnMathSurface() {
     println(log2(8.0) == 3.0)
     println(expm1(0.0) == 0.0)
     println(ln1p(0.0) == 0.0)
+    println(ln1p(0.5f))
+    println(ln1p(-0.0f).toRawBits())
+    println(sqrt(4.0f))
+    println(sqrt(-0.0f).toRawBits())
+    println(hypot(3.0f, 4.0f))
+    println(hypot(3.0, 4.0))
+    println(kotlin.time.Duration.parse("2s").inWholeMilliseconds)
     println(acosh(1.0) == 0.0)
     println(asinh(0.0) == 0.0)
     println(atanh(1.0).isInfinite())
@@ -68,6 +75,11 @@ private fun caseOwnMathSurface() {
 private fun caseOwnStringCharsetCallable() {
     val encode: (String, Charset) -> ByteArray = String::toByteArray
     println(encode("é", Charsets.UTF_8).contentToString())
+    println(encode("é", Charsets.ISO_8859_1).contentToString())
+    println(encode("é", Charsets.UTF_16BE).contentToString())
+    println(encode("az", Charsets.US_ASCII).contentToString())
+    println("iı".uppercase())
+    println("İΣ".lowercase())
 }
 
 private fun caseOwnCharProgressionStep() {

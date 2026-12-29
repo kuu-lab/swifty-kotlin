@@ -46,7 +46,7 @@ public func __kk_native_filechannel_open(_ pathRaw: Int, _ options: Int, _ throw
         }
     }
     if options & 512 != 0 { flags |= O_NOFOLLOW }
-    let fd = path.withCString { open($0, flags, mode_t(0o666)) }
+    let fd = path.withCString { open($0, flags, mode_t(0o644)) }
     if fd < 0 { thrown?.pointee = nativeNioError(path: path, code: errno); return -1 }
     var info = stat()
     let statResult = fstat(fd, &info)
@@ -98,7 +98,7 @@ public func __kk_native_filechannel_write(_ descriptor: Int, _ bytesRaw: Int, _ 
 public func __kk_native_nio_create_file(_ pathRaw: Int, _ thrown: UnsafeMutablePointer<Int>?) -> Int {
     thrown?.pointee = 0
     guard let path = runtimeStringFromRaw(pathRaw) else { fatalError("Invalid Native file path") }
-    let fd = path.withCString { open($0, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o666)) }
+    let fd = path.withCString { open($0, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o644)) }
     if fd < 0 { thrown?.pointee = nativeNioError(path: path, code: errno); return 0 }
     if close(fd) != 0 { thrown?.pointee = nativeNioError(path: path, code: errno) }
     return 0

@@ -82,10 +82,7 @@ public class Logger internal constructor(public val name: String) {
     public fun fine(message: String) = log(Level.FINE, message)
 
     public fun log(level: Level, message: String) {
-        if (!isLoggable(level)) return
-        val record = LogRecord(level, message)
-        record.loggerName = name
-        log(record)
+        log(level, message, null)
     }
 
     public fun log(level: Level, message: String, thrown: Throwable?) {
@@ -149,7 +146,7 @@ public class Logger internal constructor(public val name: String) {
             val existing = loggers[name]
             if (existing != null) return existing
             val logger = Logger(name)
-            if (name.isNotEmpty()) logger.parentLogger = rootLogger
+            logger.parentLogger = rootLogger
             loggers[name] = logger
             LogManager.getLogManager().register(logger)
             return logger

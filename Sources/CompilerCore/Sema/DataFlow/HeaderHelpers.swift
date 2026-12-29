@@ -63,17 +63,8 @@ extension DataFlowSemaPhase {
         guard let declRange else {
             return
         }
-        guard let suppressionRange = suppressionRange(for: decl, declRange: declRange) else {
-            return
-        }
-        for ann in decl.annotations where KnownCompilerAnnotation.suppress.matches(ann.name) {
-            for arg in ann.arguments {
-                let code = arg.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                if !code.isEmpty {
-                    diagnostics.addSuppression(code: code, range: suppressionRange)
-                }
-            }
-        }
+        let range = suppressionRange(for: decl, declRange: declRange)
+        registerSuppressions(decl.annotations, range: range, diagnostics: diagnostics)
     }
 
     func metadataAnnotations(for decl: Decl) -> [AnnotationNode] {
@@ -150,11 +141,17 @@ extension DataFlowSemaPhase {
         guard let declRange else {
             return
         }
-        for ann in astAnnotations where KnownCompilerAnnotation.suppress.matches(ann.name) {
+        registerSuppressions(astAnnotations, range: declRange, diagnostics: diagnostics)
+    }
+
+    private func registerSuppressions(
+        _ annotations: [AnnotationNode], range: SourceRange, diagnostics: DiagnosticEngine
+    ) {
+        for ann in annotations where KnownCompilerAnnotation.suppress.matches(ann.name) {
             for arg in ann.arguments {
                 let code = arg.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
                 if !code.isEmpty {
-                    diagnostics.addSuppression(code: code, range: declRange)
+                    diagnostics.addSuppression(code: code, range: range)
                 }
             }
         }
@@ -208,48 +205,30 @@ extension DataFlowSemaPhase {
             .replacingOccurrences(of: "\\'", with: "'")
     }
 
-    private func suppressionRange(for decl: Decl, declRange: SourceRange?) -> SourceRange? {
-        guard let declRange else {
-            return nil
-        }
-
-        let bodyRange: SourceRange? = switch decl {
-        case let .funDecl(funDecl):
-            switch funDecl.body {
+    private func suppressionRange(for decl: Decl, declRange: SourceRange) -> SourceRange {
+        func range(of body: FunctionBody) -> SourceRange? {
+            switch body {
             case let .block(_, range), let .expr(_, range):
                 range
             case .unit:
                 nil
             }
+        }
+
+        let bodyRange: SourceRange? = switch decl {
+        case let .funDecl(funDecl):
+            range(of: funDecl.body)
         case let .propertyDecl(propertyDecl):
             switch (propertyDecl.getter?.body, propertyDecl.setter?.body) {
             case (let getterBody?, _):
-                switch getterBody {
-                case let .block(_, range), let .expr(_, range):
-                    range
-                case .unit:
-                    nil
-                }
+                range(of: getterBody)
             case (_, let setterBody?):
-                switch setterBody {
-                case let .block(_, range), let .expr(_, range):
-                    range
-                case .unit:
-                    nil
-                }
+                range(of: setterBody)
             default:
                 nil
             }
-        case let .classDecl(classDecl):
-            classDecl.range
-        case let .interfaceDecl(interfaceDecl):
-            interfaceDecl.range
-        case let .objectDecl(objectDecl):
-            objectDecl.range
-        case let .typeAliasDecl(typeAliasDecl):
-            typeAliasDecl.range
-        case let .enumEntryDecl(enumEntryDecl):
-            enumEntryDecl.range
+        default:
+            decl.range
         }
 
         guard let bodyRange else {
@@ -356,19 +335,6 @@ extension DataFlowSemaPhase {
 
     func visibility(from modifiers: Modifiers) -> Visibility {
         Visibility(modifiers: modifiers)
-    }
-
-    func restrictedVisibility(_ lhs: Visibility, _ rhs: Visibility) -> Visibility {
-        switch (lhs, rhs) {
-        case (.private, _), (_, .private):
-            .private
-        case (.protected, _), (_, .protected):
-            .protected
-        case (.internal, _), (_, .internal):
-            .internal
-        default:
-            .public
-        }
     }
 
     ///
@@ -486,9 +452,6 @@ extension DataFlowSemaPhase {
         newIsExtensionProperty: Bool = false,
         newHasContextParameters: Bool = false
     ) -> Bool {
-        guard !existing.isEmpty else {
-            return false
-        }
         if newKind == .package {
             return false
         }
@@ -496,17 +459,9 @@ extension DataFlowSemaPhase {
         guard !nonPackageExisting.isEmpty else {
             return false
         }
-        func isCallableLike(_ kind: SymbolKind) -> Bool {
-            switch kind {
-            case .function, .constructor:
-                true
-            default:
-                false
-            }
-        }
         if newKind == .property {
             return nonPackageExisting.contains { existing in
-                if isCallableLike(existing.kind) { return false }
+                if isOverloadableSymbol(existing.kind) { return false }
                 guard existing.kind == .property else { return true }
                 if newIsExtensionProperty {
                     return false
@@ -525,16 +480,13 @@ extension DataFlowSemaPhase {
                     && !existingHasContextParameters
             }
         }
-        if isCallableLike(newKind) {
+        if isOverloadableSymbol(newKind) {
             return nonPackageExisting.contains {
-                !(isCallableLike($0.kind) || $0.kind == .property || isNominalTypeSymbol($0.kind))
+                !(isOverloadableSymbol($0.kind) || $0.kind == .property || isNominalTypeSymbol($0.kind))
             }
         }
         if isNominalTypeSymbol(newKind) {
-            return nonPackageExisting.contains { !isCallableLike($0.kind) }
-        }
-        if isOverloadableSymbol(newKind) {
-            return nonPackageExisting.contains(where: { !isOverloadableSymbol($0.kind) })
+            return nonPackageExisting.contains { !isOverloadableSymbol($0.kind) }
         }
         return true
     }
@@ -635,17 +587,9 @@ extension DataFlowSemaPhase {
             }
             return existing
         }
-        guard !matchingDeclarations.isEmpty else { return }
-        if matchingDeclarations.count == 1,
-           let existing = matchingDeclarations.first,
-           isCompatibleExpectActualPair(newKind: .property, newFlags: newFlags, existing: existing)
-        {
-            return
-        }
-        diagnostics.error(
-            "KSWIFTK-SEMA-0001",
-            "Duplicate declaration in the same package scope.",
-            range: range
+        reportDuplicateProperty(
+            matchingDeclarations: matchingDeclarations, newFlags: newFlags,
+            range: range, diagnostics: diagnostics
         )
     }
 
@@ -682,6 +626,18 @@ extension DataFlowSemaPhase {
             }
             return existing
         }
+        reportDuplicateProperty(
+            matchingDeclarations: matchingDeclarations, newFlags: newFlags,
+            range: range, diagnostics: diagnostics
+        )
+    }
+
+    private func reportDuplicateProperty(
+        matchingDeclarations: [SemanticSymbol],
+        newFlags: SymbolFlags,
+        range: SourceRange?,
+        diagnostics: DiagnosticEngine
+    ) {
         guard !matchingDeclarations.isEmpty else { return }
         if matchingDeclarations.count == 1,
            let existing = matchingDeclarations.first,
@@ -766,31 +722,14 @@ extension DataFlowSemaPhase {
         ) else {
             return
         }
-        let funcSymbol = symbols.define(
-            kind: .function,
-            name: toStringName,
-            fqName: toStringFQName,
-            declSite: nil,
-            visibility: .public,
+        registerGeneratedAnyMember(
+            name: toStringName, fqName: toStringFQName, returnType: stringType,
+            otherParameterType: nil,
             flags: symbols.symbol(ownerSymbol)?.kind == .annotationClass
-                ? [.synthetic, .overrideMember] : [.synthetic]
+                ? [.synthetic, .overrideMember] : [.synthetic],
+            ownerSymbol: ownerSymbol, ownerType: ownerType, classTypeParameterSymbols: classTypeParameterSymbols,
+            symbols: symbols, scope: scope, interner: interner
         )
-        symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: ownerType,
-                parameterTypes: [],
-                returnType: stringType,
-                isSuspend: false,
-                valueParameterSymbols: [],
-                valueParameterHasDefaultValues: [],
-                valueParameterIsVararg: [],
-                typeParameterSymbols: classTypeParameterSymbols,
-                classTypeParameterCount: classTypeParameterSymbols.count
-            ),
-            for: funcSymbol
-        )
-        scope?.insert(funcSymbol)
     }
 
     /// Collects data-class and data-object generated members after superclass edges are bound.
@@ -899,14 +838,14 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func inheritedClassMemberForGeneratedDataClassMember(
+    private func hasInheritedFinalDataClassMember(
         ownerSymbol: SymbolID,
         name: InternedString,
         parameterTypes: [TypeID],
-        returnType: TypeID?,
+        returnType: TypeID,
         symbols: SymbolTable,
         types: TypeSystem
-    ) -> SymbolID? {
+    ) -> Bool {
         var currentSuperclass = symbols.directSupertypes(for: ownerSymbol).first {
             symbols.symbol($0)?.kind == .class
         }
@@ -927,39 +866,15 @@ extension DataFlowSemaPhase {
                 guard signature.parameterTypes == parameterTypes else {
                     return false
                 }
-                if let returnType {
-                    return signature.returnType == returnType || signature.returnType == types.anyType
-                }
-                return true
+                return signature.returnType == returnType || signature.returnType == types.anyType
             }) {
-                return memberID
+                return symbols.symbol(memberID)?.flags.contains(.finalMember) == true
             }
             currentSuperclass = symbols.directSupertypes(for: superclass).first {
                 symbols.symbol($0)?.kind == .class
             }
         }
-        return nil
-    }
-
-    private func hasInheritedFinalDataClassMember(
-        ownerSymbol: SymbolID,
-        name: InternedString,
-        parameterTypes: [TypeID],
-        returnType: TypeID,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> Bool {
-        guard let memberID = inheritedClassMemberForGeneratedDataClassMember(
-            ownerSymbol: ownerSymbol,
-            name: name,
-            parameterTypes: parameterTypes,
-            returnType: returnType,
-            symbols: symbols,
-            types: types
-        ) else {
-            return false
-        }
-        return symbols.symbol(memberID)?.flags.contains(.finalMember) == true
+        return false
     }
 
     private func validateDataClassComponentNSupertypeConflicts(
@@ -1151,39 +1066,12 @@ extension DataFlowSemaPhase {
         ) else {
             return
         }
-        let funcSymbol = symbols.define(
-            kind: .function,
-            name: equalsName,
-            fqName: equalsFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic, .overrideMember]
+        registerGeneratedAnyMember(
+            name: equalsName, fqName: equalsFQName, returnType: boolType,
+            otherParameterType: nullableAnyType, flags: [.synthetic, .overrideMember],
+            ownerSymbol: ownerSymbol, ownerType: ownerType, classTypeParameterSymbols: classTypeParameterSymbols,
+            symbols: symbols, scope: scope, interner: interner
         )
-        symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
-        let otherParamName = interner.intern("other")
-        let otherParamSymbol = symbols.define(
-            kind: .valueParameter,
-            name: otherParamName,
-            fqName: equalsFQName + [otherParamName],
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: ownerType,
-                parameterTypes: [nullableAnyType],
-                returnType: boolType,
-                isSuspend: false,
-                valueParameterSymbols: [otherParamSymbol],
-                valueParameterHasDefaultValues: [false],
-                valueParameterIsVararg: [false],
-                typeParameterSymbols: classTypeParameterSymbols,
-                classTypeParameterCount: classTypeParameterSymbols.count
-            ),
-            for: funcSymbol
-        )
-        scope?.insert(funcSymbol)
     }
 
     func collectSyntheticHashCode(
@@ -1229,26 +1117,61 @@ extension DataFlowSemaPhase {
         ) else {
             return
         }
-        let funcSymbol = symbols.define(
-            kind: .function,
-            name: hashCodeName,
-            fqName: hashCodeFQName,
-            declSite: nil,
-            visibility: .public,
+        registerGeneratedAnyMember(
+            name: hashCodeName, fqName: hashCodeFQName, returnType: intType,
+            otherParameterType: nil,
             flags: symbols.symbol(ownerSymbol)?.kind == .annotationClass
                 || symbols.symbol(ownerSymbol)?.flags.contains(.valueType) == true
-                ? [.synthetic, .overrideMember] : [.synthetic]
+                ? [.synthetic, .overrideMember] : [.synthetic],
+            ownerSymbol: ownerSymbol, ownerType: ownerType, classTypeParameterSymbols: classTypeParameterSymbols,
+            symbols: symbols, scope: scope, interner: interner
+        )
+    }
+
+    private func registerGeneratedAnyMember(
+        name: InternedString,
+        fqName: [InternedString],
+        returnType: TypeID,
+        otherParameterType: TypeID?,
+        flags: SymbolFlags,
+        ownerSymbol: SymbolID,
+        ownerType: TypeID,
+        classTypeParameterSymbols: [SymbolID],
+        symbols: SymbolTable,
+        scope: Scope?,
+        interner: StringInterner
+    ) {
+        let funcSymbol = symbols.define(
+            kind: .function, name: name, fqName: fqName,
+            declSite: nil, visibility: .public, flags: flags
         )
         symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
+        let parameterTypes: [TypeID]
+        let valueParameterSymbols: [SymbolID]
+        let parameterFlags: [Bool]
+        if let otherParameterType {
+            let otherParamName = interner.intern("other")
+            let otherParamSymbol = symbols.define(
+                kind: .valueParameter, name: otherParamName, fqName: fqName + [otherParamName],
+                declSite: nil, visibility: .private, flags: [.synthetic]
+            )
+            parameterTypes = [otherParameterType]
+            valueParameterSymbols = [otherParamSymbol]
+            parameterFlags = [false]
+        } else {
+            parameterTypes = []
+            valueParameterSymbols = []
+            parameterFlags = []
+        }
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: ownerType,
-                parameterTypes: [],
-                returnType: intType,
+                parameterTypes: parameterTypes,
+                returnType: returnType,
                 isSuspend: false,
-                valueParameterSymbols: [],
-                valueParameterHasDefaultValues: [],
-                valueParameterIsVararg: [],
+                valueParameterSymbols: valueParameterSymbols,
+                valueParameterHasDefaultValues: parameterFlags,
+                valueParameterIsVararg: parameterFlags,
                 typeParameterSymbols: classTypeParameterSymbols,
                 classTypeParameterCount: classTypeParameterSymbols.count
             ),
@@ -1334,7 +1257,7 @@ extension DataFlowSemaPhase {
                 declSite: classDecl.range,
                 visibility: ownerIsLocal
                     ? .public
-                    : restrictedVisibility(symbols.symbol(ownerSymbol)?.visibility ?? .public, .public),
+                    : (symbols.symbol(ownerSymbol)?.visibility ?? .public),
                 flags: [.synthetic, .operatorFunction]
             )
             symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
@@ -1826,10 +1749,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        kotlinPkg: [InternedString]? = nil
+        kotlinPkg: [InternedString]
     ) {
-        let kotlinPkg = kotlinPkg ?? ensureKotlinPackage(symbols: symbols, interner: interner)
-
         let anySymbol = ensureClassSymbol(
             named: "Any",
             in: kotlinPkg,
@@ -2086,10 +2007,9 @@ extension DataFlowSemaPhase {
     func resolveNumberClassSymbol(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner,
-        kotlinPkg: [InternedString]? = nil
+        interner: StringInterner
     ) {
-        let kotlinPkg = kotlinPkg ?? ensureKotlinPackage(symbols: symbols, interner: interner)
+        let kotlinPkg = ensureKotlinPackage(symbols: symbols, interner: interner)
         let numberName = interner.intern("Number")
         let numberFQName = kotlinPkg + [numberName]
 
@@ -2115,10 +2035,9 @@ extension DataFlowSemaPhase {
     func resolveUnitClassSymbol(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner,
-        kotlinPkg: [InternedString]? = nil
+        interner: StringInterner
     ) {
-        let kotlinPkg = kotlinPkg ?? ensureKotlinPackage(symbols: symbols, interner: interner)
+        let kotlinPkg = ensureKotlinPackage(symbols: symbols, interner: interner)
         let unitName = BuiltinTypeNames(interner: interner).unit
         let unitFQName = kotlinPkg + [unitName]
         if let unitSymbol = symbols.lookupAll(fqName: unitFQName).first(where: { symbolID in
@@ -2135,14 +2054,8 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         visibility: Visibility = .public
     ) -> SymbolID {
-        let internedName = interner.intern(name)
-        let fqName = pkg + [internedName]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
-        }
-        return symbols.define(
-            kind: .interface, name: internedName, fqName: fqName,
-            declSite: nil, visibility: visibility, flags: [.synthetic]
+        ensureSyntheticNominalShell(
+            .interface, named: name, in: pkg, symbols: symbols, interner: interner, visibility: visibility
         )
     }
 
@@ -2175,18 +2088,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
-        let internedName = interner.intern(name)
-        let fqName = pkg + [internedName]
-        if let existing = symbols.lookup(fqName: fqName) {
-            return existing
-        }
-        return symbols.define(
-            kind: .enumClass,
-            name: internedName,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+        ensureSyntheticNominalShell(
+            .enumClass, named: name, in: pkg, symbols: symbols, interner: interner, visibility: .public
         )
     }
 
@@ -2196,18 +2099,27 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> SymbolID {
+        ensureSyntheticNominalShell(
+            .annotationClass, named: name, in: pkg, symbols: symbols, interner: interner, visibility: .public
+        )
+    }
+
+    private func ensureSyntheticNominalShell(
+        _ kind: SymbolKind,
+        named name: String,
+        in pkg: [InternedString],
+        symbols: SymbolTable,
+        interner: StringInterner,
+        visibility: Visibility
+    ) -> SymbolID {
         let internedName = interner.intern(name)
         let fqName = pkg + [internedName]
         if let existing = symbols.lookup(fqName: fqName) {
             return existing
         }
         return symbols.define(
-            kind: .annotationClass,
-            name: internedName,
-            fqName: fqName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+            kind: kind, name: internedName, fqName: fqName,
+            declSite: nil, visibility: visibility, flags: [.synthetic]
         )
     }
 
