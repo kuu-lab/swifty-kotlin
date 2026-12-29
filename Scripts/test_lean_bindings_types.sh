@@ -880,6 +880,34 @@ except ValueError as error:
 else:
     raise AssertionError("accepted Bool instead of capture kind")
 
+contain_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.NestedCallTypeContainmentFFI.compute",
+                  "parameters": ["USize", "UInt32", "UInt8", "UInt64"], "result": "UInt8",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.NestedCallTypeContainmentFFI.readNodeWord",
+                       "parameters": ["USize", "UInt32"], "result": "UInt64"},
+                      {"function": "ParserProofs.Runtime.NestedCallTypeContainmentFFI.readChildWord",
+                       "parameters": ["USize", "UInt32", "USize"], "result": "UInt64"}]},
+}
+Generate.generate([contain_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint8_t kswiftk_lean_parser_nested_call_type_contains(const void *state, uint32_t arg0, uint8_t arg1, uint64_t arg2, uint64_t (*query0)(const void *, uint32_t), uint64_t (*query1)(const void *, uint32_t, size_t))" in dispatch
+assert "return kswiftk_lean_nested_call_type_contains_compute((size_t)&callbacks, arg0, arg1, arg2);" in dispatch
+assert "return UINT8_MAX;" in dispatch
+assert "lean_io_result" not in dispatch and "lean_dec" not in dispatch
+assert "UnsafeRawPointer, UInt32, Int" in swift and "-> UInt8" in swift
+bad = json.loads(json.dumps(contain_op))
+bad["signature"]["callbacks"][1]["parameters"][2] = "UInt32"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted narrowed child-index width")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1477,6 +1505,20 @@ def compute (context : USize) (enclosing implicit : UInt64) : IO Unit := do
   emit context 1 implicit.toUInt32
 end ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI
 
+namespace ParserProofs.Runtime.NestedCallTypeContainmentFFI
+@[extern "kswiftk_lean_nested_call_type_read_node"]
+opaque readNodeWord (context : USize) (type : UInt32) : UInt64
+@[extern "kswiftk_lean_nested_call_type_read_child"]
+opaque readChildWord (context : USize) (type : UInt32) (index : USize) : UInt64
+@[export kswiftk_lean_nested_call_type_contains_compute]
+def compute (context : USize) (root : UInt32) (target : UInt8) (depth : UInt64) : UInt8 :=
+  if depth == 0 then 0
+  else if readNodeWord context root == target.toUInt64 then 1
+  else if readChildWord context root depth.toUSize == 0xFFFFFFFFFFFFFFFF then 0
+  else target
+end ParserProofs.Runtime.NestedCallTypeContainmentFFI
+
+
 
 
 EOF
@@ -1611,6 +1653,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
 #describe borrowedMultiQueryScan ParserProofs.Runtime.RuntimeArrayComponentFFI.compute ParserProofs.Runtime.RuntimeArrayComponentFFI.query ParserProofs.Runtime.RuntimeArrayComponentFFI.emit
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.compute ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.read ParserProofs.Runtime.ObjectLiteralOuterReceiversFFI.emit
+#describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallTypeContainmentFFI.compute ParserProofs.Runtime.NestedCallTypeContainmentFFI.readNodeWord ParserProofs.Runtime.NestedCallTypeContainmentFFI.readChildWord
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1708,6 +1751,7 @@ extern uint8_t kswiftk_lean_function_callable_shape_argument_accepts(uint8_t, ui
 extern lean_object *kswiftk_lean_function_callable_shape_accepts(size_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint64_t, uint64_t, uint64_t);
 extern lean_object *kswiftk_lean_array_component_plan(size_t, uint32_t, uint32_t, uint8_t);
 extern lean_object *kswiftk_lean_object_outer_compute(size_t, uint64_t, uint64_t);
+extern uint8_t kswiftk_lean_nested_call_type_contains_compute(size_t, uint32_t, uint8_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2596,6 +2640,35 @@ withUnsafeMutablePointer(to: &arrayState) { state in
     state.pointee = ArrayState(result: UInt64.max)
     precondition(outerScan.call(17,0,state,arrayQuery,arrayEmit) == 0)
     precondition(state.pointee.trace == [[0,255,17]])
+}
+let containScan = NestedCallTypeContainsBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct ContainState { var node: UInt64 = 1; var child: UInt64 = 2; var trace: [[UInt64]] = [] }
+var containState = ContainState()
+let containNode: NestedCallTypeContainsBorrowedMultiQueryScan.Query0 = { pointer,type in
+    let state = UnsafeMutableRawPointer(mutating:pointer).assumingMemoryBound(to: ContainState.self)
+    state.pointee.trace.append([0,UInt64(type)])
+    return state.pointee.node
+}
+let containChild: NestedCallTypeContainsBorrowedMultiQueryScan.Query1 = { pointer,type,index in
+    let state = UnsafeMutableRawPointer(mutating:pointer).assumingMemoryBound(to: ContainState.self)
+    state.pointee.trace.append([1,UInt64(type),UInt64(bitPattern:Int64(index))])
+    return state.pointee.child
+}
+withUnsafeMutablePointer(to: &containState) { state in
+    failPreparation(1)
+    precondition(containScan.call(state,UInt32.max,1,UInt64.max,containNode,containChild) == UInt8.max)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(containScan.call(state,UInt32.max,1,0,containNode,containChild) == 0)
+    precondition(state.pointee.trace.isEmpty)
+    precondition(containScan.call(state,UInt32.max,1,UInt64.max,containNode,containChild) == 1)
+    precondition(state.pointee.trace == [[0,UInt64(UInt32.max)]])
+    state.pointee = ContainState()
+    precondition(containScan.call(state,UInt32.max,2,UInt64.max,containNode,containChild) == 2)
+    precondition(state.pointee.trace == [[0,UInt64(UInt32.max)],[1,UInt64(UInt32.max),UInt64.max]])
+    state.pointee = ContainState(child:UInt64.max)
+    precondition(containScan.call(state,0,2,1,containNode,containChild) == 0)
+    precondition(state.pointee.trace == [[0,0],[1,0,1]])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

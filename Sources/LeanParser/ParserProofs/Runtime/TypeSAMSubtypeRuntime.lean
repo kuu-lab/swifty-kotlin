@@ -257,6 +257,7 @@ private def decodeTag : UInt8 → TypeTag
   | 2 => .error
   | _ => .other
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.NestedCallTypeContainmentFFI.compute ParserProofs.Runtime.NestedCallTypeContainmentFFI.readNodeWord ParserProofs.Runtime.NestedCallTypeContainmentFFI.readChildWord
 @[export kswiftk_lean_nested_call_type_contains_compute]
 def compute (context : USize) (root : UInt32) (target : UInt8) (depth : UInt64) : UInt8 :=
   let found := Id.run <| contains
