@@ -71,7 +71,7 @@ extension WasmCodegenTests {
 
         let lines = try run(program)
         #expect(lines == [
-            "java.lang.IllegalArgumentException: Illegal Capacity: -1",
+            "kotlin.IllegalArgumentException: Illegal Capacity: -1",
             "0", "0", "1", "0", "0", "1",
         ])
     }
@@ -90,8 +90,8 @@ extension WasmCodegenTests {
 
         let lines = try run(program)
         #expect(lines == [
-            "java.lang.RuntimeException: outer",
-            "java.lang.IllegalStateException: inner",
+            "kotlin.RuntimeException: outer",
+            "kotlin.IllegalStateException: inner",
         ])
     }
 
