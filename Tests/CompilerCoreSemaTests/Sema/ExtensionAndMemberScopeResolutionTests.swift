@@ -478,16 +478,14 @@ extension PrimitiveOuterReceiverScopeTests {
         fun Int.probe(): Empty.() -> Int = { route() }
         """,
         """
-        annotation class DslMarker
-        @DslMarker annotation class Marker
-        @Marker class Outer { fun route(): Int = 2 }
-        @Marker class Inner
+        class Empty
         class Other
+        class Outer { fun route(): Int = 2 }
         fun Other.route(): Int = 1
-        fun Outer.probe(): Inner.() -> Int = { route() }
+        fun Outer?.probe(): Empty.() -> Int = { route() }
         """,
     ])
-    func incompatibleExtensionCannotAdmitAbsentOrHiddenOuterMember(source: String) throws {
+    func incompatibleExtensionCannotAdmitAbsentOrUnsafeOuterMember(source: String) throws {
         let ctx = makeContextFromSource(source, includeStdlib: false)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
