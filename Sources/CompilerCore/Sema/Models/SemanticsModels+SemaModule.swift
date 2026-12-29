@@ -154,6 +154,7 @@ public final class SemaModule {
     public var importedInlineFunctions: ImportedInlineFunctionStore
     var klibModules: [DataFlowSemaPhase.LoadedKlibModule] = []
     public var resolveDemandedImportedInlineBodies: ((KIRModule) -> Void)?
+    var finishImportedSourceVTableCompatibility: (() -> Void)?
     /// KSP-499 Stage 3: the bundled/user declaration index built once per
     /// compilation (see `DataFlowSemaPhase.run`). Kept here — rather than only
     /// in the transient `BundledSyntheticStubRegistration` thread-local, which

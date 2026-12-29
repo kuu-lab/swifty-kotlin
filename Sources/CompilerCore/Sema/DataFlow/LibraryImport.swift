@@ -107,6 +107,10 @@ extension DataFlowSemaPhase {
         /// mirroring the eager path's "layout after bootstrap" ordering.
         var layoutBootstrapComplete = false
         var pendingLayoutRetries: [ImportedLibraryBinding] = []
+        // Only project nominals actually materialized before source layouts
+        // are available need a deferred source-parent compatibility check.
+        var sourceVTableLayoutsReady = false
+        var pendingSourceVTableValidation: [SymbolID: ImportedLibraryBinding] = [:]
         var indexedBindingsBySymbol: [SymbolID: ImportedLibraryBinding] = [:]
         var preloadedPropertiesByOwner: [SymbolID: [ImportedLibraryBinding]] = [:]
         var allImportedBindings: [ImportedLibraryBinding] = []
@@ -1154,6 +1158,10 @@ extension DataFlowSemaPhase {
                             binding, symbols: symbols, diagnostics: diagnostics, interner: interner,
                             bindingForSymbol: { lazyLoaderState.indexedBindingsBySymbol[$0] }
                         )
+                        self.validateOrDeferImportedSourceVTableCompatibility(
+                            binding, state: lazyLoaderState, symbols: symbols, types: types,
+                            diagnostics: diagnostics, interner: interner
+                        )
                     }
                     self.normalizeImportedMemberBinding(
                         binding,
@@ -1491,6 +1499,10 @@ extension DataFlowSemaPhase {
                 validateImportedProjectVTableCompatibility(
                     binding, symbols: symbols, diagnostics: diagnostics, interner: interner,
                     bindingForSymbol: { lazyLoaderState.indexedBindingsBySymbol[$0] }
+                )
+                validateOrDeferImportedSourceVTableCompatibility(
+                    binding, state: lazyLoaderState, symbols: symbols, types: types,
+                    diagnostics: diagnostics, interner: interner
                 )
             }
             // Indexed metadata owns its deferred work and resolves it from the
