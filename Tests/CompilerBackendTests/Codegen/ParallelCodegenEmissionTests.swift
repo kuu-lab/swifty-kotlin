@@ -31,7 +31,14 @@ struct ParallelCodegenEmissionTests {
     @Test
     func generatedArtifactPathsRemainInsideOutputDirectory() throws {
         let fm = FileManager.default
+        #if os(macOS)
+        // Existing /private/tmp directories and missing generated files receive
+        // different Foundation symlink-resolution spellings on macOS.
+        let fixture = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString)
+        #else
         let fixture = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        #endif
         let root = fixture.appendingPathComponent("output")
         let outside = fixture.appendingPathComponent("outside")
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -54,6 +61,28 @@ struct ParallelCodegenEmissionTests {
         #expect(throws: LLVMBackendError.self) {
             try NativeArtifactOutputPath.checked(moduleName: "Main", relativePath: "Main_0.o", under: root.path)
         }
+        // Resolving only the nonexistent leaf would miss either escape.
+        try fm.createSymbolicLink(at: root.appendingPathComponent("escape"), withDestinationURL: outside)
+        try fm.createSymbolicLink(
+            at: root.appendingPathComponent("dangling.o"),
+            withDestinationURL: outside.appendingPathComponent("not-created.o")
+        )
+        for path in ["escape/not-created.o", "dangling.o", "missing/not-created.o"] {
+            #expect(throws: LLVMBackendError.self) {
+                try NativeArtifactOutputPath.checked(moduleName: "Main", relativePath: path, under: root.path)
+            }
+        }
+        let existing = root.appendingPathComponent("existing.o")
+        try Data().write(to: existing)
+        #expect(try NativeArtifactOutputPath.checked(
+            moduleName: "Main", relativePath: "existing.o", under: root.path
+        ) == existing.path)
+        #if os(macOS)
+        let aliasPath = String(root.path.dropFirst("/private".count))
+        #expect(try NativeArtifactOutputPath.checked(
+            moduleName: "Main", relativePath: "bitcode/new.bc", under: aliasPath
+        ) == aliasPath + "/bitcode/new.bc")
+        #endif
     }
 
     private static let source = """

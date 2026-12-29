@@ -42,12 +42,40 @@ enum NativeArtifactOutputPath {
         guard CompilerOptions.isValidModuleName(moduleName) else {
             throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
         }
-        let root = URL(fileURLWithPath: outputDir, isDirectory: true)
-        guard CompilerFileSystem.containedURL(relativePath: relativePath, under: root) != nil else {
+        let candidate = outputDir + "/" + relativePath
+        guard !relativePath.isEmpty, !candidate.utf8.contains(0),
+              let canonicalRoot = existingPath(outputDir),
+              let canonicalCandidate = canonicalOutputPath(candidate),
+              canonicalCandidate != canonicalRoot,
+              canonicalCandidate.hasPrefix(canonicalRoot == "/" ? "/" : canonicalRoot + "/")
+        else {
             throw LLVMBackendError.nativeEmissionFailed("Generated artifact path is outside its output directory.")
         }
-        // Keep existing relative/absolute output spelling; the canonical URL is only a boundary check.
-        return outputDir + "/" + relativePath
+        // Keep existing relative/absolute output spelling; the canonical path is only a boundary check.
+        return candidate
+    }
+
+    private static func existingPath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    private static func canonicalOutputPath(_ path: String) -> String? {
+        var info = stat()
+        if lstat(path, &info) == 0 {
+            // An existing leaf (including a symlink) must resolve successfully.
+            return existingPath(path)
+        }
+        guard errno == ENOENT else { return nil }
+
+        // The generated leaf need not exist yet, but its parent directory is
+        // created before emission. Resolve that existing parent first: on macOS
+        // Foundation gives different spellings to existing /private/tmp paths
+        // and their nonexistent children. realpath also resolves symlinked parents.
+        let url = URL(fileURLWithPath: path)
+        guard let parent = existingPath(url.deletingLastPathComponent().path) else { return nil }
+        return (parent == "/" ? parent : parent + "/") + url.lastPathComponent
     }
 }
 
