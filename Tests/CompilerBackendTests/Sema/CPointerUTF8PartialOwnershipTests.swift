@@ -80,6 +80,31 @@ struct CPointerUTF8PartialOwnershipTests {
     }
 
     @Test
+    func distinctReceiverProofNeedsDeclaredArityAndInvariantConcreteArguments() {
+        let types = TypeSystem()
+        let owner = SymbolID(rawValue: 100)
+        let parameter = SymbolID(rawValue: 101)
+        func receiver(_ argument: TypeArg) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: [argument], nullability: .nonNull)))
+        }
+        let first = receiver(.invariant(types.intType))
+        let second = receiver(.invariant(types.stringType))
+
+        #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, second))
+        types.setNominalTypeParameterSymbols([parameter], for: owner)
+        // A declared arity with no variance list uses the canonical default
+        // invariant semantics; missing *declaration arity* was not evidence.
+        #expect(types.areDistinctConcreteInvariantExtensionReceivers(first, second))
+        #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, first))
+        #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, receiver(.out(types.stringType))))
+        #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, receiver(.star)))
+        let paramType = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, receiver(.invariant(paramType))))
+        types.setNominalTypeParameterVariances([.out], for: owner)
+        #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, second))
+    }
+
+    @Test
     func distinctConcreteReceiverSurvivesAndSameReceiverShadows() throws {
         let path = "/virtual/linked-concrete-extension-control.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)

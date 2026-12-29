@@ -194,7 +194,10 @@ extension TypeSystem {
     func areDistinctConcreteInvariantExtensionReceivers(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
         func invariantArguments(_ nominal: ClassType) -> Bool {
             nominal.enclosingTypeArgs.isEmpty
-                && nominalTypeParameterVariances(for: nominal.classSymbol).allSatisfy { $0 == .invariant }
+                && nominalTypeParameterSymbols(for: nominal.classSymbol).count == nominal.args.count
+                // Use the same default-invariant normalization as subtyping,
+                // but only after the declaration's actual arity is known.
+                && normalizedNominalVariances(for: nominal.classSymbol, arity: nominal.args.count).allSatisfy { $0 == .invariant }
                 && nominal.args.allSatisfy { argument in
                     guard case let .invariant(type) = argument else { return false }
                     return concrete(type)
