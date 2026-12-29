@@ -346,18 +346,53 @@ public func kk_sequence_to_list(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer
 }
 
 
-@_cdecl("kk_sequence_sorted")
-public func kk_sequence_sorted(_ seqRaw: Int) -> Int {
-    let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
+private func runtimeSequenceSortedByDirection(_ seqRaw: Int, descending: Bool, caller: StaticString) -> Int {
+    let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
     let sorted = elements.enumerated().sorted { lhs, rhs in
         let comparison = runtimeCompareValues(lhs.element, rhs.element)
         if comparison != 0 {
-            return comparison < 0
+            return descending ? comparison > 0 : comparison < 0
         }
         return lhs.offset < rhs.offset
     }.map(\.element)
     let seq = RuntimeSequenceBox(steps: [.source(elements: sorted)])
     return registerRuntimeObject(seq)
+}
+
+private func runtimeSequenceSortedByKeyDirection(
+    _ seqRaw: Int, _ fnPtr: Int, _ closureRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?,
+    descending: Bool, caller: StaticString
+) -> Int {
+    let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: caller)
+    let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
+    var elems: [Int] = []
+    var keys: [Int] = []
+    elems.reserveCapacity(elements.count)
+    keys.reserveCapacity(elements.count)
+    for elem in elements {
+        var thrown = 0
+        let key = lambda(closureRaw, elem, &thrown)
+        if thrown != 0 {
+            outThrown?.pointee = thrown
+            return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
+        }
+        elems.append(elem)
+        keys.append(maybeUnbox(key))
+    }
+    let sorted = elems.indices.sorted { lhs, rhs in
+        let comparison = runtimeCompareValues(keys[lhs], keys[rhs])
+        if comparison != 0 {
+            return descending ? comparison > 0 : comparison < 0
+        }
+        return lhs < rhs
+    }
+    let seq = RuntimeSequenceBox(steps: [.source(elements: sorted.map { elems[$0] })])
+    return registerRuntimeObject(seq)
+}
+
+@_cdecl("kk_sequence_sorted")
+public func kk_sequence_sorted(_ seqRaw: Int) -> Int {
+    runtimeSequenceSortedByDirection(seqRaw, descending: false, caller: #function)
 }
 
 @_cdecl("kk_sequence_sortedBy")
@@ -368,31 +403,7 @@ public func kk_sequence_sortedBy(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var elems: [Int] = []
-        var keys: [Int] = []
-        elems.reserveCapacity(elements.count)
-        keys.reserveCapacity(elements.count)
-        for elem in elements {
-            var thrown = 0
-            let key = lambda(closureRaw, elem, &thrown)
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
-            }
-            elems.append(elem)
-            keys.append(maybeUnbox(key))
-        }
-        let sorted = elems.indices.sorted { lhs, rhs in
-            let comparison = runtimeCompareValues(keys[lhs], keys[rhs])
-            if comparison != 0 {
-                return comparison < 0
-            }
-            return lhs < rhs
-        }
-        let seq = RuntimeSequenceBox(steps: [.source(elements: sorted.map { elems[$0] })])
-        return registerRuntimeObject(seq)
+        return runtimeSequenceSortedByKeyDirection(seqRaw, fnPtr, closureRaw, outThrown, descending: false, caller: #function)
     }
 }
 
@@ -404,46 +415,13 @@ public func kk_sequence_sortedByDescending(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-        var elems: [Int] = []
-        var keys: [Int] = []
-        elems.reserveCapacity(elements.count)
-        keys.reserveCapacity(elements.count)
-        for elem in elements {
-            var thrown = 0
-            let key = lambda(closureRaw, elem, &thrown)
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                return registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [])]))
-            }
-            elems.append(elem)
-            keys.append(maybeUnbox(key))
-        }
-        let sorted = elems.indices.sorted { lhs, rhs in
-            let comparison = runtimeCompareValues(keys[lhs], keys[rhs])
-            if comparison != 0 {
-                return comparison > 0
-            }
-            return lhs < rhs
-        }
-        let seq = RuntimeSequenceBox(steps: [.source(elements: sorted.map { elems[$0] })])
-        return registerRuntimeObject(seq)
+        return runtimeSequenceSortedByKeyDirection(seqRaw, fnPtr, closureRaw, outThrown, descending: true, caller: #function)
     }
 }
 
 @_cdecl("kk_sequence_sortedDescending")
 public func kk_sequence_sortedDescending(_ seqRaw: Int) -> Int {
-    let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-    let sorted = elements.enumerated().sorted { lhs, rhs in
-        let comparison = runtimeCompareValues(lhs.element, rhs.element)
-        if comparison != 0 {
-            return comparison > 0
-        }
-        return lhs.offset < rhs.offset
-    }.map(\.element)
-    let seq = RuntimeSequenceBox(steps: [.source(elements: sorted)])
-    return registerRuntimeObject(seq)
+    runtimeSequenceSortedByDirection(seqRaw, descending: true, caller: #function)
 }
 
 
