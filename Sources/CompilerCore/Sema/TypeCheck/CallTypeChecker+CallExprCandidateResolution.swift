@@ -850,15 +850,23 @@ extension CallTypeChecker {
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
             }
-            if let receiver = resolvedImplicitReceiverType,
-               let violation = implicitProjectedMemberWriteDiagnostic(
-                   candidate: chosen, receiverType: receiver, args: args,
-                   argumentTypes: argTypes, parameterMapping: resolved.parameterMapping,
-                   range: range, projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
-               ) {
-                sema.diagnostics.emit(violation)
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+            if let receiver = resolvedImplicitReceiverType {
+                // The selected candidate's existing nested recheck may have
+                // rebound these expressions. Only lower-context witness
+                // slots consume the actual committed expression types here.
+                var projectionArgTypes = argTypes
+                for index in projectedNestedExpectedTypes.keys where projectionArgTypes.indices.contains(index) {
+                    projectionArgTypes[index] = sema.bindings.exprType(for: args[index].expr) ?? sema.types.errorType
+                }
+                if let violation = implicitProjectedMemberWriteDiagnostic(
+                    candidate: chosen, receiverType: receiver, args: args,
+                    argumentTypes: projectionArgTypes, parameterMapping: resolved.parameterMapping,
+                    range: range, projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
+                ) {
+                    sema.diagnostics.emit(violation)
+                    sema.bindings.bindExprType(id, type: sema.types.errorType)
+                    return sema.types.errorType
+                }
             }
             if let calleeName,
                implicitNominalCallUsesHiddenDslReceiver(

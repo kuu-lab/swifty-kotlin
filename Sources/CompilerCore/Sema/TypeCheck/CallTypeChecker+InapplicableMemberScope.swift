@@ -456,6 +456,7 @@ extension CallTypeChecker {
                              parameterIndex: parameter, ctx: ctx
                          ),
                          isInferableNestedCallExpr(argument.expr, ast: ctx.ast),
+                         sema.bindings.exprType(for: argument.expr) == argumentTypes[index],
                          !typeContainsErrorType(argumentTypes[index], sema: sema) {
                           return true
                       }
