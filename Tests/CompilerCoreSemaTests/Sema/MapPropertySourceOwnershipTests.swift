@@ -112,6 +112,7 @@ struct MapEntriesSourceOwnershipTests {
                 "__bundled_kotlin/collections/MutableCollection.kt",
                 "__bundled_kotlin/collections/MutableIterable.kt",
                 "__bundled_kotlin/collections/MutableIterator.kt",
+                "__bundled_kotlin/Pair/Stdlib.kt",
                 "__bundled_kotlin/collections/Entry.kt",
                 sourcePath,
                 mutableSourcePath,
@@ -211,7 +212,11 @@ struct MapEntriesSourceOwnershipTests {
                     #expect(!sema.symbols.isSyntheticStubSymbol(entry))
                     let parameters = sema.types.nominalTypeParameterSymbols(for: entry)
                     #expect(parameters.count == 2)
-                    #expect(parameters.allSatisfy { sema.symbols.parentSymbol(for: $0) == entry })
+                    #expect(parameters.allSatisfy {
+                        sema.symbols.symbol($0)?.fqName.starts(with: entryPath) == true
+                    })
+                    #expect(parameters.map { sema.symbols.symbol($0)?.name } == [ctx.interner.intern("K"), ctx.interner.intern("V")])
+                    #expect(Set(parameters).isDisjoint(with: sema.types.nominalTypeParameterSymbols(for: parent)))
                     #expect(sema.types.nominalTypeParameterVariances(for: entry) == variances)
                 }
             }
