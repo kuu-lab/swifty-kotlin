@@ -13,6 +13,8 @@ for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSyste
     mkdir -p "$tmp/Sources/CompilerCore/$(dirname "$path")"
     cp "$repo/Sources/CompilerCore/$path" "$tmp/Sources/CompilerCore/$path"
 done
+mkdir -p "$tmp/Sources/CompilerSyntaxModel"
+cp "$repo/Sources/CompilerSyntaxModel/PrimitiveType.swift" "$tmp/Sources/CompilerSyntaxModel/"
 mkdir -p "$tmp/Sources/LeanParser/Bridge" "$tmp/Sources/LeanParser/ParserProofs/Runtime"
 for name in Bridge.c BridgeSupport.h lake-manifest.json lean-toolchain; do cp "$repo/Sources/LeanParser/$name" "$tmp/Sources/LeanParser/"; done
 printf '[[lean_lib]]\nname = "ParserRuntime"\nglobs = ["ParserProofs.Runtime.+"]\n' > "$tmp/Sources/LeanParser/lakefile.toml"
