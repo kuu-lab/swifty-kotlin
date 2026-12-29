@@ -459,6 +459,7 @@ struct CoroutineNominalSourceTests {
         import kotlinx.coroutines.internal.ScopeCoroutine
 
         class JobSupportProbe : JobSupport(true), CompletableJob {
+            override fun complete(value: Any): Boolean = super<JobSupport>.complete(value)
             override fun complete(): Boolean = complete(Unit)
             override fun completeExceptionally(exception: Throwable): Boolean =
                 super<JobSupport>.completeExceptionally(exception)
@@ -482,6 +483,10 @@ struct CoroutineNominalSourceTests {
         fun disposable(): DisposableHandle = NonDisposableHandle
         fun task(task: DispatchedTask<String>): Continuation<String> = task.delegate
         fun complete(job: CompletableJob): Boolean = job.complete()
+        fun completeDeferred(deferred: CompletableDeferred<Int>): Boolean = deferred.complete(42)
+        fun compatibility(job: JobSupport): Boolean = job.complete(42)
+        fun badJob(job: Job): Boolean = job.complete(42)
+        fun badDeferred(deferred: CompletableDeferred<Int>): Boolean = deferred.complete("wrong")
         fun factory(): CompletableJob = Job()
         fun supervisor(): CompletableJob = SupervisorJob()
         fun deferredJob(deferred: Deferred): Job = deferred
@@ -493,12 +498,16 @@ struct CoroutineNominalSourceTests {
         fun producerScope(scope: kotlinx.coroutines.channels.ProducerScope<Int>): CoroutineContext = scope.coroutineContext
         fun actorScope(scope: kotlinx.coroutines.channels.ActorScope<Int>): CoroutineContext = scope.coroutineContext
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.errorDiagnostics.map { diagnostic in
-            guard let range = diagnostic.primaryRange else { return diagnostic.message }
-            return "\(ctx.sourceManager.path(of: range.start.file)): \(ctx.sourceManager.slice(range)): \(diagnostic.message)"
-        }
-        #expect(!ctx.diagnostics.hasError, "\(errors)")
+        let ctx = makeContextFromSource(source, includeStdlib: true)
+        try runSema(ctx)
+        let errors = ctx.errorDiagnostics
+        let badLines = Set(source.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { index, line in
+            line.contains("fun badJob(") || line.contains("fun badDeferred(") ? index + 1 : nil
+        })
+        #expect(errors.count == 2, "\(errors)")
+        #expect(Set(errors.compactMap { diagnostic in
+            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+        }) == badLines, "\(errors)")
         let sema = try #require(ctx.sema)
         let root = ["kotlinx", "coroutines"].map(ctx.interner.intern)
         let expected: [(String, SymbolKind)] = [
@@ -528,6 +537,27 @@ struct CoroutineNominalSourceTests {
         let jobSupport = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("JobSupport")]))
         #expect(sema.symbols.symbol(jobSupport)?.flags.contains(.abstractType) == true)
         let ast = try #require(ctx.ast)
+        let completeName = ctx.interner.intern("complete")
+        #expect(sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job"), completeName]).isEmpty)
+        let deferredMember = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("CompletableDeferred"), completeName]))
+        let completeMember = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("CompletableJob"), completeName]))
+        let supportHelper = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("JobSupport"), completeName]))
+        #expect(sema.symbols.symbol(supportHelper)?.visibility == .public)
+        let supportOverride = try #require(sema.symbols.lookupAll(fqName: ["JobSupportProbe", "complete"].map(ctx.interner.intern)).first {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 1
+        })
+        #expect(sema.symbols.externalLinkName(for: supportHelper) == "kk_job_complete")
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _): return name == completeName
+            case let .call(callee, _, _, _):
+                guard case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+                return name == completeName
+            default: return false
+            }
+        }
+        let validCalls = Set(calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
+        #expect(validCalls == [deferredMember, completeMember, supportHelper, supportOverride])
         let jobSupportCalls = memberCallExprIDs(named: "completeExceptionally", in: ast, interner: ctx.interner).filter { call in
             guard let range = ast.arena.exprRange(call),
                   ctx.options.inputs.contains(ctx.sourceManager.path(of: range.start.file)),
