@@ -99,7 +99,9 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         nominalTypeParametersSignature: (String) -> String?
     ) -> ImportedLibrarySymbolRecord? {
-        let fqName = interner.internQualifiedName(metadataRecord.fqName)
+        let fqName = metadataRecord.fqName
+            .split(separator: ".")
+            .map { interner.intern(String($0)) }
         guard !fqName.isEmpty else {
             return nil
         }
