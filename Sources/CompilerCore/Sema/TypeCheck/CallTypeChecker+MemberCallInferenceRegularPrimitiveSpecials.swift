@@ -308,32 +308,10 @@ extension CallTypeChecker {
             case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType)
             case request.knownNames.toUByte: (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toUShort: (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case request.knownNames.toChar: (request.sema.types.charType, receiverForCheck == byteType || receiverForCheck == shortType)
             default: (request.sema.types.errorType, false)
             }
             if matches {
                 let finalType = request.safeCall ? request.sema.types.makeNullable(targetType) : targetType
-                let deprecatedCallee = driver.helpers.checkBuiltinDeprecation(
-                    calleeName: request.calleeName,
-                    receiverType: receiverForCheck,
-                    sema: request.sema,
-                    interner: request.interner,
-                    range: request.range,
-                    diagnostics: request.ctx.sema.diagnostics
-                )
-                // KUU-3763: Byte/Short.toChar() has no entry in the KIR
-                // conversion tables, so an unbound call fell back to a
-                // same-named inline candidate and died in the inliner
-                // (KSWIFTK-INL-0001). Binding the bundled deprecated decl
-                // emits a real call, which a @Suppress('DEPRECATION_ERROR')
-                // site can still execute.
-                if let deprecatedCallee {
-                    request.sema.bindings.bindCall(request.id, binding: CallBinding(
-                        chosenCallee: deprecatedCallee,
-                        substitutedTypeArguments: [],
-                        parameterMapping: [:]
-                    ))
-                }
                 request.sema.bindings.bindExprType(request.id, type: finalType)
                 return finalType
             }
