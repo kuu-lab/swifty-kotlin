@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct SerializationDescriptorTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -110,8 +109,7 @@ struct SerializationDescriptorTests {
 @Suite(.serialized)
 struct SerializationKindsTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {

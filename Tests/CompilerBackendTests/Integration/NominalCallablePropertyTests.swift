@@ -7,8 +7,7 @@ import Testing
 struct NominalCallablePropertyTests {
     private let expected = "12\ngetters:1\n13\n14\nsum:15\n24\n26\n13\n6\n7\n22\n32\ngeneric\nnull\ngetters:4\n8\ngetters:5\n3\nreceiver\ngetter\nargument\n12\n16\n19\n8\n42\n9\n42\nthrowing-getter\ngetter\nthrowing-argument\nargument\ngetters:6\ninvoke\n12\n"
     private func fixture() throws -> String {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        let repository = backendIntegrationRepositoryRoot(from: #filePath)
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/nominal_callable_property_invocation.kt"), encoding: .utf8)
     }
 

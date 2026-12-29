@@ -5,8 +5,7 @@ import Testing
 @Suite(.serialized)
 struct ProducerFlowBuilderExecutionTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixtureSource() throws -> String {

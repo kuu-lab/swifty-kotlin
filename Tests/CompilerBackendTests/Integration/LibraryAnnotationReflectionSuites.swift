@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct ClassAnnotationRetentionTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func sourceFixture() throws -> String {
@@ -51,8 +50,7 @@ struct ClassAnnotationRetentionTests {
 @Suite(.serialized)
 struct TypedAnnotationReflectionTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func sourceFixture() throws -> String {
