@@ -754,7 +754,7 @@ extension DataFlowSemaPhase {
                     },
                     hasCompleteInitializerInfo: entry.hasCompleteInitializerInfo,
                     moduleFQN: libraryModuleFQN,
-                    projectProviderModule: manifestInfo.isCurrentProjectArtifact ? libraryModuleFQN : nil
+                    projectProviderModule: !stdlibArtifact && manifestInfo.isCurrentProjectArtifact ? libraryModuleFQN : nil
                 ) else { return nil }
                 guard boundSymbolOrigins[symbol]?.metadataPath == metadataPath else {
                     return symbol

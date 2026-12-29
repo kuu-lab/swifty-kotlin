@@ -239,7 +239,7 @@ extension DataFlowSemaPhase {
             isValid: schema.isValid && pathsAreValid,
             topLevelInitializerLinkName: manifest.topLevelInitializerLinkName,
             sourceArrayComponentABI: manifest.sourceVarargStorageABI == "array-v1",
-            isCurrentProjectArtifact: !isStdlibArtifact && manifest.isCurrentProjectArtifact,
+            isCurrentProjectArtifact: manifest.isCurrentProjectArtifact,
             runtimeReflectionMetadataScope: isStdlibArtifact
                 && (manifest.objects?.isEmpty == false || currentTarget.isWasm)
                 ? manifest.runtimeReflectionMetadataScope
