@@ -10,6 +10,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -84,6 +85,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -158,6 +160,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -216,6 +219,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         // Missing formatVersion → invalid manifest
         let manifest = """
@@ -289,6 +293,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let manifestJSON = """
         { "formatVersion": 1, "moduleName": "A1", "metadata": "metadata.bin" }
         """
@@ -313,11 +318,13 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir1 = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir1 = baseDir1.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir1, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir1) }
         try "{}".write(to: libDir1.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
         let baseDir2 = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir2 = baseDir2.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir2, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir2) }
         try "{}".write(to: libDir2.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
         let cache = LibraryMetadataCache()
@@ -336,6 +343,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let manifestPath = libDir.appendingPathComponent("manifest.json")
         try "{}".write(to: manifestPath, atomically: true, encoding: .utf8)
 
@@ -361,6 +369,7 @@ extension LibraryMetadataCacheBehaviorTests {
     func testMetadataCacheHitWithSameInterner() throws {
         let fm = FileManager.default
         let metadataPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
+        defer { try? fm.removeItem(atPath: metadataPath) }
         try "symbols=0".write(toFile: metadataPath, atomically: true, encoding: .utf8)
 
         let cache = LibraryMetadataCache()
@@ -392,6 +401,7 @@ extension LibraryMetadataCacheBehaviorTests {
     func testMetadataCacheMissWithDifferentInterner() throws {
         let fm = FileManager.default
         let metadataPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
+        defer { try? fm.removeItem(atPath: metadataPath) }
         try "symbols=0".write(toFile: metadataPath, atomically: true, encoding: .utf8)
 
         let cache = LibraryMetadataCache()
@@ -503,6 +513,7 @@ extension LibraryMetadataCacheBehaviorTests {
     func testMetadataCacheAutoClearsOnInternerChange() throws {
         let fm = FileManager.default
         let metadataPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
+        defer { try? fm.removeItem(atPath: metadataPath) }
         try "symbols=0".write(toFile: metadataPath, atomically: true, encoding: .utf8)
 
         let cache = LibraryMetadataCache()
@@ -543,6 +554,7 @@ extension LibraryMetadataCacheBehaviorTests {
             isMutable: false
         )
         let otherPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
+        defer { try? fm.removeItem(atPath: otherPath) }
         try "symbols=0".write(toFile: otherPath, atomically: true, encoding: .utf8)
         cache.cacheMetadataRecords([record2], metadataPath: otherPath, interner: interner2)
         #expect(cache.metadataCacheCount == 1, "Old interner entries should have been cleared")

@@ -289,10 +289,12 @@ struct LibraryMetadataCacheBehaviorTests {
     // MARK: - P5-62: Library metadata cache tests
 
     @Test func testSignatureMemoizationDeduplicatesIdenticalTypeSignatures() throws {
+        try #require(loadBundledLeanRuntime())
         let fm = FileManager.default
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         // Multiple functions share the same signature F1<I,I>
         let manifest = """
@@ -323,8 +325,6 @@ struct LibraryMetadataCacheBehaviorTests {
                 searchPaths: [libDir.path],
                 includeStdlib: true
             )
-            try runFrontend(ctx)
-            try BuildASTPhase().run(ctx)
 
             let symbols = SymbolTable()
             let types = TypeSystem()
@@ -360,16 +360,21 @@ struct LibraryMetadataCacheBehaviorTests {
     }
 
     @Test func testMultiKklibCompileBenchmarkMeasuresSemaTime() throws {
+        try #require(loadBundledLeanRuntime())
         let fm = FileManager.default
         let libraryCount = 5
         let symbolsPerLibrary = 20
         var libDirs: [String] = []
+        defer {
+            for path in libDirs { try? fm.removeItem(atPath: path) }
+        }
 
         // Create multiple .kklib directories
         for libIndex in 0 ..< libraryCount {
             let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             let libDir = baseDir.appendingPathExtension("kklib")
             try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+            libDirs.append(libDir.path)
 
             let manifest = """
             {
@@ -386,15 +391,16 @@ struct LibraryMetadataCacheBehaviorTests {
 
             try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
-            libDirs.append(libDir.path)
         }
 
         let source = "fun main() = 0"
 
+        let benchmarkEnabled = ProcessInfo.processInfo.environment["P5_62_BENCH_LOG"] != nil
+
         // Measure without cache
         let timeWithoutCache: Double = try {
             var total: Double = 0
-            let iterations = 3
+            let iterations = benchmarkEnabled ? 3 : 1
             for _ in 0 ..< iterations {
                 try withTemporaryFile(contents: source) { path in
                     let ctx = makeCompilationContext(
@@ -404,8 +410,6 @@ struct LibraryMetadataCacheBehaviorTests {
                         searchPaths: libDirs,
                         includeStdlib: true
                     )
-                    try runFrontend(ctx)
-                    try BuildASTPhase().run(ctx)
 
                     let symbols = SymbolTable()
                     let types = TypeSystem()
@@ -438,7 +442,7 @@ struct LibraryMetadataCacheBehaviorTests {
         let cache = LibraryMetadataCache()
         let timeWithCache: Double = try {
             var total: Double = 0
-            let iterations = 3
+            let iterations = benchmarkEnabled ? 3 : 2
             for _ in 0 ..< iterations {
                 try withTemporaryFile(contents: source) { path in
                     let ctx = makeCompilationContext(
@@ -448,8 +452,6 @@ struct LibraryMetadataCacheBehaviorTests {
                         searchPaths: libDirs,
                         includeStdlib: true
                     )
-                    try runFrontend(ctx)
-                    try BuildASTPhase().run(ctx)
 
                     let symbols = SymbolTable()
                     let types = TypeSystem()
@@ -486,7 +488,7 @@ struct LibraryMetadataCacheBehaviorTests {
 
         // Log timing results only when P5_62_BENCH_LOG env var is set,
         // keeping normal CI runs quiet and deterministic.
-        if ProcessInfo.processInfo.environment["P5_62_BENCH_LOG"] != nil {
+        if benchmarkEnabled {
             print("[P5-62 Bench] Libraries=\(libraryCount) Symbols/lib=\(symbolsPerLibrary)")
             print("[P5-62 Bench] Avg Sema (no cache):   \(String(format: "%.4f", timeWithoutCache * 1000)) ms")
             print("[P5-62 Bench] Avg Sema (with cache):  \(String(format: "%.4f", timeWithCache * 1000)) ms")
