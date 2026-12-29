@@ -85,14 +85,11 @@ struct RangeGenericOverloadResolutionTests {
         """, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
     }
 
-    @Test
-    func bootstrapRangeProjectionsRequireDeclarationsWhenNoRuntimeRouteExists() throws {
-        _ = try semaContext(from: """
+    @Test(arguments: [
+        ("bootstrapRangeProjectionsRequireDeclarationsWhenNoRuntimeRouteExists", """
         fun indexed() = (1..3).mapIndexed { i, n -> i + n }
         fun nonNull() = (1..3).mapNotNull { n -> if (n == 2) null else n }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
-
-        _ = try semaContext(from: [
+        """, 2, [
             """
             package kotlin.ranges
             class IntRange
@@ -103,18 +100,12 @@ struct RangeGenericOverloadResolutionTests {
             fun indexed(range: IntRange): String = range.mapIndexed { i, n -> "$i/$n" }
             fun nonNull(range: IntRange): String = range.mapNotNull { "n$it" }
             """,
-        ], includeStdlib: false)
-    }
-
-    @Test
-    func bootstrapRangeFiltersRequireDeclarationsWhenNoRuntimeRouteExists() throws {
-        _ = try semaContext(from: """
+        ]),
+        ("bootstrapRangeFiltersRequireDeclarationsWhenNoRuntimeRouteExists", """
         fun keep() = (1..3).filter { it > 1 }
         fun indexed() = (1..3).filterIndexed { i, n -> i < n }
         fun exclude() = (1..3).filterNot { it == 2 }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
-
-        _ = try semaContext(from: [
+        """, 3, [
             """
             package kotlin.ranges
             class IntRange
@@ -127,20 +118,14 @@ struct RangeGenericOverloadResolutionTests {
             fun indexed(range: IntRange): Boolean = range.filterIndexed { i, n -> i < n }
             fun exclude(range: IntRange): Boolean = range.filterNot { it == 2 }
             """,
-        ], includeStdlib: false)
-    }
-
-    @Test
-    func bootstrapRangePredicatesRequireDeclarationsWhenNoRuntimeRouteExists() throws {
-        _ = try semaContext(from: """
+        ]),
+        ("bootstrapRangePredicatesRequireDeclarationsWhenNoRuntimeRouteExists", """
         fun lookup() = (1..3).find { it > 1 }
         fun lookupLast() = (1..3).findLast { it > 1 }
         fun some() = (1..3).any { it > 1 }
         fun every() = (1..3).all { it > 1 }
         fun neither() = (1..3).none { it > 1 }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 5)], includeStdlib: false)
-
-        _ = try semaContext(from: [
+        """, 5, [
             """
             package kotlin.ranges
             class IntRange
@@ -157,18 +142,12 @@ struct RangeGenericOverloadResolutionTests {
             fun every(range: IntRange): Boolean = range.all { it > 1 }
             fun neither(range: IntRange): Boolean = range.none { it > 1 }
             """,
-        ], includeStdlib: false)
-    }
-
-    @Test
-    func bootstrapRangeReductionsRequireDeclarationsWhenNoRuntimeRouteExists() throws {
-        _ = try semaContext(from: """
+        ]),
+        ("bootstrapRangeReductionsRequireDeclarationsWhenNoRuntimeRouteExists", """
         fun reduceValues() = (1..3).reduce { acc, value -> acc + value }
         fun reduceWithIndex() = (1..3).reduceIndexed { i, acc, value -> i + acc + value }
         fun foldWithIndex() = (1..3).foldIndexed(0) { i, acc, value -> i + acc + value }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
-
-        _ = try semaContext(from: [
+        """, 3, [
             """
             package kotlin.ranges
             class IntRange
@@ -182,7 +161,53 @@ struct RangeGenericOverloadResolutionTests {
             fun reduceWithIndex(range: IntRange): Int = range.reduceIndexed { i, acc, value -> i + acc + value }
             fun foldWithIndex(range: IntRange): Int = range.foldIndexed(0) { i, acc, value -> i + acc + value }
             """,
-        ], includeStdlib: false)
+        ]),
+        ("bootstrapRangeForEachRequiresADeclarationWhenUnwired", """
+        fun signed() = (1..3).forEach { }
+        fun long() = (1L..3L step 2L).forEach { }
+        fun chars() = ('a'..'c').forEach { }
+        fun unsigned() = (1u..3u).forEach { }
+        fun unsignedStepped() = (1u..3u step 2).forEach { }
+        fun ulong() = (1uL..3uL).forEach { }
+        fun ulongStepped() = (1uL..3uL step 2L).forEach { }
+        """, 4, [
+            """
+            package kotlin.ranges
+            class UIntRange
+            fun UIntRange.forEach(action: (UInt) -> Unit) { action(1u) }
+            """,
+            """
+            fun source(range: UIntRange) { range.forEach { value: UInt -> } }
+            """,
+        ]),
+        ("bootstrapRangeMapRequiresADeclarationWhenUnwired", """
+        fun signed(): List<Int> = (1..3).map { it }
+        fun long(): List<Long> = (1L..3L step 2L).map { it }
+        fun chars(): List<Char> = ('a'..'c').map { it }
+        fun unsigned() = (1u..3u).map { it }
+        fun unsignedStepped() = (1u..3u step 2).map { it }
+        fun ulong() = (1uL..3uL).map { it }
+        fun ulongStepped() = (1uL..3uL step 2L).map { it }
+        """, 4, [
+            """
+            package kotlin.ranges
+            class UIntRange
+            fun <R> UIntRange.map(transform: (UInt) -> R): R = transform(1u)
+            """,
+            """
+            fun source(range: UIntRange): String = range.map { value: UInt -> "ordinary" }
+            """,
+        ]),
+    ])
+    func bootstrapRangeOperationsRequireDeclarations(
+        caseName: String, missingSource: String, expectedCount: Int, declaredSources: [String]
+    ) throws {
+        _ = try semaContext(
+            from: missingSource,
+            expecting: [.error("KSWIFTK-SEMA-0024", count: expectedCount)],
+            includeStdlib: false
+        )
+        _ = try semaContext(from: declaredSources, includeStdlib: false)
     }
 
     @Test
@@ -195,54 +220,6 @@ struct RangeGenericOverloadResolutionTests {
         fun firstWithoutPredicate() = (1..3).first()
         fun lastWithoutPredicate() = (1uL..3uL step 2L).last()
         """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
-    }
-
-    @Test
-    func bootstrapRangeForEachRequiresADeclarationWhenUnwired() throws {
-        _ = try semaContext(from: """
-        fun signed() = (1..3).forEach { }
-        fun long() = (1L..3L step 2L).forEach { }
-        fun chars() = ('a'..'c').forEach { }
-        fun unsigned() = (1u..3u).forEach { }
-        fun unsignedStepped() = (1u..3u step 2).forEach { }
-        fun ulong() = (1uL..3uL).forEach { }
-        fun ulongStepped() = (1uL..3uL step 2L).forEach { }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
-
-        _ = try semaContext(from: [
-            """
-            package kotlin.ranges
-            class UIntRange
-            fun UIntRange.forEach(action: (UInt) -> Unit) { action(1u) }
-            """,
-            """
-            fun source(range: UIntRange) { range.forEach { value: UInt -> } }
-            """,
-        ], includeStdlib: false)
-    }
-
-    @Test
-    func bootstrapRangeMapRequiresADeclarationWhenUnwired() throws {
-        _ = try semaContext(from: """
-        fun signed(): List<Int> = (1..3).map { it }
-        fun long(): List<Long> = (1L..3L step 2L).map { it }
-        fun chars(): List<Char> = ('a'..'c').map { it }
-        fun unsigned() = (1u..3u).map { it }
-        fun unsignedStepped() = (1u..3u step 2).map { it }
-        fun ulong() = (1uL..3uL).map { it }
-        fun ulongStepped() = (1uL..3uL step 2L).map { it }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
-
-        _ = try semaContext(from: [
-            """
-            package kotlin.ranges
-            class UIntRange
-            fun <R> UIntRange.map(transform: (UInt) -> R): R = transform(1u)
-            """,
-            """
-            fun source(range: UIntRange): String = range.map { value: UInt -> "ordinary" }
-            """,
-        ], includeStdlib: false)
     }
 
 }
