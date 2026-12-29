@@ -1224,12 +1224,11 @@ struct LibraryMetadataImportIntegrationTests {
 
     @Test
     func testDuplicateNominalTypeParameterMetadataReportsLibraryDiagnostic() throws {
-        let metadata = """
-        symbols=2
-        class _ fq=ext.Box schema=v1 typeParamsSig=C0
-        class _ fq=ext.Box schema=v1 typeParamsSig=C0
-        """
-        try withKklibFixture(moduleName: "DuplicateNominal", metadata: metadata) { libraryPath in
+        let record = MetadataRecord(kind: .class, mangledName: "_", fqName: "ext.Box", nominalTypeParametersSignature: "C0")
+        let body = Data("class _ fq=ext.Box schema=v1 typeParamsSig=C0".utf8)
+        try withKklibFixture(
+            moduleName: "DuplicateNominal", records: [record, record], recordBodies: [body, body]
+        ) { libraryPath in
             try withTemporaryFile(contents: "fun main() = 0") { appPath in
                 let appCtx = makeCompilationContext(
                     inputs: [appPath],
@@ -1260,10 +1259,11 @@ struct LibraryMetadataImportIntegrationTests {
         function _ fq=ext.Forged schema=v1 typeParamsSig=C0
         function _ fq=ext.Forged schema=v1 typeParamsSig=C1
         """
-        try withKklibFixture(moduleName: "ForgedNominalMetadata", metadata: forgedMetadata) { libraryPath in
+        // Intentional direct legacy parser contract; no outer KLIB manifest.
+        try withTemporaryFile(contents: forgedMetadata) { metadataPath in
             let diagnostics = DiagnosticEngine()
             let records = DataFlowSemaPhase().parseLibraryMetadata(
-                path: libraryPath + "/metadata.bin",
+                path: metadataPath,
                 diagnostics: diagnostics,
                 interner: StringInterner()
             )

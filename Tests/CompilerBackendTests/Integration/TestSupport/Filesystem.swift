@@ -16,7 +16,8 @@ func fixtureOrDiffCaseSource(_ fixtures: URL, _ name: String, file: StaticString
 
 func withKklibFixture(
     moduleName: String,
-    metadata: String,
+    records: [MetadataRecord],
+    recordBodies: [Data]? = nil,
     body: (String) throws -> Void
 ) throws {
     let fm = FileManager.default
@@ -27,24 +28,18 @@ func withKklibFixture(
     try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
     let manifest = """
     {
-      "formatVersion": 1,
+      "formatVersion": 2,
       "moduleName": "\(moduleName)",
       "metadata": "metadata.bin"
     }
     """
     try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-    try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+    let encoder = MetadataEncoder()
+    let metadata = if let recordBodies {
+        encoder.serializeCompactIndexedFixture(records, recordBodies: recordBodies)
+    } else {
+        encoder.serializeCompactIndexed(records)
+    }
+    try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
     try body(libDir.path)
-}
-
-func withKklibFixture(
-    moduleName: String,
-    records: [MetadataRecord],
-    body: (String) throws -> Void
-) throws {
-    try withKklibFixture(
-        moduleName: moduleName,
-        metadata: MetadataEncoder().serialize(records),
-        body: body
-    )
 }
