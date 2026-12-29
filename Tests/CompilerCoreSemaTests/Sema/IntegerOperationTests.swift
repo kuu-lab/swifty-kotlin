@@ -7,6 +7,55 @@ import Testing
 @Suite
 struct NumericModMemberCallTests {
 
+    @Test
+    func bareSignedModUsesTheDivisorWidthInDirectNamedAndSafeCalls() throws {
+        let widths = ["Byte", "Short", "Int", "Long"]
+        let functions = widths.flatMap { receiver in
+            widths.flatMap { divisor in
+                [
+                    "fun direct\(receiver)\(divisor)(x: \(receiver), y: \(divisor)): \(divisor) = x.mod(y)",
+                    "fun named\(receiver)\(divisor)(x: \(receiver), y: \(divisor)): \(divisor) = x.mod(other=y)",
+                    "fun safe\(receiver)\(divisor)(x: \(receiver)?, y: \(divisor)): \(divisor)? = x?.mod(y)",
+                ]
+            }
+        }
+        let ctx = makeContextFromSource((functions + [
+            "fun floor(x: Long, y: Byte): Long = x.floorDiv(y)",
+            "fun unsigned(x: UInt, y: UByte): UByte = x.mod(y)",
+            "fun floating(x: Float, y: Double): Double = x.mod(y)",
+        ]).joined(separator: "\n"), includeStdlib: false)
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let typeByWidth = [
+            "Byte": sema.types.byteType, "Short": sema.types.shortType,
+            "Int": sema.types.intType, "Long": sema.types.longType,
+        ]
+        var observed = 0
+        for decl in kir.arena.declarations {
+            guard case let .function(fn) = decl else { continue }
+            let name = ctx.interner.resolve(fn.name)
+            guard let prefix = ["direct", "named", "safe"].first(where: { name.hasPrefix($0) }),
+                  let width = widths.first(where: { name.hasSuffix($0) }),
+                  let type = typeByWidth[width] else { continue }
+            observed += 1
+            #expect(fn.returnType == (prefix == "safe" ? sema.types.makeNullable(type) : type))
+        }
+        #expect(observed == 48)
+        #expect(KIRVerifier.verify(module: kir, symbols: sema.symbols, interner: ctx.interner).isEmpty)
+    }
+
+    @Test
+    func bareSignedModStillRejectsMixedSignedness() throws {
+        _ = try semaContext(from: """
+        fun signed(x: Int, y: UInt) = x.mod(y)
+        fun unsigned(x: UInt, y: Int) = x.mod(y)
+        fun safe(x: Long?, y: ULong) = x?.mod(y)
+        fun safeUnsigned(x: ULong?, y: Long) = x?.mod(y)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+    }
+
     // MARK: - Consolidated runSema clean tests
 
     @Test

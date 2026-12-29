@@ -195,9 +195,9 @@ extension CallTypeChecker {
                     }
                 } else if isFloating(receiverForCheck), isFloating(rawRhsType) {
                     receiverForCheck == doubleType || rawRhsType == doubleType ? doubleType : floatType
-                } else if isSignedInteger(receiverForCheck), isSignedInteger(rawRhsType) {
-                    rawRhsType == longType ? longType : intType
-                } else if isUnsignedInteger(receiverForCheck), isUnsignedInteger(rawRhsType) {
+                } else if (isSignedInteger(receiverForCheck) && isSignedInteger(rawRhsType))
+                    || (isUnsignedInteger(receiverForCheck) && isUnsignedInteger(rawRhsType)) {
+                    // The integral remainder has the divisor's declared width.
                     rawRhsType
                 } else {
                     nil
