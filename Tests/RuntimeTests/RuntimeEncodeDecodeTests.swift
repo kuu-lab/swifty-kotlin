@@ -404,6 +404,7 @@ struct RuntimeEncodeDecodeTests {
         let valid: [([Int], Int, Int, [UInt16])] = [
             ([], 0, 0, []),
             ([0xef, 0xbb, 0xbf], 0, 3, [0xfeff]),
+            ([65, 0, 66], 0, 3, [65, 0, 66]),
             ([0xef, 0xbb, 0xbf, 65], 0, 4, [0xfeff, 65]),
             ([65, 0xef, 0xbb, 0xbf, 66], 0, 5, [65, 0xfeff, 66]),
             ([65, 0xef, 0xbb, 0xbf, 66], 1, 5, [0xfeff, 66]),
@@ -427,7 +428,7 @@ struct RuntimeEncodeDecodeTests {
 
         // JVM strict decoding reports the complete malformed subsequence length;
         // Native CInterop retains its independent default diagnostic.
-        let malformed: [([Int], Int)] = [([0xef, 0xbb], 2), ([0xed, 0xa0, 0x80], 3), ([0xc3, 0x28], 1)]
+        let malformed: [([Int], Int)] = [([0xef, 0xbb], 2), ([0xed, 0xa0, 0x80], 3), ([0xc3, 0x28], 1), ([0xf0, 0x9f, 0x92], 3)]
         for (bytes, malformedLength) in malformed {
             let raw = makeArrayRaw(bytes)
             var thrown = 0
