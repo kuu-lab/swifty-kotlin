@@ -1293,6 +1293,7 @@ extension CallTypeChecker {
         receiverType: TypeID?,
         boundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
         forImplicitMemberApplicability: Bool = false,
+        projectedNestedExpectedTypes: [Int: TypeID] = [:],
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
         let sema = ctx.sema
@@ -1350,7 +1351,7 @@ extension CallTypeChecker {
                 if implicitProjectedMemberWriteDiagnostic(
                     candidate: candidate, receiverType: effectiveReceiverType,
                     args: args, argumentTypes: actualTypes, parameterMapping: parameterMapping,
-                    range: callRange, ctx: ctx
+                    range: callRange, projectedNestedExpectedTypes: projectedNestedExpectedTypes, ctx: ctx
                 ) != nil {
                     return false
                 }

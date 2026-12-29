@@ -64,13 +64,7 @@ struct ImplicitProjectedRecoveryScopeTests {
         #expect(Set(copies.map(\.substitutedTypeArguments)) == Set([[sema.types.nothingType], [sema.types.intType]]))
         let deferredBindings = sema.bindings.callBindings.values.filter { $0.chosenCallee == deferred }
         #expect(deferredBindings.count == 1)
-        for binding in deferredBindings {
-            print("projected deferred substitution:", binding.substitutedTypeArguments.map {
-                sema.types.displayName(of: $0, symbols: sema.symbols, interner: ctx.interner)
-            })
-        }
-        // Context may infer bottom/a capture; check its actual lowered member call,
-        // not a hand-authored numeric type guess.
+        #expect(deferredBindings.first?.substitutedTypeArguments == [sema.types.nothingType])
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError)
     }
@@ -83,7 +77,6 @@ struct ImplicitProjectedRecoveryScopeTests {
             fun Sink<out Int>.bottom(v: Read<Nothing>): Boolean = put(copy(v))
             """, includeStdlib: false, allowDefaultStdlibLibrary: false)
         let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
         let member = [ctx.interner.intern("Sink"), ctx.interner.intern("put")]
         let extensionName = [ctx.interner.intern("put")]
         let calls = sema.bindings.callBindings.filter {
@@ -98,10 +91,34 @@ struct ImplicitProjectedRecoveryScopeTests {
         #expect(copyCalls.count == 3)
         #expect(copyCalls.filter { $0.substitutedTypeArguments == [sema.types.intType] }.count == 2)
         #expect(copyCalls.filter { $0.substitutedTypeArguments == [sema.types.nothingType] }.count == 1)
-        for (id, binding) in calls {
-            print("projected nested dispatch:", ast.arena.exprRange(id)?.start.offset ?? -1,
-                  sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) ?? [])
-        }
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func nullableAndContravariantContextsKeepTheirActualWriteBounds() throws {
+        let ctx = try kirContext(from: Self.declarations + "\n" + """
+            class NullableSink<T> { fun putNullable(source: Read<T?>): Boolean = false }
+            fun Sink<in Int>.contravariant(v: Read<Int>): Boolean = put(copy(v))
+            fun Sink<out Int?>.bottom(v: Read<Nothing>): Boolean = put(copy(v))
+            fun Sink<out Int?>.deferredNullable(): Boolean = put(deferred())
+            fun NullableSink<out Int>.nullableBottom(v: Read<Nothing?>): Boolean = putNullable(copy(v))
+            fun NullableSink<out Int>.nullableDeferred(): Boolean = putNullable(deferred())
+            """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(ctx.sema)
+        let copy = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("copy")]))
+        let deferred = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("deferred")]))
+        let copies = sema.bindings.callBindings.values.filter { $0.chosenCallee == copy }
+        #expect(copies.count == 3)
+        #expect(Set(copies.map(\.substitutedTypeArguments)) == Set([
+            [sema.types.intType], [sema.types.nothingType], [sema.types.nullableNothingType],
+        ]))
+        let deferredBindings = sema.bindings.callBindings.values.filter { $0.chosenCallee == deferred }
+        #expect(deferredBindings.count == 2)
+        #expect(deferredBindings.allSatisfy {
+            $0.substitutedTypeArguments == [sema.types.nothingType]
+                || $0.substitutedTypeArguments == [sema.types.nullableNothingType]
+        })
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError)
     }

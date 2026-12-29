@@ -669,6 +669,20 @@ extension CallTypeChecker {
             lambdaContextOverrides: &lambdaContextOverrides
         )
 
+        // A projected write's covariant lower bound is an argument
+        // context, not the receiver's readable upper. Reuse the ordinary
+        // nested hint/rollback path when all mapped member candidates agree.
+        let projectedNestedExpectedTypes: [Int: TypeID]
+        if calleeName != nil, let receiver = argumentContextReceiverType {
+            projectedNestedExpectedTypes = projectedNestedWriteExpectedTypes(
+                candidates: argumentContextCandidates, receiverType: receiver,
+                args: args, range: range, ctx: ctx
+            )
+            expectedTypeOverrides.merge(projectedNestedExpectedTypes) { _, lower in lower }
+        } else {
+            projectedNestedExpectedTypes = [:]
+        }
+
         let callableValueType: TypeID? = if candidates.isEmpty, let calleeName {
             if let local = locals[calleeName] {
                 local.type
@@ -775,6 +789,7 @@ extension CallTypeChecker {
             preferredInheritedNestedConstructors: preferredInheritedNestedConstructors,
             outerNestedConstructorFallbacks: outerNestedConstructorFallbacks,
             expectedTypeOverrides: expectedTypeOverrides,
+            projectedNestedExpectedTypes: projectedNestedExpectedTypes,
             preparedArgs: preparedArgs,
             argTypes: argTypes
         ) {
