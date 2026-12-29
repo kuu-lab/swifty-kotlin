@@ -149,12 +149,36 @@ extension CallTypeChecker {
             }
             switch request.calleeName {
             case request.knownNames.plus:
-                if receiverForCheck == charType, request.sema.types.isString(rawRhsType),
-                   driver.exprChecker.collectScopedOperatorExtensionCandidates(
-                       names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
-                   ).isEmpty
-                {
-                    guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                if receiverForCheck == charType, request.sema.types.isString(rawRhsType) {
+                    // Explicit member calls are not operator conventions: an
+                    // ordinary lexical extension (even without an operator
+                    // modifier) owns its applicable argument shape.
+                    let candidates = collectExtensionCallCandidates(
+                        named: request.calleeName,
+                        memberLookupType: receiverForCheck,
+                        isSuperCall: false,
+                        supertypeSymbols: [],
+                        ctx: request.ctx,
+                        locals: locals,
+                        sema: request.sema,
+                        interner: request.interner,
+                        callShapeMatches: {
+                            self.extensionCandidateMatchesCallShape(
+                                $0, request: request, argumentTypes: argTypes, receiverType: receiverForCheck
+                            )
+                        },
+                        requiresInfix: request.ast.arena.isInfixCall(request.id)
+                    )
+                    guard !candidates.contains(where: { candidate in
+                        guard let symbol = request.sema.symbols.symbol(candidate) else { return false }
+                        return request.ctx.visibilityChecker.isAccessible(
+                            symbol, fromFile: request.ctx.currentFileID, enclosingClass: request.ctx.enclosingClassSymbol
+                        ) && extensionCandidateMatchesCallShape(
+                            candidate, request: request, argumentTypes: argTypes, receiverType: receiverForCheck
+                        )
+                    }),
+                    request.explicitTypeArgs.isEmpty,
+                    retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                     let resultType = request.sema.types.stringType
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
