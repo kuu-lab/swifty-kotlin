@@ -2576,9 +2576,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func lateinitLocalVarIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { lateinit var s: String; s = "x" }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0418", in: ctx)
     }
