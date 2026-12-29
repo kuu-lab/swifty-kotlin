@@ -158,6 +158,8 @@ struct MapEntriesSourceOwnershipTests {
             let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
             #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: sourceLink) == withSourceLink)
             #expect(!index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: legacyLink))
+            let otherLink = propertyName == "entries" ? "__kk_map_keys" : "__kk_map_entries"
+            #expect(!index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: otherLink))
             let properties = sema.symbols.lookupAll(fqName: owner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }
