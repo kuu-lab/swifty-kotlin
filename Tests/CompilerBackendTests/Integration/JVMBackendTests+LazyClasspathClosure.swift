@@ -480,6 +480,48 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func lazyInheritedSignaturesJoinDependencyClosure(coveredParent: Bool) throws {
+        try withWorkspace { root in
+            let parent = coveredParent ? "Covered" : "Hidden"
+            let visibility = coveredParent ? "public " : ""
+            let fixtures = [
+                "\(parent).java": "package fixture; \(visibility)class \(parent) { public static Dependency inherited() { return null; } }",
+                "Visible.java": "package fixture; public class Visible extends \(parent) {}",
+                "Dependency.java": "package fixture; public class Dependency { public Another next() { return null; } }",
+                "Another.java": "package fixture; public class Another { public Dependency back() { return null; } }",
+                "Unused.java": "package fixture; public class Unused {}",
+            ]
+            for (name, source) in fixtures {
+                try source.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let compiled = try jvmTool("javac", ["--release", "8", "-d", "classes"] + fixtures.keys.sorted(), root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let sources = SourceManager()
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "LazyInheritedSignatures", inputs: ["App.kt"], outputPath: root.appendingPathComponent("out").path,
+                emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+            ), sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            if coveredParent {
+                let id = sources.addFile(path: "Covered.kt", contents: Data("package fixture\nopen class Covered".utf8), origin: .residualStdlib)
+                ctx.jvmStdlibDeclarationFiles.insert(id)
+            }
+            _ = sources.addFile(path: "App.kt", contents: Data("import fixture.Visible\nfun probe() = Visible.inherited()".utf8))
+            let index = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path], automaticLazyClasspathMemberLimit: 1)
+            try index.inject(into: ctx)
+            let visible = try #require(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Visible.kt"))
+            let stub = String(decoding: sources.contents(of: visible), as: UTF8.self)
+            #expect(stub.contains("`inherited`(): `fixture`.`Dependency`"))
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Dependency.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Another.kt") != nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/Unused.kt") == nil)
+            #expect(sources.fileID(forPath: "<kswiftk-jvm-import>/fixture/\(parent).kt") == nil)
+            let methods = index.classes["fixture/Visible"]?.methods.filter { $0.name == "inherited" }
+            #expect(methods?.count == 1)
+            #expect(methods?.first?.descriptor == "()Lfixture/Dependency;")
+        }
+    }
+
     @Test
     func lazyCoveredSupertypeTypeArgumentsJoinDependencyClosure() throws {
         try withWorkspace { root in

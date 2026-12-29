@@ -1644,6 +1644,7 @@ final class JVMClasspathIndex {
     func inject(into ctx: CompilationContext) throws {
         let covered = try coveredClassNames(in: ctx)
         activeCoveredNames = covered
+        var preparedInheritance = Set<String>()
         defer { overrideSignaturesByOwner.removeAll() }
         JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
             JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
@@ -1652,7 +1653,7 @@ final class JVMClasspathIndex {
             entry.method.owner + "." + entry.method.name + entry.method.descriptor
         })
         let neededLazy = lazyClassNames.isEmpty ? nil : referencedLazyClasses(
-            into: ctx, covered: covered, additionalRoots: requiredLazyClassNames
+            into: ctx, covered: covered, additionalRoots: requiredLazyClassNames, preparedInheritance: &preparedInheritance
         )
         var inheritedMemberTargets = neededLazy ?? []
         // Inner classes are emitted through their outer class's nested
@@ -1664,6 +1665,10 @@ final class JVMClasspathIndex {
                 pendingInnerOwners.append(entry.name)
             }
         }
+        // Most reachable classes already materialized their inherited signatures
+        // before closure traversal. Only skipped nested declarations still need
+        // the original late materialization.
+        inheritedMemberTargets.subtract(preparedInheritance)
         importInheritedMembers(for: inheritedMemberTargets)
         let isContextIsActive: (JVMKotlinTopLevelProperty, JVMForeignMethod) -> Bool = { property, getter in
             property.name == "isActive" && property.receiver == "kotlin.coroutines.CoroutineContext"
@@ -2589,7 +2594,8 @@ final class JVMClasspathIndex {
     /// injected JVM stdlib sources, plus the transitive closure over
     /// supertypes and emitted method signature types.
     private func referencedLazyClasses(
-        into ctx: CompilationContext, covered: Set<String>, additionalRoots: Set<String>
+        into ctx: CompilationContext, covered: Set<String>, additionalRoots: Set<String>,
+        preparedInheritance: inout Set<String>
     ) -> Set<String> {
         // normalized dotted name -> binary class names ("a.b.C.D" may come
         // from either a/b/C$D or a/b/C/D, so keep every candidate).
@@ -2741,10 +2747,19 @@ final class JVMClasspathIndex {
             return [n]
         }
         var edgeProcessed = Set<String>()
-        func processEdges(_ name: String) {
-            guard edgeProcessed.insert(name).inserted, let info = classes[name] else { return }
-            if info.isAnnotation && info.methods.allSatisfy(\.isStatic)
-                || JVMFrameworkClasspathExposureRules.nominalProjection(info, in: self)?.isOpaqueInterface == true { return }
+        func processEdges(_ name: String, prepareInheritance: Bool) {
+            guard let initial = classes[name] else { return }
+            let needsPreparation = prepareInheritance && preparedInheritance.insert(name).inserted
+            guard edgeProcessed.insert(name).inserted || needsPreparation else { return }
+            // Keep the existing opaque/annotation traversal policy. But a
+            // selected lazy class's inherited members may add signature types
+            // not present in its own classfile, including ones inherited from
+            // hidden or source-covered ancestors. Materialize those members
+            // before following the exact emitted signature dependencies.
+            let skipsEdges = initial.isAnnotation && initial.methods.allSatisfy(\.isStatic)
+                || JVMFrameworkClasspathExposureRules.nominalProjection(initial, in: self)?.isOpaqueInterface == true
+            if needsPreparation { importInheritedMembers(for: [name]) }
+            guard !skipsEdges, let info = classes[name] else { return }
             for parent in [info.superclass].compactMap({ $0 }) + info.interfaces {
                 // Covered supertypes render as Kotlin/platform names and need
                 // no stub; every other lazy supertype joins the closure.
@@ -2885,15 +2900,16 @@ final class JVMClasspathIndex {
             // not worklist items themselves; their signature types still
             // need to join the closure.
             for entry in innerClassesByOwner[name] ?? [] {
-                if classes[entry.name] != nil { processEdges(entry.name) }
+                if classes[entry.name] != nil { processEdges(entry.name, prepareInheritance: prepareInheritance) }
             }
         }
         // Every eagerly injected class can reference lazy types in its own
-        // emitted signatures, so their edges seed the closure as well.
+        // emitted signatures, so their edges seed the closure as well. Eager
+        // inheritance was materialized by load; lazy worklist entries were not.
         for name in classes.keys where !lazyClassNames.contains(name) && isInjected(name) {
-            processEdges(name)
+            processEdges(name, prepareInheritance: false)
         }
-        while let name = queue.popLast() { processEdges(name) }
+        while let name = queue.popLast() { processEdges(name, prepareInheritance: true) }
         return needed
     }
 
