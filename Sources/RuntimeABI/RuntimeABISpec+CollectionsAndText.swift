@@ -780,7 +780,7 @@ public extension RuntimeABISpec {
         regexABI.th("__kk_regex_create_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
         regexABI.nt("__kk_string_matches_regex_flat", "data:nullableConstUInt8Pointer length byteCount hash regex"),
         regexABI.nt("__kk_string_contains_regex_flat", "data:nullableConstUInt8Pointer length byteCount hash regex"),
-        regexABI.nt("__kk_regex_find_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
+        regexABI.nt("__kk_regex_find_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash startIndex"),
         regexABI.nt("__kk_regex_findAll_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
         regexABI.th("__kk_string_replace_regex", "str regex replacement outThrown"),
         regexABI.nt("__kk_string_split_regex_flat", "data:nullableConstUInt8Pointer length byteCount hash regexRaw"),
