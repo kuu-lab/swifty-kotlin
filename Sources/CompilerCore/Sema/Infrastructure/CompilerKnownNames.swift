@@ -647,7 +647,6 @@ package struct KnownCompilerNames {
     let listPreservingMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
-    let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
     let mutableListOnlyCollectionHOFNames: Set<InternedString>
     let sequenceExcludedCollectionHOFNames: Set<InternedString>
@@ -1457,11 +1456,6 @@ package struct KnownCompilerNames {
             "firstOrNull",
             "last",
             "lastOrNull",
-        ].map { interner.intern($0) })
-        instantValueSemanticsMemberNames = Set([
-            "equals",
-            "hashCode",
-            "toString",
         ].map { interner.intern($0) })
         collectionHOFNames = Set([
             "forEach",

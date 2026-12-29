@@ -237,4 +237,48 @@ struct InstantScalarGetterSourceTests {
             }
         }
     }
+
+    @Test(arguments: [false, true])
+    func instantValueSemanticsResolveToNominalMembers(useArtifact: Bool) throws {
+        if useArtifact {
+            TestStdlibCache.shared.prepare()
+            _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        }
+        let ctx = makeContextFromSource(
+            """
+            import kotlin.time.Instant
+            fun equal(a: Instant, b: Instant): Boolean = a.equals(b)
+            fun hashed(a: Instant): Int = a.hashCode()
+            fun rendered(a: Instant): String = a.toString()
+            """,
+            emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
+            allowDefaultStdlibLibrary: useArtifact
+        )
+        try runSema(ctx)
+        #expect((ctx.options.stdlibLibraryPath != nil) == useArtifact)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let instant = try #require(ctx.symbol("kotlin.time.Instant"))
+        let expected: [(String, Int, TypeID)] = [
+            ("equals", 1, sema.types.booleanType),
+            ("hashCode", 0, sema.types.intType),
+            ("toString", 0, sema.types.stringType),
+        ]
+        for (name, arity, resultType) in expected {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner).filter { isUserSourceExpr($0, in: ctx) }
+            try #require(calls.count == 1)
+            let call = try #require(calls.first)
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let declaration = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: declaration.id))
+            #expect(declaration.fqName == ["kotlin", "time", "Instant", name].map(ctx.interner.intern))
+            #expect(sema.symbols.parentSymbol(for: declaration.id) == instant)
+            #expect(sema.symbols.isSourceBackedSymbol(declaration.id))
+            #expect(sema.symbols.isImportedStdlibSymbol(declaration.id) == useArtifact)
+            #expect(signature.parameterTypes.count == arity)
+            #expect(signature.returnType == resultType)
+        }
+    }
 }
