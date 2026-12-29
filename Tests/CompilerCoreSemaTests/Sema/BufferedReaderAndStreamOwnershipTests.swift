@@ -468,7 +468,7 @@ struct LinkedStreamPlaceholderReuseTests {
             }
             """.utf8), origin: .bundledStdlib)
         let ctx = CompilationContext(options: CompilerOptions(moduleName: "UnresolvedLinkedStream", inputs: [userPath],
-            outputPath: "unused.kir", emit: .kirDump, includeStdlib: false, allowDefaultStdlibLibrary: false),
+            outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false),
             sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
         try runToKIR(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("MissingStreamType") })
