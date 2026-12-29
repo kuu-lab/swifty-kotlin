@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CompiledCallableProvenanceTests {
-    @Test(arguments: [false, true])
-    func producerAndImportedCallableRecordsKeepIndependentBodyEvidence(compact: Bool) throws {
+    @Test
+    func producerAndImportedCallableRecordsKeepIndependentBodyEvidence() throws {
         let sourcePath = "/fixture/CallableOrigins.kt"
         let producer = makeCompilationContext(inputs: [sourcePath], includeStdlib: false, stdlibOnly: true)
         _ = producer.sourceManager.addFile(path: sourcePath, contents: Data("""
@@ -68,22 +68,25 @@ struct CompiledCallableProvenanceTests {
             kind: .function, mangledName: "_older", fqName: "producer.older",
             arity: 0, typeSignature: "F0<I>", externalLinkName: "kk_fn_older"
         ))
-        let data = compact ? encoder.serializeCompactIndexed(records) : Data(encoder.serialize(records).utf8)
-        let decoded = MetadataDecoder().decode(data)
-        let decodedByName = Dictionary(uniqueKeysWithValues: decoded.map { ($0.fqName, $0) })
-        #expect(decodedByName["producer.backed"]?.callableBodyOrigin == .compiledSource)
-        #expect(decodedByName["producer.inlineBacked"]?.callableBodyOrigin == .compiledSource)
-        #expect(decodedByName["producer.stub"]?.callableBodyOrigin == .noSourceBody)
-        #expect(decodedByName["producer.older"]?.callableBodyOrigin == .unknown)
+        let data = encoder.serializeCompactIndexed(records)
+        // Preserve direct decoder coverage for the legacy inner record
+        // representation without building a second obsolete outer artifact.
+        for encoded in [data, Data(encoder.serialize(records).utf8)] {
+            let decoded = MetadataDecoder().decode(encoded)
+            let decodedByName = Dictionary(uniqueKeysWithValues: decoded.map { ($0.fqName, $0) })
+            #expect(decodedByName["producer.backed"]?.callableBodyOrigin == .compiledSource)
+            #expect(decodedByName["producer.inlineBacked"]?.callableBodyOrigin == .compiledSource)
+            #expect(decodedByName["producer.stub"]?.callableBodyOrigin == .noSourceBody)
+            #expect(decodedByName["producer.older"]?.callableBodyOrigin == .unknown)
+        }
 
         let fileManager = FileManager.default
         let directory = fileManager.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: directory) }
-        let version = compact ? 2 : 1
         try """
-        {"formatVersion":\(version),"moduleName":"Producer","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"Producer","metadata":"metadata.bin"}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try data.write(to: directory.appendingPathComponent("metadata.bin"))
         try withTemporaryFile(contents: """
@@ -96,10 +99,8 @@ struct CompiledCallableProvenanceTests {
             let importedSema = try #require(context.sema)
             let symbols = importedSema.symbols
             let cold = try #require(context.symbol("producer.cold"))
-            if compact {
-                #expect(symbols.functionSignatureIfKnown(for: cold) == nil)
-                #expect(symbols.symbol(cold)?.flags.contains(.importedCompiledKotlinBody) == false)
-            }
+            #expect(symbols.functionSignatureIfKnown(for: cold) == nil)
+            #expect(symbols.symbol(cold)?.flags.contains(.importedCompiledKotlinBody) == false)
             // Asking for the evidence materializes the callable signature and
             // its body record without requiring new bits in the compact index.
             #expect(symbols.importedKotlinCallableBodyOrigin(for: cold) == .compiledSource)
@@ -136,8 +137,8 @@ struct CompiledCallableProvenanceTests {
 
 @Suite
 struct SourceReferenceVarargArtifactABITests {
-    @Test(arguments: [false, true], ["legacyReference", "arrayReference", "legacyPrimitive", "runtimeReference", "legacyReified", "arrayReified", "arrayRuntimeReified"])
-    func storageCompatibilityAndReifiedArity(indexed: Bool, family: String) throws {
+    @Test(arguments: ["legacyReference", "arrayReference", "legacyPrimitive", "runtimeReference", "legacyReified", "arrayReified", "arrayRuntimeReified"])
+    func storageCompatibilityAndReifiedArity(family: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -146,7 +147,7 @@ struct SourceReferenceVarargArtifactABITests {
         let runtimeBridge = family == "runtimeReference" || family == "arrayRuntimeReified"
         let primitive = family == "legacyPrimitive"
         let link = runtimeBridge ? "__kk_abi_test_reference" : "kk_fn_abi_probe"
-        var manifest: [String: Any] = ["formatVersion": 1, "moduleName": "VarargABI", "metadata": "metadata.bin"]
+        var manifest: [String: Any] = ["formatVersion": 2, "moduleName": "VarargABI", "metadata": "metadata.bin"]
         if current { manifest["sourceVarargStorageABI"] = "array-v1" }
         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: directory.appendingPathComponent("manifest.json"))
         let record = MetadataRecord(
@@ -159,8 +160,8 @@ struct SourceReferenceVarargArtifactABITests {
             externalLinkName: link
         )
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed([record]) : encoder.serialize([record])
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed([record])
+        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let source = reified ? "import abi.probe\nfun explicit() = probe<String>(\"x\")\nfun omitted() = probe<String>()"
             : primitive ? "import abi.probe\nfun caller() = probe(1)" : "import abi.probe\nfun caller() = probe(\"x\")"
         try withTemporaryFile(contents: source) { path in
@@ -209,7 +210,7 @@ struct SourceReferenceVarargArtifactABITests {
         let inline = directory.appendingPathComponent("inline-kir")
         try FileManager.default.createDirectory(at: inline, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        var manifest: [String: Any] = ["formatVersion": 1, "moduleName": "InlineArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
+        var manifest: [String: Any] = ["formatVersion": 2, "moduleName": "InlineArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
         if current { manifest["sourceVarargStorageABI"] = "array-v1" }
         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: directory.appendingPathComponent("manifest.json"))
         let record = MetadataRecord(
@@ -222,7 +223,7 @@ struct SourceReferenceVarargArtifactABITests {
         // The isolated artifact must supply its physical storage dependency.
         let arrayRecord = MetadataRecord(kind: .class, mangledName: "Array", fqName: "kotlin.Array",
                                          nominalTypeParameters: "T9000:i")
-        try MetadataEncoder().serialize([arrayRecord, record]).write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed([arrayRecord, record]).write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let hidden = reifiedCount * (current ? 2 : 1)
         let count = hidden + (current ? 1 : 0)
         let parameterSymbols = (0..<count).map { String(100 + $0) }.joined(separator: ",")
@@ -258,7 +259,7 @@ struct SourceReferenceVarargArtifactABITests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let primitive = family == "legacyPrimitive"
         let reifiedCount = family == "twoReified" ? 2 : 0
-        var manifest: [String: Any] = ["formatVersion": 1, "moduleName": "DefaultArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
+        var manifest: [String: Any] = ["formatVersion": 2, "moduleName": "DefaultArrayABI", "metadata": "metadata.bin", "inlineKIRDir": "inline-kir"]
         if !primitive { manifest["sourceVarargStorageABI"] = "array-v1" }
         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: directory.appendingPathComponent("manifest.json"))
         let name = memberExtension ? "abi.Host.words" : "abi.words"
@@ -280,7 +281,7 @@ struct SourceReferenceVarargArtifactABITests {
                                          nominalTypeParameters: primitive ? nil : "T9000:i")
         var records = [arrayRecord, record]
         if memberExtension { records.insert(MetadataRecord(kind: .class, mangledName: "Host", fqName: "abi.Host"), at: 0) }
-        try MetadataEncoder().serializeIndexed(records).write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed(records).write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let leading = memberExtension ? 2 : 0
         let hiddenAndMask = reifiedCount * 2 + 1
         let count = leading + 1 + hiddenAndMask

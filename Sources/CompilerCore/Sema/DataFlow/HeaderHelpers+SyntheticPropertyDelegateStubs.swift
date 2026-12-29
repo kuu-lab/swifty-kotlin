@@ -89,29 +89,11 @@ extension DataFlowSemaPhase {
 
         let stringType = types.stringType
         if !hasSourceBackedKCallable, let kPropertyInfo = symbols.symbol(kPropertySymbol) {
-            let namePropName = interner.intern("name")
-            let namePropFQ = kPropertyInfo.fqName + [namePropName]
-            if symbols.lookup(fqName: namePropFQ) == nil {
-                let namePropSymbol = defineSyntheticReflectProperty(
-                    name: namePropName, fqName: namePropFQ, owner: kPropertySymbol, symbols: symbols
-                )
-                symbols.setPropertyType(stringType, for: namePropSymbol)
-            }
-
-            let returnTypeName = interner.intern("returnType")
-            let returnTypeFQ = kPropertyInfo.fqName + [returnTypeName]
-            if symbols.lookup(fqName: returnTypeFQ) == nil {
-                let kTypeSymbol = ensureInterfaceSymbol(
-                    named: "KType", in: kotlinReflectPkg, symbols: symbols, interner: interner
-                )
-                let kTypeType = types.make(.classType(ClassType(
-                    classSymbol: kTypeSymbol, args: [], nullability: .nonNull
-                )))
-                let returnTypeSymbol = defineSyntheticReflectProperty(
-                    name: returnTypeName, fqName: returnTypeFQ, owner: kPropertySymbol, symbols: symbols
-                )
-                symbols.setPropertyType(kTypeType, for: returnTypeSymbol)
-            }
+            registerSyntheticReflectIdentityProperties(
+                ownerSymbol: kPropertySymbol, ownerFQName: kPropertyInfo.fqName,
+                kotlinReflectPkg: kotlinReflectPkg, stringType: stringType,
+                symbols: symbols, types: types, interner: interner
+            )
         }
 
         let kCallableSymbol = ensureInterfaceSymbol(
@@ -156,29 +138,11 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
 
-            let namePropName = interner.intern("name")
-            let namePropFQ = kCallableInfo.fqName + [namePropName]
-            if symbols.lookup(fqName: namePropFQ) == nil {
-                let namePropSymbol = defineSyntheticReflectProperty(
-                    name: namePropName, fqName: namePropFQ, owner: kCallableSymbol, symbols: symbols
-                )
-                symbols.setPropertyType(stringType, for: namePropSymbol)
-            }
-
-            let returnTypeName = interner.intern("returnType")
-            let returnTypeFQ = kCallableInfo.fqName + [returnTypeName]
-            if symbols.lookup(fqName: returnTypeFQ) == nil {
-                let kTypeSymbol = ensureInterfaceSymbol(
-                    named: "KType", in: kotlinReflectPkg, symbols: symbols, interner: interner
-                )
-                let kTypeType = types.make(.classType(ClassType(
-                    classSymbol: kTypeSymbol, args: [], nullability: .nonNull
-                )))
-                let returnTypeSymbol = defineSyntheticReflectProperty(
-                    name: returnTypeName, fqName: returnTypeFQ, owner: kCallableSymbol, symbols: symbols
-                )
-                symbols.setPropertyType(kTypeType, for: returnTypeSymbol)
-            }
+            registerSyntheticReflectIdentityProperties(
+                ownerSymbol: kCallableSymbol, ownerFQName: kCallableInfo.fqName,
+                kotlinReflectPkg: kotlinReflectPkg, stringType: stringType,
+                symbols: symbols, types: types, interner: interner
+            )
         }
         let kMutablePropertySymbol = ensureInterfaceSymbol(
             named: "KMutableProperty", in: kotlinReflectPkg, symbols: symbols, interner: interner
@@ -221,13 +185,6 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
             registerSyntheticKProperty0Stub(
-                kPropertySymbol: kPropertySymbol,
-                kotlinReflectPkg: kotlinReflectPkg,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-            registerSyntheticKProperty1Stub(
                 kPropertySymbol: kPropertySymbol,
                 kotlinReflectPkg: kotlinReflectPkg,
                 symbols: symbols,
@@ -1028,6 +985,40 @@ extension DataFlowSemaPhase {
         }
     }
 
+    private func registerSyntheticReflectIdentityProperties(
+        ownerSymbol: SymbolID,
+        ownerFQName: [InternedString],
+        kotlinReflectPkg: [InternedString],
+        stringType: TypeID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        let namePropName = interner.intern("name")
+        let namePropFQ = ownerFQName + [namePropName]
+        if symbols.lookup(fqName: namePropFQ) == nil {
+            let namePropSymbol = defineSyntheticReflectProperty(
+                name: namePropName, fqName: namePropFQ, owner: ownerSymbol, symbols: symbols
+            )
+            symbols.setPropertyType(stringType, for: namePropSymbol)
+        }
+
+        let returnTypeName = interner.intern("returnType")
+        let returnTypeFQ = ownerFQName + [returnTypeName]
+        if symbols.lookup(fqName: returnTypeFQ) == nil {
+            let kTypeSymbol = ensureInterfaceSymbol(
+                named: "KType", in: kotlinReflectPkg, symbols: symbols, interner: interner
+            )
+            let kTypeType = types.make(.classType(ClassType(
+                classSymbol: kTypeSymbol, args: [], nullability: .nonNull
+            )))
+            let returnTypeSymbol = defineSyntheticReflectProperty(
+                name: returnTypeName, fqName: returnTypeFQ, owner: ownerSymbol, symbols: symbols
+            )
+            symbols.setPropertyType(kTypeType, for: returnTypeSymbol)
+        }
+    }
+
     private func defineSyntheticReflectProperty(
         name: InternedString,
         fqName: [InternedString],
@@ -1054,15 +1045,9 @@ extension DataFlowSemaPhase {
         let propertyName = interner.intern(name)
         let propertyFQName = ownerFQName + [propertyName]
         guard symbols.lookup(fqName: propertyFQName) == nil else { return }
-        let propertySymbol = symbols.define(
-            kind: .property,
-            name: propertyName,
-            fqName: propertyFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+        let propertySymbol = defineSyntheticReflectProperty(
+            name: propertyName, fqName: propertyFQName, owner: ownerSymbol, symbols: symbols
         )
-        symbols.setParentSymbol(ownerSymbol, for: propertySymbol)
         symbols.setPropertyType(propertyType, for: propertySymbol)
         symbols.setExternalLinkName(externalLinkName, for: propertySymbol)
     }

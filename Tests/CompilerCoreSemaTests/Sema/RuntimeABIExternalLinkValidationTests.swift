@@ -562,7 +562,7 @@ struct RuntimeABIExternalLinkValidationTests {
         return names
     }
 
-    fileprivate struct BundledKsSymbolNameDeclaration {
+    fileprivate struct BundledKsSymbolNameDeclaration: Sendable {
         let linkName: String
         let isExternal: Bool
         let arity: Int
@@ -578,7 +578,17 @@ struct RuntimeABIExternalLinkValidationTests {
         let relativePath: String
     }
 
+    // These three checks read the same immutable checkout in a test process.
+    // Share the complete inventory or its scan error, never a partial result.
+    private static let bundledDeclarationSnapshot: Result<[BundledKsSymbolNameDeclaration], Error> = Result {
+        try RuntimeABIExternalLinkValidationTests().scanBundledKsSymbolNameDeclarations()
+    }
+
     private func collectBundledKsSymbolNameDeclarations() throws -> [BundledKsSymbolNameDeclaration] {
+        try Self.bundledDeclarationSnapshot.get()
+    }
+
+    private func scanBundledKsSymbolNameDeclarations() throws -> [BundledKsSymbolNameDeclaration] {
         let stdlibRoot = packageRoot().appendingPathComponent("Sources/CompilerCore/Stdlib")
         let fileManager = FileManager.default
         guard let enumerator = fileManager.enumerator(

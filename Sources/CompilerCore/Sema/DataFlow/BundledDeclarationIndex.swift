@@ -13,6 +13,7 @@ package struct BundledDeclarationIndex: Sendable {
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
     private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
     private let sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>]
+    private let sourceComputedMutableMemberProperties: Set<BundledMemberKey>
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
 
@@ -22,6 +23,7 @@ package struct BundledDeclarationIndex: Sendable {
         linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
         nominalFQNames: Set<[InternedString]> = [],
         sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>] = [:],
+        sourceComputedMutableMemberProperties: Set<BundledMemberKey> = [],
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
         self.keys = keys
@@ -29,6 +31,7 @@ package struct BundledDeclarationIndex: Sendable {
         self.linkedConcreteExtensions = linkedConcreteExtensions
         self.nominalFQNames = nominalFQNames
         self.sourceLinkedInterfaceProperties = sourceLinkedInterfaceProperties
+        self.sourceComputedMutableMemberProperties = sourceComputedMutableMemberProperties
         self.importedMemberIndex = importedMemberIndex
     }
 
@@ -50,8 +53,8 @@ package struct BundledDeclarationIndex: Sendable {
             || importedMemberIndex?.contains(owner: ownerFQName, name: name) == true
     }
 
-    // Unlike the legacy overlap inventory, this query does not take properties,
-    // nominal members, or synthetic List/Iterable alias rows as extension evidence.
+    // The member inventory also includes properties and nominal members; only
+    // explicit lexical top-level extension declarations are evidence here.
     func containsSourceTopLevelFunctionExtension(
         ownerFQName: [InternedString], name: InternedString, arity: Int
     ) -> Bool {
@@ -73,6 +76,10 @@ package struct BundledDeclarationIndex: Sendable {
         sourceLinkedInterfaceProperties[BundledMemberKey(ownerFQName: owner, name: name, arity: 0)] == [link]
     }
 
+    func containsSourceComputedMutableMemberProperty(ownerFQName: [InternedString], name: InternedString) -> Bool {
+        sourceComputedMutableMemberProperties.contains(BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: 0))
+    }
+
     mutating func insert(_ key: BundledMemberKey) {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
@@ -80,25 +87,30 @@ package struct BundledDeclarationIndex: Sendable {
             linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             importedMemberIndex: importedMemberIndex
         )
     }
 
     mutating func insertImportedStdlibSymbols(
         keys: Set<BundledMemberKey>,
-        interner: StringInterner,
         precomputedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
-        var merged = self.keys.union(keys)
-        Self.addListIterableAliases(to: &merged, interner: interner)
         self = BundledDeclarationIndex(
-            keys: merged,
+            keys: self.keys.union(keys),
             topLevelFunctionExtensions: topLevelFunctionExtensions,
             linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
         )
+    }
+
+    package static var precomputedMemberIndexFormatVersion: UInt32 { PrecomputedBundledMemberIndex.version }
+
+    package static func hasCurrentPrecomputedMemberIndexHeader(_ data: Data, totalByteCount: UInt64) -> Bool {
+        PrecomputedBundledMemberIndex.entryCount(in: data, totalByteCount: totalByteCount) != nil
     }
 
     package static func precomputedMemberIndexData(
@@ -131,20 +143,19 @@ package struct BundledDeclarationIndex: Sendable {
                 arity: arity
             ))
         }
-        addListIterableAliases(to: &keys, interner: interner)
         return PrecomputedBundledMemberIndex.encode(keys: keys, interner: interner)
     }
 
     static func build(ast: ASTModule, sourceManager: SourceManager, interner: StringInterner) -> BundledDeclarationIndex {
+        let propertyOwnership = buildSourcePropertyOwnership(ast: ast, sourceManager: sourceManager)
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
-        var keys = sourceKeys
-        addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
-            keys: keys,
+            keys: sourceKeys,
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager),
-            sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
+            sourceLinkedInterfaceProperties: propertyOwnership.linkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: propertyOwnership.computedMutableMemberProperties
         )
     }
 
@@ -157,26 +168,57 @@ package struct BundledDeclarationIndex: Sendable {
         includeUserSources: Bool = false
     ) -> BundledDeclarationIndex {
         let extraFiles = includeUserSources ? Set(sourceManager.fileIDs().filter { sourceManager.origin(of: $0) == .user }) : []
+        let propertyOwnership = buildSourcePropertyOwnership(ast: ast, sourceManager: sourceManager)
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
-        var keys = sourceKeys
-        addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
-            keys: keys,
+            keys: sourceKeys,
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles),
-            sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
+            sourceLinkedInterfaceProperties: propertyOwnership.linkedInterfaceProperties,
+            sourceComputedMutableMemberProperties: propertyOwnership.computedMutableMemberProperties
         )
     }
 
-    private static func buildSourceLinkedInterfaceProperties(
+    private static func buildSourcePropertyOwnership(
         ast: ASTModule, sourceManager: SourceManager
-    ) -> [BundledMemberKey: Set<String>] {
+    ) -> (linkedInterfaceProperties: [BundledMemberKey: Set<String>], computedMutableMemberProperties: Set<BundledMemberKey>) {
         let bundled = bundledFileIDs(in: sourceManager)
         var result: [BundledMemberKey: Set<String>] = [:]
+        var computed: Set<BundledMemberKey> = []
+        func collectComputedProperties(_ decl: Decl, parent: [InternedString]) {
+            let shape: (name: InternedString, properties: [DeclID])
+            switch decl {
+            case let .classDecl(value): shape = (value.name, value.memberProperties)
+            case let .interfaceDecl(value): shape = (value.name, value.memberProperties)
+            case let .objectDecl(value): shape = (value.name, value.memberProperties)
+            default: return
+            }
+            let owner = parent + [shape.name]
+            for id in shape.properties {
+                guard case let .propertyDecl(property)? = ast.arena.decl(id),
+                      property.receiverType == nil, property.isVar,
+                      property.modifiers.intersection([.private, .protected, .internal, .abstract, .expect, .external]).isEmpty,
+                      property.initializer == nil, property.delegateExpression == nil,
+                      property.delegateBody == nil, property.explicitBackingField == nil,
+                      let getter = property.getter, getter.body != .unit,
+                      let setter = property.setter, setter.body != .unit,
+                      (getter.visibility ?? .public) == .public,
+                      (setter.visibility ?? .public) == .public
+                else { continue }
+                computed.insert(BundledMemberKey(ownerFQName: owner, name: property.name, arity: 0))
+            }
+            for nested in decl.nestedNominalDecls {
+                if let child = ast.arena.decl(nested) {
+                    collectComputedProperties(child, parent: owner)
+                }
+            }
+        }
         for file in ast.sortedFiles where bundled.contains(file.fileID) {
             for id in file.topLevelDecls {
-                guard case let .interfaceDecl(interface)? = ast.arena.decl(id) else { continue }
+                guard let decl = ast.arena.decl(id) else { continue }
+                collectComputedProperties(decl, parent: file.packageFQName)
+                guard case let .interfaceDecl(interface) = decl else { continue }
                 let owner = file.packageFQName + [interface.name]
                 for propertyID in interface.memberProperties {
                     guard case let .propertyDecl(property)? = ast.arena.decl(propertyID),
@@ -198,7 +240,7 @@ package struct BundledDeclarationIndex: Sendable {
                 }
             }
         }
-        return result
+        return (result, computed)
     }
 
     static func build(sourceManager: SourceManager, symbols: SymbolTable, types: TypeSystem) -> BundledDeclarationIndex {
@@ -1115,78 +1157,6 @@ package struct BundledDeclarationIndex: Sendable {
 
     private static func bundledFileIDs(in sourceManager: SourceManager) -> Set<FileID> {
         Set(sourceManager.fileIDs().filter { sourceManager.origin(of: $0)?.isBundledStdlib == true })
-    }
-
-    private static func addListIterableAliases(to keys: inout Set<BundledMemberKey>, interner: StringInterner) {
-        let kotlin = interner.intern("kotlin")
-        let collections = interner.intern("collections")
-        let listOwnerFQName = [kotlin, collections, interner.intern("List")]
-        let iterableOwnerFQName = [kotlin, collections, interner.intern("Iterable")]
-        // Aliasing List member implementations to Iterable suppresses synthetic
-        // Iterable stubs. List zero-arg accessors (any/none/count/first/last/single/singleOrNull)
-        // require a concrete Collection with a size/indices contract; they cannot
-        // be served by the List source for an Iterable receiver.
-        // `iterator` is likewise non-aliased: Iterable.iterator is itself a
-        // declared member (the retained `kk_iterable_iterator` stub carries a
-        // lazy, thrown-channel contract — KSP-998) rather than a default impl
-        // that List's source declaration can stand in for.
-        let nonAliasedZeroArgNames = Set([
-            interner.intern("any"),
-            interner.intern("none"),
-            interner.intern("count"),
-            interner.intern("first"),
-            interner.intern("iterator"),
-            interner.intern("last"),
-            interner.intern("single"),
-            interner.intern("singleOrNull"),
-        ])
-        // ListAggregateHOF.kt's fold/reduce/scan family (Sources/CompilerCore/
-        // Stdlib/kotlin/collections/ListAggregateHOF.kt) is implemented with
-        // `size`/`this[i]` indexed access, which only List supports. Keep these
-        // List declarations unaliased so List receivers select the specialized
-        // source implementation instead of the generic Iterable declaration.
-        // Iterable reduce/reduceIndexed/reduceRight* declarations are now
-        // source-backed in Iterables.kt; no synthetic member is needed for the
-        // plain Iterable receiver. The remaining names here (foldRight and
-        // friends, scan/runningFold/...) use the bundled Sequence source body
-        // when the collection-flow fallback explicitly permits an Iterable receiver.
-        let nonAliasedIndexedAccessNames = Set([
-            interner.intern("fold"),
-            interner.intern("foldIndexed"),
-            interner.intern("foldRight"),
-            interner.intern("foldRightIndexed"),
-            interner.intern("reduce"),
-            interner.intern("reduceIndexed"),
-            interner.intern("reduceOrNull"),
-            interner.intern("reduceIndexedOrNull"),
-            interner.intern("reduceRight"),
-            interner.intern("reduceRightIndexed"),
-            interner.intern("reduceRightOrNull"),
-            interner.intern("reduceRightIndexedOrNull"),
-            interner.intern("scan"),
-            interner.intern("scanIndexed"),
-            interner.intern("runningFold"),
-            interner.intern("runningFoldIndexed"),
-            interner.intern("runningReduce"),
-            interner.intern("runningReduceIndexed"),
-        ])
-
-        let listKeys = keys.filter { $0.ownerFQName == listOwnerFQName }
-        for key in listKeys {
-            if key.arity == 0, nonAliasedZeroArgNames.contains(key.name) {
-                continue
-            }
-            if nonAliasedIndexedAccessNames.contains(key.name) {
-                continue
-            }
-            keys.insert(
-                BundledMemberKey(
-                    ownerFQName: iterableOwnerFQName,
-                    name: key.name,
-                    arity: key.arity
-                )
-            )
-        }
     }
 
     private static func collectBundledTopLevelDecl(

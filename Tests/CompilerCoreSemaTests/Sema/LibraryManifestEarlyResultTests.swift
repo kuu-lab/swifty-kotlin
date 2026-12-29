@@ -66,7 +66,7 @@ extension LibraryMetadataManifestValidationTests {
         try fm.createDirectory(at: dir.appendingPathComponent("inline"), withIntermediateDirectories: false)
         let target = TargetTriple.hostDefault()
         var fields: [String: Any] = [
-            "formatVersion": 1, "moduleName": "Paths",
+            "formatVersion": 2, "moduleName": "Paths",
             "kotlinLanguageVersion": "2.4.20", "compilerVersion": "0.1.0",
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
         ]

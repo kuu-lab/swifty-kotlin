@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct SerializationExceptionsTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -28,8 +27,7 @@ struct SerializationExceptionsTests {
             stdlibLibraryPath: try testStdlibArtifactPath(),
             allowDefaultStdlibLibrary: true
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: options, executable: output)
         #expect(result.exitCode == 0)
         #expect(result.stdout == (try fixture("expected")))
     }

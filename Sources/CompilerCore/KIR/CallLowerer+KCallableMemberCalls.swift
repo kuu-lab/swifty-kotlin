@@ -223,52 +223,6 @@ extension CallLowerer {
         )
     }
 
-    private static let kParameterMemberMap: [String: String] = [
-        "index": "__kk_kparameter_get_index",
-        "type": "__kk_kparameter_get_type",
-        "isOptional": "__kk_kparameter_is_optional",
-        "isVararg": "__kk_kparameter_is_vararg",
-        "kind": "__kk_kparameter_get_kind",
-    ]
-
-    func tryLowerKParameterMemberAccess(
-        _ exprID: ExprID,
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        let calleeStr = interner.resolve(calleeName)
-        guard let runtimeFunc = Self.kParameterMemberMap[calleeStr] else { return nil }
-
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        // Ordinary properties on a user class named KParameter are not
-        // reflective parameter metadata. Require the selected declaration
-        // to belong to the Kotlin reflection interface.
-        let parameterOwner = ["kotlin", "reflect", "KParameter"].map(interner.intern)
-        guard let (_, receiverSymbol) = resolveClassTypeSymbol(
-                  sema.types.makeNonNullable(receiverType), sema: sema
-              ),
-              receiverSymbol.fqName == parameterOwner,
-              let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
-              sema.symbols.symbol(propertySymbol)?.fqName == parameterOwner + [calleeName]
-        else { return nil }
-
-        return lowerReflectiveMemberRead(
-            exprID,
-            receiverExpr: receiverExpr,
-            runtimeCallee: runtimeFunc,
-            fallbackType: sema.types.anyType,
-            ast: ast, sema: sema, arena: arena, interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-    }
-
     func tryLowerKFunctionCallInvocation(
         _ exprID: ExprID,
         receiverExpr: ExprID,

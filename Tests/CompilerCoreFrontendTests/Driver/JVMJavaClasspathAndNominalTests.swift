@@ -4,6 +4,20 @@ import Testing
 
 struct JVMJDKImportSelectionTests {
     @Test
+    func jdkExtractionUsesUserOriginNotVirtualFileName() {
+        let sources = SourceManager()
+        _ = sources.addFile(path: "<kswiftk-jvm>/Authored.kt",
+            contents: Data("import kotlin.io.Path".utf8), origin: .user)
+        _ = sources.addFile(path: "RenamedBundled.kt",
+            contents: Data("import java.time.*".utf8), origin: .residualStdlib)
+        let actual = JVMJDKClasspath.extractionPlan(for: sources)
+        let expected = JVMJDKClasspath.extractionPlan(for: ["import kotlin.io.Path"])
+        #expect(actual.patterns == expected.patterns)
+        #expect(actual.requiredLazyClassNames == expected.requiredLazyClassNames)
+        #expect(actual.requiredLazyClassNames.contains("java/nio/file/Path"))
+    }
+
+    @Test
     func preservesDefaultExtractionWithoutReferences() {
         let plan = JVMJDKClasspath.extractionPlan(for: ["fun main() { println(1) }"])
         #expect(plan.patterns == [
@@ -38,7 +52,12 @@ struct JVMJDKImportSelectionTests {
         let imports = try #require(result.context.jvmImports)
         let marker = try #require(imports.classes["java/util/RandomAccess"])
         #expect(marker.isInterface)
-        #expect(result.context.sourceManager.fileID(forPath: "<kswiftk-jvm-import>/java/util/RandomAccess.kt") != nil)
+        let markerFiles = imports.declarationFiles.filter {
+            imports.sourceClasses[$0]?.name == "java/util/RandomAccess"
+        }
+        #expect(markerFiles.count == 1)
+        #expect(imports.classpathStubFiles == imports.declarationFiles)
+        #expect(imports.classpathStubFiles.isDisjoint(with: result.context.jvmJDKPlatformDeclarationFiles))
         #expect(result.context.jvmProgram != nil)
     }
 

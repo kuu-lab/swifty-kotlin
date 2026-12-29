@@ -1,3 +1,5 @@
+//@ file ArraySearchHOF UByte UShort UInt ULong
+//@ header
 package kotlin.collections
 
 import kotlin.internal.__valuesEqual
@@ -206,38 +208,9 @@ public inline fun <T, R : Any> Array<out T>.firstNotNullOf(transform: (T) -> R?)
 
 public fun <T> Array<out T>.count(): Int = this.size
 
+//@ body
 @ExperimentalUnsignedTypes
-public operator fun UByteArray.contains(element: UByte): Boolean {
-    var index = 0
-    while (index < size) {
-        if (this[index] == element) return true
-        index++
-    }
-    return false
-}
-
-@ExperimentalUnsignedTypes
-public operator fun UShortArray.contains(element: UShort): Boolean {
-    var index = 0
-    while (index < size) {
-        if (this[index] == element) return true
-        index++
-    }
-    return false
-}
-
-@ExperimentalUnsignedTypes
-public operator fun UIntArray.contains(element: UInt): Boolean {
-    var index = 0
-    while (index < size) {
-        if (this[index] == element) return true
-        index++
-    }
-    return false
-}
-
-@ExperimentalUnsignedTypes
-public operator fun ULongArray.contains(element: ULong): Boolean {
+public operator fun {{T}}Array.contains(element: {{T}}): Boolean {
     var index = 0
     while (index < size) {
         if (this[index] == element) return true

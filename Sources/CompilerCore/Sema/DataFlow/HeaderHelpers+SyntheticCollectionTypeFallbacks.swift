@@ -42,10 +42,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
-        iterableInterfaceSymbol: SymbolID,
-        bundledIndex: BundledDeclarationIndex = .empty,
-        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
-        skipStats: SyntheticStubSkipStatsCollector? = nil
+        iterableInterfaceSymbol: SymbolID
     ) -> SymbolID {
         let collectionName = interner.intern("Collection")
         let collectionFQName = kotlinCollectionsPkg + [collectionName]
@@ -83,27 +80,11 @@ extension DataFlowSemaPhase {
             parameterTypes: [TypeID],
             returnType: TypeID,
             flags: SymbolFlags,
-            externalLinkName: String? = nil,
-            isTopLevelExtensionFallback: Bool = false
+            externalLinkName: String? = nil
         ) {
             let memberName = interner.intern(name)
             let memberFQName = collectionFQName + [memberName]
-            // Native interface placeholders are never displaced by a same-shaped
-            // extension (e.g. containsAll). Only compatibility rows opt in.
-            let key = BundledMemberKey(ownerFQName: collectionFQName, name: memberName, arity: parameterTypes.count)
-            if isTopLevelExtensionFallback && (
-                bundledIndex.containsSourceTopLevelFunctionExtension(
-                    ownerFQName: key.ownerFQName, name: key.name, arity: key.arity
-                ) || importedStdlibTopLevelFunctionExtension?(key) == true
-            ) {
-                skipStats?.recordSkip(
-                    ownerFQName: collectionFQName,
-                    name: memberName,
-                    arity: parameterTypes.count,
-                    interner: interner
-                )
-                return
-            }
+            // Native interface members are not displaced by same-shaped extensions.
             guard symbols.lookup(fqName: memberFQName) == nil else { return }
             let memberSymbol = symbols.define(
                 kind: .function,
@@ -174,8 +155,7 @@ extension DataFlowSemaPhase {
         // vtable/itable"). Setting externalLinkName makes
         // CallLowerer+MemberCallDefaultsAndResolution.tryEmitVirtualDispatch
         // skip virtual dispatch and call the (already receiver-type-agnostic)
-        // kk_op_contains directly instead, exactly like the random/
-        // randomOrNull/last members below.
+        // kk_op_contains directly instead.
         defineCollectionFunctionMember(
             name: "contains",
             parameterTypes: [typeParamType],
@@ -211,24 +191,6 @@ extension DataFlowSemaPhase {
             returnType: types.booleanType,
             flags: [.synthetic],
             externalLinkName: "__kk_collection_containsAll"
-        )
-
-        defineCollectionFunctionMember(
-            name: "random",
-            parameterTypes: [],
-            returnType: typeParamType,
-            flags: [.synthetic],
-            externalLinkName: "kk_list_random",
-            isTopLevelExtensionFallback: true
-        )
-
-        defineCollectionFunctionMember(
-            name: "randomOrNull",
-            parameterTypes: [],
-            returnType: types.makeNullable(typeParamType),
-            flags: [.synthetic],
-            externalLinkName: "kk_list_randomOrNull",
-            isTopLevelExtensionFallback: true
         )
 
         return collectionInterfaceSymbol

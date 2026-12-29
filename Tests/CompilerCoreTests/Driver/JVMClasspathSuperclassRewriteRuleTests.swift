@@ -14,6 +14,26 @@ struct JVMClasspathSuperclassRewriteRuleTests {
         #expect(JVMFrameworkClasspathExposureRules.superclassRewrites == [WorkManagerJVMCapabilities.superclassRewrite])
     }
 
+    @Test func boundedOwnerResultRulesRetainExactClassfileContract() {
+        let legacy: any CompilerPlugin = LegacyPlugin()
+        #expect(legacy.jvmClasspathOwnerResultRules.isEmpty)
+        #expect(CompilerPluginRegistry.builtins.allSatisfy { $0.jvmClasspathOwnerResultRules.isEmpty })
+        #expect(JVMFrameworkClasspathExposureRules.ownerResultRules == [WorkManagerJVMCapabilities.ownerResult])
+        let owner = "androidx/work/WorkRequest$Builder"
+        let cases: [(String?, String?)] = [
+            (nil, nil), ("", nil), ("()TB;", "B"), ("(Ljava/lang/Object;)TW;", "W"),
+            ("<T:Ljava/lang/Object;>(TT;)TB;", "B"), ("()TX;", nil),
+            ("(TB;)Ljava/lang/Object;", nil), ("()TB;^Ljava/lang/Exception;", nil),
+            ("()TBB;", nil), ("TB;", nil), ("()Tw;", nil), ("()TW", nil),
+        ]
+        for actualOwner in [owner, "other/Builder", "androidx/work/OneTimeWorkRequest$Builder"] {
+            for (signature, expected) in cases {
+                #expect(JVMFrameworkClasspathExposureRules.ownerResultParameter(owner: actualOwner, signature: signature)
+                        == (actualOwner == owner ? expected : nil))
+            }
+        }
+    }
+
     @Test func exactSignatureFragmentRetainsOldSuperclassDecision() {
         let index = JVMClasspathIndex()
         let parent = "androidx/work/WorkRequest$Builder"

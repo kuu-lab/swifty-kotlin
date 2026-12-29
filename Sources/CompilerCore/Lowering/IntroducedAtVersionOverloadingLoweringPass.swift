@@ -473,10 +473,14 @@ private struct ComparableVersion: Comparable, Equatable {
     }
 
     private let source: String
-    private let tokens: [Token]
 
     init(_ source: String) {
         self.source = source
+    }
+
+    // Compute host tokens only for the Unicode/bridge-unavailable path.
+    // Successful Lean comparisons never need this duplicate parsing.
+    private var tokens: [Token] {
         var parsed: [Token] = []
         var current = ""
         var currentIsNumber: Bool?
@@ -506,7 +510,7 @@ private struct ComparableVersion: Comparable, Equatable {
             }
         }
         appendCurrent()
-        tokens = parsed
+        return parsed
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {

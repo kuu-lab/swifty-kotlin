@@ -53,6 +53,7 @@ struct CompileExpectationTests {
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "compilerVersion": CompilerBuildInfo.version,
             "metadata": "metadata.bin",
+            "bundledMemberIndex": "bundled-members.bin",
             "inlineKIRDir": "inline-kir",
             "objects": ["stdlib.o"],
         ]
@@ -62,6 +63,8 @@ struct CompileExpectationTests {
             arity: 0, typeSignature: "F0<I>"
         )
         try MetadataEncoder().serializeCompactIndexed([record]).write(to: artifact.appendingPathComponent("metadata.bin"))
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: [record], interner: StringInterner())
+            .write(to: artifact.appendingPathComponent("bundled-members.bin"))
 
         let context = try semaContext(
             from: "import fixture.importedAnswer\nfun answer(): Int = importedAnswer()",

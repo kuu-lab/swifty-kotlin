@@ -33,12 +33,7 @@ struct CodegenBackendExitProcessTests {
                 stdlibLibraryPath: stdlibLibraryPath,
                 allowDefaultStdlibLibrary: false
             )
-            let ctx = CompilationContext(
-                options: options,
-                sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(),
-                interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)

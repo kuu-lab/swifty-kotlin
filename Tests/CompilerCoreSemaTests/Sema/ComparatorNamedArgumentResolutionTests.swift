@@ -90,6 +90,61 @@ struct ComparatorNamedArgumentResolutionTests {
         #expect(count == 8)
     }
 
+    @Test(arguments: [
+        ("thenBy", "fun probe(c: Comparator<Int>, wrong: (String) -> Int): Comparator<Int> = c.thenBy(wrong)"),
+        ("thenByDescending", "fun probe(c: Comparator<Int>, wrong: (String) -> Int): Comparator<Int> = c.thenByDescending(wrong)"),
+        ("thenComparator", "fun probe(c: Comparator<Int>, wrong: (String, String) -> Int): Comparator<Int> = c.thenComparator(wrong)"),
+        ("thenDescending", "fun probe(c: Comparator<Int>, wrong: (String, String) -> Int): Comparator<Int> = c.thenDescending(wrong)"),
+        ("thenBy", "fun probe(c: Comparator<Int>, keys: Comparator<String>, wrong: (Int) -> Int): Comparator<Int> = c.thenBy(keys, wrong)"),
+        ("thenByDescending", "fun probe(c: Comparator<Int>, keys: Comparator<String>, wrong: (Int) -> Int): Comparator<Int> = c.thenByDescending(keys, wrong)"),
+    ], [false, true])
+    func positionalComparisonCallbacksValidateDeclaredParameterTypes(
+        example: (name: String, source: String), aliased: Bool
+    ) throws {
+        let source = aliased
+            ? "import kotlin.comparisons.\(example.name) as ordinary\n" + example.source.replacingOccurrences(of: ".\(example.name)(", with: ".ordinary(")
+            : example.source
+        let ctx = context(source)
+        try? runSema(ctx)
+        let errors = ctx.errorDiagnostics
+        #expect(!errors.isEmpty)
+        #expect(errors.allSatisfy { diagnostic in
+            guard let range = diagnostic.primaryRange else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user
+                && ctx.sourceManager.lineColumn(of: range.start).line == (aliased ? 2 : 1)
+                && (diagnostic.code.hasPrefix("KSWIFTK-SEMA-") || diagnostic.code.hasPrefix("KSWIFTK-TYPE-"))
+        })
+    }
+
+    @Test
+    func positionalCompositionPreservesLexicallyScopedExtension() throws {
+        let ctx = context("""
+            fun Comparator<Int>.thenBy(selector: (Int) -> Int): String = "local"
+            fun Comparator<Int>.thenComparator(comparison: (Int, Int) -> Int): String = "local"
+            fun selector(c: Comparator<Int>): String = c.thenBy { it }
+            fun comparison(c: Comparator<Int>): String = c.thenComparator { x, y -> x-y }
+            """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var seen = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, callee, _, _, range) = expression,
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ["thenBy", "thenComparator"].contains(ctx.interner.resolve(callee))
+            else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [callee])
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+            seen += 1
+        }
+        #expect(seen == 2)
+    }
+
     @Test func comparisonCallbacksRejectUnknownNamedArguments() throws {
         let ctx = context("""
             fun a(c: Comparator<Int>) = c.thenComparator(bogus = { x, y -> 0 })

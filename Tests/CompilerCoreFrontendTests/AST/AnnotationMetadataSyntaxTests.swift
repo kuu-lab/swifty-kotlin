@@ -332,8 +332,8 @@ struct AnnotationStringMetadataTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func sourceAnnotationsSurviveMetadataExportAndLibraryImport(indexed: Bool) throws {
+    @Test
+    func sourceAnnotationsSurviveMetadataExportAndLibraryImport() throws {
         let declarations = Self.literals.enumerated().map { index, literal in
             "@Marker(message = \(literal.0)) class Subject\(index)"
         }.joined(separator: "\n")
@@ -378,11 +378,11 @@ struct AnnotationStringMetadataTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":1,"moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
+        try #"{"formatVersion":2,"moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
             to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
         )
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try encoder.serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() {}") { path in
             let consumer = makeCompilationContext(inputs: [path], moduleName: "Consumer", searchPaths: [directory.path], includeStdlib: false)
             try runSema(consumer)

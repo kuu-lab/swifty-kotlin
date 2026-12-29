@@ -236,16 +236,13 @@ extension CallTypeChecker {
             return sema.types.stringType
         }
 
-        let destinationCollectionReturningMembers = knownNames.destinationCollectionReturningMembers
-        if destinationCollectionReturningMembers.contains(memberName),
+        if memberName == knownNames.toCollection,
            let firstArg = args.first
         {
             return sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType
         }
 
-        if memberName == knownNames.elementAtOrNull
-            || isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull)
-        {
+        if isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull) {
             return sema.types.makeNullable(receiverElementType)
         }
 
@@ -524,18 +521,10 @@ extension CallTypeChecker {
             return (argumentIndex: index(), expectedType: expectedType)
         }
 
-        let boolOneParamMembers = knownNames.boolOneParamMembers
-        let oneParamMembers = knownNames.oneParamMembers
-        if oneParamMembers.contains(memberName), argCount == 1 {
-            let lambdaReturnType = boolOneParamMembers.contains(memberName)
-                ? sema.types.make(.primitive(.boolean, .nonNull))
-                : memberName == knownNames.sumOf
-                ? sema.types.intType
-                : memberName == knownNames.sortedBy || memberName == knownNames.sortedByDescending
-                ? sema.types.nullableAnyType
-                : memberName == knownNames.sortBy || memberName == knownNames.sortByDescending
-                ? sema.types.nullableAnyType
-                : sema.types.anyType
+        if knownNames.oneParamMembers.contains(memberName), argCount == 1 {
+            let lambdaReturnType = memberName == knownNames.count
+                ? sema.types.booleanType
+                : sema.types.nullableAnyType
             return lambdaExpectation(at: 0, params: [receiverElementType], returns: lambdaReturnType)
         }
 

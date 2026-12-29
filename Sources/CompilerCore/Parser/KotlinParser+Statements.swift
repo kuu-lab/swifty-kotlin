@@ -234,19 +234,21 @@ extension KotlinParser {
         _ = consumeToken(into: &children, range: &range)
 
         let hasSubject = stream.peek().kind == .symbol(.lParen)
+        var subjectCompleted = true
         if hasSubject {
-            let subjectGroup = parseBalancedGroup(
+            let (subjectGroup, completed) = parseBalancedGroupWithCompletion(
                 opening: .lParen, closing: .rParen, allowsWhenSubjectVariable: true
             )
             children.append(.node(subjectGroup))
             range.append(arena.node(subjectGroup).range)
+            subjectCompleted = completed
         }
 
         if case .symbol(.lBrace) = stream.peek().kind {
             let body = parseWhenBody(inBlock: inBlock)
             children.append(.node(body))
             range.append(arena.node(body).range)
-        } else if !hasSubject {
+        } else if subjectCompleted {
             let next = stream.peek()
             if next.kind == .eof || (inBlock && next.kind == .symbol(.rBrace)) {
                 diagnostics.error(
@@ -739,9 +741,7 @@ extension KotlinParser {
             .whenExpr
         case .keyword(.try):
             .tryExpr
-        case .identifier, .backtickedIdentifier:
-            .callExpr
-        case .softKeyword:
+        case .identifier, .backtickedIdentifier, .softKeyword:
             .callExpr
         default:
             .statement

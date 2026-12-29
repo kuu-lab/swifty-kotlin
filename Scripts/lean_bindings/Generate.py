@@ -104,7 +104,7 @@ def mask_swift_comments(source):
     return "".join(parts)
 
 
-def parse_swift_enum_cases(source, name, max_value=255):
+def swift_enum_case_lines(source, name):
     source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
@@ -134,6 +134,11 @@ def parse_swift_enum_cases(source, name, max_value=255):
                 depth += 1
             elif character == "}":
                 depth -= 1
+    return case_lines
+
+
+def parse_swift_enum_cases(source, name, max_value=255):
+    case_lines = swift_enum_case_lines(source, name)
     cases = []
     next_value = 0
     for line in case_lines:
@@ -155,35 +160,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
 
 
 def parse_swift_enum_case_names(source, name):
-    source = mask_swift_comments(source)
-    declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
-    if declaration is None:
-        raise ValueError(f"missing Swift enum {name}")
-    opening = source.find("{", declaration.start())
-    depth = 0
-    closing = None
-    for index in range(opening, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                closing = index
-                break
-    if closing is None:
-        raise ValueError(f"unterminated Swift enum {name}")
-    body = source[opening + 1:closing]
-    case_lines = []
-    depth = 0
-    for line in body.splitlines():
-        code = line
-        if depth == 0 and re.match(r"\s*case\b", code):
-            case_lines.append(code.strip()[len("case"):])
-        for character in code:
-            if character == "{":
-                depth += 1
-            elif character == "}":
-                depth -= 1
+    case_lines = [code.strip()[len("case"):] for code in swift_enum_case_lines(source, name)]
     names = []
     for line in case_lines:
         member_start = 0
@@ -296,6 +273,15 @@ def swift_case(name):
     return f"`{name}`" if name in {"class", "public", "private", "internal"} else name
 
 
+def swift_enum_return_property(type_name, property_name, return_type, cases, default=None):
+    lines = [f"extension {type_name} {{", f"    var {property_name}: {return_type} {{", "        switch self {"]
+    lines.extend(f"        case .{swift_case(name)}: return {value}" for name, value in cases)
+    if default is not None:
+        lines.append(f"        default: return {default}")
+    lines += ["        }", "    }", "}"]
+    return lines
+
+
 def generate_enum_codes(
     symbol_kind_source, visibility_source, primitive_type_source, native_name_source, annotation_source,
     parser_source, annotation_member_type_source, jvm_value_type_source, binary_op_source, out
@@ -369,32 +355,19 @@ def generate_enum_codes(
     for prefix, cases, type_name, ordinal_type in generated_swift_enums:
         for name, value in cases:
             lean.append(f"def {lean_constant(prefix, name)} : Nat := {value}")
-        swift += [f"extension {type_name} {{", f"    var transportOrdinal: {ordinal_type} {{", "        switch self {"]
-        swift.extend(f"        case .{swift_case(name)}: return {value}" for name, value in cases)
-        swift += ["        }", "    }", "}"]
+        swift.extend(swift_enum_return_property(type_name, "transportOrdinal", ordinal_type, cases))
         if type_name == "Nullability":
             swift += ["extension Nullability {", "    static func fromTransportOrdinal(_ ordinal: UInt8) -> Nullability? {", "        switch ordinal {"]
             swift.extend(f"        case {value}: .{name}" for name, value in cases)
             swift += ["        default: nil", "        }", "    }", "}"]
 
-    swift += ["extension SymbolKind {", "    var nativeNameManglingCodeByteCount: Int {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {len(NATIVE_NAME_SYMBOL_CODES[name].encode('utf-8'))}"
-        for name, _ in symbol_kinds
-    )
-    swift += ["        }", "    }", "}"]
-    swift += ["extension Visibility {", "    var kCallableOrdinal: Int {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {KCALLABLE_VISIBILITY_CODES[name]}"
-        for name, _ in visibilities
-    )
-    swift += ["        }", "    }", "}"]
-    swift += ["extension SymbolKind {", "    var annotationNodeSymbolKindCode: UInt64 {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {value}"
-        for name, value in annotation_symbol_kinds if name != "other"
-    )
-    swift += [f"        default: return {annotation_other_code}", "        }", "    }", "}"]
+    swift.extend(swift_enum_return_property("SymbolKind", "nativeNameManglingCodeByteCount", "Int",
+        ((name, len(NATIVE_NAME_SYMBOL_CODES[name].encode('utf-8'))) for name, _ in symbol_kinds)))
+    swift.extend(swift_enum_return_property("Visibility", "kCallableOrdinal", "Int",
+        ((name, KCALLABLE_VISIBILITY_CODES[name]) for name, _ in visibilities)))
+    swift.extend(swift_enum_return_property("SymbolKind", "annotationNodeSymbolKindCode", "UInt64",
+        ((name, value) for name, value in annotation_symbol_kinds if name != "other"),
+        default=annotation_other_code))
     scope_owner_codes = {
         "package": 0, "class": 1, "interface": 1, "object": 1, "enumClass": 1,
         "annotationClass": 1, "typeAlias": 2, "function": 0, "constructor": 0,
@@ -403,11 +376,8 @@ def generate_enum_codes(
     }
     if symbol_names != set(scope_owner_codes):
         raise ValueError("type-annotation owner-code table must cover every SymbolKind case exactly once")
-    swift += ["extension SymbolKind {", "    var typeAnnotationScopeOwnerCode: UInt64 {", "        switch self {"]
-    swift.extend(
-        f"        case .{swift_case(name)}: return {scope_owner_codes[name]}" for name, _ in symbol_kinds
-    )
-    swift += ["        }", "    }", "}"]
+    swift.extend(swift_enum_return_property("SymbolKind", "typeAnnotationScopeOwnerCode", "UInt64",
+        ((name, scope_owner_codes[name]) for name, _ in symbol_kinds)))
     for name, symbol in (("other", "package"), ("nominal", "class"), ("typeAlias", "typeAlias")):
         code = scope_owner_codes[symbol]
         lean.append(f"def {lean_constant('typeAnnotationScopeOwner', name)} : Nat := {code}")

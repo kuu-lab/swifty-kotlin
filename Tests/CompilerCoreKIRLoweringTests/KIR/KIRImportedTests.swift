@@ -468,16 +468,23 @@ struct ImportedMemberSetterRoutingTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let manifest = """
-        {"formatVersion":1,"moduleName":"SetterFixture","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"SetterFixture","metadata":"metadata.bin"}
         """
-        let metadata = """
-        symbols=3
-        class _ fq=fixture.Box schema=v1 fields=2 layoutWords=2 fieldOffsets=fixture.Box.value@0,fixture.Box.plain@1
-        property _ fq=fixture.Box.value schema=v1 sig=I mutable=1 setterLink=fixture_box_value_set
-        property _ fq=fixture.Box.plain schema=v1 sig=I mutable=1
-        """
+        let records = [
+            MetadataRecord(
+                kind: .class, mangledName: "_", fqName: "fixture.Box",
+                declaredFieldCount: 2, declaredInstanceSizeWords: 2,
+                fieldOffsets: "fixture.Box.value@0,fixture.Box.plain@1"
+            ),
+            MetadataRecord(
+                kind: .property, mangledName: "_", fqName: "fixture.Box.value",
+                typeSignature: "I", propertySetterExternalLinkName: "fixture_box_value_set", isMutable: true
+            ),
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "fixture.Box.plain", typeSignature: "I", isMutable: true),
+        ]
         try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         let source = """
         fun fixture.Box.bare() {
             value = 1

@@ -2,7 +2,7 @@
 # Static filter arguments obey the existing 64-KiB per-argument budget.
 set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-python3 - "$script_dir" "${1:-}" <<'PY'
+python3 - "$script_dir" <<'PY'
 import json
 import os
 from pathlib import Path
@@ -58,12 +58,6 @@ RUNNER
         assert found == sorted(names), (len(found), len(names))
         return [len(args[args.index("--filter") + 1].encode()) + 1 for args in calls]
     long_names = [f"Suite{i:03d}" + "a" * 500 for i in range(300)]
-    if len(sys.argv) > 2 and sys.argv[2] == "old-witness":
-        source(long_names)
-        result, calls = run()
-        assert result.returncode == 126 and not calls and "Argument list too long" in result.stderr
-        print("Old static long filter fails with actual E2BIG")
-        sys.exit(0)
     # 153k original filter; actual real Bash exec now works in bounded chunks.
     assert len(check(long_names)) > 1
     assert len(check(long_names, serial=True)) == 6

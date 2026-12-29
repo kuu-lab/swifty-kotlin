@@ -5,8 +5,7 @@ import Testing
 @Suite(.serialized)
 struct CallableReferenceExplicitInvokeExecutionTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture() throws -> String {

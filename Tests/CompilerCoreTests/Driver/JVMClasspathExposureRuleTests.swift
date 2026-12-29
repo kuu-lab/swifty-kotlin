@@ -85,4 +85,36 @@ struct JVMClasspathExposureRuleTests {
         #expect(!index.isExcludedByFrameworkClasspathRules(keyed))
         #expect(!LegacyPlugin().excludesJVMClasspathMethod(keyed, hasKotlinMetadata: true))
     }
+
+    @Test func metroExclusionsPreserveStaticMarkersWithoutKotlinMetadataRequirement() {
+        for marker in [JVMMetro.implementation, JVMMetro.provider, JVMMetro.graph, "Lother/Marker;"] {
+            var info = JVMClassInfo(name: "test/Generated", flags: 1, superclass: nil, interfaces: [], methods: [])
+            info.annotations = [JVMAnnotation(descriptor: marker)]
+            #expect(JVMFrameworkClasspathExposureRules.excludesClasspathClass(info)
+                == (marker == JVMMetro.implementation || marker == JVMMetro.provider))
+            #expect(!LegacyPlugin().excludesJVMClasspathClass(info))
+        }
+        let index = JVMClasspathIndex()
+        for metadata in [false, true] {
+            for owner in [JVMMetro.facade, "test/Other"] {
+                var info = JVMClassInfo(name: owner, flags: 1, superclass: nil, interfaces: [], methods: [])
+                info.hasKotlinMetadata = metadata
+                index.classes[owner] = info
+                for name in ["createGraph", "createGraphFactory", "other"] {
+                    for isStatic in [false, true] {
+                        for isSynthetic in [false, true] {
+                            for invokeMarker in [false, true] {
+                                var method = JVMForeignMethod(owner: owner, name: name, descriptor: "()V",
+                                    parameters: [], result: .unit, isStatic: isStatic, isInterface: false, isAbstract: false)
+                                method.isSynthetic = isSynthetic
+                                if invokeMarker { method.annotations = [JVMAnnotation(descriptor: JVMMetro.invoke)] }
+                                let facadeEntry = owner == JVMMetro.facade && name != "other" && isSynthetic
+                                #expect(index.isExcludedByFrameworkClasspathRules(method) == (isStatic && (facadeEntry || invokeMarker)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

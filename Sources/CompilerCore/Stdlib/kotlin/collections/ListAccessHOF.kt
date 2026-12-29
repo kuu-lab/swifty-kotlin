@@ -35,15 +35,8 @@ public inline fun <T> List<T>.elementAtOrElse(index: Int, defaultValue: (Int) ->
     return defaultValue(index)
 }
 
-// List-specific random()/randomOrNull() overrides. Collection<T>'s versions in
-// Collections.kt were unreachable for List receivers because a member function
-// always wins over an extension with the same name, and List used to declare
-// these as synthetic members (HeaderHelpers+SyntheticListAggregateMembers.swift,
-// deleted by this migration). This override uses direct indexed access instead
-// of the linear scan Collection<T> needs. kk_list_random/kk_list_randomOrNull
-// stay in place as the Collection-interface fallback for --no-stdlib/precompiled
-// -metadata builds that have no bundled Kotlin source to resolve against (see
-// HeaderHelpers+SyntheticCollectionTypeFallbacks.swift).
+// List-specific overloads use direct indexed access instead of the linear scan
+// needed by Collection<T>. Both are ordinary source-owned extensions.
 
 @SinceKotlin("1.3")
 @kotlin.internal.InlineOnly

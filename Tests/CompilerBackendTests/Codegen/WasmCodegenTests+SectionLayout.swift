@@ -63,6 +63,25 @@ extension WasmCodegenTests {
 extension WasmCodegenTests {
 
     @Test
+    func typedStaticDataLayoutPreservesWasm32Bounds() throws {
+        let offsetLimit = Int64(Int32.max)
+        let heapLimit: Int64 = 0xFFF0FFF0
+        let placement = try #require(LeanWasmStaticDataLayout.place(cursor: offsetLimit, length: Int(heapLimit - offsetLimit)))
+        #expect(placement.offset == offsetLimit)
+        #expect(placement.nextCursor == heapLimit)
+        #expect(LeanWasmStaticDataLayout.place(cursor: offsetLimit + 1, length: 0) == nil)
+        #expect(LeanWasmStaticDataLayout.place(cursor: offsetLimit, length: Int(heapLimit - offsetLimit) + 1) == nil)
+        #expect(LeanWasmStaticDataLayout.place(cursor: -1, length: 0) == nil)
+        #expect(LeanWasmStaticDataLayout.place(cursor: 0, length: -1) == nil)
+
+        let heap = try #require(LeanWasmStaticDataLayout.finish(cursor: heapLimit))
+        #expect(heap.base == heapLimit)
+        #expect(heap.pages == 65_536)
+        #expect(LeanWasmStaticDataLayout.finish(cursor: heapLimit + 1) == nil)
+        #expect(LeanWasmStaticDataLayout.finish(cursor: -1) == nil)
+    }
+
+    @Test
     func staticDataSectionLayoutAndWASIOutput() throws {
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)

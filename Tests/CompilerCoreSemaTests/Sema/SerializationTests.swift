@@ -227,14 +227,14 @@ struct SerializationKindSemaTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         try """
-        {"formatVersion": 1, "moduleName": "SerializationMarkerDuplicate", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "SerializationMarkerDuplicate", "metadata": "metadata.bin"}
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let importedMarker = MetadataRecord(
             kind: .annotationClass,
             fqName: "kotlinx.serialization.SealedSerializationApi",
             annotations: [MetadataAnnotationRecord(annotationFQName: "kotlin.RequiresOptIn")]
         )
-        try Data(MetadataEncoder().serialize([importedMarker]).utf8)
+        try MetadataEncoder().serializeCompactIndexed([importedMarker])
             .write(to: libDir.appendingPathComponent("metadata.bin"))
 
         let input = "\(directory)/Child.kt"

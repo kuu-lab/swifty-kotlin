@@ -3,7 +3,6 @@ import Foundation
 /// Classpath lookup follows the caller's entry order. ZIP decoding is shared
 /// with KLIB, including bounded entry reads and CRC validation.
 final class JVMClasspathIndex {
-    static let composeIntrinsicPath = "<kswiftk-jvm-import>/compose-intrinsics.kt"
     var classes: [String: JVMClassInfo] = [:]
     var sourceClasses: [FileID: JVMClassInfo] = [:]
     var methods: [SymbolID: JVMForeignMethod] = [:]
@@ -31,7 +30,7 @@ final class JVMClasspathIndex {
         pluginFileState[key]
     }
 
-    func setPluginFile(_ file: FileID, for key: JVMPluginFileStateKey) {
+    func setPluginFile(_ file: FileID?, for key: JVMPluginFileStateKey) {
         pluginFileState[key] = file
     }
     var composeContentSymbols: Set<SymbolID> = []
@@ -58,9 +57,6 @@ final class JVMClasspathIndex {
     /// resolve to bundled/synthetic Kotlin declarations rather than stubs.
     private var activeCoveredNames: Set<String> = []
     private(set) var runtimeCapabilities: Set<JVMClasspathRuntimeCapability> = []
-    var hasComposeRuntime: Bool { runtimeCapabilities.contains(.compose) }
-    private(set) var metroDeclarationsFile: FileID?
-    private var hasMetroRuntime: Bool { runtimeCapabilities.contains(.metro) }
 
     private static let defaultAutomaticLazyClasspathMemberLimit = 20_000
 
@@ -341,7 +337,7 @@ final class JVMClasspathIndex {
     private func isImportableClassifier(_ name: String, visited: Set<String>) -> Bool {
         guard !visited.contains(name), let info = hierarchyClasses[name],
               info.flags & 0x1000 == 0, !info.hasEnclosingMethod, !info.isKotlinMultifilePart,
-              !JVMMetro.hidesFromSource(info) else { return false }
+              !JVMFrameworkClasspathExposureRules.excludesClasspathClass(info) else { return false }
         if let entry = innerClassMetadata[name] {
             guard let outer = entry.outerName, let shortName = entry.innerName,
                   [UInt16(1), UInt16(4)].contains(entry.access & 0x0007), entry.access & 0x1000 == 0,
@@ -768,12 +764,7 @@ final class JVMClasspathIndex {
     }
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
         if isExcludedByFrameworkClasspathRules(method) { return false }
-        if method.isSynthetic, method.isStatic, method.owner == JVMMetro.facade,
-           JVMMetro(rawValue: method.name) != nil { return false }
         let exposedName = memberSourceName(for: method)
-        // Exclude generated static forwarders. The companion's instance method
-        // can still implement a user-declared factory interface.
-        if method.isStatic, method.annotations.contains(where: { $0.descriptor == JVMMetro.invoke }) { return false }
         guard method.isConstructor || JVMProgramBuilder.isIdentifier(exposedName) else { return false }
         if isReplacedByComposeContract(method) { return false }
         if method.isConstructor, method.kotlinConstructorParameterSourceTypes != nil {
@@ -836,12 +827,13 @@ final class JVMClasspathIndex {
 
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
 
-    func metroClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
+    /// Query the indexed hierarchy without materializing transient stubs.
+    func hierarchyClassInfos(matching predicate: (JVMClassInfo) -> Bool) -> [JVMClassInfo] {
+        hierarchyClasses.values.filter(predicate)
+    }
 
-    var metroAnnotatedClasses: [JVMClassInfo] {
-        hierarchyClasses.values.filter {
-            $0.annotations.contains { JVMMetro.annotationDescriptors.contains($0.descriptor) }
-        }.sorted { $0.name < $1.name }
+    func hierarchyOuterName(_ name: String) -> String? {
+        innerClassMetadata[name]?.outerName
     }
 
     /// Java `ConcurrentMap` is Kotlin's mutable-map surface; its JDK classes
@@ -870,53 +862,6 @@ final class JVMClasspathIndex {
 
     private(set) var projectsCoroutineContextIsActive = false
 
-    func metroFactoryInstance(_ factory: String) -> JVMField? {
-        guard let factoryInfo = hierarchyClasses[factory],
-              factoryInfo.annotations.contains(where: { $0.descriptor == JVMMetro.factory }) else { return nil }
-        let name = factory + "$Impl"
-        if let impl = hierarchyClasses[name], impl.flags & 1 != 0, impl.interfaces.contains(factory),
-           impl.annotations.contains(where: { $0.descriptor == JVMMetro.implementation }),
-           let instance = metroSingleton(in: impl, named: "INSTANCE", type: name) {
-            return instance
-        }
-        return metroCompanionFactory(for: factoryInfo)
-    }
-
-    private func metroCompanionFactory(for factory: JVMClassInfo) -> JVMField? {
-        guard let graphName = innerClassMetadata[factory.name]?.outerName,
-              let graph = hierarchyClasses[graphName],
-              graph.annotations.contains(where: { $0.descriptor == JVMMetro.graph }),
-              let companion = hierarchyClasses[graphName + "$Companion"],
-              companion.flags & 1 != 0, companion.interfaces.contains(factory.name),
-              companion.methods.contains(where: { method in
-                  !method.isStatic && !method.isProtected
-                      && method.annotations.contains(where: { $0.descriptor == JVMMetro.invoke })
-                      && factory.methods.contains(where: {
-                          $0.isAbstract && $0.name == method.name && $0.descriptor == method.descriptor
-                      })
-              }) else { return nil }
-        return metroSingleton(in: graph, named: "Companion", type: companion.name)
-    }
-
-    func metroGraphInvoker(_ graph: String) -> (JVMField, JVMForeignMethod)? {
-        let companion = graph + "$Companion"
-        guard let info = hierarchyClasses[graph],
-              info.annotations.contains(where: { $0.descriptor == JVMMetro.graph }),
-              let field = metroSingleton(in: info, named: "Companion", type: companion),
-              let owner = hierarchyClasses[companion], owner.flags & 1 != 0,
-              let method = owner.methods.first(where: {
-                  $0.name == "invoke" && $0.descriptor == "()L" + graph + ";" && !$0.isStatic && !$0.isProtected
-                      && $0.annotations.contains(where: { $0.descriptor == JVMMetro.invoke })
-              }) else { return nil }
-        return (field, method)
-    }
-
-    private func metroSingleton(in owner: JVMClassInfo, named name: String, type: String) -> JVMField? {
-        guard let field = owner.fields.first(where: {
-            $0.name == name && $0.descriptor == "L" + type + ";" && $0.isPublic && $0.isStatic
-        }) else { return nil }
-        return JVMField(owner: owner.name, name: name, type: .reference(type, nullable: false), access: field.access)
-    }
     static func javaGetterPropertyName(_ method: String) -> String? {
         guard method.hasPrefix("get"), method.count > 3 else { return nil }
         let suffix = method.dropFirst(3)
@@ -1701,18 +1646,12 @@ final class JVMClasspathIndex {
         let covered = try coveredClassNames(in: ctx)
         activeCoveredNames = covered
         defer { overrideSignaturesByOwner.removeAll() }
-        injectComposeUIContracts(into: ctx)
         JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
             JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
         )
         let projectedComposeMethods = Set(composeStaticContracts.values.map { entry in
             entry.method.owner + "." + entry.method.name + entry.method.descriptor
         })
-        if hasMetroRuntime {
-            metroDeclarationsFile = ctx.sourceManager.addFile(
-                path: JVMMetro.sourcePath, contents: Data(JVMMetro.source.utf8), origin: .residualStdlib
-            )
-        }
         let neededLazy = lazyClassNames.isEmpty ? nil : referencedLazyClasses(
             into: ctx, covered: covered, additionalRoots: requiredLazyClassNames
         )
@@ -1736,8 +1675,10 @@ final class JVMClasspathIndex {
             .flatMap(\.kotlinTopLevelProperties).first { isContextIsActive($0.source, $0.getter) }
         if let (_, getter) = contextIsActive {
             let source = "package kotlinx.coroutines\nval kotlin.coroutines.CoroutineContext.isActive: Boolean get() = null!!\n"
-            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
+                contents: Data(source.utf8), provenance: .importedProjection
+            ) else { throw JVMClassReader.Invalid() }
             kotlinFacadeGetters[file] = [getter]
             projectsCoroutineContextIsActive = true
         }
@@ -1747,9 +1688,8 @@ final class JVMClasspathIndex {
             // types. Importing the same erased class again would shadow them.
             if isCovered(info.name, covered: covered) { continue }
             let isLazy = lazyClassNames.contains(info.name)
-            let isComposer = hasComposeRuntime && info.name == JVMCompose.composer
-            let isGenericState = info.name == Self.mutableState && composeStateFactory != nil
-            if isLazy, !isComposer, neededLazy?.contains(info.name) != true { continue }
+            let projection = JVMFrameworkClasspathExposureRules.nominalProjection(info, in: self)
+            if isLazy, projection?.isOpaqueInterface != true, neededLazy?.contains(info.name) != true { continue }
             let parts = info.name.split(separator: "/").map(String.init)
             guard let short = parts.last else { throw JVMClassReader.Invalid() }
             let package = parts.dropLast().map { "`\($0)`" }.joined(separator: ".")
@@ -1760,29 +1700,16 @@ final class JVMClasspathIndex {
             }
             let topLevelProperties = info.kotlinTopLevelProperties.filter {
                 !isContextIsActive($0.source, $0.getter)
-                    && !(info.name == "androidx/compose/runtime/ComposablesKt" && $0.source.name == "currentComposer")
-                    && (!$0.getter.composePropertyABI(hasReceiver: $0.source.receiver != nil) || hasComposeRuntime)
+                    && JVMFrameworkClasspathExposureRules.exposesTopLevelProperty($0.source, getter: $0.getter, owner: info, in: self)
                     && $0.getter.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType($0.getter.result)
-                    && !(info.name == "androidx/compose/runtime/ComposablesKt" && $0.source.name == "currentComposer"
-                        && $0.getter.name == "getCurrentComposer" && $0.getter.descriptor == "(L\(JVMCompose.composer);I)L\(JVMCompose.composer);")
             }
             let metadata = kotlinMetadata(info)
             let typeAliases = metadata?.typeAliases ?? []
             let isFileFacade = info.isKotlinFileFacade == true
             if info.flags & 0x4000 != 0 {
                 source += enumDeclaration(info, name: short)
-            } else if isComposer {
-                // The lowering uses the two group operations directly. Keep
-                // Composer's implementation types out of the source closure.
-                source += "interface `\(short)` {\n"
-                for method in info.methods where [JVMCompose.begin, JVMCompose.end].contains(method.name) {
-                    source += functionDeclaration(method) + "\n"
-                }
-                source += "}\n"
-            } else if let primitiveState = composePrimitiveStateSource(owner: info.name, name: short) {
-                source += primitiveState
-            } else if isGenericState {
-                source += "interface `\(short)`<T> { var value: T }\n"
+            } else if let projection {
+                source += projection.render(name: short, functionDeclaration: { functionDeclaration($0) })
             } else if isFileFacade {
                 // The facade class itself stays importable: `import api.HelloKt`
                 // resolves the nominal and `HelloKt.member(...)` reaches its
@@ -1808,7 +1735,7 @@ final class JVMClasspathIndex {
                     let composeABI = method.kotlinComposeABI
                     let defaults = (composeABI?.defaults ?? 0) > 0
                         || info.isKotlinFileFacade == true && defaultArgumentMethod(for: method, in: info) != nil
-                    let annotation = composeABI == nil ? "" : "@androidx.compose.runtime.Composable "
+                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: composeABI != nil)
                     source += annotation + "external " + functionDeclaration(method, acceptsDefaults: defaults) + "\n"
 
                 }
@@ -1820,11 +1747,9 @@ final class JVMClasspathIndex {
                 }
                 for (property, getter) in topLevelProperties {
                     let receiver = property.receiver.map { kotlinKeywordEscapedType($0) + "." } ?? ""
-                    let isComposable = getter.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" }
-                    let isReadOnly = isComposable && getter.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;" }
-                    let annotation = isComposable
-                        ? "@androidx.compose.runtime.Composable" + (isReadOnly ? " @androidx.compose.runtime.ReadOnlyComposable" : "") + " "
-                        : ""
+                    let isComposable = ComposePlugin.hasJVMComposableAnnotation(getter.annotations)
+                    let isReadOnly = isComposable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
+                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: isComposable, readOnly: isReadOnly)
                     let (generics, whereClause) = kotlinTypeParameterSyntax(property.typeParameters)
                     source += "val \(generics)\(receiver)`\(property.name)`: \(kotlinKeywordEscapedType(property.result))\(whereClause) \(annotation)get() = null!!\n"
                 }
@@ -1865,10 +1790,9 @@ final class JVMClasspathIndex {
                 if info.name == Self.compositionLocal, info.kotlinMemberProperties["current"] == nil,
                    let getter = compositionLocalGetter,
                    let type = info.classTypeParameterNames.first {
-                    let readonly = getter.annotations.contains {
-                        $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;"
-                    } ? " @androidx.compose.runtime.ReadOnlyComposable" : ""
-                    source += "val current: `\(type)` @androidx.compose.runtime.Composable\(readonly) get() = null!!\n"
+                    let annotation = ComposePlugin.jvmSourceAnnotationSuffix(composable: true,
+                        readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations))
+                    source += "val current: `\(type)`\(annotation) get() = null!!\n"
                 }
                 if info.name == Self.composeView, composeContentMethod != nil {
                     source += "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n"
@@ -1879,7 +1803,9 @@ final class JVMClasspathIndex {
             }
             let path = "<kswiftk-jvm-import>/" + info.name + ".kt"
             guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassReader.Invalid() }
-            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: path, contents: Data(source.utf8), provenance: .importedClassfile
+            ) else { throw JVMClassReader.Invalid() }
             sourceClasses[file] = info
             declarationFiles.insert(file)
             if info.isKotlinFileFacade == true {
@@ -1889,17 +1815,9 @@ final class JVMClasspathIndex {
                 }
             }
         }
-        if hasComposeRuntime,
-           classes["androidx/compose/runtime/ComposablesKt"]?.methods.contains(where: {
-               $0.name == "getCurrentComposer" && $0.isStatic
-                   && $0.descriptor == "(L\(JVMCompose.composer);I)L\(JVMCompose.composer);"
-           }) == true {
-            let source = """
-                package androidx.compose.runtime
-                val currentComposer: Composer get() = null!!
-                """
-            _ = ctx.sourceManager.addFile(path: Self.composeIntrinsicPath, contents: Data(source.utf8), origin: .residualStdlib)
-        }
+        JVMFrameworkClasspathExposureRules.finalizeSyntheticDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
+        )
     }
 
     /// Whether the classfile hierarchy reaches `java.util.Collection` or
@@ -2199,10 +2117,8 @@ final class JVMClasspathIndex {
             if appendableBridged, isAppendableMember(method) { overrides = true }
             let composeABI = method.kotlinComposeABI
             if composeABI != nil {
-                source += "@androidx.compose.runtime.Composable "
-                if method.annotations.contains(where: { $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;" }) {
-                    source += "@androidx.compose.runtime.ReadOnlyComposable "
-                }
+                source += ComposePlugin.jvmSourceAnnotationPrefix(composable: true,
+                    readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(method.annotations))
             }
             if method.isProtected { source += "protected " }
             if !info.isInterface && method.isFinal { source += "final " }
@@ -2351,15 +2267,13 @@ final class JVMClasspathIndex {
                 source += "open "
             }
             let composable = getter.composePropertyABI(hasReceiver: false)
-            let annotations = composable ? " @androidx.compose.runtime.Composable" : ""
-            let readonly = composable && getter.annotations.contains {
-                $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;"
-            } ? " @androidx.compose.runtime.ReadOnlyComposable" : ""
+            let readonly = composable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
+            let annotations = ComposePlugin.jvmSourceAnnotationSuffix(composable: composable, readOnly: readonly)
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
                 || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
             if !info.isInterface || composable {
-                source += "\(annotations)\(readonly) get() = null!!"
+                source += "\(annotations) get() = null!!"
                 if isMutable {
                     let setter = property.setter ?? property.hiddenSetter
                     source += setter?.isProtected == true ? " protected set(value) {}" : " set(value) {}"
@@ -2756,9 +2670,7 @@ final class JVMClasspathIndex {
 
         for file in ctx.sourceManager.fileIDs() {
             let origin = ctx.sourceManager.origin(of: file)
-            guard origin == .residualStdlib
-                || (origin == .user && !ctx.sourceManager.path(of: file).hasPrefix("<kswiftk-jvm>/"))
-            else { continue }
+            guard origin == .residualStdlib || origin == .user else { continue }
             let text = String(decoding: ctx.sourceManager.contents(of: file), as: UTF8.self)
             let range = NSRange(text.startIndex..., in: text)
             if origin == .residualStdlib {
@@ -2832,7 +2744,8 @@ final class JVMClasspathIndex {
         var edgeProcessed = Set<String>()
         func processEdges(_ name: String) {
             guard edgeProcessed.insert(name).inserted, let info = classes[name] else { return }
-            if info.isAnnotation && info.methods.allSatisfy(\.isStatic) || hasComposeRuntime && name == JVMCompose.composer { return }
+            if info.isAnnotation && info.methods.allSatisfy(\.isStatic)
+                || JVMFrameworkClasspathExposureRules.nominalProjection(info, in: self)?.isOpaqueInterface == true { return }
             for parent in [info.superclass].compactMap({ $0 }) + info.interfaces {
                 // Covered supertypes render as Kotlin/platform names and need
                 // no stub; every other lazy supertype joins the closure.
@@ -3609,7 +3522,9 @@ final class JVMClasspathIndex {
         }
         // Keep the authored Kotlin types on the declaration of this JVM
         // stdlib base so imported methods can satisfy Kotlin List members.
-        if ctx.sourceManager.path(of: site.start.file) != "<kswiftk-jvm>/abstractList.kt" {
+        if !JVMStdlibCatalog.preservesAuthoredMemberSignature(
+            file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
+        ) {
             let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: signature.receiverType.map { platformType($0, array: array, types: sema.types) },
@@ -3638,9 +3553,10 @@ final class JVMClasspathIndex {
     func bind(in ctx: CompilationContext, sema: SemaModule) throws {
         boundSymbols = sema.symbols
         let allSymbols = sema.symbols.allSymbols()
-        let foreignFiles = Set(sourceClasses.keys.filter {
-            ctx.sourceManager.path(of: $0).hasPrefix("<kswiftk-jvm-import>/")
-        })
+        // Only classfile-imported declarations use deferred signature binding.
+        // The JDK platform projections also populate sourceClasses, but do not
+        // enter declarationFiles and must continue through the eager route.
+        let foreignFiles = declarationFiles
         classpathStubFiles = foreignFiles
         facadeMethodsByRange = [:]
         importedComposableSymbols = []

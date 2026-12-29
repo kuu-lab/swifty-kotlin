@@ -14,9 +14,7 @@ printf '%s\n' '{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"st
 
 : > "$tmp/tools/lib/kotlin-stdlib.jar"
 : > "$tmp/tools/lib/kotlin-reflect.jar"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$tmp/jar/META-INF/MANIFEST.MF"
-printf mock > "$tmp/jar/HelloKt.class" # mocked Java only; entry must exist
-(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$tmp"
 export MOCK_JAR="$tmp/mock.jar"
 
 cat > "$tmp/tools/bin/kotlinc" <<'MOCK'
