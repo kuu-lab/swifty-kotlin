@@ -943,11 +943,11 @@ public func __kk_writer_buffered_default(_ writerRaw: Int, _ outThrown: UnsafeMu
 @_cdecl("__kk_writer_buffered")
 public func __kk_writer_buffered(_ writerRaw: Int, _ bufferSizeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard bufferSizeRaw > 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "bufferSize must be positive"))
-        }
         if runtimeBufferedWriterBox(from: writerRaw) != nil {
             return writerRaw
+        }
+        guard bufferSizeRaw > 0 else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "bufferSize must be positive"))
         }
         guard let writer = runtimeStringWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_writer_buffered received invalid Writer handle")
