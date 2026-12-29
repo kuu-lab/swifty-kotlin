@@ -38,7 +38,12 @@ struct JVMJDKImportSelectionTests {
         let imports = try #require(result.context.jvmImports)
         let marker = try #require(imports.classes["java/util/RandomAccess"])
         #expect(marker.isInterface)
-        #expect(result.context.sourceManager.fileID(forPath: "<kswiftk-jvm-import>/java/util/RandomAccess.kt") != nil)
+        let markerFiles = imports.declarationFiles.filter {
+            imports.sourceClasses[$0]?.name == "java/util/RandomAccess"
+        }
+        #expect(markerFiles.count == 1)
+        #expect(imports.classpathStubFiles == imports.declarationFiles)
+        #expect(imports.classpathStubFiles.isDisjoint(with: result.context.jvmJDKPlatformDeclarationFiles))
         #expect(result.context.jvmProgram != nil)
     }
 
