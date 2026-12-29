@@ -742,14 +742,9 @@ extension DataFlowSemaPhase {
                     inlineKIRDir: manifestInfo.inlineKIRDir,
                     isStdlibArtifact: stdlibArtifact,
                     materializeBody: { [indexedFile] in
-                        guard let bodyRecord = indexedFile.record(for: entry)
-                        else { return nil }
-                        return self.makeImportedLibraryRecord(
-                            bodyRecord,
-                            path: metadataPath,
-                            diagnostics: diagnostics,
-                            interner: interner,
-                            nominalTypeParametersSignature: { indexedFile.nominalTypeParametersSignature(forFQName: $0) }
+                        self.decodeImportedLibraryRecord(
+                            entry, in: indexedFile, path: metadataPath,
+                            diagnostics: diagnostics, interner: interner
                         )
                     },
                     hasCompleteInitializerInfo: entry.hasCompleteInitializerInfo,
