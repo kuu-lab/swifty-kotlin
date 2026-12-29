@@ -1475,6 +1475,7 @@ BORROWED_QUERY_SCAN_EXPORTS = {
 QUERY_C_TYPES = {"USize": "size_t", "UInt8": "uint8_t", "UInt16": "uint16_t", "UInt32": "uint32_t", "UInt64": "uint64_t", "Bool": "uint8_t"}
 QUERY_SWIFT_TYPES = {"USize": "Int", "UInt8": "UInt8", "UInt16": "UInt16", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
 QUERY_RESULTS = {
+    "IO (Option String)": ("void", "Void", None),
     "IO ByteArray": ("const uint8_t *", "UnsafeRawPointer?", None),
     "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
     "IO Bool": ("uint8_t", "UInt8", "lean_box"),
@@ -1530,6 +1531,26 @@ def borrowed_product_callback(context, symbol, field, args, result):
 
 
 def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=(), lazy=False):
+    if result == "IO (Option String)":
+        if transform or guards:
+            raise ValueError("text callback cannot also use transform or bounds")
+        declarations = "".join(f", {QUERY_C_TYPES[ty]} {arg}" for ty, arg in args)
+        values = "".join(f", {arg}" for _, arg in args)
+        return [
+            f"lean_object *{symbol}(size_t context{declarations}) {{",
+            f"    const {context} *callbacks = (const {context} *)context;",
+            "    kswiftk_borrowed_text_slot slot = {NULL, true};",
+            f"    callbacks->{field}(callbacks->state{values}, &slot, kswiftk_borrowed_set_text);",
+            "    if (!slot.valid) {",
+            "        if (slot.text) lean_dec(slot.text);",
+            '        return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string("Invalid borrowed text output")));',
+            "    }",
+            "    if (!slot.text) return lean_io_result_mk_ok(lean_box(0));",
+            "    lean_object *some = lean_alloc_ctor(1, 1, 0);",
+            "    lean_ctor_set(some, 0, slot.text);",
+            "    return lean_io_result_mk_ok(some);",
+            "}",
+        ]
     if result == "IO ByteArray":
         if transform or guards:
             raise ValueError("byte callback cannot also use transform or bounds")
@@ -1888,6 +1909,15 @@ def borrowed_query_scans(operations):
 # Explicit ordered operation and callback ABI. The shared query callback
 # renderer handles each result representation, including parameterless loaders.
 MULTI_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.KlibCallableSignatureFFI.compute": (
+        "KlibCallableSignatureBorrowedMultiQueryScan", "kswiftk_lean_klib_callable_signature",
+        "kswiftk_lean_klib_callable_compute", ["UInt8", "USize", "USize"], "IO (Option String)",
+        [
+            ("ParserProofs.Runtime.KlibCallableSignatureFFI.readInput", "kswiftk_lean_klib_callable_input", ["USize"], "UInt64"),
+            ("ParserProofs.Runtime.KlibCallableSignatureFFI.resolveType", "kswiftk_lean_klib_callable_resolve", ["UInt64"], "IO (Option String)"),
+        ],
+        ["words", "count", "arg0", "arg1", "state", "query1", "emit"], "UnsafeMutableRawPointer?", "void *",
+    ),
     "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve": (
         "ImportedMethodBorrowedMultiQueryScan", "kswiftk_lean_parser_resolve_imported_method",
         "kswiftk_lean_imported_method_resolve", ["USize", "UInt64", "UInt8"], "IO UInt64",
@@ -2143,6 +2173,7 @@ MULTI_QUERY_BOOL_STATUS = {
 # not a host callback. The registry preserves the physical count ABI even
 # when Lean accepts UInt64 instead of USize.
 BORROWED_WORD_QUERY_INPUTS = {
+    "ParserProofs.Runtime.KlibCallableSignatureFFI.compute": ("count", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": ("count", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
@@ -2174,6 +2205,27 @@ BORROWED_WORD_QUERY_CALLBACK_BOUNDS = {
         1: ((0, "arg0"),), 2: ((0, "arg0"),), 4: ((0, 2), (1, "arg0")),
     },
 }
+
+# Fixed header, prefix context words, then counted pairs; physical total
+# determines the final Lean count argument, never a caller-asserted count.
+BORROWED_WORD_QUERY_DERIVED_ROWS = {
+    "ParserProofs.Runtime.KlibCallableSignatureFFI.compute": ("arg0", 7, "arg1", "arg2", 2, 2),
+}
+
+# Caller-supplied UTF-8 bytes are copied into one owned Lean String. Repeated
+# writes keep the last value and release the previous object.
+BORROWED_TEXT_SLOT_HELPER = [
+    "typedef struct { lean_object *text; bool valid; } kswiftk_borrowed_text_slot;",
+    "static void kswiftk_borrowed_set_text(void *output, const uint8_t *bytes, size_t count) {",
+    "    if (!output) return;",
+    "    kswiftk_borrowed_text_slot *slot = output;",
+    "    if ((count != 0 && !bytes) || count > SIZE_MAX - sizeof(lean_string_object) - 1) { slot->valid = false; return; }",
+    "    lean_object *text = lean_mk_string_from_bytes_unchecked(count == 0 ? \"\" : (const char *)bytes, count);",
+    "    if (slot->text) lean_dec(slot->text);",
+    "    slot->text = text;",
+    "}",
+]
+
 
 def borrowed_word_query_names(word_type):
     if word_type not in ("UInt8", "UInt32", "UInt64"):
@@ -2302,6 +2354,15 @@ def borrowed_multi_query_scan(op):
             if stride < 1 or count_arg in args or inputs[args.index(row_arg)] != "USize" or count_type != "size_t":
                 raise ValueError(f"unsupported fixed row extent: {function}")
             extent_checks = [f"    if ({row_arg} > SIZE_MAX / {stride} || {count_arg} != {row_arg} * {stride}) return 0;"]
+        if function in BORROWED_WORD_QUERY_DERIVED_ROWS:
+            flag, max_flag, prefix, derived, header, stride = BORROWED_WORD_QUERY_DERIVED_ROWS[function]
+            if (count_arg in args or inputs[args.index(flag)] != "UInt8" or inputs[args.index(prefix)] != "USize"
+                    or inputs[args.index(derived)] != "USize" or header < 1 or stride < 1 or not 0 <= max_flag <= 255):
+                raise ValueError(f"unsupported derived row extent: {function}")
+            extent_checks = [
+                f"    if (!words || {count_arg} < {header} || {prefix} > {count_arg} - {header} || ({count_arg} - {header} - {prefix}) % {stride} != 0 || {flag} > {max_flag}) return -1;",
+                f"    size_t {derived} = ({count_arg} - {header} - {prefix}) / {stride};",
+            ]
         initializers.append(f".words = {{words, {extent}, true}}")
         captured = sorted({bound for pairs in bounds.values() for _, bound in pairs if isinstance(bound, str)})
         for arg in captured:
@@ -2329,6 +2390,11 @@ def borrowed_multi_query_scan(op):
         swift_types["output"], swift_types["capacity"] = swift_output, "Int"
         fields.append("kswiftk_borrowed_query_output output;")
         initializers.append(".output = {output, capacity, 0, true}")
+    if result == "IO (Option String)":
+        aliases.append("    typealias WriteText = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, Int) -> Void")
+        c_decls["emit"] = "void (*emit)(void *, const uint8_t *, size_t)"
+        swift_decls["emit"] = "_ emit: WriteText"
+        swift_types["emit"] = "WriteText"
     for i, (_, query, params, output) in enumerate(callbacks):
         if direct_output and i == direct_index:
             if tuple(params) != types or output != "IO Unit":
@@ -2376,6 +2442,9 @@ def borrowed_multi_query_scan(op):
         if output == "IO ByteArray":
             c_types += ", size_t *"
             swift_args += ", UnsafeMutablePointer<Int>"
+        if output == "IO (Option String)":
+            c_types += ", void *, void (*)(void *, const uint8_t *, size_t)"
+            swift_args += ", UnsafeMutableRawPointer?, WriteText"
         if product:
             leaves, _, outputs = product
             c_types += "".join(f", {QUERY_C_TYPES[leaves[i]]} *" for i in outputs)
@@ -2409,6 +2478,7 @@ def borrowed_multi_query_scan(op):
     c_result, swift_result, failure = {
         "IO Unit": ("int32_t", "Int32", "0"),
         "IO Bool": ("int32_t", "Int32", "-1"),
+        "IO (Option String)": ("int32_t", "Int32", "-1"),
         "UInt8": ("uint8_t", "UInt8", "UINT8_MAX"),
         "UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "IO UInt64": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -2430,6 +2500,20 @@ def borrowed_multi_query_scan(op):
                       f"    int32_t matches = {expression};",
                       "    lean_dec_ref(result);",
                       f"    return callbacks.words.valid ? matches : {failure};" if word_input else "    return matches;"]
+    elif result == "IO (Option String)":
+        completion = [
+            f"    lean_object *result = {compute_call};",
+            "    if (!callbacks.words.valid || !lean_io_result_is_ok(result)) { lean_dec_ref(result); return -1; }",
+            "    lean_object *option = lean_io_result_get_value(result);",
+            "    int32_t status = 0;",
+            "    if (!lean_is_scalar(option)) {",
+            "        lean_object *text = lean_ctor_get(option, 0);",
+            "        emit(state, (const uint8_t *)lean_string_cstr(text), lean_string_size(text) - 1);",
+            "        status = 1;",
+            "    }",
+            "    lean_dec_ref(result);",
+            "    return status;",
+        ]
     else:
         compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
         if word_input or word_output:
@@ -2444,8 +2528,10 @@ def borrowed_multi_query_scan(op):
             completion = [f"    return {compute_return};"]
     callback_guards = [f"!query{i}" for i in range(len(callbacks))
                        if (not word_input or i != 0) and (not word_output or i != writer_index)]
-    if word_input:
+    if word_input and function not in BORROWED_WORD_QUERY_DERIVED_ROWS:
         callback_guards.insert(0, f"({extent} != 0 && !words)")
+    if result == "IO (Option String)":
+        callback_guards.append("!emit")
     preparation = []
     if direct_output or function in MULTI_QUERY_LAZY_PREPARATION:
         callback_guards = [f"({extent} != 0 && !words)"] if word_input else []
@@ -2722,6 +2808,9 @@ def generate(operations, out):
             or any(BORROWED_ARRAY_QUERY_EXPORTS[function][5] == "appendPair" for function in borrowed_queries
                    if function in BORROWED_ARRAY_QUERY_EXPORTS)):
         c_decls.extend(BORROWED_QUERY_PAIR_HELPER)
+    if any(operation["signature"]["result"] == "IO (Option String)" for operation in operations
+           if operation["signature"]["abi"] == "borrowedMultiQueryScan"):
+        c_decls.extend(BORROWED_TEXT_SLOT_HELPER)
     if any(function in BORROWED_ARRAY_QUERY_EXPORTS for function in borrowed_queries):
         c_decls.extend(BORROWED_ARRAY_EMIT_HELPER)
     c_cases = []

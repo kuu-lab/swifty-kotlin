@@ -555,27 +555,13 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias KlibCallableWriteText = @convention(c) (
-        UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, Int
-    ) -> Void
-
-    private typealias KlibCallableResolveType = @convention(c) (
-        UnsafeMutableRawPointer?, UInt64, UnsafeMutableRawPointer?, KlibCallableWriteText
-    ) -> Void
-
-    private typealias KlibCallableSignatureFn = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UInt8, Int, UnsafeMutableRawPointer?,
-        KlibCallableResolveType, KlibCallableWriteText
-    ) -> Int32
-
     private struct KlibCallableSignatureState {
         let resolve: (UInt64) -> String?
         var signature: String?
     }
 
-    private static let klibCallableSignatureEntry = featureSymbol(
-        "kswiftk_lean_klib_callable_signature", as: KlibCallableSignatureFn.self
-    )
+    private static let klibCallableSignatureEntry =
+        KlibCallableSignatureBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
     static func klibCallableSignature(
         _ base: KlibFunctionBase,
@@ -611,7 +597,7 @@ extension LeanParser {
             })
             let status = input.withUnsafeBufferPointer { words in
                 withUnsafeMutablePointer(to: &state) { pointer in
-                    entry(words.baseAddress, words.count, flags, base.contextParameters.count, pointer, {
+                    entry.call(words.baseAddress, words.count, flags, base.contextParameters.count, pointer, {
                         state, index, slot, setText in
                         let state = state!.assumingMemoryBound(to: KlibCallableSignatureState.self)
                         guard var signature = state.pointee.resolve(index) else { return }
