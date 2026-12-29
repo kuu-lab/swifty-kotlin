@@ -2138,8 +2138,26 @@ extension OverloadResolver {
                 declaredArg, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem
             )
         }
-        guard !inferredSlots.isEmpty else { return receiver }
         let isDirectReceiver = actual.classSymbol == declared.classSymbol
+        // A projected child is lifted through invariant supertype templates
+        // before argument constraints are decomposed. For a wholly
+        // contravariant inferred target, open the child captures first so
+        // that this lift cannot widen their writable lower bounds. Mixed
+        // readable/invariant target slots keep the existing capture path.
+        let capturesInheritedWriteOnlyReceiver = !isDirectReceiver
+            && inferredSlots.isEmpty
+            && !declaredArgs.isEmpty
+            && declaredArgs.indices.allSatisfy { index in
+                guard declaredVariances.indices.contains(index),
+                      case let .in(inner) = typeSystem.composedProjection(
+                          declarationVariance: declaredVariances[index], useSite: declaredArgs[index]
+                      ),
+                      case let .typeParam(parameter) = typeSystem.kind(of: inner),
+                      parameter.capture == nil
+                else { return false }
+                return typeVarBySymbol[parameter.symbol] != nil
+            }
+        guard !inferredSlots.isEmpty || capturesInheritedWriteOnlyReceiver else { return receiver }
         guard isDirectReceiver || typeSystem.isNominalSubtypeSymbol(actual.classSymbol, of: declared.classSymbol)
         else { return receiver }
 
@@ -2185,17 +2203,43 @@ extension OverloadResolver {
             }
             // The extension call opens this particular receiver. Do not
             // reuse another receiver's capture just because its type matches.
-            arguments[index] = .invariant(typeSystem.makeCapturedType(
+            let captured = typeSystem.makeCapturedType(
                 parameter: parameters[index],
                 lower: lower,
                 upper: upper,
                 writeForbidden: writeForbidden
-            ))
+            )
+            // In this write-only lift the lower bound determines null
+            // admission; a nullable upper bound alone must not admit null.
+            // Explicit nullable occurrences in supertype templates are
+            // applied by the existing nominal substitution.
+            let receiverArgument = capturesInheritedWriteOnlyReceiver
+                ? typeSystem.withNullability(typeSystem.nullability(of: lower), for: captured)
+                : captured
+            arguments[index] = .invariant(receiverArgument)
         }
         guard arguments != actualArgs else { return receiver }
-        return typeSystem.make(.classType(typeSystem.classType(
+        let capturedClass = typeSystem.classType(
             for: actual.classSymbol, arguments: arguments, nullability: actual.nullability
-        )))
+        )
+        if capturesInheritedWriteOnlyReceiver {
+            // Lower-normalized captures must not escape through a nested
+            // readable type (e.g. Consumer<X>). Only direct lifted capture
+            // slots are the write-only shape covered here.
+            guard let lifted = typeSystem.liftedNominalSupertypeArgs(
+                from: capturedClass, to: declared.classSymbol
+            ), lifted.count == declaredArgs.count,
+                lifted.allSatisfy({ argument in
+                    guard case let .invariant(type) = argument else { return false }
+                    if case .typeParam = typeSystem.kind(of: type) { return true }
+                    return !typeSystem.typeContainsAnyTypeParamIncludingCaptured(type)
+                })
+            else { return receiver }
+            return typeSystem.make(.classType(typeSystem.classType(
+                for: declared.classSymbol, arguments: lifted, nullability: actual.nullability
+            )))
+        }
+        return typeSystem.make(.classType(capturedClass))
     }
 
     // Receiver capture is shallow. Within an invariant slot, the resolved
