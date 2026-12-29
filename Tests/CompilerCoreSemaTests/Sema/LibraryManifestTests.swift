@@ -61,18 +61,17 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "TypeIDCheck",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=2
-        function _ fq=tid.fn1 schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        function _ fq=tid.fn2 schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "tid.fn1", arity: 1, typeSignature: "F1<I,I>"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "tid.fn2", arity: 1, typeSignature: "F1<I,I>"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         // Load WITHOUT cache
         var noCacheFn1ParamType: TypeKind?
@@ -154,18 +153,17 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "SuspendTest",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=2
-        function _ fq=susp.fetch schema=v1 arity=1 suspend=1 sig=SF1<I,I>
-        function _ fq=susp.process schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "susp.fetch", arity: 1, isSuspend: true, typeSignature: "SF1<I,I>"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "susp.process", arity: 1, typeSignature: "F1<I,I>"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
 
@@ -202,6 +200,9 @@ extension LibraryMetadataCacheBehaviorTests {
                 #expect(sig != nil)
                 #expect(sig!.isSuspend)
             }
+            if let processID = processSym?.id {
+                #expect(symbols.functionSignature(for: processID)?.isSuspend == false)
+            }
 
             // SF1<I,I> and F1<I,I> should be two distinct signatures
             #expect(cache.signatureCacheCount == 2, "Suspend and non-suspend signatures should be distinct")
@@ -217,18 +218,17 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "NullableTest",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=2
-        property _ fq=nullable.x schema=v1 sig=Q<I>
-        property _ fq=nullable.y schema=v1 sig=I
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "nullable.x", typeSignature: "Q<I>"),
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "nullable.y", typeSignature: "I"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
 
@@ -275,20 +275,20 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "CacheTest",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=2
-        function _ fq=cachetest.add schema=v1 arity=2 suspend=0 sig=F2<I,I,I>
-        property _ fq=cachetest.version schema=v1 sig=I
-        """
+        let metadata = MetadataEncoder().serializeCompactIndexed([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "cachetest.add", arity: 2, typeSignature: "F2<I,I,I>"),
+            MetadataRecord(kind: .property, mangledName: "_", fqName: "cachetest.version", typeSignature: "I"),
+        ])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
+        let metadataPath = libDir.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("metadata.bin").path
         // Use a shared interner across loads — mirrors real usage where the cache
         // lives within a single compilation session that shares one interner.
         let sharedInterner = StringInterner()
@@ -319,17 +319,21 @@ extension LibraryMetadataCacheBehaviorTests {
             )
 
             #expect(cache.manifestCacheCount == 1, "Manifest should be cached after first load")
-            #expect(cache.metadataCacheCount == 1, "Metadata should be cached after first load")
-            #expect(cache.signatureCacheCount > 0, "Signatures should be cached after first load")
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Compact index should be cached after first load")
 
             let addSymbol = symbols1.lookupAll(fqName: ["cachetest", "add"].map(sharedInterner.intern))
                 .compactMap { symbols1.symbol($0) }
                 .first { symbol in symbol.kind == .function }
             #expect(addSymbol != nil, "Function 'add' should be imported")
+            let add = try #require(addSymbol?.id)
+            #expect(symbols1.functionSignature(for: add) != nil)
+            let version = try #require(symbols1.lookup(fqName: ["cachetest", "version"].map(sharedInterner.intern)))
+            #expect(symbols1.propertyType(for: version) != nil)
+            #expect(cache.signatureCacheCount > 0, "Demanded signatures should be cached after first load")
         }
 
         let manifestCountAfterFirst = cache.manifestCacheCount
-        let metadataCountAfterFirst = cache.metadataCacheCount
+        let indexedAfterFirst = try #require(cache.cachedIndexedMetadataFile(metadataPath: metadataPath))
         let signatureCountAfterFirst = cache.signatureCacheCount
 
         // Second load — warm cache, same files, same interner
@@ -361,13 +365,17 @@ extension LibraryMetadataCacheBehaviorTests {
             // The signature cache is cleared when using a different TypeSystem/SymbolTable, but its
             // entry count should return to the same value after being repopulated.
             #expect(cache.manifestCacheCount == manifestCountAfterFirst, "Manifest cache should be reused on second load")
-            #expect(cache.metadataCacheCount == metadataCountAfterFirst, "Metadata cache should be reused on second load")
-            #expect(cache.signatureCacheCount == signatureCountAfterFirst, "Signature cache should have the same number of entries after second load")
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath) === indexedAfterFirst, "Compact index should be reused on second load")
 
             let addSymbol = symbols2.lookupAll(fqName: ["cachetest", "add"].map(sharedInterner.intern))
                 .compactMap { symbols2.symbol($0) }
                 .first { symbol in symbol.kind == .function }
             #expect(addSymbol != nil, "Function 'add' should be imported from cache")
+            let add = try #require(addSymbol?.id)
+            #expect(symbols2.functionSignature(for: add) != nil)
+            let version = try #require(symbols2.lookup(fqName: ["cachetest", "version"].map(sharedInterner.intern)))
+            #expect(symbols2.propertyType(for: version) != nil)
+            #expect(cache.signatureCacheCount == signatureCountAfterFirst, "Demanded signature cache should have the same entries after second load")
         }
     }
 }
