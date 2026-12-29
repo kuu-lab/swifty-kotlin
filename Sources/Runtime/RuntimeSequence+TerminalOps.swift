@@ -701,6 +701,17 @@ public func kk_sequence_reduceOrNull(
     }
 }
 
+private func runtimeSequenceCollectRightElements(
+    _ seqRaw: Int, outThrown: UnsafeMutablePointer<Int>?, caller: StaticString
+) -> [Int] {
+    var elements: [Int] = []
+    runtimeTraverseSequenceSource(seqRaw, caller: caller, outThrown: outThrown) { elem in
+        elements.append(elem)
+        return true
+    }
+    return elements
+}
+
 @_cdecl("kk_sequence_reduceRight")
 public func kk_sequence_reduceRight(
     _ seqRaw: Int,
@@ -709,11 +720,7 @@ public func kk_sequence_reduceRight(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var elements: [Int] = []
-        runtimeTraverseSequenceSource(seqRaw, caller: #function, outThrown: outThrown) { elem in
-            elements.append(elem)
-            return true
-        }
+        let elements = runtimeSequenceCollectRightElements(seqRaw, outThrown: outThrown, caller: #function)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         return runtimeReduceRightElements(
             elements,
@@ -735,11 +742,7 @@ public func kk_sequence_reduceRightIndexedOrNull(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var elements: [Int] = []
-        runtimeTraverseSequenceSource(seqRaw, caller: #function, outThrown: outThrown) { elem in
-            elements.append(elem)
-            return true
-        }
+        let elements = runtimeSequenceCollectRightElements(seqRaw, outThrown: outThrown, caller: #function)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         return runtimeReduceRightIndexedElements(
             elements,
@@ -761,11 +764,7 @@ public func kk_sequence_reduceRightOrNull(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var elements: [Int] = []
-        runtimeTraverseSequenceSource(seqRaw, caller: #function, outThrown: outThrown) { elem in
-            elements.append(elem)
-            return true
-        }
+        let elements = runtimeSequenceCollectRightElements(seqRaw, outThrown: outThrown, caller: #function)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         return runtimeReduceRightElements(
             elements,
@@ -787,11 +786,7 @@ public func kk_sequence_reduceRightIndexed(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        var elements: [Int] = []
-        runtimeTraverseSequenceSource(seqRaw, caller: #function, outThrown: outThrown) { elem in
-            elements.append(elem)
-            return true
-        }
+        let elements = runtimeSequenceCollectRightElements(seqRaw, outThrown: outThrown, caller: #function)
         if let outThrown, outThrown.pointee != 0 { return 0 }
         return runtimeReduceRightIndexedElements(
             elements,
