@@ -173,6 +173,36 @@ extension JVMClasspathIndex {
 }
 
 extension ComposePlugin {
+    static let jvmComposableBinaryName = composableFQName.replacingOccurrences(of: ".", with: "/")
+    static let jvmComposableDescriptor = "L" + jvmComposableBinaryName + ";"
+    static let jvmReadOnlyComposableDescriptor = "L" + readonlyComposableFQName.replacingOccurrences(of: ".", with: "/") + ";"
+
+    // Kotlin source text has an exact annotation order and whitespace contract.
+    // Precompute all rendered variants once, including both placement forms;
+    // classfile method/property rendering performs no per-call string assembly.
+    private static let jvmComposableSource = "@" + composableFQName
+    private static let jvmReadOnlyComposableSource = jvmComposableSource + " @" + readonlyComposableFQName
+    private static let jvmComposablePrefix = jvmComposableSource + " "
+    private static let jvmReadonlyPrefix = jvmReadOnlyComposableSource + " "
+    private static let jvmComposableSuffix = " " + jvmComposableSource
+    private static let jvmReadonlySuffix = " " + jvmReadOnlyComposableSource
+
+    static func hasJVMComposableAnnotation(_ annotations: [JVMAnnotation]) -> Bool {
+        annotations.contains { $0.descriptor == jvmComposableDescriptor }
+    }
+
+    static func hasJVMReadOnlyComposableAnnotation(_ annotations: [JVMAnnotation]) -> Bool {
+        annotations.contains { $0.descriptor == jvmReadOnlyComposableDescriptor }
+    }
+
+    static func jvmSourceAnnotationPrefix(composable: Bool, readOnly: Bool = false) -> String {
+        composable ? (readOnly ? jvmReadonlyPrefix : jvmComposablePrefix) : ""
+    }
+
+    static func jvmSourceAnnotationSuffix(composable: Bool, readOnly: Bool = false) -> String {
+        composable ? (readOnly ? jvmReadonlySuffix : jvmComposableSuffix) : ""
+    }
+
     static let currentComposerFileKey = JVMPluginFileStateKey(pluginID: ComposePlugin().id, declaration: "currentComposer")
     static let runtimeProbe = JVMClasspathRuntimeProbe(
         capability: .compose,
@@ -181,7 +211,7 @@ extension ComposePlugin {
                 .init(name: JVMCompose.begin, descriptor: "(I)V"),
                 .init(name: JVMCompose.end, descriptor: "()V"),
             ]),
-            .init(name: ComposePlugin.composableFQName.replacingOccurrences(of: ".", with: "/"), kind: .annotation),
+            .init(name: ComposePlugin.jvmComposableBinaryName, kind: .annotation),
         ],
         lazyPackagePrefix: "androidx/compose/"
     )

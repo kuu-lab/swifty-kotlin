@@ -1734,7 +1734,7 @@ final class JVMClasspathIndex {
                     let composeABI = method.kotlinComposeABI
                     let defaults = (composeABI?.defaults ?? 0) > 0
                         || info.isKotlinFileFacade == true && defaultArgumentMethod(for: method, in: info) != nil
-                    let annotation = composeABI == nil ? "" : "@androidx.compose.runtime.Composable "
+                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: composeABI != nil)
                     source += annotation + "external " + functionDeclaration(method, acceptsDefaults: defaults) + "\n"
 
                 }
@@ -1746,11 +1746,9 @@ final class JVMClasspathIndex {
                 }
                 for (property, getter) in topLevelProperties {
                     let receiver = property.receiver.map { kotlinKeywordEscapedType($0) + "." } ?? ""
-                    let isComposable = getter.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" }
-                    let isReadOnly = isComposable && getter.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;" }
-                    let annotation = isComposable
-                        ? "@androidx.compose.runtime.Composable" + (isReadOnly ? " @androidx.compose.runtime.ReadOnlyComposable" : "") + " "
-                        : ""
+                    let isComposable = ComposePlugin.hasJVMComposableAnnotation(getter.annotations)
+                    let isReadOnly = isComposable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
+                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: isComposable, readOnly: isReadOnly)
                     let (generics, whereClause) = kotlinTypeParameterSyntax(property.typeParameters)
                     source += "val \(generics)\(receiver)`\(property.name)`: \(kotlinKeywordEscapedType(property.result))\(whereClause) \(annotation)get() = null!!\n"
                 }
@@ -1791,10 +1789,9 @@ final class JVMClasspathIndex {
                 if info.name == Self.compositionLocal, info.kotlinMemberProperties["current"] == nil,
                    let getter = compositionLocalGetter,
                    let type = info.classTypeParameterNames.first {
-                    let readonly = getter.annotations.contains {
-                        $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;"
-                    } ? " @androidx.compose.runtime.ReadOnlyComposable" : ""
-                    source += "val current: `\(type)` @androidx.compose.runtime.Composable\(readonly) get() = null!!\n"
+                    let annotation = ComposePlugin.jvmSourceAnnotationSuffix(composable: true,
+                        readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations))
+                    source += "val current: `\(type)`\(annotation) get() = null!!\n"
                 }
                 if info.name == Self.composeView, composeContentMethod != nil {
                     source += "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n"
@@ -2119,10 +2116,8 @@ final class JVMClasspathIndex {
             if appendableBridged, isAppendableMember(method) { overrides = true }
             let composeABI = method.kotlinComposeABI
             if composeABI != nil {
-                source += "@androidx.compose.runtime.Composable "
-                if method.annotations.contains(where: { $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;" }) {
-                    source += "@androidx.compose.runtime.ReadOnlyComposable "
-                }
+                source += ComposePlugin.jvmSourceAnnotationPrefix(composable: true,
+                    readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(method.annotations))
             }
             if method.isProtected { source += "protected " }
             if !info.isInterface && method.isFinal { source += "final " }
@@ -2271,15 +2266,13 @@ final class JVMClasspathIndex {
                 source += "open "
             }
             let composable = getter.composePropertyABI(hasReceiver: false)
-            let annotations = composable ? " @androidx.compose.runtime.Composable" : ""
-            let readonly = composable && getter.annotations.contains {
-                $0.descriptor == "Landroidx/compose/runtime/ReadOnlyComposable;"
-            } ? " @androidx.compose.runtime.ReadOnlyComposable" : ""
+            let readonly = composable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
+            let annotations = ComposePlugin.jvmSourceAnnotationSuffix(composable: composable, readOnly: readonly)
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
                 || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
             if !info.isInterface || composable {
-                source += "\(annotations)\(readonly) get() = null!!"
+                source += "\(annotations) get() = null!!"
                 if isMutable {
                     let setter = property.setter ?? property.hiddenSetter
                     source += setter?.isProtected == true ? " protected set(value) {}" : " set(value) {}"

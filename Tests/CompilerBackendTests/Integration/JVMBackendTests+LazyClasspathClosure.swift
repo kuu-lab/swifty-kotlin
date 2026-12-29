@@ -16,7 +16,8 @@ extension JVMBackendTests {
                 let fixtures = [
                     "Composer.java": "package androidx.compose.runtime; public interface Composer { \(composerStart) void endReplaceableGroup(); void implementationDetail(); }",
                     "Composable.java": "package androidx.compose.runtime; public @interface Composable {}",
-                    "ComposablesKt.java": "package androidx.compose.runtime; public class ComposablesKt { public static Composer getCurrentComposer(Composer composer, int changed) { return composer; } @Composable public static int readValue(Composer composer, int changed) { return 1; } }",
+                    "ReadOnlyComposable.java": "package androidx.compose.runtime; public @interface ReadOnlyComposable {}",
+                    "ComposablesKt.java": "package androidx.compose.runtime; public class ComposablesKt { public static Composer getCurrentComposer(Composer composer, int changed) { return composer; } @Composable @ReadOnlyComposable public static int readValue(Composer composer, int changed) { return 1; } }",
                     "MutableIntState.java": "package androidx.compose.runtime; public interface MutableIntState { int getIntValue(); void setIntValue(int value); }",
                     "SnapshotIntStateKt.java": "package androidx.compose.runtime; public class SnapshotIntStateKt { public static MutableIntState mutableIntStateOf(int value) { return null; } }",
                     "CreateGraphKt.java": "package dev.zacsweers.metro; public class CreateGraphKt {}",
@@ -91,6 +92,22 @@ extension JVMBackendTests {
                     getterName: valueGetter.name, getterDescriptor: valueGetter.descriptor)
                 #expect(!JVMFrameworkClasspathExposureRules.exposesTopLevelProperty(current, getter: composerGetter, owner: facade, in: index))
                 #expect(valueGetter.composePropertyABI(hasReceiver: false))
+                #expect(ComposePlugin.hasJVMComposableAnnotation(valueGetter.annotations))
+                #expect(ComposePlugin.hasJVMReadOnlyComposableAnnotation(valueGetter.annotations))
+                #expect(!ComposePlugin.hasJVMComposableAnnotation(composerGetter.annotations))
+                #expect(!ComposePlugin.hasJVMReadOnlyComposableAnnotation(composerGetter.annotations))
+                let annotationCases: [(Bool, Bool, String, String)] = [
+                    (false, false, "", ""), (false, true, "", ""),
+                    (true, false, "@androidx.compose.runtime.Composable ", " @androidx.compose.runtime.Composable"),
+                    (true, true, "@androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable ",
+                     " @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable"),
+                ]
+                for (composable, readonly, prefix, suffix) in annotationCases {
+                    #expect(ComposePlugin.jvmSourceAnnotationPrefix(composable: composable, readOnly: readonly) == prefix)
+                    #expect(ComposePlugin.jvmSourceAnnotationSuffix(composable: composable, readOnly: readonly) == suffix)
+                }
+                #expect(ComposePlugin.jvmComposableDescriptor == "Landroidx/compose/runtime/Composable;")
+                #expect(ComposePlugin.jvmReadOnlyComposableDescriptor == "Landroidx/compose/runtime/ReadOnlyComposable;")
                 #expect(JVMFrameworkClasspathExposureRules.exposesTopLevelProperty(value, getter: valueGetter, owner: facade, in: index) == composeAvailable)
                 #expect(JVMFrameworkClasspathExposureRules.exposesTopLevelProperty(current, getter: composerGetter, owner: unrelated, in: index))
 
