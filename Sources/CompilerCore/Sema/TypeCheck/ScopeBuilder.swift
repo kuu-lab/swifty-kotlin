@@ -451,7 +451,12 @@ struct TypeCheckScopeBuilder {
         }
         func importWildcardPackageMembers(_ packageSymbols: [SymbolID], path: [InternedString]) {
             let include: (SymbolID) -> Bool = { [self, sema] symbolID in
-                !shouldSkipDefaultImport(symbolID, sema: sema)
+                // Explicit package imports include a proven distinct linked
+                // generic overload beside the authored declarations. Leave
+                // the default-import synthetic operator policy unchanged.
+                (!shouldSkipDefaultImport(symbolID, sema: sema)
+                    || hasOnlyDistinctLinkedGenericExtensionOverloads(symbolID, symbols: sema.symbols, types: sema.types,
+                        sourceManager: sourceManager))
                     && isAccessibleWildcardSymbol(symbolID)
             }
             for symbolID in packageSymbols where include(symbolID) {
