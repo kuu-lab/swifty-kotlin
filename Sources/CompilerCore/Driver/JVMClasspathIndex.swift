@@ -1096,9 +1096,10 @@ final class JVMClasspathIndex {
            let base = kotlinSupertypeName(name) {
             return base + "<" + arguments.joined(separator: ", ") + ">"
         }
-        if name == "androidx/activity/result/contract/ActivityResultContract",
-           let arguments = child.kotlinParameterizedSupertypes[name], let base = kotlinSupertypeName(name) {
-            return base + "<" + arguments.map { $0 == "java.lang.Void?" ? "kotlin.Nothing?" : $0 }.joined(separator: ", ") + ">"
+        if let arguments = child.kotlinParameterizedSupertypes[name],
+           let rewritten = JVMFrameworkClasspathExposureRules.rewriteSupertypeArguments(parent: name, arguments: arguments),
+           let base = kotlinSupertypeName(name) {
+            return base + "<" + rewritten.joined(separator: ", ") + ">"
         }
         if child.hasKotlinMetadata,
            let arguments = child.kotlinParameterizedSupertypes[name],

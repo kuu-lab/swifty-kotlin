@@ -23,6 +23,9 @@ protocol CompilerPlugin: Sendable {
     /// Exact classpath superclass rewrites; default is no rewrite.
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { get }
 
+    /// Exact Kotlin-metadata argument substitutions for a superclass owner.
+    var jvmClasspathSupertypeArgumentRewriteRules: [JVMClasspathSupertypeArgumentRewriteRule] { get }
+
     /// Synthetic JVM declarations from a stateless classpath hook; default is no-op.
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
 
@@ -50,6 +53,7 @@ extension CompilerPlugin {
     var jvmClasspathExposureRules: [JVMClasspathExposureRule] { [] }
     func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool { false }
     var jvmClasspathSuperclassRewriteRules: [JVMClasspathSuperclassRewriteRule] { [] }
+    var jvmClasspathSupertypeArgumentRewriteRules: [JVMClasspathSupertypeArgumentRewriteRule] { [] }
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
