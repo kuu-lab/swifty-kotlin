@@ -117,7 +117,11 @@ struct LocalClassSiblingScopeTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = context(inputs: [path])
+            let ctx = makeCompilationContext(
+                inputs: [path],
+                includeStdlib: false,
+                allowDefaultStdlibLibrary: false
+            )
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
