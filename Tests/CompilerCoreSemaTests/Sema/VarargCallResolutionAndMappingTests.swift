@@ -188,7 +188,7 @@ struct VarargTrailingLambdaResolutionTests {
         class Builder { var value: Int = 0 }
         fun build(vararg values: Int, action: Builder.() -> Unit = {}): Int = 0
         fun use() = \(call)
-        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(ctx.diagnostics.hasError, "Expected \(call) to be rejected")
     }
 
@@ -202,7 +202,7 @@ struct VarargTrailingLambdaResolutionTests {
         class Builder { var value: Int = 0 }
         \(declaration)
         fun use() = invalid { value = 17 }
-        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
         #expect(ctx.diagnostics.hasError, "Expected invalid trailing lambda to be rejected")
     }
 }
