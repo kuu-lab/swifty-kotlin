@@ -367,9 +367,17 @@ struct JVMStdlibCatalogTests {
         let index = JVMClasspathIndex()
         index.sourceClasses[imported] = JVMClassInfo(name: "kotlinx/coroutines/Job", flags: 1,
             superclass: nil, interfaces: [], methods: [])
-        index.sourceClasses[ordinaryImport] = JVMClassInfo(name: "fixture/Job", flags: 1,
+        index.sourceClasses[ordinaryImport] = JVMClassInfo(name: "fixture/Job", flags: 0,
             superclass: nil, interfaces: [], methods: [])
+        #expect(context.jvmSemaImports == nil)
         context.jvmImports = index
+        #expect(context.jvmSemaImports === index)
+        #expect(context.jvmSemaImports?.importedSourceFileIDs == [imported, ordinaryImport])
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: ordinaryImport) == true)
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: imported) == false)
+        #expect(context.jvmSemaImports?.isPackagePrivateImportedClass(file: fake) == false)
+        #expect(context.jvmSemaImports?.declarationFiles.isEmpty == true)
+        #expect(context.jvmSemaImports?.classpathStubFiles.isEmpty == true)
         #expect(context.needsEarlyJVMNominalHeaders(for: catalog))
         #expect(context.needsEarlyJVMNominalHeaders(for: platform))
         #expect(context.needsEarlyJVMNominalHeaders(for: imported))
