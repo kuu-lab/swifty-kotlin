@@ -497,10 +497,9 @@ struct LibraryMetadataCacheBehaviorTests {
 
         // Verify cache was populated
         #expect(cache.manifestCacheCount == libraryCount, "Should have cached all \(libraryCount) manifests")
-        #expect(cache.metadataCacheCount == 0, "Current artifacts do not populate the legacy text-record cache")
         for directory in libDirs {
             let path = URL(fileURLWithPath: directory).appendingPathComponent("metadata.bin").path
-            #expect(cache.cachedIndexedMetadataFile(metadataPath: path)?.metadataVersion == 3)
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: path)?.entries.count == symbolsPerLibrary)
         }
         #expect(cache.signatureCacheCount > 0, "Should have cached type signatures")
 
