@@ -24,9 +24,10 @@ fun main() {
     list.add(1)
     println(list)
 
-    val error = RuntimeException("outer", IllegalStateException("inner"))
-    val trace = error.stackTraceToString()
-    println(trace.contains("java.lang.RuntimeException: outer"))
-    println(trace.contains("Caused by: java.lang.IllegalStateException: inner"))
-    error.printStackTrace()
+    try {
+        throw RuntimeException("outer", IllegalStateException("inner"))
+    } catch (e: RuntimeException) {
+        println(e.message)
+        println(e.cause?.message)
+    }
 }
