@@ -1813,6 +1813,9 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> KIRDispatchKind? {
-        resolveVirtualDispatchKind(callee: callee, receiverTypeID: receiverTypeID, sema: sema, interner: interner)
+        resolveVirtualDispatchKind(
+            callee: callee, receiverTypeID: receiverTypeID, sema: sema,
+            interner: interner, sourceManager: driver.ctx.sourceManager
+        )
     }
 }
