@@ -2,6 +2,7 @@ struct CandidateSpecificNestedCallArgumentTypes {
     let argumentTypesByCandidate: [SymbolID: [Int: TypeID]]
     let expectedTypesByCandidate: [SymbolID: [Int: TypeID]]
     let inapplicableCandidates: Set<SymbolID>
+    let deferredNominalExpectedTypesByCandidate: [SymbolID: [Int: TypeID]]
 }
 
 extension CallTypeChecker {
@@ -228,6 +229,7 @@ extension CallTypeChecker {
         var expectedTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
         var erasedExpectedIndicesByCandidate: [SymbolID: Set<Int>] = [:]
         var inapplicableCandidates: Set<SymbolID> = []
+        var familyFilteredArgumentIndices: Set<Int> = []
         for candidate in candidates {
             guard let signature = ctx.sema.symbols.functionSignature(for: candidate) else {
                 return nil
@@ -320,6 +322,7 @@ extension CallTypeChecker {
                     // No substitution of the nested call's type arguments
                     // can turn this nominal result into an unrelated family.
                     // Do not let the later erased-probe recovery keep it viable.
+                    familyFilteredArgumentIndices.insert(index)
                     candidateCannotMapArgument = true
                     break
                 }
@@ -501,6 +504,7 @@ extension CallTypeChecker {
         }
 
         var argumentTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
+        var deferredNominalExpectedTypesByCandidate: [SymbolID: [Int: TypeID]] = [:]
         for candidate in candidates where !inapplicableCandidates.contains(candidate) {
             guard let candidateExpectedTypes = expectedTypesByCandidate[candidate] else {
                 return nil
@@ -513,6 +517,14 @@ extension CallTypeChecker {
                         continue
                     }
                     return nil
+                }
+                // A family-filtered argument may still require the selected
+                // outer declaration's solved type arguments rather than this
+                // provisional star-erased contextual hint.
+                if familyFilteredArgumentIndices.contains(index),
+                   erasedExpectedIndicesByCandidate[candidate]?.contains(index) == true
+                {
+                    deferredNominalExpectedTypesByCandidate[candidate, default: [:]][index] = expectedType
                 }
                 // Remove the first-pass errors before measuring this
                 // candidate: diagnostic deduplication otherwise hides an
@@ -581,8 +593,47 @@ extension CallTypeChecker {
         return CandidateSpecificNestedCallArgumentTypes(
             argumentTypesByCandidate: argumentTypesByCandidate,
             expectedTypesByCandidate: expectedTypesByCandidate,
-            inapplicableCandidates: inapplicableCandidates
+            inapplicableCandidates: inapplicableCandidates,
+            deferredNominalExpectedTypesByCandidate: deferredNominalExpectedTypesByCandidate
         )
+    }
+
+    /// Complete contextual expectations for a uniquely shaped nested argument
+    /// from the already selected ordinary overload. An erased speculative
+    /// failure must not leave an error-typed/unbound expression after the
+    /// outer call succeeds. Reuse the resolver's actual substitution, not a
+    /// separate inferred solution.
+    func selectedNestedCallExpectedTypes(
+        _ evidence: CandidateSpecificNestedCallArgumentTypes?,
+        resolved: ResolvedCall,
+        args: [CallArgument],
+        ctx: TypeInferenceContext
+    ) -> [Int: TypeID] {
+        guard let chosen = resolved.chosenCallee else { return [:] }
+        var expectedTypes = evidence?.expectedTypesByCandidate[chosen] ?? [:]
+        guard let deferred = evidence?.deferredNominalExpectedTypesByCandidate[chosen],
+              let signature = ctx.sema.symbols.functionSignature(for: chosen)
+        else { return expectedTypes }
+        let variables = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        for (index, provisionalType) in deferred {
+            // If context remains unavailable, recheck the original failed
+            // erased hint so that its diagnostic cannot be silently discarded.
+            expectedTypes[index] = provisionalType
+            guard args.indices.contains(index),
+                  let parameterIndex = resolved.parameterMapping[index],
+                  let raw = contextualCallArgumentType(
+                      args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
+                  )
+            else { continue }
+            let specialized = ctx.sema.types.substituteTypeParameters(
+                in: raw, substitution: resolved.substitutedTypeArguments, typeVarBySymbol: variables
+            )
+            guard !typeContainsErrorType(specialized, sema: ctx.sema),
+                  !ctx.resolver.containsTypeVariable(specialized, typeVarBySymbol: variables, typeSystem: ctx.sema.types)
+            else { continue }
+            expectedTypes[index] = specialized
+        }
+        return expectedTypes
     }
 
     /// First-pass errors are owned by the selected candidate's recheck,

@@ -753,10 +753,13 @@ extension CallTypeChecker {
         }
         guard let chosen = resolved.chosenCallee else { return nil }
 
-        if let expectedTypes = usableEvidence?.expectedTypesByCandidate[chosen],
-           let argumentTypes = usableEvidence?.argumentTypesByCandidate[chosen] {
+        if let argumentTypes = usableEvidence?.argumentTypesByCandidate[chosen] {
+            let expectedTypes = selectedNestedCallExpectedTypes(
+                usableEvidence, resolved: resolved, args: args, ctx: ctx
+            )
             for (index, expected) in expectedTypes.sorted(by: { $0.key < $1.key })
-            where argumentTypes[index] != nil {
+            where argumentTypes[index] != nil
+                || usableEvidence?.deferredNominalExpectedTypesByCandidate[chosen]?[index] != nil {
                 recheckSelectedNestedArgumentDiagnostics(
                     in: ctx.ast.arena.exprRange(args[index].expr), sema: sema
                 ) {

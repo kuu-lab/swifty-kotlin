@@ -550,7 +550,9 @@ extension CallTypeChecker {
         }
 
         if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
-            let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen] ?? [:]
+            let expectedTypes = selectedNestedCallExpectedTypes(
+                selectedNestedCallTypes, resolved: resolved, args: request.args, ctx: request.ctx
+            )
             for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
                 recheckSelectedNestedArgumentDiagnostics(
                     in: request.ast.arena.exprRange(request.args[index].expr), sema: request.sema
