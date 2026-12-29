@@ -8,23 +8,7 @@ extension WasmCodegenTests {
   @Test func kClassCompanionMetadataReturnsCanonicalTypedClass() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var declarations: [KIRDeclID] = []
-    func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
-      let result = arena.appendExpr(.unit)
-      body.append(
-        .call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
-      return result
-    }
-    func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-      declarations.append(
-        arena.appendDecl(
-          .function(
-            makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
-    }
-    func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
-    func param(_ n: Int) -> [KIRParameter] {
-      (0..<n).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
-    }
+    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     #expect(
       WasmRuntimeHelpers.isEmittedHelperName("__kk_kclass_companion_object", argumentCount: 1))
     #expect(
@@ -32,7 +16,7 @@ extension WasmCodegenTests {
     for (i, name) in [
       "get", "create", "register", "nested", "badRegister", "object", "isType", "edge",
     ].enumerated() {
-      let p = param(
+      let p = fixture.param(
         name == "register" || name == "nested"
           ? 3 : ["create", "badRegister", "isType", "edge"].contains(name) ? 2 : 1)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
@@ -41,26 +25,26 @@ extension WasmCodegenTests {
       }
       let result: KIRExprID
       switch name {
-      case "get": result = call("__kk_kclass_companion_object", a, &body)
-      case "create": result = call("__kk_kclass_create", a, &body)
-      case "register": result = call("__kk_kclass_register_companion", a, &body)
-      case "nested": result = call("__kk_kclass_register_nested_class", a, &body)
-      case "badRegister": result = call("__kk_kclass_register_companion", a, &body)
-      case "object": result = call("kk_object_new", [int(11), a[0]], &body)
-      case "edge": result = call("kk_type_register_super", a, &body)
-      default: result = call("kk_op_is", a, &body)
+      case "get": result = fixture.call("__kk_kclass_companion_object", a, &body)
+      case "create": result = fixture.call("__kk_kclass_create", a, &body)
+      case "register": result = fixture.call("__kk_kclass_register_companion", a, &body)
+      case "nested": result = fixture.call("__kk_kclass_register_nested_class", a, &body)
+      case "badRegister": result = fixture.call("__kk_kclass_register_companion", a, &body)
+      case "object": result = fixture.call("kk_object_new", [fixture.int(11), a[0]], &body)
+      case "edge": result = fixture.call("kk_type_register_super", a, &body)
+      default: result = fixture.call("kk_op_is", a, &body)
       }
       body.append(.returnValue(result))
-      function(Int32(30 + i), name, p, body)
+      fixture.function(Int32(30 + i), name, p, body)
     }
     for (i, name) in ["Default.Companion", "Named.Custom", "Other"].enumerated() {
       let k = KIRExprKind.stringLiteral(interner.intern(name))
       let v = arena.appendExpr(k)
-      function(
+      fixture.function(
         Int32(50 + i), "name" + String(i), [], [.constValue(result: v, value: k), .returnValue(v)])
     }
     let module = KIRModule(
-      files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+      files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena)
     let emission = try WasmEmitter().emitModule(
       module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
       target: .wasmJS, diagnostics: nil)
