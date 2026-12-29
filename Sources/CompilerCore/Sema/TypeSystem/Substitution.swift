@@ -315,12 +315,72 @@ public extension TypeSystem {
             let unsafeVarianceSymbols = signature.valueParameterUnsafeVarianceTypeParameterSymbols.indices.contains(index)
                 ? signature.valueParameterUnsafeVarianceTypeParameterSymbols[index]
                 : []
-            for symbol in writeForbiddenSymbols
-            where typeContainsTypeParam(paramType, symbol: symbol) && !unsafeVarianceSymbols.contains(symbol) {
+            func isForbiddenOccurrence(_ symbol: SymbolID) -> Bool {
+                typeContainsTypeParam(paramType, symbol: symbol) && !unsafeVarianceSymbols.contains(symbol)
+            }
+            if writeForbiddenSymbols.contains(where: isForbiddenOccurrence),
+               !canSupplyProjectedCovariantBottom(
+                   parameterType: paramType,
+                   forbiddenOccurrences: writeForbiddenSymbols.filter(isForbiddenOccurrence),
+                   nullableWriteSymbols: nullableWriteSymbols,
+                   argumentTypes: argumentTypes,
+                   suppliedIndices: suppliedIndices
+               )
+            {
                 return index
             }
         }
         return nil
+    }
+
+    /// A covariant carrier of a capture's lower bound (for example,
+    /// Collection<Nothing>) cannot supply an unknown projected element. This
+    /// is the nested counterpart of the existing direct-bottom exemption.
+    /// Do not approximate invariant or contravariant carriers, or parameters
+    /// with unresolved/error evidence: their actual capture still matters.
+    private func canSupplyProjectedCovariantBottom(
+        parameterType: TypeID,
+        forbiddenOccurrences: Set<SymbolID>,
+        nullableWriteSymbols: Set<SymbolID>,
+        argumentTypes: [TypeID],
+        suppliedIndices: [Int]
+    ) -> Bool {
+        guard case .classType = kind(of: parameterType),
+              !suppliedIndices.isEmpty,
+              forbiddenOccurrences.allSatisfy({
+                  canApproximateCapturedUpperBound(in: parameterType, parameter: $0)
+              })
+        else { return false }
+
+        let variables = makeTypeVarBySymbol(forbiddenOccurrences.sorted { $0.rawValue < $1.rawValue })
+        var lowerBounds: [TypeVarID: TypeID] = [:]
+        for (symbol, variable) in variables {
+            lowerBounds[variable] = nullableWriteSymbols.contains(symbol) ? nullableNothingType : nothingType
+        }
+        let lowerParameter = substituteTypeParameters(
+            in: parameterType, substitution: lowerBounds, typeVarBySymbol: variables
+        )
+        guard isConcreteProjectedWriteType(lowerParameter) else { return false }
+        return suppliedIndices.allSatisfy { index in
+            guard argumentTypes.indices.contains(index),
+                  isConcreteProjectedWriteType(argumentTypes[index])
+            else { return false }
+            return isSubtype(argumentTypes[index], lowerParameter)
+        }
+    }
+
+    private func isConcreteProjectedWriteType(_ type: TypeID) -> Bool {
+        let node = kind(of: type)
+        switch node {
+        case .error, .typeParam: return false
+        default: break
+        }
+        var concrete = true
+        _ = node.mapTypes { child in
+            concrete = concrete && isConcreteProjectedWriteType(child)
+            return child
+        }
+        return concrete
     }
 
     func substituteTypeParameters(
