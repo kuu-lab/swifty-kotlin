@@ -46,7 +46,7 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(type, for: symbol)
             symbols.setDirectSupertypes([cPrimitiveVarSymbol], for: symbol)
             types.setNominalDirectSupertypes([cPrimitiveVarSymbol], for: symbol)
-            registerAtomicValueProperty(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: symbol,
                 valueType: primitiveValueType,
                 getterLinkName: "\(linkPrefix)_load",
