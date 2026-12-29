@@ -10,68 +10,47 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-    // Only List.forEach and Range.map/forEach are handled here.
-    // Other collection operations continue through the later rewrite routes.
-    if callee == lookup.mapName || callee == lookup.forEachName {
-        if let rewrite = rewriteCollectionHOFCall(
-            call: .init(
-                callee: callee,
-                arguments: arguments,
-                result: result,
-                canThrow: canThrow,
-                thrownResult: thrownResult
-            ),
-            state: &state,
-            ctx: .init(module: module, lookup: lookup)
-        ) {
-            loweredBody.append(contentsOf: rewrite.instructions)
-            return true
+        // Only List.forEach and Range.map/forEach are handled here.
+        // Other collection operations continue through the later rewrite routes.
+        guard callee == lookup.mapName || callee == lookup.forEachName,
+              arguments.count == 2 || arguments.count == 3
+        else { return false }
+        let receiverID = arguments[0]
+        let lambdaID = arguments[1]
+
+        // List.forEach has precedence over the Range fallback even when
+        // both classifications are present.
+        let listRuntimeName = callee == lookup.forEachName && state.listExprIDs.contains(receiverID.rawValue)
+            ? lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1)
+            : nil
+        guard listRuntimeName != nil || state.rangeExprIDs.contains(receiverID.rawValue) else { return false }
+
+        let closureRawID: KIRExprID
+        if arguments.count == 3 {
+            closureRawID = arguments[2]
+        } else {
+            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            closureRawID = zeroExpr
         }
 
-        // List's immutable HOF surface only contains forEach, already handled
-        // above. Keep the Range-specific fallback separate.
-        if arguments.count == 2 || arguments.count == 3 {
-            let receiverID = arguments[0]
-            let lambdaID = arguments[1]
-            if state.rangeExprIDs.contains(receiverID.rawValue),
-               callee == lookup.mapName || callee == lookup.forEachName
-            {
-                let closureRawID: KIRExprID
-                if arguments.count == 3 {
-                    closureRawID = arguments[2]
-                } else {
-                    let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                    loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    closureRawID = zeroExpr
-                }
-                let isCharRange = state.charRangeExprIDs.contains(receiverID.rawValue)
-                let kkName: InternedString
-                if callee == lookup.mapName {
-                    kkName = lookup.kkRangeMapName
-                } else {
-                    kkName = isCharRange ? lookup.kkCharRangeForEachName : lookup.kkRangeForEachName
-                }
-                let hofResult = module.arena.appendTemporary(type: nil
-                )
-                loweredBody.append(.call(
-                    callee: kkName,
-                    arguments: [receiverID, lambdaID, closureRawID],
-                    result: hofResult,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult
-                ))
-                if callee == lookup.mapName, let result {
-                    state.listExprIDs.insert(result.rawValue)
-                    state.listExprIDs.insert(hofResult.rawValue)
-                }
-                if let result {
-                    loweredBody.append(.copy(from: hofResult, to: result))
-                }
-                return true
+        let runtimeCallee: InternedString
+        if let listRuntimeName {
+            runtimeCallee = listRuntimeName
+        } else {
+            let isCharRange = state.charRangeExprIDs.contains(receiverID.rawValue)
+            if callee == lookup.mapName {
+                runtimeCallee = lookup.kkRangeMapName
+            } else {
+                runtimeCallee = isCharRange ? lookup.kkCharRangeForEachName : lookup.kkRangeForEachName
             }
         }
-    }
-
-        return false
+        appendCallWithTrackedResult(
+            callee: runtimeCallee, arguments: [receiverID, lambdaID, closureRawID],
+            result: result, canThrow: canThrow, thrownResult: thrownResult,
+            trackedAs: listRuntimeName == nil && callee == lookup.mapName ? .list : nil,
+            module: module, state: &state, loweredBody: &loweredBody
+        )
+        return true
     }
 }
