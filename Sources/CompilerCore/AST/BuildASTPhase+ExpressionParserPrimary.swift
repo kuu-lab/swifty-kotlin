@@ -167,7 +167,7 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func parsePrimaryIdentifier(_ token: Token) -> ExprID? {
-        guard let name = labelNameFromToken(token) else { return nil }
+        guard let name = tokenText(token) else { return nil }
 
         let hasAt = peek(1).map { $0.kind == .symbol(.at) } ?? false
         if hasAt, let nextToken = peek(2) {
@@ -224,7 +224,7 @@ extension BuildASTPhase.ExpressionParser {
     func consumeAtLabel() -> (name: InternedString, end: SourceLocation)? {
         guard current()?.kind == .symbol(.at),
               let labelToken = peek(1),
-              let labelName = labelNameFromToken(labelToken)
+              let labelName = tokenText(labelToken)
         else { return nil }
         _ = consume()
         _ = consume()
