@@ -1114,16 +1114,16 @@ enum WasmRuntimeHelpers {
         // The Native Float carrier is zero-extended IEEE binary32 bits;
         // Double carries all binary64 bits. No floating operation is needed:
         // preserving the word also preserves signed zero and NaN payloads.
-        case "kk_native_byteArray_getFloatAt":
+        case "kk_native_byteArray_getFloatAt", "kk_native_byteArray_getUIntAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: false)
-        case "kk_native_byteArray_setFloatAt":
+        case "kk_native_byteArray_setFloatAt", "kk_native_byteArray_setUIntAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: true)
-        case "kk_native_byteArray_getDoubleAt":
+        case "kk_native_byteArray_getDoubleAt", "kk_native_byteArray_getULongAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: false)
-        case "kk_native_byteArray_setDoubleAt":
+        case "kk_native_byteArray_setDoubleAt", "kk_native_byteArray_setULongAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: true)
         case "kk_native_byteArray_getByteAt":
@@ -1156,28 +1156,10 @@ enum WasmRuntimeHelpers {
         case "kk_native_byteArray_setUByteAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: false, store: true)
-        case "kk_native_byteArray_getUShortAt":
+        case "kk_native_byteArray_getUShortAt", "kk_native_byteArray_getCharAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
-        case "kk_native_byteArray_setUShortAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
-        case "kk_native_byteArray_getUIntAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: false)
-        case "kk_native_byteArray_setUIntAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: true)
-        case "kk_native_byteArray_getULongAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: false)
-        case "kk_native_byteArray_setULongAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: true)
-        case "kk_native_byteArray_getCharAt":
-            extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
-        case "kk_native_byteArray_setCharAt":
+        case "kk_native_byteArray_setUShortAt", "kk_native_byteArray_setCharAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
         case "__kk_wasm_int_array_first_or_null", "__kk_wasm_int_array_last_or_null",
