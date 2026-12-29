@@ -875,12 +875,14 @@ final class NativeEmitter {
                 globalVariables: &llvmGlobalVariables
             )
 
+            let arenaOrderedNames = emittableFunctionNames()
             let declared = try declareFunctions(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 outThrownPointerType: outThrownPointerType,
                 typeLowering: typeLowering,
-                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                arenaOrderedNames: arenaOrderedNames
             )
 
             let diContext: DebugInfoContext? = (debugInfo && bindings.debugLocationAvailable)
@@ -895,6 +897,7 @@ final class NativeEmitter {
                 if canEmitFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
                     partitionContexts = try emitFunctionBodiesInParallel(
                         emittableFunctions: declared.emittableFunctions,
+                        arenaOrderedNames: arenaOrderedNames,
                         runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
                         into: llvmModule
                     )
@@ -1110,11 +1113,12 @@ final class NativeEmitter {
         outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
         typeLowering: LLVMTypeLowering?,
         runtimeCallbackRawABISymbols: Set<SymbolID>,
-        definedSymbols: Set<SymbolID>? = nil
+        definedSymbols: Set<SymbolID>? = nil,
+        arenaOrderedNames: [(KIRFunction, String)]? = nil
     ) throws -> DeclaredFunctions {
         var declared = DeclaredFunctions()
 
-        declared.emittableFunctions = emittableFunctionNames()
+        declared.emittableFunctions = arenaOrderedNames ?? emittableFunctionNames()
         for (function, functionName) in declared.emittableFunctions {
             declared.internalFunctions[function.symbol] = try declareFunction(
                 function, linkName: functionName, llvmModule: llvmModule,

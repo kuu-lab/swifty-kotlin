@@ -6,6 +6,70 @@ import Testing
 
 @Suite
 struct NativeFunctionDemandDeclarationTests {
+    @Test(arguments: [2, 4])
+    func sharedCatalogBoundsActualFunctionDeclarationsAcrossMergedWorkerSlices(jobs: Int) throws {
+        let bindings = try #require(LLVMCAPIBindings.loadUsable())
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let count = 64
+        let target = SymbolID(rawValue: Int32(count - 1))
+        let names = (0 ..< count).map { interner.intern("function\(String(format: "%03d", $0))") }
+        // Deliberately register in reverse order, distinct from sorted body slices.
+        for index in (0 ..< count).reversed() {
+            let symbol = SymbolID(rawValue: Int32(index))
+            let body: [KIRInstruction] = symbol == target ? [.returnUnit] : [
+                .call(symbol: target, callee: names[count - 1], arguments: [], result: nil, canThrow: false),
+                .returnUnit,
+            ]
+            _ = arena.appendDecl(.function(KIRFunction(
+                symbol: symbol, name: names[index], params: [], returnType: types.unitType,
+                body: body, isSuspend: false, isInline: false
+            )))
+        }
+        let emitter = NativeEmitter(
+            target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
+            module: KIRModule(files: [], arena: arena), interner: interner,
+            moduleName: "MergedDemandCounts", typeSystem: types, parallelJobs: jobs
+        )
+        let rows = emitter.emittableFunctionNames()
+        let sorted = rows.sorted { $0.1 < $1.1 }
+        let catalog = NativeEmitter.FunctionDeclarationCatalog(rows: rows, interner: interner)
+        try #require(catalog.supportsDemandDeclarations)
+        #expect(catalog.entriesBySymbol[target]?.ordinal == 0)
+        let invalid = NativeEmitter.FunctionDeclarationCatalog(rows: rows + [rows[0]], interner: interner)
+        #expect(!invalid.supportsDemandDeclarations)
+        var eagerCount = 0
+        var demandCount = 0
+        let chunkSize = (count + jobs - 1) / jobs
+        func emit(_ functions: ArraySlice<(KIRFunction, String)>, catalog: NativeEmitter.FunctionDeclarationCatalog?) throws -> (Int, String) {
+            let partition = try emitter.emitFunctionPartitionModule(functions: functions, runtimeCallbackRawABISymbols: [], catalog: catalog)
+            defer {
+                bindings.disposeModule(partition.module)
+                bindings.disposeContext(partition.context)
+            }
+            // Count actual LLVM function objects, not just references in KIR.
+            let materialized = rows.filter { bindings.getNamedFunction(module: partition.module, name: $0.1) != nil }.count
+            return (materialized, try #require(bindings.printModule(partition.module)))
+        }
+        for index in 0 ..< jobs {
+            let functions = sorted[(index * chunkSize) ..< min((index + 1) * chunkSize, count)]
+            let eager = try emit(functions, catalog: nil)
+            let demand = try emit(functions, catalog: catalog)
+            eagerCount += eager.0
+            demandCount += demand.0
+            #expect(eager.0 == count)
+            #expect(demand.0 == functions.count + (functions.contains { $0.0.symbol == target } ? 0 : 1))
+            if index == 0 {
+                let fallback = try emit(functions, catalog: invalid)
+                #expect(fallback.0 == eager.0)
+                #expect(fallback.1 == eager.1)
+            }
+        }
+        #expect(eagerCount == count * jobs)
+        #expect(demandCount == count + jobs - 1)
+    }
+
     @Test
     func partitionDeclaresOwnedFunctionsAndReferencedTargetsOnly() throws {
         let bindings = try #require(LLVMCAPIBindings.loadUsable())

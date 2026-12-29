@@ -35,15 +35,22 @@ extension NativeEmitter {
     /// call returns.
     func emitFunctionBodiesInParallel(
         emittableFunctions: [(KIRFunction, String)],
+        arenaOrderedNames: [(KIRFunction, String)],
         runtimeCallbackRawABISymbols: Set<SymbolID>,
         into llvmModule: LLVMCAPIBindings.LLVMModuleRef
     ) throws -> [LLVMCAPIBindings.LLVMContextRef] {
         let partitionCount = min(parallelJobs, emittableFunctions.count)
         let chunkSize = (emittableFunctions.count + partitionCount - 1) / partitionCount
         let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
+        // Overload lookup order follows the original arena, not the link-name
+        // sorted body partition order. Share the existing exact catalog.
+        let catalog = PhaseTimer.measureSubPhase("IR/merged function catalog", timer: phaseTimer) {
+            FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
+        }
         let input = PartitionedEmissionInput(
             emitter: self,
             functions: emittableFunctions,
+            catalog: catalog,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
             chunkSize: chunkSize,
             workerCount: workerCount
@@ -454,6 +461,7 @@ extension NativeEmitter {
     private final class PartitionedEmissionInput: @unchecked Sendable {
         let emitter: NativeEmitter
         let functions: [(KIRFunction, String)]
+        let catalog: FunctionDeclarationCatalog
         let runtimeCallbackRawABISymbols: Set<SymbolID>
         let chunkSize: Int
         private let lock = NSLock()
@@ -462,12 +470,14 @@ extension NativeEmitter {
         init(
             emitter: NativeEmitter,
             functions: [(KIRFunction, String)],
+            catalog: FunctionDeclarationCatalog,
             runtimeCallbackRawABISymbols: Set<SymbolID>,
             chunkSize: Int,
             workerCount: Int
         ) {
             self.emitter = emitter
             self.functions = functions
+            self.catalog = catalog
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
             self.chunkSize = chunkSize
             slots = Array(repeating: nil, count: workerCount)
@@ -480,7 +490,8 @@ extension NativeEmitter {
             do {
                 result = .success(try emitter.makePartitionEmitter().emitFunctionPartitionModule(
                     functions: functions[start ..< end],
-                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                    catalog: catalog
                 ))
             } catch {
                 result = .failure(error)
