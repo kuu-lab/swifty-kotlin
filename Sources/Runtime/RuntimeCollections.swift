@@ -810,18 +810,22 @@ public func kk_list_iterator_next(
         guard let iter = runtimeListIteratorBox(from: iterRaw) else {
             return kk_iterator_next(iterRaw, outThrown)
         }
-        guard iter.isInSyncWithBackingCollection() else {
-            runtimeSetThrown(outThrown, runtimeAllocateConcurrentModificationException(message: nil))
-            return runtimeExceptionCaughtSentinel
-        }
-        guard iter.index < iter.values.count else {
-            return runtimeThrowIteratorExhausted(outThrown)
-        }
-        let value = iter.currentValue?(iter.index) ?? iter.values[iter.index]
-        iter.lastReturnedIndex = iter.index
-        iter.index += 1
-        return runtimeCollectionABIValue(value)
+        return runtimeListIteratorAdvance(iter, outThrown)
     }
+}
+
+func runtimeListIteratorAdvance(_ iter: RuntimeListIteratorBox, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    guard iter.isInSyncWithBackingCollection() else {
+        runtimeSetThrown(outThrown, runtimeAllocateConcurrentModificationException(message: nil))
+        return runtimeExceptionCaughtSentinel
+    }
+    guard iter.index < iter.values.count else {
+        return runtimeThrowIteratorExhausted(outThrown)
+    }
+    let value = iter.currentValue?(iter.index) ?? iter.values[iter.index]
+    iter.lastReturnedIndex = iter.index
+    iter.index += 1
+    return runtimeCollectionABIValue(value)
 }
 
 func runtimeListIteratorRemove(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {

@@ -977,6 +977,9 @@ func runtimeRangeIterableElements(_ range: RuntimeRangeBox) -> [Int] {
 public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let object = resolveRuntimeObjectHandle(iterRaw)
+        if let listIterator = object as? RuntimeListIteratorBox {
+            return runtimeListIteratorAdvance(listIterator, outThrown)
+        }
         if let sequenceIterator = object as? RuntimeSequenceIteratorBox {
             return sequenceIterator.next(outThrown: outThrown)
         }
@@ -997,9 +1000,6 @@ public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<I
                 break
             }
             return runtimeRangeErasedElement(value, kind: rangeIterator.kind)
-        }
-        if object is RuntimeListIteratorBox {
-            return kk_list_iterator_next(iterRaw, outThrown)
         }
         if object is RuntimeMapIteratorBox {
             return kk_map_iterator_next(iterRaw, outThrown)
