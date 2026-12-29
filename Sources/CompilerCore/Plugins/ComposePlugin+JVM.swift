@@ -186,6 +186,31 @@ extension ComposePlugin {
         lazyPackagePrefix: "androidx/compose/"
     )
 
+    func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {
+        if classpath.hasComposeRuntime && info.name == JVMCompose.composer {
+            // The lowering calls these group operations directly. Composer's
+            // implementation types are not part of the source closure.
+            return .opaqueInterface(info.methods.filter { [JVMCompose.begin, JVMCompose.end].contains($0.name) })
+        }
+        guard classpath.hasComposeRuntime, info.name.hasPrefix("androidx/compose/runtime/Mutable"),
+              let name = info.name.split(separator: "/").last.map(String.init) else { return nil }
+        if let primitiveState = classpath.composePrimitiveStateSource(owner: info.name, name: name) {
+            return .source(primitiveState)
+        }
+        if info.name == JVMClasspathIndex.mutableState, classpath.composeStateFactory != nil {
+            return .source("interface `\(name)`<T> { var value: T }\n")
+        }
+        return nil
+    }
+
+    func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
+                                            owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool {
+        // The separately injected currentComposer contract owns this source
+        // declaration; suppress metadata versions regardless of runtime availability.
+        if owner.name == "androidx/compose/runtime/ComposablesKt", property.name == "currentComposer" { return false }
+        return !getter.composePropertyABI(hasReceiver: property.receiver != nil) || classpath.hasComposeRuntime
+    }
+
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
         context.classpath.injectComposeUIContracts(into: context.sourceManager)
     }

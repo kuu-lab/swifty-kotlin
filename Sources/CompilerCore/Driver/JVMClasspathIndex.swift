@@ -1687,9 +1687,8 @@ final class JVMClasspathIndex {
             // types. Importing the same erased class again would shadow them.
             if isCovered(info.name, covered: covered) { continue }
             let isLazy = lazyClassNames.contains(info.name)
-            let isComposer = hasComposeRuntime && info.name == JVMCompose.composer
-            let isGenericState = info.name == Self.mutableState && composeStateFactory != nil
-            if isLazy, !isComposer, neededLazy?.contains(info.name) != true { continue }
+            let projection = JVMFrameworkClasspathExposureRules.nominalProjection(info, in: self)
+            if isLazy, projection?.isOpaqueInterface != true, neededLazy?.contains(info.name) != true { continue }
             let parts = info.name.split(separator: "/").map(String.init)
             guard let short = parts.last else { throw JVMClassReader.Invalid() }
             let package = parts.dropLast().map { "`\($0)`" }.joined(separator: ".")
@@ -1700,29 +1699,16 @@ final class JVMClasspathIndex {
             }
             let topLevelProperties = info.kotlinTopLevelProperties.filter {
                 !isContextIsActive($0.source, $0.getter)
-                    && !(info.name == "androidx/compose/runtime/ComposablesKt" && $0.source.name == "currentComposer")
-                    && (!$0.getter.composePropertyABI(hasReceiver: $0.source.receiver != nil) || hasComposeRuntime)
+                    && JVMFrameworkClasspathExposureRules.exposesTopLevelProperty($0.source, getter: $0.getter, owner: info, in: self)
                     && $0.getter.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType($0.getter.result)
-                    && !(info.name == "androidx/compose/runtime/ComposablesKt" && $0.source.name == "currentComposer"
-                        && $0.getter.name == "getCurrentComposer" && $0.getter.descriptor == "(L\(JVMCompose.composer);I)L\(JVMCompose.composer);")
             }
             let metadata = kotlinMetadata(info)
             let typeAliases = metadata?.typeAliases ?? []
             let isFileFacade = info.isKotlinFileFacade == true
             if info.flags & 0x4000 != 0 {
                 source += enumDeclaration(info, name: short)
-            } else if isComposer {
-                // The lowering uses the two group operations directly. Keep
-                // Composer's implementation types out of the source closure.
-                source += "interface `\(short)` {\n"
-                for method in info.methods where [JVMCompose.begin, JVMCompose.end].contains(method.name) {
-                    source += functionDeclaration(method) + "\n"
-                }
-                source += "}\n"
-            } else if let primitiveState = composePrimitiveStateSource(owner: info.name, name: short) {
-                source += primitiveState
-            } else if isGenericState {
-                source += "interface `\(short)`<T> { var value: T }\n"
+            } else if let projection {
+                source += projection.render(name: short, functionDeclaration: { functionDeclaration($0) })
             } else if isFileFacade {
                 // The facade class itself stays importable: `import api.HelloKt`
                 // resolves the nominal and `HelloKt.member(...)` reaches its
@@ -2764,7 +2750,8 @@ final class JVMClasspathIndex {
         var edgeProcessed = Set<String>()
         func processEdges(_ name: String) {
             guard edgeProcessed.insert(name).inserted, let info = classes[name] else { return }
-            if info.isAnnotation && info.methods.allSatisfy(\.isStatic) || hasComposeRuntime && name == JVMCompose.composer { return }
+            if info.isAnnotation && info.methods.allSatisfy(\.isStatic)
+                || JVMFrameworkClasspathExposureRules.nominalProjection(info, in: self)?.isOpaqueInterface == true { return }
             for parent in [info.superclass].compactMap({ $0 }) + info.interfaces {
                 // Covered supertypes render as Kotlin/platform names and need
                 // no stub; every other lazy supertype joins the closure.

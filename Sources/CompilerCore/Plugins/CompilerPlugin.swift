@@ -36,6 +36,12 @@ protocol CompilerPlugin: Sendable {
     /// Existing plugins do nothing unless they require this later phase.
     func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext)
 
+    /// A plugin may replace a nominal source contract or constrain its property exposures.
+    /// Default implementations leave ordinary classfile rendering unchanged.
+    func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection?
+    func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
+                                            owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool
+
     /// Sema-phase transform, run after declaration annotations have been
     /// canonicalized to FQ names and before validation passes consume
     /// symbol flags (modality, overrides, inheritance checks).
@@ -61,6 +67,9 @@ extension CompilerPlugin {
     func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
     func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? { nil }
     func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {}
+    func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? { nil }
+    func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
+                                            owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool { true }
     func applySemaTransform(_ context: CompilerPluginSemaContext) {}
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {}
     var loweringPasses: [any LoweringPass] { [] }
