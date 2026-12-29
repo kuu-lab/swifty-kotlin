@@ -1488,7 +1488,48 @@ QUERY_RESULTS = {
 }
 
 
+# Fixed, audited Lean products. The tuple lists logical leaves in constructor
+# order; the C callback returns one leaf and writes the other leaves to typed
+# out pointers (initialized by the bridge).
+QUERY_PRODUCT_RESULTS = {
+    "IO (UInt8 × UInt64 × UInt64)": (("UInt8", "UInt64", "UInt64"), 0, (1, 2)),
+}
+
+BORROWED_QUERY_PAIR_HELPER = [
+    "static lean_object *kswiftk_borrowed_query_pair(lean_object *first, lean_object *second) {",
+    "    lean_object *pair = lean_alloc_ctor(0, 2, 0);",
+    "    lean_ctor_set(pair, 0, first);",
+    "    lean_ctor_set(pair, 1, second);",
+    "    return pair;",
+    "}",
+]
+
+
+def borrowed_product_callback(context, symbol, field, args, result):
+    leaves, returned, outputs = QUERY_PRODUCT_RESULTS[result]
+    declarations = "".join(f", {QUERY_C_TYPES[ty]} {arg}" for ty, arg in args)
+    values = "".join(f", {arg}" for _, arg in args)
+    setup = [f"    {QUERY_C_TYPES[leaves[i]]} leaf{i} = 0;" for i in outputs]
+    arguments = "".join(f", &leaf{i}" for i in outputs)
+    setup.append(f"    {QUERY_C_TYPES[leaves[returned]]} leaf{returned} = callbacks->{field}(callbacks->state{values}{arguments});")
+    boxed = [f"{QUERY_RESULTS['IO ' + ty][2]}(leaf{i})" for i, ty in enumerate(leaves)]
+    product = boxed[-1]
+    for value in reversed(boxed[:-1]):
+        product = f"kswiftk_borrowed_query_pair({value}, {product})"
+    return [
+        f"lean_object *{symbol}(size_t context{declarations}) {{",
+        f"    const {context} *callbacks = (const {context} *)context;",
+        *setup,
+        f"    return lean_io_result_mk_ok({product});",
+        "}",
+    ]
+
+
 def borrowed_query_callback(context, symbol, field, args, result, transform=None):
+    if result in QUERY_PRODUCT_RESULTS:
+        if transform:
+            raise ValueError("product callback cannot also use a transform")
+        return borrowed_product_callback(context, symbol, field, args, result)
     c_result, _, box = QUERY_RESULTS[result]
     values = "".join(f", {arg}" for _, arg in args)
     declarations = "".join(f", {QUERY_C_TYPES[ty]} {arg}" for ty, arg in args)
@@ -1728,6 +1769,15 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.finishNode", "kswiftk_lean_jvm_metadata_type_finish", ["UInt64", "Bool"], "IO Bool"),
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
+    ),
+    "ParserProofs.Runtime.KlibPublicSignatureFFI.run": (
+        "KlibPublicSignatureBorrowedMultiQueryScan", "kswiftk_lean_parser_klib_public_signature",
+        "kswiftk_lean_klib_public_signature_resolve", ["UInt64"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.KlibPublicSignatureFFI.readNode", "kswiftk_lean_klib_public_signature_read", ["UInt64", "UInt64"], "IO (UInt8 × UInt64 × UInt64)"),
+            ("ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode", "kswiftk_lean_klib_public_signature_assemble", ["UInt64"], "IO Bool"),
+        ],
+        ["state", "query0", "query1", "arg0"], "UnsafeMutableRawPointer", "void *",
     ),
     "ParserProofs.Runtime.TestSuiteHooksFFI.compute": (
         "TestSuiteHooksBorrowedMultiQueryScan", "kswiftk_lean_parser_test_suite_hooks",
@@ -1974,11 +2024,17 @@ def borrowed_multi_query_scan(op):
             ])
             continue
         field = f"query{i}"
-        c_result, swift_result, _ = QUERY_RESULTS[output]
+        product = QUERY_PRODUCT_RESULTS.get(output)
+        physical_result = "IO " + product[0][product[1]] if product else output
+        c_result, swift_result, _ = QUERY_RESULTS[physical_result]
         if output == "IO USize":
             swift_result = "Int"
         c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in params)
         swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in params)
+        if product:
+            leaves, _, outputs = product
+            c_types += "".join(f", {QUERY_C_TYPES[leaves[i]]} *" for i in outputs)
+            swift_args += "".join(f", UnsafeMutablePointer<{QUERY_RESULTS['IO ' + leaves[i]][1]}>" for i in outputs)
         query_transform = transform_symbol if transform and i == transform_index else None
         if query_transform:
             c_types += ", uint64_t *, uint64_t *"
@@ -2303,6 +2359,10 @@ def generate(operations, out):
         c_decls.extend(borrowed_word_query_helper(word_type))
     if any(function in BORROWED_WORD_QUERY_OUTPUTS for function in borrowed_multi_queries):
         c_decls.extend(BORROWED_WORD_OUTPUT_HELPER)
+    if any(callback["result"] in QUERY_PRODUCT_RESULTS for operation in operations
+           if operation["signature"]["abi"] == "borrowedMultiQueryScan"
+           for callback in operation["signature"]["callbacks"]):
+        c_decls.extend(BORROWED_QUERY_PAIR_HELPER)
     c_cases = []
     c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events else []
     if borrowed_scalar or borrowed_events:

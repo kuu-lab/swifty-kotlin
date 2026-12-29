@@ -458,6 +458,7 @@ private def read (context : USize) (frame : Nat) (index : UInt64) :
 private def assemble (context : USize) (frame : Nat) : ExceptT Failure IO Unit := do
   unless ← assembleNode context (UInt64.ofNat frame) do throw .decoding
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
 @[export kswiftk_lean_klib_public_signature_resolve]
 def run (context : USize) (index : UInt64) : IO UInt64 := do
   match ← (resolve (read context) (assemble context) 64 index).run with
