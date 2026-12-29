@@ -91,7 +91,14 @@ extension InlineLoweringPass {
         if needsInlineMergeLabel {
             inlineExitLabel = labels.allocateScratchLabel()
             if calleeFacts.hasValueReturn || ownsNonLocalReturn {
-                inlineMergeResult = module.arena.appendTemporary(type: substitutedInlineReturnType)
+                var mergeType = substitutedInlineReturnType
+                if erasedExpansionABI, let types = ctx.sema?.types,
+                   case .typeParam(let parameter) = types.kind(of: inlineTarget.returnType),
+                   parameter.nullability == .nonNull
+                {
+                    mergeType = types.nullableAnyType
+                }
+                inlineMergeResult = module.arena.appendTemporary(type: mergeType)
             }
             if ownsNonLocalReturn, let slot = inlineMergeResult {
                 returnedExpr = slot
@@ -445,7 +452,29 @@ extension InlineLoweringPass {
                         isSuperCall: isSuperCall,
                         qualifiedSuperType: qualifiedSuperType
                     ))
-                    lowered.append(.call(callee: unboxCallee, arguments: [boxedResult], result: loweredResult, canThrow: false))
+                    if erasedExpansionABI,
+                       let types = ctx.sema?.types,
+                       let primitive = InlineErasedLambdaABI.nonNullPrimitiveKind(of: erasedInvokeReturnType, ctx: ctx),
+                       let declaredReturnType = InlineErasedLambdaABI.importedLambdaInvokeReturnType(
+                           inlineTarget: inlineTarget,
+                           invokedParameter: resolvedLambdaParamSymbol ?? symbol,
+                           typeSubstitution: nil,
+                           ctx: ctx
+                       ),
+                       case .typeParam = types.kind(of: declaredReturnType)
+                    {
+                        let rawResult = module.arena.appendTemporary(type: erasedInvokeReturnType)
+                        lowered.append(.call(callee: unboxCallee, arguments: [boxedResult], result: rawResult, canThrow: false))
+                        module.arena.setExprType(types.nullableAnyType, for: loweredResult)
+                        lowered.append(.call(
+                            callee: ABILoweringPass.primitiveBoxingCallee(for: primitive, interner: ctx.interner),
+                            arguments: [rawResult],
+                            result: loweredResult,
+                            canThrow: false
+                        ))
+                    } else {
+                        lowered.append(.call(callee: unboxCallee, arguments: [boxedResult], result: loweredResult, canThrow: false))
+                    }
                     break
                 }
                 let normalizedArgs = erasedExpansionABI
