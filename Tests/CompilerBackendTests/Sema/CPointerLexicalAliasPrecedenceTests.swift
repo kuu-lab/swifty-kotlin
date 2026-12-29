@@ -6,24 +6,34 @@ import Testing
 
 @Suite
 struct CPointerLexicalAliasPrecedenceTests {
-    private func addFixtures(to ctx: CompilationContext) throws {
+    private func addFixtures(to ctx: CompilationContext, partial: Bool = false) throws {
         let sources = try BundledStdlib.collectBundledStdlibSources()
         for suffix in ["/internal/Annotations.kt", "/cinterop/CPointerPrimitiveArithmetic.kt"] {
             let file = try #require(sources.first { $0.path.hasSuffix(suffix) })
-            _ = ctx.sourceManager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
+            var contents = file.contents
+            if partial, suffix.hasSuffix("CPointerPrimitiveArithmetic.kt") {
+                let text = try #require(String(data: contents, encoding: .utf8))
+                let absent = """
+                    @kotlin.internal.KsSymbolName("kk_cpointer_plus")
+                    public external operator fun kotlinx.cinterop.CPointer<kotlinx.cinterop.UIntVar>?.plus(index: kotlin.Long): kotlinx.cinterop.CPointer<kotlinx.cinterop.UIntVar>?
+                    """
+                try #require(text.components(separatedBy: absent).count == 2)
+                contents = Data(text.replacingOccurrences(of: absent, with: "").utf8)
+            }
+            _ = ctx.sourceManager.addFile(path: file.path, contents: contents, origin: .bundledStdlib)
         }
         try addAppleBytePointerOperatorFixture(to: ctx, sources: sources)
     }
 
-    @Test(arguments: [false, true])
-    func ordinaryNonNullAppleExtensionWinsOverNullableRuntimeAlias(imported: Bool) throws {
+    @Test(arguments: [false, true], [false, true])
+    func ordinaryNonNullAppleExtensionWinsOverNullableRuntimeAlias(imported: Bool, partial: Bool) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("PointerOperators.kklib")
         if imported {
             let producer = makeCompilationContext(inputs: [], moduleName: "PointerOperators", emit: .library,
                 outputPath: library.path, includeStdlib: false, stdlibOnly: true)
-            try addFixtures(to: producer)
+            try addFixtures(to: producer, partial: partial)
             try runToLowering(producer)
             try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
             try CodegenPhase().run(producer)
@@ -47,7 +57,7 @@ struct CPointerLexicalAliasPrecedenceTests {
             fun appleByteWithAliasImport(p: CPointer<ByteVar>, i: Int): CPointer<ByteVar> = p.plus(index = i)
             fun appleUByteWithAliasImport(p: CPointer<UByteVar>, i: Long): CPointer<UByteVar> = p.plus(index = i)
             """.utf8))
-        if !imported { try addFixtures(to: ctx) }
+        if !imported { try addFixtures(to: ctx, partial: partial) }
         try runToKIR(ctx)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
