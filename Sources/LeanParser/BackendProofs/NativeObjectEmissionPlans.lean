@@ -198,13 +198,7 @@ def debugPosition (input : Input) (index : Nat) : PositionChoice :=
     functionPosition input
 
 def localVariablePosition (input : Input) (index : Nat) : PositionChoice :=
-  if !input.sourceManagerAvailable then .none
-  else if positionsAligned input then
-    match input.instructionRanges.getD index none with
-    | some _ => .instruction
-    | none => functionPosition input
-  else
-    functionPosition input
+  debugPosition input index
 
 def runtimeStackTracePosition (input : Input) (index : Nat) : PositionChoice :=
   if input.sourceManagerAvailable && positionsAligned input then
@@ -231,9 +225,10 @@ def localVariableFile (input : Input) (index : Nat) : FileChoice :=
     .defaultFile
 
 def planInstruction (input : Input) (index : Nat) : InstructionPlan :=
+  let position := debugPosition input index
   {
-    debugPosition := debugPosition input index
-    localVariablePosition := localVariablePosition input index
+    debugPosition := position
+    localVariablePosition := position
     runtimeStackTracePosition := runtimeStackTracePosition input index
     localVariableFile := localVariableFile input index
   }
@@ -255,7 +250,7 @@ theorem misaligned_local_variable_uses_function_position (input : Input) (index 
     (hSourceManager : input.sourceManagerAvailable = true)
     (hMisaligned : input.instructionRanges.size ≠ input.bodyCount) :
     localVariablePosition input index = functionPosition input := by
-  simp [localVariablePosition, positionsAligned, hSourceManager, hMisaligned]
+  exact misaligned_debug_uses_function_position input index hSourceManager hMisaligned
 
 theorem misaligned_stack_trace_has_no_instruction_position (input : Input) (index : Nat)
     (hMisaligned : input.instructionRanges.size ≠ input.bodyCount) :

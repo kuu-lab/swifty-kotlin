@@ -309,11 +309,8 @@ extension LeanParser {
 
     private static func metadataConstText(byteCount: UInt64, packedBytes: [UInt64]) -> String? {
         guard let count = Int(exactly: byteCount), count <= Int.max - 7,
-              packedBytes.count == (count + 7) / 8
+              let bytes = unpackBytes(packedBytes[...], count: count)
         else { return nil }
-        let bytes = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: bytes, as: UTF8.self)
     }
 
@@ -369,12 +366,8 @@ extension LeanParser {
         guard !input.isEmpty else { return [] }
         let result = requireLeanResult(runScan(OptInMarkerNamesInput(bytes: input)))
         guard result.valid, let count = Int(exactly: result.byteCount), count <= input.count,
-              count <= Int.max - 7, result.packedBytes.count == (count + 7) / 8
+              count <= Int.max - 7, let output = unpackBytes(result.packedBytes[...], count: count)
         else { preconditionFailure("Lean OptIn marker name scanning failed") }
-
-        let output = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return output.split(separator: UInt8(ascii: "\n")).map { String(decoding: $0, as: UTF8.self) }
     }
 }
@@ -445,23 +438,8 @@ struct TestInheritanceOutcome {
 }
 
 extension LeanParser {
-    static func testInheritance(_ input: [UInt64]) -> TestInheritanceOutcome?? {
-        guard input.count >= 10 else { return nil }
-        let n = Int(input[0])
-        guard input.count >= 10 + 4 * n else { return nil }
-        let tail = 1 + 4 * n
-        guard let result = runScan(TestInheritanceInput(
-            methods: Array(input[1 ..< tail]),
-            declNameId: input[tail],
-            declOverride: input[tail + 1] != 0,
-            declParamsEmpty: input[tail + 2] != 0,
-            declReceiverNil: input[tail + 3] != 0,
-            declContextEmpty: input[tail + 4] != 0,
-            declTags: input[tail + 5],
-            testBit: input[tail + 6],
-            ignoreBit: input[tail + 7],
-            lifecycleMask: input[tail + 8]
-        )) else { return nil }
+    static func testInheritance(_ input: TestInheritanceInput) -> TestInheritanceOutcome?? {
+        guard let result = runScan(input) else { return nil }
         var removeIDs: [Int] = []
         removeIDs.reserveCapacity(result.removeIds.count)
         for id in result.removeIds {

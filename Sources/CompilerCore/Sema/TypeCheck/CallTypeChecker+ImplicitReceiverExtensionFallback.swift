@@ -11,6 +11,7 @@ extension CallTypeChecker {
     ) {
         let sema = ctx.sema
         var regular: [SymbolID] = []
+        var extensionGroupIndices: [TypeID: Int] = [:]
         var extensions: [(
             symbols: [SymbolID], receiverType: TypeID, extensionSymbol: SymbolID?
         )] = []
@@ -26,11 +27,10 @@ extension CallTypeChecker {
                 implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
             })
             else { continue }
-            if let groupIndex = extensions.firstIndex(where: {
-                $0.receiverType == picked.type
-            }) {
+            if let groupIndex = extensionGroupIndices[picked.type] {
                 extensions[groupIndex].symbols.append(candidate)
             } else {
+                extensionGroupIndices[picked.type] = extensions.count
                 extensions.append(([candidate], picked.type, picked.symbol))
             }
         }
@@ -386,46 +386,7 @@ extension CallTypeChecker {
         }
         guard !lambdaIndices.isEmpty else { return candidates }
 
-        func preferredCandidates(in candidates: [SymbolID]) -> [SymbolID]? {
-            let receiverCandidates = candidates.filter { candidate in
-                guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType else {
-                    return false
-                }
-                return extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
-                    declaredReceiver: receiver,
-                    sema: sema
-                )
-            }
-            let predicateCandidates = receiverCandidates.filter { candidate in
-                guard let signature = sema.symbols.functionSignature(for: candidate) else {
-                    return false
-                }
-                return lambdaIndices.allSatisfy { index in
-                    guard let parameterType = parameterTypeForArgument(at: index, in: signature) else {
-                        return false
-                    }
-                    return if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(parameterType)) {
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-            guard !predicateCandidates.isEmpty else { return nil }
-            return preferMostSpecificMemberReceiverCandidates(
-                predicateCandidates,
-                receiverType: nonNullReceiver,
-                sema: sema,
-                interner: ctx.interner
-            )
-        }
-
-        if let preferred = preferredCandidates(in: candidates) {
-            return preferred
-        }
-
-        let hasFunctionTypedLambdaParameter = candidates.contains { candidate in
+        func acceptsLambdas(_ candidate: SymbolID) -> Bool {
             guard let signature = sema.symbols.functionSignature(for: candidate) else {
                 return false
             }
@@ -440,6 +401,33 @@ extension CallTypeChecker {
                 }
             }
         }
+
+        func preferredCandidates(in candidates: [SymbolID]) -> [SymbolID]? {
+            let receiverCandidates = candidates.filter { candidate in
+                guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType else {
+                    return false
+                }
+                return extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: nonNullReceiver,
+                    declaredReceiver: receiver,
+                    sema: sema
+                )
+            }
+            let predicateCandidates = receiverCandidates.filter(acceptsLambdas)
+            guard !predicateCandidates.isEmpty else { return nil }
+            return preferMostSpecificMemberReceiverCandidates(
+                predicateCandidates,
+                receiverType: nonNullReceiver,
+                sema: sema,
+                interner: ctx.interner
+            )
+        }
+
+        if let preferred = preferredCandidates(in: candidates) {
+            return preferred
+        }
+
+        let hasFunctionTypedLambdaParameter = candidates.contains(where: acceptsLambdas)
         guard !hasFunctionTypedLambdaParameter,
               let preferred = preferredCandidates(in: fallbackCandidates)
         else {
@@ -743,25 +731,23 @@ extension CallTypeChecker {
             preserveMemberExtensionAmbiguity: ordinaryCall != nil, ctx: sema
         )
         if let diagnostic = resolved.diagnostic {
-            if sema.types.nullability(of: receiverType) == .nullable {
-                let probe = ctx.resolver.resolveCall(
-                    candidates: candidates,
-                    call: call,
-                    expectedType: nil,
-                    implicitReceiverType: nonNullReceiver,
-                    ctx: ctx.sema
+            if sema.types.nullability(of: receiverType) == .nullable,
+               ctx.resolver.resolveCall(
+                   candidates: candidates,
+                   call: call,
+                   expectedType: nil,
+                   implicitReceiverType: nonNullReceiver,
+                   ctx: ctx.sema
+               ).chosenCallee != nil
+            {
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0026",
+                    "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
+                    range: range
                 )
-                if probe.chosenCallee != nil {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0026",
-                        "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
+            } else {
+                ctx.sema.diagnostics.emit(diagnostic)
             }
-            ctx.sema.diagnostics.emit(diagnostic)
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }

@@ -161,17 +161,19 @@ extension CallTypeChecker {
     }
 
     func nonNullReceiverBoundsForCall(_ receiverType: TypeID, sema: SemaModule) -> TypeID {
-        let upperBounds: [TypeID] = switch sema.types.kind(of: receiverType) {
-        case let .typeParam(parameter):
+        func bounds(for parameter: TypeParamType) -> [TypeID] {
             parameter.capture.map { [$0.upper] }
                 ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+        }
+        let upperBounds: [TypeID] = switch sema.types.kind(of: receiverType) {
+        case let .typeParam(parameter):
+            bounds(for: parameter)
         case let .intersection(parts):
             parts.flatMap { part -> [TypeID] in
                 guard case let .typeParam(parameter) = sema.types.kind(of: part) else {
                     return []
                 }
-                return parameter.capture.map { [$0.upper] }
-                    ?? sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+                return bounds(for: parameter)
             }
         default:
             []
@@ -526,26 +528,23 @@ extension CallTypeChecker {
                     respectCallableScopeTiers: usesArraySortByScopeTiers(extensionCandidates),
                     ctx: request.ctx
                 )
-                if callableReferenceFunctionType != nil,
-                   let diagnostic = retried.diagnostic, diagnostic.code == "KSWIFTK-SEMA-0003"
-                {
-                    request.sema.diagnostics.emit(diagnostic)
-                    return (extensionCandidates, extensionArgs, retried,
-                            driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema))
-                }
-                if retried.diagnostic == nil {
-                    candidates = extensionCandidates
-                    resolved = retried
-                    selectedNestedCallTypes = extensionNestedCallTypes
-                } else if hasOrdinaryExtensionTier, let diagnostic = retried.diagnostic {
+                if let diagnostic = retried.diagnostic {
                     // An applicable lexical tier owns the error as well as
                     // successful calls. A legacy retry cannot resolve away
                     // ambiguity or a mismatched expected result in that tier.
-                    request.sema.diagnostics.emit(diagnostic)
-                    return (
-                        extensionCandidates, extensionArgs, retried,
-                        driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-                    )
+                    if (callableReferenceFunctionType != nil && diagnostic.code == "KSWIFTK-SEMA-0003")
+                        || hasOrdinaryExtensionTier
+                    {
+                        request.sema.diagnostics.emit(diagnostic)
+                        return (
+                            extensionCandidates, extensionArgs, retried,
+                            driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+                        )
+                    }
+                } else {
+                    candidates = extensionCandidates
+                    resolved = retried
+                    selectedNestedCallTypes = extensionNestedCallTypes
                 }
             }
         }

@@ -19,21 +19,13 @@ public fun <T> Iterable<T>.allEqual(): Boolean {
 public inline fun <T, K> Iterable<T>.allEqualBy(selector: (T) -> K): Boolean {
     val elements = iterator()
     if (!elements.hasNext()) return true
-    var element = elements.next()
+    val first = elements.next()
     if (!elements.hasNext()) return true
 
-    var firstKey: K? = null
-    var isFirst = true
-    while (true) {
-        val key = selector(element)
-        if (isFirst) {
-            firstKey = key
-            isFirst = false
-        } else if (firstKey != key) {
-            return false
-        }
-        if (!elements.hasNext()) break
-        element = elements.next()
+    val firstKey: K? = selector(first)
+    while (elements.hasNext()) {
+        val key = selector(elements.next())
+        if (firstKey != key) return false
     }
     return true
 }

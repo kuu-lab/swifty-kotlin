@@ -65,7 +65,7 @@ enum ExtensionFunctionTypeSupport {
             classType = nil
         }
 
-        let typeArgs = classType?.args.compactMap(typeID(from:)) ?? []
+        let typeArgs = classType?.args.compactMap { $0.projectionComponents.type } ?? []
         let input = AnnotatedFunctionTypeInput(
             hasExtension: hasExtensionFunctionType,
             contextKind: contextKind.rawValue,
@@ -165,14 +165,5 @@ enum ExtensionFunctionTypeSupport {
             return nil
         }
         return arity
-    }
-
-    private static func typeID(from arg: TypeArg) -> TypeID? {
-        switch arg {
-        case let .invariant(type), let .out(type), let .in(type):
-            type
-        case .star:
-            nil
-        }
     }
 }

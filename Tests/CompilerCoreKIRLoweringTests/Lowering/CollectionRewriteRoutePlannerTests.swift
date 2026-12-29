@@ -384,6 +384,20 @@ struct RangeCallbackVirtualRewriteTests {
                      expected: InternedString?, tagsList: Bool, callback: Bool)] = [
             (lookup.mapName, 1, types.intType, false, lookup.kkRangeMapName, true, true),
             (lookup.filterNotName, 1, types.intType, false, lookup.kkRangeFilterNotName, true, true),
+            (lookup.mapIndexedName, 1, types.intType, false, lookup.kkRangeMapIndexedName, true, true),
+            (lookup.mapNotNullName, 1, types.intType, false, lookup.kkRangeMapNotNullName, true, true),
+            (lookup.filterName, 1, types.intType, false, lookup.kkRangeFilterName, true, true),
+            (lookup.filterIndexedName, 1, types.intType, false, lookup.kkRangeFilterIndexedName, true, true),
+            (lookup.reduceIndexedName, 1, types.intType, false, lookup.kkRangeReduceIndexedName, false, true),
+            (lookup.foldIndexedName, 2, types.intType, false, lookup.kkRangeFoldIndexedName, false, true),
+            (lookup.findName, 1, types.intType, false, lookup.kkRangeFindName, false, true),
+            (lookup.findLastName, 1, types.intType, false, lookup.kkRangeFindLastName, false, true),
+            (lookup.firstName, 1, types.intType, false, lookup.kkRangeFirstPredicateName, false, true),
+            (lookup.firstOrNullName, 1, types.intType, false, lookup.kkRangeFirstOrNullPredicateName, false, true),
+            (lookup.lastName, 1, types.intType, false, lookup.kkRangeLastPredicateName, false, true),
+            (lookup.lastOrNullName, 1, types.intType, false, lookup.kkRangeLastOrNullPredicateName, false, true),
+            (lookup.allName, 1, types.intType, false, lookup.kkRangeAllName, false, true),
+            (lookup.noneName, 1, types.intType, false, lookup.kkRangeNoneName, false, true),
             (lookup.reduceName, 1, types.intType, false, lookup.kkRangeReduceName, false, true),
             (lookup.foldName, 2, types.uintType, false, interner.intern("__kk_uint_range_fold"), false, true),
             (lookup.forEachName, 1, types.charType, true, lookup.kkCharRangeForEachName, false, true),
@@ -391,6 +405,11 @@ struct RangeCallbackVirtualRewriteTests {
             (lookup.mapName, 1, types.uintType, false, nil, false, true),
             (lookup.foldName, 1, types.intType, false, nil, false, true),
             (lookup.firstOrNullName, 0, types.intType, false, interner.intern("__kk_range_firstOrNull"), false, false),
+            (lookup.mapName, 1, types.ulongType, false, nil, false, true),
+            (lookup.firstOrNullName, 1, types.ulongType, false, nil, false, true),
+            (lookup.reversedName, 0, types.ulongType, false, nil, false, false),
+            (lookup.reversedName, 0, types.intType, false, lookup.kkRangeReversedName, false, false),
+            (lookup.reversedName, 0, types.charType, true, lookup.kkRangeReversedName, false, false),
         ]
         for row in cases {
             for hasResult in [false, true] {
@@ -403,6 +422,7 @@ struct RangeCallbackVirtualRewriteTests {
                 var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
                 state.insert(.range, receiver)
                 if row.charRange { state.insert(.charRange, receiver) }
+                if row.receiverType == types.ulongType { state.insert(.ulongRange, receiver) }
                 var body = KIRLoweringEmitContext()
                 let initialCount = arena.expressions.count
                 let rewritten = pass.rewriteRangeVirtualCall(
@@ -441,6 +461,11 @@ struct RangeCallbackVirtualRewriteTests {
                     #expect(body.instructions == [.call(callee: expected, arguments: [receiver], result: result, canThrow: false)])
                     #expect(arena.expressions.count == initialCount)
                     #expect(state.listExprIDs.isEmpty)
+                    if row.callee == lookup.reversedName, let result {
+                        #expect(state.contains(.range, result))
+                        #expect(state.contains(.charRange, result) == row.charRange)
+                        #expect(!state.contains(.ulongRange, result))
+                    }
                 }
             }
         }

@@ -195,6 +195,14 @@ extension CallTypeChecker {
             return builtinType
         }
         if let calleeName, let receiverType = ctx.implicitReceiverType {
+            func isVisibleMemberCandidate(_ candidate: SymbolID) -> Bool {
+                guard let symbol = sema.symbols.symbol(candidate) else { return false }
+                return ctx.visibilityChecker.isAccessible(
+                    symbol,
+                    fromFile: ctx.currentFileID,
+                    enclosingClass: ctx.enclosingClassSymbol
+                )
+            }
             let nonNullReceiver = sema.types.makeNonNullable(receiverType)
             var memberCandidates = driver.helpers.collectMemberFunctionCandidates(
                 named: calleeName,
@@ -210,14 +218,7 @@ extension CallTypeChecker {
                     interner: interner
                 )
             }
-            memberCandidates = memberCandidates.filter { candidate in
-                guard let symbol = sema.symbols.symbol(candidate) else { return false }
-                return ctx.visibilityChecker.isAccessible(
-                    symbol,
-                    fromFile: ctx.currentFileID,
-                    enclosingClass: ctx.enclosingClassSymbol
-                )
-            }
+            memberCandidates = memberCandidates.filter(isVisibleMemberCandidate)
             if !memberCandidates.isEmpty {
                 let groups = implicitMemberCandidateGroups(
                     memberCandidates, nominalReceiverType: receiverType, ctx: ctx
@@ -367,14 +368,7 @@ extension CallTypeChecker {
                     sema: sema,
                     interner: interner
                 )
-                outerCandidates = outerCandidates.filter { candidate in
-                    guard let symbol = sema.symbols.symbol(candidate) else { return false }
-                    return ctx.visibilityChecker.isAccessible(
-                        symbol,
-                        fromFile: ctx.currentFileID,
-                        enclosingClass: ctx.enclosingClassSymbol
-                    )
-                }
+                outerCandidates = outerCandidates.filter(isVisibleMemberCandidate)
                 guard !outerCandidates.isEmpty else {
                     continue
                 }
@@ -415,55 +409,15 @@ extension CallTypeChecker {
                     implicitReceiverType: outerReceiver.type,
                     ctx: ctx.sema
                 )
-                if resolvedOuter.chosenCallee == nil {
-                    var seenExtensionReceivers = Set<TypeID>()
-                    for receiverType in outerMemberExtensionCandidates.map(\.receiverType)
-                    where seenExtensionReceivers.insert(receiverType).inserted
-                    {
-                        let receiverCandidates = outerMemberExtensionCandidates
-                            .filter { $0.receiverType == receiverType }
-                            .map(\.symbol)
-                        let resolvedExtension = ctx.resolver.resolveCall(
-                            candidates: receiverCandidates,
-                            call: CallExpr(
-                                range: range,
-                                calleeName: calleeName,
-                                args: resolvedOuterArgs,
-                                explicitTypeArgs: explicitTypeArgs,
-                                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
-                            ),
-                            expectedType: overloadResolutionExpectedType(from: expectedType, sema: sema),
-                            implicitReceiverType: receiverType,
-                            ctx: ctx.sema
-                        )
-                        if let chosen = resolvedExtension.chosenCallee {
-                            let resultType = bindCallAndResolveReturnType(
-                                id,
-                                chosen: chosen,
-                                resolved: resolvedExtension,
-                                sema: sema
-                            )
-                            sema.bindings.markImplicitReceiverMember(id, name: calleeName)
-                            sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: outerReceiverSymbol)
-                            if let extensionReceiverSymbol = memberExtensionReceiverMarks[chosen] {
-                                sema.bindings.markImplicitExtensionReceiver(id, symbol: extensionReceiverSymbol)
-                            }
-                            markCoroutineScopeImplicitReceiverCallIfNeeded(
-                                id,
-                                chosenCallee: chosen,
-                                receiverType: outerReceiver.type,
-                                ctx: ctx
-                            )
-                            sema.bindings.bindExprType(id, type: resultType)
-                            return resultType
-                        }
-                    }
-                }
-                if let chosen = resolvedOuter.chosenCallee {
+                func bindResolvedOuterCall(
+                    _ chosen: SymbolID,
+                    resolved: ResolvedCall,
+                    memberExtensionReceiverMarks: inout [SymbolID: SymbolID]
+                ) -> TypeID {
                     let resultType = bindCallAndResolveReturnType(
                         id,
                         chosen: chosen,
-                        resolved: resolvedOuter,
+                        resolved: resolved,
                         sema: sema
                     )
                     sema.bindings.markImplicitReceiverMember(id, name: calleeName)
@@ -480,6 +434,33 @@ extension CallTypeChecker {
                     sema.bindings.bindExprType(id, type: resultType)
                     return resultType
                 }
+                if resolvedOuter.chosenCallee == nil {
+                    for (receiverType, receiverCandidates) in Self.groupOuterExtensionCandidates(outerMemberExtensionCandidates) {
+                        let resolvedExtension = ctx.resolver.resolveCall(
+                            candidates: receiverCandidates,
+                            call: CallExpr(
+                                range: range,
+                                calleeName: calleeName,
+                                args: resolvedOuterArgs,
+                                explicitTypeArgs: explicitTypeArgs,
+                                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                            ),
+                            expectedType: overloadResolutionExpectedType(from: expectedType, sema: sema),
+                            implicitReceiverType: receiverType,
+                            ctx: ctx.sema
+                        )
+                        if let chosen = resolvedExtension.chosenCallee {
+                            return bindResolvedOuterCall(
+                                chosen, resolved: resolvedExtension, memberExtensionReceiverMarks: &memberExtensionReceiverMarks
+                            )
+                        }
+                    }
+                }
+                if let chosen = resolvedOuter.chosenCallee {
+                    return bindResolvedOuterCall(
+                        chosen, resolved: resolvedOuter, memberExtensionReceiverMarks: &memberExtensionReceiverMarks
+                    )
+                }
                 if outerCandidates.count == 1,
                    let bestCandidate = outerCandidates.first,
                    let sig = sema.symbols.functionSignature(for: bestCandidate),
@@ -493,8 +474,7 @@ extension CallTypeChecker {
                        argCount: args.count, sema: sema, interner: interner
                    )
                 {
-                    var mapping: [Int: Int] = [:]
-                    for i in args.indices { mapping[i] = i }
+                    let mapping = Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
                     sema.bindings.bindCall(
                         id,
                         binding: CallBinding(
@@ -521,6 +501,24 @@ extension CallTypeChecker {
             ) { return fallbackType }
         }
         return nil
+    }
+
+    /// Group immutable candidate rows in first-receiver encounter order.
+    /// Retain every symbol occurrence, including duplicates within a group.
+    static func groupOuterExtensionCandidates(
+        _ candidates: [(symbol: SymbolID, receiverType: TypeID)]
+    ) -> [(receiverType: TypeID, symbols: [SymbolID])] {
+        var indices: [TypeID: Int] = [:]
+        var groups: [(receiverType: TypeID, symbols: [SymbolID])] = []
+        for candidate in candidates {
+            if let index = indices[candidate.receiverType] {
+                groups[index].symbols.append(candidate.symbol)
+            } else {
+                indices[candidate.receiverType] = groups.count
+                groups.append((candidate.receiverType, [candidate.symbol]))
+            }
+        }
+        return groups
     }
 
     private func implicitReceiverFallbackResolutionIsInapplicable(

@@ -604,6 +604,10 @@ struct LocalExtensionFunctionTests {
         ))
         let call = try #require(memberCallExprIDs(named: "foo", in: ast, interner: ctx.interner).first)
         #expect(sema.bindings.callBinding(for: call)?.chosenCallee != foo)
+        let target = try #require(sema.bindings.identifierSymbol(for: call))
+        #expect(target != foo)
+        #expect(sema.symbols.symbol(target)?.kind == .local)
+        #expect(sema.symbols.symbol(target)?.name == ctx.interner.intern("foo"))
     }
 }
 #endif

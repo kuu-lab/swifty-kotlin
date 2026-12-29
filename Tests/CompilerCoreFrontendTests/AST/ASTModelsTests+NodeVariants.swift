@@ -322,9 +322,35 @@ extension ASTModelsTests {
             args: [CallArgument(expr: lambda)],
             range: range
         ))
-        #expect(arena.callArgumentParents(of: lambda) == initialParents + [
-            ASTCallArgumentParent(callExprID: appendedCall, argumentIndex: 0)
+        let existingParents = initialParents + [ASTCallArgumentParent(callExprID: appendedCall, argumentIndex: 0)]
+        #expect(arena.callArgumentParents(of: lambda) == existingParents)
+
+        let worker = ASTArena()
+        let workerArgument = worker.appendExpr(.intLiteral(3, range))
+        let workerOther = worker.appendExpr(.intLiteral(4, range))
+        let firstWorkerCall = worker.appendExpr(.call(
+            callee: workerOther, typeArgs: [],
+            args: [CallArgument(expr: workerOther), CallArgument(expr: workerArgument), CallArgument(expr: workerArgument)],
+            range: range
+        ))
+        let secondWorkerCall = worker.appendExpr(.call(
+            callee: workerOther, typeArgs: [], args: [CallArgument(expr: workerArgument)], range: range
+        ))
+        let remap = arena.appendFileSnapshot(worker.snapshot(), sharedStringCount: 0, addedStrings: [])
+        let mergedArgument = remap.remap(workerArgument)
+        let mergedParents = [
+            ASTCallArgumentParent(callExprID: remap.remap(firstWorkerCall), argumentIndex: 1),
+            ASTCallArgumentParent(callExprID: remap.remap(secondWorkerCall), argumentIndex: 0),
+        ]
+        #expect(arena.callArgumentParents(of: mergedArgument) == mergedParents)
+        #expect(arena.callArgumentParents(of: lambda) == existingParents)
+        let afterMerge = arena.appendExpr(.call(
+            callee: callee, typeArgs: [], args: [CallArgument(expr: mergedArgument)], range: range
+        ))
+        #expect(arena.callArgumentParents(of: mergedArgument) == mergedParents + [
+            ASTCallArgumentParent(callExprID: afterMerge, argumentIndex: 0)
         ])
+        #expect(arena.callArgumentParents(of: lambda) == existingParents)
     }
 
     @Test

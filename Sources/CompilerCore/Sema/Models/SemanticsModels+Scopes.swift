@@ -21,7 +21,7 @@ public protocol Scope: AnyObject {
 
 open class BaseScope: Scope {
     public let parent: Scope?
-    private let symbols: SymbolTable
+    fileprivate let symbols: SymbolTable
     private var locals: [InternedString: [SymbolID]] = [:]
     // Raw local name lookups can be memoized only while this binding list
     // remains unchanged. The parent chain is stamped separately by the caller.
@@ -196,12 +196,8 @@ open class BaseScope: Scope {
         named name: InternedString,
         expression: ExprID
     ) -> Bool {
-        var declarations = localValueOrClassifierDeclarations[name, default: []]
-        guard !declarations.contains(expression) else { return false }
-        let isRedeclaration = !declarations.isEmpty
-        declarations.insert(expression)
-        localValueOrClassifierDeclarations[name] = declarations
-        return isRedeclaration
+        let isRedeclaration = localValueOrClassifierDeclarations[name] != nil
+        return localValueOrClassifierDeclarations[name, default: []].insert(expression).inserted && isRedeclaration
     }
 
     open func insertWithAlias(_ sym: SymbolID, asName: InternedString) {
@@ -223,7 +219,6 @@ class ImportScope: BaseScope {}
 
 class PackageMembersScope: BaseScope {
     private var memberSources: [(path: [InternedString], include: (SymbolID) -> Bool)] = []
-    private let symbols: SymbolTable
     private let sourceCandidates: (InternedString) -> [SymbolID]
 
     /// One memoized `deferredCandidates` answer: the binding-list version of
@@ -249,7 +244,6 @@ class PackageMembersScope: BaseScope {
         packages: [(path: [InternedString], include: (SymbolID) -> Bool)] = [],
         sourceCandidates: @escaping (InternedString) -> [SymbolID] = { _ in [] }
     ) {
-        self.symbols = symbols
         self.sourceCandidates = sourceCandidates
         super.init(parent: parent, symbols: symbols)
         memberSources = packages
@@ -318,7 +312,7 @@ final class ExplicitImportScope: ImportScope {}
 final class ClassMemberScope: BaseScope {
     private let ownerSymbol: SymbolID
     private let thisType: TypeID?
-    private let memberLookupSymbols: SymbolTable
+    private var memberLookupSymbols: SymbolTable { symbols }
 
     /// One memoized `deferredCandidates` answer (KUU-4574): the dependency
     /// versions of every supertype-chain parent the walk visited, sampled
@@ -342,7 +336,6 @@ final class ClassMemberScope: BaseScope {
     init(parent: Scope?, symbols: SymbolTable, ownerSymbol: SymbolID, thisType: TypeID?) {
         self.ownerSymbol = ownerSymbol
         self.thisType = thisType
-        self.memberLookupSymbols = symbols
         super.init(parent: parent, symbols: symbols)
     }
 
@@ -383,6 +376,7 @@ final class ClassMemberScope: BaseScope {
             }
 
             var result: [SymbolID] = []
+            var resultSeen = Set<SymbolID>()
             var seen: Set<SymbolID> = [ownerSymbol]
             var queue = [ownerSymbol]
             // Version of each visited parent sampled before its scan. The
@@ -391,16 +385,15 @@ final class ClassMemberScope: BaseScope {
             // the memo is stored only when every parent's version survives
             // the whole walk unchanged; a drifting walk simply recomputes on
             // the next query, exactly as before (KUU-4574).
-            var preScanVersions: [(parent: SymbolID, version: Int)] = []
+            var preScanVersions: [Int] = []
             preScanVersions.reserveCapacity(4)
             var index = 0
             while index < queue.count {
                 let current = queue[index]
                 index += 1
-                preScanVersions.append((
-                    parent: current,
-                    version: memberLookupSymbols.memberScopeDependencyVersion(of: current)
-                ))
+                preScanVersions.append(
+                    memberLookupSymbols.memberScopeDependencyVersion(of: current)
+                )
                 for child in memberLookupSymbols.children(of: current, named: name) {
                     guard let info = memberLookupSymbols.symbol(child) else { continue }
                     // Private members are not inherited: a `private` nested
@@ -411,7 +404,7 @@ final class ClassMemberScope: BaseScope {
                     guard current == ownerSymbol || info.visibility != .private else { continue }
                     switch info.kind {
                     case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                        if !result.contains(child) {
+                        if resultSeen.insert(child).inserted {
                             result.append(child)
                         }
                     default:
@@ -431,7 +424,7 @@ final class ClassMemberScope: BaseScope {
             // `queue` visits each parent exactly once, so both lists align.
             let postWalkVersions = memberLookupSymbols.memberScopeDependencyVersions(of: queue)
             let walkWasStable = zip(preScanVersions, postWalkVersions)
-                .allSatisfy { $0.version == $1.version }
+                .allSatisfy { $0 == $1.version }
             if walkWasStable {
                 deferredCacheLock.lock()
                 deferredResults[name] = DeferredResult(

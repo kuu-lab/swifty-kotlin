@@ -161,6 +161,29 @@ public class ByteBuffer private constructor(
         return this
     }
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ByteBuffer) return false
+        val count = remaining()
+        if (count != other.remaining()) return false
+        var index = 0
+        while (index < count) {
+            if (get(currentPosition + index) != other.get(other.currentPosition + index)) return false
+            index++
+        }
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = 1
+        var index = currentLimit - 1
+        while (index >= currentPosition) {
+            result = 31 * result + get(index).toInt()
+            index--
+        }
+        return result
+    }
+
     private fun getBits(width: Int): Long {
         if (width > remaining()) throw BufferUnderflowException()
         val value = getBits(currentPosition, width)

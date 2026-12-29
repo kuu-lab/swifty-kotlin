@@ -33,6 +33,9 @@ struct CompactMetadataIndexTests {
         let malformedHeaders = [
             ["kklib-metadata-v2", "records=1", "body"],
             ["kklib-metadata-v2", "records=invalid", "index", "body"],
+            ["kklib-metadata-v2", "records=1", "index", "body"],
+            ["kklib-metadata-v2", "records=0", "index", "0\t\(body.utf8.count)\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
+            ["kklib-metadata-v2", "records=2", "index", "0\t\(body.utf8.count)\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
             ["kklib-metadata-v2", "records=1", "index", "truncated", "body"],
             ["kklib-metadata-v2", "records=1", "index", "-1\t5\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
         ]
@@ -47,10 +50,34 @@ struct CompactMetadataIndexTests {
         let v2 = encoder.serializeIndexed([record]).replacingOccurrences(
             of: "kklib-metadata-v2\n", with: "kklib-metadata-v2" + newline
         )
+        let emptyV2 = encoder.serializeIndexed([]).replacingOccurrences(of: "\n", with: newline)
+        #expect(try #require(IndexedMetadataFile(data: Data(emptyV2.utf8))).entries.isEmpty)
         #expect(decoder.decode(v1).map(\.fqName) == [record.fqName])
         #expect(decoder.decode(v2).map(\.fqName) == [record.fqName])
         #expect(decoder.decode(Data(v2.utf8)).map(\.fqName) == [record.fqName])
         #expect(decoder.decode(encoder.serializeCompactIndexed([record])).map(\.fqName) == [record.fqName])
+    }
+
+    @Test(arguments: [false, true])
+    func indexedRecordCacheDistinguishesLengthsAtSameOffset(reverse: Bool) throws {
+        let incomplete = "function _same"
+        let short = incomplete + " fq=demo.same arity=1"
+        let long = short + " arity=2"
+        let indexRecord = "function _same fq=demo.same schema=v1"
+        let lengths = [short.utf8.count, long.utf8.count, incomplete.utf8.count, short.utf8.count]
+        let rows = lengths.map { "0\t\($0)\t\(indexRecord)" }
+        let header = (["kklib-metadata-v2", "records=4", "index"] + rows + ["body"]).joined(separator: "\n")
+        let file = try #require(IndexedMetadataFile(data: Data((header + "\n" + long).utf8)))
+        #expect(file.metadataVersion == 2)
+        #expect(file.entries.count == 4)
+        let order = reverse ? [1, 0, 2, 3] : [0, 1, 2, 3]
+        let expected: [Int?] = [1, 2, nil, 1]
+        for i in order {
+            #expect(file.record(for: file.entries[i])?.arity == expected[i])
+        }
+        for i in order.reversed() {
+            #expect(file.record(for: file.entries[i])?.arity == expected[i])
+        }
     }
 
     @Test(arguments: CompactMetadataIndex.kinds, CompactMetadataIndex.visibilities)
@@ -404,7 +431,7 @@ extension CompactMetadataIndexTests {
                            propertyGetterExternalLinkName: long),
             MetadataRecord(kind: .class, mangledName: composed, fqName: "demo.C",
                            companionObjectFQName: "demo.Companion", objectInitializerLinkName: "object.init",
-                           companionInitializerLinkName: "", enumStaticInitLinkName: "enum.init",
+                           companionInitializerLinkName: "companion.init", enumStaticInitLinkName: "enum.init",
                            propertyGetterExternalLinkName: "ignored", nominalTypeParametersSignature: "T"),
             MetadataRecord(kind: .field, mangledName: "demo.f", fqName: "demo.field",
                            propertyReceiverTypeSignature: "Receiver",
@@ -413,7 +440,7 @@ extension CompactMetadataIndexTests {
         let fields: [[String?]] = [
             ["demo.f", decomposed, nil, "stub", composed, nil, nil, nil, nil, nil, nil, nil],
             ["demo.p", "", "demo.f", nil, nil, "", long, nil, nil, nil, nil, nil],
-            ["demo.C", composed, nil, nil, nil, nil, nil, "T", "demo.Companion", "object.init", nil, "enum.init"],
+            ["demo.C", composed, nil, nil, nil, nil, nil, "T", "demo.Companion", "object.init", "companion.init", "enum.init"],
             ["demo.field", "demo.f", nil, nil, nil, "Receiver", "a\u{0}b", nil, nil, nil, nil, nil],
         ]
         expectLegacyStringTable(records, fields: fields)

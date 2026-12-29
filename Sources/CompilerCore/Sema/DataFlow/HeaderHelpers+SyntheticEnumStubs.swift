@@ -38,7 +38,9 @@ extension DataFlowSemaPhase {
         let enumSymbol = ensureEnumClassSymbol(symbols: symbols, interner: interner, kotlinPkg: kotlinPkg)
         let ensureEnumTypeParameters = { [self] in
             if types.nominalTypeParameterSymbols(for: enumSymbol).isEmpty {
-                let enumTypeParamSymbol = ensureEnumTypeParameter(symbols: symbols, interner: interner, enumFQName: enumFQName)
+                let enumTypeParamSymbol = ensureSyntheticTypeParameterSymbol(
+                    named: "T", in: enumFQName, symbols: symbols, interner: interner
+                )
                 types.setNominalTypeParameterSymbols([enumTypeParamSymbol], for: enumSymbol)
                 types.setNominalTypeParameterVariances([.invariant], for: enumSymbol)
             }
@@ -219,24 +221,21 @@ extension DataFlowSemaPhase {
         )
     }
 
-    private func ensureEnumTypeParameter(
-        symbols: SymbolTable,
-        interner: StringInterner,
-        enumFQName: [InternedString]
+    private func defineSyntheticEnumProperty(
+        _ name: InternedString, type: TypeID, owner: SymbolID,
+        fqName: [InternedString], symbols: SymbolTable
     ) -> SymbolID {
-        let tName = interner.intern("T")
-        let tFQName = enumFQName + [tName]
-        if let existing = symbols.lookup(fqName: tFQName) {
-            return existing
-        }
-        return symbols.define(
-            kind: .typeParameter,
-            name: tName,
-            fqName: tFQName,
+        let property = symbols.define(
+            kind: .property,
+            name: name,
+            fqName: fqName,
             declSite: nil,
-            visibility: .private,
-            flags: []
+            visibility: .public,
+            flags: [.synthetic]
         )
+        symbols.setParentSymbol(owner, for: property)
+        symbols.setPropertyType(type, for: property)
+        return property
     }
 
     private func registerEnumNameOrdinalProperties(
@@ -262,16 +261,9 @@ extension DataFlowSemaPhase {
             guard symbols.lookupAll(fqName: fqName).compactMap({ symbols.symbol($0) }).allSatisfy({ $0.kind != .property }) else {
                 return
             }
-            let propSymbol = symbols.define(
-                kind: .property,
-                name: nameInterned,
-                fqName: fqName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            _ = defineSyntheticEnumProperty(
+                nameInterned, type: returnType, owner: enumSymbol, fqName: fqName, symbols: symbols
             )
-            symbols.setParentSymbol(enumSymbol, for: propSymbol)
-            symbols.setPropertyType(returnType, for: propSymbol)
         }
 
         ensureProperty(name: "name", returnType: stringType)
@@ -403,16 +395,9 @@ extension DataFlowSemaPhase {
             guard symbols.lookupAll(fqName: fqName).compactMap({ symbols.symbol($0) }).allSatisfy({ $0.kind != .property }) else {
                 continue
             }
-            let propSymbol = symbols.define(
-                kind: .property,
-                name: nameInterned,
-                fqName: fqName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let propSymbol = defineSyntheticEnumProperty(
+                nameInterned, type: returnType, owner: ownerSymbol, fqName: fqName, symbols: symbols
             )
-            symbols.setParentSymbol(ownerSymbol, for: propSymbol)
-            symbols.setPropertyType(returnType, for: propSymbol)
             scope.insert(propSymbol)
         }
     }

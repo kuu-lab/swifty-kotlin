@@ -1,5 +1,22 @@
 import java.util.StringJoiner
 
+private class JoinerTrace(var text: String) : CharSequence {
+    var calls = 0
+    var reads = 0
+    var fail = false
+    override val length: Int get() { reads++; return text.length }
+    override fun get(index: Int): Char { reads++; return text[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        reads++
+        return text.subSequence(startIndex, endIndex)
+    }
+    override fun toString(): String {
+        calls++
+        if (fail) throw IllegalStateException("trace")
+        return text
+    }
+}
+
 fun main() {
     // ticket repro: different delimiters -> other's content joins with ITS delimiter
     val sj = StringJoiner(", ")
@@ -43,4 +60,29 @@ fun main() {
     c1.merge(StringJoiner(".").add("2").add("3"))
     c1.merge(StringJoiner("/").add("4"))
     println(c1.toString())
+
+    val mutable = StringBuilder("ab")
+    val sequence: CharSequence = mutable
+    val joined = StringJoiner("|", "[", "]")
+    val returned = joined.add(sequence)
+    mutable.append("c")
+    joined.add(sequence)
+    val absent: CharSequence? = null
+    joined.add(absent)
+    joined.add("")
+    println("joiner-charseq:${returned === joined}:$joined")
+
+    val trace = JoinerTrace("one")
+    val tracedJoiner = StringJoiner(",")
+    tracedJoiner.add(trace)
+    trace.text = "two"
+    tracedJoiner.add(trace)
+    println("joiner-trace:$tracedJoiner:${trace.calls}:${trace.reads}")
+    trace.fail = true
+    try {
+        tracedJoiner.add(trace)
+        println("joiner-throw:missing")
+    } catch (e: IllegalStateException) {
+        println("joiner-throw:${e.message}:$tracedJoiner:${trace.calls}:${trace.reads}")
+    }
 }

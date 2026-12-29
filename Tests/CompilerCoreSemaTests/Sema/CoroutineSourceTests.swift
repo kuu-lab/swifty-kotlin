@@ -7,6 +7,72 @@ import Testing
 @Suite
 struct CoroutineScopeSourceMigrationTests {
     @Test
+    func bootstrapCoroutineNominalTypesPreserveInternedShapeAndOrder() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        BundledSyntheticStubRegistration.types = types
+        BundledSyntheticStubRegistration.skippedCount = 0
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        var previousTypesInOrder: [TypeID] = []
+        for _ in 0 ..< 2 {
+            phase.registerCoreCoroutineTypes(context: &context)
+            phase.registerCoroutineNominalTypes(context: &context)
+            let rows: [(SymbolID?, TypeID?)] = [
+                (context.kotlinCoroutineContextSymbol, context.kotlinCoroutineContextType),
+                (context.continuationInterceptorSymbol, context.continuationInterceptorType),
+                (context.throwableSymbol, context.throwableType),
+                (context.exceptionSymbol, context.exceptionType),
+                (context.coroutineScopeSymbol, context.coroutineScopeType),
+                (context.jobSymbol, context.jobType),
+                (context.dispatcherSymbol, context.dispatcherType),
+                (context.coroutineStartSymbol, context.coroutineStartType),
+                (context.channelIteratorSymbol, context.channelIteratorType),
+                (context.cancellationSymbol, context.cancellationType),
+            ]
+            var ids: [TypeID] = []
+            for row in rows {
+                let symbol = try #require(row.0)
+                let type = try #require(row.1)
+                guard case let .classType(classType) = types.kind(of: type) else {
+                    Issue.record("Expected bootstrap nominal type")
+                    continue
+                }
+                #expect(classType.classSymbol == symbol)
+                #expect(classType.args.isEmpty)
+                #expect(classType.nullability == .nonNull)
+                #expect(type == types.make(.classType(ClassType(
+                    classSymbol: symbol, args: [], nullability: .nonNull
+                ))))
+                ids.append(type)
+            }
+            #expect(ids.count == rows.count)
+            #expect(Set(ids).count == rows.count)
+            #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
+            if !previousTypesInOrder.isEmpty {
+                #expect(ids == previousTypesInOrder)
+            }
+            previousTypesInOrder = ids
+        }
+    }
+
+    @Test
     func delayRequiresAVisibleDeclaration() throws {
         let ctx = try semaContext(
             from: #"suspend fun unresolved() { delay("text") }"#,

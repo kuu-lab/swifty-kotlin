@@ -70,10 +70,11 @@ extension OverloadResolver {
         func mergedUpperBounds(signatureBounds: [TypeID], symbolBounds: [TypeID]) -> [TypeID] {
             var merged: [TypeID] = []
             merged.reserveCapacity(signatureBounds.count + symbolBounds.count)
-            for bound in signatureBounds where !merged.contains(bound) {
+            var seen = Set<TypeID>()
+            for bound in signatureBounds where seen.insert(bound).inserted {
                 merged.append(bound)
             }
-            for bound in symbolBounds where !merged.contains(bound) {
+            for bound in symbolBounds where seen.insert(bound).inserted {
                 merged.append(bound)
             }
             return merged
@@ -83,11 +84,7 @@ extension OverloadResolver {
             // A read-only receiver's star denotes an existential type constrained by its declaration.
             // Its readable approximation cannot be rechecked as a concrete F-bounded type argument.
             if starProjectedReceiverParameters.contains(typeParamSymbol) { continue }
-            let signatureUpperBounds: [TypeID] = if index < signature.typeParameterUpperBoundsList.count {
-                signature.typeParameterUpperBoundsList[index]
-            } else {
-                []
-            }
+            let signatureUpperBounds = signature.upperBounds(at: index)
             let symbolUpperBounds = ctx.symbols.typeParameterUpperBounds(for: typeParamSymbol)
             let upperBounds = mergedUpperBounds(
                 signatureBounds: signatureUpperBounds,

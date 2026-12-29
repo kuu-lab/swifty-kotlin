@@ -7,7 +7,7 @@ struct SuspensionContextTests {
 
     @Test
     func noStdlibPositiveFixtureKeepsSuspendAndInlineContextsAccepted() throws {
-        _ = try semaContext(from: """
+        let ctx = try semaContext(from: """
         suspend fun sf(): Int = 1
         inline fun direct(block: () -> Int): Int = block()
         fun ordinary(block: () -> Unit) { block() }
@@ -27,6 +27,23 @@ struct SuspensionContextTests {
             }
         }
         """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "coroutines", "RestrictsSuspension"].map(ctx.interner.intern)
+        let annotation = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        #expect(sema.symbols.symbol(annotation)?.kind == .annotationClass)
+        let constructor = try #require(sema.symbols.lookupAll(
+            fqName: fqName + [ctx.interner.intern("<init>")]
+        ).first { id in
+            sema.symbols.symbol(id)?.kind == .constructor
+                && sema.symbols.functionSignature(for: id)?.parameterTypes.isEmpty == true
+        })
+        #expect(sema.symbols.parentSymbol(for: constructor) == annotation)
+        #expect(sema.symbols.symbol(constructor)?.visibility == .public)
+        let signature = try #require(sema.symbols.functionSignature(for: constructor))
+        #expect(sema.types.kind(of: signature.returnType) == .classType(ClassType(
+            classSymbol: annotation, args: [], nullability: .nonNull
+        )))
+        #expect(signature.typeParameterSymbols.isEmpty)
     }
 
     @Test

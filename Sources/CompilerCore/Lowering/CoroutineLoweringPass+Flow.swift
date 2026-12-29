@@ -138,6 +138,33 @@ extension CoroutineLoweringPass {
         let names = FlowLoweringNames(interner: ctx.interner)
         let kkChannelFlowCreateName = ctx.interner.intern("kk_channel_flow_create")
         let kkCallbackFlowCreateName = ctx.interner.intern("kk_callback_flow_create")
+        let lambdaOperators: Set<InternedString> = [
+            names.map, names.filter, names.take, names.catchHandler, names.retry, names.retryWhen,
+        ]
+        let threeArgumentLambdaOperators: Set<InternedString> = [
+            names.map, names.filter, names.catchHandler, names.retryWhen,
+        ]
+        let operandOperators: Set<InternedString> = [
+            names.transform, names.takeWhile, names.dropWhile, names.flatMapConcat, names.flatMapMerge,
+            names.flatMapLatest, names.buffer, names.flowOn, names.debounce, names.sample,
+        ]
+        let directFlowLikeCallees: Set<InternedString> = [
+            names.flow, names.emit, names.collect, names.collectLatest,
+            names.map, names.filter, names.take, names.transform, names.takeWhile, names.dropWhile,
+            names.flatMapConcat, names.flatMapMerge, names.flatMapLatest,
+            names.combine, names.zip, names.merge, names.buffer, names.conflate, names.flowOn,
+            names.debounce, names.sample, names.toList, names.first, names.single,
+            names.kkFlowCreate, names.kkFlowEmit, names.kkFlowCollect, names.kkFlowCollectLatest,
+            names.kkFlowToList, names.kkFlowFirst, names.kkFlowSingle,
+            kkChannelFlowCreateName, kkCallbackFlowCreateName,
+        ]
+        let virtualFlowLikeCallees: Set<InternedString> = [
+            names.map, names.filter, names.take, names.collect, names.collectLatest,
+            names.transform, names.takeWhile, names.dropWhile,
+            names.flatMapConcat, names.flatMapMerge, names.flatMapLatest,
+            names.buffer, names.conflate, names.flowOn, names.debounce, names.sample,
+            names.catchHandler, names.retry, names.retryWhen, names.toList, names.first, names.single,
+        ]
 
         // Fallback for call results whose Sema-inferred type is Flow<T> even
         // though the callee isn't a recognized builder name (e.g. a user
@@ -187,31 +214,32 @@ extension CoroutineLoweringPass {
         // Suspend machinery calls lowered copies through `$kk_coro_synthetic_*`
         // Sema symbols the arena cannot resolve, so the callee name is also
         // mapped back onto module declarations.
-        func referencedFunctionSymbols(
+        func forEachReferencedFunctionSymbol(
             in instruction: KIRInstruction,
-            symbolByExprRaw: [Int32: SymbolID]
-        ) -> [SymbolID] {
-            var symbols: [SymbolID] = []
+            symbolByExprRaw: [Int32: SymbolID],
+            _ visit: (SymbolID) -> Void
+        ) {
             switch instruction {
             case let .constValue(_, .symbolRef(symbol)):
-                symbols.append(symbol)
+                visit(symbol)
             case let .call(symbol, callee, arguments, _, _, _, _, _),
                  let .virtualCall(symbol, callee, _, arguments, _, _, _, _):
                 if let symbol {
-                    symbols.append(symbol)
+                    visit(symbol)
                 }
                 if let byName = functionSymbolsByName[callee] {
-                    symbols.append(contentsOf: byName)
+                    for symbol in byName {
+                        visit(symbol)
+                    }
                 }
                 for argument in arguments {
                     if let symbol = symbolByExprRaw[argument.rawValue] {
-                        symbols.append(symbol)
+                        visit(symbol)
                     }
                 }
             default:
                 break
             }
-            return symbols
         }
         let flowEmitScopeCalleeNames: Set<InternedString> = [
             names.flow, names.collect, names.collectLatest, names.map, names.filter,
@@ -231,29 +259,6 @@ extension CoroutineLoweringPass {
             ctx.interner.intern("kk_array_set"),
             ctx.interner.intern("kk_coroutine_launcher_arg_set"),
         ]
-        func inputExprs(of instruction: KIRInstruction) -> [KIRExprID] {
-            switch instruction {
-            case let .call(_, _, arguments, _, _, _, _, _):
-                return arguments
-            case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-                return [receiver] + arguments
-            case let .copy(from, _):
-                return [from]
-            case let .binary(_, lhs, rhs, _):
-                return [lhs, rhs]
-            case let .unary(_, operand, _), let .nullAssert(operand, _):
-                return [operand]
-            case let .jumpIfEqual(lhs, rhs, _):
-                return [lhs, rhs]
-            case let .jumpIfNotNull(value, _), let .rethrow(value),
-                 let .returnValue(value), let .storeGlobal(value, _):
-                return [value]
-            case let .nonLocalReturn(value, _):
-                return value.map { [$0] } ?? []
-            default:
-                return []
-            }
-        }
         for decl in module.arena.declarations {
             guard case let .function(function) = decl else {
                 continue
@@ -286,7 +291,7 @@ extension CoroutineLoweringPass {
             guard !seedArguments.isEmpty else { continue }
 
             var symbolByExprRaw: [Int32: SymbolID] = [:]
-            var producerByResultRaw: [Int32: KIRInstruction] = [:]
+            var producerByResultRaw: [Int32: (receiver: KIRExprID?, arguments: [KIRExprID])] = [:]
             var writtenValuesByTargetRaw: [Int32: [KIRExprID]] = [:]
             var copyEdges: [(from: KIRExprID, to: KIRExprID)] = []
             // The initial symbol seeds and producer/write facts are separate
@@ -301,15 +306,15 @@ extension CoroutineLoweringPass {
                     writtenValuesByTargetRaw[to.rawValue, default: []].append(from)
                 case let .call(_, callee, arguments, result, _, _, _, _):
                     if let result {
-                        producerByResultRaw[result.rawValue] = instruction
+                        producerByResultRaw[result.rawValue] = (nil, arguments)
                     }
                     if arguments.count == 3, containerWriteCallees.contains(callee) {
                         writtenValuesByTargetRaw[arguments[0].rawValue, default: []]
                             .append(arguments[2])
                     }
-                case let .virtualCall(_, _, _, _, result, _, _, _):
+                case let .virtualCall(_, _, receiver, arguments, result, _, _, _):
                     if let result {
-                        producerByResultRaw[result.rawValue] = instruction
+                        producerByResultRaw[result.rawValue] = (receiver, arguments)
                     }
                 default:
                     break
@@ -330,7 +335,8 @@ extension CoroutineLoweringPass {
             var exprRaws = Set(seedArguments.map(\.rawValue))
             for (resultRaw, producer) in producerByResultRaw {
                 exprRaws.insert(resultRaw)
-                for input in inputExprs(of: producer) {
+                if let receiver = producer.receiver { exprRaws.insert(receiver.rawValue) }
+                for input in producer.arguments {
                     exprRaws.insert(input.rawValue)
                 }
             }
@@ -348,10 +354,20 @@ extension CoroutineLoweringPass {
                 nodeIndexByRaw[raw] = index
             }
             let denseSeeds = seedArguments.compactMap { nodeIndexByRaw[$0.rawValue] }
-            let denseProducerInputs = orderedExprRaws.map { raw in
-                producerByResultRaw[raw].map { producer in
-                    inputExprs(of: producer).compactMap { nodeIndexByRaw[$0.rawValue] }
-                } ?? []
+            let denseProducerInputs = orderedExprRaws.map { raw -> [Int] in
+                guard let producer = producerByResultRaw[raw] else { return [] }
+                guard let receiver = producer.receiver else {
+                    return producer.arguments.compactMap { nodeIndexByRaw[$0.rawValue] }
+                }
+                var inputs: [Int] = []
+                inputs.reserveCapacity(producer.arguments.count + 1)
+                if let index = nodeIndexByRaw[receiver.rawValue] {
+                    inputs.append(index)
+                }
+                for argument in producer.arguments {
+                    if let index = nodeIndexByRaw[argument.rawValue] { inputs.append(index) }
+                }
+                return inputs
             }
             let denseContainerWrites = orderedExprRaws.map { raw in
                 writtenValuesByTargetRaw[raw]?.compactMap { nodeIndexByRaw[$0.rawValue] } ?? []
@@ -392,12 +408,11 @@ extension CoroutineLoweringPass {
                 }
             }
             for instruction in function.body {
-                for symbol in referencedFunctionSymbols(in: instruction, symbolByExprRaw: symbolByExprRaw)
-                where functionNameBySymbol[symbol] != nil
-                    && flowScopeFunctionSymbols.insert(symbol).inserted {
-                    if let name = functionNameBySymbol[symbol] {
-                        flowScopeFunctionNames.insert(name)
-                    }
+                forEachReferencedFunctionSymbol(in: instruction, symbolByExprRaw: symbolByExprRaw) { symbol in
+                    guard let name = functionNameBySymbol[symbol],
+                          flowScopeFunctionSymbols.insert(symbol).inserted
+                    else { return }
+                    flowScopeFunctionNames.insert(name)
                     flowScopeWorklist.append(symbol)
                 }
             }
@@ -533,11 +548,9 @@ extension CoroutineLoweringPass {
                             continue
                         }
                         if isFlowRewriteCandidate(symbol, callee),
-                           callee == names.map || callee == names.filter || callee == names.take ||
-                            callee == names.catchHandler || callee == names.retry || callee == names.retryWhen,
+                           lambdaOperators.contains(callee),
                            arguments.count == 2 ||
-                            ((callee == names.map || callee == names.filter || callee == names.catchHandler ||
-                                callee == names.retryWhen) && arguments.count == 3),
+                            (threeArgumentLambdaOperators.contains(callee) && arguments.count == 3),
                            let flowHandleArg = arguments.first,
                            flowExprIDs.contains(flowHandleArg.rawValue)
                         {
@@ -545,7 +558,7 @@ extension CoroutineLoweringPass {
                             continue
                         }
                         if isFlowRewriteCandidate(symbol, callee),
-                           [names.transform, names.takeWhile, names.dropWhile, names.flatMapConcat, names.flatMapMerge, names.flatMapLatest, names.buffer, names.flowOn, names.debounce, names.sample].contains(callee),
+                           operandOperators.contains(callee),
                            arguments.count >= 2,
                            let flowHandleArg = arguments.first,
                            flowExprIDs.contains(flowHandleArg.rawValue)
@@ -601,8 +614,7 @@ extension CoroutineLoweringPass {
                             if markFlowExpr(receiver) { changed = true }
                         }
                         if isFlowRewriteCandidate(symbol, callee),
-                           callee == names.map || callee == names.filter || callee == names.take ||
-                            callee == names.catchHandler || callee == names.retry || callee == names.retryWhen,
+                           lambdaOperators.contains(callee),
                            arguments.count == 1,
                            flowExprIDs.contains(receiver.rawValue)
                         {
@@ -610,7 +622,7 @@ extension CoroutineLoweringPass {
                             continue
                         }
                         if isFlowRewriteCandidate(symbol, callee),
-                           [names.transform, names.takeWhile, names.dropWhile, names.flatMapConcat, names.flatMapMerge, names.flatMapLatest, names.buffer, names.flowOn, names.debounce, names.sample].contains(callee),
+                           operandOperators.contains(callee),
                            arguments.count == 1,
                            flowExprIDs.contains(receiver.rawValue)
                         {
@@ -666,28 +678,9 @@ extension CoroutineLoweringPass {
             let hasFlowLikeCalls = function.body.contains { instruction in
                 switch instruction {
                 case let .call(_, callee, _, _, _, _, _, _):
-                    callee == names.flow ||
-                        callee == names.emit || callee == names.collect || callee == names.collectLatest ||
-                        callee == names.map || callee == names.filter || callee == names.take ||
-                        callee == names.transform || callee == names.takeWhile || callee == names.dropWhile ||
-                        callee == names.flatMapConcat || callee == names.flatMapMerge || callee == names.flatMapLatest ||
-                        callee == names.combine || callee == names.zip || callee == names.merge ||
-                        callee == names.buffer || callee == names.conflate || callee == names.flowOn ||
-                        callee == names.debounce || callee == names.sample ||
-                        callee == names.toList || callee == names.first || callee == names.single ||
-                        callee == names.kkFlowCreate || callee == names.kkFlowEmit || callee == names.kkFlowCollect ||
-                        callee == names.kkFlowCollectLatest ||
-                        callee == names.kkFlowToList || callee == names.kkFlowFirst || callee == names.kkFlowSingle ||
-                        callee == kkChannelFlowCreateName || callee == kkCallbackFlowCreateName
+                    directFlowLikeCallees.contains(callee)
                 case let .virtualCall(_, callee, _, _, _, _, _, _):
-                    callee == names.map || callee == names.filter || callee == names.take || callee == names.collect ||
-                        callee == names.collectLatest ||
-                        callee == names.transform || callee == names.takeWhile || callee == names.dropWhile ||
-                        callee == names.flatMapConcat || callee == names.flatMapMerge || callee == names.flatMapLatest ||
-                        callee == names.buffer || callee == names.conflate || callee == names.flowOn ||
-                        callee == names.debounce || callee == names.sample ||
-                        callee == names.catchHandler || callee == names.retry || callee == names.retryWhen ||
-                        callee == names.toList || callee == names.first || callee == names.single
+                    virtualFlowLikeCallees.contains(callee)
                 default:
                     false
                 }
@@ -708,11 +701,9 @@ extension CoroutineLoweringPass {
                 switch instruction {
                 case let .call(symbol, callee, arguments, _, _, _, _, _):
                     if isFlowRewriteCandidate(symbol, callee),
-                   callee == names.map || callee == names.filter || callee == names.take ||
-                        callee == names.catchHandler || callee == names.retry || callee == names.retryWhen,
+                   lambdaOperators.contains(callee),
                        arguments.count == 2 ||
-                        ((callee == names.map || callee == names.filter || callee == names.catchHandler ||
-                            callee == names.retryWhen) && arguments.count == 3)
+                        (threeArgumentLambdaOperators.contains(callee) && arguments.count == 3)
                     {
                         markConsume(arguments[0])
                         continue
@@ -737,8 +728,7 @@ extension CoroutineLoweringPass {
                     }
                 case let .virtualCall(symbol, callee, receiver, arguments, _, _, _, _):
                     if isFlowRewriteCandidate(symbol, callee),
-                   callee == names.map || callee == names.filter || callee == names.take ||
-                        callee == names.catchHandler || callee == names.retry || callee == names.retryWhen ||
+                   lambdaOperators.contains(callee) ||
                         callee == names.collect ||
                         callee == names.collectLatest,
                        arguments.count == 1

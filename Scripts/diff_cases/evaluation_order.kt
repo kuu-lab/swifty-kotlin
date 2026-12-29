@@ -232,6 +232,28 @@ private fun caseBitwiseOrAccumulatorLoop() {
     }
 }
 
+private open class MemberReceiverSnapshot(val value: Int) {
+    fun addDirect(operand: Int): Int = value + operand
+    open fun addVirtual(operand: Int): Int = value + operand
+}
+
+private class DerivedMemberReceiverSnapshot(value: Int) : MemberReceiverSnapshot(value) {
+    override fun addVirtual(operand: Int): Int = value + operand + 100
+}
+
+private fun caseMemberReceiverSnapshot() {
+    val first = MemberReceiverSnapshot(10)
+    val second = DerivedMemberReceiverSnapshot(20)
+    var selected: MemberReceiverSnapshot = first
+    val direct = selected.addDirect(if (first !== second) { selected = second; 5 } else 0)
+    println("direct_receiver=$direct:${selected === second}")
+
+    selected = first
+    val virtual = selected.addVirtual(if (first !== second) { selected = second; 5 } else 0)
+    println("virtual_receiver=$virtual:${selected === second}")
+    println("member_receiver_control=${selected.addVirtual(1)}")
+}
+
 private class EvaluationBox(initial: Int) {
     val events = mutableListOf<String>()
     var value = initial
@@ -254,7 +276,34 @@ private class Fahrenheit(initial: Double) {
         }
 }
 
+private open class CompoundAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedCompoundAssignmentReceiverSnapshot(initial: Int) : CompoundAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseCompoundAssignmentReceiverSnapshot() {
+    val first = CompoundAssignmentReceiverSnapshot(10)
+    val second = DerivedCompoundAssignmentReceiverSnapshot(20)
+    var selected: CompoundAssignmentReceiverSnapshot = first
+    selected.stored += if (first !== second) { selected = second; 5 } else 0
+    println("compound_stored=${first.stored}:${second.stored}")
+    selected = first
+    selected.custom += if (first !== second) { selected = second; 5 } else 0
+    println("compound_custom=${first.custom}:${second.custom}")
+    val stable: CompoundAssignmentReceiverSnapshot = DerivedCompoundAssignmentReceiverSnapshot(20)
+    stable.stored += 2
+    stable.custom += 1
+    println("compound_stable=${stable.stored}:${stable.custom}")
+}
+
 fun caseCompoundAssignmentEvaluationOrder(): String {
+    caseCompoundAssignmentReceiverSnapshot()
     val box = EvaluationBox(2)
     var receiverCalls = 0
     fun receiver(): EvaluationBox {
@@ -272,14 +321,68 @@ fun caseCompoundAssignmentEvaluationOrder(): String {
     return "$receiverCalls|$value|${box.events.joinToString(",")}"
 }
 
+private open class MemberAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedMemberAssignmentReceiverSnapshot(initial: Int) : MemberAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseMemberAssignmentReceiverSnapshot() {
+    val first = MemberAssignmentReceiverSnapshot(10)
+    val second = DerivedMemberAssignmentReceiverSnapshot(20)
+    var selected: MemberAssignmentReceiverSnapshot = first
+    selected.stored = if (first !== second) { selected = second; 42 } else 0
+    println("stored=${first.stored}:${second.stored}")
+    selected = first
+    selected.custom = if (first !== second) { selected = second; 42 } else 0
+    println("custom=${first.custom}:${second.custom}")
+    selected.stored = 7
+    selected.custom = 7
+    println("stable=${second.stored}:${second.custom}")
+}
+
 fun caseCustomGetterSetterRead(): String {
+    caseMemberAssignmentReceiverSnapshot()
     val temperature = Fahrenheit(37.0)
     val before = temperature.value
     temperature.value = 212.0
     return "$before|${temperature.celsius}|${temperature.value}"
 }
 
+private open class SafeAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedSafeAssignmentReceiverSnapshot(initial: Int) : SafeAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseSafeAssignmentReceiverSnapshot(present: Boolean) {
+    val first = SafeAssignmentReceiverSnapshot(10)
+    val second = DerivedSafeAssignmentReceiverSnapshot(20)
+    var selected: SafeAssignmentReceiverSnapshot? = if (present) first else null
+    selected?.stored = if (first !== second) { selected = second; 42 } else 0
+    println("safe_stored=${first.stored}:${second.stored}:${selected === second}")
+    selected = if (present) first else null
+    selected?.custom = if (first !== second) { selected = second; 42 } else 0
+    println("safe_custom=${first.custom}:${second.custom}:${selected === second}")
+    val stable: SafeAssignmentReceiverSnapshot? = if (present) DerivedSafeAssignmentReceiverSnapshot(20) else null
+    stable?.stored = 7
+    stable?.custom = 7
+    println("safe_stable=${stable?.stored}:${stable?.custom}")
+}
+
 fun caseElvisFallbackShortCircuit(): String {
+    caseSafeAssignmentReceiverSnapshot(true)
+    caseSafeAssignmentReceiverSnapshot(false)
     var fallbackCalls = 0
     fun fallback(): String {
         fallbackCalls++
@@ -290,6 +393,30 @@ fun caseElvisFallbackShortCircuit(): String {
     val first = present ?: fallback()
     val second = absent ?: fallback()
     return "$first|$second|$fallbackCalls"
+}
+
+private fun caseIndexedCompoundReceiverSnapshot() {
+    val original = intArrayOf(10)
+    val replacement = intArrayOf(20)
+    var selected = original
+    selected[0] += if (original[0] == 10) { selected = replacement; 5 } else 0
+    println("rhs=${original[0]}:${replacement[0]}:${selected === replacement}")
+
+    selected = original
+    selected[if (replacement.size == 1) { selected = replacement; 0 } else 0] += 2
+    println("index=${original[0]}:${replacement[0]}:${selected === replacement}")
+
+    selected = original
+    selected[0] += 3
+    println("control=${original[0]}:${replacement[0]}:${selected === original}")
+
+    val firstTrace = mutableListOf<String>()
+    val secondTrace = mutableListOf<String>()
+    val first = LoweredSlots(firstTrace)
+    val second = LoweredSlots(secondTrace)
+    var chosen = first
+    chosen[1] *= if (first !== second) { chosen = second; 2.0 } else 1.0
+    println("custom=${firstTrace.joinToString(",")}|${secondTrace.joinToString(",")}:${chosen === second}")
 }
 
 private fun caseIndexedCompoundMixedFloating() {
@@ -517,6 +644,26 @@ fun returnBeforeFinally(): Int {
     }
 }
 
+private open class SafeArgumentSnapshot {
+    fun pairDirect(a: Int, b: Int): Int = a * 100 + b
+    open fun pairVirtual(a: Int, b: Int): Int = a * 100 + b
+}
+
+private class DerivedSafeArgumentSnapshot : SafeArgumentSnapshot() {
+    override fun pairVirtual(a: Int, b: Int): Int = a * 100 + b + 1
+}
+
+private fun safeArgumentSnapshot(present: Boolean) {
+    val receiver: SafeArgumentSnapshot? = if (present) DerivedSafeArgumentSnapshot() else null
+    var n = 10
+    println(receiver?.pairDirect(n, if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    n = 10
+    println(receiver?.pairVirtual(b = n, a = if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    println(receiver?.pairDirect(n, 1))
+}
+
 private fun caseUnaryPlusLocalSnapshot() {
     println("[unary_plus_local_snapshot]")
     var n = 10
@@ -536,6 +683,8 @@ private fun caseUnaryPlusLocalSnapshot() {
 
     var p = 10
     println(combine(+p, p++))
+    safeArgumentSnapshot(true)
+    safeArgumentSnapshot(false)
 }
 
 // KUU-2307 regression, based on the Kotlin compiler ObjectReceiverProbebox fixture below.
@@ -801,6 +950,21 @@ private fun caseMultiIndexGetSet() {
     println(ints[1,1])
     ints[0,1] = 21
     println(ints[0,1])
+
+    val original = intArrayOf(41, 42)
+    val replacement = intArrayOf(51, 52)
+    var selected = original
+    val read = selected[if (replacement.size == 2) { selected = replacement; 1 } else 0]
+    println("indexed_receiver=$read:${selected === replacement}")
+
+    selected = original
+    val multi = selected[0, if (replacement.size == 2) { selected = replacement; 1 } else 0]
+    println("multi_index_receiver=$multi:${selected === replacement}")
+    println("indexed_receiver_control=${selected[1]}")
+
+    var text = "ab"
+    val char = text[if (text.length == 2) { text = "xy"; 1 } else 0]
+    println("string_receiver=$char:$text")
 }
 
 private fun caseObjectQualifiedCompoundAssignment() {
@@ -845,6 +1009,9 @@ fun main() {
     println("[object_companion_custom_accessor_incdec]")
     caseObjectCompanionCustomAccessorIncDec()
     caseNonNullIdentityNullFold()
+    println("[safe_member_receiver_snapshot]")
+    caseSafeMemberReceiverSnapshot(true)
+    caseSafeMemberReceiverSnapshot(false)
     println("[object_qualified_compound_assignment]")
     caseObjectQualifiedCompoundAssignment()
     println("[bitwise_operator_call_derived_operand]")
@@ -875,6 +1042,8 @@ fun main() {
     println("[scoped_byte_short_bitwise_extensions]")
     caseScopedByteShortBitwiseExtensions()
     println("[compound_assignment_order] ${caseCompoundAssignmentEvaluationOrder()}")
+    println("[member_receiver_snapshot]")
+    caseMemberReceiverSnapshot()
     println("[CombinedMillisNanoTimeCompatibility]")
     caseCombinedMillisNanoTimeCompatibility()
     println("[TimedValueDurationAndInstantBoundaries]")
@@ -886,6 +1055,8 @@ fun main() {
     println("[elvis_fallback_short_circuit] ${caseElvisFallbackShortCircuit()}")
     println("[indexed_compound_mixed_floating]")
     caseIndexedCompoundMixedFloating()
+    println("[indexed_compound_receiver_snapshot]")
+    caseIndexedCompoundReceiverSnapshot()
     caseIndexedMixedArithmetic()
     println("[MeasureTimeMillisBlockBodyExecutes]")
     caseMeasureTimeMillisBlockBodyExecutes()
@@ -1252,6 +1423,28 @@ private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
     println("intarray=" + sum)
 }
 
+
+private open class SafeMemberReceiverSnapshot(val value: Int) {
+    fun addDirect(operand: Int): Int = value + operand
+    open fun addVirtual(operand: Int): Int = value + operand
+}
+
+private class DerivedSafeMemberReceiverSnapshot(value: Int) : SafeMemberReceiverSnapshot(value) {
+    override fun addVirtual(operand: Int): Int = value + operand + 100
+}
+
+private fun caseSafeMemberReceiverSnapshot(present: Boolean) {
+    val first = SafeMemberReceiverSnapshot(10)
+    val second = DerivedSafeMemberReceiverSnapshot(20)
+    var selected: SafeMemberReceiverSnapshot? = if (present) first else null
+    val direct = selected?.addDirect(if (first !== second) { selected = second; 5 } else 0)
+    println("safe_direct=$direct:${selected === second}")
+
+    selected = if (present) first else null
+    val virtual = selected?.addVirtual(if (first !== second) { selected = second; 5 } else 0)
+    println("safe_virtual=$virtual:${selected === second}")
+    println("safe_receiver_control=${selected?.addVirtual(1)}")
+}
 
 private class IdentityNullFoldBox
 private var identityNullFoldCalls = 0

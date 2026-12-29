@@ -31,24 +31,35 @@ package enum JVMStdlibCatalog {
         let path: String
         let virtualPath: String
         let excludeFromStdlibBuild: Bool
+        /// Legacy function owner only; unlike runtimeFacade, this does not
+        /// register the declaration's inline bodies or properties.
+        let legacyFunctionFacade: String?
         let commonSource: Bool?
         let runtimeFacade: String?
+        /// This declaration may use the legacy text operation table when no facade applies.
+        let textOperationFallback: Bool?
         /// The producer supplies ordinary public facade methods for the
         /// inline declarations in this file, not just inline bodies.
         let publicInlineFacadeReferences: Bool?
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
+        /// The legacy visitor records only the inline function body for these
+        /// consumer declaration files; an explicit facade remains independent.
+        let legacyInlineBodyOnly: Bool?
     }
     static func resourceRoot() throws -> URL {
-        guard let resources = Bundle.module.resourcePath else { throw JVMFrontendError(message: "Missing JVM stdlib resources.") }
-        return URL(fileURLWithPath: resources).appendingPathComponent("Stdlib")
+        do {
+            return try BundledStdlib.stdlibResourceRoot()
+        } catch {
+            throw JVMFrontendError(message: "Missing JVM stdlib resources.")
+        }
     }
     static func manifest() throws -> Manifest {
         try bundledManifest.get()
     }
 
-    // Bundle.module is fixed for the process. Use the same decoded catalog for
+    // The CompilerCore resource root is fixed for the process. Use the same decoded catalog for
     // declaration injection and code emission, including callable references.
     private static let bundledManifest: Result<Manifest, Error> = Result {
         let root = try resourceRoot().appendingPathComponent("jvm")
@@ -135,7 +146,9 @@ package enum JVMStdlibCatalog {
         let package = try NSRegularExpression(pattern: #"(?m)^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)"#)
         let nominal = try NSRegularExpression(pattern: #"(?m)^\s*(?:(?:public|private|internal|protected|open|abstract|sealed|data|enum|annotation|value|fun)\s+)*(?:class|interface|object|typealias)\s+([A-Za-z_][A-Za-z0-9_]*)"#)
         var names: Set<String> = []
-        for file in ctx.sourceManager.fileIDs() where ctx.sourceManager.path(of: file).hasPrefix("<kswiftk-jvm>/") || ctx.options.stdlibOnly && ctx.sourceManager.origin(of: file) == .user {
+        for file in ctx.sourceManager.fileIDs()
+        where ctx.jvmStdlibDeclarationFiles.contains(file) || ctx.jvmJDKPlatformDeclarationFiles.contains(file)
+            || ctx.options.stdlibOnly && ctx.sourceManager.origin(of: file) == .user {
             let source = String(decoding: ctx.sourceManager.contents(of: file), as: UTF8.self) as NSString
             let range = NSRange(location: 0, length: source.length)
             guard let match = package.firstMatch(in: source as String, range: range) else { continue }
@@ -164,7 +177,13 @@ package enum JVMStdlibCatalog {
             }
             guard !ctx.sourceManager.containsFile(path: declaration.virtualPath) else { throw JVMFrontendError(message: "Duplicate JVM stdlib declaration injection.") }
             let file = ctx.sourceManager.addFile(path: declaration.virtualPath, contents: source, origin: .residualStdlib)
+            if declaration.textOperationFallback == true {
+                ctx.jvmTextOperationFallbackFiles.insert(file)
+            }
             ctx.jvmStdlibDeclarationFiles.insert(file)
+            if declaration.runtimeFacade != nil {
+                ctx.externalJVMFacadeFiles.insert(file)
+            }
             if declaration.excludeFromStdlibBuild && declaration.runtimeFacade == nil {
                 ctx.jvmConsumerEmittedStdlibFiles.insert(file)
             }

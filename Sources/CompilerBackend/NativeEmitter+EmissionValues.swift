@@ -45,6 +45,22 @@ extension NativeEmitter.FunctionEmissionContext {
         return classType.classSymbol == charSequenceSymbol
     }
 
+    func storeCopyTarget(
+        _ id: KIRExprID, alloca: LLVMCAPIBindings.LLVMValueRef, value: LLVMCAPIBindings.LLVMValueRef
+    ) {
+        _ = bindings.buildStore(builder, value: value, pointer: alloca)
+        emitGCShadowSet(id, value: value)
+        storeGCRoot(for: id, value: value)
+    }
+
+    func storeAssignment(_ id: KIRExprID, _ value: LLVMCAPIBindings.LLVMValueRef) {
+        if let alloca = copyTargetAllocas[id.rawValue] {
+            storeCopyTarget(id, alloca: alloca, value: value)
+        } else {
+            storeResult(id, value)
+        }
+    }
+
     func coerceStringValueForType(
         _ value: LLVMCAPIBindings.LLVMValueRef,
         from fromType: TypeID?,
@@ -60,6 +76,23 @@ extension NativeEmitter.FunctionEmissionContext {
         return value
     }
 
+    func valueForReturn(_ value: KIRExprID, label: String, instructionIndex: Int) -> LLVMCAPIBindings.LLVMValueRef {
+        let resolvedReturnValue = resolveValue(value)
+        return if returnsRawStringRuntimeCallback {
+            stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
+                resolvedReturnValue,
+                suffix: "\(label)_\(instructionIndex)"
+            ) ?? resolvedReturnValue
+        } else {
+            coerceStringValueForType(
+                resolvedReturnValue,
+                from: module.arena.exprType(value),
+                to: function.returnType,
+                suffix: "\(label)_\(instructionIndex)"
+            )
+        }
+    }
+
     func allocateI64Slot(name: String) -> LLVMCAPIBindings.LLVMValueRef? {
         guard let slot = stringAggregateBridge.buildEntrySlot(name: name) else {
             return nil
@@ -70,7 +103,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func loweredLLVMTypes(for types: [TypeID]) -> [LLVMCAPIBindings.LLVMTypeRef?] {
         types.map {
-            loweredLLVMType(for: $0, lowering: typeLowering, defaultType: int64Type)
+            loweredLLVMType(for: $0)
         }
     }
 
@@ -88,7 +121,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func valueForConstant(_ expression: KIRExprKind, expressionRawID: Int32?) -> LLVMCAPIBindings.LLVMValueRef {
         let expectedType = expressionRawID.map { KIRExprID(rawValue: $0) }.flatMap(module.arena.exprType)
-        return emitConstantValue(
+        return emitter.emitConstantValue(
             expression,
             expectedType: expectedType,
             state: builderState,
@@ -178,18 +211,9 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func resolveValue(_ id: KIRExprID) -> LLVMCAPIBindings.LLVMValueRef {
         if let alloca = copyTargetAllocas[id.rawValue] {
-            let loadType = loweredLLVMType(
-                for: module.arena.exprType(id),
-                lowering: typeLowering,
-                defaultType: int64Type
-            )
+            let loadType = loweredLLVMType(for: module.arena.exprType(id))
             return bindings.buildLoad(builder, type: loadType, pointer: alloca, name: nameCounter.nextName("load_"))
-                ?? (zeroLLVMValue(
-                    for: module.arena.exprType(id),
-                    lowering: typeLowering,
-                    int64Type: int64Type,
-                    context: context
-                ) ?? zeroValue)
+                ?? (zeroLLVMValue(for: module.arena.exprType(id)) ?? zeroValue)
         }
         if let value = values[id.rawValue] {
             return value
@@ -236,12 +260,7 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let result else {
             return
         }
-        var storedValue: LLVMCAPIBindings.LLVMValueRef = value ?? zeroLLVMValue(
-            for: module.arena.exprType(result),
-            lowering: typeLowering,
-            int64Type: int64Type,
-            context: context
-        ) ?? zeroValue
+        var storedValue: LLVMCAPIBindings.LLVMValueRef = value ?? zeroLLVMValue(for: module.arena.exprType(result)) ?? zeroValue
         // The stored representation must match what `loweredLLVMType` yields
         // for the result expression: copy-slot allocas and `resolveValue`
         // loads both derive from it. A flat string aggregate leaking into an

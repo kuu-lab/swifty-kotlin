@@ -34,8 +34,7 @@ struct CallableRefThunkBuilder {
     }
 
     mutating func loadParameter(_ parameter: KIRParameter) -> KIRExprID {
-        let reference = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-        body.append(.constValue(result: reference, value: .symbolRef(parameter.symbol)))
+        let reference = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
         return reference
     }
 

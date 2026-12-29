@@ -49,10 +49,6 @@ enum LeanParser {
         UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt16>?, Int
     ) -> UInt64
     typealias ComputeTailrecPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeConstructorDelegation = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
-    ) -> Int32
-
 
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
@@ -214,12 +210,6 @@ enum LeanParser {
     private static let readPropertyTailToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<UInt32>.self).pointee
         return tokens.indices.contains(index) ? tokens[index] : TokenCode.eof.rawValue
-    }
-
-    private static let readEmptyLambdaParamTypeToken: ReadToken = { state, index in
-        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
-        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
-        return tokenCode(tokens[index].kind).rawValue
     }
 
     private static let readFunctionParameterToken: ReadToken = { state, index in
@@ -557,7 +547,8 @@ enum LeanParser {
         successors: [[UInt]],
         uses: [[UInt]],
         defs: [[UInt]],
-        variableCount: Int
+        variableCount: Int,
+        decodeLiveIn: Bool = true
     ) -> (liveIn: [[UInt]], liveOut: [[UInt]])? {
         guard let bindings,
               let instructionCount = UInt(exactly: successors.count),
@@ -606,17 +597,32 @@ enum LeanParser {
         guard result == 1 else { return nil }
         func decode(_ words: [UInt64]) -> [[UInt]] {
             successors.indices.map { instruction in
-                (0 ..< variableCount).compactMap { variable in
-                    let wordOffset = instruction * wordCount
-                    let wordIndex = wordOffset + variable / 64
-                    let bitOffset = UInt64(variable % 64)
-                    let word = words[wordIndex]
-                    let mask = UInt64(1) << bitOffset
-                    return word & mask == 0 ? nil : UInt(variable)
+                let wordOffset = instruction * wordCount
+                var row: [UInt] = []
+                for column in 0 ..< wordCount {
+                    var word = words[wordOffset + column]
+                    guard word != 0 else { continue }
+                    let firstVariable = column * 64
+                    let validBits = min(64, variableCount - firstVariable)
+                    if word.nonzeroBitCount > 32 {
+                        // Dense words retain the original per-bit scan, with one word load.
+                        for bit in 0 ..< validBits where word & (UInt64(1) << bit) != 0 {
+                            row.append(UInt(firstVariable + bit))
+                        }
+                    } else {
+                        while word != 0 {
+                            let bit = word.trailingZeroBitCount
+                            guard bit < validBits else { break }
+                            row.append(UInt(firstVariable + bit))
+                            word &= word - 1
+                        }
+                    }
                 }
+                return row
             }
         }
-        return (decode(liveInWords), decode(liveOutWords))
+        // Both raw buffers have already been solved and checked by the Lean FFI.
+        return (decodeLiveIn ? decode(liveInWords) : [], decode(liveOutWords))
     }
 
     static func externalCalleeEntryKey(
@@ -685,34 +691,16 @@ enum LeanParser {
         ) else { return nil }
         let allAssignments = scanResult.assignments
         guard allAssignments.count == scanWords.count else { return nil }
-        let parameterAssignments = Array(allAssignments.prefix(parameterValues.count))
-        let expressionAssignments = Array(allAssignments.dropFirst(parameterValues.count))
-
-        func decodeSlots(
-            _ assignments: [UInt64], targets: [UInt32], offset: Int, totalCount: Int
-        ) -> [Int]? {
-            guard assignments.count == targets.count else { return nil }
-            var slots: [Int] = []
-            slots.reserveCapacity(assignments.count)
-            for (ordinal, word) in assignments.enumerated() {
-                let target = UInt32(truncatingIfNeeded: word >> 32)
-                let slotWord = UInt32(truncatingIfNeeded: word)
-                guard target == targets[ordinal], let slot = Int(exactly: slotWord),
-                      slot == offset + ordinal, slot < totalCount
-                else { return nil }
-                slots.append(slot)
-            }
-            return slots
+        for (ordinal, word) in allAssignments.enumerated() {
+            let slotWord = UInt32(truncatingIfNeeded: word)
+            guard word >> 32 == scanWords[ordinal], let slot = Int(exactly: slotWord),
+                  slot == ordinal
+            else { return nil }
         }
-
-        let totalCount = parameterValues.count + expressionValues.count
-        guard let parameterSlots = decodeSlots(
-            parameterAssignments, targets: parameterValues, offset: 0, totalCount: totalCount
-        ), let expressionSlots = decodeSlots(
-            expressionAssignments, targets: expressionValues,
-            offset: parameterValues.count, totalCount: totalCount
-        ) else { return nil }
-        return (parameterSlots, expressionSlots)
+        return (
+            Array(0 ..< parameterValues.count),
+            Array(parameterValues.count ..< scanWords.count)
+        )
     }
 
 
@@ -722,7 +710,7 @@ enum LeanParser {
                   GCRootClearanceScanInput(values: input),
                   capacityBoost: candidateCount + 1
               ), result.valid != 0 else { return nil }
-        return [UInt64(result.plan.count)] + result.plan
+        return result.plan
     }
 
     static func unsignedLEB128(_ value: UInt64) -> [UInt8]? {
@@ -971,25 +959,15 @@ enum LeanParser {
         requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible
     }
 
-    private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
-        JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
 
-    private static let jvmImplicitReceiverSelectionScalarBinding: JVMImplicitReceiverSelectionScalar? = {
-        JVMImplicitReceiverSelectionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmImplicitReceiverSelectionScalarBinding: JVMImplicitReceiverSelectionScalar? = JVMImplicitReceiverSelectionScalar(resolve: resolveFeatureSymbol)
 
-    private static let jvmImplicitPropertyActionScalarBinding: JVMImplicitPropertyActionScalar? = {
-        JVMImplicitPropertyActionScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmImplicitPropertyActionScalarBinding: JVMImplicitPropertyActionScalar? = JVMImplicitPropertyActionScalar(resolve: resolveFeatureSymbol)
 
-    private static let jvmNarrowingOpcodeScalarBinding: JVMNarrowingOpcodeScalar? = {
-        JVMNarrowingOpcodeScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let jvmNarrowingOpcodeScalarBinding: JVMNarrowingOpcodeScalar? = JVMNarrowingOpcodeScalar(resolve: resolveFeatureSymbol)
 
-    private static let integerNarrowingScalarBinding: IntegerNarrowingScalar? = {
-        IntegerNarrowingScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let integerNarrowingScalarBinding: IntegerNarrowingScalar? = IntegerNarrowingScalar(resolve: resolveFeatureSymbol)
 
     static func jvmNumericConversion(source: UInt8, target: UInt8) -> UInt32? {
         jvmNumericConversionScalarBinding?.call(JVMNumericConversionInput(sourceTag: source, targetTag: target))?.plan
@@ -1373,17 +1351,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         bindings?.scalars.nullableAnyExtensionFallback.call(input)
     }
 
-    private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = {
-        AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
 
-    private static let overrideVisibilityScalarBinding: OverrideVisibilityScalar? = {
-        OverrideVisibilityScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let overrideVisibilityScalarBinding: OverrideVisibilityScalar? = OverrideVisibilityScalar(resolve: resolveFeatureSymbol)
 
-    private static let annotationUseSiteTargetScalarBinding: AnnotationUseSiteTargetScalar? = {
-        AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
-    }()
+    private static let annotationUseSiteTargetScalarBinding: AnnotationUseSiteTargetScalar? = AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
 
     static func compareOverrideVisibility(
         _ child: LeanBindings.OverrideVisibility.Visibility,
@@ -1472,6 +1444,15 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         return scan
     }
 
+    private static func invokeValueLookahead<State>(
+        _ call: Lookahead, state: State, reader: ReadToken, count: Int,
+        from start: Int = 0, operation: LookaheadOperation, argument: UInt = 0
+    ) -> UInt {
+        withUnsafePointer(to: state) {
+            call(UnsafeMutableRawPointer(mutating: $0), reader, count, start, operation.rawValue, argument)
+        }
+    }
+
     struct CallArgumentPrefix: Equatable {
         let labelIndex: Int?
         let isSpread: Bool
@@ -1486,12 +1467,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return nil
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
-            withUnsafePointer(to: buffer) { state in
-                bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readCallArgumentToken,
-                    buffer.count, 0, LookaheadOperation.callArgumentPrefix.rawValue, 0
-                )
-            }
+            invokeValueLookahead(bindings.lookahead, state: buffer, reader: readCallArgumentToken,
+                                 count: buffer.count, operation: .callArgumentPrefix)
         }
         guard (1...16).contains(result) else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
@@ -1536,7 +1513,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
                 bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readEmptyLambdaParamTypeToken,
+                    UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
                     buffer.count, 0, LookaheadOperation.emptyLambdaParamTypeArrow.rawValue, 0
                 )
             }
@@ -1675,17 +1652,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return nil
         }
         let run: (UnsafeBufferPointer<Token>) -> Int? = { buffer in
-            withUnsafePointer(to: buffer) { pointer in
-                let state = UnsafeMutableRawPointer(mutating: pointer)
-                let encoded = bindings.lookahead(
-                    state, reader, tokens.count, start, operation.rawValue, 0
-                )
-                guard encoded != UInt.max else {
-                    reportUnavailable(diagnostics, at: failureRange)
-                    return nil
-                }
-                return encoded == 0 ? nil : Int(exactly: encoded - 1)
+            let encoded = invokeValueLookahead(bindings.lookahead, state: buffer, reader: reader,
+                                               count: tokens.count, from: start, operation: operation)
+            guard encoded != UInt.max else {
+                reportUnavailable(diagnostics, at: failureRange)
+                return nil
             }
+            return encoded == 0 ? nil : Int(exactly: encoded - 1)
         }
         return tokens.withUnsafeBufferPointer(run)
     }
@@ -1802,12 +1775,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return false
         }
         let classify: (UnsafeBufferPointer<Token>) -> Bool = { buffer in
-            let result = withUnsafePointer(to: buffer) { state in
-                bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readFlatControlFlowTailToken,
-                    buffer.count, 0, LookaheadOperation.controlFlowCondition.rawValue, 0
-                )
-            }
+            let result = invokeValueLookahead(bindings.lookahead, state: buffer, reader: readFlatControlFlowTailToken,
+                                              count: buffer.count, operation: .controlFlowCondition)
             if result == UInt.max { reportUnavailable(diagnostics, at: last.range) }
             return result == 2
         }
@@ -1824,12 +1793,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         }
         let controlFlow = operation == .controlFlowCondition
         let tail = SyntaxTail(arena: parser.arena, children: children, controlFlow: controlFlow)
-        let result = withUnsafePointer(to: tail) { state in
-            bindings.lookahead(
-                UnsafeMutableRawPointer(mutating: state), reader,
-                children.count, 0, operation.rawValue, controlFlow ? 1 : 0
-            )
-        }
+        let result = invokeValueLookahead(bindings.lookahead, state: tail, reader: reader,
+                                          count: children.count, operation: operation, argument: controlFlow ? 1 : 0)
         if result == UInt.max { parser.reportUnavailableLeanParser() }
         return result == 2
     }
@@ -2157,8 +2122,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
-        var ranges: [Range<Int>] = []
-        let count = tokens.withUnsafeBufferPointer { buffer -> UInt64 in
+        let ranges = tokens.withUnsafeBufferPointer { buffer -> [Range<Int>]? in
             let scan = LambdaParameterScanState(tokens: buffer)
             let result = withExtendedLifetime(scan) {
                 bindings.lambdaParameterRanges(
@@ -2170,12 +2134,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
                 )
             }
             guard let reportedCount = Int(exactly: result), reportedCount == scan.ranges.count else {
-                return UInt64.max
+                return nil
             }
-            ranges = scan.ranges
-            return result
+            return scan.ranges
         }
-        guard Int(exactly: count) == ranges.count else {
+        guard let ranges else {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
@@ -2461,12 +2424,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             return false
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
-            withUnsafePointer(to: buffer) { state in
-                bindings.lookahead(
-                    UnsafeMutableRawPointer(mutating: state), readPropertyTailToken,
-                    buffer.count, 0, LookaheadOperation.propertyTailAccessor.rawValue, 0
-                )
-            }
+            invokeValueLookahead(bindings.lookahead, state: buffer, reader: readPropertyTailToken,
+                                 count: buffer.count, operation: .propertyTailAccessor)
         }
         if result == UInt.max { parser.reportUnavailableLeanParser() }
         return result == 2

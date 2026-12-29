@@ -58,12 +58,12 @@ struct NativeSourceLocationPlannerTests {
             path: "/tmp/NativeLocationPrimary.kt",
             contents: Data("first\nsecond\n".utf8)
         )
-        let functionContents = "first\nsecond\nfun mismatch()\n"
+        let functionContents = "first\nsecond\n  fun mismatch()\n"
         let functionFile = sourceManager.addFile(
             path: "/tmp/NativeLocationFunction.kt",
             contents: Data(functionContents.utf8)
         )
-        let functionOffset = "first\nsecond\n".utf8.count
+        let functionOffset = "first\nsecond\n  ".utf8.count
         let functionRange = sourceRange(file: functionFile, offset: functionOffset, length: 15)
         let instructionRange = sourceRange(file: functionFile, offset: 0)
 
@@ -93,9 +93,23 @@ struct NativeSourceLocationPlannerTests {
             changed.instructionLocations = [instructionRange]
             return changed
         }
+        let otherRange = sourceRange(file: primaryFile, offset: "first\n".utf8.count)
+        let otherDecl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9003), name: interner.intern("otherLocation"),
+            params: [], returnType: types.unitType, body: [.returnUnit],
+            isSuspend: false, isInline: false, sourceRange: otherRange,
+            instructionLocations: [otherRange]
+        )))
+        let nominalDecl = arena.appendDecl(.nominalType(KIRNominalType(symbol: SymbolID(rawValue: 9004))))
+        let excludedDecl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9005), name: interner.intern("excludedLocation"),
+            params: [], returnType: types.unitType, body: [.returnUnit],
+            isSuspend: false, isInline: true, isInlineOnly: true,
+            sourceRange: otherRange, instructionLocations: [otherRange]
+        )))
         let module = KIRModule(
             files: [
-                KIRFile(fileID: primaryFile, decls: []),
+                KIRFile(fileID: primaryFile, decls: [otherDecl, nominalDecl, excludedDecl]),
                 KIRFile(fileID: functionFile, decls: [functionDecl]),
             ],
             arena: arena
@@ -121,7 +135,7 @@ struct NativeSourceLocationPlannerTests {
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
         #expect(ir.contains("DIFile(filename: \"NativeLocationPrimary.kt\""))
         #expect(ir.contains("DIFile(filename: \"NativeLocationFunction.kt\""))
-        #expect(ir.contains("!DILocation(line: 3,"))
+        #expect(ir.contains("!DILocation(line: 3, column: 3,"))
         let localVariable = try #require(
             ir.split(separator: "\n").map(String.init).first { $0.contains("!DILocalVariable(") }
         )
@@ -130,6 +144,15 @@ struct NativeSourceLocationPlannerTests {
         let fileID = localVariable[fileMarker.upperBound...].prefix(while: \.isNumber)
         #expect(!fileID.isEmpty)
         #expect(ir.contains("!\(fileID) = !DIFile(filename: \"NativeLocationPrimary.kt\""))
+        let otherSubprogram = try #require(ir.split(separator: "\n").first {
+            $0.contains("!DISubprogram(name: \"otherLocation\"")
+        })
+        #expect(otherSubprogram.contains("line: 2,"))
+        let otherFileMarker = try #require(otherSubprogram.range(of: "file: !"))
+        let otherFileID = otherSubprogram[otherFileMarker.upperBound...].prefix(while: \.isNumber)
+        #expect(!otherFileID.isEmpty)
+        #expect(ir.contains("!\(otherFileID) = !DIFile(filename: \"NativeLocationPrimary.kt\""))
+        #expect(!ir.contains("!DISubprogram(name: \"excludedLocation\""))
     }
 
     @Test

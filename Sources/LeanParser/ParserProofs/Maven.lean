@@ -95,10 +95,8 @@ abbrev MVEntry := MVModule × MVBytes
 abbrev MVEntries := List MVEntry
 abbrev MVBoms := List MVEntries
 
-def mvLookup (module : MVModule) : MVEntries → Option MVBytes
-  | [] => none
-  | (key, value) :: rest =>
-    if key == module then some value else mvLookup module rest
+def mvLookup (module : MVModule) : MVEntries → Option MVBytes :=
+  List.lookup module
 
 /-- Insert one entry, replacing an earlier entry for the same module.  Later
     explicit declarations therefore win inside one POM as well as over the parent. -/
@@ -130,19 +128,19 @@ theorem mvExplicit_overrides_inherited_and_blocks_bom
     (module : MVModule) (inheritedVersion explicitVersion bomVersion : MVBytes) :
     mvLookup module (mvMerge [(module, inheritedVersion)] [(module, explicitVersion)] [[(module, bomVersion)]]) =
       some explicitVersion := by
-  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup, List.lookup]
 
 theorem mvInherited_without_explicit_blocks_bom
     (module : MVModule) (inheritedVersion bomVersion : MVBytes) :
     mvLookup module (mvMerge [(module, inheritedVersion)] [] [[(module, bomVersion)]]) =
       some inheritedVersion := by
-  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup]
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup, List.lookup]
 
 theorem mvFirst_imported_bom_wins
     (module : MVModule) (firstVersion secondVersion : MVBytes) :
     mvLookup module (mvMerge [] [] [[(module, firstVersion)], [(module, secondVersion)]]) =
       some firstVersion := by
-  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup]
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup, List.lookup]
 
 private def mvBytes (text : String) : MVBytes := text.toUTF8.toList
 private def mvModule (group artifact : String) : MVModule := (mvBytes group, mvBytes artifact)
@@ -206,10 +204,8 @@ def mpScanCloseLoop : List UInt8 → List UInt8 → Option (MPBytes × MPBytes)
 def mpScanClose (bytes : MPBytes) : Option (MPBytes × MPBytes) :=
   mpScanCloseLoop bytes []
 
-def mpLookup (key : MPBytes) : List MPProperty → Option MPBytes
-  | [] => none
-  | entry :: rest =>
-    if entry.1 == key then some entry.2 else mpLookup key rest
+def mpLookup (key : MPBytes) : List MPProperty → Option MPBytes :=
+  List.lookup key
 
 /-- One expansion step replaces only the first complete, defined `${...}`
 placeholder. `none` models Swift's early break for no marker, an unclosed

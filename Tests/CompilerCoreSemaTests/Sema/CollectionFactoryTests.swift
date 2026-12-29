@@ -93,6 +93,18 @@ struct BoundedLinkedHashMapConstructorInferenceTests {
             return
         }
         #expect(sema.symbols.symbol(inferredListType.classSymbol)?.fqName == mutableListFQName)
+        try #require(signature.typeParameterSymbols.count == 2)
+        try #require(inferredListType.args.count == 1)
+        guard case let .invariant(keyType) = inferredMapType.args[0],
+              case let .invariant(elementType) = inferredListType.args[0],
+              case let .typeParam(keyParameter) = sema.types.kind(of: keyType),
+              case let .typeParam(elementParameter) = sema.types.kind(of: elementType)
+        else {
+            Issue.record("Expected the enclosing K and T in LinkedHashMap<K, MutableList<T>>")
+            return
+        }
+        #expect(keyParameter.symbol == signature.typeParameterSymbols[1])
+        #expect(elementParameter.symbol == signature.typeParameterSymbols[0])
     }
 }
 

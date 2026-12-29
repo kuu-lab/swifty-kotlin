@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.LeanBatch
+import SemaProofs.TypeConstraintBoundPlans
 import SemaProofs.TypeVarianceBounds
 import Std.Data.HashSet.Basic
 
@@ -296,15 +297,7 @@ def run (input : ScanInput) : ScanResult := Id.run do
     if binder >= input.classBinderCount.toNat then
       let declared := words.extract declaredStart storedStart
       let stored := words.extract storedStart rowEnd
-      let mut declaredSet : Std.HashSet UInt64 := {}
-      for bound in declared do
-        declaredSet := declaredSet.insert bound
-      let mut merged := #[]
-      for bound in declared do
-        merged := merged.push bound
-      for bound in stored do
-        if !declaredSet.contains bound then
-          merged := merged.push bound
+      let mut merged := ParserProofs.ReceiverConstraintFeasibility.mergeBoundsArray declared stored
       if merged.isEmpty then
         merged := merged.push input.defaultBound
       output := output.push merged.size.toUInt64

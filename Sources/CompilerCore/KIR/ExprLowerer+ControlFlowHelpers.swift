@@ -144,7 +144,7 @@ extension ExprLowerer {
         let targetDepth = driver.ctx.breakTargetLoopDepth(for: label)
         let indexedBlocks = driver.ctx.enclosingFinallyBlocksForBreakOrContinue(targetLoopDepth: targetDepth)
         inlineFinallyBlocks(
-            indexedBlocks.map { (exprID: $0.exprID, stackIndex: $0.stackIndex) },
+            indexedBlocks,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
@@ -174,8 +174,7 @@ extension ExprLowerer {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let finallyDepth = driver.ctx.enclosingFinallyBlocks().count
 
-        for i in stride(from: blocks.count - 1, through: 0, by: -1) {
-            let entry = blocks[i]
+        for entry in blocks.reversed() {
             let exceptionHandlerDepth = driver.ctx.exceptionHandlerDepthForFinallyBlock(at: entry.stackIndex)
             let exceptionHandler = driver.ctx.exceptionHandlerOutsideFinally(at: entry.stackIndex)
             instructions.append(.beginFinallyCleanup(skipping: finallyDepth - entry.stackIndex))
@@ -194,18 +193,14 @@ extension ExprLowerer {
                 }
             }
 
-            let hasThrowableCall = finallyInstructions.contains { (instr: KIRInstruction) -> Bool in
-                switch instr {
-                case .call,
-                     .virtualCall,
-                     .rethrow:
-                    return true
-                default:
-                    return false
-                }
-            }
+            // Use the same authoritative guard classification as ordinary
+            // finally lowering, including a cleanup containing only nullAssert.
+            let plan = LeanFinallyInstructionPlanner.plan(
+                instructions: finallyInstructions,
+                hasOuterHandler: exceptionHandler != nil
+            )
 
-            if hasThrowableCall {
+            if plan.requiresGuard {
                 let exSlot = arena.appendTemporary(type: sema.types.nullableAnyType
                 )
                 let exTypeSlot = arena.appendTemporary(type: intType

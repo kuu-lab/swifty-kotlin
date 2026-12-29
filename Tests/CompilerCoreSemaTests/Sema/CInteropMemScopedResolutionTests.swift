@@ -29,6 +29,25 @@ struct CInteropMemScopedResolutionTests {
             fqName: ["kotlinx", "cinterop", "DeferScope"].map(ctx.interner.intern)
         ))
         #expect(sema.symbols.isSourceBackedSymbol(owner) == hasSource)
+
+        if !hasSource {
+            let packageFQName = ["kotlinx", "cinterop"].map(ctx.interner.intern)
+            let autofree = try #require(sema.symbols.lookupNominal(
+                fqName: packageFQName + [ctx.interner.intern("AutofreeScope")]
+            ))
+            let placement = try #require(sema.symbols.lookupNominal(
+                fqName: packageFQName + [ctx.interner.intern("NativePlacement")]
+            ))
+            #expect(sema.symbols.symbol(owner)?.flags.contains(.openType) == true)
+            #expect(sema.symbols.symbol(autofree)?.flags.contains(.abstractType) == true)
+            #expect(sema.symbols.directSupertypes(for: autofree).contains(owner))
+            #expect(sema.symbols.directSupertypes(for: autofree).contains(placement))
+            #expect(sema.types.isNominalSubtypeSymbol(autofree, of: placement))
+            let autofreeType = try #require(sema.symbols.propertyType(for: autofree))
+            #expect(sema.types.kind(of: autofreeType) == .classType(ClassType(
+                classSymbol: autofree, args: [], nullability: .nonNull
+            )))
+        }
         try assertDeferBindings(in: ctx) { id in
             sema.symbols.isSourceBackedSymbol(id) == hasSource
                 && sema.symbols.isSyntheticStubSymbol(id) != hasSource

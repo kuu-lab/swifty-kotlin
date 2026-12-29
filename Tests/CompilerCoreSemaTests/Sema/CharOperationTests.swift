@@ -86,6 +86,25 @@ struct CharIdentifierIgnorableSourceTests {
         #expect(facades.count == 1)
         let facade = try #require(facades.first)
         #expect(sema.symbols.isSyntheticStubSymbol(facade))
+        #expect(sema.symbols.symbol(facade)?.visibility == .public)
+
+        let booleanOwner = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "Boolean"].map(ctx.interner.intern)))
+        let booleanOperators: [(String, [TypeID])] = [
+            ("not", []),
+            ("and", [sema.types.booleanType]),
+            ("or", [sema.types.booleanType]),
+            ("xor", [sema.types.booleanType]),
+        ]
+        for (name, parameterTypes) in booleanOperators {
+            let fqName = ["kotlin", "Boolean", name].map(ctx.interner.intern)
+            let member = try #require(sema.symbols.lookupAll(fqName: fqName).first { id in
+                sema.symbols.functionSignature(for: id)?.receiverType == sema.types.booleanType
+                    && sema.symbols.functionSignature(for: id)?.parameterTypes == parameterTypes
+            })
+            #expect(sema.symbols.parentSymbol(for: member) == booleanOwner)
+            #expect(sema.symbols.symbol(member)?.visibility == .public)
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.booleanType)
+        }
     }
 }
 

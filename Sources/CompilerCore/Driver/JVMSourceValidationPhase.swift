@@ -44,7 +44,8 @@ private struct JVMSourceGrammar {
         let b = tokens[index].range.start.offset
         let data = context.sourceManager.contents(of: currentRange.start.file)
         guard a <= b, a >= 0, b <= data.count else { return false }
-        return data[a..<b].contains(10) || data[a..<b].contains(13)
+        let gap = data[(data.startIndex + a)..<(data.startIndex + b)]
+        return gap.contains(10) || gap.contains(13)
     }
     mutating func separator() throws {
         if take(.symbol(.semicolon)) { semicolons(); return }
@@ -53,8 +54,16 @@ private struct JVMSourceGrammar {
     mutating func type(nullable: Bool = true, receiverSuffix: Bool = true) throws {
         while kind == .symbol(.at) { try annotation(typeContext: true) }
         let isSuspend = take(.keyword(.suspend))
+        let hasPostSuspendAnnotations = isSuspend && kind == .symbol(.at)
+        if hasPostSuspendAnnotations {
+            while kind == .symbol(.at) { try annotation(typeContext: true) }
+        }
         if kind == .softKeyword(.context), tokens[min(index + 1, tokens.count - 1)].kind == .symbol(.lParen) {
             try contextualFunctionType(isSuspend: isSuspend)
+            return
+        }
+        if hasPostSuspendAnnotations {
+            try functionTypeWithOptionalReceiver()
             return
         }
         if kind == .symbol(.lParen) {
@@ -68,8 +77,11 @@ private struct JVMSourceGrammar {
         while kind == .symbol(.dot), tokens[min(index + 1, tokens.count - 1)].kind != .symbol(.lParen) { index += 1; try name() }
         try typeArgumentsIfPresent()
         if take(.symbol(.amp)) {
-            guard case let .identifier(marker) = kind,
-                  context.interner.resolve(marker) == "Any" else { throw Unsupported() }
+            let marker: InternedString? = switch kind {
+            case let .identifier(name), let .backtickedIdentifier(name): name
+            default: nil
+            }
+            guard let marker, context.interner.resolve(marker) == "Any" else { throw Unsupported() }
             index += 1
         }
         if nullable, receiverSuffix, take(.symbol(.questionDot)) { try type(); return }
@@ -101,7 +113,7 @@ private struct JVMSourceGrammar {
                 _ = take(.keyword(.in)) || take(.softKeyword(.out))
                 try type()
             }
-        } while take(.symbol(.comma))
+        } while take(.symbol(.comma)) && kind != .symbol(.greaterThan)
         try require(.symbol(.greaterThan))
     }
     mutating func qualifiedContextReceiverSuffix() throws {
@@ -140,6 +152,9 @@ private struct JVMSourceGrammar {
         } while take(.symbol(.comma))
         try require(.symbol(.rParen))
         if !isSuspend { _ = take(.keyword(.suspend)) }
+        try functionTypeWithOptionalReceiver()
+    }
+    mutating func functionTypeWithOptionalReceiver() throws {
         if kind == .symbol(.lParen), !currentParenthesizedTypeIsReceiver() {
             try functionTypeTail()
             return
@@ -189,7 +204,7 @@ private struct JVMSourceGrammar {
                 while kind == .symbol(.at) { try annotation() }
                 try name()
                 if take(.symbol(.colon)) { try type() }
-            } while take(.symbol(.comma))
+            } while take(.symbol(.comma)) && kind != .symbol(.greaterThan)
             try require(.symbol(.greaterThan))
         }
     }
@@ -203,7 +218,11 @@ private struct JVMSourceGrammar {
     }
     mutating func file() throws {
         while kind == .symbol(.at) { try annotation() }
-        if take(.keyword(.package)) { try type(nullable: false); try separator() }
+        if take(.keyword(.package)) {
+            try name()
+            while take(.symbol(.dot)) { try name() }
+            try separator()
+        }
         while take(.keyword(.import)) {
             try name()
             while take(.symbol(.dot)) {
@@ -267,7 +286,7 @@ private struct JVMSourceGrammar {
                 try name()
                 try require(.symbol(.colon))
                 try type()
-            } while take(.symbol(.comma))
+            } while take(.symbol(.comma)) && kind != .symbol(.rParen)
             try require(.symbol(.rParen))
         }
     }
@@ -287,7 +306,14 @@ private struct JVMSourceGrammar {
         let start = index
         do {
             try type()
-            guard let receiverSeparator = (start..<index).last(where: { tokens[$0].kind == .symbol(.dot) }) else {
+            let finalSeparator = index - 2
+            let nullableReceiverSeparator: Int? = start <= finalSeparator
+                && tokens[finalSeparator].kind == .symbol(.questionDot)
+                && tokens[finalSeparator + 1].kind.isLabelName
+                && !(start..<finalSeparator).contains(where: { tokens[$0].kind == .symbol(.questionDot) })
+                ? finalSeparator : nil
+            guard let receiverSeparator = nullableReceiverSeparator
+                ?? (start..<index).last(where: { tokens[$0].kind == .symbol(.dot) }) else {
                 index = start
                 try name()
                 return
@@ -344,11 +370,17 @@ private struct JVMSourceGrammar {
             if !isInterface && !isObject { try require(.keyword(.class)) }
             let hasObjectName = isCompanion ? kind.isLabelName : kind != .symbol(.lBrace) && kind != .symbol(.colon)
             if !isObject || hasObjectName { try name() }
+            let hasTypeParameters = kind == .symbol(.lessThan)
             try typeParameters()
             if !isInterface && !isObject {
                 let constructorStart = index
                 while kind == .symbol(.at) { try annotation() }
                 modifiers()
+                while kind == .symbol(.at) {
+                    let annotationStart = index
+                    do { try annotation(); modifiers() }
+                    catch { index = annotationStart; break }
+                }
                 if !take(.keyword(.constructor)) && !take(.softKeyword(.constructor)) { index = constructorStart }
                 if kind == .symbol(.lParen) { try parameters(properties: true) }
             }
@@ -359,6 +391,7 @@ private struct JVMSourceGrammar {
                     if take(.softKeyword(.by)) { inDelegationHeader = true; try expression(); inDelegationHeader = false }
                 } while take(.symbol(.comma))
             }
+            if !isObject, !isEnum, hasTypeParameters { try whereConstraints() }
             if take(.symbol(.lBrace)) {
                 if isEnum, kind != .symbol(.semicolon) && kind != .symbol(.rBrace) {
                     repeat {
@@ -379,9 +412,11 @@ private struct JVMSourceGrammar {
                 }
             }
         } else if (take(.keyword(.val)) || take(.keyword(.var))) {
+            let hasTypeParameters = !member && kind == .symbol(.lessThan)
             if !member { try typeParameters() }
             try propertyName()
             if take(.symbol(.colon)) { try type() }
+            if hasTypeParameters { try whereConstraints() }
             if take(.symbol(.assign)) || take(.softKeyword(.by)) { try expression() }
             var sawExplicitBackingField = false
             while true {
@@ -392,12 +427,23 @@ private struct JVMSourceGrammar {
                     modifiers()
                 }
                 if take(.softKeyword(.get)) {
+                    guard kind == .symbol(.lParen) else { continue }
                     try parameters()
                     if take(.symbol(.colon)) { try type() }
                 } else if take(.softKeyword(.set)) {
                     if take(.symbol(.lParen)) {
+                        while kind == .symbol(.at) {
+                            guard let parsed = AnnotationParsingSupport.parseAnnotation(
+                                from: tokens, start: index, interner: context.interner,
+                                allowUseSiteTarget: false
+                            ), parsed.invalidUseSiteTargetRange == nil, parsed.nextIndex > index else { throw Unsupported() }
+                            index = parsed.nextIndex
+                        }
                         try name()
                         if take(.symbol(.colon)) { try type() }
+                        if kind == .symbol(.comma), tokens[min(index + 1, tokens.count - 1)].kind == .symbol(.rParen) {
+                            index += 1
+                        }
                         try require(.symbol(.rParen))
                     } else { continue }
                 } else if take(.softKeyword(.field)) {
@@ -422,7 +468,11 @@ private struct JVMSourceGrammar {
         } else { throw Unsupported() }
     }
     mutating func block() throws {
-        try require(.symbol(.lBrace)); semicolons()
+        try require(.symbol(.lBrace))
+        try statementsToClosingBrace()
+    }
+    mutating func statementsToClosingBrace() throws {
+        semicolons()
         while !take(.symbol(.rBrace)) {
             guard kind != .eof else { throw Unsupported() }
             try statement(); try separator(); semicolons()
@@ -431,8 +481,7 @@ private struct JVMSourceGrammar {
     mutating func body(allowNewlines: Bool = false) throws {
         while kind == .symbol(.at) { try annotation() }
         if kind == .symbol(.lBrace) {
-            var probe = self
-            if probe.scanLambdaSignature() { try lambda() } else { try block() }
+            try lambda()
         } else { try statement(allowNewlines: allowNewlines) }
     }
     mutating func condition() throws {
@@ -451,7 +500,7 @@ private struct JVMSourceGrammar {
         if take(.keyword(.val)) || take(.keyword(.var)) {
             var hasTypeAnnotation = false
             if take(.symbol(.lParen)) {
-                repeat { try name() } while take(.symbol(.comma))
+                repeat { try name() } while take(.symbol(.comma)) && kind != .symbol(.rParen)
                 try require(.symbol(.rParen))
             } else {
                 try name()
@@ -462,16 +511,17 @@ private struct JVMSourceGrammar {
                 if take(.symbol(.assign)) || take(.softKeyword(.by)) { try expression() }
                 else if !hasTypeAnnotation { throw Unsupported() }
             }
-        } else if startsClassDeclaration() {
+        } else if kindAfterModifiers() == .keyword(.class) {
             try declaration(member: false)
         } else if kind == .keyword(.fun) {
             let start = index
             do { try anonymousFunction() }
             catch { index = start; try declaration(member: false) }
-        } else if startsFunctionDeclarationAfterModifiers() {
+        } else if kindAfterModifiers() == .keyword(.fun) {
             try declaration(member: false)
         } else if take(.keyword(.while)) {
-            try condition(); try body()
+            try condition()
+            if kind != .symbol(.semicolon) { try body() }
         } else if take(.keyword(.do)) {
             try body(); try require(.keyword(.while)); try condition()
         } else if take(.keyword(.for)) {
@@ -480,10 +530,17 @@ private struct JVMSourceGrammar {
                 repeat { try loopVariable() } while take(.symbol(.comma)) && kind != .symbol(.rParen)
                 try require(.symbol(.rParen))
             } else {
+                while kind == .symbol(.at) {
+                    guard let parsed = AnnotationParsingSupport.parseAnnotation(
+                        from: tokens, start: index, interner: context.interner, allowUseSiteTarget: false
+                    ), parsed.invalidUseSiteTargetRange == nil, parsed.nextIndex > index else { throw Unsupported() }
+                    index = parsed.nextIndex
+                }
                 try loopVariable()
             }
             try require(.keyword(.in))
-            try expression(allowNewlines: true); try require(.symbol(.rParen)); try body()
+            try expression(allowNewlines: true); try require(.symbol(.rParen))
+            if kind != .symbol(.semicolon) { try body() }
         } else if take(.keyword(.return)) {
             if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
             if kind != .symbol(.rBrace), kind != .symbol(.semicolon), !newlineBeforeCurrent() { try expression() }
@@ -501,17 +558,10 @@ private struct JVMSourceGrammar {
         try name()
         if take(.symbol(.colon)) { try type() }
     }
-    mutating func startsClassDeclaration() -> Bool {
-        let start = index
-        modifiers()
-        let result = kind == .keyword(.class)
-        index = start
-        return result
-    }
-    func startsFunctionDeclarationAfterModifiers() -> Bool {
+    func kindAfterModifiers() -> TokenKind {
         var lookahead = self
         lookahead.modifiers()
-        return lookahead.kind == .keyword(.fun)
+        return lookahead.kind
     }
     func precedence() -> Int? {
         switch kind {
@@ -523,7 +573,9 @@ private struct JVMSourceGrammar {
         case .symbol(.bang) where tokens.indices.contains(index + 1) && [TokenKind.keyword(.in), .keyword(.is)].contains(tokens[index + 1].kind): 4
         case .symbol(.lessThan), .symbol(.lessOrEqual), .symbol(.greaterThan), .symbol(.greaterOrEqual): 4
         case .symbol(.dotDot), .symbol(.dotDotLt): 5
+        case .keyword(.companion) where index > 0 && tokens[index - 1].range.end.offset < currentRange.start.offset && !newlineBeforeCurrent(): 5
         case .identifier: 5
+        case .backtickedIdentifier where index > 0 && tokens[index - 1].range.end.offset < currentRange.start.offset: 5
         case .symbol(.plus), .symbol(.minus): 6
         case .symbol(.star), .symbol(.slash), .symbol(.percent): 7
         default: nil
@@ -546,11 +598,7 @@ private struct JVMSourceGrammar {
     }
     mutating func lambda() throws {
         if !scanLambdaSignature() { try require(.symbol(.lBrace)) }
-        semicolons()
-        while !take(.symbol(.rBrace)) {
-            guard kind != .eof else { throw Unsupported() }
-            try statement(); try separator(); semicolons()
-        }
+        try statementsToClosingBrace()
     }
 
     mutating func scanLambdaSignature() -> Bool {
@@ -560,11 +608,11 @@ private struct JVMSourceGrammar {
         do {
             repeat {
                 if take(.symbol(.lParen)) {
-                    repeat { try name() } while take(.symbol(.comma))
+                    repeat { try name() } while take(.symbol(.comma)) && kind != .symbol(.rParen)
                     try require(.symbol(.rParen))
                 } else { try name() }
                 if take(.symbol(.colon)) { try type() }
-            } while take(.symbol(.comma))
+            } while take(.symbol(.comma)) && kind != .symbol(.arrow)
             guard take(.symbol(.arrow)) else { throw Unsupported() }
             return true
         } catch {
@@ -604,6 +652,7 @@ private struct JVMSourceGrammar {
     }
     mutating func primary(allowNewlines: Bool = false) throws {
         while kind == .symbol(.at) { try annotation() }
+        let receiverStart = index
         if take(.keyword(.return)) {
             if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
             if kind != .templateExprEnd, kind != .symbol(.rBrace), kind != .symbol(.semicolon), !newlineBeforeCurrent() { try expression() }
@@ -665,6 +714,12 @@ private struct JVMSourceGrammar {
         } else if [.plus, .minus, .bang, .plusPlus, .minusMinus].contains(where: { kind == .symbol($0) }) {
             index += 1; try primary(allowNewlines: allowNewlines); return
         } else if take(.symbol(.doubleColon)) { try name()
+        } else if kind.isLabelName, tokens.indices.contains(index + 2),
+                  tokens[index + 1].kind == .symbol(.at),
+                  currentRange.end.offset == tokens[index + 1].range.start.offset,
+                  tokens[index + 2].kind == .keyword(.fun) {
+            index += 2
+            try anonymousFunction()
         } else if kind == .softKeyword(.context), startsContextualAnonymousFunction() {
             try contextParameters()
             try anonymousFunction()
@@ -678,7 +733,16 @@ private struct JVMSourceGrammar {
         } else { switch kind {
         case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .charLiteral, .floatLiteral, .doubleLiteral, .keyword(.true), .keyword(.false), .keyword(.null): index += 1
         case .keyword(.this): index += 1; if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
-        case .identifier, .backtickedIdentifier, .softKeyword, .keyword(.value): try name()
+        case .identifier, .backtickedIdentifier, .softKeyword, .keyword(.value):
+            try name()
+            if kind == .symbol(.question), tokens.indices.contains(index + 2),
+               tokens[index - 1].range.end.offset == currentRange.start.offset,
+               tokens[index + 1].kind == .symbol(.doubleColon),
+               currentRange.end.offset == tokens[index + 1].range.start.offset,
+               tokens[index + 2].kind.isLabelName,
+               tokens[index + 1].range.end.offset == tokens[index + 2].range.start.offset {
+                index += 1
+            }
         case .stringQuote, .rawStringQuote, .multiDollarStringQuote, .multiDollarRawStringQuote:
             let quote = kind
             index += 1
@@ -714,19 +778,19 @@ private struct JVMSourceGrammar {
                     index += 1
                     repeat { try type() } while take(.symbol(.comma))
                     try require(.symbol(.greaterThan))
-                    guard kind == .symbol(.lParen) || startsTrailingLambda() else { throw Unsupported() }
+                    guard kind == .symbol(.lParen) || startsTrailingLambda()
+                        || (saved == receiverStart + 1 && tokens[receiverStart].kind.isLabelName
+                            && kind == .symbol(.doubleColon) && tokens.indices.contains(index + 1)
+                            && tokens[index + 1].kind == .keyword(.class)) else { throw Unsupported() }
                 } catch { index = saved; break }
             } else if take(.symbol(.lBracket)) {
                 repeat {
                     try expression(allowNewlines: true)
                 } while take(.symbol(.comma)) && kind != .symbol(.rBracket)
                 try require(.symbol(.rBracket))
-            } else if take(.symbol(.lParen)) {
+            } else if kind == .symbol(.lParen) {
                 let header = inDelegationHeader; inDelegationHeader = false
-                if !take(.symbol(.rParen)) {
-                    repeat { try argument() } while take(.symbol(.comma)) && kind != .symbol(.rParen)
-                    try require(.symbol(.rParen))
-                }
+                try arguments()
                 inDelegationHeader = header
             } else if startsTrailingLambda() {
                 if kind.isLabelName { index += 2 }

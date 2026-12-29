@@ -27,10 +27,7 @@ extension JVMFunctionBuilder {
         }
         if result == nil, !discarded, !terminated, (try? program.expressionType(id)) == .unit {
             program.functionArities.insert(0)
-            let unit: JVMValueType = .reference("kotlin/Unit", nullable: false)
-            let boxed = try value(unit)
-            instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: unit, access: 0x19), boxed))
-            result = boxed
+            result = try loadUnit()
         }
         let target = program.sema.bindings.samInterfaceType(for: id) ?? (program.sema.bindings.samUnderlyingFunctionType(for: id) != nil ? program.sema.bindings.exprType(for: id) : nil)
         guard !terminated, let result, let target, case .classType = program.sema.types.kind(of: target) else { return result }
@@ -64,7 +61,7 @@ extension JVMFunctionBuilder {
         let object = try value(.reference(name, nullable: false))
         let callable = try convert(function, to: .reference("kotlin/jvm/functions/Function" + String(method.parameters.count + (method.isSuspend && !immediateSuspend ? 1 : 0)), nullable: false))
         instructions.append(.allocate(name, object))
-        let ctor = JVMForeignMethod(owner: name, name: "<init>", descriptor: "(" + callable.type.descriptor + ")V", parameters: [callable.type], result: object.type, isStatic: false, isInterface: false, isAbstract: false)
+        let ctor = JVMForeignMethod.constructor(of: name, parameters: [callable.type])
         instructions.append(.foreignCall(ctor, receiver: object, arguments: [callable], result: nil))
         if let nullableResult {
             instructions.append(.copy(try convert(object, to: type), nullableResult)); jump(end)
@@ -84,8 +81,7 @@ extension JVMProgramBuilder {
         let callableType: JVMValueType = .reference("kotlin/jvm/functions/Function" + String(arity), nullable: false)
         functionArities.insert(arity)
         let field = JVMField(owner: name, name: "function", type: callableType, access: 0x12)
-        let callback = JVMValue(slot: 1, type: callableType)
-        let ctor = rawFunction(name, name: "<init>", parameters: [callableType], result: .unit, access: 1, locals: [selfValue, callback], instructions: [.foreignCall(objectConstructor(), receiver: selfValue, arguments: [], result: nil), .putField(field, selfValue, callback), .returnValue(nil)], constructor: true)
+        let ctor = fieldInitializingConstructor(name, fields: [field], access: 1)
         var locals = [selfValue], slot = 1
         for type in method.parameters { locals.append(JVMValue(slot: slot, type: type)); slot += type.width }
         let parameters = Array(locals.dropFirst())

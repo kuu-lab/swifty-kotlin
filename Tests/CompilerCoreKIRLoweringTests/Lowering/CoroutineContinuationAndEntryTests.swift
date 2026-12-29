@@ -406,4 +406,71 @@ extension BuildKIRRegressionTests {
         #expect(adapter.params.count == 1)
         #expect(invocationArguments.count == adapter.params.count + 1)
     }
+
+    @Test(arguments: ["flow_create", "channel_flow_create", "callback_flow_create"], [false, true])
+    func emitterContinuationPreservesCaptureSlotsAndEntryShape(operation: String, captured: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let arena = fixture.kirArena
+        let type = fixture.types.intType
+        let mainSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["main"])
+        let emitter = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["emitter"])
+        let producer = operation != "flow_create"
+        let captures = captured ? [arena.appendExpr(.intLiteral(41), type: type),
+                                   arena.appendExpr(.intLiteral(82), type: type)] : []
+        let params = (0..<(captures.count + (producer ? 1 : 0))).map { index in
+            KIRParameter(symbol: defineSemanticSymbol(in: fixture, kind: .valueParameter,
+                                                      fqName: ["emitter", "param\(index)"]), type: type)
+        }
+        let block = arena.appendExpr(.symbolRef(emitter))
+        let zero = arena.appendExpr(.intLiteral(0), type: type)
+        let result = arena.appendTemporary(type: fixture.types.nullableAnyType)
+        let callee = LoweringTestRuntime.callee(operation, interner: fixture.interner)
+        if captured {
+            arena.callableValueInfoByExprID[block] = KIRCallableValueInfo(
+                symbol: emitter, callee: fixture.interner.intern("emitter"), captureArguments: captures, hasClosureParam: true
+            )
+        }
+        let main = KIRFunction(
+            symbol: mainSymbol, name: fixture.interner.intern("main"), params: [],
+            returnType: fixture.types.nullableAnyType, body: [
+                .constValue(result: block, value: .symbolRef(emitter)),
+                .call(callee: callee, arguments: [block, zero], result: result, canThrow: false),
+                .returnValue(result),
+            ], isSuspend: false, isInline: false
+        )
+        let function = KIRFunction(symbol: emitter, name: fixture.interner.intern("emitter"), params: params,
+                                   returnType: fixture.types.unitType, body: [.returnUnit], isSuspend: true, isInline: false)
+        let mainID = arena.appendDecl(.function(main))
+        let emitterID = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID, emitterID])], arena: arena)
+        let ctx = makeKIRContext(moduleName: "FlowEmitterSlots", interner: fixture.interner, sema: fixture.sema)
+        try CoroutineLoweringPass().run(module: module, ctx: ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let lowered = try #require(arena.function(for: mainSymbol))
+        let calls = kirCalls(in: lowered.body)
+        let factory = try #require(calls.first { $0.callee == LoweringTestRuntime.callee("coroutine_continuation_new", interner: fixture.interner) })
+        let launch = try #require(calls.first { $0.callee == callee && $0.result == result })
+        let slots = calls.filter { $0.callee == LoweringTestRuntime.callee("coroutine_launcher_arg_set", interner: fixture.interner) }
+        let continuation = try #require(factory.result)
+        try #require(launch.arguments.count == 2 && slots.allSatisfy { $0.arguments.count == 3 })
+        #expect(factory.index < launch.index && launch.arguments[1] == continuation)
+        #expect(!launch.canThrow && launch.thrownResult == nil)
+        #expect(slots.map { $0.arguments[2] } == captures)
+        #expect(slots.allSatisfy { $0.arguments[0] == continuation && factory.index < $0.index && $0.index < launch.index })
+        #expect(slots.map { arena.expr($0.arguments[1]) } == captures.indices.map { .intLiteral(Int64($0 + (producer ? 1 : 0))) })
+        let entry = launch.arguments[0]
+        let entrySymbol: SymbolID
+        if producer {
+            guard case let .symbolRef(symbol)? = arena.expr(entry) else { Issue.record("expected direct emitter entry"); return }
+            entrySymbol = symbol
+        } else {
+            entrySymbol = try #require(lowered.body[..<launch.index].compactMap { instruction -> SymbolID? in
+                guard case let .constValue(result, .symbolRef(symbol)) = instruction, result == entry else { return nil }
+                return symbol
+            }.first)
+            guard case .temporary? = arena.expr(entry) else { Issue.record("expected emitter entry temporary"); return }
+        }
+        let entryFunction = try #require(arena.function(for: entrySymbol))
+        #expect(entryFunction.params.count == 1)
+    }
 }

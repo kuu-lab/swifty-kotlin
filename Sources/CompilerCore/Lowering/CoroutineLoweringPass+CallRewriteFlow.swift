@@ -116,48 +116,12 @@ extension CoroutineLoweringPass {
         else {
             return nil
         }
-        let captureArguments = (rewrite.module.arena.callableValueInfo(for: call.arguments[0])
-            ?? functionValueInfoByExprRaw[call.arguments[0].rawValue])?.captureArguments ?? []
-
-        let entryPointSymbol: SymbolID
-        let targetArity = rewrite.suspendFunctionArityBySymbol[loweredTarget.symbol] ?? 0
-        if targetArity == 0 {
-            entryPointSymbol = loweredTarget.symbol
-        } else {
-            guard let thunk = rewrite.launcherThunkByOriginalSymbol[originalSymbol] else {
-                return nil
-            }
-            entryPointSymbol = thunk.symbol
-        }
-
-        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
-            type: rewrite.intType
-        )
-        let continuationExpr = rewrite.module.arena.appendTemporary(
-            type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? rewrite.intType
-        )
-        var rewritten: [KIRInstruction] = [
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [loweredFunctionIDExpr],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
-
-        for (index, argExpr) in captureArguments.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index)),
-                type: rewrite.intType
-            )
-            rewritten.append(.call(
-                callee: rewrite.launcherArgSetCallee,
-                arguments: [continuationExpr, slotExpr, argExpr],
-                result: nil,
-                canThrow: false
-            ))
-        }
+        guard let (entryPointSymbol, continuationExpr, instructions) = flowEmitterContinuation(
+            for: call, originalSymbol: originalSymbol, loweredTarget: loweredTarget,
+            firstCaptureSlot: 0, continuationFallbackType: rewrite.intType,
+            functionValueInfoByExprRaw: functionValueInfoByExprRaw, using: rewrite
+        ) else { return nil }
+        var rewritten = instructions
 
         let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType)
         rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(entryPointSymbol)))
@@ -201,49 +165,14 @@ extension CoroutineLoweringPass {
         else {
             return nil
         }
-        let captureArguments = (rewrite.module.arena.callableValueInfo(for: call.arguments[0])
-            ?? functionValueInfoByExprRaw[call.arguments[0].rawValue])?.captureArguments ?? []
-        let entryPointSymbol: SymbolID
-        let targetArity = rewrite.suspendFunctionArityBySymbol[loweredTarget.symbol] ?? 0
-        if targetArity == 0 {
-            entryPointSymbol = loweredTarget.symbol
-        } else {
-            guard let thunk = rewrite.launcherThunkByOriginalSymbol[originalSymbol] else {
-                return nil
-            }
-            entryPointSymbol = thunk.symbol
-        }
-
-        let continuationFunctionID = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
-            type: rewrite.intType
-        )
-        let continuationExpr = rewrite.module.arena.appendTemporary(
-            type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? rewrite.anyType
-        )
-        var rewritten: [KIRInstruction] = [
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [continuationFunctionID],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
-
         // Slot zero is reserved for the runtime-created channel and becomes
         // the ProducerScope receiver. Lexical captures follow it.
-        for (index, argExpr) in captureArguments.enumerated() {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(index + 1)),
-                type: rewrite.intType
-            )
-            rewritten.append(.call(
-                callee: rewrite.launcherArgSetCallee,
-                arguments: [continuationExpr, slotExpr, argExpr],
-                result: nil,
-                canThrow: false
-            ))
-        }
+        guard let (entryPointSymbol, continuationExpr, instructions) = flowEmitterContinuation(
+            for: call, originalSymbol: originalSymbol, loweredTarget: loweredTarget,
+            firstCaptureSlot: 1, continuationFallbackType: rewrite.anyType,
+            functionValueInfoByExprRaw: functionValueInfoByExprRaw, using: rewrite
+        ) else { return nil }
+        var rewritten = instructions
 
         let entryPointExpr = rewrite.module.arena.appendExpr(
             .symbolRef(entryPointSymbol),
@@ -259,6 +188,57 @@ extension CoroutineLoweringPass {
             isSuperCall: call.isSuperCall
         ))
         return rewritten
+    }
+
+    private func flowEmitterContinuation(
+        for call: CallRewriteInput, originalSymbol: SymbolID, loweredTarget: LoweredSuspendFunction,
+        firstCaptureSlot: Int, continuationFallbackType: TypeID?,
+        functionValueInfoByExprRaw: [Int32: KIRCallableValueInfo], using rewrite: SuspendRewriteContext
+    ) -> (SymbolID, KIRExprID, [KIRInstruction])? {
+        let captureArguments = (rewrite.module.arena.callableValueInfo(for: call.arguments[0])
+            ?? functionValueInfoByExprRaw[call.arguments[0].rawValue])?.captureArguments ?? []
+
+        let entryPointSymbol: SymbolID
+        let targetArity = rewrite.suspendFunctionArityBySymbol[loweredTarget.symbol] ?? 0
+        if targetArity == 0 {
+            entryPointSymbol = loweredTarget.symbol
+        } else {
+            guard let thunk = rewrite.launcherThunkByOriginalSymbol[originalSymbol] else {
+                return nil
+            }
+            entryPointSymbol = thunk.symbol
+        }
+
+        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
+            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
+            type: rewrite.intType
+        )
+        let continuationExpr = rewrite.module.arena.appendTemporary(
+            type: rewrite.continuationTypeByLoweredSymbol[loweredTarget.symbol] ?? continuationFallbackType
+        )
+        var rewritten: [KIRInstruction] = [
+            .call(
+                callee: rewrite.continuationFactory,
+                arguments: [loweredFunctionIDExpr],
+                result: continuationExpr,
+                canThrow: false
+            ),
+        ]
+
+        for (index, argExpr) in captureArguments.enumerated() {
+            let slotExpr = rewrite.module.arena.appendExpr(
+                .intLiteral(Int64(index + firstCaptureSlot)),
+                type: rewrite.intType
+            )
+            rewritten.append(.call(
+                callee: rewrite.launcherArgSetCallee,
+                arguments: [continuationExpr, slotExpr, argExpr],
+                result: nil,
+                canThrow: false
+            ))
+        }
+
+        return (entryPointSymbol, continuationExpr, rewritten)
     }
 
     func flowCollectorEnvironmentPointerExpr(

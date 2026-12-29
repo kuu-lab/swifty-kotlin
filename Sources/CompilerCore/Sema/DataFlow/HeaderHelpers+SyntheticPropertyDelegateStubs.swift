@@ -780,37 +780,18 @@ extension DataFlowSemaPhase {
         {
             // KUU-2673: reading the imported shell's type parameters and
             // supertypes decodes it; patch after materialization instead.
-            let patch = { [self] in
-                let typeParams = types.nominalTypeParameterSymbols(for: kProperty0Symbol)
-                if typeParams.count == 1 {
-                    let valueType = types.make(.typeParam(TypeParamType(symbol: typeParams[0], nullability: .nonNull)))
-                    addSyntheticDirectSupertypes([function0Symbol], to: kProperty0Symbol, symbols: symbols, types: types)
-                    let function0Args: [TypeArg] = [.out(valueType)]
-                    symbols.setSupertypeTypeArgs(function0Args, for: kProperty0Symbol, supertype: function0Symbol)
-                    types.setNominalSupertypeTypeArgs(function0Args, for: kProperty0Symbol, supertype: function0Symbol)
-                }
-            }
-            if !symbols.deferUntilAfterImportedShellMaterializes(kProperty0Symbol, work: patch) {
-                patch()
-            }
+            patchPropertyFunctionSupertype(
+                property: kProperty0Symbol, function: function0Symbol, receiverCount: 0,
+                symbols: symbols, types: types
+            )
         }
         if let kProperty1Symbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KProperty1")]),
            let function1Symbol = symbols.lookup(fqName: functionPkg + [interner.intern("Function1")])
         {
-            let patch = { [self] in
-                let typeParams = types.nominalTypeParameterSymbols(for: kProperty1Symbol)
-                if typeParams.count == 2 {
-                    let receiverType = types.make(.typeParam(TypeParamType(symbol: typeParams[0], nullability: .nonNull)))
-                    let valueType = types.make(.typeParam(TypeParamType(symbol: typeParams[1], nullability: .nonNull)))
-                    addSyntheticDirectSupertypes([function1Symbol], to: kProperty1Symbol, symbols: symbols, types: types)
-                    let function1Args: [TypeArg] = [.in(receiverType), .out(valueType)]
-                    symbols.setSupertypeTypeArgs(function1Args, for: kProperty1Symbol, supertype: function1Symbol)
-                    types.setNominalSupertypeTypeArgs(function1Args, for: kProperty1Symbol, supertype: function1Symbol)
-                }
-            }
-            if !symbols.deferUntilAfterImportedShellMaterializes(kProperty1Symbol, work: patch) {
-                patch()
-            }
+            patchPropertyFunctionSupertype(
+                property: kProperty1Symbol, function: function1Symbol, receiverCount: 1,
+                symbols: symbols, types: types
+            )
         }
 
         guard let kProperty2Symbol = symbols.lookup(fqName: reflectPkg + [interner.intern("KProperty2")]),
@@ -818,20 +799,10 @@ extension DataFlowSemaPhase {
         else {
             return
         }
-        let patch = { [self] in
-            let typeParams = types.nominalTypeParameterSymbols(for: kProperty2Symbol)
-            guard typeParams.count == 3 else { return }
-            let dType = types.make(.typeParam(TypeParamType(symbol: typeParams[0], nullability: .nonNull)))
-            let eType = types.make(.typeParam(TypeParamType(symbol: typeParams[1], nullability: .nonNull)))
-            let vType = types.make(.typeParam(TypeParamType(symbol: typeParams[2], nullability: .nonNull)))
-            addSyntheticDirectSupertypes([function2Symbol], to: kProperty2Symbol, symbols: symbols, types: types)
-            let function2Args: [TypeArg] = [.in(dType), .in(eType), .out(vType)]
-            symbols.setSupertypeTypeArgs(function2Args, for: kProperty2Symbol, supertype: function2Symbol)
-            types.setNominalSupertypeTypeArgs(function2Args, for: kProperty2Symbol, supertype: function2Symbol)
-        }
-        if !symbols.deferUntilAfterImportedShellMaterializes(kProperty2Symbol, work: patch) {
-            patch()
-        }
+        patchPropertyFunctionSupertype(
+            property: kProperty2Symbol, function: function2Symbol, receiverCount: 2,
+            symbols: symbols, types: types
+        )
     }
 
     func patchKMutableProperty0FunctionSupertype(
@@ -846,18 +817,10 @@ extension DataFlowSemaPhase {
         else {
             return
         }
-        let patch = { [self] in
-            let typeParams = types.nominalTypeParameterSymbols(for: kMutableProperty0Symbol)
-            guard typeParams.count == 1 else { return }
-            let valueType = types.make(.typeParam(TypeParamType(symbol: typeParams[0], nullability: .nonNull)))
-            addSyntheticDirectSupertypes([function0Symbol], to: kMutableProperty0Symbol, symbols: symbols, types: types)
-            let function0Args: [TypeArg] = [.out(valueType)]
-            symbols.setSupertypeTypeArgs(function0Args, for: kMutableProperty0Symbol, supertype: function0Symbol)
-            types.setNominalSupertypeTypeArgs(function0Args, for: kMutableProperty0Symbol, supertype: function0Symbol)
-        }
-        if !symbols.deferUntilAfterImportedShellMaterializes(kMutableProperty0Symbol, work: patch) {
-            patch()
-        }
+        patchPropertyFunctionSupertype(
+            property: kMutableProperty0Symbol, function: function0Symbol, receiverCount: 0,
+            symbols: symbols, types: types
+        )
     }
 
     func patchKMutableProperty1FunctionSupertype(
@@ -872,17 +835,31 @@ extension DataFlowSemaPhase {
         else {
             return
         }
+        patchPropertyFunctionSupertype(
+            property: kMutableProperty1Symbol, function: function1Symbol, receiverCount: 1,
+            symbols: symbols, types: types
+        )
+    }
+
+    private func patchPropertyFunctionSupertype(
+        property: SymbolID,
+        function: SymbolID,
+        receiverCount: Int,
+        symbols: SymbolTable,
+        types: TypeSystem
+    ) {
         let patch = { [self] in
-            let typeParams = types.nominalTypeParameterSymbols(for: kMutableProperty1Symbol)
-            guard typeParams.count == 2 else { return }
-            let receiverType = types.make(.typeParam(TypeParamType(symbol: typeParams[0], nullability: .nonNull)))
-            let valueType = types.make(.typeParam(TypeParamType(symbol: typeParams[1], nullability: .nonNull)))
-            addSyntheticDirectSupertypes([function1Symbol], to: kMutableProperty1Symbol, symbols: symbols, types: types)
-            let function1Args: [TypeArg] = [.in(receiverType), .out(valueType)]
-            symbols.setSupertypeTypeArgs(function1Args, for: kMutableProperty1Symbol, supertype: function1Symbol)
-            types.setNominalSupertypeTypeArgs(function1Args, for: kMutableProperty1Symbol, supertype: function1Symbol)
+            let typeParams = types.nominalTypeParameterSymbols(for: property)
+            guard typeParams.count == receiverCount + 1 else { return }
+            let parameterTypes = typeParams.map {
+                types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
+            }
+            addSyntheticDirectSupertypes([function], to: property, symbols: symbols, types: types)
+            let functionArgs: [TypeArg] = parameterTypes.dropLast().map { .in($0) } + [.out(parameterTypes[receiverCount])]
+            symbols.setSupertypeTypeArgs(functionArgs, for: property, supertype: function)
+            types.setNominalSupertypeTypeArgs(functionArgs, for: property, supertype: function)
         }
-        if !symbols.deferUntilAfterImportedShellMaterializes(kMutableProperty1Symbol, work: patch) {
+        if !symbols.deferUntilAfterImportedShellMaterializes(property, work: patch) {
             patch()
         }
     }

@@ -1,4 +1,5 @@
 @testable import CompilerBackend
+@testable import CompilerCore
 import RuntimeABI
 import Testing
 
@@ -86,6 +87,51 @@ struct RuntimeCallbackExpansionShapeTests {
             #expect(shape?.valueParameterCount == expected.map { _ in values.count })
         }
         #expect(catalog.keys.allSatisfy { RuntimeABISpec.byName[$0] != nil })
+    }
+
+    @Test
+    func callbackPositionCollectionUsesEachContextsInternerAndKIRStringArity() throws {
+        let future = try runtimeABICallee("future_invoke")
+        let flat = try runtimeABICallee("string_ifBlank_flat")
+        let excluded = try runtimeABICallee("object_register_vtable_method")
+
+        for offset in [0, 7] {
+            let interner = StringInterner()
+            for index in 0 ..< offset { _ = interner.intern("unrelated_\(index)") }
+            let arena = KIRArena()
+            let types = TypeSystem()
+            let futureSymbol = SymbolID(rawValue: 1)
+            let flatSymbol = SymbolID(rawValue: 2)
+            let decoySymbol = SymbolID(rawValue: 3)
+            let excludedSymbol = SymbolID(rawValue: 4)
+            let futureRef = arena.appendExpr(.symbolRef(futureSymbol))
+            let flatRef = arena.appendExpr(.symbolRef(flatSymbol))
+            let decoy = arena.appendExpr(.symbolRef(decoySymbol))
+            let excludedRef = arena.appendExpr(.symbolRef(excludedSymbol))
+            let zero = arena.appendExpr(.intLiteral(0))
+            for (symbol, name) in [(futureSymbol, "futureCallback"), (flatSymbol, "flatCallback"),
+                                   (decoySymbol, "decoyCallback"), (excludedSymbol, "excludedCallback")] {
+                _ = arena.appendDecl(.function(KIRFunction(
+                    symbol: symbol, name: interner.intern(name), params: [],
+                    returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
+                )))
+            }
+            _ = arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: 5), name: interner.intern("caller"), params: [],
+                returnType: types.unitType, body: [
+                    .call(callee: interner.intern(future), arguments: [futureRef, decoy, zero],
+                          result: nil, canThrow: true),
+                    .call(callee: interner.intern(flat), arguments: [zero, flatRef, decoy],
+                          result: nil, canThrow: true),
+                    .call(callee: interner.intern(excluded), arguments: [zero, zero, excludedRef],
+                          result: nil, canThrow: false),
+                    .returnUnit,
+                ], isSuspend: false, isInline: false
+            )))
+            #expect(NativeEmitter.collectRuntimeCallbackRawABISymbols(
+                module: KIRModule(files: [], arena: arena), interner: interner
+            ) == [futureSymbol, flatSymbol])
+        }
     }
 
     @Test

@@ -32,10 +32,11 @@ struct ASTExpressionParsingTests {
         }
     }
 
-    @Test
-    func modifierKeywordRemainsAvailableAsInfixRHS() throws {
+    @Test(arguments: [("or", "or"), ("`or`", "or"), ("`when`", "when"), ("`a b`", "a b"),
+                      ("`downTo`", "downTo"), ("`step`", "step")])
+    func modifierKeywordRemainsAvailableAsInfixRHS(spelling: String, name: String) throws {
         let (ast, ctx) = try buildASTModule(from: """
-        fun test() = 0 or value
+        fun test() = 0 \(spelling) value
         """, includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let function = try #require(topLevelFunction(named: "test", in: ast, interner: ctx.interner))
@@ -45,7 +46,7 @@ struct ASTExpressionParsingTests {
             Issue.record("Expected the modifier-like identifier to remain a valid infix RHS")
             return
         }
-        #expect(ctx.interner.resolve(callee) == "or")
+        #expect(ctx.interner.resolve(callee) == name)
         #expect(args.count == 1)
     }
 
@@ -181,6 +182,27 @@ struct PostfixExpressionParsingTests {
         #expect(labeledArgs.count == 1)
         #expect(labeledArgs.first?.isTrailingLambda == true)
         #expect(labeledDiagnostics == 0)
+    }
+
+    @Test(arguments: [
+        ("val ref = String?::receiverNullable", true),
+        ("val ref = Int?::toString", true),
+        ("val ref = Boolean?::toString", true),
+        ("val ref = A?::foo", true),
+        ("val ref = String::toString", true),
+        ("val ref = nullableValue::toString", true),
+        ("val x = a ?: b", true),
+        ("val x = a?.b", true),
+        ("val ref = String?::1", false),
+        ("val ref = String?::", false),
+        ("val ref = make()?::toString", false),
+        ("val ref = 1?::toString", false),
+    ])
+    func validatesJVMAdjacentNullableCallableReference(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 
     @Test

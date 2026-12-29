@@ -143,6 +143,14 @@ example : iaScan [18, 0, 7, 0, 2, 11] false = 5 := by decide
 -- Bare setter at end without semicolon.
 example : iaScan [18, 0, 7, 0, 2] false = 5 := by decide
 
+-- The colon and candidate setter cannot supply a type token.
+example : iaScan [18, 0, 7, 2] false = 0 := by decide
+example : iaScan [18, 0, 7, 2, 11] false = 0 := by decide
+example : iaScan [18, 0, 7, 20, 2] false = 0 := by decide
+-- Function type and contextual type named set remain valid.
+example : iaScan [18, 0, 7, 5, 6, 0, 0, 2] false = 8 := by decide
+example : iaScan [18, 0, 7, 2, 2] false = 5 := by decide
+
 -- Bare setter rejected without a type annotation.
 example : iaScan [18, 0, 2, 11] false = 0 := by decide
 
@@ -171,11 +179,6 @@ open ParserProofs.InlineCalleeInstructionFacts
 
 #guard (mergeSlotExprs (scan 7 #[.mergeWrite 4, .mergeWrite 5, .mergeWrite 4])).contains 4
 #guard !(mergeSlotExprs (scan 7 #[.mergeWrite 4, .mergeWrite 5])).contains 4
-#guard (scan 7 #[.returnUnit, .returnValue, .returnIfEqual]).inlineReturnCount == 3
-#guard (scan 7 #[.returnValue]).hasValueReturn
-#guard (scan 7 #[.returnIfEqual]).hasReturnIfEqual
-#guard (scan 7 #[.nonLocalReturn 1 7]).bodyOwnsNonLocalReturn
-#guard !(scan 7 #[.nonLocalReturn 1 8, .nonLocalReturn 2 7]).bodyOwnsNonLocalReturn
 
 end ParserProofs.Tests.InlineCalleeInstructionFacts
 end

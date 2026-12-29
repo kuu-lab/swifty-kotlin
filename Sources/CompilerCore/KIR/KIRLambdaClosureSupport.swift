@@ -96,31 +96,24 @@ extension LambdaLowerer {
         let valueParams = valueTypes.map {
             KIRParameter(symbol: driver.ctx.allocateSyntheticGeneratedSymbol(), type: $0)
         }
-        var body: [KIRInstruction] = [.beginBlock]
-        func reference(_ parameter: KIRParameter) -> KIRExprID {
-            let value = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: value, value: .symbolRef(parameter.symbol)))
-            return value
-        }
-        let captureRefs = captureParams.map(reference)
+        var thunk = CallableRefThunkBuilder(
+            symbol: symbol, name: name, closureParam: nil,
+            captureParams: captureParams, valueParams: valueParams,
+            returnType: functionType.returnType, isSuspend: functionType.isSuspend, arena: arena
+        )
+        let captureRefs = thunk.loadParameters(captureParams)
         let arguments = Array(captureRefs.prefix(ordinaryCaptureCount))
-            + valueParams.map(reference) + Array(captureRefs.dropFirst(ordinaryCaptureCount))
+            + thunk.loadParameters(valueParams) + Array(captureRefs.dropFirst(ordinaryCaptureCount))
         let result = arena.appendTemporary(type: functionType.returnType)
-        body.append(.call(
-            symbol: targetSymbol,
-            callee: callableTargetName(for: targetSymbol, sema: sema, interner: interner),
-            arguments: arguments, result: result, canThrow: true
-        ))
-        switch sema.types.kind(of: functionType.returnType) {
-        case .unit, .nothing(.nonNull): body.append(.returnUnit)
-        default: body.append(.returnValue(result))
+        thunk.emit {
+            $0.append(.call(
+                symbol: targetSymbol,
+                callee: callableTargetName(for: targetSymbol, sema: sema, interner: interner),
+                arguments: arguments, result: result, canThrow: true
+            ))
         }
-        body.append(.endBlock)
-        driver.ctx.appendGeneratedCallableDecl(arena.appendDecl(.function(KIRFunction(
-            symbol: symbol, name: name, params: captureParams + valueParams,
-            returnType: functionType.returnType, body: body,
-            isSuspend: functionType.isSuspend, isInline: false
-        ))))
+        thunk.returnResult(result, types: sema.types)
+        thunk.finish(in: driver.ctx)
         return (symbol, name)
     }
 }

@@ -156,6 +156,23 @@ struct InnerClassTypeParameterScopeTests {
             checkedCalls += 1
         }
         #expect(checkedCalls == expectedTypes.count)
+
+        let outer = try #require(ctx.symbol("Outer"))
+        let middle = try #require(ctx.symbol("Outer.Middle"))
+        let inner = try #require(ctx.symbol("Outer.Middle.Inner"))
+        let outerParameter = try #require(sema.types.nominalTypeParameterSymbols(for: outer).first)
+        let middleParameter = try #require(sema.types.nominalTypeParameterSymbols(for: middle).first)
+        #expect(sema.types.enclosingTypeParameterSymbols(for: outer).isEmpty)
+        #expect(sema.types.enclosingTypeParameterSymbols(for: middle) == [outerParameter])
+        #expect(sema.types.enclosingTypeParameterSymbols(for: inner) == [outerParameter, middleParameter])
+        #expect(sema.types.enclosingTypeParameterVariances(for: outer).isEmpty)
+        #expect(sema.types.enclosingTypeParameterVariances(for: inner) == [.invariant, .invariant])
+
+        // Distinguish the owners' variance values after the source assertions.
+        sema.types.setNominalTypeParameterVariances([.out], for: outer)
+        sema.types.setNominalTypeParameterVariances([.in], for: middle)
+        #expect(sema.types.enclosingTypeParameterVariances(for: middle) == [.out])
+        #expect(sema.types.enclosingTypeParameterVariances(for: inner) == [.out, .in])
     }
 
     @Test

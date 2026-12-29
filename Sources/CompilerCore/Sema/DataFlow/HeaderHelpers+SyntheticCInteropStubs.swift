@@ -39,84 +39,34 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        let nativePointedSymbol = ensureClassSymbol(
-            named: "NativePointed",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPointedSymbol = ensureClassSymbol(
-            named: "CPointed",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cVariableSymbol = ensureClassSymbol(
-            named: "CVariable",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cVariableTypeSymbol = ensureClassSymbol(
-            named: "Type",
-            in: cinteropPkg + [interner.intern("CVariable")],
-            symbols: symbols,
-            interner: interner
-        )
-        let cPrimitiveVarSymbol = ensureClassSymbol(
-            named: "CPrimitiveVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPrimitiveVarTypeSymbol = ensureClassSymbol(
-            named: "Type",
-            in: cinteropPkg + [interner.intern("CPrimitiveVar")],
-            symbols: symbols,
-            interner: interner
-        )
-        let cStructVarSymbol = ensureClassSymbol(
-            named: "CStructVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cStructVarTypeSymbol = ensureClassSymbol(
-            named: "Type",
-            in: cinteropPkg + [interner.intern("CStructVar")],
-            symbols: symbols,
-            interner: interner
-        )
+        func ensureClass(_ name: String, nestedIn outer: String? = nil) -> SymbolID {
+            let ownerFQName = outer.map { cinteropPkg + [interner.intern($0)] } ?? cinteropPkg
+            return self.ensureClassSymbol(
+                named: name,
+                in: ownerFQName,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+
+        let nativePointedSymbol = ensureClass("NativePointed")
+        let cPointedSymbol = ensureClass("CPointed")
+        let cVariableSymbol = ensureClass("CVariable")
+        let cVariableTypeSymbol = ensureClass("Type", nestedIn: "CVariable")
+        let cPrimitiveVarSymbol = ensureClass("CPrimitiveVar")
+        let cPrimitiveVarTypeSymbol = ensureClass("Type", nestedIn: "CPrimitiveVar")
+        let cStructVarSymbol = ensureClass("CStructVar")
+        let cStructVarTypeSymbol = ensureClass("Type", nestedIn: "CStructVar")
         let cEnumSymbol = ensureInterfaceSymbol(
             named: "CEnum",
             in: cinteropPkg,
             symbols: symbols,
             interner: interner
         )
-        let cEnumVarSymbol = ensureClassSymbol(
-            named: "CEnumVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cFunctionSymbol = ensureClassSymbol(
-            named: "CFunction",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cOpaqueSymbol = ensureClassSymbol(
-            named: "COpaque",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let nativePtrSymbol = ensureClassSymbol(
-            named: "NativePtr",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        let cEnumVarSymbol = ensureClass("CEnumVar")
+        let cFunctionSymbol = ensureClass("CFunction")
+        let cOpaqueSymbol = ensureClass("COpaque")
+        let nativePtrSymbol = ensureClass("NativePtr")
         let nativePlacementSymbol = ensureInterfaceSymbol(
             named: "NativePlacement",
             in: cinteropPkg,
@@ -129,102 +79,27 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let deferScopeSymbol = ensureClassSymbol(
-            named: "DeferScope",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let autofreeScopeSymbol = ensureClassSymbol(
-            named: "AutofreeScope",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let arenaBaseSymbol = ensureClassSymbol(
-            named: "ArenaBase",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let arenaSymbol = ensureClassSymbol(
-            named: "Arena",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let memScopeSymbol = ensureClassSymbol(
-            named: "MemScope",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cValuesRefSymbol = ensureClassSymbol(
-            named: "CValuesRef",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cValueSymbol = ensureClassSymbol(
-            named: "CValue",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cValuesSymbol = ensureClassSymbol(
-            named: "CValues",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let pinnedSymbol = ensureClassSymbol(
-            named: "Pinned",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPointerSymbol = ensureClassSymbol(
-            named: "CPointer",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        let deferScopeSymbol = ensureClass("DeferScope")
+        let autofreeScopeSymbol = ensureClass("AutofreeScope")
+        let arenaBaseSymbol = ensureClass("ArenaBase")
+        let arenaSymbol = ensureClass("Arena")
+        let memScopeSymbol = ensureClass("MemScope")
+        let cValuesRefSymbol = ensureClass("CValuesRef")
+        let cValueSymbol = ensureClass("CValue")
+        let cValuesSymbol = ensureClass("CValues")
+        let pinnedSymbol = ensureClass("Pinned")
+        let cPointerSymbol = ensureClass("CPointer")
         let cPointerVarSymbol = ensureSyntheticCInteropTypeAliasSymbol(
             named: "CPointerVar",
             in: cinteropPkg,
             packageSymbol: cinteropPkgSymbol,
             symbols: symbols,
             interner: interner
-        ) ?? ensureClassSymbol(
-            named: "CPointerVar",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let cPointerVarOfSymbol = ensureClassSymbol(
-            named: "CPointerVarOf",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let booleanVarOfSymbol = ensureClassSymbol(
-            named: "BooleanVarOf",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let byteVarOfSymbol = ensureClassSymbol(
-            named: "ByteVarOf",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let vector128Symbol = ensureClassSymbol(
-            named: "Vector128",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        ) ?? ensureClass("CPointerVar")
+        let cPointerVarOfSymbol = ensureClass("CPointerVarOf")
+        let booleanVarOfSymbol = ensureClass("BooleanVarOf")
+        let byteVarOfSymbol = ensureClass("ByteVarOf")
+        let vector128Symbol = ensureClass("Vector128")
 
         for symbol in [
             nativePointedSymbol,
@@ -263,40 +138,34 @@ extension DataFlowSemaPhase {
         symbols.setParentSymbol(cPrimitiveVarSymbol, for: cPrimitiveVarTypeSymbol)
         symbols.setParentSymbol(cStructVarSymbol, for: cStructVarTypeSymbol)
 
-        let nativePointedType = types.make(.classType(ClassType(
-            classSymbol: nativePointedSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(nativePointedType, for: nativePointedSymbol)
+        func configureNominal(
+            _ symbol: SymbolID,
+            flags: SymbolFlags? = nil,
+            supertypes: [SymbolID]? = nil
+        ) -> TypeID {
+            let type = types.make(.classType(ClassType(
+                classSymbol: symbol,
+                args: [],
+                nullability: .nonNull
+            )))
+            symbols.setPropertyType(type, for: symbol)
+            if let flags {
+                symbols.insertFlags(flags, for: symbol)
+            }
+            if let supertypes {
+                symbols.setDirectSupertypes(supertypes, for: symbol)
+                types.setNominalDirectSupertypes(supertypes, for: symbol)
+            }
+            return type
+        }
 
-        let cPointedType = types.make(.classType(ClassType(
-            classSymbol: cPointedSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cPointedType, for: cPointedSymbol)
-        symbols.insertFlags([.abstractType], for: cPointedSymbol)
-        symbols.setDirectSupertypes([nativePointedSymbol], for: cPointedSymbol)
-        types.setNominalDirectSupertypes([nativePointedSymbol], for: cPointedSymbol)
+        let nativePointedType = configureNominal(nativePointedSymbol)
 
-        let cVariableType = types.make(.classType(ClassType(
-            classSymbol: cVariableSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cVariableType, for: cVariableSymbol)
-        symbols.insertFlags([.abstractType], for: cVariableSymbol)
-        symbols.setDirectSupertypes([cPointedSymbol], for: cVariableSymbol)
-        types.setNominalDirectSupertypes([cPointedSymbol], for: cVariableSymbol)
+        let cPointedType = configureNominal(cPointedSymbol, flags: [.abstractType], supertypes: [nativePointedSymbol])
 
-        let cVariableTypeClassType = types.make(.classType(ClassType(
-            classSymbol: cVariableTypeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cVariableTypeClassType, for: cVariableTypeSymbol)
-        symbols.insertFlags([.openType], for: cVariableTypeSymbol)
+        let cVariableType = configureNominal(cVariableSymbol, flags: [.abstractType], supertypes: [cPointedSymbol])
+
+        let cVariableTypeClassType = configureNominal(cVariableTypeSymbol, flags: [.openType])
         appendMetadataAnnotations(
             [
                 MetadataAnnotationRecord(
@@ -308,90 +177,43 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        let cPrimitiveVarType = types.make(.classType(ClassType(
-            classSymbol: cPrimitiveVarSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cPrimitiveVarType, for: cPrimitiveVarSymbol)
-        symbols.insertFlags([.sealedType, .abstractType, .openType], for: cPrimitiveVarSymbol)
-        symbols.setDirectSupertypes([cVariableSymbol], for: cPrimitiveVarSymbol)
-        types.setNominalDirectSupertypes([cVariableSymbol], for: cPrimitiveVarSymbol)
+        let cPrimitiveVarType = configureNominal(
+            cPrimitiveVarSymbol,
+            flags: [.sealedType, .abstractType, .openType],
+            supertypes: [cVariableSymbol]
+        )
 
-        let cPrimitiveVarTypeClassType = types.make(.classType(ClassType(
-            classSymbol: cPrimitiveVarTypeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cPrimitiveVarTypeClassType, for: cPrimitiveVarTypeSymbol)
-        symbols.insertFlags([.openType], for: cPrimitiveVarTypeSymbol)
-        symbols.setDirectSupertypes([cVariableTypeSymbol], for: cPrimitiveVarTypeSymbol)
-        types.setNominalDirectSupertypes([cVariableTypeSymbol], for: cPrimitiveVarTypeSymbol)
+        let cPrimitiveVarTypeClassType = configureNominal(
+            cPrimitiveVarTypeSymbol,
+            flags: [.openType],
+            supertypes: [cVariableTypeSymbol]
+        )
 
-        let cStructVarType = types.make(.classType(ClassType(
-            classSymbol: cStructVarSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cStructVarType, for: cStructVarSymbol)
-        symbols.insertFlags([.abstractType, .openType], for: cStructVarSymbol)
-        symbols.setDirectSupertypes([cVariableSymbol], for: cStructVarSymbol)
-        types.setNominalDirectSupertypes([cVariableSymbol], for: cStructVarSymbol)
+        let cStructVarType = configureNominal(
+            cStructVarSymbol,
+            flags: [.abstractType, .openType],
+            supertypes: [cVariableSymbol]
+        )
 
-        let cStructVarTypeClassType = types.make(.classType(ClassType(
-            classSymbol: cStructVarTypeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cStructVarTypeClassType, for: cStructVarTypeSymbol)
-        symbols.insertFlags([.openType], for: cStructVarTypeSymbol)
-        symbols.setDirectSupertypes([cVariableTypeSymbol], for: cStructVarTypeSymbol)
-        types.setNominalDirectSupertypes([cVariableTypeSymbol], for: cStructVarTypeSymbol)
+        let cStructVarTypeClassType = configureNominal(
+            cStructVarTypeSymbol,
+            flags: [.openType],
+            supertypes: [cVariableTypeSymbol]
+        )
 
-        let cEnumType = types.make(.classType(ClassType(
-            classSymbol: cEnumSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cEnumType, for: cEnumSymbol)
+        let cEnumType = configureNominal(cEnumSymbol)
         if !symbols.isSourceBackedSymbol(cEnumSymbol) {
             appendMetadataAnnotations(deprecatedCEnumAnnotations(), to: cEnumSymbol, symbols: symbols)
         }
 
 
-        let cEnumVarType = types.make(.classType(ClassType(
-            classSymbol: cEnumVarSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cEnumVarType, for: cEnumVarSymbol)
-        symbols.insertFlags([.abstractType], for: cEnumVarSymbol)
-        symbols.setDirectSupertypes([cPrimitiveVarSymbol], for: cEnumVarSymbol)
-        types.setNominalDirectSupertypes([cPrimitiveVarSymbol], for: cEnumVarSymbol)
+        let cEnumVarType = configureNominal(cEnumVarSymbol, flags: [.abstractType], supertypes: [cPrimitiveVarSymbol])
 
-        let cOpaqueType = types.make(.classType(ClassType(
-            classSymbol: cOpaqueSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(cOpaqueType, for: cOpaqueSymbol)
-        symbols.insertFlags([.abstractType], for: cOpaqueSymbol)
-        symbols.setDirectSupertypes([cPointedSymbol], for: cOpaqueSymbol)
-        types.setNominalDirectSupertypes([cPointedSymbol], for: cOpaqueSymbol)
+        let cOpaqueType = configureNominal(cOpaqueSymbol, flags: [.abstractType], supertypes: [cPointedSymbol])
 
-        let nativePtrType = types.make(.classType(ClassType(
-            classSymbol: nativePtrSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(nativePtrType, for: nativePtrSymbol)
+        let nativePtrType = configureNominal(nativePtrSymbol)
 
-        let vector128Type = types.make(.classType(ClassType(
-            classSymbol: vector128Symbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(vector128Type, for: vector128Symbol)
+        let vector128Type = configureNominal(vector128Symbol)
 
 
 
@@ -405,70 +227,29 @@ extension DataFlowSemaPhase {
 
 
 
-        let nativePlacementType = types.make(.classType(ClassType(
-            classSymbol: nativePlacementSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(nativePlacementType, for: nativePlacementSymbol)
+        let nativePlacementType = configureNominal(nativePlacementSymbol)
 
 
-        let nativeFreeablePlacementType = types.make(.classType(ClassType(
-            classSymbol: nativeFreeablePlacementSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(nativeFreeablePlacementType, for: nativeFreeablePlacementSymbol)
-        symbols.setDirectSupertypes([nativePlacementSymbol], for: nativeFreeablePlacementSymbol)
-        types.setNominalDirectSupertypes([nativePlacementSymbol], for: nativeFreeablePlacementSymbol)
+        let nativeFreeablePlacementType = configureNominal(
+            nativeFreeablePlacementSymbol,
+            supertypes: [nativePlacementSymbol]
+        )
 
 
 
-        let deferScopeType = types.make(.classType(ClassType(
-            classSymbol: deferScopeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(deferScopeType, for: deferScopeSymbol)
-        symbols.insertFlags([.openType], for: deferScopeSymbol)
+        let deferScopeType = configureNominal(deferScopeSymbol, flags: [.openType])
 
-        let autofreeScopeType = types.make(.classType(ClassType(
-            classSymbol: autofreeScopeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(autofreeScopeType, for: autofreeScopeSymbol)
-        symbols.insertFlags([.abstractType], for: autofreeScopeSymbol)
-        symbols.setDirectSupertypes([deferScopeSymbol, nativePlacementSymbol], for: autofreeScopeSymbol)
-        types.setNominalDirectSupertypes([deferScopeSymbol, nativePlacementSymbol], for: autofreeScopeSymbol)
+        let autofreeScopeType = configureNominal(
+            autofreeScopeSymbol,
+            flags: [.abstractType],
+            supertypes: [deferScopeSymbol, nativePlacementSymbol]
+        )
 
-        let arenaBaseType = types.make(.classType(ClassType(
-            classSymbol: arenaBaseSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(arenaBaseType, for: arenaBaseSymbol)
-        symbols.insertFlags([.openType], for: arenaBaseSymbol)
-        symbols.setDirectSupertypes([autofreeScopeSymbol], for: arenaBaseSymbol)
-        types.setNominalDirectSupertypes([autofreeScopeSymbol], for: arenaBaseSymbol)
+        let arenaBaseType = configureNominal(arenaBaseSymbol, flags: [.openType], supertypes: [autofreeScopeSymbol])
 
-        let arenaType = types.make(.classType(ClassType(
-            classSymbol: arenaSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(arenaType, for: arenaSymbol)
-        symbols.setDirectSupertypes([arenaBaseSymbol], for: arenaSymbol)
-        types.setNominalDirectSupertypes([arenaBaseSymbol], for: arenaSymbol)
+        let arenaType = configureNominal(arenaSymbol, supertypes: [arenaBaseSymbol])
 
-        let memScopeType = types.make(.classType(ClassType(
-            classSymbol: memScopeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(memScopeType, for: memScopeSymbol)
-        symbols.setDirectSupertypes([arenaBaseSymbol], for: memScopeSymbol)
-        types.setNominalDirectSupertypes([arenaBaseSymbol], for: memScopeSymbol)
+        let memScopeType = configureNominal(memScopeSymbol, supertypes: [arenaBaseSymbol])
 
         registerCInteropMemScopedStub(
             cinteropPkg: cinteropPkg,

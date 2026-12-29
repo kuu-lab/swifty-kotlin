@@ -4,6 +4,61 @@ import Testing
 
 @Suite
 struct FactoryClassifierResolutionTests {
+
+    @Test
+    func nominalPathTiersDistinguishRootNamedAndAliasedImports() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let ast = ASTModule(files: [], arena: arena, declarationCount: 0, tokenCount: 0)
+        let range = makeRange(file: FileID(rawValue: 0), start: 1, end: 2)
+
+        func define(_ path: [String], flags: SymbolFlags = []) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(kind: .class, name: fqName[fqName.count - 1], fqName: fqName,
+                                  declSite: nil, visibility: .public, flags: flags)
+        }
+        let root = define(["Outer", "Entry"])
+        let defaultEntry = define(["kotlin", "collections", "Outer", "Entry"])
+        let wildcardEntry = define(["wild", "Outer", "Entry"])
+        let aliasEntry = define(["other", "Container", "Entry"])
+        let namedEntry = define(["client", "Outer", "Entry"])
+        let rootShort = define(["Marker"])
+        let wildcardShort = define(["wild", "Marker"])
+        let aliasShort = define(["other", "Renamed"])
+        _ = define(["SyntheticMarker"], flags: [.synthetic])
+        let wildcardSynthetic = define(["wild", "SyntheticMarker"])
+
+        let wildcardPackage = interner.intern("wild")
+        _ = symbols.define(kind: .package, name: wildcardPackage, fqName: [wildcardPackage],
+                           declSite: nil, visibility: .public)
+        let memberImport = ImportDecl(range: range, path: [wildcardPackage])
+        let wildcard = ImportDecl(range: range, path: [wildcardPackage], isWildcard: true)
+        let alias = ImportDecl(range: range, path: ["other", "Container"].map(interner.intern),
+                               alias: interner.intern("Outer"))
+        let shortAlias = ImportDecl(range: range, path: ["other", "Renamed"].map(interner.intern),
+                                    alias: interner.intern("Marker"))
+        let phase = DataFlowSemaPhase()
+        func resolve(_ path: [String], package: [String]?, imports: [ImportDecl]) -> SymbolID? {
+            let ref = arena.appendTypeRef(.named(path: path.map(interner.intern), args: [], nullable: false))
+            guard let type = phase.resolveTypeRef(
+                ref, ast: ast, symbols: symbols, types: sema.types, interner: interner,
+                currentPackageFQName: package?.map(interner.intern), imports: imports
+            ), case let .classType(nominal) = sema.types.kind(of: type) else { return nil }
+            return nominal.classSymbol
+        }
+
+        #expect(resolve(["Outer", "Entry"], package: [], imports: [wildcard]) == root)
+        #expect(resolve(["Outer", "Entry"], package: nil, imports: [wildcard]) == root)
+        #expect(resolve(["Outer", "Entry"], package: ["client"], imports: [wildcard]) == namedEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["elsewhere"], imports: [wildcard]) == wildcardEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["elsewhere"], imports: [memberImport]) == wildcardEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["elsewhere"], imports: []) == defaultEntry)
+        #expect(resolve(["Outer", "Entry"], package: ["client"], imports: [wildcard, alias]) == aliasEntry)
+        #expect(resolve(["Marker"], package: [], imports: [wildcard]) == rootShort)
+        #expect(resolve(["Marker"], package: nil, imports: [wildcard]) == wildcardShort)
+        #expect(resolve(["Marker"], package: [], imports: [wildcard, shortAlias]) == aliasShort)
+        #expect(resolve(["SyntheticMarker"], package: [], imports: [wildcard]) == wildcardSynthetic)
+    }
     @Test(arguments: ["wildcard", "explicit"], [(false, false), (false, true), (true, false), (true, true)])
     func importedTypeAnnotationsIgnorePackageFactoryOrder(
         importKind: String, placement: (factoryFirst: Bool, separateFile: Bool)
@@ -500,5 +555,70 @@ struct FactoryClassifierResolutionTests {
             sema.symbols.directSupertypes(for: buffer).contains(sink),
             "Expected lib.Sink supertype on Buffer"
         )
+    }
+}
+
+extension FactoryClassifierResolutionTests {
+    @Test
+    func relativeNominalFallbackAndInvisibleAccessKeepTheirOriginalPriority() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let packageName = interner.intern("client")
+        let normalFile = FileID(rawValue: 0)
+        let suppressedFile = FileID(rawValue: 1)
+        let files = [
+            ASTFile(fileID: normalFile, packageFQName: [packageName], imports: [],
+                    topLevelDecls: [], scriptBody: []),
+            ASTFile(fileID: suppressedFile, packageFQName: [packageName], imports: [],
+                    topLevelDecls: [], scriptBody: [],
+                    annotations: [AnnotationNode(name: "Suppress", arguments: ["INVISIBLE_REFERENCE"])]),
+        ]
+        let ast = ASTModule(files: files, arena: arena, declarationCount: 0, tokenCount: 0)
+        func define(_ path: [String], visibility: Visibility = .public, flags: SymbolFlags = []) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(kind: .class, name: fqName[fqName.count - 1], fqName: fqName,
+                                  declSite: nil, visibility: visibility, flags: flags)
+        }
+        let own = define(["client", "Owner", "Local"])
+        let importedLocal = define(["lib", "Local"])
+        let importedFallback = define(["lib", "Fallback"])
+        let hidden = define(["lib", "Hidden"], visibility: .internal, flags: [.importedLibrary])
+        let visible = define(["client", "Hidden"])
+        _ = define(["lib", "OnlyHidden"], visibility: .internal, flags: [.importedLibrary])
+        let range = makeRange(file: normalFile, start: 1, end: 2)
+        let imports = ["Local", "Fallback", "Hidden", "OnlyHidden"].map {
+            ImportDecl(range: range, path: ["lib", $0].map(interner.intern))
+        }
+        let owner = ["client", "Owner"].map(interner.intern)
+        let phase = DataFlowSemaPhase()
+        func resolve(_ path: [String], relative: [InternedString]?, file: FileID,
+                     diagnostics: DiagnosticEngine) -> TypeID? {
+            let ref = arena.appendTypeRef(.named(path: path.map(interner.intern), args: [], nullable: false))
+            return phase.resolveTypeRef(
+                ref, ast: ast, symbols: symbols, types: sema.types, interner: interner,
+                relativeOwnerFQName: relative, currentPackageFQName: [packageName], imports: imports,
+                diagnostics: diagnostics, usageRange: makeRange(file: file, start: 1, end: 2)
+            )
+        }
+        func selected(_ path: [String], relative: [InternedString]?, file: FileID = FileID(rawValue: 0)) -> SymbolID? {
+            guard let type = resolve(path, relative: relative, file: file, diagnostics: DiagnosticEngine()),
+                  case let .classType(nominal) = sema.types.kind(of: type) else { return nil }
+            return nominal.classSymbol
+        }
+
+        #expect(selected(["Local"], relative: owner) == own)
+        #expect(selected(["Local"], relative: nil) == importedLocal)
+        #expect(selected(["Fallback"], relative: owner) == importedFallback)
+        #expect(selected(["Fallback"], relative: nil) == importedFallback)
+        #expect(selected(["Hidden"], relative: owner, file: normalFile) == visible)
+        #expect(selected(["Hidden"], relative: owner, file: suppressedFile) == hidden)
+
+        let inaccessible = DiagnosticEngine()
+        #expect(resolve(["OnlyHidden"], relative: owner, file: normalFile, diagnostics: inaccessible) == sema.types.errorType)
+        #expect(inaccessible.diagnostics.map(\.code) == ["KSWIFTK-SEMA-0044"])
+        let qualifiedMiss = DiagnosticEngine()
+        #expect(resolve(["MissingOwner", "Fallback"], relative: owner, file: normalFile,
+                        diagnostics: qualifiedMiss) == sema.types.errorType)
+        #expect(qualifiedMiss.diagnostics.map(\.code) == ["KSWIFTK-SEMA-0025"])
     }
 }

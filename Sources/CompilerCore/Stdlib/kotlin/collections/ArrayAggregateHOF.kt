@@ -47,18 +47,10 @@ public inline fun <T> Array<out T>.sumOf(selector: (T) -> ULong): ULong {
 }
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun <T> Array<out T>.sumBy(selector: (T) -> Int): Int {
-    var sum = 0
-    for (element in this) sum += selector(element)
-    return sum
-}
+public inline fun <T> Array<out T>.sumBy(selector: (T) -> Int): Int = sumOf<T>(selector)
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun <T> Array<out T>.sumByDouble(selector: (T) -> Double): Double {
-    var sum = 0.0
-    for (element in this) sum += selector(element)
-    return sum
-}
+public inline fun <T> Array<out T>.sumByDouble(selector: (T) -> Double): Double = sumOf<T>(selector)
 
 public fun <T : Comparable<T>> Array<out T>.minOrNull(): T? = asList().minOrNull()
 

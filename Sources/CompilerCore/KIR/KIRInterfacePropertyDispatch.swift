@@ -20,10 +20,23 @@ func kirEnumEntryDispatchHelper(
         return nil
     }
     let helperName = NameMangler.enumEntryDispatchHelperName(for: accessorSymbol, interner: interner)
-    return sema.symbols.lookupAll(fqName: enumInfo.fqName + [helperName]).first { candidate in
-        sema.symbols.symbol(candidate)?.kind == .function
-            && sema.symbols.parentSymbol(for: candidate) == enumSymbol
-            && sema.symbols.enumEntryDispatchBaseSymbol(for: candidate) == accessorSymbol
+    return kirLookupEnumEntryDispatchHelper(
+        for: accessorSymbol, in: enumSymbol, ownerFQName: enumInfo.fqName,
+        helperName: helperName, symbols: sema.symbols
+    )
+}
+
+func kirLookupEnumEntryDispatchHelper(
+    for baseSymbol: SymbolID,
+    in enumSymbol: SymbolID,
+    ownerFQName: [InternedString],
+    helperName: InternedString,
+    symbols: SymbolTable
+) -> SymbolID? {
+    symbols.lookupAll(fqName: ownerFQName + [helperName]).first { candidate in
+        symbols.symbol(candidate)?.kind == .function
+            && symbols.parentSymbol(for: candidate) == enumSymbol
+            && symbols.enumEntryDispatchBaseSymbol(for: candidate) == baseSymbol
     }
 }
 
@@ -493,9 +506,7 @@ private func synthesizeEnumBasePropertyGetterIfNeeded(
     let result = arena.appendTemporary(type: propertyType)
     let nameHelperCallee = NameMangler.enumOrdinalToNameHelperName(for: ownerSym, interner: interner)
     let nameHelperSymbol = isName
-        ? sema.symbols.lookupAll(fqName: ownerSym.fqName + [nameHelperCallee]).first { id in
-            sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-        }
+        ? enumOrdinalNameHelperSymbol(for: ownerSym, name: nameHelperCallee, symbols: sema.symbols)
         : nil
     let valueCall: KIRInstruction = if isOrdinal {
         .call(

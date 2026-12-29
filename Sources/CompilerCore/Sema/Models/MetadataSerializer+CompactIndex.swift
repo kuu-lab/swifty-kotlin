@@ -190,6 +190,27 @@ enum CompactMetadataIndex {
         }
     }
 
+    struct DecodeChunkPlan: Sendable {
+        private let itemCount: Int
+        private let chunkSize: Int
+
+        init(itemCount: Int, chunkCount: Int) {
+            precondition(itemCount >= 0 && chunkCount > 0)
+            self.itemCount = itemCount
+            chunkSize = itemCount / chunkCount + (itemCount % chunkCount == 0 ? 0 : 1)
+        }
+
+        func range(at chunkIndex: Int) -> Range<Int> {
+            precondition(chunkIndex >= 0)
+            guard chunkSize > 0 else { return 0 ..< 0 }
+            // Ceil-sized chunks can exhaust the input before the last worker.
+            // Bound the multiplication and addition before forming the range.
+            let lower = chunkIndex > itemCount / chunkSize ? itemCount : chunkIndex * chunkSize
+            let upper = lower + min(chunkSize, itemCount - lower)
+            return lower ..< upper
+        }
+    }
+
     private static func decodeChunks<T>(
         itemCount: Int,
         decode: @Sendable (Range<Int>) -> [T]?
@@ -201,12 +222,10 @@ enum CompactMetadataIndex {
         if chunkCount <= 1 {
             return decode(0 ..< itemCount)
         }
-        let chunkSize = (itemCount + chunkCount - 1) / chunkCount
+        let plan = DecodeChunkPlan(itemCount: itemCount, chunkCount: chunkCount)
         let results = LockedIndexedResults<[T]?>(count: chunkCount)
         DispatchQueue.concurrentPerform(iterations: chunkCount) { chunkIndex in
-            let lower = chunkIndex * chunkSize
-            let upper = min(lower + chunkSize, itemCount)
-            results.store(decode(lower ..< upper), at: chunkIndex)
+            results.store(decode(plan.range(at: chunkIndex)), at: chunkIndex)
         }
         var combined: [T] = []
         combined.reserveCapacity(itemCount)
@@ -342,7 +361,8 @@ extension MetadataEncoder {
             if record.modality == .abstract { flags |= 2 << 16 }
             let setterVisibility = property ? record.propertySetterVisibility : nil
             let bodyRange = CompactMetadataIndex.appendBodyLine(line, to: &body)
-            let ids = strings.indices[stringIndexOffset ..< stringIndexOffset + 12].map(UInt64.init)
+            let ids = strings.indices[stringIndexOffset ..< stringIndexOffset + 12]
+            let base = ids.startIndex
             stringIndexOffset += 12
             requests.append(CompactMetadataRecordEncodeInput(
                 offset: UInt64(bodyRange.offset), length: UInt64(bodyRange.length),
@@ -350,10 +370,11 @@ extension MetadataEncoder {
                 kind: UInt32(CompactMetadataIndex.kinds.firstIndex(of: record.kind)!),
                 visibility: UInt32(CompactMetadataIndex.visibilities.firstIndex(of: record.visibility)!),
                 setterVisibility: setterVisibility.map { UInt64(CompactMetadataIndex.visibilities.firstIndex(of: $0)!) } ?? .max,
-                fqName: UInt32(ids[0]), mangledName: UInt32(ids[1]),
-                receiverOwner: ids[2], defaultStub: ids[3], externalName: ids[4],
-                receiverType: ids[5], getter: ids[6], typeParameters: ids[7],
-                companion: ids[8], objectInit: ids[9], companionInit: ids[10], enumInit: ids[11]
+                fqName: ids[base], mangledName: ids[base + 1],
+                receiverOwner: UInt64(ids[base + 2]), defaultStub: UInt64(ids[base + 3]), externalName: UInt64(ids[base + 4]),
+                receiverType: UInt64(ids[base + 5]), getter: UInt64(ids[base + 6]), typeParameters: UInt64(ids[base + 7]),
+                companion: UInt64(ids[base + 8]), objectInit: UInt64(ids[base + 9]),
+                companionInit: UInt64(ids[base + 10]), enumInit: UInt64(ids[base + 11])
             ))
             if requests.count == CompactMetadataIndex.recordBatchSize {
                 CompactMetadataIndex.appendRecords(requests, to: &table)

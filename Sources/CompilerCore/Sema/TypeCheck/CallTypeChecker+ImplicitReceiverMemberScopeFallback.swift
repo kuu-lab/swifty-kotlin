@@ -134,36 +134,24 @@ private func implicitMemberProbeUnaryOperator(_ operatorKind: UnaryOp) -> Implic
 }
 
 private func implicitMemberProbeArgumentShape(exprID: ExprID, arena: ASTArena) -> ImplicitMemberProbeArgumentShape {
-    guard let expression = arena.expr(exprID) else {
-        return ImplicitMemberProbeArgumentShape(
-            expressionKind: .other,
-            binaryOperator: .notBinary,
-            unaryOperator: .notUnary,
-            unaryOperandKind: .other
-        )
-    }
-    let expressionKind = implicitMemberProbeExpressionKind(expression)
+    let expression = arena.expr(exprID)
+    let expressionKind = expression.map { implicitMemberProbeExpressionKind($0) } ?? .other
+    var binaryOperator = ImplicitMemberProbeBinaryOperator.notBinary
+    var unaryOperator = ImplicitMemberProbeUnaryOperator.notUnary
+    var unaryOperandKind = ImplicitMemberProbeExpressionKind.other
     switch expression {
-    case let .binary(operatorKind, _, _, _):
-        return ImplicitMemberProbeArgumentShape(
-            expressionKind: expressionKind,
-            binaryOperator: implicitMemberProbeBinaryOperator(operatorKind),
-            unaryOperator: .notUnary,
-            unaryOperandKind: .other
-        )
-    case let .unaryExpr(operatorKind, operand, _):
-        return ImplicitMemberProbeArgumentShape(
-            expressionKind: expressionKind,
-            binaryOperator: .notBinary,
-            unaryOperator: implicitMemberProbeUnaryOperator(operatorKind),
-            unaryOperandKind: implicitMemberProbeExpressionKind(arena.expr(operand))
-        )
+    case let .some(.binary(operatorKind, _, _, _)):
+        binaryOperator = implicitMemberProbeBinaryOperator(operatorKind)
+    case let .some(.unaryExpr(operatorKind, operand, _)):
+        unaryOperator = implicitMemberProbeUnaryOperator(operatorKind)
+        unaryOperandKind = implicitMemberProbeExpressionKind(arena.expr(operand))
     default:
-        return ImplicitMemberProbeArgumentShape(
-            expressionKind: expressionKind,
-            binaryOperator: .notBinary,
-            unaryOperator: .notUnary,
-            unaryOperandKind: .other
-        )
+        break
     }
+    return ImplicitMemberProbeArgumentShape(
+        expressionKind: expressionKind,
+        binaryOperator: binaryOperator,
+        unaryOperator: unaryOperator,
+        unaryOperandKind: unaryOperandKind
+    )
 }

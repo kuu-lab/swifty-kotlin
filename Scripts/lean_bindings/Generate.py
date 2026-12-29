@@ -629,6 +629,7 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
 # and complete source files). Keep the v1 frame and exported keys unchanged.
 BULK_BYTE_SCAN_INPUTS = {
     "ParserProofs.Runtime.CompactMetadataStrings.run",
+    "ParserProofs.Runtime.JSONRPCFrame.run",
     "ParserProofs.Runtime.KotlinMetadataD1Decode.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
 }
@@ -840,20 +841,24 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.RuntimeObjectDiscoveryFFI.run"] =
 )
 
 
-def swift_append_encode_field(field, typ):
+def swift_encode_field(field, typ, write):
     swift_f = swift_ident(field)
     if is_option(typ):
         inner = typ["inner"]
         return [
             f"        if let value = self.{swift_f} {{",
-            "            words.append(1)",
-            f"            words.append({swift_word_encode_scalar(inner, 'value')})",
+            "            " + write(0, "1"),
+            "            " + write(1, swift_word_encode_scalar(inner, "value")),
             "        } else {",
-            "            words.append(0)",
-            "            words.append(0)",
+            "            " + write(0, "0"),
+            "            " + write(1, "0"),
             "        }",
         ]
-    return [f"        words.append({swift_word_encode_scalar(typ, f'self.{swift_f}')})"]
+    return ["        " + write(0, swift_word_encode_scalar(typ, f"self.{swift_f}"))]
+
+
+def swift_append_encode_field(field, typ):
+    return swift_encode_field(field, typ, lambda _, value: f"words.append({value})")
 
 
 LEGACY_WORD_PLAN_EXPORTS.update({
@@ -869,19 +874,9 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 
 
 def swift_buffer_encode_field(field, typ, offset):
-    swift_f = swift_ident(field)
-    if is_option(typ):
-        inner = typ["inner"]
-        return [
-            f"        if let value = self.{swift_f} {{",
-            f"            words[start + {offset}] = 1",
-            f"            words[start + {offset + 1}] = {swift_word_encode_scalar(inner, 'value')}",
-            "        } else {",
-            f"            words[start + {offset}] = 0",
-            f"            words[start + {offset + 1}] = 0",
-            "        }",
-        ]
-    return [f"        words[start + {offset}] = {swift_word_encode_scalar(typ, f'self.{swift_f}')}"]
+    return swift_encode_field(
+        field, typ, lambda index, value: f"words[start + {offset + index}] = {value}"
+    )
 
 
 def swift_decode_word_fields(outputs, fixed_out_words):

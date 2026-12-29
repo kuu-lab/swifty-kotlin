@@ -7,9 +7,7 @@ extension NativeEmitter.FunctionEmissionContext {
         value: LLVMCAPIBindings.LLVMValueRef
     ) {
         let isThreadLocal = emitter.threadLocalGCGlobalSymbols.contains(symbol)
-            || symbols?.annotations(for: symbol).contains(where: {
-                KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-            }) == true
+            || emitter.hasNativeThreadLocalAnnotation(symbol)
         let calleeName = isThreadLocal ? "kk_gc_store_thread_local_global" : "kk_gc_store_global"
         guard let callee = declareExternalFunction(
             named: calleeName, argumentCount: 2, appendThrownChannel: false
@@ -140,13 +138,6 @@ extension NativeEmitter.FunctionEmissionContext {
         }
         let wordCount = (trackedByRawValue.count + 63) / 64
 
-        var labelIndex: [Int32: Int] = [:]
-        for (index, instruction) in body.enumerated() {
-            if case let .label(id) = instruction, labelIndex[id] == nil {
-                labelIndex[id] = index
-            }
-        }
-
         var useBits = Array(repeating: [Int](), count: count)
         var defBits = Array(repeating: [Int](), count: count)
         for (index, instruction) in body.enumerated() {
@@ -156,31 +147,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 .compactMap { bitIndexByRawValue[$0.rawValue] }
         }
 
-        func instructionSuccessors(at index: Int) -> [Int] {
-            switch body[index] {
-            case let .jump(target):
-                return labelIndex[target].map { [$0] } ?? []
-            case let .jumpIfEqual(_, _, target),
-                 let .jumpIfNotNull(_, target),
-                 let .beginNonLocalReturnScope(_, target, _):
-                var branchSuccs: [Int] = []
-                if index + 1 < count {
-                    branchSuccs.append(index + 1)
-                }
-                if let targetIdx = labelIndex[target], !branchSuccs.contains(targetIdx) {
-                    branchSuccs.append(targetIdx)
-                }
-                return branchSuccs
-            case .returnIfEqual:
-                return index + 1 < count ? [index + 1] : []
-            case .returnUnit, .returnValue, .rethrow, .nonLocalReturn, .resumeNonLocalReturn:
-                return []
-            default:
-                return index + 1 < count ? [index + 1] : []
-            }
-        }
-
-        var blockOf = [Int](repeating: 0, count: count)
+        var labelBlockIndex: [Int32: Int] = [:]
         var blockStart: [Int] = []
         blockStart.reserveCapacity(count / 8 + 1)
         for (index, instruction) in body.enumerated() {
@@ -201,9 +168,12 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
             }
             if leader {
+                let block = blockStart.count
                 blockStart.append(index)
+                if case let .label(id) = instruction, labelBlockIndex[id] == nil {
+                    labelBlockIndex[id] = block
+                }
             }
-            blockOf[index] = blockStart.count - 1
         }
         let blockCount = blockStart.count
         var blockEnd = [Int](repeating: 0, count: blockCount)
@@ -211,16 +181,36 @@ extension NativeEmitter.FunctionEmissionContext {
             blockEnd[block] = (block + 1 < blockCount ? blockStart[block + 1] : count) - 1
         }
 
+        // Every target label starts a block, and falling through from a
+        // block's last instruction reaches the next block. No per-instruction block
+        // map is needed to translate either successor.
+        func blockSuccessors(at block: Int) -> [Int] {
+            let next = block + 1
+            switch body[blockEnd[block]] {
+            case let .jump(target):
+                return labelBlockIndex[target].map { [$0] } ?? []
+            case let .jumpIfEqual(_, _, target),
+                 let .jumpIfNotNull(_, target),
+                 let .beginNonLocalReturnScope(_, target, _):
+                var successors: [Int] = []
+                if next < blockCount {
+                    successors.append(next)
+                }
+                if let targetBlock = labelBlockIndex[target], !successors.contains(targetBlock) {
+                    successors.append(targetBlock)
+                }
+                return successors
+            case .returnUnit, .returnValue, .rethrow, .nonLocalReturn, .resumeNonLocalReturn:
+                return []
+            default:
+                return next < blockCount ? [next] : []
+            }
+        }
+
         var blockSuccs = Array(repeating: [Int](), count: blockCount)
         var blockPreds = Array(repeating: [Int](), count: blockCount)
         for block in 0 ..< blockCount {
-            var succBlocks: [Int] = []
-            for succ in instructionSuccessors(at: blockEnd[block]) {
-                let succBlock = blockOf[succ]
-                if !succBlocks.contains(succBlock) {
-                    succBlocks.append(succBlock)
-                }
-            }
+            let succBlocks = blockSuccessors(at: block)
             blockSuccs[block] = succBlocks
             for succBlock in succBlocks {
                 blockPreds[succBlock].append(block)

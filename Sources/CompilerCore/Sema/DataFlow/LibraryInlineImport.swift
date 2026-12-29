@@ -84,7 +84,16 @@ extension DataFlowSemaPhase {
                     }
                 }
             case "paramSymbols":
-                parsedParameterSymbols = parseInlineIntList(value).map(Int32.init)
+                let rawSymbols = parseInlineIntList(value)
+                parsedParameterSymbols = rawSymbols.compactMap { Int32(exactly: $0) }
+                guard parsedParameterSymbols.count == rawSymbols.count else {
+                    diagnostics.warning(
+                        "KSWIFTK-LIB-0023",
+                        "Parameter symbol outside signed 32-bit range in inline KIR artifact '\(path)'; the function will not be inlined",
+                        range: nil
+                    )
+                    return nil
+                }
                 guard parsedParameterSymbols.count <= maxAllowedParameterCount else {
                     diagnostics.error(
                         "KSWIFTK-LIB-0020",
@@ -255,6 +264,17 @@ extension DataFlowSemaPhase {
 
     private static func parseImportedExprID(_ raw: String?) -> KIRExprID? {
         raw.flatMap { Int32($0) }.map(KIRExprID.init(rawValue:))
+    }
+
+    private static func parseImportedArgumentIDs(_ raw: String?) -> [KIRExprID]? {
+        let values = parseInlineIntList(raw ?? "[]")
+        var arguments: [KIRExprID] = []
+        arguments.reserveCapacity(values.count)
+        for value in values {
+            guard let id = Int32(exactly: value) else { return nil }
+            arguments.append(KIRExprID(rawValue: id))
+        }
+        return arguments
     }
 
     private static func parseImportedLabelID(_ raw: String?) -> Int32? {
@@ -454,9 +474,7 @@ extension DataFlowSemaPhase {
             else {
                 return nil
             }
-            let args = parseInlineIntList(pairs["args"] ?? "[]").map { value in
-                KIRExprID(rawValue: Int32(truncatingIfNeeded: value))
-            }
+            guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
             let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
                 Int32(resultRaw).map(KIRExprID.init(rawValue:))
             } else {
@@ -516,9 +534,7 @@ extension DataFlowSemaPhase {
             else {
                 return nil
             }
-            let args = parseInlineIntList(pairs["args"] ?? "[]").map { value in
-                KIRExprID(rawValue: Int32(truncatingIfNeeded: value))
-            }
+            guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
             let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
                 Int32(resultRaw).map(KIRExprID.init(rawValue:))
             } else {
@@ -594,47 +610,38 @@ extension DataFlowSemaPhase {
         if token == "null" {
             return .null
         }
-        if token.hasPrefix("int:") {
-            let value = String(token.dropFirst("int:".count))
-            return Int64(value).map(KIRExprKind.intLiteral)
+        // The longest supported tag is symbolFQNameB64:. Don't scan an
+        // unrecognized payload for a delimiter beyond the tag boundary.
+        guard let colon = token.prefix("symbolFQNameB64:".count).firstIndex(of: ":") else {
+            return nil
         }
-        if token.hasPrefix("long:") {
-            let value = String(token.dropFirst("long:".count))
-            return Int64(value).map(KIRExprKind.longLiteral)
-        }
-        if token.hasPrefix("uint:") {
-            let value = String(token.dropFirst("uint:".count))
-            return UInt64(value).map(KIRExprKind.uintLiteral)
-        }
-        if token.hasPrefix("ulong:") {
-            let value = String(token.dropFirst("ulong:".count))
-            return UInt64(value).map(KIRExprKind.ulongLiteral)
-        }
-        if token.hasPrefix("float:") {
-            let value = String(token.dropFirst("float:".count))
-            return Double(value).map(KIRExprKind.floatLiteral)
-        }
-        if token.hasPrefix("double:") {
-            let value = String(token.dropFirst("double:".count))
-            return Double(value).map(KIRExprKind.doubleLiteral)
-        }
-        if token.hasPrefix("char:") {
-            let value = String(token.dropFirst("char:".count))
-            return UInt32(value).map(KIRExprKind.charLiteral)
-        }
-        if token.hasPrefix("bool:") {
-            let value = String(token.dropFirst("bool:".count))
+        let payload = token[token.index(after: colon)...]
+        switch token[..<colon] {
+        case "int":
+            return Int64(String(payload)).map(KIRExprKind.intLiteral)
+        case "long":
+            return Int64(String(payload)).map(KIRExprKind.longLiteral)
+        case "uint":
+            return UInt64(String(payload)).map(KIRExprKind.uintLiteral)
+        case "ulong":
+            return UInt64(String(payload)).map(KIRExprKind.ulongLiteral)
+        case "float":
+            return Double(String(payload)).map(KIRExprKind.floatLiteral)
+        case "double":
+            return Double(String(payload)).map(KIRExprKind.doubleLiteral)
+        case "char":
+            return UInt32(String(payload)).map(KIRExprKind.charLiteral)
+        case "bool":
+            let value = String(payload)
             return .boolLiteral(value == "1" || value == "true")
-        }
-        if token.hasPrefix("stringB64:") {
-            let encoded = String(token.dropFirst("stringB64:".count))
+        case "stringB64":
+            let encoded = String(payload)
             guard let decoded = decodeBase64String(encoded) else {
                 return nil
             }
             return .stringLiteral(interner.intern(decoded))
-        }
-        if token.hasPrefix("symbol:") {
-            let raw = String(token.dropFirst("symbol:".count))
+        case "symbol":
+            let raw = String(payload)
             guard let symbolRaw = Int32(raw) else {
                 return nil
             }
@@ -642,34 +649,29 @@ extension DataFlowSemaPhase {
                 return .symbolRef(mapped)
             }
             return .symbolRef(SymbolID(rawValue: symbolRaw))
-        }
-        if token.hasPrefix("symbolFQNameB64:") {
+        case "symbolFQNameB64":
             // Resolve library symbols by name because inline KIR symbol IDs
             // belong to the producer's symbol table.
-            let encoded = String(token.dropFirst("symbolFQNameB64:".count))
+            let encoded = String(payload)
             guard let fQName = decodeBase64String(encoded),
                   let symbol = resolver.symbol(forFQName: fQName)
             else {
                 return nil
             }
             return .symbolRef(symbol)
-        }
-        if token.hasPrefix("temp:") {
-            let raw = String(token.dropFirst("temp:".count))
-            return Int32(raw).map(KIRExprKind.temporary)
-        }
-        if token.hasPrefix("externB64:") {
-            let encoded = String(token.dropFirst("externB64:".count))
+        case "temp":
+            return Int32(String(payload)).map(KIRExprKind.temporary)
+        case "externB64":
+            let encoded = String(payload)
             guard let decoded = decodeBase64String(encoded) else {
                 return nil
             }
             return .externSymbolAddress(interner.intern(decoded))
+        case "extern":
+            return .externSymbolAddress(interner.intern(String(payload)))
+        default:
+            return nil
         }
-        if token.hasPrefix("extern:") {
-            let name = String(token.dropFirst("extern:".count))
-            return .externSymbolAddress(interner.intern(name))
-        }
-        return nil
     }
 
     private static func parseImportedSymbol(

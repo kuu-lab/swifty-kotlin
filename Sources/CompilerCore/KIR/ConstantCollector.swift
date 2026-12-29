@@ -41,22 +41,7 @@ struct ConstantCollector {
             guard let symbol = sema.bindings.declSymbols[declID] else { return }
             if property.isVar { return }
             if let constKind = sema.symbols.constValueExprKind(for: symbol) {
-                mapping[symbol] = constKind
-                if let propertySymbol = sema.symbols.symbol(symbol) {
-                    let related = sema.symbols.lookupAll(fqName: propertySymbol.fqName)
-                    for relatedID in related {
-                        guard let relatedSymbol = sema.symbols.symbol(relatedID),
-                              !areDistinctFilePrivateProperties(propertySymbol, relatedSymbol, symbols: sema.symbols),
-                              sema.symbols.extensionPropertyReceiverType(for: relatedID)
-                                  == sema.symbols.extensionPropertyReceiverType(for: symbol)
-                        else {
-                            continue
-                        }
-                        if relatedSymbol.kind == .property || relatedSymbol.kind == .field {
-                            mapping[relatedID] = constKind
-                        }
-                    }
-                }
+                recordPropertyConstant(constKind, for: symbol, sema: sema, mapping: &mapping)
                 return
             }
             let getterConstant = inlineGetterConstantExpr(
@@ -83,39 +68,56 @@ struct ConstantCollector {
             {
                 return
             }
-            mapping[symbol] = constant
-            if let propertySymbol = sema.symbols.symbol(symbol) {
-                let related = sema.symbols.lookupAll(fqName: propertySymbol.fqName)
-                for relatedID in related {
-                    guard let relatedSymbol = sema.symbols.symbol(relatedID),
-                          !areDistinctFilePrivateProperties(propertySymbol, relatedSymbol, symbols: sema.symbols),
-                          sema.symbols.extensionPropertyReceiverType(for: relatedID)
-                              == sema.symbols.extensionPropertyReceiverType(for: symbol)
-                    else {
-                        continue
-                    }
-                    if relatedSymbol.kind == .property || relatedSymbol.kind == .field {
-                        mapping[relatedID] = constant
-                    }
-                }
-            }
+            recordPropertyConstant(constant, for: symbol, sema: sema, mapping: &mapping)
         case let .classDecl(classDecl):
-            for memberDeclID in classDecl.memberProperties {
-                collectPropertyConstant(memberDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
-            for nestedDeclID in classDecl.nestedClasses + classDecl.nestedObjects {
-                collectPropertyConstant(nestedDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
+            collectPropertyConstantsInMembers(
+                classDecl.memberProperties, nestedClasses: classDecl.nestedClasses, nestedObjects: classDecl.nestedObjects,
+                ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping
+            )
         case let .objectDecl(objectDecl):
-            for memberDeclID in objectDecl.memberProperties {
-                collectPropertyConstant(memberDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
-            for nestedDeclID in objectDecl.nestedClasses + objectDecl.nestedObjects {
-                collectPropertyConstant(nestedDeclID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
-            }
+            collectPropertyConstantsInMembers(
+                objectDecl.memberProperties, nestedClasses: objectDecl.nestedClasses, nestedObjects: objectDecl.nestedObjects,
+                ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping
+            )
         default:
             break
         }
+    }
+
+    private func recordPropertyConstant(
+        _ constant: KIRExprKind, for symbol: SymbolID, sema: SemaModule, mapping: inout [SymbolID: KIRExprKind]
+    ) {
+        mapping[symbol] = constant
+        if let propertySymbol = sema.symbols.symbol(symbol) {
+            let related = sema.symbols.lookupAll(fqName: propertySymbol.fqName)
+            for relatedID in related {
+                guard let relatedSymbol = sema.symbols.symbol(relatedID),
+                      !areDistinctFilePrivateProperties(propertySymbol, relatedSymbol, symbols: sema.symbols),
+                      sema.symbols.extensionPropertyReceiverType(for: relatedID)
+                          == sema.symbols.extensionPropertyReceiverType(for: symbol)
+                else {
+                    continue
+                }
+                if relatedSymbol.kind == .property || relatedSymbol.kind == .field {
+                    mapping[relatedID] = constant
+                }
+            }
+        }
+    }
+
+    private func collectPropertyConstantsInMembers(
+        _ memberProperties: [DeclID], nestedClasses: [DeclID], nestedObjects: [DeclID],
+        ast: ASTModule, sema: SemaModule, interner: StringInterner,
+        inlineGetters: InlineGetterBodyIndex, mapping: inout [SymbolID: KIRExprKind]
+    ) {
+        func collect(_ declIDs: [DeclID]) {
+            for declID in declIDs {
+                collectPropertyConstant(declID, ast: ast, sema: sema, interner: interner, inlineGetters: inlineGetters, mapping: &mapping)
+            }
+        }
+        collect(memberProperties)
+        collect(nestedClasses)
+        collect(nestedObjects)
     }
 
     private func isRawScalarLiteral(_ constant: KIRExprKind) -> Bool {
@@ -273,14 +275,19 @@ struct ConstantCollector {
             else {
                 return nil
             }
-            let utf16 = Array(interner.resolve(value).utf16)
-            guard index >= 0, index < Int64(utf16.count) else { return nil }
-            return .charLiteral(UInt32(utf16[Int(index)]))
+            return charLiteral(at: index, in: interner.resolve(value))
         case let .stringTemplate(parts, _):
             return literalConstantStringTemplate(parts)
         default:
             return nil
         }
+    }
+
+    private func charLiteral(at index: Int64, in text: String) -> KIRExprKind? {
+        let utf16 = text.utf16
+        guard index >= 0, index < Int64(utf16.count) else { return nil }
+        let position = utf16.index(utf16.startIndex, offsetBy: Int(index))
+        return .charLiteral(UInt32(utf16[position]))
     }
 
     private func literalConstantBinaryExpr(
@@ -327,35 +334,52 @@ struct ConstantCollector {
             case .notEqual: return .boolLiteral(l != r)
             default: return nil
             }
-        case let (.floatLiteral(l), .floatLiteral(r)):
-            let lhs = Float(l)
-            let rhs = Float(r)
-            return floatingPointComparison(op, lhs, rhs)
-                ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
-        case let (.floatLiteral(l), .doubleLiteral(r)):
-            let lhs = Double(Float(l))
-            return floatingPointComparison(op, lhs, r) ?? floatingPointBinaryOp(op, lhs, r).map { .doubleLiteral($0) }
-        case let (.doubleLiteral(l), .floatLiteral(r)):
-            let rhs = Double(Float(r))
-            return floatingPointComparison(op, l, rhs) ?? floatingPointBinaryOp(op, l, rhs).map { .doubleLiteral($0) }
-        case let (.doubleLiteral(l), .doubleLiteral(r)):
-            return floatingPointComparison(op, l, r) ?? floatingPointBinaryOp(op, l, r).map { .doubleLiteral($0) }
-        case let (.intLiteral(l), .floatLiteral(r)), let (.longLiteral(l), .floatLiteral(r)):
-            let lhs = Float(l)
-            let rhs = Float(r)
-            return floatingPointComparison(op, lhs, rhs)
-                ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
-        case let (.floatLiteral(l), .intLiteral(r)), let (.floatLiteral(l), .longLiteral(r)):
-            let lhs = Float(l)
-            let rhs = Float(r)
-            return floatingPointComparison(op, lhs, rhs)
-                ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
-        case let (.intLiteral(l), .doubleLiteral(r)), let (.longLiteral(l), .doubleLiteral(r)):
-            let lhs = Double(l)
-            return floatingPointComparison(op, lhs, r) ?? floatingPointBinaryOp(op, lhs, r).map { .doubleLiteral($0) }
-        case let (.doubleLiteral(l), .intLiteral(r)), let (.doubleLiteral(l), .longLiteral(r)):
-            let rhs = Double(r)
-            return floatingPointComparison(op, l, rhs) ?? floatingPointBinaryOp(op, l, rhs).map { .doubleLiteral($0) }
+        default:
+            switch promotedFloatingOperands(lhsConst, rhsConst, allowUnsigned: false) {
+            case let .some(.float(lhs, rhs)):
+                return floatingPointComparison(op, lhs, rhs)
+                    ?? floatingPointBinaryOp(op, lhs, rhs).map { .floatLiteral(Double($0)) }
+            case let .some(.double(lhs, rhs)):
+                return floatingPointComparison(op, lhs, rhs)
+                    ?? floatingPointBinaryOp(op, lhs, rhs).map { .doubleLiteral($0) }
+            case nil:
+                return nil
+            }
+        }
+    }
+
+    private enum PromotedFloatingOperands {
+        case float(Float, Float)
+        case double(Double, Double)
+    }
+
+    private func promotedFloatingOperands(
+        _ lhs: KIRExprKind, _ rhs: KIRExprKind, allowUnsigned: Bool
+    ) -> PromotedFloatingOperands? {
+        func floatOperand(_ value: KIRExprKind) -> Float? {
+            switch value {
+            case let .intLiteral(value), let .longLiteral(value): Float(value)
+            case let .uintLiteral(value), let .ulongLiteral(value): allowUnsigned ? Float(value) : nil
+            case let .floatLiteral(value): Float(value)
+            default: nil
+            }
+        }
+        func doubleOperand(_ value: KIRExprKind) -> Double? {
+            switch value {
+            case let .intLiteral(value), let .longLiteral(value): Double(value)
+            case let .uintLiteral(value), let .ulongLiteral(value): allowUnsigned ? Double(value) : nil
+            case let .floatLiteral(value): Double(Float(value))
+            case let .doubleLiteral(value): value
+            default: nil
+            }
+        }
+        switch (lhs, rhs) {
+        case (.doubleLiteral, _), (_, .doubleLiteral):
+            guard let left = doubleOperand(lhs), let right = doubleOperand(rhs) else { return nil }
+            return .double(left, right)
+        case (.floatLiteral, _), (_, .floatLiteral):
+            guard let left = floatOperand(lhs), let right = floatOperand(rhs) else { return nil }
+            return .float(left, right)
         default:
             return nil
         }
@@ -508,9 +532,7 @@ struct ConstantCollector {
                case let .stringLiteral(value) = receiverConst,
                case let .intLiteral(index) = argument
             {
-                let utf16 = Array(interner.resolve(value).utf16)
-                guard index >= 0, index < Int64(utf16.count) else { return nil }
-                return .charLiteral(UInt32(utf16[Int(index)]))
+                return charLiteral(at: index, in: interner.resolve(value))
             }
         }
         guard args.isEmpty else { return nil }
@@ -593,48 +615,12 @@ struct ConstantCollector {
         case let (.uintLiteral(left), .uintLiteral(right)), let (.uintLiteral(left), .ulongLiteral(right)),
              let (.ulongLiteral(left), .uintLiteral(right)), let (.ulongLiteral(left), .ulongLiteral(right)):
             compare(left, right)
-        case let (.floatLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.doubleLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(left, right)
-        case let (.floatLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(Float(left)), right)
-        case let (.doubleLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(left, Double(Float(right)))
-        case let (.intLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.longLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.uintLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.ulongLiteral(left), .floatLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .intLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .longLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .uintLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.floatLiteral(left), .ulongLiteral(right)):
-            compareFloatingPoint(Float(left), Float(right))
-        case let (.intLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.longLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.uintLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.ulongLiteral(left), .doubleLiteral(right)):
-            compareFloatingPoint(Double(left), right)
-        case let (.doubleLiteral(left), .intLiteral(right)):
-            compareFloatingPoint(left, Double(right))
-        case let (.doubleLiteral(left), .longLiteral(right)):
-            compareFloatingPoint(left, Double(right))
-        case let (.doubleLiteral(left), .uintLiteral(right)):
-            compareFloatingPoint(left, Double(right))
-        case let (.doubleLiteral(left), .ulongLiteral(right)):
-            compareFloatingPoint(left, Double(right))
         default:
-            nil
+            switch promotedFloatingOperands(lhs, rhs, allowUnsigned: true) {
+            case let .some(.float(left, right)): compareFloatingPoint(left, right)
+            case let .some(.double(left, right)): compareFloatingPoint(left, right)
+            case nil: nil
+            }
         }
         return result.map(KIRExprKind.intLiteral)
     }
@@ -674,23 +660,23 @@ struct ConstantCollector {
         if minimumIndent == Int.max {
             minimumIndent = 0
         }
-        return joinLines(lines.map { line in
-            Array(line.dropFirst(min(minimumIndent, line.count)))
+        return joinLines(lines.lazy.map { line in
+            line.dropFirst(min(minimumIndent, line.count))
         })
     }
 
     private func trimMarginString(_ text: String, prefix: [UInt16]) -> String {
         let lines = trimBlankEdges(from: splitLines(text))
-        let trimmedLines = lines.map { line -> [UInt16] in
+        let trimmedLines = lines.lazy.map { line -> ArraySlice<UInt16> in
             let indentation = leadingKotlinWhitespaceCount(in: line)
             let prefixEnd = indentation + prefix.count
             guard indentation < line.count,
                   prefixEnd <= line.count,
-                  Array(line[indentation ..< prefixEnd]) == prefix
+                  line[indentation ..< prefixEnd].elementsEqual(prefix)
             else {
-                return line
+                return line[...]
             }
-            return Array(line.dropFirst(prefixEnd))
+            return line.dropFirst(prefixEnd)
         }
         return joinLines(trimmedLines)
     }
@@ -749,7 +735,9 @@ struct ConstantCollector {
         }
     }
 
-    private func joinLines(_ lines: [[UInt16]]) -> String {
+    private func joinLines<Lines: Sequence>(_ lines: Lines) -> String
+        where Lines.Element: Collection, Lines.Element.Element == UInt16
+    {
         var result: [UInt16] = []
         for (index, line) in lines.enumerated() {
             if index > 0 {

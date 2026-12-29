@@ -4,6 +4,48 @@ import Testing
 
 @Suite
 struct CollectionZipBindingTests {
+    @Test
+    func receiverInsertionKeepsRangeResolvedAndUnresolvedPrecedence() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let receiverType = fixture.types.nullableAnyType
+        let marked = appendTypedExpr(.intLiteral(0, makeRange()), type: receiverType, fixture: fixture)
+        let unmarked = appendTypedExpr(.intLiteral(0, makeRange()), type: receiverType, fixture: fixture)
+        fixture.bindings.markRangeExpr(marked)
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let operand = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let plain = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "plain"])
+        let extensionSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "extension"])
+        let missingSignature = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "missing"])
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [], returnType: fixture.types.unitType), for: plain
+        )
+        fixture.symbols.setFunctionSignature(
+            FunctionSignature(receiverType: receiverType, parameterTypes: [], returnType: fixture.types.unitType),
+            for: extensionSymbol
+        )
+
+        let cases: [(ExprID, String, SymbolID?, Bool, [KIRExprID], Bool)] = [
+            (marked, "sum", plain, false, [operand], true),  // Range wins even for a resolved non-extension.
+            (unmarked, "sum", plain, true, [operand], false),
+            (unmarked, "length", missingSignature, true, [operand], false),
+            (unmarked, "ordinary", extensionSymbol, false, [operand], true),
+            (unmarked, "toString", nil, false, [], true),  // Any receiver handling precedes the unresolved flag.
+            (unmarked, "toString", nil, false, [operand], false),
+            (unmarked, "length", nil, false, [operand], false),
+            (unmarked, "length", nil, true, [operand], true),
+            (unmarked, "notACompilerMember", nil, true, [operand], false),
+        ]
+        for (source, name, chosen, allowUnresolved, before, expected) in cases {
+            var arguments = before
+            fixture.driver.callLowerer.appendReceiverToMemberArguments(
+                loweredReceiver, receiverExpr: source, calleeName: fixture.interner.intern(name),
+                chosenCallee: chosen, prependReceiverForUnresolvedCollectionCall: allowUnresolved,
+                sema: fixture.sema, interner: fixture.interner, arguments: &arguments
+            )
+            #expect(arguments == (expected ? [loweredReceiver] + before : before), "\(name)")
+        }
+    }
+
     @Test(arguments: ["List", "Set", "Array", "Iterable", "Collection"], [false, true])
     func selectedPairZipUsesKotlinAndUnboundCallsKeepTheBridge(_ family: String, arrayRHS: Bool) throws {
         let fixture = makeKIRDirectLoweringFixture()

@@ -28,6 +28,13 @@ struct ArrayConstructorResolutionTests {
         #expect(sema.symbols.externalLinkName(for: chosen) == nil)
         #expect(signature.parameterTypes.count == 2)
         #expect(signature.typeParameterSymbols.count == 1)
+        let resultType = try #require(sema.bindings.exprType(for: call))
+        guard case let .classType(arrayType) = sema.types.kind(of: resultType) else {
+            Issue.record("Expected a generic Array result from the source declaration")
+            return
+        }
+        #expect(sema.symbols.symbol(arrayType.classSymbol)?.fqName == ["kotlin", "Array"].map(ctx.interner.intern))
+        #expect(arrayType.args == [.invariant(sema.types.intType)])
     }
 
     @Test
@@ -43,6 +50,13 @@ struct ArrayConstructorResolutionTests {
 
         #expect(sema.bindings.callBinding(for: call)?.chosenCallee == nil)
         #expect(sema.bindings.stdlibSpecialCallKind(for: call) == .arrayConstructor)
+        let resultType = try #require(sema.bindings.exprType(for: call))
+        guard case let .classType(arrayType) = sema.types.kind(of: resultType) else {
+            Issue.record("Expected a contextual generic Array result")
+            return
+        }
+        #expect(sema.symbols.symbol(arrayType.classSymbol)?.fqName == ["kotlin", "Array"].map(ctx.interner.intern))
+        #expect(arrayType.args == [.invariant(sema.types.makeNullable(sema.types.stringType))])
     }
 
     @Test

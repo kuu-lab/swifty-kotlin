@@ -53,11 +53,7 @@ public fun String.capitalize(): String {
     } else {
         sb.append(first.uppercase())
     }
-    var i = 1
-    while (i < length) {
-        sb.append(this[i])
-        i += 1
-    }
+    sb.appendRange(this, 1, length)
     return sb.toString()
 }
 
@@ -73,11 +69,7 @@ public fun String.decapitalize(): String {
 
     val sb = StringBuilder()
     sb.append(first.lowercase())
-    var i = 1
-    while (i < length) {
-        sb.append(this[i])
-        i += 1
-    }
+    sb.appendRange(this, 1, length)
     return sb.toString()
 }
 
@@ -88,11 +80,7 @@ public fun String.replaceFirstChar(transform: (Char) -> Char): String {
     if (this.length == 0) return this
     val sb = StringBuilder()
     sb.append(transform(this[0]))
-    var i = 1
-    while (i < length) {
-        sb.append(this[i])
-        i += 1
-    }
+    sb.appendRange(this, 1, length)
     return sb.toString()
 }
 
@@ -102,7 +90,7 @@ public fun String.replaceFirstChar(transform: (Char) -> Char): String {
 public fun String.replaceFirstChar(transform: (Char) -> CharSequence): String {
     if (this.length == 0) return this
     val sb = StringBuilder()
-    sb.append(transform(this[0]))
+    sb.append(transform(this[0]).toString())
     var i = 1
     while (i < length) {
         sb.append(this[i])

@@ -67,11 +67,7 @@ extension DataFlowSemaPhase {
         guard let symbol = symbols.lookup(fqName: classFQName) else {
             return types.anyType
         }
-        return types.make(.classType(ClassType(
-            classSymbol: symbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        return nominalType(symbol, types: types)
     }
 
     func registerSyntheticCInteropTypeAlias(
@@ -115,20 +111,12 @@ extension DataFlowSemaPhase {
         }
 
         let aliasFQName = packageFQName + [interner.intern(aliasName)]
-        let parameterInternedName = interner.intern(parameterName)
-        let typeParameterFQName = aliasFQName + [parameterInternedName]
-        let typeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: typeParameterFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: parameterInternedName,
-                fqName: typeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let typeParameterSymbol = ensureSyntheticTypeParameterSymbol(
+            named: parameterName,
+            in: aliasFQName,
+            symbols: symbols,
+            interner: interner
+        )
         symbols.setTypeAliasTypeParameters([typeParameterSymbol], for: aliasSymbol)
 
         let typeParameterType = types.make(.typeParam(TypeParamType(
@@ -465,20 +453,12 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let parameterInternedName = interner.intern(parameterName)
-        let typeParameterFQName = fqName + [parameterInternedName]
-        let typeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: typeParameterFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: parameterInternedName,
-                fqName: typeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let typeParameterSymbol = ensureSyntheticTypeParameterSymbol(
+            named: parameterName,
+            in: fqName,
+            symbols: symbols,
+            interner: interner
+        )
 
         let parameterType = types.make(.typeParam(TypeParamType(
             symbol: typeParameterSymbol,

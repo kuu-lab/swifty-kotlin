@@ -376,6 +376,14 @@ struct SyntheticSymbolSchemeTests {
         let mirrorReceiver = SyntheticSymbolScheme.receiverParameterSymbol(for: mirrorOriginal)
         #expect(mirrorReceiver.rawValue == -1_009_000_000)
         #expect(SyntheticSymbolScheme.receiverParameterOwner(for: mirrorReceiver) == mirrorOriginal)
+        let mirrorGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: mirrorOriginal)
+        let mirrorSetter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: mirrorOriginal)
+        #expect(SyntheticSymbolScheme.isLikelySyntheticPropertyAccessor(mirrorGetter))
+        #expect(SyntheticSymbolScheme.isLikelySyntheticPropertyAccessor(mirrorSetter))
+        #expect(SyntheticSymbolScheme.decodedPropertyAccessor(mirrorGetter)?.property == mirrorOriginal)
+        #expect(SyntheticSymbolScheme.decodedPropertyAccessor(mirrorGetter)?.kind == .getter)
+        #expect(SyntheticSymbolScheme.decodedPropertyAccessor(mirrorSetter)?.property == mirrorOriginal)
+        #expect(SyntheticSymbolScheme.decodedPropertyAccessor(mirrorSetter)?.kind == .setter)
 
         for accessorOriginal in [SymbolID(rawValue: 110_000), lastProperty] {
             let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: accessorOriginal)
@@ -388,8 +396,11 @@ struct SyntheticSymbolSchemeTests {
     /// accessor-receiver band are not getter accessors.
     @Test
     func leanMigrationRejectsReservedAndOutsideBands() {
-        for raw in [Int32(0), 1, -1, -1_000_000, -900_000_000] {
-            #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(SymbolID(rawValue: raw)) == nil)
+        for raw in [Int32.min, Int32.min + 1, Int32(0), 1, Int32.max, -1, -1_000_000, -900_000_000] {
+            let symbol = SymbolID(rawValue: raw)
+            #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(symbol) == nil)
+            #expect(!SyntheticSymbolScheme.isLikelySyntheticPropertyAccessor(symbol))
+            #expect(SyntheticSymbolScheme.decodedPropertyAccessor(symbol) == nil)
         }
     }
 
@@ -422,6 +433,16 @@ struct SyntheticSymbolSchemeTests {
                 SyntheticSymbolScheme.defaultStubSymbol(for: symbol),
             ]
             #expect(Set(derived).count == derived.count)
+            for (index, encoded) in derived.enumerated() {
+                #expect(SyntheticSymbolScheme.isLikelySyntheticPropertyAccessor(encoded) == (index < 2))
+                let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(encoded)
+                #expect(decoded?.property == (index < 2 ? symbol : nil))
+                if index < 2 {
+                    #expect(decoded?.kind == (index == 0 ? .getter : .setter))
+                } else {
+                    #expect(decoded == nil)
+                }
+            }
 
             let setter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: symbol)
             #expect(SyntheticSymbolScheme.isLikelySyntheticSetterAccessor(setter))

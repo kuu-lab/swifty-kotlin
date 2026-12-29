@@ -1,5 +1,6 @@
 import Std.Data.HashSet.Lemmas
 import ParserProofs.DistinctPath
+import SemaProofs.TypeConstraintBoundPlans
 
 set_option warningAsError true
 
@@ -275,30 +276,13 @@ end ParserProofs.ConflictingClassUpperBounds
 namespace ParserProofs.MethodTypeParameterBounds
 
 def merge (defaultBound : UInt64) (declared stored : List UInt64) : List UInt64 :=
-  match declared ++ stored.filter (fun bound => !declared.contains bound) with
+  match ParserProofs.ReceiverConstraintFeasibility.mergeBounds declared stored with
   | [] => [defaultBound]
   | bound :: rest => bound :: rest
-
-private def mergeFast (defaultBound : UInt64) (declared stored : List UInt64) : List UInt64 :=
-  let seen := Std.HashSet.ofList declared
-  match declared ++ stored.filter (fun bound => !seen.contains bound) with
-  | [] => [defaultBound]
-  | bound :: rest => bound :: rest
-
-@[csimp] private theorem merge_eq_fast : @merge = @mergeFast := by
-  funext defaultBound declared stored
-  simp only [merge, mergeFast]
-  have hfilter :
-      stored.filter (fun bound => !(Std.HashSet.ofList declared).contains bound) =
-        stored.filter (fun bound => !declared.contains bound) := by
-    apply List.filter_congr
-    intro bound _
-    simp
-  rw [hfilter]
 
 theorem merge_no_declared_bounds (defaultBound : UInt64) (stored : List UInt64) :
     merge defaultBound [] stored = if stored.isEmpty then [defaultBound] else stored := by
-  cases stored <;> simp [merge]
+  cases stored <;> simp [merge, ParserProofs.ReceiverConstraintFeasibility.mergeBounds]
 
 theorem merge_preserves_declared_prefix_and_stored_order
     (defaultBound first : UInt64) (rest stored : List UInt64) :

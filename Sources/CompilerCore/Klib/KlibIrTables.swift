@@ -146,12 +146,27 @@ package struct KlibIrMultiTable {
     }
 
     package func element(row: Int, column: Int) throws -> ArraySlice<UInt8> {
+        try resolvedRow(row).element(column)
+    }
+
+    struct ResolvedRow {
+        let bytes: [UInt8]
+        let row: Int
+        let rowOffset: Int
+        let inner: [Int]
+
+        func element(_ column: Int) throws -> ArraySlice<UInt8> {
+            guard column >= 0, column < inner.count - 1 else {
+                throw KlibFormatError.corruptChunk("column index \(column) out of bounds (row \(row) has \(inner.count - 1))")
+            }
+            return bytes[(rowOffset + inner[column]) ..< (rowOffset + inner[column + 1])]
+        }
+    }
+
+    func resolvedRow(_ row: Int) throws -> ResolvedRow {
         let rowOffset = try checkedRowOffset(row)
         let inner = try innerOffsets(row: row)
-        guard column >= 0, column < inner.count - 1 else {
-            throw KlibFormatError.corruptChunk("column index \(column) out of bounds (row \(row) has \(inner.count - 1))")
-        }
-        return bytes[(rowOffset + inner[column]) ..< (rowOffset + inner[column + 1])]
+        return ResolvedRow(bytes: bytes, row: row, rowOffset: rowOffset, inner: inner)
     }
 
     private func checkedRowOffset(_ row: Int) throws -> Int {
@@ -247,7 +262,7 @@ package struct KlibIrDeclarationMultiTable {
         try declarationTable(fileIndex: fileIndex).element(declarationId)
     }
 
-    private func declarationTable(fileIndex: Int) throws -> KlibIrDeclarationTable {
+    func declarationTable(fileIndex: Int) throws -> KlibIrDeclarationTable {
         guard fileIndex >= 0, fileIndex < fileCount else {
             throw KlibFormatError.corruptChunk("file index \(fileIndex) out of bounds (files \(fileCount))")
         }

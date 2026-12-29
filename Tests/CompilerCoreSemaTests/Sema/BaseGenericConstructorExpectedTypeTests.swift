@@ -258,6 +258,27 @@ struct BaseGenericConstructorExpectedTypeTests {
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty == (expected == "Any"), "\(errors)")
+        if expected == "Any" {
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let nested = try #require(nameRefCallExprID(named: "intBox", in: ast, interner: ctx.interner))
+            let outer = try #require(nameRefCallExprID(named: "Child", in: ast, interner: ctx.interner))
+            let box = try #require(ctx.symbol("Box"))
+            let child = try #require(ctx.symbol("Child"))
+            let nestedType = try #require(sema.bindings.exprType(for: nested))
+            let outerType = try #require(sema.bindings.exprType(for: outer))
+            guard case let .classType(nestedClass) = sema.types.kind(of: nestedType),
+                  case let .classType(outerClass) = sema.types.kind(of: outerType)
+            else {
+                Issue.record("Expected concrete Box and Child types after hint recovery")
+                return
+            }
+            #expect(nestedClass.classSymbol == box)
+            #expect(nestedClass.args == [.invariant(sema.types.intType)])
+            #expect(outerClass.classSymbol == child)
+            #expect(outerClass.args == [.invariant(sema.types.intType)])
+            #expect(sema.bindings.callBinding(for: outer)?.parameterMapping == [0: 0])
+        }
     }
 
     @Test func covariantBaseHintDoesNotRejectExplicitLambdaParameter() throws {

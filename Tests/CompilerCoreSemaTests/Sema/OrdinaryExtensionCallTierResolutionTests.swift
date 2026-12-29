@@ -138,7 +138,7 @@ struct ExplicitMemberExtensionRetryTests {
 
     @Test
     func applicableExplicitExtensionsStayAmbiguousAfterMemberRejection() throws {
-        _ = try semaContext(from: [
+        let ctx = try semaContext(from: [
             """
             package alt
             import witness.Box
@@ -163,6 +163,19 @@ struct ExplicitMemberExtensionRetryTests {
             }
             """,
         ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .memberCall(_, name, _, _, _) = expression, name == ctx.interner.intern("select")
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }.first)
+        let callRange = try #require(ast.arena.exprRange(call))
+        #expect(ctx.errorDiagnostics.contains { diagnostic in
+            diagnostic.code == "KSWIFTK-SEMA-0003"
+                && diagnostic.primaryRange.map { callRange.contains($0) } == true
+        })
+        #expect(sema.bindings.exprType(for: call) == sema.types.errorType)
     }
 }
 

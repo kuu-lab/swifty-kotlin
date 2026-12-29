@@ -23,6 +23,36 @@ struct TypeAliasConstructorBindingTests {
         ])
     }
 
+    @Test
+    func bindingPlanKeepsProjectedOwnerSlotsAndStarHoles() {
+        let types = TypeSystem()
+        let owner = SymbolID(rawValue: 90)
+        let parameters = (91...95).map { SymbolID(rawValue: Int32($0)) }
+        let expanded = types.make(.classType(ClassType(
+            classSymbol: owner,
+            args: [.out(types.intType), .star, .in(types.stringType), .invariant(types.booleanType)]
+        )))
+        let original = FunctionSignature(
+            parameterTypes: [], returnType: expanded,
+            typeParameterSymbols: parameters, classTypeParameterCount: 4
+        )
+        let specialized = FunctionSignature(
+            parameterTypes: [], returnType: expanded,
+            typeParameterSymbols: [parameters[4]]
+        )
+        let args = OverloadResolver().typeAliasConstructorBindingArguments(
+            TypeAliasConstructorContext(typeParameterSymbols: [], expandedType: expanded),
+            original: original, specialized: specialized,
+            substitution: [TypeVarID(rawValue: 0): types.longType], types: types
+        )
+        #expect(args == [
+            TypeVarID(rawValue: 0): types.intType,
+            TypeVarID(rawValue: 2): types.stringType,
+            TypeVarID(rawValue: 3): types.booleanType,
+            TypeVarID(rawValue: 4): types.longType,
+        ])
+    }
+
     @Test(arguments: [false, true])
     func resolutionForwardsConstructorLocalArgument(starProjected: Bool) {
         let (ctx, symbols, types, interner) = makeSemaModule()
@@ -155,6 +185,33 @@ struct TypeAliasExpansionLeanTests {
         #expect(fixture.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ALIAS-DEPTH" }
             .compactMap(\.primaryRange) == [secondRange])
 
+        let box = define("Box", kind: .class, in: fixture)
+        let args: [TypeArg] = [.invariant(secondType), .out(secondType), .in(secondType), .star]
+        let enclosing: [TypeArg] = [.star, .in(secondType), .out(secondType), .invariant(secondType)]
+        let nested = fixture.types.make(.classType(ClassType(
+            classSymbol: box, args: args, enclosingTypeArgs: enclosing, nullability: .nullable
+        )))
+        let nullableInt = fixture.types.make(.primitive(.int, .nullable))
+        let expected = fixture.types.make(.classType(ClassType(
+            classSymbol: box, args: [.invariant(nullableInt), .out(nullableInt), .in(nullableInt), .star],
+            enclosingTypeArgs: [.star, .in(nullableInt), .out(nullableInt), .invariant(nullableInt)],
+            nullability: .nullable
+        )))
+        let phase = DataFlowSemaPhase()
+        #expect(phase.expandNestedTypeAliases(
+            in: nested, inProgress: [], depth: 0, symbols: fixture.symbols, types: fixture.types
+        ) == expected)
+        #expect(phase.expandNestedTypeAliases(
+            in: expected, inProgress: [], depth: 0, symbols: fixture.symbols, types: fixture.types
+        ) == expected)
+        #expect(phase.expandNestedTypeAliases(
+            in: nested, inProgress: [second], depth: 0, symbols: fixture.symbols, types: fixture.types
+        ) == nested)
+        #expect(phase.expandNestedTypeAliases(
+            in: nested, inProgress: [], depth: TypeCheckHelpers.maxAliasExpansionDepth,
+            symbols: fixture.symbols, types: fixture.types
+        ) == nested)
+
         let firstType = fixture.types.make(.classType(ClassType(classSymbol: first, args: [], nullability: .nonNull)))
         fixture.symbols.setTypeAliasUnderlyingType(firstType, for: second)
         DataFlowSemaPhase().validateTypeAliasCycles(
@@ -171,6 +228,81 @@ struct TypeAliasExpansionLeanTests {
         #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-ALIAS-CYCLE" }
             .compactMap(\.primaryRange) == [firstRange, secondRange])
         #expect(diagnostics.count == 3)
+    }
+
+    @Test
+    func headerAliasSubstitutionKeepsInputAndProjectedArgumentShapes() {
+        let fixture = makeHelpersFixture()
+        let types = fixture.types
+        let alias = define("Alias", kind: .typeAlias, in: fixture)
+        let parameter = define("T", kind: .typeParameter, in: fixture)
+        let box = define("Box", kind: .class, in: fixture)
+        fixture.symbols.setTypeAliasTypeParameters([parameter], for: alias)
+        let t = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let nullableT = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nullable)))
+        let projected = types.make(.classType(ClassType(
+            classSymbol: box, args: [.invariant(nullableT), .out(t), .in(t)], enclosingTypeArgs: [.invariant(t)]
+        )))
+        let function = types.make(.functionType(FunctionType(
+            contextReceivers: [t], receiver: t, params: [t, projected], returnType: t, isSuspend: true
+        )))
+        let phase = DataFlowSemaPhase()
+        func substitute(_ argument: TypeArg) -> TypeID {
+            phase.substituteTypeAliasParams(function, aliasSymbol: alias, typeArgs: [argument],
+                                            symbols: fixture.symbols, types: types)
+        }
+        let starBox = types.make(.classType(ClassType(
+            classSymbol: box, args: [.star, .star, .star], enclosingTypeArgs: [.star]
+        )))
+        let starFunction = types.make(.functionType(FunctionType(
+            contextReceivers: [types.nothingType], receiver: types.nothingType,
+            params: [types.nothingType, starBox], returnType: types.nullableAnyType, isSuspend: true
+        )))
+        #expect(substitute(.star) == starFunction)
+
+        let nullableInt = types.makeNullable(types.intType)
+        let outBox = types.make(.classType(ClassType(
+            classSymbol: box, args: [.out(nullableInt), .out(types.intType), .in(types.intType)],
+            enclosingTypeArgs: [.out(types.intType)]
+        )))
+        let outFunction = types.make(.functionType(FunctionType(
+            contextReceivers: [types.intType], receiver: types.intType,
+            params: [types.intType, outBox], returnType: types.intType, isSuspend: true
+        )))
+        #expect(substitute(.out(types.intType)) == outFunction)
+    }
+
+    @Test
+    func headerKClassTypeKeepsDedicatedAndProjectedRepresentations() {
+        let fixture = makeHelpersFixture()
+        let types = fixture.types
+        let path = ["kotlin", "reflect", "KClass"].map(fixture.interner.intern)
+        let kClass = fixture.symbols.define(kind: .interface, name: path[path.count - 1], fqName: path,
+                                            declSite: nil, visibility: .public)
+        let parameter = define("T", kind: .typeParameter, in: fixture)
+        types.kClassInterfaceSymbol = kClass
+        types.setNominalTypeParameterSymbols([parameter], for: kClass)
+        types.setNominalTypeParameterVariances([.invariant], for: kClass)
+        let intRef = fixture.astArena.appendTypeRef(.named(
+            path: [fixture.interner.intern("Int")], args: [], nullable: false
+        ))
+        let phase = DataFlowSemaPhase()
+        func resolve(_ args: [TypeArgRef]) -> TypeID? {
+            let ref = fixture.astArena.appendTypeRef(.named(path: path, args: args, nullable: true))
+            return phase.resolveTypeRef(ref, ast: fixture.ast, symbols: fixture.symbols, types: types,
+                                        interner: fixture.interner)
+        }
+
+        #expect(resolve([]) == types.makeKClassType(argument: types.anyType, nullability: .nullable))
+        #expect(resolve([.invariant(intRef)]) == types.makeKClassType(argument: types.intType, nullability: .nullable))
+        let projections: [(TypeArgRef, TypeArg)] = [
+            (.star, .star), (.out(intRef), .out(types.intType)), (.in(intRef), .in(types.intType)),
+        ]
+        for (ref, argument) in projections {
+            #expect(resolve([ref]) == types.make(.classType(ClassType(
+                classSymbol: kClass, args: [argument], nullability: .nullable
+            ))))
+        }
     }
 
     private func define(

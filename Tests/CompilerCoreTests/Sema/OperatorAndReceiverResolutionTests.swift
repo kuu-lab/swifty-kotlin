@@ -156,6 +156,15 @@ extension CompilerCoreTests {
                         return ef.invoke(6)
                     }
 
+            """,
+            // A callable value lacking a value argument retains the missing-parameter diagnostic.
+            """
+            package sample5
+                    fun use(): Int {
+                        val f: (Int, Int) -> Int = { a, b -> a + b }
+                        return f(1)
+                    }
+
             """
         ]
 
@@ -201,6 +210,12 @@ extension CompilerCoreTests {
             let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
 
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+        }
+
+        do {
+            let sample5Path = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(sample5Path, in: ctx)
+            assertHasDiagnostic("KSWIFTK-SEMA-0480", in: sampleDiags)
         }
     }
 

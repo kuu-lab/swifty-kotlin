@@ -27,9 +27,14 @@ func runtimeCurrentStackTraceAddresses() -> [Int] {
 final class RuntimeCPointerBox: @unchecked Sendable {
     let address: UInt
     let pointeeTypeID: Int64
-    init(address: UInt, pointeeTypeID: Int64 = 0) {
+    let owner: AnyObject?
+    let allocation: RuntimeCInteropAllocation?
+
+    init(address: UInt, pointeeTypeID: Int64 = 0, owner: AnyObject? = nil, allocation: RuntimeCInteropAllocation? = nil) {
         self.address = address
         self.pointeeTypeID = pointeeTypeID
+        self.owner = owner
+        self.allocation = allocation
     }
 }
 
@@ -82,15 +87,18 @@ public func kk_cpointer_toKStringFromUtf32(_ handle: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
     guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
     guard box.address != 0, let utf32 = UnsafePointer<Int32>(bitPattern: box.address) else { return 0 }
-    var result = ""
-    var index = 0
-    while utf32[index] != 0 {
-        let codePoint = UInt32(bitPattern: utf32[index])
-        if let scalar = Unicode.Scalar(codePoint) {
-            result.unicodeScalars.append(scalar)
+    guard let result = withLiveCInteropAllocation(box.allocation, {
+        var result = ""
+        var index = 0
+        while utf32[index] != 0 {
+            let codePoint = UInt32(bitPattern: utf32[index])
+            if let scalar = Unicode.Scalar(codePoint) {
+                result.unicodeScalars.append(scalar)
+            }
+            index += 1
         }
-        index += 1
-    }
+        return result
+    }) else { return 0 }
     return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(result))
 }
 
@@ -99,12 +107,15 @@ public func kk_cpointer_toKStringFromUtf16(_ handle: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
     guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
     guard box.address != 0, let utf16 = UnsafePointer<UInt16>(bitPattern: box.address) else { return 0 }
-    var units: [UInt16] = []
-    var index = 0
-    while utf16[index] != 0 {
-        units.append(utf16[index])
-        index += 1
-    }
+    guard let units = withLiveCInteropAllocation(box.allocation, {
+        var units: [UInt16] = []
+        var index = 0
+        while utf16[index] != 0 {
+            units.append(utf16[index])
+            index += 1
+        }
+        return units
+    }) else { return 0 }
     return registerRuntimeObject(RuntimeStringBox(runtimeKotlinStringFromUTF16CodeUnits(units)))
 }
 
@@ -154,14 +165,10 @@ public func kk_native_identityHashCode(_ objectRaw: Int) -> Int {
 @_cdecl("kk_native_getStackTraceAddresses")
 public func kk_native_getStackTraceAddresses(_ throwableRaw: Int) -> Int {
     let addresses: [Int]
-    if let pointer = UnsafeMutableRawPointer(bitPattern: throwableRaw),
-       runtimeStorage.withGCLock({ state in
-           state.objectPointers.contains(UInt(bitPattern: pointer))
-       })
-    {
-        if let throwable = tryCast(pointer, to: RuntimeThrowableBox.self) {
+    if let object = resolveRuntimeObjectHandle(throwableRaw) {
+        if let throwable = object as? RuntimeThrowableBox {
             addresses = throwable.writableStackTrace ? throwable.stackTraceAddresses : []
-        } else if let throwable = tryCast(pointer, to: RuntimeObjectBox.self) {
+        } else if let throwable = object as? RuntimeObjectBox {
             addresses = throwable.throwableWritableStackTrace
                 ? throwable.throwableStackTraceAddresses ?? []
                 : []
@@ -176,12 +183,7 @@ public func kk_native_getStackTraceAddresses(_ throwableRaw: Int) -> Int {
 
 @_cdecl("__kk_throwable_captureStackTrace")
 public func __kk_throwable_captureStackTrace(_ throwableRaw: Int) -> Int {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: throwableRaw),
-          runtimeStorage.withGCLock({ state in
-              state.objectPointers.contains(UInt(bitPattern: pointer))
-          }),
-          let object = tryCast(pointer, to: RuntimeObjectBox.self)
-    else {
+    guard let object = resolveRuntimeHandle(throwableRaw, as: RuntimeObjectBox.self) else {
         return throwableRaw
     }
     guard object.throwableWritableStackTrace else {
@@ -979,17 +981,7 @@ final class RuntimeCleanerBox: @unchecked Sendable {
 }
 
 private func runtimeCleanerBox(from cleanerRaw: Int) -> RuntimeCleanerBox? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: cleanerRaw) else {
-        return nil
-    }
-    let key = UInt(bitPattern: ptr)
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(key)
-    }
-    guard isObjectPointer else {
-        return nil
-    }
-    return tryCast(ptr, to: RuntimeCleanerBox.self)
+    resolveRuntimeHandle(cleanerRaw, as: RuntimeCleanerBox.self)
 }
 
 @_cdecl("kk_cleaner_create")

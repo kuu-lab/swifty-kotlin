@@ -62,24 +62,10 @@ extension CoroutineLoweringPass {
         // half is the callable's closure environment, though — the launcher
         // thunk of a suspend function *value* reads it as its leading slot —
         // so keep it for the resolved-path launcher setup below.
-        var contextArgument: KIRExprID? = nil
-        if (call.callee == rewrite.createCoroutineUninterceptedWithReceiverCallee
-                && call.arguments.count == 4)
-            || (call.callee == rewrite.createCoroutineUninterceptedNoReceiverCallee
-                && call.arguments.count == 3)
-        {
-            contextArgument = call.arguments[1]
-            call = CallRewriteInput(
-                instruction: call.instruction,
-                symbol: call.symbol,
-                callee: call.callee,
-                arguments: [call.arguments[0]] + call.arguments.dropFirst(2),
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult,
-                isSuperCall: call.isSuperCall
-            )
-        }
+        let contextArgument = stripPackedCoroutineContext(
+            from: &call, withReceiver: rewrite.createCoroutineUninterceptedWithReceiverCallee,
+            noReceiver: rewrite.createCoroutineUninterceptedNoReceiverCallee
+        )
         guard call.callee == rewrite.createCoroutineUninterceptedCallee || call.callee == rewrite.createCoroutineCallee
                 || call.callee == rewrite.createCoroutineUninterceptedNoReceiverCallee
                 || call.callee == rewrite.createCoroutineUninterceptedWithReceiverCallee,
@@ -129,21 +115,9 @@ extension CoroutineLoweringPass {
         let continuationExpr = call.result ?? rewrite.module.arena.appendTemporary(type: rewrite.anyType
         )
 
-        var rewritten: [KIRInstruction] = [
-            .constValue(result: entryPointExpr, value: .symbolRef(entryPointSymbol)),
-            .call(
-                callee: rewrite.runtimeCreateCoroutineUninterceptedCallee,
-                arguments: [entryPointExpr, call.arguments[call.arguments.count - 1]],
-                result: continuationExpr,
-                canThrow: false
-            )
-        ]
-
-        appendCapturedLauncherArgumentSetup(
-            launcherArguments,
-            continuationExpr: continuationExpr,
-            using: rewrite,
-            into: &rewritten
+        let rewritten = createCoroutineInstructions(
+            call: call, entryPointSymbol: entryPointSymbol, entryPointExpr: entryPointExpr,
+            continuationExpr: continuationExpr, launcherArguments: launcherArguments, using: rewrite
         )
 
         return rewritten
@@ -169,24 +143,10 @@ extension CoroutineLoweringPass {
             return nil
         }
         var call = call
-        var contextArgument: KIRExprID? = nil
-        if (call.callee == rewrite.startCoroutineUninterceptedOrReturnWithReceiverCallee
-                && call.arguments.count == 4)
-            || (call.callee == rewrite.startCoroutineUninterceptedOrReturnNoReceiverCallee
-                && call.arguments.count == 3)
-        {
-            contextArgument = call.arguments[1]
-            call = CallRewriteInput(
-                instruction: call.instruction,
-                symbol: call.symbol,
-                callee: call.callee,
-                arguments: [call.arguments[0]] + call.arguments.dropFirst(2),
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult,
-                isSuperCall: call.isSuperCall
-            )
-        }
+        let contextArgument = stripPackedCoroutineContext(
+            from: &call, withReceiver: rewrite.startCoroutineUninterceptedOrReturnWithReceiverCallee,
+            noReceiver: rewrite.startCoroutineUninterceptedOrReturnNoReceiverCallee
+        )
         guard call.callee == rewrite.startCoroutineUninterceptedOrReturnCallee
                 || call.callee == rewrite.startCoroutineUninterceptedOrReturnNoReceiverCallee
                 || call.callee == rewrite.startCoroutineUninterceptedOrReturnWithReceiverCallee,
@@ -203,21 +163,17 @@ extension CoroutineLoweringPass {
         let loweredTarget = rewrite.loweredBySymbol[referencedSymbol]
         else {
             let dynamicCallee: InternedString
-            let dynamicArguments: [KIRExprID]
             let preserveSymbol: SymbolID?
             switch (call.callee, call.arguments.count) {
             case (rewrite.startCoroutineUninterceptedOrReturnCallee, 2):
                 dynamicCallee = rewrite.startCoroutineUninterceptedOrReturnNoReceiverCallee
-                dynamicArguments = call.arguments
                 preserveSymbol = nil
             case (rewrite.startCoroutineUninterceptedOrReturnCallee, 3):
                 dynamicCallee = rewrite.startCoroutineUninterceptedOrReturnWithReceiverCallee
-                dynamicArguments = call.arguments
                 preserveSymbol = nil
             case (rewrite.startCoroutineUninterceptedOrReturnNoReceiverCallee, 2),
                  (rewrite.startCoroutineUninterceptedOrReturnWithReceiverCallee, 3):
                 dynamicCallee = call.callee
-                dynamicArguments = call.arguments
                 preserveSymbol = call.symbol
             default:
                 return nil
@@ -227,7 +183,7 @@ extension CoroutineLoweringPass {
                 .constValue(result: unusedContext, value: .intLiteral(0)),
                 .call(
                     symbol: preserveSymbol, callee: dynamicCallee,
-                    arguments: [dynamicArguments[0], unusedContext] + Array(dynamicArguments.dropFirst()),
+                    arguments: [call.arguments[0], unusedContext] + Array(call.arguments.dropFirst()),
                     result: call.result, canThrow: call.canThrow,
                     thrownResult: call.thrownResult
                 ),
@@ -252,21 +208,9 @@ extension CoroutineLoweringPass {
         let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.anyType
         )
 
-        var rewritten: [KIRInstruction] = [
-            .constValue(result: entryPointExpr, value: .symbolRef(entryPointSymbol)),
-            .call(
-                callee: rewrite.runtimeCreateCoroutineUninterceptedCallee,
-                arguments: [entryPointExpr, call.arguments[call.arguments.count - 1]],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
-
-        appendCapturedLauncherArgumentSetup(
-            launcherArguments,
-            continuationExpr: continuationExpr,
-            using: rewrite,
-            into: &rewritten
+        var rewritten = createCoroutineInstructions(
+            call: call, entryPointSymbol: entryPointSymbol, entryPointExpr: entryPointExpr,
+            continuationExpr: continuationExpr, launcherArguments: launcherArguments, using: rewrite
         )
 
         rewritten.append(
@@ -329,6 +273,45 @@ extension CoroutineLoweringPass {
             using: rewrite
         )
 
+        var rewritten = createCoroutineInstructions(
+            call: call, entryPointSymbol: entryPointSymbol, entryPointExpr: entryPointExpr,
+            continuationExpr: continuationExpr, launcherArguments: launcherArguments, using: rewrite
+        )
+
+        rewritten.append(
+            .call(callee: rewrite.runtimeContinuationResumeCallee, arguments: [continuationExpr, unitExpr], result: nil, canThrow: false)
+        )
+
+        if let result = call.result {
+            rewritten.append(.constValue(result: result, value: .unit))
+        }
+        return rewritten
+    }
+
+    private func stripPackedCoroutineContext(
+        from call: inout CallRewriteInput, withReceiver: InternedString, noReceiver: InternedString
+    ) -> KIRExprID? {
+        guard (call.callee == withReceiver && call.arguments.count == 4)
+            || (call.callee == noReceiver && call.arguments.count == 3)
+        else { return nil }
+        let contextArgument = call.arguments[1]
+        call = CallRewriteInput(
+            instruction: call.instruction,
+            symbol: call.symbol,
+            callee: call.callee,
+            arguments: [call.arguments[0]] + call.arguments.dropFirst(2),
+            result: call.result,
+            canThrow: call.canThrow,
+            thrownResult: call.thrownResult,
+            isSuperCall: call.isSuperCall
+        )
+        return contextArgument
+    }
+
+    private func createCoroutineInstructions(
+        call: CallRewriteInput, entryPointSymbol: SymbolID, entryPointExpr: KIRExprID,
+        continuationExpr: KIRExprID, launcherArguments: [KIRExprID], using rewrite: SuspendRewriteContext
+    ) -> [KIRInstruction] {
         var rewritten: [KIRInstruction] = [
             .constValue(result: entryPointExpr, value: .symbolRef(entryPointSymbol)),
             .call(
@@ -345,14 +328,6 @@ extension CoroutineLoweringPass {
             using: rewrite,
             into: &rewritten
         )
-
-        rewritten.append(
-            .call(callee: rewrite.runtimeContinuationResumeCallee, arguments: [continuationExpr, unitExpr], result: nil, canThrow: false)
-        )
-
-        if let result = call.result {
-            rewritten.append(.constValue(result: result, value: .unit))
-        }
         return rewritten
     }
 

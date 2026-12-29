@@ -460,13 +460,7 @@ extension CallLowerer {
         if let thrownResult,
            shouldRethrowThrownChannelResult(calleeName: runtimeCallee, interner: interner)
         {
-            let continueLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-            instructions.append(.jump(continueLabel))
-            instructions.append(.label(rethrowLabel))
-            instructions.append(.rethrow(value: thrownResult))
-            instructions.append(.label(continueLabel))
+            driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
         }
         return true
     }
@@ -563,11 +557,12 @@ extension CallLowerer {
         {
             return interner.intern(runtimeLinkName)
         }
-        if let collectionKind = MemberRuntimeDispatch.collectionReceiverKind(
+        let collectionKind = MemberRuntimeDispatch.collectionReceiverKind(
             receiverType: receiverType,
             sema: sema,
             interner: interner
-        ) {
+        )
+        if let collectionKind {
             switch collectionKind {
             case .set, .collection, .iterable:
                 switch memberName {
@@ -580,7 +575,7 @@ extension CallLowerer {
                 break
             }
         }
-        if let collectionKind = MemberRuntimeDispatch.collectionReceiverKind(
+        if let collectionKind = collectionKind ?? MemberRuntimeDispatch.collectionReceiverKind(
             receiverType: receiverType,
             sema: sema,
             interner: interner
@@ -733,16 +728,10 @@ extension CallLowerer {
             case toListName:
                 return interner.intern("kk_sequence_to_list")
             case interner.intern("shuffled"):
-                switch argumentCount {
-                case 1:
-                    return interner.intern("kk_sequence_shuffled_random")
-                default:
-                    return nil
-                }
+                // Valid zero/one-argument requests returned in the compatibility lookup above.
+                return nil
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("any") where argumentCount == 0:
-                return interner.intern("kk_sequence_any")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
@@ -955,36 +944,26 @@ extension CallLowerer {
         }
 
         switch memberName {
-        case knownNames.iterator:
+        case knownNames.iterator, knownNames.requireNoNulls:
             switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
             case .list?, .set?, .collection?:
-                return interner.intern("kk_list_iterator")
+                return memberName == knownNames.iterator
+                    ? interner.intern("kk_list_iterator")
+                    : interner.intern("__kk_iterable_requireNoNulls")
             default:
                 break
             }
-        case knownNames.firstNotNullOf:
+        case knownNames.firstNotNullOf, knownNames.firstNotNullOfOrNull:
             switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
             case .list?, .set?, .collection?, .array?:
-                return interner.intern("__kk_iterable_firstNotNullOf")
-            default:
-                break
-            }
-        case knownNames.firstNotNullOfOrNull:
-            switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
-            case .list?, .set?, .collection?, .array?:
-                return interner.intern("__kk_iterable_firstNotNullOfOrNull")
+                return memberName == knownNames.firstNotNullOf
+                    ? interner.intern("__kk_iterable_firstNotNullOf")
+                    : interner.intern("__kk_iterable_firstNotNullOfOrNull")
             default:
                 break
             }
         case knownNames.reduce:
             return isIterableReduceReceiver() ? interner.intern("kk_sequence_reduce") : nil
-        case knownNames.requireNoNulls:
-            switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
-            case .list?, .set?, .collection?:
-                return interner.intern("__kk_iterable_requireNoNulls")
-            default:
-                break
-            }
         case knownNames.reduceRight:
             return isIterableReduceReceiver() ? interner.intern("kk_sequence_reduceRight") : nil
         case knownNames.reduceIndexed:
@@ -1011,15 +990,12 @@ extension CallLowerer {
     ) -> InternedString? {
         let knownNames = KnownCompilerNames(interner: interner)
         guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              knownNames.isMapLikeSymbol(symbol)
+              knownNames.isMapLikeSymbol(symbol),
+              memberName == knownNames.count,
+              argumentCount == 0
         else {
             return nil
         }
-        switch memberName {
-        case knownNames.count:
-            return argumentCount == 0 ? interner.intern("__kk_map_size") : nil
-        default:
-            return nil
-        }
+        return interner.intern("__kk_map_size")
     }
 }

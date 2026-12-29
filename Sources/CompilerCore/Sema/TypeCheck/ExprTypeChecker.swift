@@ -26,6 +26,20 @@ final class ExprTypeChecker {
         return false
     }
 
+    private func contextFollowingReceiverSpine(
+        _ receiver: ExprID, ctx: TypeInferenceContext, discardCallResult: Bool? = nil
+    ) -> TypeInferenceContext {
+        var result = ctx
+        if let discardCallResult {
+            result.isCallResultDiscarded = discardCallResult
+        }
+        result.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
+        if exprSpineContainsSafeMemberAccess(receiver, ast: ctx.ast) {
+            result.isConditionallyEvaluated = true
+        }
+        return result
+    }
+
     func isUnguardedSafeIndexedAccessReceiver(_ id: ExprID, ast: ASTModule) -> Bool {
         guard !ast.arena.isParenthesized(id) else { return false }
         switch ast.arena.expr(id) {
@@ -166,60 +180,10 @@ final class ExprTypeChecker {
             return driver.controlFlowChecker.inferDoWhileExpr(id, bodyExpr: bodyExpr, conditionExpr: conditionExpr, label: label, range: range, ctx: ctx, locals: &locals)
 
         case let .breakExpr(label, range):
-            if ctx.loopDepth == 0 {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0018",
-                        "'break' is only allowed inside loop bodies.",
-                        range: range
-                    )
-                }
-            } else if let label, !ctx.loopLabelStack.contains(label) {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0097",
-                        "'break' with label '@\(interner.resolve(label))' does not reference a valid enclosing loop.",
-                        range: range
-                    )
-                }
-            }
-            if ctx.loopDepth > 0, label.map(ctx.loopLabelStack.contains) ?? true {
-                ctx.recordLoopJump(locals, label: label, isBreak: true)
-            }
-            sema.bindings.bindExprType(id, type: sema.types.nothingType)
-            return sema.types.nothingType
+            return inferLoopJump(id, label: label, range: range, isBreak: true, ctx: ctx, locals: locals)
 
         case let .continueExpr(label, range):
-            if ctx.loopDepth == 0 {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0019",
-                        "'continue' is only allowed inside loop bodies.",
-                        range: range
-                    )
-                }
-            } else if let label, !ctx.loopLabelStack.contains(label) {
-                if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
-                    sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
-                } else {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0098",
-                        "'continue' with label '@\(interner.resolve(label))' does not reference a valid enclosing loop.",
-                        range: range
-                    )
-                }
-            }
-            if ctx.loopDepth > 0, label.map(ctx.loopLabelStack.contains) ?? true {
-                ctx.recordLoopJump(locals, label: label, isBreak: false)
-            }
-            sema.bindings.bindExprType(id, type: sema.types.nothingType)
-            return sema.types.nothingType
+            return inferLoopJump(id, label: label, range: range, isBreak: false, ctx: ctx, locals: locals)
 
         case let .localDecl(name, isMutable, typeAnnotation, initializer, isDelegated, isLateinit, range):
             return driver.localDeclChecker.inferLocalDeclExpr(
@@ -239,11 +203,7 @@ final class ExprTypeChecker {
             return driver.localDeclChecker.inferLocalAssignExpr(id, name: name, value: value, range: range, ctx: ctx, locals: &locals)
 
         case let .memberAssign(receiverExpr, calleeName, valueExpr, range):
-            var assignCtx = ctx
-            assignCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(receiverExpr, ast: ast) {
-                assignCtx.isConditionallyEvaluated = true
-            }
+            let assignCtx = contextFollowingReceiverSpine(receiverExpr, ctx: ctx)
             return inferMemberAssignExpr(
                 id, receiver: receiverExpr, name: calleeName, value: valueExpr,
                 range: range, ctx: assignCtx, locals: &locals
@@ -277,11 +237,7 @@ final class ExprTypeChecker {
             )
 
         case let .indexedAssign(receiverExpr, indices, valueExpr, range):
-            var assignCtx = ctx
-            assignCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(receiverExpr, ast: ast) {
-                assignCtx.isConditionallyEvaluated = true
-            }
+            let assignCtx = contextFollowingReceiverSpine(receiverExpr, ctx: ctx)
             return driver.localDeclChecker.inferIndexedAssignExpr(id, receiverExpr: receiverExpr, indices: indices, valueExpr: valueExpr, range: range, ctx: assignCtx, locals: &locals)
 
         case let .returnExpr(value, label, range):
@@ -298,10 +254,10 @@ final class ExprTypeChecker {
             let returnsFromConstructor = ctx.enclosingFunctionSymbol.flatMap {
                 sema.symbols.symbol($0)?.kind == .constructor
             } ?? false
-            let returnsFromInitBlock = ctx.returnTargetIsInitBlock && (label == nil || targetsFunction)
+            let returnsFromInitBlock = ctx.returnTargetIsInitBlock && targetsEnclosingFunction
             let isConstructorReturnWithValue = returnsFromConstructor
                 && value != nil
-                && (label == nil || targetsFunction)
+                && targetsEnclosingFunction
             if returnsFromInitBlock {
                 sema.diagnostics.error(
                     "KSWIFTK-SEMA-0312",
@@ -344,7 +300,7 @@ final class ExprTypeChecker {
             }
             if ctx.enclosingFunctionProhibitsExpressionBodyReturn,
                ctx.lambdaDepth == 0,
-               label == nil || targetsFunction
+               targetsEnclosingFunction
             {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0311",
@@ -364,14 +320,28 @@ final class ExprTypeChecker {
             // `Int?`, not `x`'s declared `Int`).
             let returnExpectedType: TypeID? = if isConstructorReturnWithValue {
                 nil
-            } else if label == nil || targetsFunction,
-                                                    let enclosingFunctionReturnType = ctx.enclosingFunctionReturnType
+            } else if targetsEnclosingFunction,
+                      let enclosingFunctionReturnType = ctx.enclosingFunctionReturnType
             {
                 enclosingFunctionReturnType
             } else if let lambdaReturnScope {
                 lambdaReturnScope.expectedReturnType
             } else {
                 expectedType
+            }
+            func emitReturnConstraint(_ type: TypeID, expected: TypeID) {
+                driver.emitSubtypeConstraint(
+                    left: type,
+                    right: expected,
+                    range: range,
+                    solver: ConstraintSolver(),
+                    sema: sema,
+                    diagnostics: ctx.sema.diagnostics,
+                    secondaryRanges: enclosingDeclSiteRanges(ctx: ctx),
+                    suppressPlatformWarning: ctx.suppressPlatformReturnWarning,
+                    diagnosticCode: "KSWIFTK-SEMA-0469",
+                    failureMessage: "Return type mismatch."
+                )
             }
             if let value {
                 let resolved = driver.inferExpr(value, ctx: ctx, locals: &locals, expectedType: returnExpectedType)
@@ -385,7 +355,7 @@ final class ExprTypeChecker {
                         range: range
                     )
                 }
-                if (!(label == nil || targetsFunction) || !ctx.isPropertyGetterReturn),
+                if (!targetsEnclosingFunction || !ctx.isPropertyGetterReturn),
                    returnExpectedType == sema.types.unitType,
                    sema.types.makeNonNullable(resolved) == sema.types.unitType
                 {
@@ -404,34 +374,12 @@ final class ExprTypeChecker {
                     )
                 } ?? false
                 if let returnExpectedType, !returnsRangeExpr {
-                    driver.emitSubtypeConstraint(
-                        left: resolved,
-                        right: returnExpectedType,
-                        range: range,
-                        solver: ConstraintSolver(),
-                        sema: sema,
-                        diagnostics: ctx.sema.diagnostics,
-                        secondaryRanges: enclosingDeclSiteRanges(ctx: ctx),
-                        suppressPlatformWarning: ctx.suppressPlatformReturnWarning,
-                        diagnosticCode: "KSWIFTK-SEMA-0469",
-                        failureMessage: "Return type mismatch."
-                    )
+                    emitReturnConstraint(resolved, expected: returnExpectedType)
                 }
             } else {
                 lambdaReturnScope?.returnValueTypes[id] = sema.types.unitType
                 if let returnExpectedType {
-                    driver.emitSubtypeConstraint(
-                        left: sema.types.unitType,
-                        right: returnExpectedType,
-                        range: range,
-                        solver: ConstraintSolver(),
-                        sema: sema,
-                        diagnostics: ctx.sema.diagnostics,
-                        secondaryRanges: enclosingDeclSiteRanges(ctx: ctx),
-                        suppressPlatformWarning: ctx.suppressPlatformReturnWarning,
-                        diagnosticCode: "KSWIFTK-SEMA-0469",
-                        failureMessage: "Return type mismatch."
-                    )
+                    emitReturnConstraint(sema.types.unitType, expected: returnExpectedType)
                 }
             }
             if let lambdaReturnScope {
@@ -460,22 +408,16 @@ final class ExprTypeChecker {
 
         case let .call(calleeID, typeArgRefs, args, range):
             let explicitTypeArgs = driver.helpers.resolveExplicitTypeArgs(typeArgRefs, ast: ast, sema: sema, interner: interner, scope: ctx.scope, diagnostics: ctx.sema.diagnostics, inferenceContext: ctx, usageRange: range)
-            var callCtx = ctx
-            callCtx.isCallResultDiscarded = isStatementContext && expectedType == nil
-            callCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(calleeID, ast: ast) {
-                callCtx.isConditionallyEvaluated = true
-            }
+            let callCtx = contextFollowingReceiverSpine(
+                calleeID, ctx: ctx, discardCallResult: isStatementContext && expectedType == nil
+            )
             return driver.callChecker.inferCallExpr(id, calleeID: calleeID, args: args, range: range, ctx: callCtx, locals: &locals, expectedType: expectedType, explicitTypeArgs: explicitTypeArgs)
 
         case let .memberCall(receiverID, calleeName, typeArgRefs, args, range):
             let explicitTypeArgs = driver.helpers.resolveExplicitTypeArgs(typeArgRefs, ast: ast, sema: sema, interner: interner, scope: ctx.scope, diagnostics: ctx.sema.diagnostics, inferenceContext: ctx, usageRange: range)
-            var callCtx = ctx
-            callCtx.isCallResultDiscarded = isStatementContext && expectedType == nil
-            callCtx.receiverConditionallyEvaluated = ctx.isConditionallyEvaluated
-            if exprSpineContainsSafeMemberAccess(receiverID, ast: ast) {
-                callCtx.isConditionallyEvaluated = true
-            }
+            let callCtx = contextFollowingReceiverSpine(
+                receiverID, ctx: ctx, discardCallResult: isStatementContext && expectedType == nil
+            )
             return driver.callChecker.inferMemberCallExpr(
                 id, receiverID: receiverID, calleeName: calleeName,
                 args: args, range: range, ctx: callCtx, locals: &locals,
@@ -1006,23 +948,7 @@ final class ExprTypeChecker {
         case let .thisRef(label, range):
             return inferThisRefExpr(id, label: label, range: range, ctx: ctx, locals: locals)
 
-        case let .inExpr(lhsID, rhsID, range):
-            let lhsType = driver.inferExpr(lhsID, ctx: ctx, locals: &locals)
-            let rhsType = driver.inferExpr(rhsID, ctx: ctx, locals: &locals)
-            inferContainsCallBinding(
-                exprID: id,
-                elementExpr: lhsID,
-                containerExpr: rhsID,
-                elementType: lhsType,
-                containerType: rhsType,
-                range: range,
-                ctx: ctx,
-                locals: &locals
-            )
-            sema.bindings.bindExprType(id, type: boolType)
-            return boolType
-
-        case let .notInExpr(lhsID, rhsID, range):
+        case let .inExpr(lhsID, rhsID, range), let .notInExpr(lhsID, rhsID, range):
             let lhsType = driver.inferExpr(lhsID, ctx: ctx, locals: &locals)
             let rhsType = driver.inferExpr(rhsID, ctx: ctx, locals: &locals)
             inferContainsCallBinding(
@@ -1047,6 +973,44 @@ final class ExprTypeChecker {
                 syntax: syntax, range: range, ctx: ctx, locals: &locals
             )
         }
+    }
+
+    private func inferLoopJump(
+        _ id: ExprID,
+        label: InternedString?,
+        range: SourceRange,
+        isBreak: Bool,
+        ctx: TypeInferenceContext,
+        locals: LocalBindings
+    ) -> TypeID {
+        let sema = ctx.sema
+        let keyword = isBreak ? "break" : "continue"
+        if ctx.loopDepth == 0 {
+            if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
+                sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
+            } else {
+                ctx.sema.diagnostics.error(
+                    isBreak ? "KSWIFTK-SEMA-0018" : "KSWIFTK-SEMA-0019",
+                    "'\(keyword)' is only allowed inside loop bodies.",
+                    range: range
+                )
+            }
+        } else if let label, !ctx.loopLabelStack.contains(label) {
+            if let lambdaPath = ctx.lambdaPathForEnclosingLoopJump(label: label) {
+                sema.bindings.bindLoopJump(id, lambdaPath: lambdaPath)
+            } else {
+                ctx.sema.diagnostics.error(
+                    isBreak ? "KSWIFTK-SEMA-0097" : "KSWIFTK-SEMA-0098",
+                    "'\(keyword)' with label '@\(ctx.interner.resolve(label))' does not reference a valid enclosing loop.",
+                    range: range
+                )
+            }
+        }
+        if ctx.loopDepth > 0, label.map(ctx.loopLabelStack.contains) ?? true {
+            ctx.recordLoopJump(locals, label: label, isBreak: isBreak)
+        }
+        sema.bindings.bindExprType(id, type: sema.types.nothingType)
+        return sema.types.nothingType
     }
 
     private func inferContainsCallBinding(
@@ -2070,6 +2034,22 @@ final class ExprTypeChecker {
             ctx: ctx
         )
         let displayOperatorName = interner.resolve(operatorNames[0])
+        func noViableOverload() -> TypeID {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0002",
+                "No viable overload found for operator '\(displayOperatorName)'.",
+                range: range
+            )
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+        func unsafeNullableReceiver() -> TypeID {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0026",
+                "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
+                range: range
+            )
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
 
         if !operatorCandidates.isEmpty {
             let hasUninferredOperatorReturn = operatorCandidates.contains { candidate in
@@ -2099,30 +2079,12 @@ final class ExprTypeChecker {
                 ctx: ctx.sema
             )
             if let diagnostic = resolved.diagnostic {
-                if operandIsNullableReceiver {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0026",
-                        "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                        range: range
-                    )
-                } else {
-                    ctx.sema.diagnostics.emit(diagnostic)
-                }
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                if operandIsNullableReceiver { return unsafeNullableReceiver() }
+                ctx.sema.diagnostics.emit(diagnostic)
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             guard let chosen = resolved.chosenCallee else {
-                ctx.sema.diagnostics.error(
-                    operandIsNullableReceiver
-                        ? "KSWIFTK-SEMA-0026"
-                        : "KSWIFTK-SEMA-0002",
-                    operandIsNullableReceiver
-                        ? "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver."
-                        : "No viable overload found for operator '\(displayOperatorName)'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return operandIsNullableReceiver ? unsafeNullableReceiver() : noViableOverload()
             }
             let returnType = driver.callChecker.bindCallAndResolveReturnType(
                 id,
@@ -2150,44 +2112,23 @@ final class ExprTypeChecker {
         if hasCapturedOperand, op == .unaryPlus || op == .unaryMinus,
            !sema.types.isBuiltinArithmeticOperand(operandType)
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002", "No viable overload found for operator '\(displayOperatorName)'.", range: range
-            )
-            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            return noViableOverload()
         }
         if operandIsNullableReceiver {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0026",
-                "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return unsafeNullableReceiver()
         }
         if op == .unaryPlus || op == .unaryMinus,
            case let .primitive(primitive, _) = sema.types.kind(of: operandType),
            primitive == .boolean || primitive == .char
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(displayOperatorName)'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return noViableOverload()
         }
         if (!lhsIsPrimitive || sema.types.isUnsigned(operandType)),
            operandType != sema.types.anyType,
            operandType != sema.types.nullableAnyType,
            operandType != sema.types.errorType
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(displayOperatorName)'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return noViableOverload()
         }
 
         return nil

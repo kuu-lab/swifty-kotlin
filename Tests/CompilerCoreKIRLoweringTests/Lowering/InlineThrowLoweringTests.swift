@@ -226,3 +226,44 @@ struct InlineThrowReroutingTests {
         #expect(labels.allocateCallerLabel() == 10009)
     }
 }
+
+extension InlineThrowReroutingTests {
+    @Test(arguments: [0, 1, 2, 3])
+    func finallyCleanupSkipsOnlyInnermostNonFunctionScopesAndRestoresThem(skipping: Int) {
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let function = SymbolID(rawValue: 200)
+        let nestedFunction = SymbolID(rawValue: 201)
+        let value = arena.appendExpr(.intLiteral(31), type: types.intType)
+        let result = arena.appendTemporary(type: types.intType)
+        let outer = arena.appendTemporary()
+        let nestedResult = arena.appendTemporary()
+        let inner = arena.appendTemporary()
+        let body: [KIRInstruction] = [
+            .beginNonLocalReturnScope(value: result, target: 30, function: .function(function)),
+            .beginNonLocalReturnScope(value: outer, target: 10),
+            .beginNonLocalReturnScope(value: nestedResult, target: 40, function: .function(nestedFunction)),
+            .beginNonLocalReturnScope(value: inner, target: 20),
+            .beginFinallyCleanup(skipping: skipping),
+            .nonLocalReturn(value, target: .function(function)),
+            .endFinallyCleanup,
+            .nonLocalReturn(value, target: .function(function)),
+            .endNonLocalReturnScope, .label(20), .resumeNonLocalReturn(inner),
+            .endNonLocalReturnScope, .label(40),
+            .endNonLocalReturnScope, .label(10), .resumeNonLocalReturn(outer),
+            .endNonLocalReturnScope, .label(30),
+        ]
+        let lowered = InlineLoweringPass().resolveNonLocalReturnScopes(
+            body, locations: [], arena: arena, unitType: types.unitType
+        )
+        let initialSlot = skipping == 0 ? inner : skipping == 1 ? outer : result
+        let initialLabel: Int32 = skipping == 0 ? 20 : skipping == 1 ? 10 : 30
+        #expect(lowered.body == [
+            .copy(from: value, to: initialSlot), .jump(initialLabel),
+            .copy(from: value, to: inner), .jump(20), .label(20),
+            .copy(from: inner, to: outer), .jump(10), .label(40), .label(10),
+            .copy(from: outer, to: result), .jump(30), .label(30),
+        ])
+        #expect(lowered.locations == Array(repeating: nil, count: lowered.body.count))
+    }
+}

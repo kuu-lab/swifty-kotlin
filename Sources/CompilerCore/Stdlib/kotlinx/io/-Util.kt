@@ -87,40 +87,16 @@ internal fun Byte.toHexString(): String {
 
 internal fun Int.toHexString(): String {
     if (this == 0) return "0"
-    val result = CharArray(8)
-    var shift = 28
-    var index = 0
-    while (index < result.size) {
-        result[index] = HEX_DIGIT_CHARS[(this shr shift) and 0xf]
-        shift -= 4
-        index += 1
-    }
-    var first = 0
-    while (first < result.size && result[first] == '0') first += 1
-    val text = StringBuilder()
-    while (first < result.size) {
-        text.append(result[first])
-        first += 1
-    }
-    return text.toString()
+    return (this.toLong() and 0xffff_ffffL).toHexString()
 }
 
 internal fun Long.toHexString(): String {
     if (this == 0L) return "0"
-    val result = CharArray(16)
-    var shift = 60
-    var index = 0
-    while (index < result.size) {
-        result[index] = HEX_DIGIT_CHARS[((this shr shift) and 0xfL).toInt()]
-        shift -= 4
-        index += 1
-    }
-    var first = 0
-    while (first < result.size && result[first] == '0') first += 1
     val text = StringBuilder()
-    while (first < result.size) {
-        text.append(result[first])
-        first += 1
+    var shift = (hexNumberLength(this) - 1) * 4
+    while (shift >= 0) {
+        text.append(HEX_DIGIT_CHARS[((this ushr shift) and 0xfL).toInt()])
+        shift -= 4
     }
     return text.toString()
 }

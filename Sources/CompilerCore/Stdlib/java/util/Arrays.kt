@@ -226,13 +226,12 @@ public object Arrays {
         val length = checkCopyRange(nonNullArray.size, fromIndex, toIndex)
         val result = nonNullArray.copyOf(length)
         var index = 0
-        while (index < length) {
-            result[index] = null
-            index++
-        }
-        index = 0
         while (index < length && fromIndex + index < nonNullArray.size) {
             result[index] = nonNullArray[fromIndex + index]
+            index++
+        }
+        while (index < length) {
+            result[index] = null
             index++
         }
         return result
@@ -458,6 +457,7 @@ private fun copyDoubleRange(array: DoubleArray, fromIndex: Int, toIndex: Int): D
 }
 
 private fun mismatchArrays(first: Array<out Any?>, second: Array<out Any?>): Int {
+    if (first === second) return -1
     val length = if (first.size < second.size) first.size else second.size
     var index = 0
     while (index < length) {

@@ -86,26 +86,21 @@ public extension TypeSystem {
     }
 
     private func renderConstraintTypeArg(_ arg: TypeArg) -> String {
-        switch arg {
-        case let .invariant(type):
-            renderConstraintType(type)
-        case let .out(type):
-            "out \(renderConstraintType(type))"
-        case let .in(type):
-            "in \(renderConstraintType(type))"
-        case .star:
-            "*"
-        }
+        renderProjectedTypeArg(arg, render: renderConstraintType)
     }
 
     private func renderTypeArg(_ arg: TypeArg) -> String {
+        renderProjectedTypeArg(arg, render: renderType)
+    }
+
+    private func renderProjectedTypeArg(_ arg: TypeArg, render: (TypeID) -> String) -> String {
         switch arg {
         case let .invariant(type):
-            renderType(type)
+            render(type)
         case let .out(type):
-            "out \(renderType(type))"
+            "out \(render(type))"
         case let .in(type):
-            "in \(renderType(type))"
+            "in \(render(type))"
         case .star:
             "*"
         }
@@ -129,7 +124,10 @@ public extension TypeSystem {
     }
 
     private func effectiveUpperBound(for symbol: SymbolID) -> TypeID {
-        let bounds = declaredUpperBounds(for: symbol)
+        effectiveUpperBound(of: declaredUpperBounds(for: symbol))
+    }
+
+    internal func effectiveUpperBound(of bounds: [TypeID]) -> TypeID {
         if bounds.isEmpty { return nullableAnyType }
         if bounds.count == 1 { return bounds[0] }
         return make(.intersection(bounds))
@@ -238,12 +236,10 @@ public extension TypeSystem {
         guard hasProjection else { return nil }
 
         let typeVarBySymbol = makeTypeVarBySymbol(signature.typeParameterSymbols)
-        var covariantSub = typeVarBySymbol.isEmpty ? [:] : [TypeVarID: TypeID]()
+        var covariantSub: [TypeVarID: TypeID] = [:]
         var writeForbidden: Set<SymbolID> = []
 
-        for (index, arg) in arguments.enumerated() {
-            guard index < typeParamSymbols.count else { break }
-            let tpSymbol = typeParamSymbols[index]
+        for (tpSymbol, arg) in zip(typeParamSymbols, arguments) {
             guard let typeVar = typeVarBySymbol[tpSymbol] else { continue }
             let resolved = resolveVarianceArg(arg, tpSymbol: tpSymbol)
             covariantSub[typeVar] = resolved.type
@@ -284,8 +280,24 @@ public extension TypeSystem {
         parameterMapping: [Int: Int] = [:]
     ) -> Int? {
         guard !writeForbiddenSymbols.isEmpty else { return nil }
+        let parameterCount = signature.parameterTypes.count
+        var suppliedIndicesByParameter: [Int: [Int]] = [:]
         for (index, paramType) in signature.parameterTypes.enumerated() {
-            let suppliedIndices = parameterMapping.compactMap { $0.value == index ? $0.key : nil }
+            // Keep the short signatures and first-error path on the original
+            // scan. Only index the remaining parameters if a longer signature
+            // actually reaches its second parameter.
+            if index == 1, parameterCount > 2 {
+                for (argumentIndex, parameterIndex) in parameterMapping
+                where parameterIndex > 0 && parameterIndex < parameterCount {
+                    suppliedIndicesByParameter[parameterIndex, default: []].append(argumentIndex)
+                }
+            }
+            let suppliedIndices: [Int]
+            if index == 0 || parameterCount <= 2 {
+                suppliedIndices = parameterMapping.compactMap { $0.value == index ? $0.key : nil }
+            } else {
+                suppliedIndices = suppliedIndicesByParameter[index] ?? []
+            }
             let acceptsNull: Bool
             if case let .typeParam(parameter) = kind(of: paramType) {
                 acceptsNull = parameter.nullability == .nullable || nullableWriteSymbols.contains(parameter.symbol)
@@ -429,15 +441,8 @@ public extension TypeSystem {
         substitution: [TypeVarID: TypeID],
         typeVarBySymbol: [SymbolID: TypeVarID]
     ) -> TypeArg {
-        switch arg {
-        case let .invariant(inner):
-            .invariant(substituteTypeParameters(in: inner, substitution: substitution, typeVarBySymbol: typeVarBySymbol))
-        case let .out(inner):
-            .out(substituteTypeParameters(in: inner, substitution: substitution, typeVarBySymbol: typeVarBySymbol))
-        case let .in(inner):
-            .in(substituteTypeParameters(in: inner, substitution: substitution, typeVarBySymbol: typeVarBySymbol))
-        case .star:
-            .star
+        arg.mapTypes {
+            substituteTypeParameters(in: $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol)
         }
     }
 

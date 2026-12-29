@@ -34,14 +34,5 @@ public fun <T : Comparable<@kotlin.jvm.JvmWildcard T>> Iterable<T>.isSortedDesce
 }
 
 @SinceKotlin("2.4")
-public fun <T> Iterable<T>.isSortedWith(comparator: Comparator<in T>): Boolean {
-    val elements = iterator()
-    if (!elements.hasNext()) return true
-    var previous = elements.next()
-    while (elements.hasNext()) {
-        val current = elements.next()
-        if (comparator.compare(previous, current) > 0) return false
-        previous = current
-    }
-    return true
-}
+public fun <T> Iterable<T>.isSortedWith(comparator: Comparator<in T>): Boolean =
+    iterator().isSortedWithComparator(comparator)

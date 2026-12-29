@@ -48,6 +48,38 @@ struct TypeSystemTests {
         #expect(uniqueIDs.count == 5)
     }
 
+    @Test
+    func testNarrowedSubtypeArgsKeepsLastConcreteProjectionAndSkipsStars() {
+        let types = TypeSystem()
+        let child = SymbolID(rawValue: 50)
+        let parent = SymbolID(rawValue: 51)
+        let first = SymbolID(rawValue: 52)
+        let second = SymbolID(rawValue: 53)
+        let firstType = types.make(.typeParam(TypeParamType(symbol: first)))
+        let secondType = types.make(.typeParam(TypeParamType(symbol: second)))
+        types.setNominalTypeParameterSymbols([first, second], for: child)
+        types.setNominalDirectSupertypes([parent], for: child)
+        types.setNominalSupertypeTypeArgs([
+            .invariant(firstType), .out(firstType), .in(firstType),
+            .invariant(secondType), .star,
+        ], for: child, supertype: parent)
+
+        #expect(types.narrowedSubtypeArgs(
+            forSubtype: child, givenSupertype: parent,
+            supertypeArgs: [
+                .invariant(types.intType), .out(types.stringType), .in(types.booleanType),
+                .star, .invariant(types.unitType),
+            ]
+        ) == [.invariant(types.booleanType), .star])
+        #expect(types.narrowedSubtypeArgs(
+            forSubtype: child, givenSupertype: parent,
+            supertypeArgs: [.star, .star, .star, .star, .invariant(types.unitType)]
+        ) == nil)
+        #expect(types.narrowedSubtypeArgs(
+            forSubtype: child, givenSupertype: parent, supertypeArgs: [.star]
+        ) == nil)
+    }
+
     // MARK: - make / kind
 
     @Test
@@ -282,6 +314,45 @@ struct TypeSystemTests {
     }
 
     @Test
+    func testNominalSubtypeFallbackAcceptsOnlyStarredOwnAndEnclosingArguments() {
+        let types = TypeSystem()
+        let parent = SymbolID(rawValue: 80)
+        let child = SymbolID(rawValue: 81)
+        types.setNominalDirectSupertypes([parent], for: child)
+        let source = types.make(.classType(ClassType(classSymbol: child)))
+        func target(_ own: [TypeArg], _ enclosing: [TypeArg] = []) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: parent, args: own, enclosingTypeArgs: enclosing)))
+        }
+        #expect(types.isSubtype(source, target([])))
+        #expect(types.isSubtype(source, target([.star], [.star])))
+        #expect(!types.isSubtype(source, target([.star], [.invariant(types.stringType)])))
+        #expect(!types.isSubtype(source, target([.invariant(types.stringType)], [.star])))
+
+        // A matching nonempty lift uses the projected arguments instead of
+        // the unresolved-argument fallback.
+        types.setNominalSupertypeTypeArgs([.invariant(types.stringType)], for: child, supertype: parent)
+        #expect(types.isSubtype(source, target([.invariant(types.stringType)])))
+        #expect(!types.isSubtype(source, target([.invariant(types.intType)])))
+        #expect(types.isSubtype(source, target([.star], [.star])))
+    }
+
+    @Test
+    func testKClassNominalFallbackAcceptsEmptyAndStarredArgumentsOnly() {
+        let types = TypeSystem()
+        let kClass = SymbolID(rawValue: 82)
+        let parent = SymbolID(rawValue: 83)
+        types.kClassInterfaceSymbol = kClass
+        types.setNominalDirectSupertypes([parent], for: kClass)
+        let source = types.makeKClassType(argument: types.stringType)
+        func target(_ args: [TypeArg]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: parent, args: args)))
+        }
+        #expect(types.isSubtype(source, target([])))
+        #expect(types.isSubtype(source, target([.star])))
+        #expect(!types.isSubtype(source, target([.invariant(types.stringType)])))
+    }
+
+    @Test
     func testNominalSubtypeClosureInvalidatesOnDirectSupertypeChange() {
         let ts = TypeSystem()
         let grandparentSymbol = SymbolID(rawValue: 100)
@@ -411,6 +482,46 @@ struct TypeSystemTests {
     // MARK: - LUB / GLB
 
     @Test
+    func testLubRetainsCommonDeclaredAndCapturedUpperBounds() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        func parameter(_ text: String) -> SymbolID {
+            let name = interner.intern(text)
+            return symbols.define(kind: .typeParameter, name: name, fqName: [name],
+                                  declSite: nil, visibility: .public)
+        }
+
+        let a = parameter("A"), b = parameter("B")
+        symbols.setTypeParameterUpperBounds([types.anyType, types.stringType], for: a)
+        symbols.setTypeParameterUpperBounds([types.stringType, types.anyType], for: b)
+        let aType = types.make(.typeParam(TypeParamType(symbol: a)))
+        let bType = types.make(.typeParam(TypeParamType(symbol: b)))
+        let declared = [aType, bType, aType]
+        #expect(types.lub(declared) == types.stringType)
+        #expect(types.inferenceLubRetainingSharedSupertypes(declared) == types.stringType)
+        #expect(!types.canHoldNull(aType))
+        #expect(!types.canHoldNull(bType))
+
+        let c = parameter("C"), d = parameter("D")
+        // A capture contributes its own upper bound, not the declared Any?.
+        symbols.setTypeParameterUpperBounds([types.nullableAnyType], for: c)
+        symbols.setTypeParameterUpperBounds([types.nullableAnyType], for: d)
+        let cType = types.make(.typeParam(TypeParamType(
+            symbol: c, capture: CapturedTypeBounds(identity: 0, lower: types.nothingType, upper: types.stringType)
+        )))
+        let dType = types.make(.typeParam(TypeParamType(
+            symbol: d, capture: CapturedTypeBounds(identity: 1, lower: types.nothingType, upper: types.stringType)
+        )))
+        let captured = [cType, dType, cType]
+        #expect(types.lub(captured) == types.stringType)
+        #expect(types.inferenceLubRetainingSharedSupertypes(captured) == types.stringType)
+        #expect(!types.canHoldNull(cType))
+        #expect(!types.canHoldNull(dType))
+    }
+
+    @Test
     func testLubOfEmptyReturnsError() {
         let ts = TypeSystem()
         #expect(ts.lub([]) == ts.errorType)
@@ -481,6 +592,31 @@ struct TypeSystemTests {
         #expect(pairType.args == [.invariant(ts.stringType), .out(moduleType)])
         #expect(ts.isSubtype(pairA, pairLub))
         #expect(ts.isSubtype(pairB, pairLub))
+    }
+
+    @Test
+    func testLubInputStagingPreservesBottomPrecedenceAndInvalidIDs() {
+        let types = TypeSystem()
+        let unknown = TypeID(rawValue: Int32.max)
+        let nullableInt = types.makeNullable(types.intType)
+        let platformNothing = types.make(.nothing(.platformType))
+        #expect(platformNothing == types.nullableNothingType)
+        let cases: [([TypeID], TypeID)] = [
+            ([], types.errorType),
+            ([types.errorType, TypeID.invalid, unknown], types.errorType),
+            ([types.errorType, types.nothingType, unknown], types.nothingType),
+            ([types.nothingType, types.nullableNothingType, types.errorType], types.nullableNothingType),
+            ([platformNothing, types.nothingType, unknown], types.nullableNothingType),
+            ([types.intType, types.nothingType, unknown, types.errorType, types.intType], types.intType),
+            ([types.intType, types.nothingType, unknown, types.nullableNothingType], nullableInt),
+            ([types.errorType, nullableInt, types.nothingType, unknown], nullableInt),
+        ]
+        for (inputs, expected) in cases {
+            #expect(types.lub(inputs) == expected)
+            #expect(types.lub(Array(inputs.reversed())) == expected)
+            #expect(types.inferenceLubRetainingSharedSupertypes(inputs) == expected)
+            #expect(types.inferenceLubRetainingSharedSupertypes(Array(inputs.reversed())) == expected)
+        }
     }
 
     @Test
@@ -914,6 +1050,37 @@ struct TypeSystemTests {
         } else {
             Issue.record("Expected kClassType after substitution, got \(ts.kind(of: result))")
         }
+    }
+
+    @Test
+    func testProjectionSubstitutionAndRenderingPreserveVarianceAndStar() {
+        let types = TypeSystem()
+        let child = SymbolID(rawValue: 40)
+        let parent = SymbolID(rawValue: 41)
+        let parameter = SymbolID(rawValue: 42)
+        let parameterType = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        let template: [TypeArg] = [.invariant(parameterType), .out(parameterType), .in(parameterType), .star]
+        let expected: [TypeArg] = [.invariant(types.stringType), .out(types.stringType), .in(types.stringType), .star]
+
+        let original = types.make(.classType(ClassType(classSymbol: parent, args: template)))
+        let substituted = types.substituteTypeParameters(
+            in: original, substitution: [TypeVarID(rawValue: 0): types.stringType],
+            typeVarBySymbol: types.makeTypeVarBySymbol([parameter])
+        )
+        #expect(substituted == types.make(.classType(ClassType(classSymbol: parent, args: expected))))
+        #expect(types.renderType(substituted) == "Class#41<String, out String, in String, *>")
+
+        types.setNominalTypeParameterSymbols([parameter], for: child)
+        types.setNominalDirectSupertypes([parent], for: child)
+        types.setNominalSupertypeTypeArgs(template, for: child, supertype: parent)
+        #expect(types.liftedNominalSupertypeArgs(
+            from: child, childArgs: [.invariant(types.stringType)], to: parent
+        ) == expected)
+
+        // Direct synthetic fixture for the constraint renderer's projection
+        // formatting: the production Comparable identity check is unchanged.
+        types.comparableInterfaceSymbol = parent
+        #expect(types.renderConstraintType(substituted) == "Comparable<String, out String, in String, *>")
     }
 
     // MARK: - REFL-001: KClass LUB tests

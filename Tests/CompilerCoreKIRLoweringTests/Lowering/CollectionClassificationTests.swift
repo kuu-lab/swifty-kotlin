@@ -51,6 +51,56 @@ struct CollectionClassificationTests {
     }
 
 
+    @Test
+    func virtualCollectionPropertyRoutingKeepsPrecedenceAndCallShape() {
+        typealias Classification = CollectionLiteralLoweringSupport.Classification
+        let interner = StringInterner()
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let pass = CollectionVirtualCallRewriteLoweringPass(
+            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+        )
+        let arena = KIRArena()
+        let receiver = arena.appendTemporary(type: nil)
+        let argument = arena.appendTemporary(type: nil)
+        let destination = arena.appendTemporary(type: nil)
+        let classifications: [Classification] = [.list, .set, .map, .array]
+        let sizeRoutes = [lookup.kkListSizeName, lookup.kkSetSizeName, lookup.kkMapSizeName, lookup.kkArraySizeName]
+        let emptyRoutes = [lookup.kkListIsEmptyName, lookup.kkSetIsEmptyName, lookup.kkMapIsEmptyName]
+        for mask in 0..<16 {
+            var state = State()
+            for (index, classification) in classifications.enumerated() where mask & (1 << index) != 0 {
+                state.insert(classification, receiver)
+            }
+            for name in [lookup.sizeName, lookup.countName, lookup.containsName, lookup.isEmptyName, interner.intern("unrelated")] {
+                for count in 0...2 {
+                    for result in [nil, destination] as [KIRExprID?] {
+                        let arguments = Array(repeating: argument, count: count)
+                        let expected: InternedString?
+                        if count == 0 && (name == lookup.sizeName || name == lookup.countName) {
+                            expected = classifications.indices.first { mask & (1 << $0) != 0 }.map { sizeRoutes[$0] }
+                        } else if count == 1 && name == lookup.containsName && mask & 2 != 0 {
+                            expected = lookup.kkSetContainsName
+                        } else if count == 0 && name == lookup.isEmptyName {
+                            expected = emptyRoutes.indices.first { mask & (1 << $0) != 0 }.map { emptyRoutes[$0] }
+                        } else {
+                            expected = nil
+                        }
+                        var body: KIRLoweringEmitContext = []
+                        let rewritten = pass.rewriteCollectionPropertyVirtualCall(
+                            callee: name, receiver: receiver, arguments: arguments, result: result,
+                            lookup: lookup, state: state, loweredBody: &body
+                        )
+                        #expect(rewritten == (expected != nil))
+                        let expectedBody = expected.map {
+                            [KIRInstruction.call(callee: $0, arguments: [receiver] + arguments, result: result, canThrow: false)]
+                        } ?? []
+                        #expect(body.instructions == expectedBody)
+                    }
+                }
+            }
+        }
+    }
+
     private struct Fixture {
         let interner = StringInterner()
         let arena = KIRArena()
@@ -177,6 +227,27 @@ struct CollectionClassificationTests {
                 )
             }
             #expect(directState[keyPath: classification] == [parameter.rawValue, result.rawValue])
+
+            // Unknown or untyped expressions do not acquire a classification,
+            // and already known runtime provenance must not be overwritten.
+            let pretracked = fixture.arena.appendTemporary(type: type)
+            let untyped = fixture.arena.appendTemporary(type: nil)
+            var guardedState = State()
+            guardedState.sequenceExprIDs.insert(pretracked.rawValue)
+            for expr in [pretracked, untyped] {
+                CollectionLiteralLoweringSupport().classifyTrackedExprByStaticType(
+                    expr, module: module, sema: fixture.sema,
+                    lookup: CollectionLiteralLookupTables(interner: fixture.interner),
+                    state: &guardedState
+                )
+            }
+            CollectionLiteralLoweringSupport().classifyTrackedExprByStaticType(
+                result, module: module, sema: nil,
+                lookup: CollectionLiteralLookupTables(interner: fixture.interner),
+                state: &guardedState
+            )
+            #expect(guardedState.sequenceExprIDs == [pretracked.rawValue])
+            #expect(guardedState[keyPath: classification].isEmpty)
         }
     }
 

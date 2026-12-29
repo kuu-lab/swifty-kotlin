@@ -41,10 +41,19 @@ def artifact_tree_identity(root):
     def fail(error):
         raise error
 
+    def stamp(info):
+        # Reading may change atime; it is not part of the content snapshot.
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
+                info.st_mtime_ns, info.st_ctime_ns)
+
+    root_stamp = stamp(root.lstat())
+    membership = {}
     entries = []
     for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
+        names = dirs + files
+        membership[directory] = set(names)
         entries.extend(os.fsencode((Path(directory) / name).relative_to(root))
-                       for name in dirs + files)
+                       for name in names)
     digest = hashlib.sha256()
     file_count = 0
     directory_count = 0
@@ -52,10 +61,13 @@ def artifact_tree_identity(root):
     # Retain the exact sort keys, not every absolute Path. On POSIX the
     # encoded relative path is also the framed path; keep other path
     # separators normalized as before.
-    for encoded_path in sorted(entries):
+    ordered_entries = sorted(entries)
+    observed = []
+    for encoded_path in ordered_entries:
         path = root / os.fsdecode(encoded_path)
         relative = encoded_path if os.sep == "/" else os.fsencode(path.relative_to(root).as_posix())
         before = path.lstat()
+        observed.append(stamp(before))
         if stat.S_ISLNK(before.st_mode):
             raise ValueError(f"stdlib artifact contains a symlink: {path}")
         if stat.S_ISDIR(before.st_mode):
@@ -81,6 +93,21 @@ def artifact_tree_identity(root):
                 manifest_sha256 = sha256
     if manifest_sha256 is None:
         raise ValueError("stdlib artifact manifest.json missing from tree")
+    # Recheck membership without reconverting or sorting relative paths.
+    # Also revisit already-hashed files and directories, not just the file
+    # currently being read. This detects observed changes, not an atomic
+    # snapshot or a synchronized producer lease.
+    for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False):
+        if membership.pop(directory, None) != set(dirs + files):
+            raise ValueError(f"stdlib artifact membership changed while hashing: {root}")
+    if membership:
+        raise ValueError(f"stdlib artifact membership changed while hashing: {root}")
+    for encoded_path, expected in zip(ordered_entries, observed):
+        path = root / os.fsdecode(encoded_path)
+        if stamp(path.lstat()) != expected:
+            raise ValueError(f"stdlib artifact changed while hashing: {path}")
+    if stamp(root.lstat()) != root_stamp:
+        raise ValueError(f"stdlib artifact changed while hashing: {root}")
     return {"path": str(root), "algorithm": "sha256-framed-type-path-content-v1",
             "sha256": digest.hexdigest(), "files": file_count,
             "directories": directory_count, "manifest_sha256": manifest_sha256}
@@ -523,8 +550,11 @@ def run(args):
                 receipt["timing_valid"] = False
                 receipt["timing_validation_error"] = str(error)
         output_file = artifact if args.fixture else artifact / "manifest.json"
-        receipt["artifact_present"] = output_file.is_file()
+        fixture_symlink = args.fixture is not None and output_file.is_symlink()
+        receipt["artifact_present"] = not fixture_symlink and output_file.is_file()
         receipt["artifact_nonempty"] = receipt["artifact_present"] and output_file.stat().st_size > 0
+        if returncode == 0 and fixture_symlink:
+            receipt["artifact_identity_error"] = "fixture output must not be a symlink"
         if not args.fixture:
             receipt["product_validation"] = "not-run"
         if returncode == 0 and receipt["artifact_nonempty"]:

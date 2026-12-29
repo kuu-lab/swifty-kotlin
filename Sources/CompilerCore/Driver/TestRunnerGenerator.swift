@@ -118,7 +118,7 @@ final class TestRunnerGenerator {
             guard let file = context.sourceManager.fileID(forPath: path) else { continue }
             var data = context.sourceManager.contents(of: file)
             for (offset, text) in (insertions[file] ?? []).sorted(by: { $0.0 > $1.0 }) {
-                data.insert(contentsOf: text.utf8, at: offset)
+                data.insert(contentsOf: text.utf8, at: data.startIndex + offset)
             }
             data.append(contentsOf: (fileWrappers[file] ?? "").utf8)
             sources[path] = data
@@ -148,9 +148,8 @@ final class TestRunnerGenerator {
                                                                  enclosingSymbol: sema.symbols.parentSymbol(for: symbol),
                                                                  allowGlobalShortNameFallback: false),
                           let fqName = sema.symbols.symbol(resolved)?.fqName.map(context.interner.resolve).joined(separator: "."),
-                          fqName.hasPrefix("kotlin.test.") else { return nil }
-                    let shortName = String(fqName.dropFirst("kotlin.test.".count))
-                    return Self.annotationNames.contains(shortName) ? shortName : nil
+                          let tag = Self.testTag(fqName) else { return nil }
+                    return tag
                 })
             }
             switch declaration {
@@ -194,10 +193,12 @@ final class TestRunnerGenerator {
         if let source = sourceTags[symbol] { return source }
         guard let sema = context.sema else { return [] }
         return Set(sema.symbols.annotations(for: symbol).compactMap {
-            guard $0.annotationFQName.hasPrefix("kotlin.test.") else { return nil }
-            let name = String($0.annotationFQName.dropFirst("kotlin.test.".count))
-            return Self.annotationNames.contains(name) ? name : nil
+            Self.testTag($0.annotationFQName)
         })
+    }
+
+    private static func testTag(_ fqName: String) -> String? {
+        annotationFQNames.contains(fqName) ? String(fqName.dropFirst("kotlin.test.".count)) : nil
     }
 
     private func validateMethod(_ function: FunDecl, symbol: SymbolID) {
@@ -236,15 +237,10 @@ final class TestRunnerGenerator {
             return mask
         }
         // Pre-intern the well-known tags so their bits are stable.
-        _ = bit(for: "Test")
-        _ = bit(for: "Ignore")
-        let testBit = internerMap["Test"]!
-        let ignoreBit = internerMap["Ignore"]!
-        var lifecycleMask: UInt64 = 0
-        for name in Self.lifecycleNames {
-            lifecycleMask |= bit(for: name)
-        }
-        var input: [UInt64] = [UInt64(result.count)]
+        let testBit = bit(for: "Test")
+        let ignoreBit = bit(for: "Ignore")
+        let lifecycleMask = mask(of: Self.lifecycleNames)
+        var words: [UInt64] = []
         var nameIDs: [InternedString: UInt64] = [:]
         func nameID(of name: InternedString) -> UInt64 {
             if let existing = nameIDs[name] { return existing }
@@ -253,21 +249,23 @@ final class TestRunnerGenerator {
             return assigned
         }
         for inherited in result {
-            input.append(UInt64(Int32(inherited.id.rawValue)))
-            input.append(nameID(of: inherited.declaration.name))
-            input.append(inherited.declaration.modifiers.contains(.private) ? 1 : 0)
-            input.append(mask(of: inherited.tags))
+            words.append(UInt64(Int32(inherited.id.rawValue)))
+            words.append(nameID(of: inherited.declaration.name))
+            words.append(inherited.declaration.modifiers.contains(.private) ? 1 : 0)
+            words.append(mask(of: inherited.tags))
         }
-        input.append(nameID(of: method.declaration.name))
-        input.append(method.declaration.modifiers.contains(.override) ? 1 : 0)
-        input.append(method.declaration.valueParams.isEmpty ? 1 : 0)
-        input.append(method.declaration.receiverType == nil ? 1 : 0)
-        input.append(method.declaration.contextReceivers.isEmpty ? 1 : 0)
-        input.append(mask(of: method.tags))
-        input.append(testBit)
-        input.append(ignoreBit)
-        input.append(lifecycleMask)
-        let outcome = requireLeanResult(LeanParser.testInheritance(input))
+        let outcome = requireLeanResult(LeanParser.testInheritance(TestInheritanceInput(
+            methods: words,
+            declNameId: nameID(of: method.declaration.name),
+            declOverride: method.declaration.modifiers.contains(.override),
+            declParamsEmpty: method.declaration.valueParams.isEmpty,
+            declReceiverNil: method.declaration.receiverType == nil,
+            declContextEmpty: method.declaration.contextReceivers.isEmpty,
+            declTags: mask(of: method.tags),
+            testBit: testBit,
+            ignoreBit: ignoreBit,
+            lifecycleMask: lifecycleMask
+        )))
         guard let scanOutcome = outcome else {
             preconditionFailure("Lean test inheritance returned no outcome")
         }
@@ -346,8 +344,7 @@ final class TestRunnerGenerator {
     private func addCase(_ test: Method, suite: Suite?, before: [Method], after: [Method], name: String, ignored: Bool, file: FileID) {
         let suffix = "\(suite?.id.rawValue ?? -1)_\(test.id.rawValue)".replacingOccurrences(of: "-", with: "n")
         let wrapper = Self.prefix + "case_" + suffix
-        let package = context.ast?.file(for: file)?.packageFQName.map(context.interner.resolve).map(identifier).joined(separator: ".") ?? ""
-        cases.append(Case(name: name, wrapper: package.isEmpty ? wrapper : package + "." + wrapper,
+        cases.append(Case(name: name, wrapper: qualify(wrapper, in: file),
                           file: file, offset: test.declaration.range.start.offset, ignored: ignored,
                           suiteKey: key(suite: suite, file: file)))
         if ignored { return }
@@ -428,8 +425,7 @@ final class TestRunnerGenerator {
                 calls = receiver(lexicalOwner, instantiate: false) + "." + accessObject + "." + member + "()"
             }
             fileWrappers[file, default: ""] += "\nfun \(wrapper)(): Unit {\n\(calls)\n}\n"
-            let package = context.ast?.file(for: file)?.packageFQName.map(context.interner.resolve).map(identifier).joined(separator: ".") ?? ""
-            return package.isEmpty ? wrapper : package + "." + wrapper
+            return qualify(wrapper, in: file)
         }
         suitePhases[group] = (phase("BeforeClass", phases.before), phase("AfterClass", phases.after))
         if let lexicalOwner, !accessMethods.isEmpty {
@@ -532,9 +528,14 @@ final class TestRunnerGenerator {
         """
     }
 
-    private func qualifiedName(_ symbol: SymbolID, quoted: Bool = false) -> String {
+    private func qualify(_ name: String, in file: FileID) -> String {
+        let package = context.ast?.file(for: file)?.packageFQName.map(context.interner.resolve).map(identifier).joined(separator: ".") ?? ""
+        return package.isEmpty ? name : package + "." + name
+    }
+
+    private func qualifiedName(_ symbol: SymbolID) -> String {
         let components = context.sema?.symbols.symbol(symbol)?.fqName.map(context.interner.resolve) ?? []
-        return components.map { quoted ? identifier($0) : $0 }.joined(separator: ".")
+        return components.joined(separator: ".")
     }
 
     private func identifier(_ name: String) -> String { "`" + name + "`" }

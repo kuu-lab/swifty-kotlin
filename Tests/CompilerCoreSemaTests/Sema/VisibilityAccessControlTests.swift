@@ -566,6 +566,18 @@ struct VisibilityAccessControlTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let operatorSymbol = try #require(ctx.symbol("X.plusAssign"))
+        let assignments = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            if case .memberCompoundAssign = ast.arena.expr(id) { return id }
+            return nil
+        }
+        #expect(assignments.count == 2)
+        for id in assignments {
+            #expect(sema.bindings.callBinding(for: id)?.chosenCallee == operatorSymbol)
+        }
     }
 
 }

@@ -100,11 +100,16 @@ struct DelegateFactoryCandidateTiersTests {
         object ConstructorHost {
             val Long.answer: String by Delegate()
         }
+
+        fun <E, R> omittedFactory(unused: Int = 0, vararg rest: Int): Delegate<E, R> = Delegate()
+        object DefaultVarargHost {
+            val Long.answer: String by omittedFactory()
+        }
         """, includeStdlib: false)
 
         let sema = try #require(ctx.sema)
         let delegate = try #require(sema.symbols.lookup(fqName: ["probe", "Delegate"].map(ctx.interner.intern)))
-        for host in ["Host", "ReceiverHost", "ExplicitHost", "ConstructorHost"] {
+        for host in ["Host", "ReceiverHost", "ExplicitHost", "ConstructorHost", "DefaultVarargHost"] {
             let property = try #require(sema.symbols.lookup(fqName: ["probe", host, "answer"].map(ctx.interner.intern)))
             let delegateTypeSymbol = SymbolID(rawValue: -(property.rawValue + 50000))
             let delegateType = try #require(sema.symbols.propertyType(for: delegateTypeSymbol))
@@ -140,18 +145,30 @@ struct DelegateReceiverProjectionTests {
             fun <H, V> source(value: V): Source<H, V> = Source(value)
 
             var String.answer: Int by source(42)
+            var Long.second: Int by source(43)
             """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: ["projection", "answer"].map(ctx.interner.intern)))
         let provider = try #require(sema.symbols.lookup(fqName: ["projection", "Provider"].map(ctx.interner.intern)))
         let delegate = try #require(sema.symbols.lookup(fqName: ["projection", "Delegate"].map(ctx.interner.intern)))
-        let provideDelegate = try #require(sema.symbols.delegateProvideDelegateSymbol(for: property))
-        let getValue = try #require(sema.symbols.delegateGetValueSymbol(for: property))
-        let setValue = try #require(sema.symbols.delegateSetValueSymbol(for: property))
-        #expect(sema.symbols.parentSymbol(for: provideDelegate) == provider)
-        #expect(sema.symbols.parentSymbol(for: getValue) == delegate)
-        #expect(sema.symbols.parentSymbol(for: setValue) == delegate)
-        #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+        for name in ["answer", "second"] {
+            let property = try #require(sema.symbols.lookup(fqName: ["projection", name].map(ctx.interner.intern)))
+            let provideDelegate = try #require(sema.symbols.delegateProvideDelegateSymbol(for: property))
+            let getValue = try #require(sema.symbols.delegateGetValueSymbol(for: property))
+            let setValue = try #require(sema.symbols.delegateSetValueSymbol(for: property))
+            #expect(sema.symbols.parentSymbol(for: provideDelegate) == provider)
+            #expect(sema.symbols.parentSymbol(for: getValue) == delegate)
+            #expect(sema.symbols.parentSymbol(for: setValue) == delegate)
+            #expect(sema.symbols.propertyType(for: property) == sema.types.intType)
+            #expect(provideDelegate == sema.symbols.lookup(
+                fqName: ["projection", "Provider", "provideDelegate"].map(ctx.interner.intern)
+            ))
+            #expect(getValue == sema.symbols.lookup(
+                fqName: ["projection", "Delegate", "getValue"].map(ctx.interner.intern)
+            ))
+            #expect(setValue == sema.symbols.lookup(
+                fqName: ["projection", "Delegate", "setValue"].map(ctx.interner.intern)
+            ))
+        }
     }
 
     @Test
@@ -164,11 +181,15 @@ struct DelegateReceiverProjectionTests {
             operator fun Delegate<String>?.getValue(host: Any?, property: Any?): String = this?.value ?: ""
 
             val answer: String by nullableDelegate()
+            val inferred by nullableDelegate()
             """, includeStdlib: false)
         let sema = try #require(ctx.sema)
-        let property = try #require(sema.symbols.lookup(fqName: ["projection", "answer"].map(ctx.interner.intern)))
         let getter = try #require(sema.symbols.lookup(fqName: ["projection", "getValue"].map(ctx.interner.intern)))
-        #expect(sema.symbols.delegateGetValueSymbol(for: property) == getter)
+        for name in ["answer", "inferred"] {
+            let property = try #require(sema.symbols.lookup(fqName: ["projection", name].map(ctx.interner.intern)))
+            #expect(sema.symbols.delegateGetValueSymbol(for: property) == getter)
+            #expect(sema.symbols.propertyType(for: property) == sema.types.stringType)
+        }
     }
 
     @Test

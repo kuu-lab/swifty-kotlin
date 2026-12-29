@@ -11,6 +11,7 @@ extension CallExpr {
                 signedIntegerLiteral: arg.signedIntegerLiteral,
                 unsignedIntegerLiteral: arg.unsignedIntegerLiteral,
                 isTrailingLambda: arg.isTrailingLambda,
+                isLambdaLiteral: arg.isLambdaLiteral,
                 isCallableReference: arg.isCallableReference,
                 bindsToLastParameter: arg.bindsToLastParameter
             )
@@ -1074,7 +1075,13 @@ extension OverloadResolver {
                 typeSystem: ctx.types,
                 blameRange: call.range
             ))
-            if signature.receiverType != nil,
+            // A nominal member's class type arguments are fixed by its
+            // receiver. For covariant classes such as List<E>, the ordinary
+            // subtype constraint only makes the receiver's E a lower bound;
+            // an incompatible method argument could then widen E to Any. Keep
+            // the receiver's concrete projection bound exact so method inputs
+            // are checked against the instantiated member signature.
+            if signature.receiverType != nil || isNominalMemberFunction(candidate, typeSystem: ctx.types),
                case let .classType(receiverOwner) = ctx.types.kind(of: receiverOwnerType),
                receiverOwner.classSymbol == owner
             {
@@ -1091,35 +1098,6 @@ extension OverloadResolver {
                     }
                     constraints.append(VariableConstraint(
                         kind: .equal, left: .variable(variable), right: .type(type), blameRange: call.range
-                    ))
-                }
-            }
-            // A nominal member's class type arguments are fixed by its
-            // receiver. For covariant classes such as List<E>, the ordinary
-            // subtype constraint only makes the receiver's E a lower bound;
-            // an incompatible method argument could then widen E to Any. Keep
-            // the receiver's concrete projection bound exact so method inputs
-            // are checked against the instantiated member signature.
-            if signature.receiverType == nil,
-               isNominalMemberFunction(candidate, typeSystem: ctx.types),
-               case let .classType(receiverOwner) = ctx.types.kind(of: receiverOwnerType),
-               receiverOwner.classSymbol == owner
-            {
-                for (parameter, argument) in zip(
-                    signature.typeParameterSymbols.prefix(signature.classTypeParameterCount),
-                    ctx.types.allTypeArguments(for: receiverOwner)
-                ) {
-                    guard let variable = typeVarBySymbol[parameter] else { continue }
-                    let type: TypeID
-                    switch argument {
-                    case let .invariant(value), let .out(value), let .in(value): type = value
-                    case .star: continue
-                    }
-                    constraints.append(VariableConstraint(
-                        kind: .equal,
-                        left: .variable(variable),
-                        right: .type(type),
-                        blameRange: call.range
                     ))
                 }
             }
@@ -1240,18 +1218,11 @@ extension OverloadResolver {
                     boundSubstitution[variable] = type
                 }
                 for literalIndex in literalIndices {
-                    let parameterType: TypeID
-                    if let parameterIndex = parameterMapping[literalIndex],
-                       signature.parameterTypes.indices.contains(parameterIndex)
-                    {
-                        parameterType = signature.parameterTypes[parameterIndex]
-                    } else if let contextIndex = contextParameterArgumentMapping[literalIndex],
-                              signature.contextParameterTypes.indices.contains(contextIndex)
-                    {
-                        parameterType = signature.contextParameterTypes[contextIndex]
-                    } else {
-                        continue
-                    }
+                    guard let parameterType = declaredParameter(
+                        forArgument: literalIndex, in: signature,
+                        parameterMapping: parameterMapping,
+                        contextParameterArgumentMapping: contextParameterArgumentMapping
+                    )?.type else { continue }
                     guard case let .typeParam(parameter) = ctx.types.kind(of: ctx.types.makeNonNullable(
                               parameterType
                           )),
@@ -1263,7 +1234,8 @@ extension OverloadResolver {
                     else { continue }
 
                     let upperBounds = inferenceUpperBounds(in: signature, at: typeParameterIndex, symbols: ctx.symbols)
-                    var integerPrimitiveBounds: [TypeID] = []
+                    var firstIntegerBound: TypeID? = nil
+                    var hasDistinctIntegerBound = false
                     for upperBound in upperBounds {
                         let substitutedBound = ctx.types.makeNonNullable(ctx.types.substituteTypeParameters(
                             in: upperBound,
@@ -1275,14 +1247,18 @@ extension OverloadResolver {
                         }
                         switch primitive {
                         case .byte, .short, .int, .long, .ubyte, .ushort, .uint, .ulong:
-                            if !integerPrimitiveBounds.contains(substitutedBound) {
-                                integerPrimitiveBounds.append(substitutedBound)
+                            if let firstIntegerBound {
+                                if firstIntegerBound != substitutedBound {
+                                    hasDistinctIntegerBound = true
+                                }
+                            } else {
+                                firstIntegerBound = substitutedBound
                             }
                         default:
                             continue
                         }
                     }
-                    if integerPrimitiveBounds.count == 1, let bound = integerPrimitiveBounds.first {
+                    if !hasDistinctIntegerBound, let bound = firstIntegerBound {
                         literalTypeSubstitution[variable] = bound
                     }
                 }
@@ -1513,17 +1489,35 @@ extension OverloadResolver {
             }
         }
 
+        func addReturnTypeHint(_ returnType: TypeID, _ expected: TypeID) -> Bool {
+            let returnDecomposed = decomposeSubtypeConstraint(
+                subtype: returnType,
+                supertype: expected,
+                typeVarBySymbol: typeVarBySymbol,
+                typeSystem: ctx.types,
+                blameRange: call.range,
+                rigidSupertypeTypeParameters: expectedRigidTypeParameters
+            )
+            constraints.append(contentsOf: returnDecomposed)
+            inputConstraints.append(contentsOf: returnDecomposed)
+            return !returnDecomposed.isEmpty
+        }
+
+        func methodTypeVariableMap() -> [SymbolID: TypeVarID] {
+            let methodTypeParameters = signature.typeParameterSymbols.dropFirst(
+                signature.classTypeParameterCount
+            )
+            return typeVarBySymbol.filter { symbol, _ in
+                methodTypeParameters.contains(symbol)
+            }
+        }
+
         let constraintsBeforeExpectedTypeHint = constraints
         let inputsBeforeExpectedTypeHint = inputConstraints
         var hasElvisLhsHintConstraints = false
         if let expectedType, expectedType != ctx.types.unitType {
             if call.elvisLhsExpectedTypeHint {
-                let methodTypeParameters = signature.typeParameterSymbols.dropFirst(
-                    signature.classTypeParameterCount
-                )
-                let methodTypeVarBySymbol = typeVarBySymbol.filter { symbol, _ in
-                    methodTypeParameters.contains(symbol)
-                }
+                let methodTypeVarBySymbol = methodTypeVariableMap()
                 if containsTypeVariable(
                     signature.returnType,
                     typeVarBySymbol: methodTypeVarBySymbol,
@@ -1541,17 +1535,7 @@ extension OverloadResolver {
                         ctx.types.definitelyNonNullForm(of: signature.returnType)
                     }
                     let expectedTypeHint = ctx.types.makeNonNullable(expectedType)
-                    let returnDecomposed = decomposeSubtypeConstraint(
-                        subtype: returnTypeHint,
-                        supertype: expectedTypeHint,
-                        typeVarBySymbol: typeVarBySymbol,
-                        typeSystem: ctx.types,
-                        blameRange: call.range,
-                        rigidSupertypeTypeParameters: expectedRigidTypeParameters
-                    )
-                    constraints.append(contentsOf: returnDecomposed)
-                    inputConstraints.append(contentsOf: returnDecomposed)
-                    hasElvisLhsHintConstraints = !returnDecomposed.isEmpty
+                    hasElvisLhsHintConstraints = addReturnTypeHint(returnTypeHint, expectedTypeHint)
                 }
             } else if hasInferredNonNullBoundedReturnParameter() {
                 // A non-null upper bound lets a call infer from the non-null
@@ -1559,31 +1543,13 @@ extension OverloadResolver {
                 // declared upper-bound check after inference.
                 let returnTypeHint = ctx.types.makeNonNullable(signature.returnType)
                 let expectedTypeHint = ctx.types.makeNonNullable(expectedType)
-                let returnDecomposed = decomposeSubtypeConstraint(
-                    subtype: returnTypeHint,
-                    supertype: expectedTypeHint,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: ctx.types,
-                    blameRange: call.range,
-                    rigidSupertypeTypeParameters: expectedRigidTypeParameters
-                )
-                constraints.append(contentsOf: returnDecomposed)
-                inputConstraints.append(contentsOf: returnDecomposed)
+                _ = addReturnTypeHint(returnTypeHint, expectedTypeHint)
             } else if containsTypeVariable(
                 signature.returnType,
                 typeVarBySymbol: typeVarBySymbol,
                 typeSystem: ctx.types
             ) {
-                let returnDecomposed = decomposeSubtypeConstraint(
-                    subtype: signature.returnType,
-                    supertype: expectedType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: ctx.types,
-                    blameRange: call.range,
-                    rigidSupertypeTypeParameters: expectedRigidTypeParameters
-                )
-                constraints.append(contentsOf: returnDecomposed)
-                inputConstraints.append(contentsOf: returnDecomposed)
+                _ = addReturnTypeHint(signature.returnType, expectedType)
             }
             // kotlinc only feeds the expected type into a call's inference
             // variables; when the return type is already fully concrete the
@@ -1597,12 +1563,7 @@ extension OverloadResolver {
         let constraintsBeforeElvisRhsHint = constraints
         var elvisRhsHintConstraints: [VariableConstraint] = []
         if let expectedTypeHint = call.elvisRhsCallResultTypeHint {
-            let methodTypeParameters = signature.typeParameterSymbols.dropFirst(
-                signature.classTypeParameterCount
-            )
-            let methodTypeVarBySymbol = typeVarBySymbol.filter { symbol, _ in
-                methodTypeParameters.contains(symbol)
-            }
+            let methodTypeVarBySymbol = methodTypeVariableMap()
             if containsTypeVariable(
                 signature.returnType,
                 typeVarBySymbol: methodTypeVarBySymbol,
@@ -1660,6 +1621,12 @@ extension OverloadResolver {
             solver: solver,
             typeSystem: ctx.types
         )
+        func retryWithoutExpectedTypeHint() -> ConstraintSolveResult {
+            constraints = constraintsBeforeExpectedTypeHint
+            inputConstraints = inputsBeforeExpectedTypeHint
+            return solveConstraints(constraints, solver: solver, typeSystem: ctx.types)
+        }
+
         if !elvisRhsHintConstraints.isEmpty {
             switch solveResult {
             case .success:
@@ -1685,13 +1652,7 @@ extension OverloadResolver {
                 // cannot invalidate a type argument already determined by the
                 // call's nullable inputs; the enclosing expression is checked
                 // against its expected type separately.
-                constraints = constraintsBeforeExpectedTypeHint
-                inputConstraints = inputsBeforeExpectedTypeHint
-                solveResult = solveConstraints(
-                    constraints,
-                    solver: solver,
-                    typeSystem: ctx.types
-                )
+                solveResult = retryWithoutExpectedTypeHint()
             }
         }
         switch solveResult {
@@ -1712,13 +1673,7 @@ extension OverloadResolver {
                 // keeps `fun f(): Int = q.peekLast()` on the SEMA-0469
                 // return-mismatch path instead of surfacing a generic
                 // TYPE-0001 constraint failure at the call (KUU-4478).
-                constraints = constraintsBeforeExpectedTypeHint
-                inputConstraints = inputsBeforeExpectedTypeHint
-                solveResult = solveConstraints(
-                    constraints,
-                    solver: solver,
-                    typeSystem: ctx.types
-                )
+                solveResult = retryWithoutExpectedTypeHint()
             }
         case .rejected:
             break
@@ -1820,48 +1775,36 @@ extension OverloadResolver {
             var trialSubstitution = substitution
             trialSubstitution[typeVar] = nonNullSolved
 
-            var verified = true
-            for constraint in constraints where constraint.left == .variable(typeVar)
-                || constraint.right == .variable(typeVar)
-            {
-                func resolveOperand(_ operand: ConstraintOperand) -> TypeID? {
-                    switch operand {
-                    case let .type(type): return type
-                    case let .variable(variable): return trialSubstitution[variable]
-                    }
+            func resolveOperand(_ operand: ConstraintOperand) -> TypeID? {
+                switch operand {
+                case let .type(type): return type
+                case let .variable(variable): return trialSubstitution[variable]
+                }
+            }
+            let constraintsHold = constraints.allSatisfy { constraint in
+                guard constraint.left == .variable(typeVar) || constraint.right == .variable(typeVar) else {
+                    return true
                 }
                 guard let left = resolveOperand(constraint.left),
                       let right = resolveOperand(constraint.right)
                 else {
-                    verified = false
-                    break
+                    return false
                 }
-                let satisfied = constraint.kind.isSatisfied(
+                return constraint.kind.isSatisfied(
                     left: left,
                     right: right,
                     typeSystem: ctx.types
                 )
-                if !satisfied {
-                    verified = false
-                    break
-                }
             }
-            guard verified else { continue }
-
-            for bound in upperBounds {
+            guard constraintsHold, upperBounds.allSatisfy({ bound in
                 let substitutedBound = ctx.types.substituteTypeParameters(
                     in: bound,
                     substitution: trialSubstitution,
                     typeVarBySymbol: typeVarBySymbol
                 )
-                if !ctx.types.isSubtype(nonNullSolved, substitutedBound) {
-                    verified = false
-                    break
-                }
-            }
-            if verified {
-                substitution[typeVar] = nonNullSolved
-            }
+                return ctx.types.isSubtype(nonNullSolved, substitutedBound)
+            }) else { continue }
+            substitution[typeVar] = nonNullSolved
         }
 
         guard satisfiesOnlyInputTypes(
@@ -1931,18 +1874,11 @@ extension OverloadResolver {
         }
 
         let instantiatedParameterTypes: [TypeID] = call.args.indices.compactMap { argIndex in
-            let parameterType: TypeID
-            if let paramIndex = parameterMapping[argIndex],
-               signature.parameterTypes.indices.contains(paramIndex)
-            {
-                parameterType = signature.parameterTypes[paramIndex]
-            } else if let contextIndex = contextParameterArgumentMapping[argIndex],
-                      signature.contextParameterTypes.indices.contains(contextIndex)
-            {
-                parameterType = signature.contextParameterTypes[contextIndex]
-            } else {
-                return nil
-            }
+            guard let parameterType = self.declaredParameter(
+                forArgument: argIndex, in: signature,
+                parameterMapping: parameterMapping,
+                contextParameterArgumentMapping: contextParameterArgumentMapping
+            )?.type else { return nil }
             return ctx.types.substituteTypeParameters(
                 in: parameterType,
                 substitution: substitution,
@@ -2363,6 +2299,25 @@ extension OverloadResolver {
         })
     }
 
+    private func declaredParameter(
+        forArgument index: Int,
+        in signature: FunctionSignature,
+        parameterMapping: [Int: Int],
+        contextParameterArgumentMapping: [Int: Int]
+    ) -> (type: TypeID, valueParameterIndex: Int?)? {
+        if let parameterIndex = parameterMapping[index],
+           signature.parameterTypes.indices.contains(parameterIndex)
+        {
+            return (signature.parameterTypes[parameterIndex], parameterIndex)
+        }
+        if let contextIndex = contextParameterArgumentMapping[index],
+           signature.contextParameterTypes.indices.contains(contextIndex)
+        {
+            return (signature.contextParameterTypes[contextIndex], nil)
+        }
+        return nil
+    }
+
     private func appendArgumentConstraints(
         to constraints: inout [VariableConstraint],
         call: CallExpr,
@@ -2403,25 +2358,20 @@ extension OverloadResolver {
             }
             return symbols
         }
-        var processedAll = true
         for argIndex in call.args.indices {
             if ignoredIntegerLiteralArgumentIndices.contains(argIndex) { continue }
             let paramType: TypeID
             let isVarargParameter: Bool
-            if let paramIndex = parameterMapping[argIndex],
-               signature.parameterTypes.indices.contains(paramIndex)
-            {
-                paramType = signature.parameterTypes[paramIndex]
-                isVarargParameter = isVararg[paramIndex]
-            } else if let contextIndex = contextParameterArgumentMapping[argIndex],
-                      signature.contextParameterTypes.indices.contains(contextIndex)
-            {
-                paramType = signature.contextParameterTypes[contextIndex]
-                isVarargParameter = false
+            if let parameter = declaredParameter(
+                forArgument: argIndex, in: signature,
+                parameterMapping: parameterMapping,
+                contextParameterArgumentMapping: contextParameterArgumentMapping
+            ) {
+                paramType = parameter.type
+                isVarargParameter = parameter.valueParameterIndex.map { isVararg[$0] } ?? false
             } else {
                 constraints.removeAll(keepingCapacity: false)
-                processedAll = false
-                break
+                return false
             }
             let arg = call.args[argIndex]
             // Explicit bindings and concrete non-literal inputs supply the
@@ -2460,8 +2410,12 @@ extension OverloadResolver {
                 argType = converted
             }
 
-            if arg.label != nil, isVarargParameter {
-                // A named vararg argument supplies the whole array, even without `*`.
+            // A named vararg supplies the whole array even without '*'.
+            // An unnamed spread also supplies an array, but retains error recovery.
+            if isVarargParameter, arg.label != nil || arg.isSpread {
+                if arg.label == nil, argType == typeSystem.errorType {
+                    continue
+                }
                 guard let elementType = varargArrayArgumentElementType(
                     argType, parameterType: paramType, sema: sema
                 ) else {
@@ -2477,32 +2431,6 @@ extension OverloadResolver {
                         of: elementType, against: paramType, argument: arg
                     )
                 ).map { $0.withOrigin(.callArgument) })
-                continue
-            }
-            // A spread argument supplies an array, so reject candidate types
-            // whose array element type cannot be recovered.
-            if arg.isSpread, isVarargParameter {
-                // Preserve error recovery for a spread expression that already
-                // has a root diagnostic; it has no meaningful type to check.
-                if argType == typeSystem.errorType {
-                    continue
-                }
-                guard let elementType = varargArrayArgumentElementType(
-                    argType, parameterType: paramType, sema: sema
-                ) else {
-                    return false
-                }
-                let decomposed = decomposeSubtypeConstraint(
-                    subtype: elementType,
-                    supertype: paramType,
-                    typeVarBySymbol: typeVarBySymbol,
-                    typeSystem: typeSystem,
-                    blameRange: call.range,
-                    rigidSubtypeTypeParameters: rigidSubtypeTypeParameters(
-                        of: elementType, against: paramType, argument: arg
-                    )
-                )
-                constraints.append(contentsOf: decomposed.map { $0.withOrigin(.callArgument) })
                 continue
             }
 
@@ -2584,9 +2512,6 @@ extension OverloadResolver {
                 }
                 return constraint
             })
-        }
-        if !processedAll {
-            return !(constraints.isEmpty && !call.args.isEmpty)
         }
         return true
     }
@@ -3090,7 +3015,7 @@ extension OverloadResolver {
         private func isNaturallySatisfied(_ candidate: ViableCandidate) -> Bool {
             call.args.indices.allSatisfy { argIndex in
                 guard let parameterIndex = candidate.parameterMapping[argIndex],
-                      candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
+                      candidate.instantiatedParameterTypes.indices.contains(argIndex),
                       candidate.signature.valueParameterIsVararg.indices.contains(parameterIndex),
                       !candidate.signature.valueParameterIsVararg[parameterIndex]
                 else {
@@ -3098,7 +3023,7 @@ extension OverloadResolver {
                 }
                 let argumentType = call.args[argIndex].type
                 return argumentType == typeSystem.errorType
-                    || typeSystem.isSubtype(argumentType, candidate.instantiatedParameterTypes[parameterIndex])
+                    || typeSystem.isSubtype(argumentType, candidate.instantiatedParameterTypes[argIndex])
             }
         }
     }
@@ -3373,40 +3298,7 @@ extension OverloadResolver {
         if let receiver = signature.receiverType {
             typesToCheck.append(receiver)
         }
-        return typesToCheck.contains { typeContainsTypeParameter($0, typeSystem: typeSystem) }
-    }
-
-    private func typeContainsTypeParameter(
-        _ type: TypeID,
-        typeSystem: TypeSystem
-    ) -> Bool {
-        switch typeSystem.kind(of: type) {
-        case .typeParam:
-            return true
-        case let .classType(classType):
-            for arg in typeSystem.allTypeArguments(for: classType) {
-                let argType: TypeID? = switch arg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: nil
-                }
-                if let argType, typeContainsTypeParameter(argType, typeSystem: typeSystem) {
-                    return true
-                }
-            }
-            return false
-        case let .functionType(functionType):
-            let allTypes = functionType.contextReceivers
-                + (functionType.receiver.map { [$0] } ?? [])
-                + functionType.params
-                + [functionType.returnType]
-            return allTypes.contains { typeContainsTypeParameter($0, typeSystem: typeSystem) }
-        case let .kClassType(kClassType):
-            return typeContainsTypeParameter(kClassType.argument, typeSystem: typeSystem)
-        case let .intersection(parts):
-            return parts.contains { typeContainsTypeParameter($0, typeSystem: typeSystem) }
-        default:
-            return false
-        }
+        return typesToCheck.contains { typeSystem.typeContainsAnyTypeParamIncludingCaptured($0) }
     }
 
     private func isMoreSpecific(

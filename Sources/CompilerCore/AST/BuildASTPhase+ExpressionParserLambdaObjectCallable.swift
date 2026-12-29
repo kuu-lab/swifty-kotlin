@@ -60,9 +60,7 @@ extension BuildASTPhase.ExpressionParser {
         guard let objectToken = consume() else {
             return nil
         }
-        var superTypes: [TypeRefID] = []
         var superTypeEntries: [SuperTypeEntry] = []
-        var superTypeConstructorArgs: [CallArgument] = []
         var end = objectToken.range.end
         var bodyTokens: [Token] = []
 
@@ -113,8 +111,7 @@ extension BuildASTPhase.ExpressionParser {
                     from: entryStart,
                     mode: .anonymousObject,
                     diagnostics: diagnostics,
-                    delegateMarker: delegateMarker,
-                    stopAfterFirstEntry: true
+                    delegateMarker: delegateMarker
                 ), let scannedEntry = scan.entries.first,
                     scannedEntry.range.lowerBound == entryStart
                 else {
@@ -157,10 +154,6 @@ extension BuildASTPhase.ExpressionParser {
                     }
                 }
 
-                superTypes.append(superType)
-                if !constructorArgs.isEmpty {
-                    superTypeConstructorArgs = constructorArgs
-                }
                 superTypeEntries.append(SuperTypeEntry(
                     typeRef: superType,
                     delegateExpression: delegateExpression,
@@ -186,6 +179,8 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         let range = SourceRange(start: objectToken.range.start, end: end)
+        let superTypes = superTypeEntries.map(\.typeRef)
+        let superTypeConstructorArgs = superTypeEntries.last { !$0.constructorArgs.isEmpty }?.constructorArgs ?? []
         let declID = parseObjectLiteralDecl(
             superTypes: superTypes,
             superTypeEntries: superTypeEntries,
@@ -278,10 +273,10 @@ extension BuildASTPhase.ExpressionParser {
     struct LambdaParam {
         let name: InternedString
         let typeRef: TypeRefID?
-        let destructuringNames: [InternedString?]?
-        let destructuringProperties: [InternedString?]?
-        let destructuringMutableFlags: [Bool]?
-        let destructuringSyntax: ForDestructuringSyntax?
+        let destructuring: (
+            names: [InternedString?], properties: [InternedString?],
+            mutableFlags: [Bool], syntax: ForDestructuringSyntax
+        )?
     }
 
     private func parseLambdaParams(
@@ -311,10 +306,7 @@ extension BuildASTPhase.ExpressionParser {
                 params.append(LambdaParam(
                     name: parameterName,
                     typeRef: parseLambdaParamTypeAnnotation(in: segment, after: closeIndex),
-                    destructuringNames: destructuring.names,
-                    destructuringProperties: destructuring.properties,
-                    destructuringMutableFlags: destructuring.mutableFlags,
-                    destructuringSyntax: destructuring.syntax
+                    destructuring: destructuring
                 ))
                 continue
             }
@@ -326,10 +318,7 @@ extension BuildASTPhase.ExpressionParser {
             params.append(LambdaParam(
                 name: name,
                 typeRef: parseLambdaParamTypeAnnotation(in: segment, after: nameIndex),
-                destructuringNames: nil,
-                destructuringProperties: nil,
-                destructuringMutableFlags: nil,
-                destructuringSyntax: nil
+                destructuring: nil
             ))
         }
         return params
@@ -395,19 +384,16 @@ extension BuildASTPhase.ExpressionParser {
         range: SourceRange
     ) -> ExprID {
         let declarations = params.compactMap { param -> ExprID? in
-            guard let names = param.destructuringNames,
-                  let syntax = param.destructuringSyntax
-            else { return nil }
+            guard let destructuring = param.destructuring else { return nil }
             let initializer = astArena.appendExpr(.nameRef(param.name, range))
             let declaration = astArena.appendExpr(.destructuringDecl(
-                names: names, isMutable: false, initializer: initializer, range: range
+                names: destructuring.names, isMutable: false, initializer: initializer, range: range
             ))
             astArena.setDestructuringDeclLayout(
                 DestructuringDeclLayout(
-                    syntax: syntax,
-                    properties: param.destructuringProperties
-                        ?? Array(repeating: nil, count: names.count),
-                    mutableFlags: param.destructuringMutableFlags ?? []
+                    syntax: destructuring.syntax,
+                    properties: destructuring.properties,
+                    mutableFlags: destructuring.mutableFlags
                 ),
                 for: declaration
             )
@@ -430,7 +416,13 @@ extension BuildASTPhase.ExpressionParser {
         guard let segments = LeanParser.lambdaParameterRanges(
             in: params, preservingEmptyRanges: true, diagnostics: diagnostics
         ) else { return false }
-        for range in segments {
+        for (offset, range) in segments.enumerated() {
+            if offset > 0, offset == segments.count - 1,
+               range.isEmpty, range.lowerBound == params.count,
+               params.last?.kind == .symbol(.comma)
+            {
+                continue
+            }
             guard isWellFormedLambdaParamSegment(params[range]) else {
                 return false
             }
@@ -441,6 +433,44 @@ extension BuildASTPhase.ExpressionParser {
     private func leanLambdaParamSegmentCheck(_ segment: ArraySlice<Token>) -> Bool? {
         let tokens = Array(segment)
         guard !tokens.isEmpty else { return false }
+        let (words, annotationEnds) = lambdaScanInput(tokens)
+        guard let scan = LeanParser.lambdaParamSegmentScan(tokenWords: words, annotationEnds: annotationEnds) else {
+            return nil
+        }
+        guard scan.structuralValid else { return false }
+        for range in scan.typeRanges {
+            guard range.start < range.end, range.end <= tokens.count else { return nil }
+            let typeTokens = Array(tokens[range.start ..< range.end])
+            guard isCompleteLambdaParameterType(typeTokens) else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func leanDestructuringScan(_ inner: ArraySlice<Token>) -> LeanParser.LambdaDestructuringScan? {
+        let tokens = Array(inner)
+        guard !tokens.isEmpty else { return nil }
+        let (words, annotationEnds) = lambdaScanInput(tokens)
+        let rowWidth = tokens.count + 1
+        var typeBits = [UInt64](repeating: 0, count: tokens.count * rowWidth)
+        let typeEnds = (0 ... tokens.count).filter { end in
+            end == tokens.count || tokens[end].kind == .symbol(.comma) || tokens[end].kind == .symbol(.assign)
+        }
+        for start in 1 ..< tokens.count where tokens[start - 1].kind == .symbol(.colon) {
+            for end in typeEnds where start < end {
+                let typeTokens = Array(tokens[start ..< end])
+                if isCompleteLambdaParameterType(typeTokens) {
+                    typeBits[start * rowWidth + end] = 1
+                }
+            }
+        }
+        return LeanParser.lambdaDestructuringScan(
+            tokenWords: words, annotationEnds: annotationEnds, typeBits: typeBits
+        )
+    }
+
+    private func lambdaScanInput(_ tokens: [Token]) -> (words: [UInt64], annotationEnds: [UInt64]) {
         var words: [UInt64] = []
         var annotationEnds: [UInt64] = []
         for (index, token) in tokens.enumerated() {
@@ -455,97 +485,21 @@ extension BuildASTPhase.ExpressionParser {
                 annotationEnds.append(0)
             }
         }
-        guard let scan = LeanParser.lambdaParamSegmentScan(tokenWords: words, annotationEnds: annotationEnds) else {
-            return nil
-        }
-        guard scan.structuralValid else { return false }
-        for range in scan.typeRanges {
-            guard range.start < range.end, range.end <= tokens.count else { return nil }
-            let typeTokens = Array(tokens[range.start ..< range.end])
-            var options = TypeRefParserCore.Options.expressionInline
-            options.allowFunctionType = true
-            guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                typeTokens[...],
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: nil,
-                recursionDepth: recursionDepth
-            ), parsed.consumed == typeTokens.count else {
-                return false
-            }
-        }
-        return true
+        return (words, annotationEnds)
     }
 
-    private func leanDestructuringScan(_ inner: ArraySlice<Token>) -> LeanParser.LambdaDestructuringScan? {
-        let tokens = Array(inner)
-        guard !tokens.isEmpty else { return nil }
-        var words: [UInt64] = []
-        var annotationEnds: [UInt64] = []
-        for (index, token) in tokens.enumerated() {
-            var word = lambdaDestructuringClassCode(of: token.kind)
-            if tokenText(token) != nil {
-                word |= 1 << 5
-            }
-            words.append(word)
-            if token.kind == .symbol(.at),
-               let annotation = AnnotationParsingSupport.parseAnnotation(
-                   from: tokens, start: index, interner: interner, allowUseSiteTarget: true
-               )
-            {
-                annotationEnds.append(UInt64(annotation.nextIndex + 1))
-            } else {
-                annotationEnds.append(0)
-            }
-        }
-        let rowWidth = tokens.count + 1
-        var typeBits = [UInt64](repeating: 0, count: tokens.count * rowWidth)
-        let typeEnds = (0 ... tokens.count).filter { end in
-            end == tokens.count || tokens[end].kind == .symbol(.comma) || tokens[end].kind == .symbol(.assign)
-        }
-        for start in 1 ..< tokens.count where tokens[start - 1].kind == .symbol(.colon) {
-            for end in typeEnds where start < end {
-                let typeTokens = Array(tokens[start ..< end])
-                var options = TypeRefParserCore.Options.expressionInline
-                options.allowFunctionType = true
-                if let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                    typeTokens[...],
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
-                    diagnostics: nil,
-                    recursionDepth: recursionDepth
-                ), parsed.consumed == typeTokens.count {
-                    typeBits[start * rowWidth + end] = 1
-                }
-            }
-        }
-        return LeanParser.lambdaDestructuringScan(
-            tokenWords: words, annotationEnds: annotationEnds, typeBits: typeBits
-        )
-    }
-
-    private func lambdaDestructuringClassCode(of kind: TokenKind) -> UInt64 {
-        switch kind {
-        case .symbol(.comma): return 0
-        case .symbol(.assign): return 1
-        case .keyword(.val): return 2
-        case .keyword(.var): return 3
-        case .symbol(.lParen): return 4
-        case .symbol(.rParen): return 5
-        case .symbol(.lBracket): return 6
-        case .symbol(.rBracket): return 7
-        case .symbol(.lBrace): return 8
-        case .symbol(.rBrace): return 9
-        case .symbol(.lessThan): return 10
-        case .symbol(.greaterThan): return 11
-        case .symbol(.at): return 12
-        case .symbol(.colon): return 13
-        case .templateExprStart: return 14
-        case .templateExprEnd: return 15
-        default: return 16
-        }
+    private func isCompleteLambdaParameterType(_ tokens: [Token]) -> Bool {
+        var options = TypeRefParserCore.Options.expressionInline
+        options.allowFunctionType = true
+        guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
+            tokens[...],
+            interner: interner,
+            astArena: astArena,
+            options: options,
+            diagnostics: nil,
+            recursionDepth: recursionDepth
+        ) else { return false }
+        return parsed.consumed == tokens.count
     }
 
     private func lambdaParameterWord(_ token: Token) -> UInt64 {

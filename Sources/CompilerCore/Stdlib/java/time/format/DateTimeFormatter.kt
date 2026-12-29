@@ -33,7 +33,7 @@ public class DateTimeFormatter private constructor(
         2 -> value.toLocalTime().toString()
         3 -> value.toLocalDateTime().toString()
         4 -> value.toInstant().toString()
-        5 -> value.toString()
+        5 -> formatIsoOffsetDateTime(value.toLocalDate(), value.toLocalTime(), value.offset)
         6 -> value.toLocalDate().toString() + value.offset.toString()
         7 -> value.toLocalTime().toString() + value.offset.toString()
         8 -> javaTimeBasicIsoDate(value.toLocalDate(), value.offset)
@@ -41,13 +41,29 @@ public class DateTimeFormatter private constructor(
     }
 
     public fun format(value: ZonedDateTime): String = when (isoKind) {
+        4 -> value.toInstant().toString()
         8 -> javaTimeBasicIsoDate(value.toLocalDate(), value.offset)
+        5 -> formatIsoOffsetDateTime(value.toLocalDate(), value.toLocalTime(), value.offset)
         else -> formatPattern(value.toLocalDate(), value.toLocalTime(), value.offset)
     }
 
     public fun format(value: Instant): String {
         if (isoKind != 4) throw DateTimeException("Unable to format Instant with this formatter")
         return value.toString()
+    }
+
+    private fun formatIsoOffsetDateTime(date: LocalDate, time: LocalTime, offset: ZoneOffset): String {
+        val timeText = time.toString()
+        val isoTime = if (time.nano != 0) {
+            var end = timeText.length
+            while (timeText[end - 1] == '0') end -= 1
+            timeText.substring(0, end)
+        } else if (time.second == 0) {
+            timeText + ":00"
+        } else {
+            timeText
+        }
+        return date.toString() + "T" + isoTime + offset.toString()
     }
 
     private fun formatPattern(date: LocalDate?, time: LocalTime?, offset: ZoneOffset?): String {
@@ -130,14 +146,15 @@ public class DateTimeFormatter private constructor(
 
 private fun javaTimeFormatOffsetX(offset: ZoneOffset, symbol: Char, count: Int): String {
     val total = offset.totalSeconds
-    if (total == 0 && symbol == 'X') return "Z"
+    val truncatedZero = count >= 1 && count <= 3 && total > -60 && total < 60
+    if ((total == 0 || truncatedZero) && symbol == 'X') return "Z"
     val absolute = if (total < 0) -total else total
     val hours = absolute / 3_600
     val minutes = (absolute / 60) % 60
     val seconds = absolute % 60
-    val sign = if (total < 0) "-" else "+"
+    val sign = if (total < 0 && !truncatedZero) "-" else "+"
     return when (count) {
-        1 -> sign + javaTimeTwoDigits(hours)
+        1 -> sign + javaTimeTwoDigits(hours) + (if (minutes != 0) javaTimeTwoDigits(minutes) else "")
         2 -> sign + javaTimeTwoDigits(hours) + javaTimeTwoDigits(minutes)
         4 -> {
             val text = sign + javaTimeTwoDigits(hours) + javaTimeTwoDigits(minutes)

@@ -22,6 +22,21 @@ struct PropertyReferenceInterfaceRegistrationLeanTests {
         let sema = try #require(ctx.sema)
         func registeredImplementations(in name: String) throws -> [KIRFunction] {
             let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
+            let tag = try #require(kirCalls(to: .tagKProperty, in: function.body, interner: ctx.interner).first)
+            try #require(tag.arguments.count == 4)
+            let allocation = try #require(kirCalls(to: .objectNew, in: function.body, interner: ctx.interner).first {
+                $0.result == tag.arguments[0]
+            })
+            try #require(allocation.arguments.count == 2)
+            // The two header words plus the bound receiver form a three-word wrapper.
+            #expect(module.arena.expr(allocation.arguments[0]) == .intLiteral(3))
+            #expect(module.arena.expr(tag.arguments[1]) == .stringLiteral(ctx.interner.intern("value")))
+            #expect(module.arena.expr(tag.arguments[3]) == .intLiteral(0))
+            #expect(allocation.index < tag.index)
+            let tagged = try #require(tag.result)
+            #expect(kirCalls(to: .callableRefSetIdentity, in: function.body, interner: ctx.interner).contains {
+                $0.index > tag.index && $0.arguments.first == tagged
+            })
             return kirCalls(to: .registerITableMethod, in: function.body, interner: ctx.interner).compactMap { call in
                 guard call.arguments.count == 4,
                       let functionExpression = call.arguments.last,
@@ -38,6 +53,15 @@ struct PropertyReferenceInterfaceRegistrationLeanTests {
                 guard let symbol = call.symbol, let implementation = module.arena.function(for: symbol),
                       case .stringStruct = sema.types.kind(of: implementation.returnType),
                       let result = call.result
+                else { return false }
+                // The typed getter implementation must retain its synthetic receiver
+                // and return the selected (direct or dispatched) value.
+                guard let receiver = implementation.params.first,
+                      case .classType = sema.types.kind(of: receiver.type),
+                      implementation.body.contains(where: { instruction in
+                          if case .returnValue = instruction { return true }
+                          return false
+                      })
                 else { return false }
                 // ABI lowering may add a unary packing conversion before the return.
                 return bridge.body.contains(.returnValue(result)) || calls.contains { conversion in
@@ -71,6 +95,36 @@ struct KClassAncestorRegistrationTests {
     private enum MetadataEvent: Equatable {
         case metadata(String)
         case sealedEdge(parent: String, child: String)
+    }
+
+    @Test
+    func ancestorWordTransportPreservesStrictFramesAndEventOrder() throws {
+        let missing = try #require(LeanParser.kclassAncestorRegistrationPlan(
+            values: [1, 1, UInt64.max, 0, 0], capacityBoost: 16
+        ))
+        #expect(missing.valid == 1 && missing.status == 1 && missing.needed == UInt64.max)
+        #expect(missing.words.isEmpty)
+        let complete = try #require(LeanParser.kclassAncestorRegistrationPlan(
+            values: [1, 0, 1, 0, 1, 1, 1, 0, 0, 0], capacityBoost: 16
+        ))
+        #expect(complete.valid == 1 && complete.status == 0 && complete.needed == 0)
+        #expect(complete.words == [1, 1, 4, 1, 5, 1, 2])
+        let malformed: [[UInt64]] = [
+            [1, 0, 1, 0], [2, 0, 1, 0, 0], [1, 2, 1, 0, 0],
+            [1, 0, 1, 2, 1, 1, 0], [1, 0, 1, 0, 0, 0],
+            [1, 0, 1, 0, 2, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0],
+            [1, 0, 1, 0, 1, 1, 2, 0, 0, 0], [1, 0, 1, 0, 1, 1, 1, 2, 0, 0],
+            [1, 0, 1, 0, 1, 1, 1, 0, 1, 2],
+            [1, 0, 1, UInt64.max, 0], [1, 0, 1, 0, UInt64.max],
+            [1, 0, 1, 0, 1, 1, 1, 0, UInt64.max, 0],
+        ]
+        for values in malformed {
+            let result = try #require(LeanParser.kclassAncestorRegistrationPlan(
+                values: values, capacityBoost: 16
+            ))
+            #expect(result.valid == 0 && result.status == 0 && result.needed == 0)
+            #expect(result.words.isEmpty)
+        }
     }
 
     private func metadataEvents(
@@ -168,6 +222,60 @@ struct KClassAncestorRegistrationTests {
     }
 
     @Test
+    func reflectionRegistrationConstantsKeepArenaTypesAndArgumentOrder() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let outer = defineFixtureClass("Outer", fixture: fixture)
+        let nested = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "Outer", "Nested"])
+        fixture.symbols.setParentSymbol(outer, for: nested)
+        let factory = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "makeAnnotation"])
+        let arena = fixture.kirArena
+        let token = arena.appendTemporary(type: fixture.types.intType)
+        var body: [KIRInstruction] = []
+        emitKClassDisplayNameRegistration(
+            symbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body
+        )
+        emitKClassCompanionAndNestedRegistration(
+            classSymbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body
+        )
+        emitKClassAnnotationRegistration(
+            objectSymbol: outer, typeTokenExpr: token, sema: fixture.sema, arena: arena,
+            interner: fixture.interner, instructions: &body,
+            annotations: [MetadataAnnotationRecord(
+                annotationFQName: "pkg.Mark", arguments: ["one", "two"], retention: .runtime, factorySymbol: factory
+            )]
+        )
+        let calls = kirCalls(in: body)
+        try #require(calls.count == 3)
+        let nestedToken = RuntimeTypeCheckToken.encode(
+            type: classType(nested, fixture: fixture), sema: fixture.sema, interner: fixture.interner
+        )
+        let expectedValues: [[KIRExprKind]] = [
+            [.stringLiteral(fixture.interner.intern("pkg.Outer"))],
+            [.intLiteral(nestedToken), .stringLiteral(fixture.interner.intern("pkg.Outer.Nested"))],
+            [.stringLiteral(fixture.interner.intern("pkg.Mark")), .stringLiteral(fixture.interner.intern("one|two")),
+             .intLiteral(2), .symbolRef(factory)],
+        ]
+        let expectedTypes = [
+            [fixture.types.intType],
+            [fixture.types.intType, fixture.types.stringType],
+            [fixture.types.stringType, fixture.types.stringType, fixture.types.intType, fixture.types.anyType],
+        ]
+        for (index, call) in calls.enumerated() {
+            #expect(call.arguments.first == token && !call.canThrow)
+            let payload = Array(call.arguments.dropFirst())
+            #expect(payload.compactMap(arena.expr) == expectedValues[index])
+            #expect(payload.compactMap(arena.exprType) == expectedTypes[index])
+            let emitted = zip(payload, expectedValues[index]).map { id, value in
+                KIRInstruction.constValue(result: id, value: value)
+            }
+            try #require(call.index >= emitted.count)
+            #expect(Array(body[(call.index - emitted.count)..<call.index]) == emitted)
+        }
+    }
+
+    @Test
     func normalClassLiteralKIRRegistersChildThenNearestAncestorOnlyOnce() {
         let fixture = makeKIRDirectLoweringFixture()
         let base = defineFixtureClass("NormalBase", fixture: fixture)
@@ -227,6 +335,42 @@ struct KClassAncestorRegistrationTests {
             .metadata("CycleRoot"),
             .sealedEdge(parent: "CycleRoot", child: "CycleLeaf"),
         ])
+    }
+
+    @Test
+    func kTypeNullabilityKeepsPlatformAndIntersectionReflectionPolicy() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let types = fixture.types
+        let nullableInt = types.makeNullable(types.intType)
+        let nullableString = types.makeNullable(types.stringType)
+        let nullableIntersection = types.make(.intersection([nullableInt, nullableString]))
+        #expect(types.nullability(of: nullableIntersection) == .nullable)
+        let nominal = defineFixtureClass("NullableNominal", fixture: fixture)
+        let function = types.make(.functionType(FunctionType(params: [], returnType: types.unitType, nullability: .nullable)))
+        let kclass = types.make(.kClassType(KClassType(argument: types.intType, nullability: .nullable)))
+        let cases: [(TypeID, Int64)] = [
+            (types.make(.error), 0), (types.unitType, 0),
+            (types.make(.nullableUnit), 1), (types.make(.platformUnit), 0),
+            (types.make(.nothing(.nonNull)), 0), (types.make(.nothing(.nullable)), 1),
+            (types.intType, 0), (nullableInt, 1), (nullableString, 1),
+            (types.make(.stringStruct(.platformType)), 0),
+            (types.anyType, 0), (types.nullableAnyType, 1),
+            (types.makeNullable(classType(nominal, fixture: fixture)), 1),
+            (function, 1), (kclass, 1), (nullableIntersection, 0),
+        ]
+        for (type, expected) in cases {
+            var instructions: [KIRInstruction] = []
+            let result = fixture.driver.lowerKTypeExpr(
+                for: type, sema: fixture.sema, arena: fixture.kirArena,
+                interner: fixture.interner, instructions: &instructions, registerClassMetadata: false
+            )
+            let call = try #require(kirCalls(in: instructions).last)
+            #expect(call.result == result && !call.canThrow)
+            let nullability = try #require(call.arguments.last)
+            #expect(fixture.kirArena.expr(nullability) == .intLiteral(expected))
+            #expect(fixture.kirArena.exprType(nullability) == types.intType)
+            #expect(instructions.contains(.constValue(result: nullability, value: .intLiteral(expected))))
+        }
     }
 }
 #endif

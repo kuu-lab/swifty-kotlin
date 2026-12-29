@@ -5,10 +5,8 @@ extension DataFlowSemaPhase {
         ownerSymbol: SymbolID,
         ownerType: TypeID,
         name: String,
-        externalLinkName: String? = nil,
         returnType: TypeID,
         parameters: [(name: String, type: TypeID)],
-        defaultValues: [Bool],
         typeParameterSymbols: [SymbolID] = [],
         classTypeParameterCount: Int = 0,
         flags: SymbolFlags = [.synthetic],
@@ -23,10 +21,8 @@ extension DataFlowSemaPhase {
                 ownerSymbol: ownerSymbol,
                 ownerType: ownerType,
                 name: name,
-                externalLinkName: externalLinkName,
                 returnType: returnType,
                 parameters: parameters,
-                defaultValues: defaultValues,
                 typeParameterSymbols: typeParameterSymbols,
                 classTypeParameterCount: classTypeParameterCount,
                 flags: flags,
@@ -50,9 +46,6 @@ extension DataFlowSemaPhase {
             flags: flags
         )
         symbols.setParentSymbol(ownerSymbol, for: memberSymbol)
-        if let externalLinkName {
-            symbols.setExternalLinkName(externalLinkName, for: memberSymbol)
-        }
 
         var valueParameterSymbols: [SymbolID] = []
         for parameter in parameters {
@@ -70,9 +63,7 @@ extension DataFlowSemaPhase {
             valueParameterSymbols.append(paramSymbol)
         }
 
-        let defaults = defaultValues.isEmpty
-            ? Array(repeating: false, count: parameters.count)
-            : defaultValues
+        let defaults = Array(repeating: false, count: parameters.count)
         let varargs = Array(repeating: false, count: parameters.count)
 
         symbols.setFunctionSignature(
@@ -420,34 +411,6 @@ extension DataFlowSemaPhase {
         appendSyntheticMetadataAnnotations(records, to: symbol, symbols: symbols)
     }
 
-
-    func registerNativeConcurrentReadOnlyProperty(
-        ownerSymbol: SymbolID,
-        name: String,
-        propertyType: TypeID,
-        getterLinkName: String? = nil,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        guard let ownerInfo = symbols.symbol(ownerSymbol) else { return }
-        let propName = interner.intern(name)
-        let propFQName = ownerInfo.fqName + [propName]
-        if symbols.lookup(fqName: propFQName) != nil { return }
-
-        let propSymbol = symbols.define(
-            kind: .property,
-            name: propName,
-            fqName: propFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(ownerSymbol, for: propSymbol)
-        symbols.setPropertyType(propertyType, for: propSymbol)
-        if let getterLinkName {
-            symbols.setExternalLinkName(getterLinkName, for: propSymbol)
-        }
-    }
 
 
 }

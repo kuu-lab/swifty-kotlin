@@ -58,6 +58,34 @@ struct ConstantCollectorTests {
         return result
     }
 
+    @Test func constantStringIndexAndGetPreserveUTF16Units() {
+        let fixture = makeKIRDirectLoweringFixture()
+        var evaluator = ConstantCollector()
+        evaluator.canFoldMemberCall = { _ in true }
+        let range = makeRange()
+        let cases: [(String, [UInt32])] = [
+            ("A😀e\u{301}", [65, 0xD83D, 0xDE00, 101, 0x301]),
+            ("", []),
+            ("xyz", [120, 121, 122]),
+        ]
+        for (text, units) in cases {
+            let receiver = fixture.astArena.appendExpr(.stringLiteral(fixture.interner.intern(text), range))
+            let indices = units.indices.map { Int64($0) } + [Int64.min, -1, Int64(units.count), Int64.max]
+            for index in indices {
+                let argument = fixture.astArena.appendExpr(.intLiteral(index, range))
+                let indexed = fixture.astArena.appendExpr(.indexedAccess(receiver: receiver, indices: [argument], range: range))
+                let get = fixture.astArena.appendExpr(.memberCall(
+                    receiver: receiver, callee: fixture.interner.intern("get"), typeArgs: [],
+                    args: [CallArgument(expr: argument)], range: range
+                ))
+                let expected: KIRExprKind? = index >= 0 && index < Int64(units.count)
+                    ? .charLiteral(units[Int(index)]) : nil
+                #expect(evaluator.literalConstantExpr(indexed, ast: fixture.ast, interner: fixture.interner) == expected)
+                #expect(evaluator.literalConstantExpr(get, ast: fixture.ast, interner: fixture.interner) == expected)
+            }
+        }
+    }
+
     @Test func testInlineGetterExtractsIntegerLiteral() {
         let source = "val x: Int\n    get() = 42"
         let result = collector.inlineGetterConstantExpr(propertyName: "x", source: source, interner: interner)
@@ -100,6 +128,39 @@ struct ConstantCollectorTests {
         let result = collector.inlineGetterConstantExpr(propertyName: "empty", source: source, interner: interner)
         let expected = interner.intern("")
         #expect(result == .stringLiteral(expected))
+    }
+
+    @Test func constantTrimIndentAndMarginPreserveUTF16LinePolicy() {
+        let fixture = makeKIRDirectLoweringFixture()
+        var evaluator = ConstantCollector()
+        evaluator.canFoldMemberCall = { _ in true }
+        let range = makeRange()
+        func trim(_ name: String, _ text: String, prefix: String? = nil) -> KIRExprKind? {
+            let receiver = fixture.astArena.appendExpr(.stringLiteral(fixture.interner.intern(text), range))
+            let args = prefix.map {
+                [CallArgument(expr: fixture.astArena.appendExpr(.stringLiteral(fixture.interner.intern($0), range)))]
+            } ?? []
+            let call = fixture.astArena.appendExpr(.memberCall(
+                receiver: receiver, callee: fixture.interner.intern(name), typeArgs: [], args: args, range: range
+            ))
+            return evaluator.literalConstantExpr(call, ast: fixture.ast, interner: fixture.interner)
+        }
+        let indentCases = [
+            ("\r\n  α\r    β\n \r\n  γ\r\n", "α\n  β\n\nγ"),
+            ("\n\n  x\n\n", "\nx\n"),
+            ("\u{00A0}a\n\u{001C}\u{001C}b", "a\n\u{001C}b"),
+            ("\n  \n", "  "),
+            ("", ""),
+        ]
+        for (input, expected) in indentCases {
+            #expect(trim("trimIndent", input) == .stringLiteral(fixture.interner.intern(expected)))
+        }
+        #expect(trim("trimMargin", " \r\n\t😀|x\r  😀|😀\n no prefix\n \n😀\n", prefix: "😀|")
+            == .stringLiteral(fixture.interner.intern("x\n😀\n no prefix\n \n😀")))
+        #expect(trim("trimMargin", "\n  |a\n |b\nbad\n\n")
+            == .stringLiteral(fixture.interner.intern("a\nb\nbad\n")))
+        #expect(trim("trimMargin", "|a", prefix: "") == nil)
+        #expect(trim("trimMargin", "|a", prefix: "\u{00A0}") == nil)
     }
 
     @Test func testInlineGetterReturnsNilForEmptyPropertyName() {
@@ -187,6 +248,46 @@ struct ConstantCollectorTests {
         #expect(hasBoolTrue, "Expected boolLiteral(true) for !false")
     }
 
+    @Test func floatingPromotionPreservesWidthAndUnsignedCompareOnly() {
+        let fixture = makeKIRDirectLoweringFixture()
+        var evaluator = ConstantCollector()
+        evaluator.canFoldMemberCall = { _ in true }
+        let range = makeRange()
+        func eval(_ lhs: Expr, _ rhs: Expr, compare: Bool = false) -> KIRExprKind? {
+            let left = fixture.astArena.appendExpr(lhs)
+            let right = fixture.astArena.appendExpr(rhs)
+            let expr: Expr = compare
+                ? .memberCall(receiver: left, callee: fixture.interner.intern("compareTo"), typeArgs: [],
+                              args: [CallArgument(expr: right)], range: range)
+                : .binary(op: .add, lhs: left, rhs: right, range: range)
+            return evaluator.literalConstantExpr(fixture.astArena.appendExpr(expr), ast: fixture.ast, interner: fixture.interner)
+        }
+        let long = Expr.longLiteral(Int64.max, range)
+        let rounded = Double(Float(Int64.max))
+        #expect(eval(long, .floatLiteral(0, range)) == .floatLiteral(rounded))
+        #expect(eval(.floatLiteral(0, range), long) == .floatLiteral(rounded))
+        #expect(eval(long, .floatLiteral(rounded, range), compare: true) == .intLiteral(0))
+        #expect(eval(.floatLiteral(rounded, range), long, compare: true) == .intLiteral(0))
+        let directRoundingWitness = Expr.longLiteral((Int64(1) << 62) + (Int64(1) << 38) + 1, range)
+        let directRounded = Double(Float(bitPattern: 0x5e80_0001))
+        #expect(eval(directRoundingWitness, .floatLiteral(0, range)) == .floatLiteral(directRounded))
+        #expect(eval(.floatLiteral(0, range), directRoundingWitness) == .floatLiteral(directRounded))
+        let nonCanonicalFloat = Expr.floatLiteral(16_777_217, range)
+        #expect(eval(nonCanonicalFloat, .doubleLiteral(1, range)) == .doubleLiteral(16_777_217))
+        #expect(eval(.doubleLiteral(1, range), nonCanonicalFloat) == .doubleLiteral(16_777_217))
+        #expect(eval(.intLiteral(1, range), .doubleLiteral(0.5, range)) == .doubleLiteral(1.5))
+        for unsigned in [Expr.uintLiteral(UInt64(UInt32.max), range), .ulongLiteral(UInt64.max, range)] {
+            for floating in [Expr.floatLiteral(1, range), .doubleLiteral(1, range)] {
+                #expect(eval(unsigned, floating) == nil)
+                #expect(eval(floating, unsigned) == nil)
+                #expect(eval(unsigned, floating, compare: true) == .intLiteral(1))
+                #expect(eval(floating, unsigned, compare: true) == .intLiteral(-1))
+            }
+        }
+        #expect(eval(.charLiteral(65, range), .floatLiteral(1, range)) == nil)
+        #expect(eval(.boolLiteral(true, range), .doubleLiteral(1, range), compare: true) == nil)
+    }
+
     @Test func testRawScalarLiteralFoldRequiresRawScalarStorage() throws {
         let sources = [
             """
@@ -201,6 +302,21 @@ struct ConstantCollectorTests {
             val plainDouble: Double = -0.0
             val plainLong: Long = 5L
             val anyString: Any = "hi"
+            private const val fileLocalConstant = 13
+            class Outer {
+                val outerMember = 21
+                class NestedClass { val nestedClassMember = 22 }
+                object NestedObject { const val nestedObjectMember = 23 }
+            }
+            object Root {
+                const val objectMember = 24
+                class InnerClass { val innerClassMember = 25 }
+                object InnerObject { const val innerObjectMember = 26; var mutableMember = 27 }
+            }
+            """,
+            """
+            package negzero
+            private val fileLocalConstant = 37
             """,
         ]
         let ctx = try semaContext(from: sources, includeStdlib: false)
@@ -227,6 +343,17 @@ struct ConstantCollectorTests {
         #expect(mapping[try propertySymbol("plainDouble")] == .doubleLiteral(-0.0))
         #expect(mapping[try propertySymbol("plainLong")] == .longLiteral(5))
         #expect(mapping[try propertySymbol("anyString")] == .stringLiteral(ctx.interner.intern("hi")))
+        for (name, value) in [("outerMember", 21), ("nestedClassMember", 22), ("nestedObjectMember", 23),
+                              ("objectMember", 24), ("innerClassMember", 25), ("innerObjectMember", 26)] {
+            #expect(mapping[try propertySymbol(name)] == .intLiteral(Int64(value)))
+        }
+        #expect(mapping[try propertySymbol("mutableMember")] == nil)
+        let fileLocals = sema.symbols.lookupByShortName(ctx.interner.intern("fileLocalConstant"))
+            .filter { sema.symbols.symbol($0)?.kind == .property }
+        #expect(fileLocals.count == 2)
+        let fileValues = fileLocals.compactMap { mapping[$0] }
+        #expect(fileValues.contains(.intLiteral(13)))
+        #expect(fileValues.contains(.intLiteral(37)))
     }
 
     @Test func testNonLiteralInitializerNotCollected() throws {

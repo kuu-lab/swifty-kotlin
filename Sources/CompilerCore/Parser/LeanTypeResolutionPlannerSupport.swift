@@ -477,15 +477,15 @@ enum LeanRangeSourceMemberResolutionPlanner {
 /// the operation table into the scan byte layout documented in
 /// `ParserProofs/Runtime/TextReferenceSelection.lean`; the decision itself is
 /// made entirely in Lean.
-enum LeanTextReferenceTargetPlanner {
-    enum Decision: Equatable {
+package enum LeanTextReferenceTargetPlanner {
+    package enum Decision: Equatable {
         case none
         case charIteratorNext
         case facade
         case operation(Int)
     }
 
-    struct LibraryFacts {
+    package struct LibraryFacts {
         /// 0 = no adaptation, 1 = `charIteratorNext`, 2 = any other adaptation.
         var adaptation: UInt64
         var hasExtensionReceiver: Bool
@@ -495,14 +495,48 @@ enum LeanTextReferenceTargetPlanner {
         var owner: String
         var name: String
         var anyVarargDeclarations: Bool
+
+        package init(
+            adaptation: UInt64,
+            hasExtensionReceiver: Bool,
+            methodIsStatic: Bool,
+            methodIsConstructor: Bool,
+            methodIsSuspend: Bool,
+            owner: String,
+            name: String,
+            anyVarargDeclarations: Bool
+        ) {
+            self.adaptation = adaptation
+            self.hasExtensionReceiver = hasExtensionReceiver
+            self.methodIsStatic = methodIsStatic
+            self.methodIsConstructor = methodIsConstructor
+            self.methodIsSuspend = methodIsSuspend
+            self.owner = owner
+            self.name = name
+            self.anyVarargDeclarations = anyVarargDeclarations
+        }
     }
 
-    struct Query {
-        var sourcePath: String?
+    package struct Query {
+        var isTextOperationEligible: Bool
         var receiverReferenceName: String?
         var receiverIsNullable: Bool
         var functionName: String
         var parameterDescriptors: [String]
+
+        package init(
+            isTextOperationEligible: Bool,
+            receiverReferenceName: String?,
+            receiverIsNullable: Bool,
+            functionName: String,
+            parameterDescriptors: [String]
+        ) {
+            self.isTextOperationEligible = isTextOperationEligible
+            self.receiverReferenceName = receiverReferenceName
+            self.receiverIsNullable = receiverIsNullable
+            self.functionName = functionName
+            self.parameterDescriptors = parameterDescriptors
+        }
     }
 
     private static func appendU64(_ bytes: inout [UInt8], _ value: UInt64) {
@@ -526,23 +560,35 @@ enum LeanTextReferenceTargetPlanner {
         appendString(&bytes, string ?? "")
     }
 
-    /// The operation table suffix is static, so it is encoded once and shared
-    /// by every query.
-    private static let encodedOperations: [UInt8] = {
+    package struct OperationTable {
+        fileprivate let bytes: [UInt8]
+        fileprivate let count: Int
+    }
+
+    /// The caller can cache this immutable suffix once for its operation table.
+    package static func makeOperationTable<Operation, Parameter>(
+        _ operations: [Operation],
+        name: (Operation) -> String,
+        receiver: (Operation) -> String,
+        parameters: (Operation) -> [Parameter],
+        descriptor: (Parameter) -> String,
+        variadic: (Parameter) -> Bool,
+        hasFallback: (Parameter) -> Bool
+    ) -> OperationTable {
         var bytes: [UInt8] = []
-        appendU64(&bytes, UInt64(JVMTextOperation.operations.count))
-        for operation in JVMTextOperation.operations {
-            appendString(&bytes, operation.name)
-            appendString(&bytes, operation.receiver)
-            appendU64(&bytes, UInt64(operation.parameters.count))
-            for parameter in operation.parameters {
-                appendString(&bytes, parameter.type.descriptor)
-                appendFlag(&bytes, parameter.variadic)
-                appendFlag(&bytes, parameter.fallback != nil)
+        appendU64(&bytes, UInt64(operations.count))
+        for operation in operations {
+            appendString(&bytes, name(operation))
+            appendString(&bytes, receiver(operation))
+            appendU64(&bytes, UInt64(parameters(operation).count))
+            for parameter in parameters(operation) {
+                appendString(&bytes, descriptor(parameter))
+                appendFlag(&bytes, variadic(parameter))
+                appendFlag(&bytes, hasFallback(parameter))
             }
         }
-        return bytes
-    }()
+        return OperationTable(bytes: bytes, count: operations.count)
+    }
 
     static func encodeQuery(library: LibraryFacts?, query: Query) -> [UInt8] {
         var bytes: [UInt8] = []
@@ -559,7 +605,7 @@ enum LeanTextReferenceTargetPlanner {
         } else {
             appendU64(&bytes, 0)
         }
-        appendOptionalString(&bytes, query.sourcePath)
+        appendFlag(&bytes, query.isTextOperationEligible)
         appendOptionalString(&bytes, query.receiverReferenceName)
         appendFlag(&bytes, query.receiverIsNullable)
         appendString(&bytes, query.functionName)
@@ -573,8 +619,12 @@ enum LeanTextReferenceTargetPlanner {
     /// Runs the Lean selection. Returns nil only when the bridge itself is
     /// unavailable or produces a malformed answer; a legitimate non-match is
     /// `.none`.
-    static func select(library: LibraryFacts?, query: Query) -> Decision? {
-        let input = TextReferenceSelectionInput(bytes: encodeQuery(library: library, query: query) + encodedOperations)
+    package static func select(
+        library: LibraryFacts?, query: Query, operations: @autoclosure () -> OperationTable
+    ) -> Decision? {
+        let queryBytes = encodeQuery(library: library, query: query)
+        let table = operations()
+        let input = TextReferenceSelectionInput(bytes: queryBytes + table.bytes)
         guard let result = LeanParser.runScan(input, capacityBoost: 0),
               result.valid == 1
         else { return nil }
@@ -585,14 +635,16 @@ enum LeanTextReferenceTargetPlanner {
         case 3:
             guard result.operationIndexPlusOne > 0 else { return nil }
             let index = Int(result.operationIndexPlusOne - 1)
-            guard index < JVMTextOperation.operations.count else { return nil }
+            guard index < table.count else { return nil }
             return .operation(index)
         default: return nil
         }
     }
 
-    static func authoritativeSelect(library: LibraryFacts?, query: Query) -> Decision {
-        requireLeanResult(select(library: library, query: query))
+    package static func authoritativeSelect(
+        library: LibraryFacts?, query: Query, operations: @autoclosure () -> OperationTable
+    ) -> Decision {
+        requireLeanResult(select(library: library, query: query, operations: operations()))
     }
 }
 

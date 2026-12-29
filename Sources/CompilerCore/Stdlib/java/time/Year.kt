@@ -46,7 +46,7 @@ public class Year private constructor(
 
     override fun hashCode(): Int = value
 
-    override fun toString(): String = javaTimeFormatYear(value)
+    override fun toString(): String = value.toString()
 
     public companion object {
         public val MIN: Year = Year(-999_999_999)

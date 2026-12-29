@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct LibraryInlineImportLabelTests {
-    @Test
-    func testParameterCallUsesTheSameLocalIdentityAsItsReference() throws {
+    @Test(arguments: [Int32(10), Int32.min, Int32.max])
+    func testParameterCallUsesTheSameLocalIdentityAsItsReference(raw: Int32) throws {
         let types = TypeSystem()
         let callback = types.make(.functionType(FunctionType(params: [], returnType: types.booleanType)))
         let name = "kotlin.helper.predicate"
@@ -15,10 +15,10 @@ struct LibraryInlineImportLabelTests {
         var imported: KIRFunction?
         try withTemporaryFile(contents: """
         params=1
-        paramSymbols=10
+        paramSymbols=\(raw),ignored
         body:
-        const result=20 value=symbol:10
-        call symbol=10 calleeB64=a2tfZnVuY3Rpb25faW52b2tlXzA= args=[20] result=21 symbolFQNameB64=\(encodedName)
+        const result=20 value=symbol:\(raw)
+        call symbol=\(raw) calleeB64=a2tfZnVuY3Rpb25faW52b2tlXzA= args=[20] result=21 symbolFQNameB64=\(encodedName)
         returnValue value=21
         """, fileExtension: "kir") { path in
             imported = DataFlowSemaPhase.parseImportedInlineFunction(
@@ -94,6 +94,13 @@ struct LibraryInlineImportLabelTests {
         )
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(function?.body == [.returnUnit])
+    }
+
+    @Test(arguments: ["2147483648", "-2147483649", "9223372036854775807", "-9223372036854775808"])
+    func testOutOfRangeParameterSymbolRejectsInlineBody(raw: String) throws {
+        let (function, diagnostics) = try parseInlineArtifact(content: "params=1\nparamSymbols=10,\(raw)\nbody:\nreturnUnit\n")
+        #expect(function == nil)
+        #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0023" && $0.message.contains("signed 32-bit range") })
     }
 
     @Test
@@ -172,15 +179,19 @@ struct LibraryInlineImportLabelTests {
         }
     }
 
-    @Test
-    func testMalformedReturnTargetRejectsInlineBody() throws {
-        let (function, diags) = try parseInlineArtifact(content: """
-        params=0
-        body:
-        nonLocalReturnUnit targetB64=%%%
-        """)
+    @Test(arguments: ["nonLocalReturnUnit targetB64=%%%", "call calleeB64=Zg== args=[0,4294967296]", "call calleeB64=Zg== args=[2147483648]", "virtualCall calleeB64=Zg== receiver=0 dispatch=vtable:0 args=[-2147483649]", "virtualCall calleeB64=Zg== receiver=0 dispatch=vtable:0 args=[9223372036854775807]"])
+    func testMalformedReturnTargetOrCallArgumentsRejectInlineBody(instruction: String) throws {
+        let (function, diags) = try parseInlineArtifact(content: "params=0\nbody:\n\(instruction)\n")
         #expect(function == nil)
         #expect(diags.diagnostics.contains { $0.code == "KSWIFTK-LIB-0023" })
+    }
+
+    @Test(arguments: ["args=[-2147483648,ignored,2147483647,-2147483648]", "args=[]", ""]) func testSignedInlineCallArgumentsKeepExpressionIdentityAndLegacyListPolicy(args: String) throws {
+        let (function, diags) = try parseInlineArtifact(content: "params=0\nbody:\nconst result=-2147483648 value=unit\nconst result=2147483647 value=unit\ncall calleeB64=Zg== \(args)\nvirtualCall calleeB64=Zg== receiver=0 dispatch=vtable:0 \(args)\nreturnUnit\n")
+        let body = try #require(function?.body)
+        try #require(body.count == 5)
+        guard case let .constValue(low, _) = body[0], case let .constValue(high, _) = body[1], case let .call(_, _, arguments, _, _, _, _, _) = body[2], case let .virtualCall(_, _, _, virtualArguments, _, _, _, _) = body[3] else { Issue.record("Expected both call forms and definitions"); return }
+        #expect(arguments == (args.contains("ignored") ? [low, high, low] : []) && virtualArguments == arguments && diags.diagnostics.isEmpty)
     }
 
     @Test

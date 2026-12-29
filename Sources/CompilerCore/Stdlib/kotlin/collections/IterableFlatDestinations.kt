@@ -8,8 +8,7 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
     transform: (T) -> Iterable<R>
 ): C {
     for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
+        destination.addAll(transform(element))
     }
     return destination
 }

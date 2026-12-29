@@ -6,6 +6,60 @@ import Testing
 @Suite
 struct VarianceCheckTests {
     @Test
+    func projectedWriteViolationKeepsFirstParameterAndGroupedArgumentChecks() {
+        let types = TypeSystem()
+        let symbol = SymbolID(rawValue: 80)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        let nullable = types.makeNullable(parameter)
+        let signature = FunctionSignature(parameterTypes: [parameter, nullable, parameter], returnType: types.unitType)
+        let forbidden: Set<SymbolID> = [symbol]
+        #expect(types.checkVarianceViolationInParameters(signature: signature, writeForbiddenSymbols: forbidden) == 0)
+        let arguments = [types.nothingType, types.nullableNothingType, types.nothingType, types.stringType]
+        let mapping = [2: 0, 0: 0, 1: 1, 3: 2]
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: arguments, parameterMapping: mapping
+        ) == 2)
+        let allBottoms = [types.nothingType, types.nullableNothingType, types.nothingType, types.nothingType]
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: mapping
+        ) == nil)
+        // An invalid argument index is not an exemption, even alongside
+        // a valid nullable-Nothing argument in the same parameter bucket.
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [2: 0, 0: 0, 1: 1, -1: 1, 3: 2]
+        ) == 1)
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [2: 0, 0: 0, 1: 1, 99: 2, 3: 2]
+        ) == 2)
+        // Invalid parameter indices are never selected by the original scan.
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [2: 0, 0: 0, 1: 1, 3: 2, -1: -1, 99: 99]
+        ) == nil)
+        #expect(types.checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: forbidden, nullableWriteSymbols: forbidden,
+            argumentTypes: [types.nullableNothingType, types.nullableNothingType, types.nullableNothingType],
+            parameterMapping: [0: 0, 1: 1, 2: 2]
+        ) == nil)
+        let unsafeFirst = FunctionSignature(
+            parameterTypes: [parameter, nullable, parameter], returnType: types.unitType,
+            valueParameterUnsafeVarianceTypeParameterSymbols: [forbidden, [], []]
+        )
+        #expect(types.checkVarianceViolationInParameters(
+            signature: unsafeFirst, writeForbiddenSymbols: forbidden
+        ) == 1)
+        let short = FunctionSignature(parameterTypes: [parameter, nullable], returnType: types.unitType)
+        #expect(types.checkVarianceViolationInParameters(
+            signature: short, writeForbiddenSymbols: forbidden,
+            argumentTypes: allBottoms, parameterMapping: [0: 0, 1: 1]
+        ) == nil)
+    }
+
+    @Test
     func continuationGetterComposesDeclarationSiteContravariance() throws {
         let source = """
         import kotlin.coroutines.Continuation
@@ -16,6 +70,71 @@ struct VarianceCheckTests {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: [source], includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func projectionSubstitutionsAndStarCapturesPreserveEffectiveUpperBounds() throws {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let ownerName = interner.intern("Owner")
+        let owner = symbols.define(kind: .class, name: ownerName, fqName: [ownerName], declSite: nil, visibility: .public)
+        let parameters = ["A", "B", "C", "D"].map { name in
+            let id = interner.intern(name)
+            return symbols.define(
+                kind: .typeParameter, name: id, fqName: [ownerName, id], declSite: nil, visibility: .public
+            )
+        }
+        types.setNominalTypeParameterSymbols(parameters, for: owner)
+        let multipleBounds = [types.stringType, types.intType]
+        symbols.setTypeParameterUpperBounds([types.stringType], for: parameters[2])
+        symbols.setTypeParameterUpperBounds(multipleBounds, for: parameters[3])
+        let signature = FunctionSignature(
+            parameterTypes: [], returnType: types.unitType, typeParameterSymbols: parameters
+        )
+        let variables = types.makeTypeVarBySymbol(parameters)
+        let first = try #require(variables[parameters[0]])
+        let second = try #require(variables[parameters[1]])
+        let third = try #require(variables[parameters[2]])
+        let fourth = try #require(variables[parameters[3]])
+        func receiver(_ arguments: [TypeArg]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: arguments)))
+        }
+        let intersection = types.make(.intersection(multipleBounds))
+        let fullArguments: [TypeArg] = [.invariant(types.booleanType), .out(types.intType), .in(types.longType), .star]
+        let full = try #require(types.buildVarianceProjectionSubstitutions(
+            receiverType: receiver(fullArguments), signature: signature, symbols: symbols
+        ))
+        #expect(full.covariantSubstitution == [
+            first: types.booleanType, second: types.intType, third: types.stringType, fourth: intersection,
+        ])
+        #expect(full.writeForbiddenSymbols == Set([parameters[1], parameters[3]]))
+        let short = try #require(types.buildVarianceProjectionSubstitutions(
+            receiverType: receiver([.star]), signature: signature, symbols: symbols
+        ))
+        #expect(short.covariantSubstitution == [first: types.nullableAnyType])
+        #expect(short.writeForbiddenSymbols == Set([parameters[0]]))
+        let extra = try #require(types.buildVarianceProjectionSubstitutions(
+            receiverType: receiver(fullArguments + [.out(types.longType)]), signature: signature, symbols: symbols
+        ))
+        #expect(extra.covariantSubstitution == full.covariantSubstitution)
+        #expect(extra.writeForbiddenSymbols == full.writeForbiddenSymbols)
+
+        let before = types.captureAllocationCount
+        #expect(types.capturedTypeForStarProjection(parameter: parameters[0], ownerTypeParameters: parameters) == types.nullableAnyType)
+        #expect(types.captureAllocationCount == before)
+        let single = types.capturedTypeForStarProjection(parameter: parameters[2], ownerTypeParameters: parameters)
+        let multiple = types.capturedTypeForStarProjection(parameter: parameters[3], ownerTypeParameters: parameters)
+        guard case let .typeParam(singleParameter) = types.kind(of: single),
+              case let .typeParam(multipleParameter) = types.kind(of: multiple)
+        else {
+            Issue.record("Expected concrete upper bounds to produce captures")
+            return
+        }
+        #expect(singleParameter.capture?.upper == types.stringType)
+        #expect(multipleParameter.capture?.upper == intersection)
+        #expect(types.captureAllocationCount == before + 2)
     }
 
     @Test
@@ -187,10 +306,11 @@ struct VarianceCheckTests {
         interface Cell<E>
         interface Marker
         interface Subject<\(variance) T> : \(supertype)
+        abstract class SubjectClass<\(variance) T> : \(supertype)
         """
         let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.errorDiagnostics
-        #expect(errors.count == expectedViolations, "\(errors)")
+        #expect(errors.count == expectedViolations * 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
     }
 
@@ -308,11 +428,17 @@ struct VarianceCheckTests {
             fun leak() = item
             val value get() = item
         }
+        class Producer<out R, out P>(private val callback: R.(P) -> Int) {
+            fun explicitCallback(): R.(P) -> Int = callback
+            fun inferredCallback() = callback
+        }
         """
         let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         let errors = ctx.errorDiagnostics
-        #expect(errors.count == 2, "\(errors)")
+        #expect(errors.count == 6, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        #expect(errors.filter { $0.message == "Type parameter R is declared as 'out' but occurs in 'in' position" }.count == 2)
+        #expect(errors.filter { $0.message == "Type parameter P is declared as 'out' but occurs in 'in' position" }.count == 2)
     }
 
     @Test

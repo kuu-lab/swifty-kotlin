@@ -11,6 +11,32 @@ struct OpenFinalOverrideContext {
     let declBySymbol: [SymbolID: DeclID]
 }
 
+extension OpenFinalOverrideContext {
+    init(
+        ast: ASTModule,
+        symbols: SymbolTable,
+        bindings: BindingTable,
+        types: TypeSystem,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        compilationModuleName: String
+    ) {
+        self.init(
+            ast: ast,
+            symbols: symbols,
+            bindings: bindings,
+            types: types,
+            diagnostics: diagnostics,
+            interner: interner,
+            compilationModuleFQN: interner.intern(compilationModuleName),
+            declBySymbol: Dictionary(
+                bindings.declSymbols.map { ($0.value, $0.key) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+}
+
 private enum OFOParentTypeFilter {
     case all
     case explicitOnly
@@ -29,17 +55,9 @@ extension DataFlowSemaPhase {
         importedFiles: Set<FileID> = []
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
         for file in ast.sortedFiles where !importedFiles.contains(file.fileID) {
             for declID in file.topLevelDecls {
@@ -58,58 +76,61 @@ extension DataFlowSemaPhase {
         compilationModuleName: String
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
 
+        validateDeferredMembers(ctx: ctx, kind: .functions)
+    }
+
+    private enum DeferredMemberKind {
+        case functions
+        case properties
+    }
+
+    private func validateDeferredMembers(ctx: OpenFinalOverrideContext, kind: DeferredMemberKind) {
         var visited = Set<DeclID>()
-        for file in ast.sortedFiles {
+        for file in ctx.ast.sortedFiles {
             for declID in file.topLevelDecls {
-                validateInferredOverrideReturnTypes(in: declID, ctx: ctx, visited: &visited)
+                validateDeferredMembers(in: declID, ctx: ctx, kind: kind, visited: &visited)
             }
         }
         // Object literals and local nominal declarations are not reachable
         // from topLevelDecls — their decls live behind expression nodes whose
         // members are bound lazily during body checking.
-        for expr in ast.arena.exprs {
+        for expr in ctx.ast.arena.exprs {
             switch expr {
             case let .objectLiteral(_, declID, _):
                 if let declID {
-                    validateInferredOverrideReturnTypes(in: declID, ctx: ctx, visited: &visited)
+                    validateDeferredMembers(in: declID, ctx: ctx, kind: kind, visited: &visited)
                 }
             case let .localNominalDecl(declID, _):
-                validateInferredOverrideReturnTypes(in: declID, ctx: ctx, visited: &visited)
+                validateDeferredMembers(in: declID, ctx: ctx, kind: kind, visited: &visited)
             default:
                 continue
             }
         }
     }
 
-    private func validateInferredOverrideReturnTypes(
+    private func validateDeferredMembers(
         in declID: DeclID,
         ctx: OpenFinalOverrideContext,
+        kind: DeferredMemberKind,
         visited: inout Set<DeclID>
     ) {
         guard visited.insert(declID).inserted,
               let declaration = ctx.ast.arena.decl(declID) else { return }
 
-        let memberFunctions: [DeclID]
+        let members: [DeclID]
         let nestedDeclarations: [DeclID]
         switch declaration {
         case let .classDecl(classDecl):
-            memberFunctions = classDecl.memberFunctions
+            members = kind == .functions ? classDecl.memberFunctions : classDecl.memberProperties
             nestedDeclarations = classDecl.nestedClasses + classDecl.nestedObjects
                 + (classDecl.companionObject.map { [$0] } ?? [])
-            if let ownerSymbol = ctx.bindings.declSymbols[declID],
+            if kind == .functions,
+               let ownerSymbol = ctx.bindings.declSymbols[declID],
                ctx.symbols.symbol(ownerSymbol)?.kind == .enumClass
             {
                 // Enum-entry body properties can infer their type from an
@@ -123,31 +144,42 @@ extension DataFlowSemaPhase {
                 )
             }
             for entry in classDecl.enumEntries {
-                for memberDeclID in entry.memberFunctions {
-                    validateInferredOverrideReturnType(of: memberDeclID, ctx: ctx)
-                    validateExplicitOverrideReturnTypeAgainstInferredParent(of: memberDeclID, ctx: ctx)
+                let entryMembers = kind == .functions ? entry.memberFunctions : entry.memberProperties
+                for memberDeclID in entryMembers {
+                    validateDeferredMember(of: memberDeclID, ctx: ctx, kind: kind)
                 }
                 for nestedDeclID in entry.nestedClasses {
-                    validateInferredOverrideReturnTypes(in: nestedDeclID, ctx: ctx, visited: &visited)
+                    validateDeferredMembers(in: nestedDeclID, ctx: ctx, kind: kind, visited: &visited)
                 }
             }
         case let .interfaceDecl(interfaceDecl):
-            memberFunctions = interfaceDecl.memberFunctions
+            members = kind == .functions ? interfaceDecl.memberFunctions : interfaceDecl.memberProperties
             nestedDeclarations = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
                 + (interfaceDecl.companionObject.map { [$0] } ?? [])
         case let .objectDecl(objectDecl):
-            memberFunctions = objectDecl.memberFunctions
+            members = kind == .functions ? objectDecl.memberFunctions : objectDecl.memberProperties
             nestedDeclarations = objectDecl.nestedClasses + objectDecl.nestedObjects
         default:
             return
         }
 
-        for memberDeclID in memberFunctions {
-            validateInferredOverrideReturnType(of: memberDeclID, ctx: ctx)
-            validateExplicitOverrideReturnTypeAgainstInferredParent(of: memberDeclID, ctx: ctx)
+        for memberDeclID in members {
+            validateDeferredMember(of: memberDeclID, ctx: ctx, kind: kind)
         }
         for nestedDeclID in nestedDeclarations {
-            validateInferredOverrideReturnTypes(in: nestedDeclID, ctx: ctx, visited: &visited)
+            validateDeferredMembers(in: nestedDeclID, ctx: ctx, kind: kind, visited: &visited)
+        }
+    }
+
+    private func validateDeferredMember(of declID: DeclID, ctx: OpenFinalOverrideContext, kind: DeferredMemberKind) {
+        switch kind {
+        case .functions:
+            validateInferredOverrideReturnType(of: declID, ctx: ctx)
+            validateExplicitOverrideReturnTypeAgainstInferredParent(of: declID, ctx: ctx)
+        case .properties:
+            validateDeferredValVarMutabilityOverride(of: declID, ctx: ctx)
+            validateInferredPropertyTypeOverride(of: declID, ctx: ctx)
+            validateExplicitPropertyTypeOverrideAgainstInferredParent(of: declID, ctx: ctx)
         }
     }
 
@@ -228,7 +260,6 @@ extension DataFlowSemaPhase {
                childMember: memberSymbol,
                parentMember: parent.memberID,
                childOwner: ownerSymbol,
-               requireCovariantReturn: false,
                ctx: ctx
            ) {
             return
@@ -255,86 +286,12 @@ extension DataFlowSemaPhase {
         compilationModuleName: String
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
 
-        var visited = Set<DeclID>()
-        for file in ast.sortedFiles {
-            for declID in file.topLevelDecls {
-                validateInferredPropertyTypeOverrides(in: declID, ctx: ctx, visited: &visited)
-            }
-        }
-        // Object literals and local nominal declarations are not reachable
-        // from topLevelDecls — their decls live behind expression nodes whose
-        // members are bound lazily during body checking.
-        for expr in ast.arena.exprs {
-            switch expr {
-            case let .objectLiteral(_, declID, _):
-                if let declID {
-                    validateInferredPropertyTypeOverrides(in: declID, ctx: ctx, visited: &visited)
-                }
-            case let .localNominalDecl(declID, _):
-                validateInferredPropertyTypeOverrides(in: declID, ctx: ctx, visited: &visited)
-            default:
-                continue
-            }
-        }
-    }
-
-    private func validateInferredPropertyTypeOverrides(
-        in declID: DeclID,
-        ctx: OpenFinalOverrideContext,
-        visited: inout Set<DeclID>
-    ) {
-        guard visited.insert(declID).inserted,
-              let declaration = ctx.ast.arena.decl(declID) else { return }
-
-        let memberProperties: [DeclID]
-        let nestedDeclarations: [DeclID]
-        switch declaration {
-        case let .classDecl(classDecl):
-            memberProperties = classDecl.memberProperties
-            nestedDeclarations = classDecl.nestedClasses + classDecl.nestedObjects
-                + (classDecl.companionObject.map { [$0] } ?? [])
-            for entry in classDecl.enumEntries {
-                for memberDeclID in entry.memberProperties {
-                    validateDeferredValVarMutabilityOverride(of: memberDeclID, ctx: ctx)
-                    validateInferredPropertyTypeOverride(of: memberDeclID, ctx: ctx)
-                    validateExplicitPropertyTypeOverrideAgainstInferredParent(of: memberDeclID, ctx: ctx)
-                }
-                for nestedDeclID in entry.nestedClasses {
-                    validateInferredPropertyTypeOverrides(in: nestedDeclID, ctx: ctx, visited: &visited)
-                }
-            }
-        case let .interfaceDecl(interfaceDecl):
-            memberProperties = interfaceDecl.memberProperties
-            nestedDeclarations = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
-                + (interfaceDecl.companionObject.map { [$0] } ?? [])
-        case let .objectDecl(objectDecl):
-            memberProperties = objectDecl.memberProperties
-            nestedDeclarations = objectDecl.nestedClasses + objectDecl.nestedObjects
-        default:
-            return
-        }
-
-        for memberDeclID in memberProperties {
-            validateDeferredValVarMutabilityOverride(of: memberDeclID, ctx: ctx)
-            validateInferredPropertyTypeOverride(of: memberDeclID, ctx: ctx)
-            validateExplicitPropertyTypeOverrideAgainstInferredParent(of: memberDeclID, ctx: ctx)
-        }
-        for nestedDeclID in nestedDeclarations {
-            validateInferredPropertyTypeOverrides(in: nestedDeclID, ctx: ctx, visited: &visited)
-        }
+        validateDeferredMembers(ctx: ctx, kind: .properties)
     }
 
     private func validateExplicitPropertyTypeOverrideAgainstInferredParent(
@@ -437,17 +394,9 @@ extension DataFlowSemaPhase {
         compilationModuleName: String
     ) {
         let ctx = OpenFinalOverrideContext(
-            ast: ast,
-            symbols: symbols,
-            bindings: bindings,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            compilationModuleFQN: interner.intern(compilationModuleName),
-            declBySymbol: Dictionary(
-                bindings.declSymbols.map { ($0.value, $0.key) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            ast: ast, symbols: symbols, bindings: bindings, types: types,
+            diagnostics: diagnostics, interner: interner,
+            compilationModuleName: compilationModuleName
         )
         var visited = Set<DeclID>()
         for expr in ast.arena.exprs {
@@ -646,7 +595,6 @@ extension DataFlowSemaPhase {
                 childMember: member,
                 parentMember: abstractMember,
                 childOwner: ownerSymbol,
-                requireCovariantReturn: false,
                 ctx: ctx
             )
         case .property:
@@ -743,7 +691,6 @@ extension DataFlowSemaPhase {
                     childMember: memberSymbol,
                     parentMember: candidateID,
                     childOwner: ownerSymbol,
-                    requireCovariantReturn: false,
                     ctx: ctx
                 )
             }
@@ -879,7 +826,6 @@ extension DataFlowSemaPhase {
                       childMember: member,
                       parentMember: abstractMember,
                       childOwner: ownerSymbol,
-                      requireCovariantReturn: false,
                       ctx: ctx
                   )
             else {
@@ -1044,25 +990,12 @@ extension DataFlowSemaPhase {
 
         let className = classSymbol?.fqName.map { ctx.interner.resolve($0) }.joined(separator: ".")
             ?? ctx.interner.resolve(classDecl.name)
-        let visibilityName = renderVisibility(constructorVisibility)
+        let visibilityName = visibilityToString(constructorVisibility)
         ctx.diagnostics.warning(
             "KSWIFTK-SEMA-DATA-COPY-VISIBILITY",
             "Data class '\(className)' has a \(visibilityName) primary constructor; generated copy() remains public unless '@ConsistentCopyVisibility' or '@ExposedCopyVisibility' is applied.",
             range: classDecl.range
         )
-    }
-
-    private func renderVisibility(_ visibility: Visibility) -> String {
-        switch visibility {
-        case .public:
-            "public"
-        case .private:
-            "private"
-        case .internal:
-            "internal"
-        case .protected:
-            "protected"
-        }
     }
 
     private struct OFODeclInfo {
@@ -1199,7 +1132,7 @@ extension DataFlowSemaPhase {
               !candidates.contains(where: {
                   overrideFunctionSignatureMatches(
                       childMember: memberSymbol, parentMember: $0.memberID,
-                      childOwner: ownerSymbol, requireCovariantReturn: false, ctx: ctx
+                      childOwner: ownerSymbol, ctx: ctx
                   )
               })
         else { return }
@@ -1340,7 +1273,7 @@ extension DataFlowSemaPhase {
                 returnType: returnType,
                 hasAbstract: fun.modifiers.contains(.abstract),
                 hasFinal: fun.modifiers.contains(.final),
-                visibility: extractVisibility(from: fun.modifiers),
+                visibility: explicitVisibility(fun.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(fun.modifiers) != nil,
                 isFunction: true,
                 overrideRange: fun.overrideKeywordRange
@@ -1355,7 +1288,7 @@ extension DataFlowSemaPhase {
                 returnType: nil,
                 hasAbstract: prop.modifiers.contains(.abstract),
                 hasFinal: prop.modifiers.contains(.final),
-                visibility: extractVisibility(from: prop.modifiers),
+                visibility: explicitVisibility(prop.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(prop.modifiers) != nil,
                 isFunction: false,
                 overrideRange: prop.overrideKeywordRange
@@ -1365,22 +1298,12 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func extractVisibility(from modifiers: Modifiers) -> Visibility {
-        if modifiers.contains(.private) { return .private }
-        if modifiers.contains(.protected) { return .protected }
-        if modifiers.contains(.internal) { return .internal }
-        if modifiers.contains(.public) { return .public }
-        return .public
-    }
-
     private func validateVisibilityConstraints(
         memberMeta: MemberMeta,
         ownerSymbol: SymbolID,
         memberSymbol: SymbolID,
         ctx: OpenFinalOverrideContext
     ) {
-        guard memberMeta.hasOverride else { return }
-
         let parent = findInheritedMember(
             named: memberMeta.name,
             for: ownerSymbol,
@@ -1415,6 +1338,17 @@ extension DataFlowSemaPhase {
                 memberRange: memberMeta.range,
                 ctx: ctx
             )
+        }
+    }
+
+    private func privilegeViolation(child: Visibility, base: Visibility) -> (code: String, verb: String)? {
+        switch OverrideVisibilityComparison.compare(child, base) {
+        case .narrower:
+            return (code: "KSWIFTK-SEMA-0478", verb: "weaken")
+        case .incomparable:
+            return (code: "KSWIFTK-SEMA-0479", verb: "change")
+        case .equal, .wider:
+            return nil
         }
     }
 
@@ -1508,21 +1442,10 @@ extension DataFlowSemaPhase {
             ) else {
                 return
             }
-            let code: String
-            let verb: String
-            switch OverrideVisibilityComparison.compare(childVisibility, baseVisibility) {
-            case .narrower:
-                code = "KSWIFTK-SEMA-0478"
-                verb = "weaken"
-            case .incomparable:
-                code = "KSWIFTK-SEMA-0479"
-                verb = "change"
-            case .equal, .wider:
-                return
-            }
+            guard let violation = privilegeViolation(child: childVisibility, base: baseVisibility) else { return }
             let candidate = (
-                code: code,
-                message: "cannot \(verb) access privilege \(visibilityToString(childVisibility)) for 'accessor' in '\(baseOwnerName)'.",
+                code: violation.code,
+                message: "cannot \(violation.verb) access privilege \(visibilityToString(childVisibility)) for 'accessor' in '\(baseOwnerName)'.",
                 range: accessor?.range ?? prop.range
             )
             // kotlinc deduplicates diagnostics that share position, factory,
@@ -1969,7 +1892,6 @@ extension DataFlowSemaPhase {
                childMember: memberSymbol,
                parentMember: parent.memberID,
                childOwner: ownerSymbol,
-               requireCovariantReturn: false,
                ctx: ctx
            ) {
             let name = ctx.interner.resolve(memberName)
@@ -2723,7 +2645,6 @@ extension DataFlowSemaPhase {
                 childMember: childID,
                 parentMember: parentMember.id,
                 childOwner: ownerSymbol,
-                requireCovariantReturn: false,
                 ctx: ctx
             ) {
                 return childID
@@ -2762,7 +2683,6 @@ extension DataFlowSemaPhase {
                     childMember: childMember,
                     parentMember: resolvedCandidateID,
                     childOwner: childOwner,
-                    requireCovariantReturn: false,
                     ctx: ctx
                 ) {
                     return OFOInheritedMember(
@@ -2782,7 +2702,6 @@ extension DataFlowSemaPhase {
         childMember: SymbolID,
         parentMember: SymbolID,
         childOwner: SymbolID,
-        requireCovariantReturn: Bool,
         allowSuspendMismatchForHiding: Bool = false,
         ctx: OpenFinalOverrideContext
     ) -> Bool {
@@ -2790,7 +2709,6 @@ extension DataFlowSemaPhase {
             childMember: childMember,
             parentMember: parentMember,
             childOwner: childOwner,
-            requireCovariantReturn: requireCovariantReturn,
             allowSuspendMismatchForHiding: allowSuspendMismatchForHiding,
             symbols: ctx.symbols,
             types: ctx.types
@@ -2801,7 +2719,6 @@ extension DataFlowSemaPhase {
         childMember: SymbolID,
         parentMember: SymbolID,
         childOwner: SymbolID,
-        requireCovariantReturn: Bool,
         allowSuspendMismatchForHiding: Bool = false,
         symbols: SymbolTable,
         types: TypeSystem
@@ -2874,8 +2791,7 @@ extension DataFlowSemaPhase {
             allowJavaCollectionMutability: symbols.isJVMJavaMethod(parentMember)
         ) else { return false }
 
-        guard requireCovariantReturn else { return true }
-        return types.isSubtype(childSignature.returnType, alignParentType(parentSignature.returnType))
+        return true
     }
 
     private func validateVisibilityExpansion(
@@ -2898,16 +2814,7 @@ extension DataFlowSemaPhase {
         // `cannot change access privilege` (CANNOT_CHANGE_ACCESS_PRIVILEGE),
         // the same factories the accessor-level check emits, only naming
         // the member itself rather than 'accessor'.
-        let violation: (code: String, verb: String)?
-        switch OverrideVisibilityComparison.compare(childVisibility, parentVisibility) {
-        case .narrower:
-            violation = (code: "KSWIFTK-SEMA-0478", verb: "weaken")
-        case .incomparable:
-            violation = (code: "KSWIFTK-SEMA-0479", verb: "change")
-        case .equal, .wider:
-            violation = nil
-        }
-        if let violation {
+        if let violation = privilegeViolation(child: childVisibility, base: parentVisibility) {
             let name = ctx.interner.resolve(memberName)
             let ownerName = resolveOwnerName(of: parentSymbol, ctx: ctx)
             ctx.diagnostics.error(
@@ -3062,7 +2969,6 @@ extension DataFlowSemaPhase {
                     childMember: memberSymbol,
                     parentMember: parent.memberID,
                     childOwner: ownerSymbol,
-                    requireCovariantReturn: false,
                     // A suspend mismatch still hides a source declaration. Keep
                     // strict signature identity everywhere else, including ABI
                     // matching. Varargs and named context parameters require
@@ -3289,7 +3195,6 @@ extension DataFlowSemaPhase {
                 childMember: childMember,
                 parentMember: parentMember,
                 childOwner: childOwner,
-                requireCovariantReturn: false,
                 symbols: symbols,
                 types: types
             )

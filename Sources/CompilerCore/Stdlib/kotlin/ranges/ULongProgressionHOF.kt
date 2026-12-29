@@ -59,12 +59,13 @@ public fun ULongProgression.filterNot(predicate: (ULong) -> Boolean): List<ULong
 
 public fun ULongProgression.take(n: Int): List<ULong> {
     require(n >= 0) { "Requested element count $n is less than zero." }
+    if (n == 0) return emptyList()
     val result = mutableListOf<ULong>()
     var count = 0
     for (element in this) {
-        if (count >= n) break
         result.add(element)
         count++
+        if (count == n) break
     }
     return result
 }
@@ -96,13 +97,18 @@ public fun ULongProgression.chunked(size: Int): List<List<ULong>> {
 }
 
 public fun ULongProgression.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): List<List<ULong>> {
-    require(size > 0 && step > 0) { "Both size $size and step $step must be greater than zero." }
+    require(size > 0 && step > 0) {
+        if (size != step) "Both size $size and step $step must be greater than zero."
+        else "size $size must be greater than zero."
+    }
     val result = mutableListOf<List<ULong>>()
     val values = toList()
     var i = 0
     while (i < values.size) {
-        val end = i + size
-        if (end > values.size && !partialWindows) break
+        val remaining = values.size - i
+        val windowSize = size.coerceAtMost(remaining)
+        if (windowSize < size && !partialWindows) break
+        val end = i + windowSize
         val window = mutableListOf<ULong>()
         var j = i
         while (j < values.size && j < end) {
@@ -110,6 +116,7 @@ public fun ULongProgression.windowed(size: Int, step: Int = 1, partialWindows: B
             j++
         }
         result.add(window)
+        if (step >= remaining) break
         i += step
     }
     return result
@@ -146,19 +153,22 @@ public fun <R : Any> ULongProgression.mapNotNull(transform: (ULong) -> R?): List
 
 public fun ULongProgression.toList(): List<ULong> {
     val result = mutableListOf<ULong>()
-    if (step > 0) {
+    val stride = step
+    if (stride > 0) {
         var current = first
-        while (current <= last) {
+        val end = last
+        while (current <= end) {
             result.add(current)
-            if (current == last) break
-            current += step.toULong()
+            if (current == end) break
+            current += stride.toULong()
         }
-    } else if (step < 0) {
+    } else if (stride < 0) {
         var current = first
-        while (current >= last) {
+        val end = last
+        while (current >= end) {
             result.add(current)
-            if (current == last) break
-            current += step.toULong()
+            if (current == end) break
+            current += stride.toULong()
         }
     }
     return result

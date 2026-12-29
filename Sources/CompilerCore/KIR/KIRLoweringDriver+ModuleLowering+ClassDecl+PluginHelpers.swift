@@ -1,3 +1,14 @@
+func appendPluginValueParameters(
+    of signature: FunctionSignature, fallback: SymbolID, to params: inout [KIRParameter]
+) {
+    for (idx, paramType) in signature.parameterTypes.enumerated() {
+        let symbol = signature.valueParameterSymbols.indices.contains(idx)
+            ? signature.valueParameterSymbols[idx]
+            : fallback
+        params.append(KIRParameter(symbol: symbol, type: paramType))
+    }
+}
+
 extension KIRLoweringDriver {
     func emitNominalAllocation<C: RangeReplaceableCollection>(
         of symbol: SymbolID,
@@ -109,6 +120,33 @@ extension KIRLoweringDriver {
         return layout.fieldOffsets[backingField] ?? layout.fieldOffsets[propertySymbol]
     }
 
+    func emitPluginFieldLoad(
+        from object: KIRExprID, offset: Int, offsetType: TypeID, type: TypeID,
+        arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: offsetType)
+        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+        let result = arena.appendTemporary(type: type)
+        instructions.append(.call(
+            callee: interner.intern("kk_array_get_inbounds"),
+            arguments: [object, offsetExpr], result: result, canThrow: false
+        ))
+        return result
+    }
+
+    func emitPluginFieldStore(
+        to object: KIRExprID, offset: Int, offsetType: TypeID, value: KIRExprID,
+        resultType: TypeID, arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+    ) {
+        let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: offsetType)
+        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+        let result = arena.appendTemporary(type: resultType)
+        instructions.append(.call(
+            callee: interner.intern("kk_array_set"),
+            arguments: [object, offsetExpr, value], result: result, canThrow: false
+        ))
+    }
+
     func emitLoadPluginSingletonObject(
         objectSymbol: SymbolID,
         resultType: TypeID,
@@ -144,19 +182,29 @@ extension KIRLoweringDriver {
             guard visited.insert(current).inserted else { continue }
             if let currentSym = sema.symbols.symbol(current) {
                 let candidates = sema.symbols.lookupAll(fqName: currentSym.fqName + [interned])
-                for candidate in candidates {
-                    guard sema.symbols.symbol(candidate)?.kind == .function,
-                          sema.symbols.parentSymbol(for: candidate) == current,
-                          sema.symbols.functionSignature(for: candidate)?.parameterTypes.count == arity
-                    else { continue }
+                if let candidate = candidates.first(where: {
+                    sema.symbols.symbol($0)?.kind == .function
+                        && sema.symbols.parentSymbol(for: $0) == current
+                        && sema.symbols.functionSignature(for: $0)?.parameterTypes.count == arity
+                }) {
                     return candidate
                 }
             }
-            for superSym in sema.symbols.directSupertypes(for: current) {
-                queue.append(superSym)
-            }
+            queue.append(contentsOf: sema.symbols.directSupertypes(for: current))
         }
         return nil
+    }
+
+    func emitPluginDirectCall(
+        symbol: SymbolID, name: String, arguments: @autoclosure () -> [KIRExprID],
+        resultType: TypeID, arena: KIRArena, interner: StringInterner, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let result = arena.appendTemporary(type: resultType)
+        instructions.append(.call(
+            symbol: symbol, callee: interner.intern(name), arguments: arguments(),
+            result: result, canThrow: false
+        ))
+        return result
     }
 
     func emitPluginMemberCall(
@@ -177,6 +225,7 @@ extension KIRLoweringDriver {
         let methodOwner = sema.symbols.parentSymbol(for: methodSymbol) ?? receiverNominalSymbol
         let ownerKind = sema.symbols.symbol(methodOwner)?.kind
 
+        let dispatch: KIRDispatchKind?
         if ownerKind == .interface {
             let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
                 symbol: methodOwner,
@@ -187,15 +236,7 @@ extension KIRLoweringDriver {
             let methodSlot = interfaceLayout?.vtableSlots[methodSymbol]
                 ?? interfaceLayout?.itableSlots[methodSymbol]
                 ?? 0
-            instructions.append(.virtualCall(
-                symbol: methodSymbol,
-                callee: calleeName,
-                receiver: receiver,
-                arguments: arguments,
-                result: resultExpr,
-                canThrow: false,
-                dispatch: .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot)
-            ))
+            dispatch = .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot)
         } else if let layout = sema.symbols.nominalLayout(for: receiverNominalSymbol),
                   let vtableSlot = layout.vtableSlots[methodSymbol],
                   let methodOwnerInfo = sema.symbols.symbol(methodOwner),
@@ -203,6 +244,11 @@ extension KIRLoweringDriver {
                       || methodOwnerInfo.flags.contains(.openType)
                       || !sema.symbols.directSubtypes(of: methodOwner).isEmpty
         {
+            dispatch = .vtable(slot: vtableSlot)
+        } else {
+            dispatch = nil
+        }
+        if let dispatch {
             instructions.append(.virtualCall(
                 symbol: methodSymbol,
                 callee: calleeName,
@@ -210,7 +256,7 @@ extension KIRLoweringDriver {
                 arguments: arguments,
                 result: resultExpr,
                 canThrow: false,
-                dispatch: .vtable(slot: vtableSlot)
+                dispatch: dispatch
             ))
         } else {
             let externalName = sema.symbols.externalLinkName(for: methodSymbol).map { interner.intern($0) }
@@ -224,6 +270,16 @@ extension KIRLoweringDriver {
             ))
         }
         return resultExpr
+    }
+
+    func appendPluginFunction(
+        symbol: SymbolID, name: InternedString, params: [KIRParameter],
+        returnType: TypeID, body: [KIRInstruction], arena: KIRArena
+    ) -> KIRDeclID {
+        arena.appendDecl(.function(KIRFunction(
+            symbol: symbol, name: name, params: params, returnType: returnType,
+            body: body, isSuspend: false, isInline: false
+        )))
     }
 
     func emitPluginSingletonInitializer(
@@ -250,14 +306,13 @@ extension KIRLoweringDriver {
         body.append(.returnUnit)
 
         ctx.registerCompanionInitializer(symbol: initializerSymbol, name: initializerName)
-        return arena.appendDecl(.function(KIRFunction(
+        return appendPluginFunction(
             symbol: initializerSymbol,
             name: initializerName,
             params: [],
             returnType: sema.types.unitType,
             body: body,
-            isSuspend: false,
-            isInline: false
-        )))
+            arena: arena
+        )
     }
 }

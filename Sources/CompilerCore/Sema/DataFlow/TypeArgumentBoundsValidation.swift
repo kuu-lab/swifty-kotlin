@@ -1,25 +1,33 @@
-final class TypeArgumentBoundsValidator {
-    private struct Substitution: Hashable {
+// Canonical structural keys shared by the two independent validation walks.
+enum TypeArgumentValidationKey {
+    struct Substitution: Hashable {
         let symbol: SymbolID
         let argument: TypeArg
     }
 
-    private struct AliasUse: Hashable {
+    struct AliasUse: Hashable {
         let symbol: SymbolID
         let arguments: [TypeArg]
         let substitutions: [Substitution]
     }
 
-    private struct TypeUse: Hashable {
+    struct TypeUse: Hashable {
         let type: TypeID
         let substitutions: [Substitution]
     }
 
+    static func substitutionKey(_ substitutions: [SymbolID: TypeArg]) -> [Substitution] {
+        substitutions.map { Substitution(symbol: $0.key, argument: $0.value) }
+            .sorted { $0.symbol.rawValue < $1.symbol.rawValue }
+    }
+}
+
+final class TypeArgumentBoundsValidator {
     private let symbols: SymbolTable
     private let types: TypeSystem
     private let diagnostics: DiagnosticEngine
-    private var visitedAliases: Set<AliasUse> = []
-    private var visitedTypes: Set<TypeUse> = []
+    private var visitedAliases: Set<TypeArgumentValidationKey.AliasUse> = []
+    private var visitedTypes: Set<TypeArgumentValidationKey.TypeUse> = []
 
     init(symbols: SymbolTable, types: TypeSystem, diagnostics: DiagnosticEngine) {
         self.symbols = symbols
@@ -74,7 +82,7 @@ final class TypeArgumentBoundsValidator {
             let parameters = symbols.typeAliasTypeParameters(for: symbol)
             guard parameters.count == arguments.count else { return }
             let replacements = arguments.map { resolve($0, substitutions: substitutions) }
-            let use = AliasUse(symbol: symbol, arguments: replacements, substitutions: substitutionKey(substitutions))
+            let use = TypeArgumentValidationKey.AliasUse(symbol: symbol, arguments: replacements, substitutions: TypeArgumentValidationKey.substitutionKey(substitutions))
             guard visitedAliases.insert(use).inserted else { return }
             var nested = substitutions
             for (parameter, replacement) in zip(parameters, replacements) {
@@ -107,8 +115,7 @@ final class TypeArgumentBoundsValidator {
 
         if symbols.symbol(symbol)?.flags.contains(.synthetic) != true {
             for (parameter, argument) in zip(enclosingParameters, resolvedEnclosingArguments) {
-                let (_, inner) = split(argument)
-                guard let inner else { continue }
+                guard let inner = argument.projectionComponents.type else { continue }
                 checkBounds(
                     argumentType: inner,
                     bounds: types.declaredUpperBounds(for: parameter),
@@ -122,8 +129,7 @@ final class TypeArgumentBoundsValidator {
         }
 
         for (index, argument) in resolvedArguments.enumerated() {
-            let (_, inner) = split(argument)
-            guard let inner else { continue }
+            guard let inner = argument.projectionComponents.type else { continue }
             if index < parameters.count {
                 checkBounds(
                     argumentType: inner,
@@ -147,7 +153,7 @@ final class TypeArgumentBoundsValidator {
         allowsTypeParameterArguments: Bool
     ) {
         guard depth < DataFlowSemaPhase.maxStructuralRecursionDepth else { return }
-        let use = TypeUse(type: type, substitutions: substitutionKey(substitutions))
+        let use = TypeArgumentValidationKey.TypeUse(type: type, substitutions: TypeArgumentValidationKey.substitutionKey(substitutions))
         guard visitedTypes.insert(use).inserted else { return }
         switch types.kind(of: type) {
         case let .classType(classType):
@@ -161,7 +167,7 @@ final class TypeArgumentBoundsValidator {
                 allowsTypeParameterArguments: allowsTypeParameterArguments
             )
             for argument in classType.enclosingTypeArgs {
-                if let inner = split(resolve(argument, substitutions: substitutions)).1 {
+                if let inner = resolve(argument, substitutions: substitutions).projectionComponents.type {
                     visit(inner, substitutions: substitutions, depth: depth + 1, range: range, allowsTypeParameterArguments: allowsTypeParameterArguments)
                 }
             }
@@ -247,7 +253,7 @@ final class TypeArgumentBoundsValidator {
     private func projectingStarArguments(of bound: TypeID, starParameters: Set<SymbolID>) -> TypeID {
         guard !starParameters.isEmpty, case let .classType(classType) = types.kind(of: bound) else { return bound }
         let args = classType.args.map { argument -> TypeArg in
-            guard let inner = split(argument).1,
+            guard let inner = argument.projectionComponents.type,
                   case let .typeParam(parameter) = types.kind(of: inner),
                   starParameters.contains(parameter.symbol)
             else { return argument }
@@ -296,8 +302,4 @@ final class TypeArgumentBoundsValidator {
         }
     }
 
-    private func substitutionKey(_ substitutions: [SymbolID: TypeArg]) -> [Substitution] {
-        substitutions.map { Substitution(symbol: $0.key, argument: $0.value) }
-            .sorted { $0.symbol.rawValue < $1.symbol.rawValue }
-    }
 }

@@ -5,6 +5,39 @@ import Testing
 
 @Suite
 struct TypeParameterUpperBoundArgumentTests {
+    @Test func signatureAndSymbolBoundsKeepDuplicatesFromSkippingDistinctChecks() {
+        let (ctx, symbols, types, interner) = makeSemaModule()
+        let name = interner.intern("T")
+        let parameter = symbols.define(kind: .typeParameter, name: name, fqName: [name],
+                                       declSite: nil, visibility: .public, flags: [])
+        let signature = FunctionSignature(
+            parameterTypes: [], returnType: types.unitType, typeParameterSymbols: [parameter],
+            typeParameterUpperBoundsList: [[types.anyType, types.anyType]]
+        )
+        symbols.setTypeParameterUpperBounds([types.anyType, types.stringType], for: parameter)
+        #expect(signature.upperBounds(at: 0) == [types.anyType, types.anyType])
+        #expect(signature.upperBounds(at: -1).isEmpty)
+        #expect(signature.upperBounds(at: 1).isEmpty)
+
+        let variable = TypeVarID(rawValue: 0)
+        let resolver = OverloadResolver()
+        let range = makeRange(start: 0, end: 1)
+        let typeVarBySymbol = [parameter: variable]
+        #expect(resolver.checkTypeParameterBounds(
+            signature: signature, substitution: [variable: types.stringType],
+            typeVarBySymbol: typeVarBySymbol, range: range, ctx: ctx
+        ) == nil)
+        #expect(resolver.checkTypeParameterBounds(
+            signature: signature, substitution: [variable: types.intType],
+            typeVarBySymbol: typeVarBySymbol, range: range, ctx: ctx
+        )?.code == "KSWIFTK-SEMA-BOUND")
+        #expect(resolver.checkTypeParameterBounds(
+            signature: signature, substitution: [variable: types.intType],
+            typeVarBySymbol: typeVarBySymbol, starProjectedReceiverParameters: [parameter],
+            range: range, ctx: ctx
+        ) == nil)
+    }
+
     @Test(arguments: [
         ("fun <T> probe(x: T): Any = x", true),
         ("fun <T : Any?> probe(x: T): Any = x", true),
