@@ -17,10 +17,8 @@ final class MetadataDecoder {
             maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline
         ).first?.trimmingCharacters(in: .whitespacesAndNewlines)
         if firstLine == "kklib-metadata-v2" {
-            // An explicitly indexed file must never be reinterpreted as
-            // legacy record text when its index fails to decode.
-            guard let indexed = IndexedMetadataFile(data: Data(content.utf8)) else { return [] }
-            return indexed.entries.compactMap { indexed.record(for: $0) }
+            // The retired outer v2 container is not a raw record body.
+            return []
         }
         var records: [MetadataRecord] = []
         for rawLine in content.split(whereSeparator: \.isNewline) {
