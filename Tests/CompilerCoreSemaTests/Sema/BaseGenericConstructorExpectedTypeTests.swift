@@ -306,7 +306,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     @Test func qualifiedConstructorCanRetryCovariantBaseHint() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         open class Base<out T>
         class Box<T>(val value: T)
         class Holder {
@@ -320,7 +320,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     @Test func qualifiedConstructorRetryPreservesImplicitLambdaContext() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         open class Base<out T>
         class Box<T>(val value: T)
         class Holder {
@@ -361,7 +361,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     @Test func memberFunctionExpectedSupertypePinsParameterUsedInOtherParameter() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         interface PMap<K, V>
         interface PS<E>
         class Links
@@ -375,7 +375,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     @Test func memberFunctionExpectedSupertypeKeepsNestedParameterInference() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         interface PS<E>
         class Wrap<T>(val v: T)
         class POS<E>(val a: Any?) : PS<E> {
@@ -406,7 +406,7 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     @Test func memberFunctionExpectedSupertypeStillRejectsIncompatibleArgument() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         interface PS<E>
         class POS<E>(val a: E) : PS<E> {
             fun add(element: String): PS<E> = POS(element)
