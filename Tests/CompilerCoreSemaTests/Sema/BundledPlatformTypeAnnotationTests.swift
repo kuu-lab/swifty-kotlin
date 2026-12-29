@@ -132,6 +132,47 @@ struct BundledPlatformTypeAnnotationTests {
     }
 
     @Test
+    func bundledLocalFunctionAndClassSignaturesCannotUseMarker() throws {
+        let ctx = try context(bundled: """
+            package flexible
+            import kotlin.internal.KsPlatformType
+            fun <T> body(x: T) {
+                fun local(y: @KsPlatformType T): @KsPlatformType T = y
+                class Local<U>(x: @KsPlatformType U) {
+                    val value: @KsPlatformType U = x
+                    fun read(): @KsPlatformType U = value
+                }
+                val objectValue = object {
+                    fun readObject(): @KsPlatformType T = x
+                }
+                local(Local(objectValue.readObject()).read())
+            }
+            """)
+        try runSema(ctx)
+        let rejected = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0007" }
+        #expect(rejected.count == 6, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        var checked: Set<String> = []
+        for symbol in sema.symbols.allSymbols() {
+            guard let range = symbol.declSite,
+                  ctx.sourceManager.path(of: range.start.file) == "flexible.kt" else { continue }
+            let name = interner.resolve(symbol.name)
+            if ["local", "read", "readObject", "<init>"].contains(name),
+               let sig = sema.symbols.functionSignature(for: symbol.id) {
+                checked.insert(name)
+                #expect(sema.types.nullability(of: sig.returnType) == .nonNull)
+                #expect(sig.parameterTypes.allSatisfy { sema.types.nullability(of: $0) == .nonNull })
+            } else if name == "value", symbol.kind == .property,
+                      let type = sema.symbols.propertyType(for: symbol.id) {
+                checked.insert(name)
+                #expect(sema.types.nullability(of: type) == .nonNull)
+            }
+        }
+        #expect(checked == ["local", "read", "readObject", "<init>", "value"])
+    }
+
+    @Test
     func invalidNominalOrNullableUseRemainsStrict() throws {
         let ctx = try context(bundled: """
             package flexible
