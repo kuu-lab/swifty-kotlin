@@ -590,6 +590,9 @@ enum WasmRuntimeHelpers {
     )
 
     private static let fixedArityHelpers: [String: Int] = [
+        "__kk_array_list_new_checked": 1,
+        "__kk_throwable_captureStackTrace": 1,
+        "kk_array_op_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_string_codePointCount": 1,
@@ -869,6 +872,7 @@ enum WasmRuntimeHelpers {
     ]
 
     static let noOpRuntimeCallees: Set<String> = ["__kk_reflection_member_set_identity"]
+    static let identityRuntimeCallees: Set<String> = ["__kk_throwable_captureStackTrace"]
 
     static func emittedBody(
         for name: String,
@@ -891,6 +895,10 @@ enum WasmRuntimeHelpers {
         var code = WasmCode()
         if noOpRuntimeCallees.contains(name) {
             code.i64Const(0)
+            return finish(code: &code, extraLocals: 0)
+        }
+        if identityRuntimeCallees.contains(name) {
+            code.localGet(0)
             return finish(code: &code, extraLocals: 0)
         }
         if let tag = charsetTags[name] {
@@ -1039,6 +1047,23 @@ enum WasmRuntimeHelpers {
                 code.end()
             }
             emitArrayNewBody(&code, ctx: ctx)
+        case "__kk_array_list_new_checked":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Illegal Capacity: ")
+            code.localGet(0)
+            code.i64Const(14)
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+            code.end()
+            emitNewMutableList(&code, ctx: ctx)
+        case "kk_array_op_cast":
+            extraLocals = 0
+            emitArrayOpCastBody(&code, ctx: ctx)
         case "kk_array_of":
             extraLocals = 0
             code.localGet(0)

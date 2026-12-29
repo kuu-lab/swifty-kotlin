@@ -1406,9 +1406,6 @@ final class WasmModuleContext {
         ) {
             module.setBody(body, forFunctionIndex: index)
         } else {
-            // A recognized helper may be unavailable for this target (for
-            // example, WASI console output in a non-WASI module). Report the
-            // same zero-return fallback as an unrecognized runtime callee.
             installTrapStub(name, argumentCount: argumentCount, reason: failureReason, index: index)
         }
         return index

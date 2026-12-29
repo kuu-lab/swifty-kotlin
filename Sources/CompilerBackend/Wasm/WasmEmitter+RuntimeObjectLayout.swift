@@ -1297,6 +1297,30 @@ extension WasmRuntimeHelpers {
         emitThrow(&code, ctx: ctx, ctorName: "__kk_class_cast_exception_new_message")
     }
 
+    static func emitArrayOpCastBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.arrayTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "kk_op_cast", 2)
+    }
+
     static func emitArrayTagTypeBody(_ code: inout WasmCode) {
         emitStoreAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset, valueLocal: 1)
         code.localGet(0)
