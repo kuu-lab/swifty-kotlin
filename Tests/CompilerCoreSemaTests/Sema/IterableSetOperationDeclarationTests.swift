@@ -267,6 +267,100 @@ struct IterableSetOperationDeclarationTests {
         _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
+    @Test func zeroArgumentSetAggregatesSelectInheritedNumericDeclarations() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun byteAverage(xs: Set<Byte>): Double = xs.average()
+            fun shortAverage(xs: MutableSet<Short>): Double = xs.average()
+            fun intAverage(xs: Set<Int>): Double = xs.average()
+            fun longAverage(xs: MutableSet<Long>): Double = xs.average()
+            fun floatAverage(xs: Set<Float>): Double = xs.average()
+            fun doubleAverage(xs: MutableSet<Double>): Double = xs.average()
+            fun intSum(xs: Set<Int>): Int = xs.sum()
+            fun longSum(xs: MutableSet<Long>): Long = xs.sum()
+            fun floatSum(xs: Set<Float>): Float = xs.sum()
+            fun doubleSum(xs: MutableSet<Double>): Double = xs.sum()
+            fun unsignedSum(xs: Set<UInt>): UInt = xs.sum()
+            fun unsignedLongSum(xs: MutableSet<ULong>): ULong = xs.sum()
+            fun nullableAverage(xs: MutableSet<Long>?): Double? = xs?.average()
+            fun ownSum(lexical: Set<Any>): String {
+                fun Set<Any>.sum(): String = "erased lexical"
+                return lexical.sum()
+            }
+            fun ownAverage(lexical: MutableSet<Float>?): String? {
+                fun MutableSet<Float>.average(): String = "float lexical"
+                return lexical?.average()
+            }
+            fun badSetAnyAverage(bad: Set<Any>) = bad.average()
+            fun badSetNullableAnyAverage(bad: Set<Any?>) = bad.average()
+            fun badSetUnsignedAverage(bad: Set<UInt>) = bad.average()
+            fun badMutableAnyAverage(bad: MutableSet<Any>) = bad.average()
+            fun badMutableUnsignedAverage(bad: MutableSet<UInt>) = bad.average()
+            fun badSetAnySum(bad: Set<Any>) = bad.sum()
+            fun badMutableNullableAnySum(bad: MutableSet<Any?>) = bad.sum()
+            """, expecting: [.error("KSWIFTK-SEMA-0024", count: 7)], includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var declared: [String] = []
+        var lexical: [String] = []
+        var invalid = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let receiver: ExprID
+            let name: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(r, n, _, _, sr), let .safeMemberCall(r, n, _, _, sr):
+                (receiver, name, range) = (r, n, sr)
+            default: continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ["sum", "average"].contains(ctx.interner.resolve(name)),
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            if ctx.interner.resolve(receiverName) == "bad" {
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                #expect(ctx.errorDiagnostics.contains { error in
+                    error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
+                })
+                invalid += 1
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(binding.parameterMapping.isEmpty)
+            let expected = if case .safeMemberCall = ast.arena.expr(id) {
+                sema.types.makeNullable(signature.returnType)
+            } else { signature.returnType }
+            #expect(sema.bindings.exprType(for: id) == expected)
+            if ctx.interner.resolve(receiverName) == "lexical" {
+                #expect(signature.returnType == sema.types.stringType)
+                lexical.append(ctx.interner.resolve(symbol.name))
+                continue
+            }
+            #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ctx.interner.resolve(name)])
+            let receiverType = try #require(signature.receiverType)
+            guard case let .classType(classType) = sema.types.kind(of: receiverType),
+                  let owner = sema.symbols.symbol(classType.classSymbol),
+                  case let .invariant(element)? = classType.args.first
+            else {
+                Issue.record("Expected concrete inherited numeric receiver")
+                continue
+            }
+            #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Iterable"])
+            declared.append(ctx.interner.resolve(name) + ":" + sema.types.renderType(element))
+        }
+        #expect(declared.sorted() == [
+            "average:Byte", "average:Double", "average:Float", "average:Int",
+            "average:Long", "average:Long", "average:Short",
+            "sum:Double", "sum:Float", "sum:Int", "sum:Long", "sum:UInt", "sum:ULong",
+        ])
+        #expect(lexical.sorted() == ["average", "sum"])
+        #expect(invalid == 7)
+    }
+
     @Test func setNumericAggregatesPreserveDeclaredOverloads() throws {
         let ctx = try semaContext(from: """
             package probe

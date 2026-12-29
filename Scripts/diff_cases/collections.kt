@@ -11189,6 +11189,8 @@ fun main() {
     caseFixtureCollectionsMapHof()
     println("[fixture_collections_set_hof]")
     caseFixtureCollectionsSetHof()
+    println("[declared_set_numeric_aggregates]")
+    caseDeclaredSetNumericAggregates()
     println("[iterable_set_algebra_membership_order]")
     caseIterableSetAlgebraMembershipOrder()
     println("[fixture_stdlib_ksp781_lazy]")
@@ -12557,6 +12559,37 @@ private fun caseIterableSetAlgebraMembershipOrder() {
             println(trace)
         }
     }
+}
+
+private fun declaredSetSafeAverage(xs: MutableSet<Long>?): Double? = xs?.average()
+private fun caseDeclaredSetNumericAggregates() {
+    val bytes: Set<Byte> = mutableSetOf<Byte>(1, 2)
+    println(bytes.sum())
+    println(bytes.average())
+    val shorts: MutableSet<Short> = mutableSetOf<Short>(1, 2)
+    println(shorts.sum())
+    println(shorts.average())
+    val ints: Set<Int> = mutableSetOf(1, 2)
+    println(ints.sum())
+    println(ints.average())
+    val longs: MutableSet<Long> = mutableSetOf(4294967297L, 4294967299L)
+    println(longs.sum())
+    println(longs.average())
+    val floats: Set<Float> = mutableSetOf(1.0f, 2.5f)
+    println(floats.sum())
+    println(floats.average())
+    val doubles: MutableSet<Double> = mutableSetOf(1.0, 2.5)
+    println(doubles.sum())
+    println(doubles.average())
+    val uints: Set<UInt> = mutableSetOf(4294967295u, 2u)
+    println(uints.sum().toString())
+    val ulongs: MutableSet<ULong> = mutableSetOf(18446744073709551615uL, 2uL)
+    println(ulongs.sum().toString())
+    println(if (declaredSetSafeAverage(null) == null) "null" else "unexpected")
+    println(declaredSetSafeAverage(longs)!!)
+    val empty: Set<Int> = mutableSetOf<Int>()
+    println(empty.average())
+    println(empty.sum())
 }
 
 private fun caseFixtureCollectionsSetHof() {
