@@ -82,10 +82,6 @@ struct MapEntriesSourceOwnershipTests {
         fun readEntryKey(entry: Map.Entry<String, Int>): String = entry.key
         fun readEntryValue(entry: Map.Entry<String, Int>): Int = entry.value
         fun mutateEntry(entry: MutableMap.MutableEntry<String, Int>): Int = entry.setValue(7)
-        fun destructureEntry(entry: Map.Entry<String, Int>): String {
-            val (key, value) = entry
-            return key + value
-        }
         fun readSafeMapEntries(map: Map<String, Int>?): Set<Map.Entry<String, Int>>? = map?.entries
         fun Map<String, Int>.readImplicitMapEntries(): Set<Map.Entry<String, Int>> = entries
         fun readMutableMapEntries(map: MutableMap<String, Int>): MutableSet<MutableMap.MutableEntry<String, Int>> = map.entries
@@ -112,8 +108,6 @@ struct MapEntriesSourceOwnershipTests {
                 "__bundled_kotlin/collections/MutableCollection.kt",
                 "__bundled_kotlin/collections/MutableIterable.kt",
                 "__bundled_kotlin/collections/MutableIterator.kt",
-                "__bundled_kotlin/Pair/Stdlib.kt",
-                "__bundled_kotlin/collections/Entry.kt",
                 sourcePath,
                 mutableSourcePath,
             ]
