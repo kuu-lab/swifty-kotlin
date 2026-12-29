@@ -1440,6 +1440,11 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.JVMContextResolutionFFI.probe",
         "kswiftk_lean_jvm_context_probe", "context",
     ),
+    "ParserProofs.Runtime.MethodIdentity.compute": (
+        "MethodIdentityBorrowedQueryScan", "kswiftk_lean_method_identity",
+        "kswiftk_lean_method_identity_compute", "ParserProofs.Runtime.MethodIdentity.readField",
+        "kswiftk_lean_method_identity_read", "identity",
+    ),
 }
 
 
@@ -1456,22 +1461,24 @@ def borrowed_query_scan(op):
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "identity": (["USize", "Bool", "UInt32", "UInt32"], "Bool", ["USize", "UInt8", "UInt32", "UInt32", "USize"], "UInt64"),
     }[shape]
     if op.get("parameters") != entry_parameters or op.get("result") != result_type:
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = f"kswiftk_{name}_context"
-    mutable = shape in ("status", "match", "context")
+    mutable = shape in ("status", "match", "context", "identity")
     query_last = shape == "decision"
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
-    c_types = {"USize": "size_t", "UInt8": "uint8_t", "UInt64": "uint64_t"}
-    swift_types = {"USize": "Int", "UInt8": "UInt8", "UInt64": "UInt64"}
+    c_types = {"USize": "size_t", "UInt8": "uint8_t", "UInt32": "uint32_t", "UInt64": "uint64_t", "Bool": "uint8_t"}
+    swift_types = {"USize": "Int", "UInt8": "UInt8", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
     query_c_result, query_swift_result, box = {
         "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
         "IO USize": ("size_t", "UInt", "lean_box_usize"),
         "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
+        "UInt64": ("uint64_t", "UInt64", None),
     }[query_result]
     c_result, swift_result, failure = {
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1479,9 +1486,14 @@ def borrowed_query_scan(op):
         "decision": ("int32_t", "Int32", "-1"),
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
     }[shape]
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
-    entry_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
+    # The shipped pure identity entry places wildcards after lhs/rhs; Lean
+    # takes it first. This explicit permutation is part of the legacy ABI map.
+    compute_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
+    entry_order = [1, 2, 0] if shape == "identity" else list(range(len(compute_args)))
+    entry_args = [compute_args[i] for i in entry_order]
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_arg_decls = ", ".join(f"{c_types[ty]} {arg}" for ty, arg in query_args)
     query_arg_names = ", ".join(arg for _, arg in query_args)
@@ -1489,18 +1501,22 @@ def borrowed_query_scan(op):
     entry_arg_decls = "".join(f", {c_types[ty]} {arg}" for ty, arg in entry_args)
     entry_arg_names = "".join(f", {arg}" for _, arg in entry_args)
     c_entry_tail = f"{entry_arg_decls}, {query_decl}" if query_last else f", {query_decl}{entry_arg_decls}"
+    query_call = f"callbacks->query(callbacks->state, {query_arg_names})"
+    query_c_return = f"lean_io_result_mk_ok({box}({query_call}))" if box else query_call
+    callback_c_type = "lean_object *" if box else query_c_result + " "
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
-        f"lean_object *{query}(size_t context, {query_arg_decls}) {{",
+        f"{callback_c_type}{query}(size_t context, {query_arg_decls}) {{",
         f"    const {context} *callbacks = (const {context} *)context;",
-        f"    return lean_io_result_mk_ok({box}(callbacks->query(callbacks->state, {query_arg_names})));",
+        f"    return {query_c_return};",
         "}",
         f"{c_result} {entry}({state_type}state{c_entry_tail}) {{",
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
     ]
-    compute_call = f"{compute}((size_t)&callbacks{entry_arg_names})"
+    compute_arg_names = "".join(f", {arg}" for _, arg in compute_args)
+    compute_call = f"{compute}((size_t)&callbacks{compute_arg_names})"
     if shape == "status":
         c.extend([f"    lean_object *result = {compute_call};", "    uint8_t succeeded = lean_io_result_is_ok(result);",
                   "    lean_dec(result);", "    return succeeded;"])
@@ -1512,6 +1528,8 @@ def borrowed_query_scan(op):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
+    elif shape == "identity":
+        c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
     c.append("}")
