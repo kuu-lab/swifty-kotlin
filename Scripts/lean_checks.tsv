@@ -226,6 +226,7 @@ sema	^CompilerCoreSemaTests\.KClassMemberCallTests/
 sema	^CompilerCoreSemaTests\.LoopOperatorResolutionTests/
 sema	^CompilerCoreSemaTests\.SuspensionContextTests/
 sema	^CompilerCoreSemaTests\.VtableOverrideMatchingTests/
+sema	^CompilerCoreSemaTests\.(ExpectActualAbstractCompletenessTests|ExpectActualCovariantOverrideReturnTypeTests)/	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
 sema	^CompilerCoreSemaTests\.LocalFlowStateTests/
 sema	^CompilerCoreSemaTests\.MemberSiteModifierDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.NegatedBooleanContractTests/
