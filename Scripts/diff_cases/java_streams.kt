@@ -65,6 +65,12 @@ fun caseJavaStreamPipelineSingleUse(): String {
     return "$result|$secondUse"
 }
 
+private fun caseStreamConcatSourceSequences() {
+    println(Stream.concat(Stream.of("a"), Stream.of("b")).toList())
+    println(Stream.concat(Stream.generate { "g" }.limit(2), Stream.of("h").map { it + "1" }.filter { true }).toList())
+    println(Stream.concat(Stream.of("x").map { it }, Stream.generate { "y" }).limit(3).toList())
+}
+
 private fun concatReuse(stream: Stream<String>): String = try {
     stream.count().toString()
 } catch (e: IllegalStateException) {
@@ -442,4 +448,6 @@ fun main() {
     casePrimitiveStreamsAreSingleUse()
     println("[int_stream_terminal_traversal]")
     caseIntStreamTerminalTraversal()
+    println("[stream_concat_source_sequences]")
+    caseStreamConcatSourceSequences()
 }

@@ -480,7 +480,6 @@ public extension RuntimeABISpec {
         sequenceABI.nt("kk_sequence_maxOrNull", "seqRaw"),
         sequenceABI.nt("kk_sequence_minOrNull", "seqRaw"),
         sequenceABI.th("kk_sequence_min", "seqRaw outThrown"),
-        sequenceABI.nt("kk_sequence_flatten", "seqRaw"),
         sequenceReduceIndexedSpec,
         sequenceReduceIndexedOrNullSpec,
         sequenceABI.th("kk_sequence_reduce", "seqRaw fnPtr closureRaw outThrown"),
