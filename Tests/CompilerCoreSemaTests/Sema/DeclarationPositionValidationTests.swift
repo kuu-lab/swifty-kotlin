@@ -2445,11 +2445,11 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func inlineOpenMemberPropertyIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             open class C {
                 open inline val value: Int get() = 42
             }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
@@ -2463,10 +2463,10 @@ struct DeclarationPositionValidationTests {
     @Test func inlineOverrideInFinalClassIsAccepted() throws {
         // KUU-4110: `override` in a final class is effectively final, so
         // kotlinc permits `inline` on its backing-field-less accessors.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface A { val zero: Int }
             class B : A { override inline val zero: Int get() = 0 }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
@@ -2474,13 +2474,13 @@ struct DeclarationPositionValidationTests {
         // Objects, companion objects, enum entries, and anonymous object
         // literals cannot be subclassed, so their `override` members are
         // effectively final.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface A { val zero: Int }
             object O : A { override inline val zero: Int get() = 0 }
             class C { companion object : A { override inline val zero: Int get() = 0 } }
             enum class E : A { A2 { override inline val zero: Int get() = 0 } }
             val anon = object : A { override inline val zero: Int get() = 0 }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
@@ -2491,10 +2491,10 @@ struct DeclarationPositionValidationTests {
             let body = owner.hasPrefix("enum")
                 ? "E1; override inline val zero: Int get() = 0"
                 : "override inline val zero: Int get() = 0"
-            let ctx = try semaContext(from: """
+            let ctx = try semaContextWithoutStdlib(from: """
                 interface A { val zero: Int }
                 \(owner) B : A { \(body) }
-                """, expecting: [.error(atLeast: true)], includeStdlib: true)
+                """, expecting: [.error(atLeast: true)])
             assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
         }
     }
@@ -2502,24 +2502,24 @@ struct DeclarationPositionValidationTests {
     @Test func inlineOpenInFinalClassIsAccepted() throws {
         // `open` has no effect on a final class (kotlinc warns but accepts),
         // so the member is effectively final and may be inlined.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { open inline val value: Int get() = 42 }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlinePrivateInterfacePropertyIsAccepted() throws {
         // Private interface members are effectively final.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I { private inline val x: Int get() = 1 }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlineInterfacePropertyIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             interface I { inline val x: Int get() = 1 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
