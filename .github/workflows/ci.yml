@@ -3,6 +3,7 @@ name: CI
 # One runner verifies Lean proofs, builds all production targets and only the
 # Swift tests covered by the Lean FFI manifest, plus Runtime ABI parity when
 # relevant paths change, then runs those checks from the same test bundle.
+# PRs and the merge queue also type-check the bundled native stdlib sources.
 # Full Swift test sources and cache publishing stay in nightly-full.yml.
 
 on:
@@ -171,6 +172,10 @@ jobs:
           done
           bash Scripts/swift_test.sh --skip-build --no-parallel \
             --filter '^RuntimeTests\.(ABIMismatchRuntimeExportParityTests|ABIMismatchTests)/' $SWIFT_XSWIFTC_FLAGS
+      - name: Check bundled stdlib sources compile
+        if: github.event_name != 'push'
+        timeout-minutes: 15
+        run: bash Scripts/check_bundled_stdlib.sh
       - name: Reproduce hints
         if: always()
         run: |
@@ -201,5 +206,6 @@ jobs:
             bash Scripts/check_lean.sh --skip-build "${flags[@]}"
           KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 bash Scripts/swift_test.sh --skip-build --no-parallel \
             --filter '^RuntimeTests\.(ABIMismatchRuntimeExportParityTests|ABIMismatchTests)/' "${flags[@]}"
+          bash Scripts/check_bundled_stdlib.sh
           ```
           REPRO
