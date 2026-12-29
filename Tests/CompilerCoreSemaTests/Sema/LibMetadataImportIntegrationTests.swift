@@ -105,14 +105,17 @@ struct LibMetadataImportIntegrationTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 1, "moduleName": "InputOnly", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "InputOnly", "metadata": "metadata.bin"}
         """
         let metadata = """
         symbols=1
         function _KK_inputOnly fq=test.inputOnly schema=v1 arity=1 sig=F1<T0,Z> callTParams=T0 inputOnlyTParams=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_KK_inputOnly", fqName: "test.inputOnly", arity: 1)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() {}") { path in
             let ctx = makeCompilationContext(inputs: [path], moduleName: "InputOnlyApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             try runSema(ctx)
@@ -197,7 +200,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "metadata": "metadata.bin"
         }
         """
@@ -206,7 +209,10 @@ struct LibMetadataImportIntegrationTests {
         function _ fq=nm.baz schema=v1 arity=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_", fqName: "nm.baz", arity: 0)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = try loadMetadataFixture(path: path, moduleName: "NoModuleNameApp", libDir: libDir)
@@ -224,7 +230,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "",
           "metadata": "metadata.bin"
         }
@@ -234,7 +240,10 @@ struct LibMetadataImportIntegrationTests {
         function _ fq=em.qux schema=v1 arity=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_", fqName: "em.qux", arity: 0)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = try loadMetadataFixture(path: path, moduleName: "EmptyModuleNameApp", libDir: libDir)
@@ -252,7 +261,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "BadLang",
           "kotlinLanguageVersion": "1.9.0",
           "metadata": "metadata.bin"
@@ -263,7 +272,10 @@ struct LibMetadataImportIntegrationTests {
         function _ fq=bl.fn schema=v1 arity=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_", fqName: "bl.fn", arity: 0)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = try loadMetadataFixture(path: path, moduleName: "BadLangApp", libDir: libDir)
@@ -281,7 +293,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "WrongTarget",
           "kotlinLanguageVersion": "2.3.10",
           "target": "fake-unknown-invalid",
@@ -293,7 +305,10 @@ struct LibMetadataImportIntegrationTests {
         function _ fq=wt.fn schema=v1 arity=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_", fqName: "wt.fn", arity: 0)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = try loadMetadataFixture(path: path, moduleName: "WrongTargetApp", libDir: libDir)
@@ -317,7 +332,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "GoodTarget",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -329,7 +344,10 @@ struct LibMetadataImportIntegrationTests {
         function _ fq=gt.fn schema=v1 arity=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_", fqName: "gt.fn", arity: 0)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = try loadMetadataFixture(path: path, moduleName: "GoodTargetApp", libDir: libDir)
@@ -352,7 +370,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "NoMeta",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -379,7 +397,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "MissingObj",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -392,7 +410,10 @@ struct LibMetadataImportIntegrationTests {
         function _ fq=mo.fn schema=v1 arity=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_", fqName: "mo.fn", arity: 0)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = try loadMetadataFixture(path: path, moduleName: "MissingObjApp", libDir: libDir)
@@ -415,7 +436,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "MissingInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -428,7 +449,10 @@ struct LibMetadataImportIntegrationTests {
         function _ fq=mi.fn schema=v1 arity=0
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "_", fqName: "mi.fn", arity: 0)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = try loadMetadataFixture(path: path, moduleName: "MissingInlineApp", libDir: libDir)
@@ -451,7 +475,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "HugeInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -466,7 +490,10 @@ struct LibMetadataImportIntegrationTests {
         let kirbin = "version=2\nparams=2000000000\n"
 
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "HugeParams", fqName: "lib.foo", arity: 0, isInline: true)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try kirbin.write(to: inlineDir.appendingPathComponent("HugeParams.kirbin"), atomically: true, encoding: .utf8)
 
         // The artifact is only parsed when a call site expands to it, so the
@@ -485,47 +512,66 @@ struct LibMetadataImportIntegrationTests {
     }
 
     @Test func testImportedCallableAndFunctionTypeAritiesAreBounded() throws {
-        let callableContext = try compileWithImportedMetadata(
-            """
-            symbols=4
-            function AtLimit fq=lib.AtLimit schema=v1 arity=1024
-            function HugeRecord fq=lib.HugeRecord schema=v1 arity=2000000000
-            function NegativeRecord fq=lib.NegativeRecord schema=v1 arity=-1
-            function OverflowRecord fq=lib.OverflowRecord schema=v1 arity=999999999999999999999999999
-            """,
+        // Negative and unrepresentable arities cannot be encoded as current
+        // unsigned index fields. Keep the original inner-record input to the
+        // raw parser, independently of the outer artifact transport.
+        let raw = """
+        symbols=4
+        function AtLimit fq=lib.AtLimit schema=v1 arity=1024
+        function HugeRecord fq=lib.HugeRecord schema=v1 arity=2000000000
+        function NegativeRecord fq=lib.NegativeRecord schema=v1 arity=-1
+        function OverflowRecord fq=lib.OverflowRecord schema=v1 arity=999999999999999999999999999
+        """
+        try withTemporaryFile(contents: raw) { path in
+            let diagnostics = DiagnosticEngine()
+            let records = try #require(DataFlowSemaPhase().parseLibraryMetadata(
+                path: path, diagnostics: diagnostics, interner: StringInterner()
+            ))
+            #expect(records.count == 1)
+            #expect(records.first?.arity == 1024)
+            #expect(diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0024" }.count == 3)
+            #expect(!diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0003" })
+        }
+
+        // The representable oversized record is also rejected by the current
+        // compact-index shell validator, before any consumer lookup.
+        let lines = raw.split(separator: "\n").dropFirst()
+        let boundedContext = try compileWithCurrentMetadata(
+            [MetadataRecord(kind: .function, mangledName: "AtLimit", fqName: "lib.AtLimit", arity: 1024),
+             MetadataRecord(kind: .function, mangledName: "HugeRecord", fqName: "lib.HugeRecord", arity: 2_000_000_000)],
+            recordBodies: lines.prefix(2).map { Data($0.utf8) },
             moduleName: "BoundedCallableArityApp"
         )
-        assertArityDiagnosticCount(3, in: callableContext)
+        assertArityDiagnosticCount(1, in: boundedContext)
 
-        let functionContext = try compileWithImportedMetadata(
-            """
-            symbols=1
-            function HugeFunctionType fq=lib.HugeFunctionType schema=v1 arity=0 sig=F2000000000<I,U>
-            """,
-            moduleName: "BoundedFunctionTypeArityApp"
+        let functionContext = try compileWithCurrentMetadata(
+            [MetadataRecord(kind: .function, mangledName: "HugeFunctionType", fqName: "lib.HugeFunctionType", arity: 0)],
+            recordBodies: [Data("function HugeFunctionType fq=lib.HugeFunctionType schema=v1 arity=0 sig=F2000000000<I,U>".utf8)],
+            moduleName: "BoundedFunctionTypeArityApp", demand: "lib.HugeFunctionType"
         )
         assertArityDiagnosticCount(1, in: functionContext)
 
-        let contextReceiverContext = try compileWithImportedMetadata(
-            """
-            symbols=1
-            function HugeContextType fq=lib.HugeContextType schema=v1 arity=0 sig=F0<C2000000000<I>,I>
-            """,
-            moduleName: "BoundedContextArityApp"
+        let contextReceiverContext = try compileWithCurrentMetadata(
+            [MetadataRecord(kind: .function, mangledName: "HugeContextType", fqName: "lib.HugeContextType", arity: 0)],
+            recordBodies: [Data("function HugeContextType fq=lib.HugeContextType schema=v1 arity=0 sig=F0<C2000000000<I>,I>".utf8)],
+            moduleName: "BoundedContextArityApp", demand: "lib.HugeContextType"
         )
         assertArityDiagnosticCount(1, in: contextReceiverContext)
     }
 
-    private func compileWithImportedMetadata(_ metadata: String, moduleName: String) throws -> CompilationContext {
+    private func compileWithCurrentMetadata(
+        _ records: [MetadataRecord], recordBodies: [Data], moduleName: String, demand: String? = nil
+    ) throws -> CompilationContext {
         let fm = FileManager.default
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "\(moduleName)",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -533,7 +579,8 @@ struct LibMetadataImportIntegrationTests {
         }
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexedFixture(records, recordBodies: recordBodies)
+            .write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         var result: CompilationContext?
         try withTemporaryFile(contents: "fun main() = 0") { path in
@@ -545,6 +592,10 @@ struct LibMetadataImportIntegrationTests {
                 includeStdlib: true
             )
             try runToKIR(ctx)
+            if let demand {
+                let symbol = try #require(ctx.symbol(demand))
+                _ = try #require(ctx.sema).symbols.functionSignature(for: symbol)
+            }
             result = ctx
         }
         return try #require(result)
@@ -625,7 +676,7 @@ struct LibMetadataImportIntegrationTests {
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "\(moduleName)",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -646,7 +697,10 @@ struct LibMetadataImportIntegrationTests {
         """
 
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let record = MetadataRecord(kind: .function, mangledName: "InlineBody", fqName: "lib.foo", arity: 0, isInline: true)
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            [record], recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         let inlineKIRURL = inlineDir.appendingPathComponent("InlineBody.kirbin")
         if let externalKIRURL {
             try fm.createSymbolicLink(at: inlineKIRURL, withDestinationURL: externalKIRURL)
