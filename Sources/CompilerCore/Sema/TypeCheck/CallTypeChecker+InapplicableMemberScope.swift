@@ -245,7 +245,7 @@ extension CallTypeChecker {
         return true
     }
 
-    private func closedMemberInputApplicability(
+    func closedMemberInputApplicability(
         _ candidates: [SymbolID], args: [CallArgument], range: SourceRange, explicitTypeArgs: [TypeID],
         receiverType: TypeID, name: InternedString, ctx: TypeInferenceContext, locals: LocalBindings
     ) -> MemberApplicabilityScopeVerdict {
