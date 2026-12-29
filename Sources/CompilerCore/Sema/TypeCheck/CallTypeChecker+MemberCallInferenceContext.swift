@@ -71,7 +71,7 @@ extension CallTypeChecker {
         preparedArgs: PreparedCallArguments
     ) -> [SymbolID] {
         let sema = request.sema
-        guard request.calleeStr == "replace",
+        guard request.calleeName == request.knownNames.replace,
               request.args.count == 2,
               sema.types.makeNonNullable(argTypes[0]) == sema.types.stringType,
               preparedArgs.lambdaLiteralIndices.contains(1),
