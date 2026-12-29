@@ -239,22 +239,11 @@ extension CallTypeChecker {
             guard isUnannotatedBinaryLambda || isPrimitiveOperatorReducerReference else {
                 return nil
             }
-            if hasUserDefinedCollectionExtensionCandidate(
-                named: request.calleeName, receiverType: receiverType, args: request.args,
-                range: request.range, ctx: request.ctx, locals: locals
-            ) {
-                return nil
-            }
         }
-        if isSequenceReceiver,
-           request.calleeName == request.knownNames.flatMapTo || request.calleeName == request.knownNames.flatMapIndexedTo,
+        if request.calleeName != request.knownNames.forEach || isSequenceReceiver,
            hasUserDefinedCollectionExtensionCandidate(
-               named: request.calleeName,
-               receiverType: receiverType,
-               args: request.args,
-               range: request.range,
-               ctx: request.ctx,
-               locals: locals
+               named: request.calleeName, receiverType: receiverType, args: request.args,
+               range: request.range, ctx: request.ctx, locals: locals
            )
         {
             return nil

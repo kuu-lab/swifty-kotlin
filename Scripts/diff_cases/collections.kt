@@ -9015,6 +9015,32 @@ private fun case_migrated_mutable_collection_override_throws() {
 }
 
 
+private class BulkMutationInput(private val items: List<Int>, private val trace: MutableList<String>) : Collection<Int> {
+    override val size: Int get() { trace.add("size"); return items.size }
+    override fun isEmpty(): Boolean { trace.add("empty"); return items.isEmpty() }
+    override fun contains(element: Int): Boolean { trace.add("contains:$element"); return items.contains(element) }
+    override fun containsAll(elements: Collection<Int>): Boolean = items.containsAll(elements)
+    override fun iterator(): Iterator<Int> { trace.add("iterator"); return items.iterator() }
+}
+
+private fun caseCustomCollectionBulkMutation() {
+    val trace = mutableListOf<String>()
+    val input = BulkMutationInput(listOf(2), trace)
+    val list = mutableListOf<Int>()
+    println(list.addAll(input)); println(list); println(trace); trace.clear()
+    println(list.addAll(0, input)); println(list); println(trace); trace.clear()
+    println(list.removeAll(input)); println(list); println(trace); trace.clear()
+    val set = linkedSetOf(1, 2, 3)
+    println(set.removeAll(input)); println(set); println(trace); trace.clear()
+    println(set.addAll(input)); println(set); println(trace); trace.clear()
+    println(set.removeAll(BulkMutationInput(listOf(1, 2, 3, 4), trace)))
+    println(set); println(trace); trace.clear()
+    val map = mutableMapOf(1 to 1, 2 to 2, 3 to 3)
+    println(map.keys.removeAll(input)); println(map); println(trace); trace.clear()
+    println(map.keys.retainAll(BulkMutationInput(listOf(3), trace)))
+    println(map); println(trace)
+}
+
 class CollectionCustomDispatchProbe : MutableCollection<Int> {
     val backing = mutableListOf(1, 2, 2, 3)
     var calls: String = ""
@@ -11099,6 +11125,8 @@ private fun caseVarargArrayToMap() {
 }
 
 fun main() {
+    println("[custom_collection_bulk_mutation]")
+    caseCustomCollectionBulkMutation()
     println("[hashmap_subclass_members]")
     caseHashMapSubclassMembers()
     println("[kuu_4043_vararg_array_tomap]")
@@ -11156,12 +11184,16 @@ fun main() {
     caseIterableMinusBulkMembershipOrder()
     println("[fixture_collections_list_sum]")
     caseFixtureCollectionsListSum()
+    println("[declared_collection_numeric_aggregates]")
+    caseDeclaredCollectionNumericAggregates()
     println("[iterable_minus_element_virtual_size]")
     caseIterableMinusElementVirtualSize()
     println("[fixture_collections_map_hof]")
     caseFixtureCollectionsMapHof()
     println("[fixture_collections_set_hof]")
     caseFixtureCollectionsSetHof()
+    println("[declared_set_numeric_aggregates]")
+    caseDeclaredSetNumericAggregates()
     println("[iterable_set_algebra_membership_order]")
     caseIterableSetAlgebraMembershipOrder()
     println("[fixture_stdlib_ksp781_lazy]")
@@ -12407,6 +12439,57 @@ private fun caseFixtureCollectionsListSum() {
     println(emptyList<Int>().sum())
 }
 
+private fun declaredCollectionSafeAverage(xs: MutableCollection<Long>?): Double? = xs?.average()
+private fun caseDeclaredCollectionNumericAggregates() {
+    val bytes = mutableListOf<Byte>()
+    bytes.add(1)
+    bytes.add(2)
+    val byteView: Collection<Byte> = bytes
+    println(byteView.sum())
+    println(byteView.average())
+    val shorts: MutableCollection<Short> = mutableListOf<Short>()
+    shorts.add(1)
+    shorts.add(2)
+    println(shorts.sum())
+    println(shorts.average())
+    val ints = mutableListOf<Int>()
+    ints.add(1)
+    ints.add(2)
+    val intView: Collection<Int> = ints
+    println(intView.sum())
+    println(intView.average())
+    val longs: MutableCollection<Long> = mutableListOf<Long>()
+    longs.add(4294967297L)
+    longs.add(4294967299L)
+    println(longs.sum())
+    println(longs.average())
+    val floats = mutableListOf<Float>()
+    floats.add(1.0f)
+    floats.add(2.5f)
+    val floatView: Collection<Float> = floats
+    println(floatView.sum())
+    println(floatView.average())
+    val doubles: MutableCollection<Double> = mutableListOf<Double>()
+    doubles.add(1.0)
+    doubles.add(2.5)
+    println(doubles.sum())
+    println(doubles.average())
+    val uints = mutableListOf<UInt>()
+    uints.add(4294967295u)
+    uints.add(2u)
+    val uintView: Collection<UInt> = uints
+    println(uintView.sum().toString())
+    val ulongs: MutableCollection<ULong> = mutableListOf<ULong>()
+    ulongs.add(18446744073709551615uL)
+    ulongs.add(2uL)
+    println(ulongs.sum().toString())
+    println(if (declaredCollectionSafeAverage(null) == null) "null" else "unexpected")
+    println(declaredCollectionSafeAverage(longs)!!)
+    val empty: Collection<Int> = mutableListOf<Int>()
+    println(empty.average())
+    println(empty.sum())
+}
+
 private fun caseFixtureCollectionsMapHof() {
     val m = mapOf(1 to "one", 2 to "two", 3 to "three")
     println(m.map { it.value.uppercase() })
@@ -12479,6 +12562,37 @@ private fun caseIterableSetAlgebraMembershipOrder() {
             println(trace)
         }
     }
+}
+
+private fun declaredSetSafeAverage(xs: MutableSet<Long>?): Double? = xs?.average()
+private fun caseDeclaredSetNumericAggregates() {
+    val bytes: Set<Byte> = mutableSetOf<Byte>(1, 2)
+    println(bytes.sum())
+    println(bytes.average())
+    val shorts: MutableSet<Short> = mutableSetOf<Short>(1, 2)
+    println(shorts.sum())
+    println(shorts.average())
+    val ints: Set<Int> = mutableSetOf(1, 2)
+    println(ints.sum())
+    println(ints.average())
+    val longs: MutableSet<Long> = mutableSetOf(4294967297L, 4294967299L)
+    println(longs.sum())
+    println(longs.average())
+    val floats: Set<Float> = mutableSetOf(1.0f, 2.5f)
+    println(floats.sum())
+    println(floats.average())
+    val doubles: MutableSet<Double> = mutableSetOf(1.0, 2.5)
+    println(doubles.sum())
+    println(doubles.average())
+    val uints: Set<UInt> = mutableSetOf(4294967295u, 2u)
+    println(uints.sum().toString())
+    val ulongs: MutableSet<ULong> = mutableSetOf(18446744073709551615uL, 2uL)
+    println(ulongs.sum().toString())
+    println(if (declaredSetSafeAverage(null) == null) "null" else "unexpected")
+    println(declaredSetSafeAverage(longs)!!)
+    val empty: Set<Int> = mutableSetOf<Int>()
+    println(empty.average())
+    println(empty.sum())
 }
 
 private fun caseFixtureCollectionsSetHof() {

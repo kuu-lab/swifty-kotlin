@@ -9,8 +9,10 @@ mkdir -p "$tmp/stdlib" "$tmp/jar/META-INF" "$tmp/compile_fail" "$tmp/tools/bin" 
 # The Wasm lane requires a published target-compatible artifact. Mock only
 # the structural payloads; this still does not test the actual compiler.
 mkdir -p "$tmp/wasm-stdlib/inline-kir"
-printf '%s\n' '{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","target":"wasm32-unknown-wasi","stdlibManifestHash":"mock","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir"}' > "$tmp/wasm-stdlib/manifest.json"
-: > "$tmp/wasm-stdlib/metadata.bin"
+printf '%s\n' '{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","target":"wasm32-unknown-wasi","stdlibManifestHash":"mock","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","bundledMemberIndex":"bundled-members.bin"}' > "$tmp/wasm-stdlib/manifest.json"
+# Current empty compact metadata index and declaration-owned KKMI fixture.
+printf 'kklib-metadata-v3\n\000\000\000\000\001\000\000\000\004\000\000\000\120\000\000\000\000\000\000\000' > "$tmp/wasm-stdlib/metadata.bin"
+printf 'KKMI\002\000\000\000\000\000\000\000' > "$tmp/wasm-stdlib/bundled-members.bin"
 
 : > "$tmp/tools/lib/kotlin-stdlib.jar"
 : > "$tmp/tools/lib/kotlin-reflect.jar"

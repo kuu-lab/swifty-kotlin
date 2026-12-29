@@ -255,7 +255,6 @@ final class CollectionLiteralLookupTables {
     var kkRangeFirstName: InternedString { rangeLookup.kkRangeFirstName }
     var kkRangeLastName: InternedString { rangeLookup.kkRangeLastName }
     var kkRangeEndExclusiveName: InternedString { rangeLookup.kkRangeEndExclusiveName }
-    var kkRangeCountName: InternedString { rangeLookup.kkRangeCountName }
     var kkRangeToListName: InternedString { rangeLookup.kkRangeToListName }
     var kkRangeForEachName: InternedString { rangeLookup.kkRangeForEachName }
     var kkRangeMapName: InternedString { rangeLookup.kkRangeMapName }

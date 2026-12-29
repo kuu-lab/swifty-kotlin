@@ -25,7 +25,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             // Collection<T> and MutableCollection<T> inherit the zero-argument Iterable numeric aggregates.
-            // Nonempty calls and known nonnumeric elements need ordinary applicability.
+            // Ordinary applicability selects numeric and lexical declarations, including
+            // zero-argument calls and rejecting erased or unsupported elements.
             if (calleeName == knownNames.sum || calleeName == knownNames.average),
                isCollectionReceiver, !isListReceiver, !isSetReceiver,
                !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
@@ -33,7 +34,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                receiver.args.count == 1,
                (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
                    || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName),
-               (!args.isEmpty || hasKnownNonnumericCollectionElement()),
                hasSourceBackedZeroArgumentIterableAggregate()
             {
                 didReturnNil = true

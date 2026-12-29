@@ -46,7 +46,7 @@ extension DataFlowSemaPhase {
 
         let sourceEntriesLink = Self.sourceMapEntriesLink
         let entriesName = interner.intern("entries")
-        if !bundledIndex.containsSourceLinkedInterfaceProperty(
+        if !bundledIndex.containsSourceLinkedMemberProperty(
             owner: mapFQName, name: entriesName, link: sourceEntriesLink
         ), let setSymbol, let entrySymbol {
             let entryType = types.make(.classType(ClassType(
@@ -78,7 +78,7 @@ extension DataFlowSemaPhase {
             readOnlyMapProperty("values", type: valuesType, link: "__kk_map_values")
         }
         let sourceSizeLink = "__kk_map_size_checked"
-        if !bundledIndex.containsSourceLinkedInterfaceProperty(
+        if !bundledIndex.containsSourceLinkedMemberProperty(
             owner: mapFQName, name: interner.intern("size"), link: sourceSizeLink
         ) {
             readOnlyMapProperty("size", type: types.intType, link: "__kk_map_size")
@@ -137,7 +137,7 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        if !bundledIndex.containsSourceLinkedInterfaceProperty(
+        if !bundledIndex.containsSourceLinkedMemberProperty(
             owner: mutableMapFQName, name: entriesName, link: sourceEntriesLink
         ), let mutableSetSymbol = symbols.lookup(
             fqName: kotlinCollectionsPkg + [interner.intern("MutableSet")]

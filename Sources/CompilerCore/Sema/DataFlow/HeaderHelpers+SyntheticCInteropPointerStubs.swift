@@ -200,14 +200,26 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        registerAtomicReadOnlyProperty(
-            ownerSymbol: cPointerSymbol,
-            propertyName: "pointed",
-            valueType: cPointerElementType,
-            getterLinkName: "kk_cpointer_pointed",
-            symbols: symbols,
-            interner: interner
-        )
+        let pointedOwner = cinteropPkg + [interner.intern("CPointer")]
+        let pointedName = interner.intern("pointed")
+        let pointedLink = "kk_cpointer_pointed"
+        if !BundledSyntheticStubRegistration.bundledIndex.containsSourceLinkedMemberProperty(
+            owner: pointedOwner, name: pointedName, link: pointedLink
+        ), !symbols.lookupAll(fqName: pointedOwner + [pointedName]).contains(where: { property in
+            guard let declaration = symbols.symbol(property),
+                  declaration.kind == .property, declaration.visibility == .public,
+                  !declaration.flags.contains(.mutable), symbols.isImportedStdlibSymbol(property),
+                  symbols.parentSymbol(for: property) == cPointerSymbol,
+                  symbols.externalLinkName(for: property) == pointedLink
+            else { return false }
+            return symbols.propertyType(for: property) == cPointerElementType
+        }) {
+            registerAtomicReadOnlyProperty(
+                ownerSymbol: cPointerSymbol, propertyName: "pointed",
+                valueType: cPointerElementType, getterLinkName: pointedLink,
+                symbols: symbols, interner: interner
+            )
+        }
         let reinterpretRName = interner.intern("R")
         let reinterpretFunctionFQName = cinteropPkg + [interner.intern("CPointer"), interner.intern("reinterpret")]
         let reinterpretRSymbol: SymbolID = if let existing = symbols.lookup(fqName: reinterpretFunctionFQName + [reinterpretRName]) {

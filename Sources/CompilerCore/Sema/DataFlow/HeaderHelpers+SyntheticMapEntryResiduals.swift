@@ -46,10 +46,10 @@ extension DataFlowSemaPhase {
         if hasBundledEntryProperties, hasBundledMutableEntry,
            bundledIndex.containsNominal(fqName: entryFQName),
            bundledIndex.containsNominal(fqName: mutableEntryFQName),
-           bundledIndex.containsSourceLinkedInterfaceProperty(
+           bundledIndex.containsSourceLinkedMemberProperty(
                owner: mapFQName, name: entriesName, link: Self.sourceMapEntriesLink
            ),
-           bundledIndex.containsSourceLinkedInterfaceProperty(
+           bundledIndex.containsSourceLinkedMemberProperty(
                owner: mutableMapFQName, name: entriesName, link: Self.sourceMapEntriesLink
            ) {
             return

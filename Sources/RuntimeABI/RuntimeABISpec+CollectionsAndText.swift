@@ -305,6 +305,7 @@ public extension RuntimeABISpec {
         collectionSetABI.th("__kk_collection_size_checked", "collRaw outThrown"),
         collectionSetABI.nt("__kk_collection_isEmpty", "collRaw"),
         collectionSetABI.nt("__kk_collection_containsAll", "collRaw elementsRaw"),
+        collectionSetABI.th("__kk_collection_containsAll_checked", "collRaw elementsRaw outThrown"),
     ]
 }
 
@@ -635,6 +636,7 @@ public extension RuntimeABISpec {
         stringABI.nt("kk_any_hashCode", "value tag"),
         stringABI.nt("kk_any_equals", "lhs lhsTag rhs rhsTag"),
         stringABI.nt("kk_any_member_to_string", "raw", ret: .opaquePointer),
+        stringABI.th("__kk_any_member_to_string_throwing", "raw outThrown", ret: .opaquePointer),
         stringABI.nt("kk_any_member_hashCode", "raw"),
         stringABI.nt("kk_any_member_equals", "lhs rhs"),
         collectionsABI.nt("kk_structural_eq", "lhs rhs"),
