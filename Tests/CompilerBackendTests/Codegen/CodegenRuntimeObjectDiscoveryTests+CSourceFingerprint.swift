@@ -3,16 +3,22 @@ import Foundation
 import Testing
 
 extension CodegenRuntimeObjectDiscoveryTests {
-    @Test(arguments: ["include/RuntimeCAtomics.h", "include/RuntimeCStdio.h", "RuntimeCAtomics.c"])
-    func testRuntimeSourceFingerprintTracksCAtomicsSources(relativePath: String) throws {
+    @Test(arguments: [
+        "RuntimeCAtomics/include/RuntimeCAtomics.h",
+        "RuntimeCAtomics/include/RuntimeCStdio.h",
+        "RuntimeCAtomics/RuntimeCAtomics.c",
+        "CSQLite/shim.h",
+        "CSQLite/module.modulemap",
+    ])
+    func testRuntimeSourceFingerprintTracksCSources(relativePath: String) throws {
         let fileManager = FileManager.default
         let packageRoot = try makeFakeRuntimePackageRoot()
         defer { try? fileManager.removeItem(at: packageRoot) }
         let scratchRoot = fileManager.temporaryDirectory
-            .appendingPathComponent("runtimefp-catomics-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("runtimefp-csources-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: scratchRoot) }
 
-        let file = packageRoot.appendingPathComponent("Sources/RuntimeCAtomics/" + relativePath)
+        let file = packageRoot.appendingPathComponent("Sources/" + relativePath)
         try fileManager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "int before(void);".write(to: file, atomically: true, encoding: .utf8)
 

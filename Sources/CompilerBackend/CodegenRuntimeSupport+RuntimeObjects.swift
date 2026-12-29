@@ -851,6 +851,7 @@ extension CodegenRuntimeSupport {
             ("Runtime", ["swift"]),
             ("RuntimeABI", ["swift"]),
             ("RuntimeCAtomics", ["c", "h"]),
+            ("CSQLite", ["h", "modulemap"]),
         ]
         for (module, extensions) in modules {
             let moduleURL = sourcesURL.appendingPathComponent(module, isDirectory: true)
