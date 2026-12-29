@@ -47,4 +47,42 @@ struct JVMClasspathExposureRuleTests {
             }
         }
     }
+
+    @Test func reifiedAndroidXExclusionsPreservePlannerMetadataAndStaticContracts() {
+        let index = JVMClasspathIndex()
+        let fixtures: [(owner: String, name: String, descriptor: String, requiresStatic: Bool)] = [
+            ("androidx/core/content/ContextKt", "getSystemService", "(Landroid/content/Context;)Ljava/lang/Object;", true),
+            ("androidx/activity/ActivityViewModelLazyKt", "viewModels", "(Landroidx/activity/ComponentActivity;Lkotlin/jvm/functions/Function0;)Lkotlin/Lazy;", false),
+            ("androidx/hilt/navigation/compose/HiltViewModelKt", "hiltViewModel", "(Landroidx/lifecycle/ViewModelStoreOwner;Landroidx/compose/runtime/Composer;II)Landroidx/lifecycle/ViewModel;", false),
+        ]
+        for fixture in fixtures {
+            for metadata in [false, true] {
+                for owner in [fixture.owner, "unrelated/Facade"] {
+                    var info = JVMClassInfo(name: owner, flags: 1, superclass: nil, interfaces: [], methods: [])
+                    info.hasKotlinMetadata = metadata
+                    index.classes[owner] = info
+                    for isStatic in [false, true] {
+                        for name in [fixture.name, "unrelated"] {
+                            for descriptor in [fixture.descriptor, "()V"] {
+                                let method = JVMForeignMethod(owner: owner, name: name, descriptor: descriptor,
+                                    parameters: [], result: .unit, isStatic: isStatic, isInterface: false, isAbstract: false)
+                                #expect(index.isExcludedByFrameworkClasspathRules(method)
+                                    == (metadata && owner == fixture.owner && name == fixture.name
+                                        && descriptor == fixture.descriptor && (!fixture.requiresStatic || isStatic)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let hiltOwner = "androidx/hilt/navigation/compose/HiltViewModelKt"
+        var hilt = JVMClassInfo(name: hiltOwner, flags: 1, superclass: nil, interfaces: [], methods: [])
+        hilt.hasKotlinMetadata = true
+        index.classes[hiltOwner] = hilt
+        let keyed = JVMForeignMethod(owner: hiltOwner, name: "hiltViewModel",
+            descriptor: "(Landroidx/lifecycle/ViewModelStoreOwner;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)Landroidx/lifecycle/ViewModel;",
+            parameters: [], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
+        #expect(!index.isExcludedByFrameworkClasspathRules(keyed))
+        #expect(!LegacyPlugin().excludesJVMClasspathMethod(keyed, hasKotlinMetadata: true))
+    }
 }

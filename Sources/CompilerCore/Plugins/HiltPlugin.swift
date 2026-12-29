@@ -5,10 +5,6 @@ extension JVMClasspathIndex {
     static let viewModelFacade = "androidx/lifecycle/viewmodel/compose/ViewModelKt"
     static let localOwner = "androidx/lifecycle/viewmodel/compose/LocalViewModelStoreOwner"
 
-    static func isReifiedHiltViewModel(owner: String, name: String, descriptor: String) -> Bool {
-        LeanHiltViewModelPlanner.classifyReified(owner: owner, name: name, descriptor: descriptor) == .legacy
-    }
-
     private func selectedHiltMethod(_ index: Int?, in methods: [JVMForeignMethod]) -> JVMForeignMethod? {
         guard let index, methods.indices.contains(index) else { return nil }
         return methods[index]
@@ -35,8 +31,20 @@ extension JVMClasspathIndex {
         return (owner, factory, model)
     }
 
-    func injectHiltViewModel(into ctx: CompilationContext) {
-        guard hiltViewModelMethods != nil else { return }
+}
+
+struct HiltPlugin: CompilerPlugin {
+    static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.hilt-viewmodel", declaration: "hiltViewModel")
+    var id: String { Self.syntheticFileKey.pluginID }
+
+    func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
+        hasKotlinMetadata && LeanHiltViewModelPlanner.classifyReified(
+            owner: method.owner, name: method.name, descriptor: method.descriptor
+        ) == .legacy
+    }
+
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        guard context.classpath.hiltViewModelMethods != nil else { return }
         let source = """
         package androidx.hilt.navigation.compose
         @androidx.compose.runtime.Composable
@@ -44,9 +52,13 @@ extension JVMClasspathIndex {
             viewModelStoreOwner: androidx.lifecycle.ViewModelStoreOwner = null!!
         ): VM = null!!
         """
-        hiltViewModelFile = ctx.sourceManager.addFile(
-            path: "<kswiftk-jvm-import>/androidx-hilt-view-model.kt",
-            contents: Data(source.utf8), origin: .residualStdlib
+        context.register(source, path: "<kswiftk-jvm-import>/androidx-hilt-view-model.kt",
+                         key: Self.syntheticFileKey)
+    }
+
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
+        try context.builder.importedHiltViewModel(
+            context.binding, args: context.arguments, expectedResult: context.expectedResult, id: context.expression
         )
     }
 }
@@ -55,7 +67,7 @@ extension JVMFunctionBuilder {
     func importedHiltViewModel(
         _ binding: CallBinding, args: [CallArgument], expectedResult: JVMValueType?, id: ExprID
     ) throws -> JVMIntrinsicResult? {
-        guard let imports = context.jvmImports, let file = imports.hiltViewModelFile,
+        guard let imports = context.jvmImports, let file = imports.pluginFile(for: HiltPlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let methods = imports.hiltViewModelMethods else { return nil }
         let callPlan = LeanHiltViewModelPlanner.callPlan(

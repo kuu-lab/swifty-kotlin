@@ -16,14 +16,24 @@ enum JVMAndroidXActivityViewModel {
     }
 }
 
-extension JVMClasspathIndex {
-    func injectActivityViewModel(into ctx: CompilationContext) {
+struct AndroidXLifecyclePlugin: CompilerPlugin {
+    static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.activity-viewmodel", declaration: "viewModels")
+    var id: String { Self.syntheticFileKey.pluginID }
+
+    func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
+        hasKotlinMetadata && JVMAndroidXActivityViewModel.isEntry(
+            owner: method.owner, name: method.name, descriptor: method.descriptor
+        )
+    }
+
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
         typealias ViewModel = JVMAndroidXActivityViewModel
+        let classpath = context.classpath
         let plan = LeanAndroidXActivityViewModelPlanner.classpathPlan(
-            facade: classes[ViewModel.facade],
-            storeProducer: hierarchyClassInfo(ViewModel.storeProducer),
-            defaultFactoryProducer: hierarchyClassInfo(ViewModel.defaultFactoryProducer),
-            lazyModel: hierarchyClassInfo(ViewModel.lazyModel)
+            facade: classpath.classes[ViewModel.facade],
+            storeProducer: classpath.hierarchyClassInfo(ViewModel.storeProducer),
+            defaultFactoryProducer: classpath.hierarchyClassInfo(ViewModel.defaultFactoryProducer),
+            lazyModel: classpath.hierarchyClassInfo(ViewModel.lazyModel)
         )
         guard plan.compatible else { return }
         let source = """
@@ -32,9 +42,14 @@ extension JVMClasspathIndex {
             noinline factoryProducer: (() -> androidx.lifecycle.ViewModelProvider.Factory)? = null
         ): kotlin.Lazy<VM> = null!!
         """
-        activityViewModelFile = ctx.sourceManager.addFile(
-            path: "<kswiftk-jvm-import>/androidx-activity-view-model.kt",
-            contents: Data(source.utf8), origin: .residualStdlib
+        context.register(source, path: "<kswiftk-jvm-import>/androidx-activity-view-model.kt",
+                         key: Self.syntheticFileKey)
+    }
+
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
+        try context.builder.importedActivityViewModel(
+            context.binding, args: context.arguments, receiver: context.receiver,
+            receiverValue: context.receiverValue, id: context.expression
         )
     }
 }
@@ -43,7 +58,7 @@ extension JVMFunctionBuilder {
     func importedActivityViewModel(
         _ binding: CallBinding, args: [CallArgument], receiver: ExprID?, receiverValue: JVMValue?, id: ExprID
     ) throws -> JVMIntrinsicResult? {
-        guard let file = context.jvmImports?.activityViewModelFile,
+        guard let file = context.jvmImports?.pluginFile(for: AndroidXLifecyclePlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file else { return nil }
         let implicitReceiver = implicitExtensionReceiver(id)
         let callPlan = LeanAndroidXActivityViewModelPlanner.callPlan(

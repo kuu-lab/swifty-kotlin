@@ -3,6 +3,10 @@ import Testing
 
 struct JVMPluginCallLoweringTests {
     private enum Stop: Error { case expected }
+    private let pluginIDs = [
+        "androidx.glance", "androidx.work", "androidx.context-service",
+        "androidx.activity-viewmodel", "androidx.hilt-viewmodel",
+    ]
 
     @Test func nilAdvancesAndHandledVoidStopsDispatch() {
         var visited: [String] = []
@@ -11,7 +15,7 @@ struct JVMPluginCallLoweringTests {
             return nil
         }
         #expect(missing == nil)
-        #expect(visited == ["androidx.glance", "androidx.work"])
+        #expect(visited == pluginIDs)
 
         visited.removeAll()
         let first = JVMFrameworkClasspathExposureRules.firstLoweredCall {
@@ -22,17 +26,19 @@ struct JVMPluginCallLoweringTests {
         #expect(first?.value == nil)
         #expect(visited == ["androidx.glance"])
 
-        visited.removeAll()
-        let second = JVMFrameworkClasspathExposureRules.firstLoweredCall {
-            visited.append($0.id)
-            return $0.id == "androidx.work" ? JVMIntrinsicResult(value: nil) : nil
+        for (index, handledPlugin) in pluginIDs.enumerated() {
+            visited.removeAll()
+            let result = JVMFrameworkClasspathExposureRules.firstLoweredCall {
+                visited.append($0.id)
+                return $0.id == handledPlugin ? JVMIntrinsicResult(value: nil) : nil
+            }
+            #expect(result != nil)
+            #expect(visited == Array(pluginIDs.prefix(index + 1)))
         }
-        #expect(second != nil)
-        #expect(visited == ["androidx.glance", "androidx.work"])
     }
 
     @Test func thrownErrorDoesNotAdvanceToLaterPlugin() {
-        for failingPlugin in ["androidx.glance", "androidx.work"] {
+        for (index, failingPlugin) in pluginIDs.enumerated() {
             var visited: [String] = []
             do {
                 _ = try JVMFrameworkClasspathExposureRules.firstLoweredCall {
@@ -42,8 +48,7 @@ struct JVMPluginCallLoweringTests {
                 }
                 Issue.record("Expected the lowering error to propagate")
             } catch Stop.expected {
-                #expect(visited == (failingPlugin == "androidx.glance"
-                    ? ["androidx.glance"] : ["androidx.glance", "androidx.work"]))
+                #expect(visited == Array(pluginIDs.prefix(index + 1)))
             } catch {
                 Issue.record("Unexpected lowering error: \(error)")
             }

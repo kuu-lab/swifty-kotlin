@@ -36,15 +36,29 @@ extension JVMClasspathIndex {
         return compatMethods[methodIndex]
     }
 
-    func injectContextService(into ctx: CompilationContext) {
-        guard contextServiceMethod != nil else { return }
+}
+
+struct AndroidXContextServicePlugin: CompilerPlugin {
+    static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.context-service", declaration: "getSystemService")
+    var id: String { Self.syntheticFileKey.pluginID }
+
+    func excludesJVMClasspathMethod(_ method: JVMForeignMethod, hasKotlinMetadata: Bool) -> Bool {
+        hasKotlinMetadata && JVMAndroidXContextService.isEntry(method)
+    }
+
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        guard context.classpath.contextServiceMethod != nil else { return }
         let source = """
         package androidx.core.content
         inline fun <reified T : Any> android.content.Context.getSystemService(): T? = null
         """
-        contextServiceFile = ctx.sourceManager.addFile(
-            path: "<kswiftk-jvm-import>/androidx-context-service.kt",
-            contents: Data(source.utf8), origin: .residualStdlib
+        context.register(source, path: "<kswiftk-jvm-import>/androidx-context-service.kt",
+                         key: Self.syntheticFileKey)
+    }
+
+    func lowerJVMCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
+        try context.builder.importedContextService(
+            context.binding, receiver: context.receiver, receiverValue: context.receiverValue, id: context.expression
         )
     }
 }
@@ -53,7 +67,7 @@ extension JVMFunctionBuilder {
     func importedContextService(
         _ binding: CallBinding, receiver: ExprID?, receiverValue: JVMValue?, id: ExprID
     ) throws -> JVMIntrinsicResult? {
-        guard let imports = context.jvmImports, let file = imports.contextServiceFile,
+        guard let imports = context.jvmImports, let file = imports.pluginFile(for: AndroidXContextServicePlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let method = imports.contextServiceMethod else { return nil }
         let implicitReceiver = implicitExtensionReceiver(id)
