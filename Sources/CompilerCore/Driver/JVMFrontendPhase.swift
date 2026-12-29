@@ -1,59 +1,5 @@
 import Foundation
 
-/// Per-driver factory boundary for the JVM-specific frontend phases.
-/// Keep the concrete bundled implementation here until JVMFrontend is split
-/// into its own target; callers can inject the same ordered phase contract.
-package struct JVMPhaseProvider: Sendable {
-    package enum ClasspathCacheMode: Sendable {
-        case perDriver
-        case sharedTesting
-    }
-
-    let makePreparationPhase: @Sendable (Bool) -> CompilerPhase
-    let makeValidationPhase: @Sendable () -> CompilerPhase
-    let makeFrontendPhase: @Sendable () -> CompilerPhase
-    let enableClasspathCache: @Sendable (ClasspathCacheMode) -> Void
-
-    package init(
-        preparation: @escaping @Sendable () -> CompilerPhase,
-        validation: @escaping @Sendable () -> CompilerPhase,
-        frontend: @escaping @Sendable () -> CompilerPhase
-    ) {
-        self.init(
-            preparation: { _ in preparation() },
-            validation: validation,
-            frontend: frontend,
-            enableClasspathCache: { _ in }
-        )
-    }
-
-    package init(
-        preparation: @escaping @Sendable (Bool) -> CompilerPhase,
-        validation: @escaping @Sendable () -> CompilerPhase,
-        frontend: @escaping @Sendable () -> CompilerPhase,
-        enableClasspathCache: @escaping @Sendable (ClasspathCacheMode) -> Void
-    ) {
-        makePreparationPhase = preparation
-        makeValidationPhase = validation
-        makeFrontendPhase = frontend
-        self.enableClasspathCache = enableClasspathCache
-    }
-
-    static var bundled: Self {
-        // One lifecycle per installed provider/driver, with the existing
-        // process-shared cache selected only by test runs.
-        let archiveCacheSession = JVMClasspathArchiveCacheSession()
-        return Self(
-            preparation: { allowsCache in
-                JVMPreparationPhase(archiveCache: archiveCacheSession.cacheForRun(allowed: allowsCache))
-            },
-            validation: { JVMSourceValidationPhase() },
-            frontend: { JVMFrontendPhase() },
-            enableClasspathCache: { archiveCacheSession.enable($0) }
-        )
-    }
-}
-
 /// Only JVM-specific support declarations are injected. Native stdlib bodies
 /// and Native KIR/ABI lowerings never participate in this route.
 final class JVMPreparationPhase: CompilerPhase {
