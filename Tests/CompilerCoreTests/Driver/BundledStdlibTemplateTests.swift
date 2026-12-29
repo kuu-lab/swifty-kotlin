@@ -457,6 +457,19 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testArraySearchHOFTemplateKeepsUnsignedSuffixOrder() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let path = "__bundled_kotlin/collections/ArraySearchHOF.kt"
+        #expect(sources.map(\.path).filter { $0.contains("ArraySearchHOF") } == [path])
+        let source = try #require(sources.first { $0.path == path })
+        let text = String(decoding: source.contents, as: UTF8.self)
+        let types = ["UByte", "UShort", "UInt", "ULong"]
+        let starts = types.compactMap { text.range(of: "@ExperimentalUnsignedTypes\npublic operator fun \($0)Array.contains(element: \($0))")?.lowerBound }
+        #expect(starts.count == types.count && starts == starts.sorted())
+        #expect(text.contains("public inline fun <T> Array<out T>.find("))
+    }
+
+    @Test
     func testPrimitiveArrayReductionsKeepUnsignedInlineOnlyOutOfTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let native = try BundledStdlib.collectBundledStdlibSources()
