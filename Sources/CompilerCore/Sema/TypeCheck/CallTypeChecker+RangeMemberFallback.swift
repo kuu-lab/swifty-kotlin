@@ -199,30 +199,17 @@ extension CallTypeChecker {
         guard !sema.bindings.isFloatingPointRangeExpr(receiverID) else {
             return nil
         }
-        if isOpenEndRangeReceiver,
-           calleeName == knownNames.contains,
-           let sourceType = bindSourceOpenEndRangeContainsCall(
-            id,
-            receiverID: receiverID,
-            args: args,
-            safeCall: safeCall,
-            ctx: ctx,
-            locals: &locals
-           )
-        {
-            return sourceType
+        // OpenEndRange<T> is a declared interface, not an untyped range
+        // marker. Member/visible extension applicability must determine its
+        // contains call; a failed lookup cannot invent a Boolean result.
+        if isOpenEndRangeReceiver, calleeName == knownNames.contains {
+            return nil
         }
-        // The unbound intrinsic path models only the current element type,
-        // never a cross-width overload. Those require a scoped declaration.
-        let openEndContainsElementType = isOpenEndRangeReceiver ? receiverType.flatMap {
-            driver.helpers.rangeLikeDeclaredElementType(for: $0, sema: sema, interner: interner)
-        } : nil
         if isOpenEndRangeReceiver,
            let openEndResult = tryRangeMembershipFallback(
             calleeName: calleeName,
             knownNames: knownNames,
             args: args,
-            containsParameterType: openEndContainsElementType,
             safeCall: safeCall,
             ctx: ctx,
             locals: &locals
@@ -230,11 +217,6 @@ extension CallTypeChecker {
         {
             sema.bindings.bindExprType(id, type: openEndResult)
             return openEndResult
-        }
-        if isOpenEndRangeReceiver,
-           calleeName == knownNames.contains,
-           openEndContainsElementType != nil {
-            return nil
         }
         if calleeName == knownNames.step, !args.isEmpty || ctx.ast.arena.isExplicitCall(id) {
             // Only signed/Char range boxes have a declarationless member-call
@@ -363,76 +345,6 @@ extension CallTypeChecker {
             mappedElementType: mappedElementType
         )
         let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-
-    private func bindSourceOpenEndRangeContainsCall(
-        _ id: ExprID,
-        receiverID: ExprID,
-        args: [CallArgument],
-        safeCall: Bool,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        guard args.count == 1 else { return nil }
-
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard let receiverType = sema.bindings.exprType(for: receiverID) ?? ctx.implicitReceiverType,
-              let receiverElementType = driver.helpers.rangeLikeDeclaredElementType(
-                  for: receiverType,
-                  sema: sema,
-                  interner: interner
-              )
-        else {
-            return nil
-        }
-        let name = KnownCompilerNames(interner: interner).contains
-        let lookupReceiver = sema.types.makeNonNullable(receiverType)
-        let candidates = ctx.scope.lookup(name, matching: { candidate in
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  !ctx.isImportedSymbolShadowedBySource(candidate),
-                  ctx.visibilityChecker.isAccessible(
-                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
-                  ),
-                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType,
-                  signature.parameterTypes.count == 1,
-                  let declaredElement = driver.helpers.rangeLikeDeclaredElementType(
-                      for: declaredReceiver, sema: sema, interner: interner
-                  ),
-                  declaredElement == receiverElementType,
-                  driver.helpers.isOpenEndRangeType(declaredReceiver, sema: sema, interner: interner)
-            else {
-                return false
-            }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: lookupReceiver, declaredReceiver: declaredReceiver, sema: sema
-            )
-        })
-        guard !candidates.isEmpty,
-              let range = ctx.ast.arena.exprRange(id) ?? ctx.ast.arena.exprRange(receiverID)
-        else { return nil }
-
-        let argumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-        let resolved = ctx.resolver.resolveCall(
-            candidates: candidates,
-            call: CallExpr(
-                range: range,
-                calleeName: name,
-                args: [CallArg.source(args[0], type: argumentType, callRange: range, ast: ctx.ast)]
-            ),
-            expectedType: nil,
-            implicitReceiverType: lookupReceiver,
-            ctx: sema
-        )
-        guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else { return nil }
-        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
-        let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
         sema.bindings.bindExprType(id, type: finalType)
         return finalType
     }

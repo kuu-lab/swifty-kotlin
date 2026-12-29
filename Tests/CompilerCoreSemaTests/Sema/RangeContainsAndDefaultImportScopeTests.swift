@@ -37,6 +37,27 @@ struct OpenEndRangeContainsFallbackTests {
     }
 
     @Test
+    func doesNotInventContainsForAnInterfaceWithoutThatMember() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            public interface OpenEndRange<T> {}
+            """,
+            """
+            fun invented(range: OpenEndRange<Int>): Boolean = range.contains(1)
+            """,
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0024")], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let member = ctx.interner.intern("contains")
+        let call = try #require(ast.arena.exprs.indices.first {
+            if case let .memberCall(_, name, _, _, _) = ast.arena.exprs[$0] { return name == member }
+            return false
+        })
+        #expect(sema.bindings.callBinding(for: ExprID(rawValue: Int32(call))) == nil)
+    }
+
+    @Test
     func retainsScopedCrossWidthExtension() throws {
         let ctx = try semaContext(from: [Self.openRangeDeclaration, """
         package rangeprobe
@@ -97,9 +118,13 @@ struct OpenEndRangeContainsScopeTests {
         let ctx = try semaContext(from: [Self.range, Self.extensionSource, """
         package client
         import overloads.contains
+        import overloads.contains as wideContains
 
         fun imported(range: OpenEndRange<Int>, value: Long): Boolean = range.contains(wide = value)
         fun declared(range: OpenEndRange<Int>, value: Int): Boolean = range.contains(value)
+        fun aliased(range: OpenEndRange<Int>?, value: Long): Boolean? = range?.wideContains(wide = value)
+        fun OpenEndRange<Int>.contains(word: String): String = word
+        fun local(range: OpenEndRange<Int>, value: String): String = range.contains(word = value)
         """])
         let sema = try #require(ctx.sema)
         let extensionSymbol = try #require(sema.symbols.lookup(fqName: ["overloads", "contains"].map(ctx.interner.intern)))
