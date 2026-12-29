@@ -176,6 +176,60 @@ struct RuntimeRangeFactoryTests {
 @Suite
 struct BootstrapRangeCallbackRepresentationTests {
     @Test
+    func redundantSafeRangeSyntaxUsesTheSameUnboundReceiverRoute() throws {
+        let ctx = try kirContext(from: """
+        fun callbackFactory(): (Int) -> String = { "n$it" }
+        fun factory(): List<String>? = (1..3)?.map(callbackFactory())
+        fun opaque(callback: (Int) -> String): List<String>? = (1..3)?.map(callback)
+        fun captured(s: String): List<String>? = (1..3)?.map { "$s$it" }
+        fun toText(n: Int): String = "n$n"
+        fun reference(): List<String>? = (1..3)?.map(::toText)
+        fun longOpaque(callback: (Long) -> String): List<String>? = (1L..3L)?.map(callback)
+        fun charOpaque(callback: (Char) -> String): List<String>? = ('a'..'c')?.map(callback)
+        fun counted(): Int? = (1..3)?.count()
+        class Box { fun map(callback: (Int) -> String): String = callback(8) }
+        fun ordinary(x: Box?, callback: (Int) -> String): String? = x?.map(callback)
+        fun primitive(n: Int?): String? = n?.toString()
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for name in ["factory", "opaque", "captured", "reference", "longOpaque", "charOpaque"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = kirCalls(in: body)
+            let mapped = try #require(calls.first {
+                let callee = ctx.interner.resolve($0.callee)
+                return callee == "__kk_range_map" || callee == "__kk_long_range_map"
+            })
+            let receiverCheck = body.firstIndex {
+                if case .jumpIfNotNull = $0 { return true }
+                return false
+            }
+            if name == "longOpaque" {
+                // The non-null Long range constructor needs no redundant
+                // null guard; evaluation must still precede the callback.
+                let range = try #require(calls.first {
+                    ctx.interner.resolve($0.callee) == "__kk_long_rangeTo"
+                })
+                #expect(range.index < mapped.index)
+            } else {
+                let check = try #require(receiverCheck, "\(name)")
+                #expect(check < mapped.index)
+            }
+            let abi = try #require(RuntimeABISpec.byName[ctx.interner.resolve(mapped.callee)])
+            try #require(mapped.arguments.count == abi.parameters.count - 1)
+            if name == "factory" {
+                let factory = calls.filter { ctx.interner.resolve($0.callee) == "callbackFactory" }
+                try #require(factory.count == 1)
+                let check = try #require(receiverCheck)
+                #expect(check < factory[0].index && factory[0].index < mapped.index)
+            }
+        }
+        let ordinary = try findKIRFunctionBody(named: "ordinary", in: module, interner: ctx.interner)
+        #expect(!kirCalls(in: ordinary).contains { ctx.interner.resolve($0.callee) == "__kk_range_map" })
+        let primitive = try findKIRFunctionBody(named: "primitive", in: module, interner: ctx.interner)
+        #expect(!kirCalls(in: primitive).contains { ctx.interner.resolve($0.callee).hasPrefix("__kk_range_") })
+    }
+
+    @Test
     func declaredRuntimeCallbackShapeNormalizesOpaqueAndKnownValues() throws {
         let ctx = try kirContext(from: """
         fun callbackFactory(): (Int) -> String = { "n$it" }
