@@ -80,9 +80,9 @@ extension DataFlowSemaPhase {
     }
 
     /// Register the `size`/`iterator` residual members on `kotlin.collections.List`.
-    /// Source-linked size owns its checked getter; the old property link
-    /// remains only where that exact indexed declaration is absent. Iterator
-    /// is migrated separately, retaining its current compatibility route.
+    /// Checked source-linked declarations own their signatures and ABI.
+    /// Keep residuals when the corresponding checked source declaration is
+    /// absent or its migration is not yet complete.
     private func registerListSizeAndIterator(
         symbols: SymbolTable,
         types: TypeSystem,

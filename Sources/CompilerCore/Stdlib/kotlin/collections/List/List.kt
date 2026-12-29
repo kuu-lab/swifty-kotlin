@@ -16,9 +16,9 @@ import kotlin.js.collections.createJsReadonlyArrayViewFrom
 // KSP-700: The link names stay stable for the built-in list boxes; the
 // corresponding Swift registrations remain only as no-stdlib/precompiled
 // fallbacks.
-// KSP-1063: `size` owns its checked source-first getter ABI; source-free
-// callers retain the legacy Collection-level link. `iterator` still claims
-// its residual registration until the separate checked iterator migration.
+// KSP-1063: checked source-owned declarations carry their actual ABI links.
+// Legacy residuals stay available where the corresponding checked source
+// declaration is absent or its migration is not yet complete.
 public interface List<out E> : Collection<E> {
     @KsSymbolName("__kk_list_size_checked")
     public abstract override val size: Int
