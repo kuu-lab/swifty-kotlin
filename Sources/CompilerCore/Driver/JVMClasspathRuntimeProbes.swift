@@ -51,17 +51,7 @@ struct JVMClasspathRuntimeProbe: Sendable {
     }
 
     static let builtins: [Self] = [
-        .init(
-            capability: .compose,
-            classifiers: [
-                .init(name: JVMCompose.composer, kind: .interface, instanceMethods: [
-                    .init(name: JVMCompose.begin, descriptor: "(I)V"),
-                    .init(name: JVMCompose.end, descriptor: "()V"),
-                ]),
-                .init(name: ComposePlugin.composableFQName.replacingOccurrences(of: ".", with: "/"), kind: .annotation),
-            ],
-            lazyPackagePrefix: "androidx/compose/"
-        ),
+        ComposePlugin.runtimeProbe,
         MetroPlugin.runtimeProbe,
     ]
 }

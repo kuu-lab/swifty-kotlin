@@ -3,7 +3,6 @@ import Foundation
 /// Classpath lookup follows the caller's entry order. ZIP decoding is shared
 /// with KLIB, including bounded entry reads and CRC validation.
 final class JVMClasspathIndex {
-    static let composeIntrinsicPath = "<kswiftk-jvm-import>/compose-intrinsics.kt"
     var classes: [String: JVMClassInfo] = [:]
     var sourceClasses: [FileID: JVMClassInfo] = [:]
     var methods: [SymbolID: JVMForeignMethod] = [:]
@@ -58,7 +57,6 @@ final class JVMClasspathIndex {
     /// resolve to bundled/synthetic Kotlin declarations rather than stubs.
     private var activeCoveredNames: Set<String> = []
     private(set) var runtimeCapabilities: Set<JVMClasspathRuntimeCapability> = []
-    var hasComposeRuntime: Bool { runtimeCapabilities.contains(.compose) }
 
     private static let defaultAutomaticLazyClasspathMemberLimit = 20_000
 
@@ -1647,7 +1645,6 @@ final class JVMClasspathIndex {
         let covered = try coveredClassNames(in: ctx)
         activeCoveredNames = covered
         defer { overrideSignaturesByOwner.removeAll() }
-        injectComposeUIContracts(into: ctx)
         JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(
             JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
         )
@@ -1830,17 +1827,9 @@ final class JVMClasspathIndex {
                 }
             }
         }
-        if hasComposeRuntime,
-           classes["androidx/compose/runtime/ComposablesKt"]?.methods.contains(where: {
-               $0.name == "getCurrentComposer" && $0.isStatic
-                   && $0.descriptor == "(L\(JVMCompose.composer);I)L\(JVMCompose.composer);"
-           }) == true {
-            let source = """
-                package androidx.compose.runtime
-                val currentComposer: Composer get() = null!!
-                """
-            _ = ctx.sourceManager.addFile(path: Self.composeIntrinsicPath, contents: Data(source.utf8), origin: .residualStdlib)
-        }
+        JVMFrameworkClasspathExposureRules.finalizeSyntheticDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
+        )
     }
 
     /// Whether the classfile hierarchy reaches `java.util.Collection` or

@@ -16,6 +16,7 @@ extension JVMBackendTests {
                 let fixtures = [
                     "Composer.java": "package androidx.compose.runtime; public interface Composer { \(composerStart) void endReplaceableGroup(); }",
                     "Composable.java": "package androidx.compose.runtime; public @interface Composable {}",
+                    "ComposablesKt.java": "package androidx.compose.runtime; public class ComposablesKt { public static Composer getCurrentComposer(Composer composer, int changed) { return composer; } }",
                     "CreateGraphKt.java": "package dev.zacsweers.metro; public class CreateGraphKt {}",
                     "DependencyGraph.java": "package dev.zacsweers.metro; public @interface DependencyGraph { \(factory) }",
                     "Unrelated.java": "package fixture; public class Unrelated {}",
@@ -34,6 +35,34 @@ extension JVMBackendTests {
                 #expect(index.lazyClassNames.contains("androidx/compose/runtime/Composer") == composeAvailable)
                 #expect(index.lazyClassNames.contains("dev/zacsweers/metro/DependencyGraph$Factory") != composeAvailable)
                 #expect(!index.lazyClassNames.contains("fixture/Unrelated"))
+
+                let sourceManager = SourceManager()
+                let projection = JVMPluginSyntheticDeclarationContext(classpath: index, sourceManager: sourceManager)
+                if !composeAvailable {
+                    _ = sourceManager.addFile(path: "<kswiftk-jvm-import>/compose-intrinsics.kt",
+                        contents: Data("package lookalike\nval currentComposer: Int = 0".utf8), origin: .user)
+                }
+                JVMFrameworkClasspathExposureRules.injectSyntheticDeclarations(projection)
+                #expect(index.pluginFile(for: ComposePlugin.currentComposerFileKey) == nil)
+                JVMFrameworkClasspathExposureRules.finalizeSyntheticDeclarations(projection)
+                if composeAvailable {
+                    let file = try #require(index.pluginFile(for: ComposePlugin.currentComposerFileKey))
+                    #expect(sourceManager.origin(of: file) == .residualStdlib)
+                    #expect(String(decoding: sourceManager.contents(of: file), as: UTF8.self) == """
+                        package androidx.compose.runtime
+                        val currentComposer: Composer get() = null!!
+                        """)
+                    let missingMethod = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path])
+                    missingMethod.classes["androidx/compose/runtime/ComposablesKt"]?.methods.removeAll()
+                    let absent = SourceManager()
+                    JVMFrameworkClasspathExposureRules.finalizeSyntheticDeclarations(
+                        JVMPluginSyntheticDeclarationContext(classpath: missingMethod, sourceManager: absent)
+                    )
+                    #expect(missingMethod.hasComposeRuntime)
+                    #expect(missingMethod.pluginFile(for: ComposePlugin.currentComposerFileKey) == nil)
+                } else {
+                    #expect(index.pluginFile(for: ComposePlugin.currentComposerFileKey) == nil)
+                }
             }
         }
     }

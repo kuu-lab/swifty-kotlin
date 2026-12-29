@@ -1,6 +1,8 @@
 import Foundation
 
 extension JVMClasspathIndex {
+    var hasComposeRuntime: Bool { runtimeCapabilities.contains(.compose) }
+
     static let composeView = "androidx/compose/ui/platform/ComposeView"
     static let mutableIntState = "androidx/compose/runtime/MutableIntState"
     static let mutableState = "androidx/compose/runtime/MutableState"
@@ -82,9 +84,9 @@ extension JVMClasspathIndex {
                              descriptor: "(Ljava/lang/Object;Landroidx/compose/runtime/SnapshotMutationPolicy;ILjava/lang/Object;)L\(Self.mutableState);", isStatic: true)
     }
 
-    func injectComposeUIContracts(into ctx: CompilationContext) {
+    func injectComposeUIContracts(into sourceManager: SourceManager) {
         func inject(_ path: String, _ source: String, method: JVMForeignMethod, composable: JVMCompose.ImportedCall? = nil) {
-            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            let file = sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
             composeStaticContracts[file] = (method, composable)
         }
 
@@ -159,6 +161,41 @@ extension JVMClasspathIndex {
                 package androidx.compose.material3
                 @androidx.compose.runtime.Composable external fun Button(onClick: () -> Unit, content: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.RowScope.() -> Unit): Unit
                 """, method: method, composable: .init(defaultMask: 0x1FE, contentParameter: 1))
+        }
+    }
+}
+
+extension ComposePlugin {
+    static let currentComposerFileKey = JVMPluginFileStateKey(pluginID: ComposePlugin().id, declaration: "currentComposer")
+    static let runtimeProbe = JVMClasspathRuntimeProbe(
+        capability: .compose,
+        classifiers: [
+            .init(name: JVMCompose.composer, kind: .interface, instanceMethods: [
+                .init(name: JVMCompose.begin, descriptor: "(I)V"),
+                .init(name: JVMCompose.end, descriptor: "()V"),
+            ]),
+            .init(name: ComposePlugin.composableFQName.replacingOccurrences(of: ".", with: "/"), kind: .annotation),
+        ],
+        lazyPackagePrefix: "androidx/compose/"
+    )
+
+    func injectSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        context.classpath.injectComposeUIContracts(into: context.sourceManager)
+    }
+
+    func finalizeSyntheticJVMDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        let classpath = context.classpath
+        if classpath.hasComposeRuntime,
+           classpath.classes["androidx/compose/runtime/ComposablesKt"]?.methods.contains(where: {
+               $0.name == "getCurrentComposer" && $0.isStatic
+                   && $0.descriptor == "(L\(JVMCompose.composer);I)L\(JVMCompose.composer);"
+           }) == true {
+            let source = """
+                package androidx.compose.runtime
+                val currentComposer: Composer get() = null!!
+                """
+            context.register(source, path: "<kswiftk-jvm-import>/compose-intrinsics.kt",
+                             key: Self.currentComposerFileKey)
         }
     }
 }
