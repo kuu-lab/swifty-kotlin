@@ -50,15 +50,29 @@ struct FixedRigidPlatformArgumentTests {
 
     @Test
     func strictProjectedAndUnrelatedCallerTypesRemainInapplicable() throws {
-        let ctx = try semaContext(from: """
+        let source = """
             import java.util.concurrent.atomic.AtomicReference
             class Strict<T> { fun write(value: T) {} }
             fun <T> wrongStrict(ref: Strict<T>, value: T?) { ref.write(value) }
             fun <T> wrongProjected(ref: AtomicReference<out T>, value: T?) { ref.set(value) }
             fun <T,U> wrongUnrelated(ref: AtomicReference<T>, value: U?) { ref.set(value) }
             fun <T> wrongStar(ref: AtomicReference<*>, value: T?) { ref.set(value) }
-            """, expecting: [.error(count: 4)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-VAR-OUT" }.count == 2)
-        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-TYPE-0001" }.count == 2)
+            """
+        let ctx = try semaContext(from: source, expecting: [.error(count: 4)], includeStdlib: false)
+        let expected = [
+            "wrongStrict": "KSWIFTK-TYPE-0001",
+            "wrongProjected": "KSWIFTK-SEMA-VAR-OUT",
+            "wrongUnrelated": "KSWIFTK-SEMA-0473",
+            "wrongStar": "KSWIFTK-SEMA-VAR-OUT",
+        ]
+        var observed: [String: String] = [:]
+        for diagnostic in ctx.errorDiagnostics {
+            let range = try #require(diagnostic.primaryRange)
+            let prefix = String(decoding: source.utf8.prefix(range.start.offset), as: UTF8.self)
+            let line = prefix.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+            let function = try #require(expected.keys.first(where: { line.contains("\($0)(") }))
+            #expect(observed.updateValue(diagnostic.code, forKey: function) == nil)
+        }
+        #expect(observed == expected)
     }
 }
