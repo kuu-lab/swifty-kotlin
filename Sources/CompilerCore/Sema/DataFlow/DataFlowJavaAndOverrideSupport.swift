@@ -199,11 +199,11 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         canInherit: (SemanticSymbol) -> Bool
     ) {
-        let pending = symbols.symbolRecords(ofKind: .function).filter {
+        let pending = symbols.symbolRecords(ofKind: .function, matching: {
             $0.flags.contains(.overrideMember)
                 && !$0.flags.contains(modifier) && !$0.flags.contains(.importedLibrary)
                 && canInherit($0)
-        }
+        })
         guard !pending.isEmpty else { return }
 
         let root = 0
