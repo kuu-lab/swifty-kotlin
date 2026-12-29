@@ -22,6 +22,10 @@ extension JVMBackendTests {
                     "SnapshotIntStateKt.java": "package androidx.compose.runtime; public class SnapshotIntStateKt { public static MutableIntState mutableIntStateOf(int value) { return null; } }",
                     "CreateGraphKt.java": "package dev.zacsweers.metro; public class CreateGraphKt {}",
                     "DependencyGraph.java": "package dev.zacsweers.metro; public @interface DependencyGraph { \(factory) }",
+                    "Function2.java": "package kotlin.jvm.functions; public interface Function2 {}",
+                    "ComposableLambda.java": "package androidx.compose.runtime.internal; public interface ComposableLambda {}",
+                    "ComposableLambdaKt.java": "package androidx.compose.runtime.internal; public class ComposableLambdaKt { public static ComposableLambda composableLambdaInstance(int key, boolean tracked, Object block) { return null; } }",
+                    "ComposeView.java": "package androidx.compose.ui.platform; public class ComposeView { public void setContent(kotlin.jvm.functions.Function2 content) {} public void setContent(int ignored) {} }",
                     "Unrelated.java": "package fixture; public class Unrelated {}",
                 ]
                 for (name, source) in fixtures {
@@ -82,6 +86,45 @@ extension JVMBackendTests {
                     #expect(composerProjection == nil)
                     #expect(primitiveProjection == nil)
                     #expect(genericProjection == nil)
+                }
+                let viewOwner = "androidx/compose/ui/platform/ComposeView"
+                let view = try #require(index.classes[viewOwner])
+                let content = try #require(view.methods.first { $0.name == "setContent" && $0.descriptor == "(Lkotlin/jvm/functions/Function2;)V" })
+                let overload = try #require(view.methods.first { $0.name == "setContent" && $0.descriptor == "(I)V" })
+                #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(unrelated, in: index) == nil)
+                #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, named: "unrelated", in: index) == nil)
+                let supplemental = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, named: "setContent", in: index)
+                if composeAvailable {
+                    let projection = try #require(supplemental)
+                    #expect(projection.source == "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n")
+                    #expect(projection.replaces(content))
+                    #expect(!projection.replaces(overload))
+                    let symbol = SymbolID(rawValue: 1)
+                    #expect(!projection.bind(name: "unrelated", symbol: symbol, in: index))
+                    #expect(index.methods[symbol] == nil)
+                    #expect(!index.composeContentSymbols.contains(symbol))
+                    #expect(projection.bind(name: "setContent", symbol: symbol, in: index))
+                    #expect(index.methods[symbol]?.owner == viewOwner)
+                    #expect(index.methods[symbol]?.descriptor == content.descriptor)
+                    #expect(index.methods[symbol]?.isStatic == false)
+                    #expect(index.composeContentSymbols.contains(symbol))
+
+                    index.classes[viewOwner]?.methods.removeAll { $0.descriptor == content.descriptor }
+                    #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, in: index) == nil)
+                    index.classes[viewOwner] = view
+                    index.classes[viewOwner]?.methods = view.methods.map { candidate in
+                        var method = candidate
+                        if method.descriptor == content.descriptor { method.isProtected = true }
+                        return method
+                    }
+                    #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, in: index) == nil)
+                    index.classes[viewOwner] = view
+                    let lambdaFactory = index.classes[JVMCompose.lambdaFacade]
+                    index.classes[JVMCompose.lambdaFacade]?.methods.removeAll()
+                    #expect(JVMFrameworkClasspathExposureRules.supplementalMethodProjection(view, in: index) == nil)
+                    index.classes[JVMCompose.lambdaFacade] = lambdaFactory
+                } else {
+                    #expect(supplemental == nil)
                 }
                 let facade = try #require(index.classes["androidx/compose/runtime/ComposablesKt"])
                 let composerGetter = try #require(facade.methods.first { $0.name == "getCurrentComposer" })

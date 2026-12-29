@@ -233,6 +233,17 @@ extension ComposePlugin {
         return nil
     }
 
+    func jvmClasspathSupplementalMethodProjection(_ info: JVMClassInfo, named name: String?, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalMethodProjection? {
+        guard (name == nil || name == "setContent"), info.name == JVMClasspathIndex.composeView,
+              let method = classpath.composeContentMethod else { return nil }
+        return JVMClasspathSupplementalMethodProjection(
+            sourceName: "setContent",
+            source: "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n",
+            method: method,
+            recordBinding: { $0.composeContentSymbols.insert($1) }
+        )
+    }
+
     func exposesJVMClasspathTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                             owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool {
         // The separately injected currentComposer contract owns this source
