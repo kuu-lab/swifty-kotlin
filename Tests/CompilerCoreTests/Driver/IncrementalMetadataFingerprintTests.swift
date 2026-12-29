@@ -54,6 +54,7 @@ struct IncrementalMetadataFingerprintTests {
         let absent = fingerprint(library)
         #expect(absent != second)
         #expect(absent.contains { $0.contains("metadata=unreadable") })
+        #expect(absent != fingerprint(library))
     }
 
     @Test
@@ -73,7 +74,8 @@ struct IncrementalMetadataFingerprintTests {
         #expect(escaped.contains { $0.contains("metadata=unreadable") })
         #expect(!escaped.contains { $0.contains(FileFingerprint.sha256Hex(outsideBytes)) })
         try Data("changed outside".utf8).write(to: outside)
-        #expect(fingerprint(library) == escaped)
+        #expect(fingerprint(library) != escaped)
+        #expect(!fingerprint(library).contains { $0.contains(FileFingerprint.sha256Hex(Data("changed outside".utf8))) })
         try fm.removeItem(at: metadata)
         try fm.createDirectory(at: metadata, withIntermediateDirectories: false)
         #expect(fingerprint(library).contains { $0.contains("metadata=unreadable") })

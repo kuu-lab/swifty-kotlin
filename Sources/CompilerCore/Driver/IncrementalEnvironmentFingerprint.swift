@@ -163,16 +163,17 @@ package enum IncrementalEnvironmentFingerprint {
             parts.append("manifest=\(FileFingerprint.sha256Hex(data))")
             if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 let metadata = (object["metadata"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "metadata.bin"
-                parts.append("metadata=\(metadataDigest(relativePath: metadata, root: root) ?? "unreadable")")
+                parts.append("metadata=\(metadataDigest(relativePath: metadata, root: root) ?? "unreadable:\(UUID())")")
                 for entry in (object["objects"] as? [String] ?? []).sorted() {
                     let objectPath = root.appendingPathComponent(entry).standardizedFileURL.path
                     parts.append("obj:\(entry)=\(signature(of: objectPath) ?? "missing")")
                 }
             } else {
-                parts.append("metadata=unreadable")
+                parts.append("metadata=unreadable:\(UUID())")
             }
         } else {
             parts.append("manifest=missing")
+            parts.append("metadata=unreadable:\(UUID())")
         }
         let objectsDir = root.appendingPathComponent("objects").path
         if let entries = try? FileManager.default.contentsOfDirectory(atPath: objectsDir) {
