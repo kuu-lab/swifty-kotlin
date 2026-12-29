@@ -233,4 +233,35 @@ extension TypeSystem {
         else { return false }
         return !isSubtype(left, right) && !isSubtype(right, left)
     }
+    /// Even where one inner nominal contains a binder, distinct nominal
+    /// constructors cannot be identical arguments of the same invariant owner.
+    /// Never reason across projected/unknown owner arguments or nested owners.
+    func haveDistinctInvariantReceiverArgumentNominals(_ lhs: TypeID, _ rhs: TypeID) -> Bool {
+        guard case let .classType(left) = kind(of: makeNonNullable(lhs)),
+              case let .classType(right) = kind(of: makeNonNullable(rhs)),
+              left.classSymbol == right.classSymbol, !left.args.isEmpty,
+              left.args.count == right.args.count,
+              left.enclosingTypeArgs.isEmpty, right.enclosingTypeArgs.isEmpty,
+              nominalTypeParameterSymbols(for: left.classSymbol).count == left.args.count,
+              normalizedNominalVariances(for: left.classSymbol, arity: left.args.count).allSatisfy({ $0 == .invariant }),
+              let symbols = symbolTable
+        else { return false }
+        var provenDifferent = false
+        for (leftArg, rightArg) in zip(left.args, right.args) {
+            guard case let .invariant(leftType) = leftArg, case let .invariant(rightType) = rightArg else { return false }
+            if leftType == rightType { continue }
+            guard case let .classType(leftNominal) = kind(of: leftType),
+                  case let .classType(rightNominal) = kind(of: rightType),
+                  leftNominal.enclosingTypeArgs.isEmpty, rightNominal.enclosingTypeArgs.isEmpty,
+                  nominalTypeParameterSymbols(for: leftNominal.classSymbol).count == leftNominal.args.count,
+                  nominalTypeParameterSymbols(for: rightNominal.classSymbol).count == rightNominal.args.count,
+                  let leftDecl = symbols.symbol(leftNominal.classSymbol),
+                  let rightDecl = symbols.symbol(rightNominal.classSymbol),
+                  leftDecl.kind == .class, rightDecl.kind == .class,
+                  leftDecl.fqName != rightDecl.fqName
+            else { return false }
+            provenDifferent = true
+        }
+        return provenDifferent
+    }
 }

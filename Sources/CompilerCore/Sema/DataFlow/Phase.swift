@@ -333,6 +333,10 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )
+        registerMissingConcreteCInteropPointerElementOperators(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
         registerMissingCInteropNativeNullPointerFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
