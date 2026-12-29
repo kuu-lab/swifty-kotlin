@@ -7,7 +7,7 @@ import Testing
 @Suite
 struct ImportedNominalSupertypeAuthorityTests {
     @Test
-    func freshProjectLibraryRetainsGenericSupertypeArgumentsInBothStores() throws {
+    func freshProjectMetadataRetainsGenericSupertypeArgumentsInBothStores() throws {
         let producer = """
         package hierarchy
         interface Transform<in T, out R> {
@@ -20,20 +20,29 @@ struct ImportedNominalSupertypeAuthorityTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("Producer.kt")
-        let artifact = directory.appendingPathComponent("Hierarchy.kklib")
-        try producer.write(to: input, atomically: true, encoding: .utf8)
-        let options = CompilerOptions(
-            moduleName: "Hierarchy",
-            inputs: [input.path],
-            outputPath: artifact.path,
-            emit: .library,
-            target: defaultTargetTriple(),
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
+        // Exercise the production compact metadata encoder from real source Sema.
+        // The Sema-only test product deliberately does not emit object files.
+        let sourceContext = try semaContext(from: producer, moduleName: "Hierarchy", includeStdlib: false)
+        let sourceSema = try #require(sourceContext.sema)
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sourceSema.symbols, types: sourceSema.types, moduleName: "Hierarchy",
+            interner: sourceContext.interner, functionLinkNames: [:],
+            includeSynthetic: false, includeSyntheticNominalAnchors: false
         )
-        let result = CompilerDriver().runForTesting(options: options)
-        try #require(result.exitCode == 0, "\(result.diagnostics)")
+        let metadata = encoder.serializeCompactIndexed(records)
+        for owner in ["Converter", "FunctionConverter"] {
+            let record = try #require(MetadataDecoder().decode(metadata).first { $0.fqName == "hierarchy.\(owner)" })
+            try #require(record.nominalSupertypeSignatures.count == 1)
+        }
+        let artifact = directory.appendingPathComponent("Hierarchy.kklib")
+        try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
+        let target = sourceContext.options.target
+        let manifest = """
+        {"formatVersion":2,"moduleName":"Hierarchy","kotlinLanguageVersion":"2.4.20","target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
+        """
+        try manifest.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try metadata.write(to: artifact.appendingPathComponent("metadata.bin"))
         let consumer = directory.appendingPathComponent("Consumer.kt")
         try """
         import hierarchy.Converter
