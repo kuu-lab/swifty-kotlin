@@ -314,15 +314,16 @@ struct AnnotationStringMetadataTests {
         )]
         // Direct legacy parser coverage is intentional. The library fixture below
         // instead exercises the current compact index with the original record bytes.
-        for metadata in [legacyBody, indexedBody] {
-            let decoded = try #require(MetadataDecoder().decode(metadata).first)
-            #expect(decoded.annotations == expected)
-        }
+        let decoded = try #require(MetadataDecoder().decode(legacyBody).first)
+        #expect(decoded.annotations == expected)
+        #expect(MetadataDecoder().decode(indexedBody).isEmpty)
+        #expect(MetadataDecoder().decode(Data(indexedBody.utf8)).isEmpty)
+        #expect(IndexedMetadataFile(data: Data(indexedBody.utf8)) == nil)
 
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":2,"moduleName":"LegacyProducer","metadata":"metadata.bin"}"#.write(
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"LegacyProducer","metadata":"metadata.bin"}"#.write(
             to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
         )
         try encoder.serializeCompactIndexedFixture([record], recordBodies: [Data((String(bodyLine) + "\n").utf8)])
@@ -383,7 +384,7 @@ struct AnnotationStringMetadataTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":2,"moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
             to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
         )
         try encoder.serializeCompactIndexed(records)

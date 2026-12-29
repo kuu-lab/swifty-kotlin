@@ -19,21 +19,19 @@ struct LibraryMetadataCacheBehaviorTests {
         // Multiple functions share the same signature F1<I,I>
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "SigMemo",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=5
-        function _ fq=memo.inc schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        function _ fq=memo.dec schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        function _ fq=memo.neg schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        function _ fq=memo.abs schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        function _ fq=memo.dbl schema=v1 arity=1 suspend=0 sig=F1<I,I>
-        """
+        let names = ["inc", "dec", "neg", "abs", "dbl"]
+        let records = names.map {
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "memo.\($0)", arity: 1, typeSignature: "F1<I,I>")
+        }
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
 
@@ -60,6 +58,13 @@ struct LibraryMetadataCacheBehaviorTests {
                 importedInlineFunctions: inlineFns,
                 cache: cache
             )
+
+            // The current compact importer defers shells and signatures until
+            // demand; perform the same five signature reads before checking memoization.
+            for name in names {
+                let symbol = try #require(symbols.lookup(fqName: ["memo", name].map(ctx.interner.intern)))
+                try #require(symbols.functionSignature(for: symbol) != nil)
+            }
 
             // All 5 functions share signature "F1<I,I>", so cache should have exactly 1 entry
             #expect(cache.signatureCacheCount == 1, "Identical signatures should be deduplicated in cache")
@@ -98,22 +103,31 @@ struct LibraryMetadataCacheBehaviorTests {
 
             let manifest = """
             {
-              "formatVersion": 1,
+              "formatVersion": 2,
+              "sourceVarargStorageABI": "array-v1",
               "moduleName": "BenchLib\(libIndex)",
               "metadata": "metadata.bin"
             }
             """
-            var metadataLines = ["symbols=\(symbolsPerLibrary)"]
-            for symIndex in 0 ..< symbolsPerLibrary {
-                metadataLines.append("function _ fq=bench\(libIndex).fn\(symIndex) schema=v1 arity=1 suspend=0 sig=F1<I,I>")
+            let records = (0..<symbolsPerLibrary).map {
+                MetadataRecord(kind: .function, mangledName: "_", fqName: "bench\(libIndex).fn\($0)", arity: 1, typeSignature: "F1<I,I>")
             }
-            let metadata = metadataLines.joined(separator: "\n")
 
             try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-            try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+            try MetadataEncoder().serializeCompactIndexed(records)
+                .write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         }
 
         let source = "fun main() = 0"
+        // Compare equivalent import and signature materialization on both paths.
+        func demandAll(_ symbols: SymbolTable, interner: StringInterner) throws {
+            for libIndex in 0..<libraryCount {
+                for symIndex in 0..<symbolsPerLibrary {
+                    let symbol = try #require(symbols.lookup(fqName: ["bench\(libIndex)", "fn\(symIndex)"].map(interner.intern)))
+                    try #require(symbols.functionSignature(for: symbol) != nil)
+                }
+            }
+        }
 
         let benchmarkEnabled = ProcessInfo.processInfo.environment["P5_62_BENCH_LOG"] != nil
 
@@ -146,6 +160,7 @@ struct LibraryMetadataCacheBehaviorTests {
                         interner: ctx.interner,
                         importedInlineFunctions: inlineFns
                     )
+                    try demandAll(symbols, interner: ctx.interner)
                     let elapsed = Date().timeIntervalSinceReferenceDate - start
                     total += elapsed
 
@@ -189,6 +204,7 @@ struct LibraryMetadataCacheBehaviorTests {
                         importedInlineFunctions: inlineFns,
                         cache: cache
                     )
+                    try demandAll(symbols, interner: ctx.interner)
                     let elapsed = Date().timeIntervalSinceReferenceDate - start
                     total += elapsed
 
@@ -203,7 +219,10 @@ struct LibraryMetadataCacheBehaviorTests {
 
         // Verify cache was populated
         #expect(cache.manifestCacheCount == libraryCount, "Should have cached all \(libraryCount) manifests")
-        #expect(cache.metadataCacheCount == libraryCount, "Should have cached all \(libraryCount) metadata files")
+        for directory in libDirs {
+            let path = URL(fileURLWithPath: directory).appendingPathComponent("metadata.bin").path
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: path)?.entries.count == symbolsPerLibrary)
+        }
         #expect(cache.signatureCacheCount > 0, "Should have cached type signatures")
 
         // Log timing results only when P5_62_BENCH_LOG env var is set,

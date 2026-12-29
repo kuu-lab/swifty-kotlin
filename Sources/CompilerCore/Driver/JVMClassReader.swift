@@ -99,7 +99,7 @@ struct JVMClassReader {
     var classes: [Int: Int] = [:]
     var constants: [Int: JVMFieldConstant] = [:]
     var descriptorCache: JVMDescriptorCache?
-    struct Invalid: Error {}
+    typealias Invalid = JVMClassfileFormatError
 
     mutating func u1() throws -> UInt8 { UInt8(try readWord(.u1)) }
     mutating func u2() throws -> UInt16 { UInt16(try readWord(.u2)) }
@@ -140,7 +140,7 @@ struct JVMClassReader {
         guard let signature, signature.first == "<", let colon = signature.firstIndex(of: ":"),
               method.result.referenceName != nil, !method.isConstructor else { return nil }
         let name = String(signature[signature.index(after: signature.startIndex)..<colon])
-        guard JVMProgramBuilder.isIdentifier(name) else { return nil }
+        guard JVMPortableIdentifier.accepts(name) else { return nil }
         let bound = method.result.descriptor
         let classType = "Ljava/lang/Class<T\(name);>;"
         for separator in [":", "::"] {
@@ -476,6 +476,7 @@ struct JVMClassReader {
         var index = 1
         var hasKotlinMetadata = false
         var hasJvmOverloads = false
+        var hasJvmNameAnnotation = false
         var hasMetroAnnotation = false
         var hasComposableAnnotation = false
         var hasReifiedMarkerName = false
@@ -491,6 +492,7 @@ struct JVMClassReader {
                 if string == "Lkotlin/Metadata;" { hasKotlinMetadata = true }
                 if string == JVMReifiedBody.markerName || string == JVMReifiedBody.needClassReificationName { hasReifiedMarkerName = true }
                 if string == "Lkotlin/jvm/JvmOverloads;" { hasJvmOverloads = true }
+                if string == JVMForeignMethod.jvmNameAnnotationDescriptor { hasJvmNameAnnotation = true }
                 if string == ComposePlugin.jvmComposableDescriptor { hasComposableAnnotation = true }
                 if !hasMetroAnnotation, string.hasPrefix(JVMMetro.annotationPrefix),
                    (string == JVMMetro.invoke || JVMMetro.annotationDescriptors.contains(string)) {
@@ -566,11 +568,19 @@ struct JVMClassReader {
             let isDefaultArgumentMethod = accessDecision.isDefaultArgumentMethod
             let isSyntheticConstructor = accessDecision.isSyntheticConstructor
             let isKotlinMetadataSynthetic = accessDecision.isKotlinMetadataSynthetic
+            let normallyParseAnnotations = parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic
+            let scanMemberJvmName = hasKotlinMetadata && hasJvmNameAnnotation && access & 8 == 0
+                && methodName != "<init>" && (descriptor.hasPrefix("()") || descriptor.hasSuffix(")V"))
             let methodInfo = try methodAttributes(
-                layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
+                layout, parseAnnotations: normallyParseAnnotations || scanMemberJvmName,
                 parseParameters: hasMetroAnnotation
             )
-            let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
+            // Do not retain unrelated annotations on the previously skipped
+            // route merely because this class has an explicitly renamed member.
+            let methodAnnotations = normallyParseAnnotations ? methodInfo.annotations : methodInfo.annotations.filter {
+                $0.descriptor == JVMForeignMethod.jvmNameAnnotationDescriptor
+            }
+            let hasProvidesAnnotation = methodAnnotations.contains { $0.descriptor == JVMMetro.provides }
             let isMetroAccessor = accessDecision.isMetroAccessor(hasProvidesAnnotation: hasProvidesAnnotation)
             let isPackagePrivate = accessDecision.isPackagePrivate
             if accessDecision.includes(hasProvidesAnnotation: hasProvidesAnnotation), methodName != "<clinit>",
@@ -588,8 +598,8 @@ struct JVMClassReader {
                 method.kotlinOwnerResultParameter = JVMFrameworkClasspathExposureRules.ownerResultParameter(
                     owner: name, signature: methodInfo.signature
                 )
-                method.annotations = methodInfo.annotations
-                method.annotationDefault = methodInfo.annotationDefault
+                method.annotations = methodAnnotations
+                method.annotationDefault = normallyParseAnnotations ? methodInfo.annotationDefault : nil
                 method.parameterAnnotations = methodInfo.parameterAnnotations
                 method.genericSignature = methodInfo.signature
                 if let rawPool, let range = layout.code, access & 0x0400 == 0, methodName != "<init>" {
@@ -838,6 +848,7 @@ struct JVMClassReader {
         if let metadata = classAttributes.kotlinMetadata,
            hasReadOnlyMapSupertype || isKotlinObject || flags & 0x0200 != 0 || name.hasSuffix("$Companion")
                || hasInheritableField()
+               || hasJvmNameAnnotation && methods.contains(where: { !$0.isStatic && $0.hasExplicitJvmNameAnnotation })
                || methods.contains(where: {
                    $0.isProtected && $0.parameters.isEmpty && $0.result != .unit
                })
@@ -908,12 +919,19 @@ struct JVMClassReader {
                     info.methods.removeAll { $0.name == setter.name && $0.descriptor == setter.descriptor }
                 }
                 let isJvmSyntheticPropertyGetter = property.isSourceVisible && getter.isSynthetic && !isHiddenByDeprecation
+                // An actual source-visible metadata property and matching
+                // physical accessor annotation can authorize a renamed final
+                // member independently of its JavaBeans spelling.
+                let hasExplicitMemberAccessorName = property.hasGetterSignature && property.isSourceVisible
+                    && !property.hasExtensionReceiver && getter.isFinal && !getter.isStatic && getter.parameters.isEmpty
+                    && (getter.hasExplicitJvmNameAnnotation || setter?.hasExplicitJvmNameAnnotation == true)
                 if isKotlinObject && getter.isStatic && getter.parameters.isEmpty {
                     // Kotlin objects may expose a property's accessor only as @JvmStatic.
                     info.kotlinStaticProperties[property.name] = (getter, property.isNullable)
                 } else if let sourceType = property.sourceType,
                           (name.hasSuffix("$Companion") || getter.name.contains("-")
                               || isJvmSyntheticPropertyGetter
+                              || hasExplicitMemberAccessorName
                               || isKotlinObject && property.isSourceVisible && !property.isVar
                               || hasReadOnlyMapSupertype && !property.isVar && ["keys", "values", "entries"].contains(property.name)
                               || flags & 0x0200 != 0 && getter.isAbstract && !property.isVar && property.isSourceVisible
@@ -980,57 +998,27 @@ final class JVMDescriptorCache {
     private static let maximumEntries = 2_048
     private var entries: [String: ([JVMValueType], JVMValueType)] = [:]
 
+    private func decode(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
+        do {
+            return try JVMDescriptor.parse(descriptor)
+        } catch JVMDescriptorDecoder.Failure.malformed {
+            throw JVMClassfileFormatError()
+        }
+    }
+
     func parse(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
         // Swift string equality can equate Unicode spellings with ASCII ones.
         // The descriptor reader must still validate non-ASCII bytes itself.
         guard descriptor.utf8.allSatisfy({ $0 < 0x80 }) else {
-            return try JVMDescriptor.parse(descriptor)
+            return try decode(descriptor)
         }
         if let signature = entries[descriptor] { return signature }
 
-        let signature = try JVMDescriptor.parse(descriptor)
+        let signature = try decode(descriptor)
         entries[descriptor] = signature
         if entries.count == Self.maximumEntries {
             entries.removeAll(keepingCapacity: true)
         }
         return signature
-    }
-}
-
-enum JVMDescriptor {
-    static func parse(_ descriptor: String) throws -> ([JVMValueType], JVMValueType) {
-        var descriptor = descriptor
-        return try descriptor.withUTF8 { bytes in
-            guard let ends = LeanParser.methodDescriptorEnds(bytes) else { throw JVMFrontendError(message: "Unable to run the bundled Lean method descriptor parser.") }
-            guard let resultEnd = ends.last, resultEnd == bytes.count else { throw JVMClassReader.Invalid() }
-            var start = 1
-            var parameters: [JVMValueType] = []
-            for end in ends.dropLast() {
-                guard start < end, end < resultEnd else { throw JVMClassReader.Invalid() }
-                parameters.append(try valueType(bytes[start..<end]))
-                start = end
-            }
-            // Parameter ends exclude the closing parenthesis.
-            let resultStart = start + 1
-            guard resultStart < resultEnd else { throw JVMClassReader.Invalid() }
-            return (parameters, try valueType(bytes[resultStart..<resultEnd]))
-        }
-    }
-
-    private static func valueType(_ slice: Slice<UnsafeBufferPointer<UInt8>>) throws -> JVMValueType {
-        switch slice.first {
-        case 66: return .byte
-        case 83: return .short
-        case 67: return .char
-        case 73: return .int
-        case 74: return .long
-        case 70: return .float
-        case 68: return .double
-        case 90: return .boolean
-        case 86: return .unit
-        case 91: return .reference(String(decoding: slice, as: UTF8.self), nullable: true)
-        case 76: return .reference(String(decoding: slice.dropFirst().dropLast(), as: UTF8.self), nullable: true)
-        default: throw JVMClassReader.Invalid()
-        }
     }
 }
