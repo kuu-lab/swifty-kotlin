@@ -54,10 +54,10 @@ extension CallTypeChecker {
         }
     }
 
-    /// Both retained flooring operators have one required, non-vararg
-    /// parameter named other. Use the ordinary argument-shape mapper when
+    /// Retained Char.plus(String) and flooring operators each have one
+    /// required, non-vararg parameter named other. Use the ordinary mapper when
     /// labels/spread syntax need checking, without creating a fake symbol.
-    private func retainedFlooringArgumentMaps(
+    private func retainedOtherArgumentMaps(
         _ request: MemberCallInferenceRequest, argumentType: TypeID
     ) -> Bool {
         guard request.args.count == 1, let argument = request.args.first else { return false }
@@ -154,6 +154,7 @@ extension CallTypeChecker {
                        names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                    ).isEmpty
                 {
+                    guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                     let resultType = request.sema.types.stringType
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
@@ -177,7 +178,7 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
-                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -202,7 +203,7 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
-                guard retainedFlooringArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType
