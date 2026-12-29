@@ -235,6 +235,35 @@ theorem finishFrom_spec (cursor : UInt64) :
 
 end ParserProofs.Runtime.WasmStaticDataLayoutFFI
 
+namespace ParserProofs.Runtime.WasmStaticDataPlacement
+
+structure Input where
+  cursor : UInt64
+  length : UInt64
+
+structure Result where
+  packed : UInt64
+
+-- @describe word ParserProofs.Runtime.WasmStaticDataPlacement.run
+def run (input : Input) : Result :=
+  ⟨WasmStaticDataLayoutFFI.placeFrom input.cursor input.length⟩
+
+end ParserProofs.Runtime.WasmStaticDataPlacement
+
+namespace ParserProofs.Runtime.WasmStaticDataFinish
+
+structure Input where
+  cursor : UInt64
+
+structure Result where
+  packed : UInt64
+
+-- @describe word ParserProofs.Runtime.WasmStaticDataFinish.run
+def run (input : Input) : Result :=
+  ⟨WasmStaticDataLayoutFFI.finishFrom input.cursor⟩
+
+end ParserProofs.Runtime.WasmStaticDataFinish
+
 namespace ParserProofs.Runtime.WasmTypeImportFunctionScan
 
 open ParserProofs.WasmTypeImportFunction
