@@ -262,6 +262,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = iterableSumOfType
                 break
             }
+            if didReturnNil { return nil }
             let isListSumOf = receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
             let isSequenceSumOf = isSequenceReceiver
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
@@ -272,6 +273,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+            if handOffInferredLexicalAggregateCallback(locals: locals) { return nil }
             let selectorType = (isListSumOf || isSequenceSumOf)
                 ? inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
                 : sema.types.intType

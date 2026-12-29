@@ -17,6 +17,10 @@ struct CollectionCallbackArgumentShapeTests {
                 val b = r.count { it > 0 }
                 val c = r.sumOf(f)
                 val d = r.sumOf { it }
+                val factoryCount: String = r.count(aggregatePredicate())
+                val factorySum: String = r.sumOf(aggregateSelector())
+                val genericCount: String = r.count(aggregateFactory(true))
+                val genericSum: String = r.sumOf(aggregateFactory(3))
             }
             """
         }.joined(separator: "\n")
@@ -31,7 +35,19 @@ struct CollectionCallbackArgumentShapeTests {
             val d: Int = values.sumOf { it }
         }
         """
-        let ctx = try semaContext(from: probes + ordinarySource, includeStdlib: true)
+        let factorySource = """
+
+        fun aggregatePredicate(): (Int) -> Boolean = { it > 0 }
+        fun aggregateSelector(): (Int) -> Int = { it }
+        fun <T> aggregateFactory(value: T): (Int) -> T = { value }
+        fun nullableFactory(r: List<Int>?) {
+            fun List<Int>.count(p: (Int) -> Boolean): String = "own"
+            fun List<Int>.sumOf(p: (Int) -> Int): String = "own"
+            val a: String? = r?.count(aggregatePredicate())
+            val b: String? = r?.sumOf(aggregateSelector())
+        }
+        """
+        let ctx = try semaContext(from: probes + ordinarySource + factorySource, includeStdlib: true)
         // An inapplicable scalar-only lexical function also cannot suppress
         // the existing no-stdlib aggregate compatibility path.
         _ = try semaContext(from: ordinarySource + """
@@ -94,7 +110,7 @@ struct CollectionCallbackArgumentShapeTests {
                 #expect(sema.bindings.exprType(for: id) == sema.types.intType)
             }
         }
-        #expect(lexicalCalls == 32)
+        #expect(lexicalCalls == 64)
         #expect(ordinaryCalls == 4)
     }
 

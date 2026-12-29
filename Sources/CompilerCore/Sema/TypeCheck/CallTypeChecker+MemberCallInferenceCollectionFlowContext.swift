@@ -215,6 +215,23 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         checker.isCollectionLikeType(receiverType, sema: sema, interner: interner)
     }
 
+    /// Reuse ordinary argument typing after a non-contextual callback
+    /// expression has been inferred by the existing HOF path. Do not invoke
+    /// inference again; regular resolution reuses this argument's binding.
+    func handOffInferredLexicalAggregateCallback(locals: LocalBindings) -> Bool {
+        guard ctx.builderInference == nil, args.count == 1,
+              let expression = ast.arena.expr(args[0].expr),
+              !expression.isLambdaOrCallableRef
+        else { return false }
+        if case .nameRef = expression { return false }
+        guard checker.hasLexicalAggregateCallbackCandidate(
+            named: calleeName, knownNames: knownNames, receiverType: receiverType,
+            args: args, range: range, ctx: ctx, locals: locals
+        ) else { return false }
+        didReturnNil = true
+        return true
+    }
+
     func extensionSyntheticFallbackReceiverMatches(
         callSiteReceiver: TypeID,
         declaredReceiver: TypeID,

@@ -495,11 +495,21 @@ private class ObservedQuantifierList<T>(
 private fun caseLexicalAggregateExtensions() {
     val p: (Int) -> Boolean = { it > 0 }
     val f: (Int) -> Int = { it }
+    var factoryCalls = 0
+    fun predicateFactory(): (Int) -> Boolean {
+        factoryCalls += 1
+        return p
+    }
+    fun selectorFactory(): (Int) -> Int {
+        factoryCalls += 1
+        return f
+    }
     run {
         fun List<Int>.count(p: (Int) -> Boolean): String = "own"
         fun List<Int>.sumOf(p: (Int) -> Int): String = "own"
         val r: List<Int> = listOf(1, 2)
         println("List " + r.count(p) + " " + r.count { it > 0 } + " " + r.sumOf(f) + " " + r.sumOf { it })
+        println("factory " + r.count(predicateFactory()) + " " + r.sumOf(selectorFactory()) + " calls=" + factoryCalls)
     }
     run {
         fun MutableList<Int>.count(p: (Int) -> Boolean): String = "own"
