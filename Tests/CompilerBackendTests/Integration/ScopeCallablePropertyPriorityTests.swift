@@ -17,8 +17,7 @@ struct ScopeCallablePropertyPriorityTests {
 
     @Test
     func importedLibraryPriorityMatchesJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -45,8 +44,7 @@ struct ScopeCallablePropertyPriorityTests {
 
     @Test(arguments: ["explicit", "alias", "wildcard", "explicitFunction", "aliasFunction", "sameTierFunction", "missing"])
     func importTiersStayDistinct(_ mode: String) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let api = directory.appendingPathComponent("api.kt").path
@@ -99,8 +97,7 @@ struct ScopeCallablePropertyPriorityTests {
 
     @Test(arguments: ["explicit", "alias", "explicitFoo", "aliasFoo"])
     func explicitGetterPrecedesSamePackageGetter(mode: String) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let model = directory.appendingPathComponent("model.kt").path

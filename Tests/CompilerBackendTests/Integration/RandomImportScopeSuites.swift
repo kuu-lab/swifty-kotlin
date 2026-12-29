@@ -75,8 +75,7 @@ struct SignedRandomImportTests {
             }
             """,
         ]
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let paths = try sources.enumerated().map { index, source -> String in
             let path = directory.appendingPathComponent("signed_random_scope_\(index).kt").path
@@ -201,8 +200,7 @@ struct UnsignedRandomImportTests {
     @Test
     func preservesRejectionBoundaries() throws {
         let library = try testStdlibArtifactPath()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         var paths: [String] = []
         for name in ["nextUInt", "nextULong"] {
