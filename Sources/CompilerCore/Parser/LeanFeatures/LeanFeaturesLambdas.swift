@@ -209,7 +209,6 @@ extension LeanParser {
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         return switch tokens[index].kind {
         case .keyword(.suspend): TokenCode.suspendModifier.rawValue
-        case let .softKeyword(keyword) where keyword.rawValue == "suspend": TokenCode.suspendModifier.rawValue
         default: tokenCode(tokens[index].kind).rawValue
         }
     }
@@ -548,9 +547,11 @@ extension LeanParser {
         var input = [UInt64(tokens.count)]
         input.reserveCapacity(tokens.count + 1)
         for token in tokens {
-            var word = UInt64(tokenCode(token.kind).rawValue)
-            if token.kind == .symbol(.plusPlus) { word = 1001 }
-            if token.kind == .symbol(.minusMinus) { word = 1002 }
+            let word: UInt64 = switch token.kind {
+            case .symbol(.plusPlus): 1001
+            case .symbol(.minusMinus): 1002
+            default: UInt64(tokenCode(token.kind).rawValue)
+            }
             input.append(word)
         }
         guard let result = runScan(LabeledLambdaBindingInput(words: input)), result.valid != 0 else {
@@ -696,12 +697,10 @@ extension LeanParser {
             return nil
         }
         let words = result.output
-        guard let rawCount = words.first, rawCount <= UInt64(Int.max) else {
-            reportUnavailable(diagnostics, at: fallbackRange)
-            return nil
-        }
-        let count = Int(rawCount)
-        guard count >= 0, words.count == 1 + count * 5 else {
+        guard let rawCount = words.first,
+              let count = Int(exactly: rawCount),
+              (words.count - 1).isMultiple(of: 5),
+              count == (words.count - 1) / 5 else {
             reportUnavailable(diagnostics, at: fallbackRange)
             return nil
         }
