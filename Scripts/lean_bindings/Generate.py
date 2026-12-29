@@ -1728,6 +1728,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.JavaCheckedListFFI.compute": (
+        "JavaCheckedListBorrowedMultiQueryScan", "kswiftk_lean_parser_java_checked_list",
+        "kswiftk_lean_java_checked_list_compute", ["UInt64"], "UInt64",
+        [
+            ("ParserProofs.Runtime.JavaCheckedListFFI.readWord", "kswiftk_lean_java_checked_list_read", ["UInt64"], "UInt64"),
+            ("ParserProofs.Runtime.JavaCheckedListFFI.liftedArity", "kswiftk_lean_java_checked_list_arity", ["USize"], "UInt64"),
+        ],
+        ["words", "arg0", "state", "query1"], "UnsafeMutableRawPointer", "void *",
+    ),
 }
 
 
@@ -1752,6 +1761,22 @@ MULTI_QUERY_SWIFT_CONST_CALLBACKS = {
 MULTI_QUERY_BOOL_STATUS = {
     "ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift",
 }
+
+
+# The first declared read is backed by the caller's borrowed word buffer,
+# not a host callback. The registry preserves the physical count ABI even
+# when Lean accepts UInt64 instead of USize.
+BORROWED_WORD_QUERY_INPUTS = {
+    "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>"),
+}
+
+BORROWED_WORD_QUERY_HELPER = [
+    "typedef struct { const uint64_t *words; size_t count; bool valid; } kswiftk_borrowed_query_words;",
+    "static uint64_t kswiftk_borrowed_query_read_word(kswiftk_borrowed_query_words *words, uint64_t index) {",
+    "    if (index >= words->count) { words->valid = false; return 0; }",
+    "    return words->words[(size_t)index];",
+    "}",
+]
 
 
 def borrowed_multi_query_scan(op):
@@ -1785,7 +1810,28 @@ def borrowed_multi_query_scan(op):
         c_decls[arg] = f"{QUERY_C_TYPES[ty]} {arg}"
         swift_decls[arg] = f"_ {arg}: {QUERY_SWIFT_TYPES[ty]}"
         swift_types[arg] = QUERY_SWIFT_TYPES[ty]
+    word_input = BORROWED_WORD_QUERY_INPUTS.get(function)
+    if word_input:
+        count_arg, count_type, swift_count, swift_pointer = word_input
+        c_decls["words"] = "const uint64_t *words"
+        swift_decls["words"] = f"_ words: {swift_pointer}"
+        swift_types["words"] = swift_pointer
+        c_decls[count_arg] = f"{count_type} {count_arg}"
+        swift_decls[count_arg] = f"_ {count_arg}: {swift_count}"
+        swift_types[count_arg] = swift_count
+        fields.append("kswiftk_borrowed_query_words words;")
+        initializers.append(f".words = {{words, {count_arg}, true}}")
     for i, (_, query, params, output) in enumerate(callbacks):
+        if word_input and i == 0:
+            if len(params) != 1 or params[0] not in ("USize", "UInt64") or output != "UInt64":
+                raise ValueError(f"unsupported borrowed word reader shape: {function}")
+            adapters.extend([
+                f"uint64_t {query}(size_t context, {QUERY_C_TYPES[params[0]]} index) {{",
+                f"    {context} *callbacks = ({context} *)context;",
+                "    return kswiftk_borrowed_query_read_word(&callbacks->words, index);",
+                "}",
+            ])
+            continue
         field = f"query{i}"
         c_result, swift_result, _ = QUERY_RESULTS[output]
         if output == "IO USize":
@@ -1832,13 +1878,20 @@ def borrowed_multi_query_scan(op):
                       "    lean_dec_ref(result);", "    return matches;"]
     else:
         compute_return = f"kswiftk_lean_bridge_unpack_uint64({compute_call})" if result == "IO UInt64" else compute_call
-        completion = [f"    return {compute_return};"]
+        if word_input:
+            completion = [f"    uint64_t result = {compute_return};",
+                          "    return callbacks.words.valid ? result : UINT64_MAX;"]
+        else:
+            completion = [f"    return {compute_return};"]
+    callback_guards = [f"!query{i}" for i in range(len(callbacks)) if not word_input or i != 0]
+    if word_input:
+        callback_guards.insert(0, f"({count_arg} != 0 && !words)")
     c = [
         "",
         f"typedef struct {{ {state_type}state; {' '.join(fields)} }} {context};",
         *adapters,
         f"{c_result} {entry}({', '.join(c_decls[key] for key in order)}) {{",
-        f"    if ({' || '.join('!' + f'query{i}' for i in range(len(callbacks)))} || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
+        f"    if ({' || '.join(callback_guards)} || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{ {', '.join(initializers)} }};",
         *completion,
         "}",
@@ -2094,6 +2147,8 @@ def generate(operations, out):
     shard_encode_enums = [{} for _ in range(DISPATCH_SHARDS)]
     shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
+    if any(function in BORROWED_WORD_QUERY_INPUTS for function in borrowed_multi_queries):
+        c_decls.extend(BORROWED_WORD_QUERY_HELPER)
     c_cases = []
     c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events else []
     if borrowed_scalar or borrowed_events:
