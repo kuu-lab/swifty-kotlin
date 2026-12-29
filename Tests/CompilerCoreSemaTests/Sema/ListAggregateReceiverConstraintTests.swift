@@ -17,6 +17,21 @@ struct ListAggregateReceiverConstraintTests {
             expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
+    @Test func zeroArgumentAverageRejectsErasedAndUnsignedElementTypes() throws {
+        let ctx = try semaContext(from: """
+        fun anyList(xs: List<Any>) = xs.average()
+        fun nullableAnyList(xs: List<Any?>) = xs.average()
+        fun unsignedList(xs: List<UInt>) = xs.average()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let average = ["kotlin", "collections", "average"].map(ctx.interner.intern)
+        #expect(!sema.bindings.callBindings.contains { expr, binding in
+            ctx.sourceManager.origin(of: ast.arena.exprRange(expr).start.file) == .user
+                && sema.symbols.symbol(binding.chosenCallee)?.fqName == average
+        })
+    }
+
     @Test func preservesNumericAndLexicalOverloads() throws {
         let ctx = try semaContext(from: """
         package probe
@@ -27,6 +42,12 @@ struct ListAggregateReceiverConstraintTests {
         fun intSum(): Int = listOf(1, 2).sum()
         fun longSum(): Long = listOf(1L, 2L).sum()
         fun doubleAverage(): Double = listOf(1.0, 2.0).average()
+        fun byteAverage(xs: List<Byte>): Double = xs.average()
+        fun shortAverage(xs: List<Short>): Double = xs.average()
+        fun intAverage(xs: List<Int>): Double = xs.average()
+        fun longAverage(xs: List<Long>): Double = xs.average()
+        fun floatAverage(xs: List<Float>): Double = xs.average()
+        fun safeLongAverage(xs: List<Long>?): Double? = xs?.average()
         fun unsignedSum(): UInt = listOf(1u, 2u).sum()
         fun listReduction(values: List<Int>, operation: (Int, Int) -> Int): Int =
             values.reduce(operation = operation)
@@ -41,10 +62,20 @@ struct ListAggregateReceiverConstraintTests {
         let sema = try #require(ctx.sema)
         var targets: [String] = []
         var reductionTargets: [String] = []
+        var declaredAverageReceivers: [String] = []
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, name, _, args, range) = ast.arena.expr(id),
-                  ctx.sourceManager.origin(of: range.start.file) == .user,
+            let name: InternedString
+            let args: [CallArgument]
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, member, _, arguments, sourceRange),
+                 let .safeMemberCall(_, member, _, arguments, sourceRange):
+                (name, args, range) = (member, arguments, sourceRange)
+            default:
+                continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
                   ["sum", "average", "reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"]
                     .contains(ctx.interner.resolve(name))
             else { continue }
@@ -53,6 +84,19 @@ struct ListAggregateReceiverConstraintTests {
             let target = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
             if ["sum", "average"].contains(ctx.interner.resolve(name)) {
                 targets.append(target)
+                if target == "kotlin.collections.average" {
+                    #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
+                    let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                    let receiverType = try #require(signature.receiverType)
+                    guard case let .classType(receiver) = sema.types.kind(of: receiverType),
+                          let owner = sema.symbols.symbol(receiver.classSymbol),
+                          case let .invariant(element)? = receiver.args.first
+                    else {
+                        Issue.record("Expected a concrete declared numeric receiver.")
+                        continue
+                    }
+                    declaredAverageReceivers.append(ctx.interner.resolve(owner.name) + ":" + sema.types.renderType(element))
+                }
             } else {
                 reductionTargets.append(target)
                 #expect(binding.parameterMapping == [0: 0])
@@ -64,9 +108,15 @@ struct ListAggregateReceiverConstraintTests {
             }
         }
         #expect(targets.sorted() == [
+            "kotlin.collections.average", "kotlin.collections.average", "kotlin.collections.average",
+            "kotlin.collections.average", "kotlin.collections.average", "kotlin.collections.average",
             "kotlin.collections.average", "kotlin.collections.sum",
             "kotlin.collections.sum", "kotlin.collections.sum",
             "probe.average", "probe.sum",
+        ])
+        #expect(declaredAverageReceivers.sorted() == [
+            "Iterable:Byte", "Iterable:Float", "Iterable:Long", "Iterable:Long",
+            "Iterable:Short", "List:Double", "List:Int",
         ])
         #expect(reductionTargets.sorted() == [
             "kotlin.collections.reduce", "kotlin.collections.reduceIndexed",
