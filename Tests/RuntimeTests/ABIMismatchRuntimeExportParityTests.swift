@@ -316,6 +316,35 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testRuntimeExportParserKeepsIndependentFixtureResultsAndErrors() throws {
+        let patterns = try RuntimeExportPatterns()
+        let first = try runtimeExportedABIs(
+            in: #"@_cdecl("fixture_first") public func first(_ value: Int) -> Int { value }"#,
+            sourcePath: "first.swift", patterns: patterns
+        )
+        #expect(first.map(\.name) == ["fixture_first"])
+        #expect(first.map(\.source) == ["first.swift"])
+
+        do {
+            _ = try runtimeExportedABIs(
+                in: #"@_cdecl("fixture_bad") public func bad(_ value: UnknownType) -> Int { 0 }"#,
+                sourcePath: "bad.swift", patterns: patterns
+            )
+            Issue.record("Expected the unmapped ABI type to fail parsing")
+        } catch let error as RuntimeExportParseError {
+            #expect(error.description == "Runtime export uses an unmapped Swift ABI type in bad.swift: UnknownType")
+        }
+
+        let last = try runtimeExportedABIs(
+            in: #"@_silgen_name("fixture_last") public func last(_ value: Int32) -> Int32 { value }"#,
+            sourcePath: "last.swift", patterns: patterns
+        )
+        #expect(last.map(\.name) == ["fixture_last"])
+        #expect(last.map(\.source) == ["last.swift"])
+        #expect(last.first?.parameterTypes == [RuntimeABICType.int32.rawValue])
+    }
+
+    @Test
     func testMutexAndSemaphoreNonblockingStateOperationsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [
@@ -783,7 +812,7 @@ struct ABIMismatchRuntimeExportParityTests {
         )
     }
 
-    private struct RuntimeExportedABI {
+    private struct RuntimeExportedABI: Sendable {
         let name: String
         let returnType: String
         let parameterTypes: [String]
@@ -804,8 +833,19 @@ struct ABIMismatchRuntimeExportParityTests {
         }
     }
 
+    // The checkout under test is immutable for this test process. Cache both the
+    // complete sorted inventory and any scan error, never a partial inventory.
+    private static let runtimeExportSnapshot: Result<[RuntimeExportedABI], Error> = Result {
+        try ABIMismatchRuntimeExportParityTests().scanRuntimeExportedABIs()
+    }
+
     private func runtimeExportedABIs() throws -> [RuntimeExportedABI] {
-        let root = packageRootForRuntimeTests().appendingPathComponent("Sources/Runtime")
+        try Self.runtimeExportSnapshot.get()
+    }
+
+    private func scanRuntimeExportedABIs() throws -> [RuntimeExportedABI] {
+        let packageRoot = packageRootForRuntimeTests()
+        let root = packageRoot.appendingPathComponent("Sources/Runtime")
         let fileManager = FileManager.default
         guard let enumerator = fileManager.enumerator(
             at: root,
@@ -815,16 +855,17 @@ struct ABIMismatchRuntimeExportParityTests {
             return []
         }
 
+        let patterns = try RuntimeExportPatterns()
         var exports: [RuntimeExportedABI] = []
         for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
             let resourceValues = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
             guard resourceValues.isRegularFile == true else { continue }
             let source = try String(contentsOf: fileURL, encoding: .utf8)
             let relativePath = fileURL.path.replacingOccurrences(
-                of: packageRootForRuntimeTests().path + "/",
+                of: packageRoot.path + "/",
                 with: ""
             )
-            exports.append(contentsOf: try runtimeExportedABIs(in: source, sourcePath: relativePath))
+            exports.append(contentsOf: try runtimeExportedABIs(in: source, sourcePath: relativePath, patterns: patterns))
         }
         return exports.sorted { $0.name < $1.name }
     }
@@ -849,20 +890,34 @@ struct ABIMismatchRuntimeExportParityTests {
         }
     }
 
-    private func runtimeExportedABIs(in source: String, sourcePath: String) throws -> [RuntimeExportedABI] {
-        let concretePatterns = [
-            #"@_cdecl\("([^"]+)"\)\s*(?:@discardableResult\s*)?(?:public\s+)?func\s+[A-Za-z0-9_]+\s*\((.*?)\)\s*(?:->\s*([^{\n]+))?"#,
-            #"@_silgen_name\("([^"]+)"\)\s*public\s+func\s+[A-Za-z0-9_]+\s*\((.*?)\)\s*(?:->\s*([^{\n]+))?"#,
-        ]
-        let genericPattern = #"@_silgen_name\("([^"]+)"\)\s*public\s+func\s+[A-Za-z0-9_]+<[^>]+>"#
+    private struct RuntimeExportPatterns {
+        let generic: NSRegularExpression
+        let concrete: [NSRegularExpression]
+
+        init() throws {
+            let concretePatterns = [
+                #"@_cdecl\("([^"]+)"\)\s*(?:@discardableResult\s*)?(?:public\s+)?func\s+[A-Za-z0-9_]+\s*\((.*?)\)\s*(?:->\s*([^{\n]+))?"#,
+                #"@_silgen_name\("([^"]+)"\)\s*public\s+func\s+[A-Za-z0-9_]+\s*\((.*?)\)\s*(?:->\s*([^{\n]+))?"#,
+            ]
+            let genericPattern = #"@_silgen_name\("([^"]+)"\)\s*public\s+func\s+[A-Za-z0-9_]+<[^>]+>"#
+            generic = try NSRegularExpression(pattern: genericPattern, options: [])
+            concrete = try concretePatterns.map {
+                try NSRegularExpression(pattern: $0, options: [.dotMatchesLineSeparators])
+            }
+        }
+    }
+
+    private func runtimeExportedABIs(
+        in source: String, sourcePath: String, patterns: RuntimeExportPatterns? = nil
+    ) throws -> [RuntimeExportedABI] {
+        let patterns = try patterns ?? RuntimeExportPatterns()
 
         var exports: [RuntimeExportedABI] = []
 
         // Collect generic-function names first (name-only; signature cannot be mapped to C types)
-        let genericRegex = try NSRegularExpression(pattern: genericPattern, options: [])
         let fullRange = NSRange(source.startIndex..<source.endIndex, in: source)
         var genericNames: Set<String> = []
-        for match in genericRegex.matches(in: source, range: fullRange) {
+        for match in patterns.generic.matches(in: source, range: fullRange) {
             guard let nameRange = Range(match.range(at: 1), in: source) else { continue }
             genericNames.insert(String(source[nameRange]))
         }
@@ -870,8 +925,7 @@ struct ABIMismatchRuntimeExportParityTests {
             exports.append(RuntimeExportedABI(name: name, returnType: "generic", parameterTypes: [], source: sourcePath))
         }
 
-        for pattern in concretePatterns {
-            let regex = try NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators])
+        for regex in patterns.concrete {
             let range = NSRange(source.startIndex..<source.endIndex, in: source)
             for match in regex.matches(in: source, range: range) {
                 guard

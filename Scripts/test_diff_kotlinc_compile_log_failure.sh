@@ -50,23 +50,13 @@ for stage in directory reference candidate both; do
     : > "$TRACE"
     rc=0
     run > "$repo/out" 2> "$repo/err" || rc=$?
-    if [[ ${1:-} == old-witness ]]; then
-        [[ "$rc" == 0 ]]
-        grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-        case "$stage" in
-            directory|both) [[ ! -s "$TRACE" ]] ;;
-            reference) [[ "$(cat "$TRACE")" == candidate ]] ;;
-            candidate) [[ "$(cat "$TRACE")" == stock ]] ;;
-        esac
-    else
-        [[ "$rc" == 1 ]]
-        grep -F 'Summary: total=1 failed=1 passed=0' "$repo/out"
-        case "$stage" in
-            directory) grep -F 'could not create case work directory' "$repo/out"; [[ ! -s "$TRACE" ]] ;;
-            reference|both) grep -F 'could not open reference compile logs' "$repo/out"; [[ ! -s "$TRACE" ]] ;;
-            candidate) grep -F 'could not open candidate compile logs' "$repo/out"; [[ "$(cat "$TRACE")" == stock ]] ;;
-        esac
-    fi
+    [[ "$rc" == 1 ]]
+    grep -F 'Summary: total=1 failed=1 passed=0' "$repo/out"
+    case "$stage" in
+        directory) grep -F 'could not create case work directory' "$repo/out"; [[ ! -s "$TRACE" ]] ;;
+        reference|both) grep -F 'could not open reference compile logs' "$repo/out"; [[ ! -s "$TRACE" ]] ;;
+        candidate) grep -F 'could not open candidate compile logs' "$repo/out"; [[ "$(cat "$TRACE")" == stock ]] ;;
+    esac
 done
 export FAIL_SETUP=none
 : > "$TRACE"

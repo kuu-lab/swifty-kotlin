@@ -36,8 +36,10 @@ struct AndroidXActivityViewModelTests {
             diagnostics: DiagnosticEngine(),
             interner: StringInterner()
         )
-        index.injectActivityViewModel(into: context)
-        #expect(index.activityViewModelFile == nil)
+        AndroidXLifecyclePlugin().injectSyntheticJVMDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: index, sourceManager: context.sourceManager)
+        )
+        #expect(index.pluginFile(for: AndroidXLifecyclePlugin.syntheticFileKey) == nil)
     }
 
 }
@@ -175,8 +177,10 @@ struct AndroidXContextServiceTests {
             diagnostics: DiagnosticEngine(),
             interner: StringInterner()
         )
-        index.injectContextService(into: context)
-        let file = try #require(index.contextServiceFile)
+        AndroidXContextServicePlugin().injectSyntheticJVMDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: index, sourceManager: context.sourceManager)
+        )
+        let file = try #require(index.pluginFile(for: AndroidXContextServicePlugin.syntheticFileKey))
         #expect(context.sourceManager.path(of: file) == "<kswiftk-jvm-import>/androidx-context-service.kt")
         #expect(context.sourceManager.origin(of: file) == .residualStdlib)
         let source = String(decoding: context.sourceManager.contents(of: file), as: UTF8.self)
@@ -184,8 +188,10 @@ struct AndroidXContextServiceTests {
         #expect(source.contains("inline fun <reified T : Any> android.content.Context.getSystemService(): T? = null"))
 
         let missingContext = indexWith(facade: inputs.facade, contextPresent: false, compat: inputs.compat)
-        missingContext.injectContextService(into: context)
-        #expect(missingContext.contextServiceFile == nil)
+        AndroidXContextServicePlugin().injectSyntheticJVMDeclarations(
+            JVMPluginSyntheticDeclarationContext(classpath: missingContext, sourceManager: context.sourceManager)
+        )
+        #expect(missingContext.pluginFile(for: AndroidXContextServicePlugin.syntheticFileKey) == nil)
     }
 
 }

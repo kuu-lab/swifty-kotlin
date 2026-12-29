@@ -90,12 +90,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
                 emit: .executable,
                 target: defaultTargetTriple()
             )
-            let ctx = CompilationContext(
-                options: options,
-                sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(),
-                interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
 
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -920,7 +915,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         appendRegexCall(try runtimeLinkName("string_toRegex_flat"), arguments: [patternExpr])
         appendRegexCall(try runtimeLinkName("string_toRegex_with_option_flat"), arguments: [patternExpr, optionExpr])
         appendRegexCall(try runtimeLinkName("string_toRegex_with_options_flat"), arguments: [patternExpr, optionsSetExpr])
-        appendRegexCall(try runtimeLinkName("regex_find_flat"), arguments: [regexExpr, inputExpr])
+        appendRegexCall(try runtimeLinkName("regex_find_flat"), arguments: [regexExpr, inputExpr, optionExpr])
         appendRegexCall(try runtimeLinkName("regex_findAll_flat"), arguments: [regexExpr, inputExpr])
         appendRegexCall(try runtimeLinkName("string_split_regex_flat"), arguments: [inputExpr, regexExpr])
         appendRegexCall(try runtimeLinkName("regex_matchEntire_flat"), arguments: [regexExpr, inputExpr])

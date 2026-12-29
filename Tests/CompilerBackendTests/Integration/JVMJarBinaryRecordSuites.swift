@@ -58,7 +58,7 @@ struct JVMJarRecordsTests {
         #expect(LeanManifestWrap.wrap([]) == nil)
         #expect(LeanManifestWrap.wrap([1]) == nil)
         #expect(LeanManifestWrap.wrap([2, 65, 1]) == nil)
-        let header = "Manifest-Version: 1.0\r\n".utf8.map(UInt64.init)
+        let header = "Manifest-Version: 1.0\r\n".utf8.map { UInt64($0) }
         #expect(LeanManifestWrap.wrap([1, 256, 2, 99]) == header + [256, 13, 10, 13, 10])
     }
 
@@ -113,7 +113,7 @@ struct JVMJarRecordsTests {
 
     @Test
     func packedManifestAcceptsZeroLengthForEitherFlag() throws {
-        let expected = "Manifest-Version: 1.0\r\n\r\n".utf8.map(UInt64.init)
+        let expected = "Manifest-Version: 1.0\r\n\r\n".utf8.map { UInt64($0) }
         let inputs: [[UInt64]] = [[0, 0], [0, 1], [0, 2, 99]]
         for input in inputs {
             let result = try #require(LeanManifestWrap.wrap(input))

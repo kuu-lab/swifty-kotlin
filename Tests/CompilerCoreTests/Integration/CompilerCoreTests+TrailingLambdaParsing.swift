@@ -40,23 +40,25 @@ extension CompilerCoreTests {
     }
 
     @Test(arguments: [
-        "receiver.visit label@{ it }",
-        "receiver.visit() label@{ it }",
-        "receiver.visit(7) label@{ it }",
-        "receiver.visit<Int> label@{ it }",
-        "receiver.visit<Int>() label@{ it }",
-        "receiver.visit<Int>(7) label@{ it }",
-        "receiver?.visit label@{ it }",
-        "receiver?.visit() label@{ it }",
-        "receiver?.visit(7) label@{ it }",
-        "receiver?.visit<Int> label@{ it }",
-        "receiver?.visit<Int>() label@{ it }",
-        "receiver?.visit<Int>(7) label@{ it }",
-        "receiver.visit `visit label`@{ it }",
-        "receiver.visit inner@{ it }",
-        "receiver?.visit<Int>() field@{ it }",
+        ("receiver.visit label@{ it }", false, 0, 1, "label"),
+        ("receiver.visit() label@{ it }", false, 0, 1, "label"),
+        ("receiver.visit(7) label@{ it }", false, 0, 2, "label"),
+        ("receiver.visit<Int> label@{ it }", false, 1, 1, "label"),
+        ("receiver.visit<Int>() label@{ it }", false, 1, 1, "label"),
+        ("receiver.visit<Int>(7) label@{ it }", false, 1, 2, "label"),
+        ("receiver?.visit label@{ it }", true, 0, 1, "label"),
+        ("receiver?.visit() label@{ it }", true, 0, 1, "label"),
+        ("receiver?.visit(7) label@{ it }", true, 0, 2, "label"),
+        ("receiver?.visit<Int> label@{ it }", true, 1, 1, "label"),
+        ("receiver?.visit<Int>() label@{ it }", true, 1, 1, "label"),
+        ("receiver?.visit<Int>(7) label@{ it }", true, 1, 2, "label"),
+        ("receiver.visit `visit label`@{ it }", false, 0, 1, "visit label"),
+        ("receiver.visit inner@{ it }", false, 0, 1, "inner"),
+        ("receiver?.visit<Int>() field@{ it }", true, 1, 1, "field"),
     ])
-    func testLabeledTrailingLambdaPreservesMemberCall(expression: String) throws {
+    func testLabeledTrailingLambdaPreservesMemberCall(
+        expression: String, isSafe: Bool, expectedTypeArgs: Int, expectedArgumentCount: Int, expectedLabel: String
+    ) throws {
         let (ast, ctx) = try buildASTModule(from: "fun test() = \(expression)", includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
         let function = try #require(topLevelFunction(named: "test", in: ast, interner: ctx.interner))
@@ -72,10 +74,10 @@ extension CompilerCoreTests {
         let args: [CallArgument]
         switch call {
         case let .memberCall(r, c, t, a, _):
-            #expect(!expression.contains("?."))
+            #expect(!isSafe)
             (receiver, callee, typeArgs, args) = (r, c, t, a)
         case let .safeMemberCall(r, c, t, a, _):
-            #expect(expression.contains("?."))
+            #expect(isSafe)
             (receiver, callee, typeArgs, args) = (r, c, t, a)
         default:
             Issue.record("Expected a member call, got \(call)")
@@ -87,31 +89,30 @@ extension CompilerCoreTests {
         }
         #expect(receiverName == ctx.interner.intern("receiver"))
         #expect(callee == ctx.interner.intern("visit"))
-        #expect(typeArgs.count == (expression.contains("<Int>") ? 1 : 0))
-        #expect(args.count == (expression.contains("(7)") ? 2 : 1))
+        #expect(typeArgs.count == expectedTypeArgs)
+        #expect(args.count == expectedArgumentCount)
         let lambda = try #require(args.last)
         guard case let .lambdaLiteral(_, _, label?, lambdaRange) = ast.arena.expr(lambda.expr) else {
             Issue.record("Expected a labeled trailing lambda argument")
             return
         }
-        let expectedLabel = expression.contains("`") ? "visit label"
-            : expression.contains("inner@") ? "inner"
-            : expression.contains("field@") ? "field" : "label"
         #expect(label == ctx.interner.intern(expectedLabel))
         #expect(ast.arena.exprRange(callID)?.end == lambdaRange.end)
     }
 
     @Test(arguments: [
-        "visit label@{ 1 }",
-        "visit() label@{ 1 }",
-        "visit(7) label@{ 1 }",
-        "visit<Int> label@{ 1 }",
-        "visit<Int>() label@{ 1 }",
-        "visit<Int>(7) label@{ 1 }",
-        "visit<Int> inner@{ 1 }",
-        "visit() field@{ 1 }",
+        ("visit label@{ 1 }", 0, 1, "label"),
+        ("visit() label@{ 1 }", 0, 1, "label"),
+        ("visit(7) label@{ 1 }", 0, 2, "label"),
+        ("visit<Int> label@{ 1 }", 1, 1, "label"),
+        ("visit<Int>() label@{ 1 }", 1, 1, "label"),
+        ("visit<Int>(7) label@{ 1 }", 1, 2, "label"),
+        ("visit<Int> inner@{ 1 }", 1, 1, "inner"),
+        ("visit() field@{ 1 }", 0, 1, "field"),
     ])
-    func testLabeledTrailingLambdaPreservesTopLevelCall(expression: String) throws {
+    func testLabeledTrailingLambdaPreservesTopLevelCall(
+        expression: String, expectedTypeArgs: Int, expectedArgumentCount: Int, expectedLabel: String
+    ) throws {
         let (ast, ctx) = try buildASTModule(from: "fun test() = \(expression)", includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
         let function = try #require(topLevelFunction(named: "test", in: ast, interner: ctx.interner))
@@ -123,15 +124,13 @@ extension CompilerCoreTests {
             return
         }
         #expect(name == ctx.interner.intern("visit"))
-        #expect(typeArgs.count == (expression.contains("<Int>") ? 1 : 0))
-        #expect(args.count == (expression.contains("(7)") ? 2 : 1))
+        #expect(typeArgs.count == expectedTypeArgs)
+        #expect(args.count == expectedArgumentCount)
         let lambda = try #require(args.last)
         guard case let .lambdaLiteral(_, _, label?, lambdaRange) = ast.arena.expr(lambda.expr) else {
             Issue.record("Expected a labeled trailing lambda argument")
             return
         }
-        let expectedLabel = expression.contains("inner@") ? "inner"
-            : expression.contains("field@") ? "field" : "label"
         #expect(label == ctx.interner.intern(expectedLabel))
         #expect(ast.arena.exprRange(callID)?.end == lambdaRange.end)
     }

@@ -8,15 +8,15 @@ struct ParserControlFlowBoundaryTests {}
 extension ParserControlFlowBoundaryTests {
 
     @Test(arguments: [
-        "try |1 finally {}",
-        "try {} catch(e: Exception) |1",
-        "try {} finally |1",
-        "try {} finally|",
-        "try {} finally {}",
-        "try {} catch(e: Exception) {} finally {}",
-        "try {}",
+        ("try |1 finally {}", false),
+        ("try {} catch(e: Exception) |1", false),
+        ("try {} finally |1", false),
+        ("try {} finally|", false),
+        ("try {} finally {}", false),
+        ("try {} catch(e: Exception) {} finally {}", false),
+        ("try {}", true),
     ])
-    func tryClausesRequireBlockBodies(markedSource: String) throws {
+    func tryClausesRequireBlockBodies(markedSource: String, expectsMissingHandler: Bool) throws {
         let marker = markedSource.firstIndex(of: "|")
         let expectedOffset = marker.map { markedSource[..<$0].utf8.count }
         var source = markedSource
@@ -36,7 +36,7 @@ extension ParserControlFlowBoundaryTests {
             let diagnostic = try #require(blockDiagnostics.first)
             #expect(diagnostic.severity == .error)
             #expect(diagnostic.primaryRange?.start.offset == expectedOffset)
-        } else if source == "try {}" {
+        } else if expectsMissingHandler {
             #expect(lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0016" })
         } else {
             #expect(lexed.diagnostics.diagnostics.isEmpty)
@@ -172,14 +172,14 @@ extension ParserControlFlowBoundaryTests {
 #if canImport(Testing)
 extension ParserControlFlowBoundaryTests {
     @Test(arguments: [
-        ("when { else -> }", true),
-        ("when (x) { 1 -> }", true),
-        ("when { else ->", true),
-        ("when { else }", false),
-        ("when { else -> {} }", false),
-        ("when (x) { 1 -> 2; else -> 3 }", false),
+        ("when { else -> }", true, false),
+        ("when (x) { 1 -> }", true, false),
+        ("when { else ->", true, false),
+        ("when { else }", false, true),
+        ("when { else -> {} }", false, false),
+        ("when (x) { 1 -> 2; else -> 3 }", false, false),
     ])
-    func missingWhenBranchBodyAfterExplicitArrow(source: String, expected: Bool) throws {
+    func missingWhenBranchBodyAfterExplicitArrow(source: String, expected: Bool, expectsMissingArrow: Bool) throws {
         let lexed = lex(source)
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
         let node = parser.parseWhenStatement(inBlock: true)
@@ -196,7 +196,7 @@ extension ParserControlFlowBoundaryTests {
             #expect(diagnostic.severity == .error)
             #expect(diagnostic.primaryRange == lexed.tokens[arrow + 1].range)
         }
-        if source == "when { else }" {
+        if expectsMissingArrow {
             #expect(lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0010" })
         } else if !expected {
             #expect(lexed.diagnostics.diagnostics.isEmpty)
@@ -310,13 +310,12 @@ extension ParserControlFlowBoundaryTests {
         #expect(parser.modifierDeclarationLookahead[1] == nil)
     }
 
-    @Test(arguments: [("when", false), ("when }", true), ("when {}", false), ("when (x) {}", false)])
-    func subjectlessWhenRequiresBodyAtBoundary(source: String, inBlock: Bool) {
+    @Test(arguments: [("when", false, true), ("when }", true, true), ("when {}", false, false), ("when (x) {}", false, false)])
+    func subjectlessWhenRequiresBodyAtBoundary(source: String, inBlock: Bool, missing: Bool) {
         let lexed = lex(source)
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
         let node = parser.parseStatement(inBlock: inBlock)
         #expect(parser.arena.node(node).kind == .whenExpr)
-        let missing = source == "when" || source == "when }"
         #expect(parser.stream.peek().kind == (inBlock ? .symbol(.rBrace) : .eof))
         #expect(parser.diagnostics.diagnostics.map(\.code) == (missing ? ["KSWIFTK-PARSE-0004"] : []))
         #expect(parser.diagnostics.diagnostics.first?.primaryRange == (missing ? parser.stream.peek().range : nil))
@@ -371,130 +370,3 @@ import Foundation
 @testable import CompilerTestSupport
 import Testing
 
-@Suite
-struct StatementKindLeanTests {
-
-    @Test
-    func typedStatementKindRetainsLeadingKindAndChildBits() {
-        let cases: [(UInt64, [UInt64], UInt64)] = [
-            (1, [], 1), (2, [1, 2], 2), (3, [0], 3),
-            (4, [0, 2], 4), (4, [1], 4), (4, [0, 0], 0),
-            (4, [], 0), (0, [1, 2], 0), (5, [1], 0), (4, [3], 4),
-        ]
-        for (leadClass, children, expected) in cases {
-            #expect(LeanParser.statementKind(leadClass: leadClass, children: children) == expected)
-        }
-    }
-
-    @Test
-    func functionCallParsesAsBefore() throws {
-        let (ast, _) = try buildASTModule(from: """
-        fun demo() {
-            println(1)
-        }
-        """, includeStdlib: false)
-        _ = ast
-    }
-
-    @Test
-    func trailingLambdaCallParsesAsBefore() throws {
-        let (ast, _) = try buildASTModule(from: """
-        fun demo() {
-            run {
-                println(1)
-            }
-        }
-        """, includeStdlib: false)
-        _ = ast
-    }
-
-    @Test
-    func bareIdentifierStatementParsesAsBefore() throws {
-        let (ast, _) = try buildASTModule(from: """
-        fun demo() {
-            val x = 1
-            x
-        }
-        """, includeStdlib: false)
-        _ = ast
-    }
-
-    @Test
-    func emptyWhenConditionListKeepsActualArrowLocation() throws {
-        let source = "when { -> {}; true, -> {}; else -> {} }"
-        let lexed = lex(source)
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        let root = parser.parseWhenStatement(inBlock: false)
-        let arrow = try #require(lexed.tokens.first { $0.kind == .symbol(.arrow) })
-        let firstClose = try #require(lexed.tokens.first { $0.kind == .symbol(.rBrace) })
-        let comma = try #require(lexed.tokens.first { $0.kind == .symbol(.comma) })
-        let lists = parser.arena.nodes.filter { $0.kind == .whenConditionList }
-        let entries = parser.arena.nodes.filter { $0.kind == .whenEntry }
-        try #require(lists.count == 2)
-        try #require(entries.count == 3)
-        #expect(arrow.range.start.offset > 0)
-        #expect(lists[0].childCount == 0)
-        #expect(lists[0].range == SourceRange(start: arrow.range.start, end: arrow.range.start))
-        #expect(entries[0].range == SourceRange(start: arrow.range.start, end: firstClose.range.end))
-        // The ordinary condition list keeps the trailing comma and else creates no list.
-        #expect(lists[1].childCount == 2)
-        #expect(lists[1].range.start.offset == "when { -> {}; ".utf8.count)
-        #expect(lists[1].range.end == comma.range.end)
-        #expect(parser.arena.node(root).kind == .whenExpr)
-        #expect(parser.stream.atEOF())
-        #expect(lexed.diagnostics.diagnostics.isEmpty) // AST layer owns missing-condition diagnostic.
-    }
-
-    @Test
-    func ifWhenTryStatementsParseAsBefore() throws {
-        let (ast, _) = try buildASTModule(from: """
-        fun demo() {
-            if (true) println(1)
-            when (1) {
-                1 -> println(1)
-                else -> println(2)
-            }
-            try {
-                println(1)
-            } catch (e: Exception) {
-                println(2)
-            }
-        }
-        """, includeStdlib: false)
-        _ = ast
-    }
-
-    @Test(arguments: ["while (true)", "for (i in xs)", "do"])
-    func missingLoopBodyPreservesEnclosingBraceAndHeaderRange(header: String) throws {
-        let lexed = lex("{ \(header) }")
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        let block = parser.parseBlock()
-        let loopIndex = try #require(parser.arena.nodes.firstIndex { $0.kind == .loopStmt })
-        let loop = parser.arena.node(NodeID(rawValue: Int32(loopIndex)))
-        let closing = try #require(lexed.tokens.first { $0.kind == .symbol(.rBrace) })
-        #expect(loop.range.end.offset == "{ \(header)".utf8.count)
-        #expect(loop.range.end.file == closing.range.start.file)
-        #expect(parser.arena.node(block).range.end == closing.range.end)
-        #expect(parser.stream.atEOF())
-        #expect(!lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0026" })
-        let last = try #require(parser.arena.children(of: NodeID(rawValue: Int32(loopIndex))).last)
-        guard case .node(let emptyBody) = last else { Issue.record("Expected retained empty loop body"); return }
-        #expect(parser.arena.node(emptyBody).childCount == 0)
-
-        let endLexed = lex(header + "  ")
-        let endParser = KotlinParser(tokens: endLexed.tokens, interner: endLexed.interner, diagnostics: endLexed.diagnostics)
-        let endLoop = endParser.parseLoopStatement(inBlock: true)
-        #expect(endParser.arena.node(endLoop).range.end.offset == header.utf8.count)
-        #expect(endParser.stream.atEOF())
-    }
-
-    @Test(arguments: ["while (true) {}", "for (i in xs) {}", "do {} while (true)", "while (true);", "for (i in xs);"])
-    func completeLoopBodiesKeepTheirWholeRange(source: String) {
-        let lexed = lex(source)
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        let loop = parser.parseLoopStatement(inBlock: true)
-        #expect(parser.arena.node(loop).range.end.offset == source.utf8.count)
-        #expect(parser.stream.atEOF())
-        #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
-}

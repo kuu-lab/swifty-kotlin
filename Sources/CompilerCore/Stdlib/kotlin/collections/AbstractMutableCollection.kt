@@ -183,16 +183,6 @@ private fun <T> addAllCollection(
     elements: Collection<T>
 ): Boolean = destination.addAll(elements)
 
-private fun <T> arrayToList(elements: Array<out T>): List<T> {
-    val result = mutableListOf<T>()
-    var index = 0
-    while (index < elements.size) {
-        result.add(elements[index])
-        index++
-    }
-    return result
-}
-
 @IgnorableReturnValue
 public fun <T> MutableCollection<in T>.removeAll(elements: Iterable<T>): Boolean {
     return removeAllIterable(this, elements)

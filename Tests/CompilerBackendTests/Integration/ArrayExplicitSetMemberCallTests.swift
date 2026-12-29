@@ -74,12 +74,7 @@ struct ArrayExplicitSetMemberCallTests {
                 stdlibLibraryPath: nil,
                 allowDefaultStdlibLibrary: false
             )
-            let ctx = CompilationContext(
-                options: options,
-                sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(),
-                interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
             try runToKIR(ctx)
             try assertNoDiagnosticErrors(ctx)
             #expect(ctx.kir != nil)

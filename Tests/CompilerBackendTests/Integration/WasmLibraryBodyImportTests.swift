@@ -327,8 +327,7 @@ struct WasmLibraryBodyImportTests {
     }
 
     private func compileWasmLibrary(moduleName: String, source: String) throws -> String {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let sourcePath = directory.appendingPathComponent("Library.kt")
         try source.write(to: sourcePath, atomically: true, encoding: .utf8)
@@ -352,8 +351,7 @@ struct WasmLibraryBodyImportTests {
     }
 
     private func compileWasmConsumer(moduleName: String, source: String, libraryPath: String? = nil) throws -> Data {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let sourcePath = directory.appendingPathComponent("Main.kt")
         try source.write(to: sourcePath, atomically: true, encoding: .utf8)
@@ -377,8 +375,7 @@ struct WasmLibraryBodyImportTests {
 struct WasmPrivateMetadataTests {
     @Test
     func exportedCompanionRetainsReachablePrivateMetadataOnly() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let producer = directory.appendingPathComponent("Library.kt")
         try """

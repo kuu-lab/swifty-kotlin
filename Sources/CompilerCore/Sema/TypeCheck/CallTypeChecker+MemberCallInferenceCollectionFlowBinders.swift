@@ -668,11 +668,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
     @discardableResult
-    func bindBundledCollectionOwnerSourceFunction(
-        receiverTypeArgumentCount: Int,
-        matchingLambdaReturnType: TypeID? = nil,
-        isOwnerSymbol: (SemanticSymbol) -> Bool
-    ) -> Bool {
+    func bindBundledSetSourceFunction(locals _: inout LocalBindings) -> Bool {
+        guard isSetReceiver, !isSequenceReceiver, !isMapReceiver else {
+            return false
+        }
         let sourceFQName = [
             interner.intern("kotlin"),
             interner.intern("collections"),
@@ -680,7 +679,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ]
         let receiverForLookup = sema.types.makeNonNullable(receiverType)
         guard let (actualReceiverClassType, _) = resolveClassTypeSymbol(receiverForLookup, sema: sema),
-              actualReceiverClassType.args.count >= receiverTypeArgumentCount
+              actualReceiverClassType.args.count >= 1
         else {
             return false
         }
@@ -693,43 +692,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return false
             }
             guard let (sigClassType, sigSymbol) = resolveClassTypeSymbol(signatureReceiver, sema: sema),
-                  isOwnerSymbol(sigSymbol)
+                  knownNames.isSetLikeSymbol(sigSymbol)
             else {
                 return false
             }
             return sema.types.isNominalSubtypeSymbol(actualClassSymbol, of: sigClassType.classSymbol)
         }
-        let chosenCallee: SymbolID?
-        if let matchingLambdaReturnType {
-            func firstCandidate(whereReturnType matches: (TypeID) -> Bool) -> SymbolID? {
-                sourceCandidates.first(where: { candidate in
-                    guard let signature = sema.symbols.functionSignature(for: candidate) else {
-                        return false
-                    }
-                    return signature.parameterTypes.contains { parameterType in
-                        guard case let .functionType(functionType) = sema.types.kind(of: parameterType) else {
-                            return false
-                        }
-                        return matches(functionType.returnType)
-                    }
-                })
-            }
-
-            let exactCandidate = firstCandidate { returnType in
-                returnType == matchingLambdaReturnType
-                    || (sema.types.isSubtype(returnType, matchingLambdaReturnType)
-                        && sema.types.isSubtype(matchingLambdaReturnType, returnType))
-            }
-            chosenCallee = exactCandidate ?? firstCandidate { returnType in
-                if case .typeParam = sema.types.kind(of: returnType) {
-                    return true
-                }
-                return false
-            } ?? sourceCandidates.first
-        } else {
-            chosenCallee = sourceCandidates.first
-        }
-        guard let chosenCallee,
+        guard let chosenCallee = sourceCandidates.first,
               let signature = sema.symbols.functionSignature(for: chosenCallee)
         else {
             return false
@@ -749,18 +718,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let extraParamSymbols = Array(signature.typeParameterSymbols.dropFirst(typeArguments.count))
         if !extraParamSymbols.isEmpty {
             var inferredExtras: [TypeID?] = Array(repeating: nil, count: extraParamSymbols.count)
-            if isMapReceiver {
-                for (argIndex, parameterType) in signature.parameterTypes.enumerated() {
-                    guard argIndex < args.count,
-                          case let .typeParam(parameterTypeParam) = sema.types.kind(of: parameterType),
-                          let extraIndex = extraParamSymbols.firstIndex(of: parameterTypeParam.symbol)
-                    else {
-                        continue
-                    }
-                    let actualArgumentType = sema.bindings.exprTypes[args[argIndex].expr] ?? sema.types.anyType
-                    inferredExtras[extraIndex] = sema.types.makeNonNullable(actualArgumentType)
-                }
-            }
             var inferredLambdaArgExpr: ExprID?
             for (argIndex, paramType) in signature.parameterTypes.enumerated() {
                 guard case let .functionType(fn) = sema.types.kind(of: paramType) else {
@@ -805,19 +762,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
         )
         return true
-    }
-
-    @discardableResult
-    func bindBundledMapSourceFunction(matchingLambdaReturnType: TypeID? = nil, locals _: inout LocalBindings) -> Bool {
-        guard isMapReceiver, !isSequenceReceiver else {
-            return false
-        }
-        return bindBundledCollectionOwnerSourceFunction(
-            receiverTypeArgumentCount: 2,
-            matchingLambdaReturnType: matchingLambdaReturnType
-        ) {
-            knownNames.isMapLikeSymbol($0)
-        }
     }
 
     func bundledGenericOnEachSourceFunction(typeArgumentCount: Int) -> SymbolID? {
@@ -883,16 +827,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             parameterMapping: [0: 0]
         )
         return true
-    }
-
-    @discardableResult
-    func bindBundledSetSourceFunction(locals _: inout LocalBindings) -> Bool {
-        guard isSetReceiver, !isSequenceReceiver, !isMapReceiver else {
-            return false
-        }
-        return bindBundledCollectionOwnerSourceFunction(receiverTypeArgumentCount: 1) {
-            knownNames.isSetLikeSymbol($0)
-        }
     }
 
     func sequenceSourceReceiverElementMatches(

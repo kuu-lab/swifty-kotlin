@@ -63,8 +63,7 @@ struct EnumBaseStringificationTests {
         source: String, expected: String, producer: String? = nil,
         fromSource: Bool, optimization: Int
     ) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = fromSource ? nil : try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: optimization))
@@ -190,8 +189,7 @@ struct ExpectActualEnumExecutionTests {
         fromSource: Bool,
         optimization: Int
     ) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         try withTemporaryFiles(contents: [common, platform, consumer]) { inputs in

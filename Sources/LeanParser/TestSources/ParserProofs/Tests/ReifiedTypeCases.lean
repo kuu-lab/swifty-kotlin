@@ -2,6 +2,7 @@ import ParserProofs.Runtime.ReifiedTypePlanningRuntime
 import Batteries.Tactic.OpenPrivate
 import Std.Data.HashSet.Lemmas
 import ParserProofs.InlineGenericTypePlans
+import ParserProofs.Runtime.SyntheticSymbolScheme
 
 /- Original module: ReifiedCallArguments. -/
 
@@ -116,3 +117,19 @@ theorem capturesReachableReifiedTokensInOrderWithoutDuplicates :
 end
 
 end ParserProofs.Tests.ReifiedTypeTokenCaptureWordPlan
+
+namespace ParserProofs.Tests.SyntheticSymbolSchemeWire
+
+open ParserProofs.Runtime.SyntheticSymbolScheme
+
+-- Pin the generated mode-0 signed result, including both reserved kinds and
+-- the pre-existing canonical encoding. Mode 1 retains its accessor payload.
+#guard (run ⟨0, 1, 0, 0⟩).words == #[1, 1, 10001]
+#guard (run ⟨1, 0, 1, 10001⟩).words == #[1, 1, 0, 0]
+#guard (run ⟨0, 9, 1, 99999999⟩).words == #[1, 1, 799999999]
+#guard (run ⟨0, 9, 0, 100000000⟩).words == #[0]
+#guard (run ⟨0, 10, 0, 1847483648⟩).words == #[1, 1, 2147483648]
+#guard (run ⟨0, 10, 1, 2147483648⟩).words == #[1, 0, 1847483648]
+#guard (run ⟨0, 10, 0, 2147483648⟩).words == #[0]
+
+end ParserProofs.Tests.SyntheticSymbolSchemeWire

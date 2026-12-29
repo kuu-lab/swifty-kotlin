@@ -478,7 +478,8 @@ extension BuildKIRRegressionTests {
         let property = try #require(ctx.symbol("Base.tag"))
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
         let sema = try #require(ctx.sema)
-        let slot = try #require(sema.symbols.nominalLayout(for: try #require(ctx.symbol("Base")))?.vtableSlots[getter])
+        let base = try #require(ctx.symbol("Base"))
+        let slot = try #require(sema.symbols.nominalLayout(for: base)?.vtableSlots[getter])
         #expect(readBody.contains { instruction in
             guard case let .virtualCall(symbol, callee, _, arguments, result, canThrow, thrownResult, .vtable(actualSlot)) = instruction
             else { return false }

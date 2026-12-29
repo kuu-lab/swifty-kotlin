@@ -466,19 +466,12 @@ extension BuildASTPhase {
             {
                 let bodyRange = SourceRange(start: firstRange.start, end: lastRange.end)
                 return .block(blockExprs, bodyRange)
-            } else {
-                let bodyRange = SourceRange(
-                    start: statementTokens[braceStart].range.start,
-                    end: statementTokens[index - 1].range.end
-                )
-                return .block([], bodyRange)
             }
-        } else {
-            let bodyRange = SourceRange(
-                start: statementTokens[braceStart].range.start,
-                end: statementTokens[index - 1].range.end
-            )
-            return .block([], bodyRange)
         }
+        let bodyRange = SourceRange(
+            start: statementTokens[braceStart].range.start,
+            end: statementTokens[index - 1].range.end
+        )
+        return .block([], bodyRange)
     }
 }

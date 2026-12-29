@@ -23,7 +23,7 @@ enum LeanProtectedAccessDecision {
         }
         let declarationFile = symbols.sourceFileID(for: symbol.id) ?? symbol.declSite?.start.file
         let isClasspathStub = declarationFile.map {
-            sourceManager?.path(of: $0).hasPrefix("<kswiftk-jvm-import>/") == true
+            sourceManager?.jvmProvenance(of: $0)?.usesImportedDeclarationRules == true
         } == true
         let facts = makeFacts(symbols: symbols, enclosingClass: enclosingClass, receiverClass: receiverClass)
         guard let result = LeanParser.runScan(ProtectedAccessDecisionInput(

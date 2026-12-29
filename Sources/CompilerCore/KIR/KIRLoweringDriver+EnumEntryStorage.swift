@@ -501,7 +501,7 @@ extension KIRLoweringDriver {
                 if let defaultExpr = param.defaultValue {
                     return lowerExpr(defaultExpr, shared: shared, emit: &body)
                 }
-                let defaultValue = delegationDefaultValue(for: property.type, sema: sema)
+                let defaultValue = defaultKIRStorageValueKind(for: property.type, sema: sema)
                 let valueExpr = emitConstant(defaultValue, type: property.type, arena: arena, into: &body)
                 return valueExpr
             }
@@ -937,7 +937,7 @@ extension KIRLoweringDriver {
             let type = constructorParameterStorageType(
                 at: index, signature: signature, sema: sema, interner: interner
             )
-            let value = delegationDefaultValue(for: type, sema: sema)
+            let value = defaultKIRStorageValueKind(for: type, sema: sema)
             let valueExpr = emitConstant(value, type: type, arena: arena, into: &body)
             argumentValues.append(valueExpr)
         }
@@ -982,7 +982,7 @@ extension KIRLoweringDriver {
                 let type = constructorParameterStorageType(
                     at: index, signature: signature, sema: sema, interner: interner
                 )
-                let defaultValue = delegationDefaultValue(for: type, sema: sema)
+                let defaultValue = defaultKIRStorageValueKind(for: type, sema: sema)
                 value = arena.appendExpr(defaultValue, type: type)
                 body.append(.constValue(result: value, value: defaultValue))
             }

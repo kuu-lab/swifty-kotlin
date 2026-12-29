@@ -1802,16 +1802,17 @@ extension LeanParser {
 // MARK: - SyntheticSymbolScheme
 
 extension LeanParser {
-    static func syntheticSymbolEncode(kind: Int, originalSign: Int, magnitude: UInt64) -> UInt64? {
+    static func syntheticSymbolEncode(kind: Int, originalSign: Int, magnitude: UInt64) -> Int32? {
         guard let result = runScan(SyntheticSymbolSchemeInput(
             mode: 0,
             kind: UInt64(kind),
             originalSign: UInt64(originalSign),
             magnitude: magnitude
-        ), capacityBoost: 2), result.words.count == 2, result.words[0] == 1,
-              result.words[1] <= UInt64(Int32.max)
+        ), capacityBoost: 3), result.words.count == 3, result.words[0] == 1,
+              result.words[1] <= 1, result.words[2] <= UInt64(Int32.max) + 1
         else { return nil }
-        return result.words[1]
+        let magnitude = Int64(result.words[2])
+        return Int32(exactly: result.words[1] == 0 ? magnitude : -magnitude)
     }
 
     static func syntheticSymbolDecode(sign: Int, magnitude: UInt64) -> (kind: Int, originalSign: Int, magnitude: Int)? {

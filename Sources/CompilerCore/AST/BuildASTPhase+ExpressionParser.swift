@@ -318,7 +318,7 @@ extension BuildASTPhase {
                   let nextToken = peek(1),
                   canStartExpression(nextToken)
             else { return nil }
-            guard let calleeName = simpleIdentifierFromToken(token) else { return nil }
+            guard let calleeName = tokenText(token) else { return nil }
             _ = consume()
             guard let rhs = parseExpression(
                 minPrecedence: infixPrecedence + 1,
@@ -472,14 +472,6 @@ extension BuildASTPhase {
             default:
                 return nil
             }
-        }
-
-        func labelNameFromToken(_ token: Token) -> InternedString? {
-            simpleIdentifierFromToken(token)
-        }
-
-        func simpleIdentifierFromToken(_ token: Token) -> InternedString? {
-            token.kind.isLabelName ? tokenText(token) : nil
         }
 
         func identifierFromToken(_ token: Token) -> InternedString? {

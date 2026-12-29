@@ -9,8 +9,7 @@ import Testing
 struct MemberExtensionPropertyExecutionTests {
     @Test
     func importedGettersAndSettersCarryBothReceivers() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         func compile(_ source: String, module: String, emit: EmitMode, searchPaths: [String] = []) throws -> String {
@@ -22,10 +21,7 @@ struct MemberExtensionPropertyExecutionTests {
                 searchPaths: searchPaths, target: defaultTargetTriple(),
                 includeStdlib: emit == .executable, allowDefaultStdlibLibrary: false
             )
-            let ctx = CompilationContext(
-                options: options, sourceManager: SourceManager(),
-                diagnostics: DiagnosticEngine(), interner: StringInterner()
-            )
+            let ctx = makeBackendTestContext(options: options)
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
             try LoweringPhase().run(ctx)

@@ -239,6 +239,11 @@ private func runtimeByteArrayRangeError(
     return runtimeMakeStringRaw("")
 }
 
+func runtimeValidatedUTF8String(_ bytes: some Collection<UInt8>) -> String? {
+    let decoded = String(decoding: bytes, as: UTF8.self)
+    return decoded.utf8.elementsEqual(bytes) ? decoded : nil
+}
+
 private func runtimeDecodeUTF8Bytes(
     _ bytes: [UInt8],
     throwOnInvalidSequence: Bool,
@@ -257,7 +262,7 @@ private func runtimeDecodeUTF8Bytes(
     }
     if throwOnInvalidSequence {
         // Kotlin decodes a leading UTF-8 BOM as U+FEFF, not metadata.
-        if let decoded = String(validating: bytes, as: UTF8.self) {
+        if let decoded = runtimeValidatedUTF8String(bytes) {
             return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(decoded))
         }
         outThrown?.pointee = runtimeAllocateMalformedInputException()
@@ -372,9 +377,9 @@ func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
 private func runtimeDecodeJavaUTF8(
     _ bytes: [UInt8], stopOnMalformed: Bool
 ) -> (decoded: String, malformedLength: Int?) {
-    // Valid UTF-8 needs no recovery scan. The validating initializer keeps
+    // Valid UTF-8 needs no recovery scan. The validated decode keeps
     // an initial BOM as a String code unit (unlike a text-file decoder).
-    if let valid = String(validating: bytes, as: UTF8.self) {
+    if let valid = runtimeValidatedUTF8String(bytes) {
         return (valid, nil)
     }
     var units: [UInt16] = []

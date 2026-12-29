@@ -4,16 +4,29 @@ import Foundation
 import Testing
 
 @Suite
-struct KParameterNameSourceOwnershipTests {
+struct KParameterMetadataSourceOwnershipTests {
     @Test(arguments: [TargetTriple.hostDefault(), .wasmWASI], [false, true])
-    func nameUsesLinkedNullablePropertyGetter(target: TargetTriple, bundledSource: Bool) throws {
-        let path = "kparameter-name-user.kt"
+    func metadataUsesLinkedPropertyGetters(target: TargetTriple, bundledSource: Bool) throws {
+        let path = "kparameter-metadata-user.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data("""
         import kotlin.reflect.KParameter
+        import kotlin.reflect.KType
 
         fun readName(value: KParameter): String? = value.name
         fun readSafeName(value: KParameter?): String? = value?.name
+        fun readIndex(value: KParameter): Int = value.index
+        fun readSafeIndex(value: KParameter?): Int? = value?.index
+        fun readType(value: KParameter): KType = value.type
+        fun readSafeType(value: KParameter?): KType? = value?.type
+        fun readOptional(value: KParameter): Boolean = value.isOptional
+        fun readSafeOptional(value: KParameter?): Boolean? = value?.isOptional
+        fun readVararg(value: KParameter): Boolean = value.isVararg
+        fun readSafeVararg(value: KParameter?): Boolean? = value?.isVararg
+        fun readKind(value: KParameter): KParameter.Kind = value.kind
+        fun readSafeKind(value: KParameter?): KParameter.Kind? = value?.kind
+        fun provideParameter(value: KParameter): KParameter = value
+        fun readIndexFromCall(value: KParameter): Int = provideParameter(value).index
         """.utf8))
         if bundledSource {
             let inputs = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: target.isWasm)
@@ -24,7 +37,7 @@ struct KParameterNameSourceOwnershipTests {
         }
         let context = CompilationContext(
             options: CompilerOptions(
-                moduleName: "KParameterNameSourceOwnership", inputs: [path], outputPath: "unused.kir",
+                moduleName: "KParameterMetadataSourceOwnership", inputs: [path], outputPath: "unused.kir",
                 emit: .kirDump, target: target, includeStdlib: false, allowDefaultStdlibLibrary: false
             ),
             sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
@@ -32,37 +45,67 @@ struct KParameterNameSourceOwnershipTests {
         try runToLowering(context)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
-        let id = try #require(sema.symbols.lookup(fqName: ["kotlin", "reflect", "KParameter", "name"].map(context.interner.intern)))
-        let property = try #require(sema.symbols.symbol(id))
-        let link = "__kk_kparameter_get_name"
-        if bundledSource {
-            let file = try #require(sema.symbols.sourceFileID(for: id))
-            #expect(manager.origin(of: file) == .bundledStdlib)
-        } else {
-            #expect(property.flags.contains(.synthetic))
-        }
-        #expect(sema.symbols.propertyType(for: id) == sema.types.makeNullable(sema.types.stringType))
-        #expect(sema.symbols.externalLinkName(for: id) == link)
-        let record = MetadataEncoder().buildRecord(
-            for: property, symbols: sema.symbols, types: sema.types, moduleName: "Stdlib", interner: context.interner
-        )
-        let imported = try #require(MetadataDecoder().decode(MetadataEncoder().serialize([record])).first)
-        #expect(record.typeSignature == "Q<Lkotlin_String;>")
-        #expect(imported.typeSignature == record.typeSignature)
-        #expect(imported.externalLinkName == link)
-
+        let kType = try #require(context.symbol("kotlin.reflect.KType"))
+        let kind = try #require(context.symbol("kotlin.reflect.KParameter.Kind"))
+        let kTypeType = sema.types.make(.classType(ClassType(classSymbol: kType, args: [], nullability: .nonNull)))
+        let kindType = sema.types.make(.classType(ClassType(classSymbol: kind, args: [], nullability: .nonNull)))
+        let cases: [(name: String, suffix: String, link: String, type: TypeID)] = [
+            ("name", "Name", "__kk_kparameter_get_name", sema.types.makeNullable(sema.types.stringType)),
+            ("index", "Index", "__kk_kparameter_get_index", sema.types.intType),
+            ("type", "Type", "__kk_kparameter_get_type", kTypeType),
+            ("isOptional", "Optional", "__kk_kparameter_is_optional", sema.types.booleanType),
+            ("isVararg", "Vararg", "__kk_kparameter_is_vararg", sema.types.booleanType),
+            ("kind", "Kind", "__kk_kparameter_get_kind", kindType),
+        ]
         let kir = try #require(context.kir)
-        for functionName in ["readName", "readSafeName"] {
-            let function = try #require(kir.arena.declarations.compactMap { declaration -> KIRFunction? in
-                guard case let .function(function) = declaration,
-                      function.name == context.interner.intern(functionName) else { return nil }
-                return function
-            }.first)
-            let calls = function.body.filter { instruction in
-                guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = instruction else { return false }
-                return symbol == id && callee == context.interner.intern(link) && arguments.count == 1 && !canThrow
+        for testCase in cases {
+            let id = try #require(sema.symbols.lookup(fqName: ["kotlin", "reflect", "KParameter", testCase.name].map(context.interner.intern)))
+            let property = try #require(sema.symbols.symbol(id))
+            if bundledSource {
+                let file = try #require(sema.symbols.sourceFileID(for: id))
+                #expect(manager.origin(of: file) == .bundledStdlib)
+            } else {
+                #expect(property.flags.contains(.synthetic))
             }
-            #expect(calls.count == 1)
+            #expect(sema.symbols.propertyType(for: id) == testCase.type)
+            #expect(sema.symbols.externalLinkName(for: id) == testCase.link)
+            let encoder = MetadataEncoder()
+            let record = encoder.buildRecord(
+                for: property, symbols: sema.symbols, types: sema.types, moduleName: "Stdlib", interner: context.interner
+            )
+            let imported = try #require(MetadataDecoder().decode(encoder.serializeCompactIndexed([record])).first)
+            if testCase.name == "name" {
+                #expect(record.typeSignature == "Q<Lkotlin_String;>")
+                let textRecord = try #require(MetadataDecoder().decode(encoder.serialize([record])).first)
+                #expect(textRecord.typeSignature == record.typeSignature)
+                #expect(textRecord.externalLinkName == testCase.link)
+            }
+            #expect(imported.typeSignature == record.typeSignature)
+            #expect(imported.externalLinkName == testCase.link)
+
+            var functionNames = ["read" + testCase.suffix, "readSafe" + testCase.suffix]
+            if testCase.name == "index" {
+                functionNames.append("readIndexFromCall")
+            }
+            for functionName in functionNames {
+                let function = try #require(kir.arena.declarations.compactMap { declaration -> KIRFunction? in
+                    guard case let .function(function) = declaration,
+                          function.name == context.interner.intern(functionName) else { return nil }
+                    return function
+                }.first)
+                let calls = function.body.filter { instruction in
+                    guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = instruction else { return false }
+                    return symbol == id && callee == context.interner.intern(testCase.link) && arguments.count == 1 && !canThrow
+                }
+                #expect(calls.count == 1, "One declaration-backed getter in \(functionName)")
+                if functionName == "readIndexFromCall" {
+                    let provider = try #require(context.symbol("provideParameter"))
+                    #expect(function.body.filter {
+                        if case let .call(symbol, _, _, _, _, _, _, _) = $0 { return symbol == provider }
+                        return false
+                    }.count == 1)
+                }
+            }
         }
     }
 }

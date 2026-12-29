@@ -6,16 +6,14 @@ import Testing
 struct GenericExtensionPropertyInvocationTests {
     private let expected = "typed\n8\n2\nnominal\n8\n42\necho\n9\ntyped\ntyped\nchanged\nchanged\nidentity\nprefix\nchanged\nnull\nreads:3\nchanged\nreads:4\nchanged\ndirect\nbound\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ncaptured\n"
     private func fixture() throws -> String {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        let repository = backendIntegrationRepositoryRoot(from: #filePath)
         return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/generic_extension_property_invocation.kt"), encoding: .utf8)
     }
 
 
     @Test
     func importedLibraryRetainsPropertyAndInvokeTypes() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let source = try fixture()
@@ -73,8 +71,7 @@ struct ExpectActualExtensionPropertyMemberCallExecutionTests {
     @Test
     func pairedExtensionPropertyMemberCallsUseTheActualGetter() throws {
         let optimization = try #require(OptimizationLevel(rawValue: 0))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
         try withTemporaryFiles(contents: [
@@ -143,8 +140,7 @@ import Testing
 struct ExtensionCallablePropertyTests {
     private let expected = "7\n8\ngetters:2\n9\nreceiver;getter;arg;\n11\n16\n16\ntyped\n42\n20\n99\n7\n22\n22\nnull\nabsent:\n10\n8\n"
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
     private func fixture() throws -> String {
         try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/extension_property_callback_invocation.kt"), encoding: .utf8)
@@ -153,8 +149,7 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func importedGettersAndGenericFunctionTypesSurviveLibraryRoundTrip() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -181,8 +176,7 @@ struct ExtensionCallablePropertyTests {
 
     @Test
     func lexicalPriorityAndConcreteGenericOwner() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -216,16 +210,14 @@ struct ExtensionCallablePropertyTests {
                                        outputPath: output, emit: .executable,
                                        searchPaths: [library + ".kklib"],
                                        target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumer))
-        let result = try CommandRunner.run(executable: output, arguments: [])
+        let result = try compileAndRunBackendExecutable(options: consumer, executable: output)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "20\ntyped\n")
     }
 
     @Test(arguments: ["explicit", "alias", "missing"])
     func libraryImportsControlGetterVisibility(_ mode: String) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let api = directory.appendingPathComponent("api.kt").path
@@ -252,8 +244,7 @@ struct ExtensionCallablePropertyTests {
             let context = CompilerDriver().runFrontend(options: consumer).context
             #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
         } else {
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumer))
-            let result = try CommandRunner.run(executable: output, arguments: [])
+            let result = try compileAndRunBackendExecutable(options: consumer, executable: output)
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "7\n")
         }

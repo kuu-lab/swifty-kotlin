@@ -78,6 +78,7 @@ theorem constructorArgumentStopsAtSeparator
 /-- End of the constructor argument starting at `start`, scanning with empty
 state; spans are meant to be chained past each top-level comma. Encoded as
 `end + 1` so zero means failure. -/
+-- @describe borrowedTokenScan TypeArguments.FFI.constructorArgumentEndFFI
 @[export kswiftk_lean_supertype_constructor_argument_end]
 def constructorArgumentEndFFI (context count start : USize) : IO UInt64 :=
   let input := callbackInput context count

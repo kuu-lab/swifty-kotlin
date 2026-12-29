@@ -3,6 +3,57 @@
 import Testing
 
 struct EnumLazyInitTriggerTests {
+    @Test
+    func importedEnumRegistrationIgnoresCompanionOnlyAndInvalidInitializers() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let context = KIRLoweringContext()
+        let ensureName = interner.intern(EnumPropertyHelperNames.ensureInitName)
+        let specs: [(String, SymbolKind?, SymbolFlags, String?, Bool)] = [
+            ("Both", .function, [.importedLibrary], "importedEnumInit", false),
+            ("CompanionOnly", nil, [], nil, false),
+            ("LocalFunction", .function, [], "localEnumInit", false),
+            ("MissingLink", .function, [.importedLibrary], nil, false),
+            ("EmptyLink", .function, [.importedLibrary], "", false),
+            ("NotFunction", .field, [.importedLibrary], "wrongKind", false),
+            ("AlreadyRegistered", .function, [.importedLibrary], "ignoredImportedInit", true),
+        ]
+        var expected: [SymbolID: SymbolID] = [:]
+        for (name, kind, flags, externalLink, registered) in specs {
+            let ownerName = interner.intern(name)
+            let owner = symbols.define(kind: .enumClass, name: ownerName, fqName: [ownerName],
+                                       declSite: nil, visibility: .public, flags: [.importedLibrary])
+            let companionName = interner.intern("Companion")
+            let companion = symbols.define(kind: .object, name: companionName, fqName: [ownerName, companionName],
+                                           declSite: nil, visibility: .public, flags: [.importedLibrary])
+            symbols.setParentSymbol(owner, for: companion)
+            symbols.setCompanionObjectSymbol(companion, for: owner)
+            let companionInitName = interner.intern("companionInit")
+            let companionInit = symbols.define(kind: .function, name: companionInitName,
+                                               fqName: [ownerName, companionName, companionInitName],
+                                               declSite: nil, visibility: .public, flags: [.importedLibrary])
+            symbols.setExternalLinkName(name + "CompanionInit", for: companionInit)
+            symbols.setObjectLazyInitializerSymbol(companionInit, for: companion)
+            if let kind {
+                let candidate = symbols.define(kind: kind, name: ensureName, fqName: [ownerName, ensureName],
+                                               declSite: nil, visibility: .public, flags: flags)
+                if let externalLink { symbols.setExternalLinkName(externalLink, for: candidate) }
+                if name == "Both" { expected[owner] = candidate }
+            }
+            if registered {
+                let existingName = interner.intern("existingInit")
+                let existing = symbols.define(kind: .function, name: existingName, fqName: [ownerName, existingName],
+                                              declSite: nil, visibility: .public)
+                context.registerEnumLazyInit(for: owner, symbol: existing, name: existingName)
+                expected[owner] = existing
+            }
+        }
+        KIRLoweringDriver(ctx: context).registerImportedEnumEnsureInitializers(sema: sema, interner: interner)
+        #expect(context.enumLazyInitByOwner.mapValues { $0.symbol } == expected)
+        for (owner, symbol) in expected {
+            #expect(context.enumLazyInitByOwner[owner]?.name == symbols.symbol(symbol)?.name)
+        }
+    }
+
     @Test(arguments: [false, true])
     func entryReadsAndCompanionCallsPreserveOrder(hasEnumStorage: Bool) throws {
         let (sema, symbols, types, interner) = makeSemaModule()
