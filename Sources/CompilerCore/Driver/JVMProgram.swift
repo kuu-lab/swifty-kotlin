@@ -172,6 +172,7 @@ public struct JVMForeignMethod: Sendable {
     /// directly and needs a per-call-site clone with the markers resolved.
     public var reifiedBody: JVMReifiedBody?
     public var isConstructor: Bool { name == "<init>" }
+    var sourceName: String { kotlinFunction?.name ?? kotlinSuspendFunction?.name ?? kotlinCollisionSourceName ?? name }
 
     static func constructor(of owner: String, parameters: [JVMValueType] = []) -> JVMForeignMethod {
         JVMForeignMethod(owner: owner, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",

@@ -90,11 +90,11 @@ extension JVMClasspathIndex {
                 path: path, contents: Data(source.utf8), provenance: .pluginGenerated
             ) else {
                 if let existing = sourceManager.fileID(forPath: path) {
-                    composeStaticContracts.removeValue(forKey: existing)
+                    pluginBindings.removeProjectedCall(for: existing)
                 }
                 return
             }
-            composeStaticContracts[file] = (method, composable)
+            pluginBindings.registerProjectedCall(method, composable: composable, for: file)
         }
 
         if let method = composeIntStateFactory {
