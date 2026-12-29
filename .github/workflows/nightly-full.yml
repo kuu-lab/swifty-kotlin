@@ -381,6 +381,9 @@ jobs:
       - name: Install Kotlin for JVM interoperability tests
         id: backend-test-setup
         uses: ./.github/actions/setup-kotlinc
+      # One test process reaches 15 GB while it builds a stdlib.
+      - name: Add swap for stdlib builds
+        uses: ./.github/actions/add-swap
       # JVMBackendTests is one very large suite, so static suite-level sharding
       # leaves all its methods on one runner. Discover and partition exact IDs.
       - name: Run CompilerBackendTests shard with strict concurrency warnings
@@ -722,6 +725,8 @@ jobs:
           java -version
           kotlinc -version
           "$KSWIFTC" --version || true
+      - name: Add swap for the JVM stdlib build
+        uses: ./.github/actions/add-swap
       - name: Build and statically validate the JVM stdlib jar
         run: |
           mkdir -p "$RUNNER_TEMP/jvm-stdlib"

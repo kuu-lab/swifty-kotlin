@@ -1,0 +1,25 @@
+name: Add swap
+description: Add a swap file for jobs whose stdlib build does not fit the runner's memory.
+
+inputs:
+  size-gb:
+    description: Size of the swap file in GiB.
+    required: false
+    default: "16"
+
+runs:
+  using: composite
+  steps:
+    - name: Add swap file
+      shell: bash
+      env:
+        SWAP_GB: ${{ inputs.size-gb }}
+      run: |
+        set -euo pipefail
+        df -h /
+        sudo fallocate -l "${SWAP_GB}G" /kswiftk.swap
+        sudo chmod 600 /kswiftk.swap
+        sudo mkswap /kswiftk.swap
+        sudo swapon /kswiftk.swap
+        free -h
+        df -h /
