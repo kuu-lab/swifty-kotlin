@@ -43,6 +43,20 @@ struct NativePlatformOwnershipTests {
 @Suite
 struct NativeClassLoaderSourceOwnershipTests {
     @Test
+    func jvmWithoutClassfilesKeepsTheExistingClassLoaderShell() throws {
+        let ctx = makeContextFromSource("fun noop() {}", includeStdlib: false)
+        let index = JVMClasspathIndex()
+        try index.injectJDKPlatformDeclarations(into: ctx)
+        let info = try #require(index.classes["java/lang/ClassLoader"])
+        #expect(info.methods.isEmpty)
+        #expect(info.flags == 0x0401)
+        let path = "<kswiftk-jvm>/platform/java/lang/ClassLoader.kt"
+        let file = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.path(of: $0) == path })
+        #expect(index.sourceClasses[file]?.name == "java/lang/ClassLoader")
+        #expect(ctx.jvmJDKPlatformDeclarationFiles.contains(file))
+    }
+
+    @Test
     func userClassLoaderAndFactoryOwnTheirNames() throws {
         let ctx = makeContextFromSource("""
         package java.lang
