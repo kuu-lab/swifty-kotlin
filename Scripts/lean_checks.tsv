@@ -254,6 +254,7 @@ sema	^CompilerCoreSemaTests\.DeclarationModifierConflictTests/
 sema	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(duplicateTypeParameterNames|distinctTypeParameterNames)
 sema	^CompilerCoreSemaTests\.DeferredMutationLeanTests/
 sema	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
+sema	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(privateLocalVariableIsRejected|internalLocalVariableIsRejected|privateLocalFunctionIsRejected|localInterfaceIsRejected)\(	env=KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1
 sema	^CompilerCoreSemaTests\.NominalSupertypeDiagnosticsTests/
 sema	^CompilerCoreSemaTests\.FieldAnnotationStorageTests/
 sema	^CompilerCoreSemaTests\.CoroutineBuilderResolutionTests/
