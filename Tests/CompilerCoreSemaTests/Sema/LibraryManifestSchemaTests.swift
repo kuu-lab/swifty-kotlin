@@ -159,6 +159,7 @@ struct LibraryManifestSchemaTests {
         defer { try? fm.removeItem(at: library) }
 
         var fields = schemaFields
+        if fields["formatVersion"] as? Int == 2 { fields["sourceVarargStorageABI"] = "array-v1" }
         fields["metadata"] = "metadata.bin"
         fields["inlineKIRDir"] = "inline-kir"
         fields["objects"] = ["library.o"]
@@ -288,7 +289,7 @@ struct LibraryMetadataLayoutValidationTests {
         let target = defaultTargetTriple()
         try """
         {
-          "formatVersion": 2, "moduleName": "DemandLayout", "metadata": "metadata.bin",
+          "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "DemandLayout", "metadata": "metadata.bin",
           "kotlinLanguageVersion": "2.4.20", "target": "\(target.arch)-\(target.vendor)-\(target.os)"
         }
         """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
@@ -360,6 +361,7 @@ struct LibraryMetadataLayoutValidationTests {
         try """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LayoutFixture",
           "metadata": "metadata.bin",
           "kotlinLanguageVersion": "2.4.20",
