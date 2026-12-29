@@ -3,6 +3,60 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct WhenSubjectBodyRecoveryTests {
+    @Test(arguments: [("when (x)", false), ("when ((x))", false), ("when (x) }", true)])
+    func completedSubjectRequiresBodyAtBoundary(source: String, inBlock: Bool) {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseStatement(inBlock: inBlock)
+        #expect(parser.arena.node(node).kind == .whenExpr)
+        #expect(parser.stream.peek().kind == (inBlock ? .symbol(.rBrace) : .eof))
+        let diagnostics = parser.diagnostics.diagnostics
+        #expect(diagnostics.count == 1)
+        #expect(diagnostics.first?.code == "KSWIFTK-PARSE-0004")
+        #expect(diagnostics.first?.severity == .error)
+        #expect(diagnostics.first?.message == "Expected '{' to start 'when' body.")
+        #expect(diagnostics.first?.primaryRange == parser.stream.peek().range)
+        let subjectEnd = lexed.tokens.last(where: { $0.kind == .symbol(.rParen) })?.range.end
+        #expect(parser.arena.node(node).range.end == subjectEnd)
+    }
+
+    @Test(arguments: ["when (x", "when ((x)"])
+    func incompleteSubjectRetainsOnlyGroupWarning(_ source: String) {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseStatement(inBlock: false)
+        #expect(parser.arena.node(node).kind == .whenExpr)
+        #expect(parser.stream.atEOF())
+        let diagnostics = parser.diagnostics.diagnostics
+        #expect(diagnostics.count == 1)
+        #expect(diagnostics.first?.code == "KSWIFTK-PARSE-0004")
+        #expect(diagnostics.first?.severity == .warning)
+        #expect(diagnostics.first?.message == "Unterminated '(' group.")
+    }
+
+    @Test
+    func completedSubjectLeavesOwnerBraceInWholeFile() {
+        let lexed = lex("fun demo() { when ((x)) }")
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        _ = parser.parseFile()
+        #expect(parser.stream.atEOF())
+        #expect(parser.diagnostics.diagnostics.map(\.message) == ["Expected '{' to start 'when' body."])
+        #expect(parser.diagnostics.diagnostics.first?.primaryRange == lexed.tokens.dropLast().last?.range)
+    }
+
+    @Test
+    func balancedSubjectAndBodyRemainValid() {
+        let lexed = lex("when ((x)) {}")
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let node = parser.parseStatement(inBlock: false)
+        #expect(parser.arena.node(node).kind == .whenExpr)
+        #expect(parser.stream.atEOF())
+        #expect(parser.diagnostics.diagnostics.isEmpty)
+    }
+}
+
+@Suite
 struct StrayAtSignParsingTests {
     @Test
     func duplicateAtSignAfterLabelIsRejected() throws {
