@@ -17,7 +17,7 @@ struct WhenDataFlowExhaustivenessTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -67,7 +67,7 @@ struct WhenDataFlowExhaustivenessTests {
             val r5 = when (e) { E.A -> 1; null -> 0 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 5, "Got: \(ctx.diagnostics.diagnostics)")
     }
     @Test func testCoverageInputSelectionRespectsAliasesAndGuards() throws {
