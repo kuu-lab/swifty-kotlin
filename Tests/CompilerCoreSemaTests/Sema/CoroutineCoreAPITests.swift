@@ -212,8 +212,18 @@ struct CoroutineAPIShapeTests {
                 }
                 return false
             }
-            try #require(calls.count == 1)
-            if case let .call(_, _, arguments, result, canThrow, thrown, _, _) = calls[0] {
+            let actualCalls = function.body.compactMap { instruction -> String? in
+                switch instruction {
+                case let .call(symbol, callee, arguments, _, canThrow, thrown, _, _):
+                    return "direct \(ctx.interner.resolve(callee)) symbol=\(String(describing: symbol)) args=\(arguments.count) throw=\(canThrow) thrown=\(String(describing: thrown))"
+                case let .virtualCall(symbol, callee, _, arguments, _, canThrow, thrown, dispatch):
+                    return "virtual \(ctx.interner.resolve(callee)) symbol=\(String(describing: symbol)) args=\(arguments.count) throw=\(canThrow) thrown=\(String(describing: thrown)) dispatch=\(dispatch)"
+                default: return nil
+                }
+            }
+            #expect(calls.count == 1, "\(name): \(actualCalls)")
+            if let call = calls.first,
+               case let .call(_, _, arguments, result, canThrow, thrown, _, _) = call {
                 #expect(arguments.count == 2)
                 #expect(result != nil && !canThrow && thrown == nil)
             }
