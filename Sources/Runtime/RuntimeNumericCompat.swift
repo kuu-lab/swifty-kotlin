@@ -1784,18 +1784,18 @@ public func __kk_char_rangeUntil(_ startValue: Int, _ endValue: Int) -> Int {
 @_cdecl("__kk_any_to_string_throwing")
 public func __kk_any_to_string_throwing(_ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer {
     outThrown?.pointee = 0
-    // Preserve the erased member's raw Throwable bridge for object-tagged
-    // runtime throwables; source-backed overrides use the registered bridge
-    // below, which carries their real exception channel.
-    if Int32(truncatingIfNeeded: tag) == 1 {
-        let rendered = runtimeAnyMemberThrowableToString(value, outThrown: outThrown)
-        if let outThrown, outThrown.pointee != 0 { return runtimeMakeStringPointer("") }
-        if let rendered { return rendered }
-    }
     if let raw = runtimeAnyToStringOverrideRaw(value, outThrown: outThrown) {
         if raw == runtimeNullSentinelInt { return runtimeMakeStringPointer("null") }
         if let pointer = UnsafeMutableRawPointer(bitPattern: raw) { return pointer }
     }
     if let outThrown, outThrown.pointee != 0 { return runtimeMakeStringPointer("") }
+    // Preserve the registered override's precedence for existing checked
+    // conversion callers. Runtime-owned Throwable boxes without a source
+    // override still use the raw Throwable bridge from erased member calls.
+    if Int32(truncatingIfNeeded: tag) == 1 {
+        let rendered = runtimeAnyMemberThrowableToString(value, outThrown: outThrown)
+        if let outThrown, outThrown.pointee != 0 { return runtimeMakeStringPointer("") }
+        if let rendered { return rendered }
+    }
     return kk_any_to_string(value, tag)
 }

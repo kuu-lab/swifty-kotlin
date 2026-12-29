@@ -941,6 +941,7 @@ private class ErasedThrowingString(val failure: IllegalStateException) {
 private fun erasedObjectString(value: Any): String = value.toString()
 private fun <T : Any> genericObjectString(value: T): String = value.toString()
 private fun nullableObjectString(value: Any?): String? = value?.toString()
+private fun <T> genericNullableObjectString(value: T): String? = value?.toString()
 
 private fun caseErasedStringificationThrows() {
     val failure = IllegalStateException("original toString")
@@ -960,9 +961,18 @@ private fun caseErasedStringificationThrows() {
     } catch (caught: IllegalStateException) {
         println("safe:${caught === failure}:${obj.calls}")
     }
+    try {
+        println(genericNullableObjectString(obj))
+    } catch (caught: IllegalStateException) {
+        println("generic-safe:${caught === failure}:${obj.calls}")
+    }
     println(nullableObjectString(null))
+    println(genericNullableObjectString(null))
     println(erasedObjectString(42))
     println(genericObjectString("ok"))
+    val runtimeThrowable: Any = IllegalStateException("message")
+    println(erasedObjectString(runtimeThrowable))
+    println(genericObjectString(runtimeThrowable))
 }
 
 private fun caseArtifactThrowableSubclassToString() {
