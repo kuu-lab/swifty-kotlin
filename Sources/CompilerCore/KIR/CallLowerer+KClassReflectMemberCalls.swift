@@ -410,18 +410,22 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
-        instructions: inout [KIRInstruction]
+        instructions: inout [KIRInstruction],
+        memo: ReflectionRegistrationMemo? = nil
     ) {
-        if let classType = resolveClassType(classRefTargetType, sema: sema) {
-            appendTypeAncestryRegistrations(
-                rootSymbol: classType.classSymbol,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
-        var visitedClassSymbols: Set<SymbolID> = []
+        let memo = memo ?? ReflectionRegistrationMemo()
+        guard let classType = resolveClassType(classRefTargetType, sema: sema) else { return }
+        appendTypeAncestryRegistrations(
+            rootSymbol: classType.classSymbol,
+            visited: &memo.typeEdgeNodes,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
+        guard !memo.registeredClasses.contains(classType.classSymbol) else { return }
+        var visitedClassSymbols = memo.registeredClasses
+        defer { memo.registeredClasses = visitedClassSymbols }
         emitClassLiteralMetadataRegistrationImpl(
             classRefTargetType: classRefTargetType,
             typeTokenExpr: typeTokenExpr,

@@ -1,4 +1,9 @@
 
+final class ReflectionRegistrationMemo {
+    var registeredClasses: Set<SymbolID> = []
+    var typeEdgeNodes: Set<SymbolID> = []
+}
+
 final class KIRLoweringContext {
     struct ExceptionHandler {
         let exceptionSlot: KIRExprID
@@ -84,6 +89,7 @@ final class KIRLoweringContext {
 
     private var companionInitializerFunctions: [(symbol: SymbolID, name: InternedString)] = []
     private var reflectionInitializerFunctions: [(symbol: SymbolID, name: InternedString)] = []
+    private(set) var reflectionRegistrationMemo = ReflectionRegistrationMemo()
 
     private var objectLazyInitBySymbol: [SymbolID: ObjectLazyInit] = [:]
 
@@ -710,6 +716,7 @@ final class KIRLoweringContext {
         throwableMessageBridgeSymbolsByGetter.removeAll(keepingCapacity: true)
         companionInitializerFunctions.removeAll(keepingCapacity: true)
         reflectionInitializerFunctions.removeAll(keepingCapacity: true)
+        reflectionRegistrationMemo = ReflectionRegistrationMemo()
         objectLazyInitBySymbol.removeAll(keepingCapacity: true)
         deferredObjectLazyInitSymbols.removeAll(keepingCapacity: true)
         objectInitializerSymbols.removeAll(keepingCapacity: true)
