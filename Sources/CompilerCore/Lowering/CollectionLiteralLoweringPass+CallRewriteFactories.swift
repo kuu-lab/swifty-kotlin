@@ -4,6 +4,7 @@ extension CollectionLiteralConstructionLoweringPass {
     func appendRuntimeArrayStorage(
         arguments: [KIRExprID],
         boxPrimitiveElements: Bool,
+        arrayType: TypeID? = nil,
         module: KIRModule,
         ctx: KIRContext,
         lookup: CollectionLiteralLookupTables,
@@ -44,6 +45,16 @@ extension CollectionLiteralConstructionLoweringPass {
                     into: &loweredBody
                 )
                 storedArgument = boxedResult
+            } else if let sema = ctx.sema,
+                      // A spread arrives as one packed array, which is a handle.
+                      UnsignedArrayElement(
+                          arrayType: module.arena.exprType(argument), sema: sema, interner: ctx.interner
+                      ) == nil
+            {
+                storedArgument = UnsignedElementStore.convert(
+                    argument, arrayType: arrayType,
+                    sema: sema, arena: module.arena, interner: ctx.interner, instructions: &loweredBody
+                )
             } else {
                 storedArgument = argument
             }
