@@ -56,7 +56,7 @@ extension LibraryMetadataCacheBehaviorTests {
         for directory in libDirs {
             let metadataPath = URL(fileURLWithPath: directory).resolvingSymlinksInPath().standardizedFileURL
                 .appendingPathComponent("metadata.bin").path
-            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3)
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 1)
         }
         // All functions share F0<I>, so only 1 distinct signature
         #expect(cache.signatureCacheCount == 1, "All functions share same signature")
@@ -333,7 +333,7 @@ extension LibraryMetadataCacheBehaviorTests {
             )
 
             #expect(cache.manifestCacheCount == 1, "Manifest should be cached after first load")
-            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Compact index should be cached after first load")
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 2, "Compact index should be cached after first load")
 
             let addSymbol = symbols1.lookupAll(fqName: ["cachetest", "add"].map(sharedInterner.intern))
                 .compactMap { symbols1.symbol($0) }

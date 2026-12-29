@@ -655,7 +655,7 @@ extension DataFlowSemaPhase {
                     ?? (try? Data(contentsOf: URL(fileURLWithPath: metadataPath), options: .mappedIfSafe))
                         .flatMap(IndexedMetadataFile.init(data:))
             }
-            guard let indexedFile, indexedFile.metadataVersion == 3 else {
+            guard let indexedFile else {
                 diagnostics.error(
                     "KSWIFTK-LIB-0024",
                     "Malformed compact metadata index at \(metadataPath); rebuild the library with a compatible compiler",
@@ -676,8 +676,8 @@ extension DataFlowSemaPhase {
                 var nominalFQNamesWithSignatures: Set<String> = []
                 var invalidCallableIndices: [Int] = []
                 for (index, entry) in indexedFile.entries.enumerated() {
-                    if let compactRecord = entry.compactRecord,
-                       (compactRecord.kind == .function || compactRecord.kind == .constructor),
+                    let compactRecord = entry.compactRecord
+                    if (compactRecord.kind == .function || compactRecord.kind == .constructor),
                        !(0 ... ImportedLibraryLimits.maxCallableArity).contains(compactRecord.arity)
                     {
                         invalidCallableIndices.append(index)
@@ -699,7 +699,7 @@ extension DataFlowSemaPhase {
             rejectedEntryIndices.reserveCapacity(validation.invalidCallableIndices.count)
             for index in validation.invalidCallableIndices {
                 let entry = indexedFile.entries[index]
-                let compactRecord = entry.compactRecord!
+                let compactRecord = entry.compactRecord
                 diagnostics.error(
                     "KSWIFTK-LIB-0024",
                     "Callable arity \(compactRecord.arity) in '\(metadataPath)' is outside the supported range 0...\(ImportedLibraryLimits.maxCallableArity)",
@@ -725,8 +725,8 @@ extension DataFlowSemaPhase {
             ) { [self, weak symbols, weak lazyLoaderState] index, nominalTypeParametersSignature in
                 guard let symbols, let lazyLoaderState else { return nil }
                 let entry = indexedFile.entries[index]
-                guard let compactRecord = entry.compactRecord,
-                      let shell = self.makeImportedLibraryIndexRecord(
+                let compactRecord = entry.compactRecord
+                guard let shell = self.makeImportedLibraryIndexRecord(
                           compactRecord, path: metadataPath, diagnostics: diagnostics,
                           interner: interner, nominalTypeParametersSignature: nominalTypeParametersSignature
                       )
