@@ -61,12 +61,13 @@ struct InlineKIRPayloadWriterTests {
             inline fun inc(x: Int): Int = x + 1
             inline fun double(x: Int): Int = x * 2
             inline fun chain(x: Int): Int = inc(double(x))
+            inline fun noArgs(): Int = 0
             """) { source in
             let root = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: root) }
             let consumer = root.appendingPathComponent("consumer.kt")
             try """
-            fun main() { println(if (chain(20) + inc(0) == 42) "42" else "wrong") }
+            fun main() { println(if (chain(20) + inc(0) + noArgs() == 42) "42" else "wrong") }
             """.write(to: consumer, atomically: true, encoding: .utf8)
             var trees: [[String: Data]] = []
             for mode in 0..<4 {
@@ -92,7 +93,15 @@ struct InlineKIRPayloadWriterTests {
                         guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
                         files[String(file.path.dropFirst(library.path.count + 1))] = try Data(contentsOf: file)
                     }
-                    #expect(files.keys.filter { $0.hasPrefix("inline-kir/") }.count == 3)
+                    let payloads = files.filter { $0.key.hasPrefix("inline-kir/") }.values
+                    #expect(payloads.count == 4)
+                    let zeroArgument = try #require(payloads.first { payload in
+                        String(decoding: payload, as: UTF8.self).contains("\nparams=0\nparamSymbols=\n")
+                    })
+                    let text = String(decoding: zeroArgument, as: UTF8.self)
+                    #expect(text.hasPrefix("version=2\n"))
+                    #expect(text.contains("\nbody:\n"))
+                    #expect(!text.hasSuffix("\n"))
                     trees.append(files)
                     searchPaths = [library.path]
                 } else {

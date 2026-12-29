@@ -446,23 +446,29 @@ public final class CodegenPhase: CompilerPhase {
                 parameterSymbols: parameterSymbols,
                 symbols: sema.symbols
             )
-            let bodyLines = inlineBody.compactMap { instruction -> String? in
+            var content = ""
+            var needsSeparator = false
+            for instruction in inlineBody {
                 if case let .constValue(result, .symbolRef(_)) = instruction,
                    !referencedExpressions.contains(result) {
-                    return nil
+                    continue
                 }
-                return serializer.serialize(instruction, calleeEncodingCache: &calleeEncodingCache)
-            }.joined(separator: "\n")
+                if needsSeparator { content.append("\n") }
+                content.append(serializer.serialize(instruction, calleeEncodingCache: &calleeEncodingCache))
+                needsSeparator = true
+            }
+            // Resolve the header after body serialization, preserving any lazy
+            // symbol/interner work performed in the original instruction order.
             let paramSymbols = function.params.map { String($0.symbol.rawValue) }.joined(separator: ",")
-            let content = """
+            let header = """
             version=2
             nameB64=\(Self.base64Encode(ctx.interner.resolve(function.name)))
             params=\(function.params.count)
             paramSymbols=\(paramSymbols)
             suspend=\(function.isSuspend)
             body:
-            \(bodyLines)
             """
+            content.insert(contentsOf: header + "\n", at: content.startIndex)
             // emitLibrary recreated this directory and has not published its
             // manifest. Each body need not create and rename a temporary file.
             if payloadWriter != nil {
