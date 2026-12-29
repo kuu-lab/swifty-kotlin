@@ -134,6 +134,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -164,6 +165,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -191,6 +193,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -217,6 +220,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -244,6 +248,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -272,6 +277,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
@@ -305,6 +311,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -339,6 +346,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -365,6 +373,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
@@ -400,6 +409,7 @@ struct LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
         let t = defaultTargetTriple()
         let targetStr = "\(t.arch)-\(t.vendor)-\(t.os)"
 
