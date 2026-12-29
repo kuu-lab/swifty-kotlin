@@ -80,9 +80,9 @@ extension DataFlowSemaPhase {
     }
 
     /// Register the `size`/`iterator` residual members on `kotlin.collections.List`.
-    /// Size still claims its synthetic property link; `@KsSymbolName` cannot
-    /// attach a link to a property. The annotated iterator, like get, owns its
-    /// source signature and ABI when that declaration is actually bundled.
+    /// Size still claims its synthetic property link pending the separate
+    /// checked getter migration (#27470). The annotated iterator, like get,
+    /// owns its source signature and ABI when that declaration is bundled.
     private func registerListSizeAndIterator(
         symbols: SymbolTable,
         types: TypeSystem,

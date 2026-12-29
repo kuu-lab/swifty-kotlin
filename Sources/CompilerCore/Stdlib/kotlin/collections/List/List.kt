@@ -16,14 +16,10 @@ import kotlin.js.collections.createJsReadonlyArrayViewFrom
 // KSP-700: The link names stay stable for the built-in list boxes; the
 // corresponding Swift registrations remain only as no-stdlib/precompiled
 // fallbacks.
-// KSP-1063: `size` redeclares the Collection contract; `@KsSymbolName` cannot
-// annotate a property, so its `__kk_collection_size` bridge link is supplied by
-// the claimed synthetic registration in HeaderHelpers+SyntheticListResiduals.swift
-// (the same mechanism Collection.size uses — the Collection-level bridge, not
-// __kk_list_size, so receivers typed as user interfaces extending List keep the
-// source-implementation fallback). `iterator` is source-owned and uses
-// the checked bridge so List-typed calls respect overrides and exceptions;
-// source-free callers retain the legacy residual link.
+// KSP-1063: `size` retains its existing Collection-level residual link
+// until the checked source-first getter contract is migrated separately (#27470).
+// `iterator` is source-owned and uses the checked bridge so List-typed calls
+// respect overrides and exceptions; source-free callers retain the legacy link.
 public interface List<out E> : Collection<E> {
     public override val size: Int
 
