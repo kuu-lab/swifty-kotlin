@@ -75,7 +75,7 @@ struct LibMetadataSerializationTests {
         try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: library) }
         try """
-        { "formatVersion": 2, "moduleName": "Bounds", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Bounds", "metadata": "metadata.bin" }
         """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         func writeMetadata(_ records: [MetadataRecord]) throws {
             let metadata = encoder.serializeCompactIndexed(records)
@@ -176,6 +176,7 @@ struct LibMetadataSerializationTests {
         try """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LazyMetadata",
           "metadata": "metadata.bin"
         }
@@ -240,7 +241,7 @@ struct LibMetadataSerializationTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         try """
-        {"formatVersion": 2, "moduleName": "CompactShells", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "CompactShells", "metadata": "metadata.bin"}
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
         let records = [
@@ -908,6 +909,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtDataClass",
           "metadata": "metadata.bin"
         }
@@ -949,6 +951,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtOpenClass",
           "metadata": "metadata.bin"
         }
@@ -1005,6 +1008,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtPhantomTypeParam",
           "metadata": "metadata.bin"
         }
@@ -1072,6 +1076,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtInterspersedTypeParam",
           "metadata": "metadata.bin"
         }
@@ -1142,6 +1147,7 @@ struct LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtOverloadedTypeParam",
           "metadata": "metadata.bin"
         }

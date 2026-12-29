@@ -383,6 +383,7 @@ extension LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtSealedClass",
           "metadata": "metadata.bin"
         }
@@ -424,6 +425,7 @@ extension LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtAnnotated",
           "metadata": "metadata.bin"
         }
@@ -473,6 +475,7 @@ extension LibMetadataSerializationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "ExtStable",
           "metadata": "metadata.bin"
         }
