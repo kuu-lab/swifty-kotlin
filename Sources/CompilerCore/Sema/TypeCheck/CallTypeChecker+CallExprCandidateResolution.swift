@@ -195,7 +195,7 @@ extension CallTypeChecker {
             // Object-literal outer receivers carry a capture symbol; leave
             // those to the later implicit-receiver tower so KIR can load
             // `this@Outer` from the captured field (kuu_544).
-            let callImplicitReceiverType = ctx.outerReceiverTypes.reversed().first { outerReceiver in
+            var callImplicitReceiverType = ctx.outerReceiverTypes.reversed().first { outerReceiver in
                 guard outerReceiver.symbol == nil,
                       let outerClass = resolveClassType(outerReceiver.type, sema: sema)?.classSymbol
                 else {
@@ -270,6 +270,42 @@ extension CallTypeChecker {
                     // An already suitable nearer receiver must not leak type
                     // evidence from an unrelated outer builder receiver.
                     break
+                }
+            }
+            // The earlier scope probe has no type for a nested call. For
+            // an already-bound, fixed-result input, retry that same scope
+            // preference with the actual prepared types before selecting an
+            // inapplicable projected member. Context-dependent inputs keep
+            // ordinary candidate-specific reinference below.
+            if let receiver = callImplicitReceiverType,
+               implicitReceiverMayForbidProjectedWrite(receiver, sema: sema),
+               ctx.builderInference == nil, args.count == argTypes.count,
+               args.indices.contains(where: {
+                   isBoundFixedReturnWriteInput(args[$0].expr, type: argTypes[$0], ctx: ctx)
+               }) {
+                let applicable = resolvedCandidates.filter { candidate in
+                    guard let signature = sema.symbols.functionSignature(for: candidate),
+                          let mapping = parameterMappingForCallArguments(
+                              args, in: signature, callRange: range, ctx: ctx
+                          )
+                    else { return true }
+                    return implicitProjectedMemberWriteDiagnostic(
+                        candidate: candidate, receiverType: receiver,
+                        args: args, argumentTypes: argTypes, parameterMapping: mapping,
+                        range: range, ctx: ctx
+                    ) == nil
+                }
+                if applicable.isEmpty {
+                    preferScopeCandidatesForInapplicableImplicitMembers(
+                        args: args, callRange: range, calleeName: calleeName,
+                        scopeCandidates: [], candidates: &resolvedCandidates,
+                        receiverType: &callImplicitReceiverType, ctx: ctx, locals: locals,
+                        pretypedArgumentTypes: Dictionary(
+                            uniqueKeysWithValues: argTypes.enumerated().map { ($0.offset, $0.element) }
+                        )
+                    )
+                } else {
+                    resolvedCandidates = applicable
                 }
             }
             let candidateSpecificNestedCallTypes = candidateSpecificNestedCallArgumentTypes(

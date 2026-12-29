@@ -266,6 +266,32 @@ extension CallTypeChecker {
         }
     }
 
+    /// A uniquely scoped, already-bound zero-argument ordinary function
+    /// with a fixed result cannot acquire a different generic result from
+    /// the enclosing overload. Do not infer it again for projection checks.
+    func isBoundFixedReturnWriteInput(
+        _ expr: ExprID, type: TypeID, ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        guard case let .call(callee, typeArgs, args, _) = ctx.ast.arena.expr(expr),
+              typeArgs.isEmpty, args.isEmpty,
+              case let .nameRef(name, _) = ctx.ast.arena.expr(callee),
+              let binding = sema.bindings.callBinding(for: expr),
+              ctx.scope.lookup(name) == [binding.chosenCallee],
+              sema.symbols.symbol(binding.chosenCallee)?.kind == .function,
+              let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+              signature.receiverType == nil, signature.typeParameterSymbols.isEmpty,
+              signature.parameterTypes.isEmpty, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterSymbols.isEmpty,
+              signature.returnType == type, type != sema.types.errorType
+        else { return false }
+        return !ctx.implicitReceiverMemberLookupEntries().contains { entry in
+            !driver.helpers.collectMemberFunctionCandidates(
+                named: name, receiverType: entry.type, sema: sema, interner: ctx.interner
+            ).isEmpty
+        }
+    }
+
     /// Apply the same projected write authority as an explicitly qualified
     /// member when all supplied parameter types are already known. The
     /// contextual/omitted-argument paths retain their existing handling.
@@ -287,7 +313,8 @@ extension CallTypeChecker {
               signature.classTypeParameterCount > 0,
               Set(parameterMapping.values).count == signature.parameterTypes.count,
               !argumentTypes.contains(sema.types.errorType),
-              args.allSatisfy({ argument in
+              args.indices.allSatisfy({ index in
+                  let argument = args[index]
                   guard !argument.isSpread else { return false }
                   switch ctx.ast.arena.expr(argument.expr) {
                   case .nameRef, .intLiteral, .longLiteral, .uintLiteral,
@@ -295,7 +322,9 @@ extension CallTypeChecker {
                        .charLiteral, .stringLiteral, .boolLiteral, .nullLiteral:
                       return true
                   default:
-                      return false
+                      return isBoundFixedReturnWriteInput(
+                          argument.expr, type: argumentTypes[index], ctx: ctx
+                      )
                   }
               }),
               let symbol = sema.symbols.symbol(candidate)
