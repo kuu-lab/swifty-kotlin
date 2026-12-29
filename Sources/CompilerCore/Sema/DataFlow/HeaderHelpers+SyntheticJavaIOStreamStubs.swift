@@ -874,26 +874,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerKotlinIOExtensionFunction(
-            named: "buffered",
-            packageFQName: kotlinIOPkg,
-            receiverType: writerType,
-            parameters: [],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_writer_buffered_default",
-            symbols: symbols,
-            interner: interner
-        )
-        registerKotlinIOExtensionFunction(
-            named: "buffered",
-            packageFQName: kotlinIOPkg,
-            receiverType: writerType,
-            parameters: [("bufferSize", intType)],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_writer_buffered",
-            symbols: symbols,
-            interner: interner
-        )
 
         for (owner, names) in [
             (writerSymbol, Set(["write", "flush", "close"])),
@@ -907,6 +887,40 @@ extension DataFlowSemaPhase {
             }
         }
 
+    }
+
+    func registerMissingWriterBufferedFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let javaIO = ["java", "io"].map(interner.intern)
+        let writerName = javaIO + [interner.intern("Writer")]
+        let bufferedName = javaIO + [interner.intern("BufferedWriter")]
+        guard let writer = symbols.lookupNominal(fqName: writerName),
+              let receiver = symbols.propertyType(for: writer),
+              let buffered = symbols.lookupNominal(fqName: bufferedName),
+              let result = symbols.propertyType(for: buffered) else { return }
+        let package = ["kotlin", "io"].map(interner.intern)
+        let name = interner.intern("buffered")
+        let size = BundledLinkedExtensionParameter(
+            name: interner.intern("bufferSize"),
+            type: BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern))
+        )
+        for (parameters, parameterTypes, link): ([BundledLinkedExtensionParameter], [TypeID], String) in [
+            ([], [], "__kk_writer_buffered_default"),
+            ([size], [types.intType], "__kk_writer_buffered"),
+        ] {
+            registerLinkedConcreteExtensionFallback(
+                BundledLinkedConcreteExtensionSignature(
+                    packageFQName: package, name: name,
+                    receiver: BundledLinkedNominalType(writerName), parameters: parameters,
+                    result: BundledLinkedNominalType(bufferedName), link: link
+                ),
+                receiverType: receiver, parameterTypes: parameterTypes, resultType: result,
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                sourceManager: sourceManager
+            )
+        }
     }
 
     func resolveListSymbol(
