@@ -1736,6 +1736,12 @@ enum DiagnosticRegistry {
             defaultSeverity: .error,
             summary: "A deferred inline body could not be registered into the stdlib Sema snapshot."
         ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-LIB-0040",
+            pass: "LIB",
+            defaultSeverity: .error,
+            summary: "Incompatible inherited vtable layout between project libraries; rebuild the dependent library."
+        ),
     ]
 
 
