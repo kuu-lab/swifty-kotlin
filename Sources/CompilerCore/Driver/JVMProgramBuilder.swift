@@ -1115,7 +1115,16 @@ final class JVMFunctionBuilder {
             guard (op == .not && source.type == .boolean) || (op != .not && source.type.isNumeric) else { throw fail("Unsupported JVM unary operand.", id) }
             let type = try program.expressionType(id), operand = try convert(source, to: type)
             let result = try value(type); instructions.append(.unary(op, operand, result)); return result
-        case let .call(callee, _, args, _):
+        case let .call(callee, _, args, _),
+             let .memberCall(callee, _, _, args, _)
+                 where program.sema.bindings.isFQNTopLevelCallExpr(id)
+                 && program.sema.bindings.callBinding(for: id).flatMap({
+                     program.sema.symbols.symbol($0.chosenCallee)
+                 })?.kind == .function:
+            // Sema has already resolved a package-qualified top-level
+            // function. Its qualifier is a namespace, not a runtime value.
+            let runtimeCallee: ExprID?
+            if case .call = expr { runtimeCallee = callee } else { runtimeCallee = nil }
             if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
                isStdlibLazyGetValue(symbol) || isImplicitLazyGetValue(symbol, id: id, argumentCount: args.count) {
                 guard let receiver = implicitExtensionReceiver(id) else { throw fail("Missing implicit JVM Lazy receiver.", id) }
@@ -1136,8 +1145,9 @@ final class JVMFunctionBuilder {
             if let result = try implicitEnumValues(id, args: args) { return result.value }
             if let value = try nominalCall(id, receiver: nil, name: nil, args: args) { return value.value }
             let invokeReceiver: ExprID?
-            if let binding = program.sema.bindings.callBinding(for: id), context.interner.resolve(program.sema.symbols.symbol(binding.chosenCallee)?.name ?? context.interner.intern("")) == "invoke", program.sema.bindings.identifierSymbol(for: callee).flatMap({ program.sema.symbols.symbol($0) })?.kind != .function {
-                invokeReceiver = callee
+            if let runtimeCallee,
+               let binding = program.sema.bindings.callBinding(for: id), context.interner.resolve(program.sema.symbols.symbol(binding.chosenCallee)?.name ?? context.interner.intern("")) == "invoke", program.sema.bindings.identifierSymbol(for: runtimeCallee).flatMap({ program.sema.symbols.symbol($0) })?.kind != .function {
+                invokeReceiver = runtimeCallee
             } else { invokeReceiver = nil }
             if let binding = program.sema.bindings.callBinding(for: id),
                let intrinsic = try stdlibBitIntrinsic(binding.chosenCallee, args: args), intrinsic.takesArgument {
@@ -1146,8 +1156,10 @@ final class JVMFunctionBuilder {
             if let result = try inlineCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try textLibraryCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try sourceCall(args, receiver: invokeReceiver, id: id) { return result.value }
-            if invokeReceiver == nil, let result = try implicitTextCall(callee, args: args, id: id) { return result.value }
-            if let function = try functionValueCall(callee, args: args, id: id) { return function.value }
+            if let runtimeCallee {
+                if invokeReceiver == nil, let result = try implicitTextCall(runtimeCallee, args: args, id: id) { return result.value }
+                if let function = try functionValueCall(runtimeCallee, args: args, id: id) { return function.value }
+            }
             guard args.allSatisfy({ !$0.isSpread }),
                   let binding = program.sema.bindings.callBinding(for: id) else { throw fail("Unsupported JVM call.", id) }
             if let result = try implicitExtensionCall(binding.chosenCallee, args: args, id: id) { return result.value }

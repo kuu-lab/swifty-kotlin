@@ -743,22 +743,6 @@ final class JVMClasspathIndex {
         isCovered(name, covered: activeCoveredNames) || classes[name] != nil
     }
 
-    // A function type marker "->" only counts at the top level of the
-    // source type — `List<() -> Unit>` still carries a `List` on the JVM.
-    private func sourceTypeIsTopLevelFunction(_ sourceType: String) -> Bool {
-        var depth = 0
-        var i = sourceType.startIndex
-        while i < sourceType.endIndex {
-            let c = sourceType[i]
-            if c == "<" { depth += 1 }
-            else if c == ">" { depth -= 1 }
-            else if depth == 0, c == "-",
-                    sourceType[sourceType.index(after: i)] == ">" { return true }
-            i = sourceType.index(after: i)
-        }
-        return false
-    }
-
     private func memberSourceName(for method: JVMForeignMethod) -> String {
         kotlinFunction(method)?.name ?? method.sourceName
     }
@@ -776,17 +760,13 @@ final class JVMClasspathIndex {
         if method.kotlinFunction == nil, method.kotlinSuspendFunction == nil,
            method.parameters.contains(where: { $0.referenceName?.hasPrefix("kotlin/jvm/functions/Function") == true })
             || method.result.referenceName?.hasPrefix("kotlin/jvm/functions/Function") == true,
-           let owner = declaringClass(for: method),
+           declaringClass(for: method) != nil,
            let function = kotlinFunction(method) {
-            let typeParameters = (kotlinMetadata(owner)?.typeParameters ?? []) + function.typeParameters
-            let names = Dictionary(typeParameters.map { ($0.id, $0.name) }, uniquingKeysWith: { _, name in name })
-            let sourceTypeOf = { (type: JVMKotlinType) in self.kotlinSourceType(type, parameters: names) }
-            let isFunctionType = { (type: JVMKotlinType) in self.sourceTypeIsTopLevelFunction(sourceTypeOf(type)) }
-            let receiverHasFunctionType = function.receiver.map(isFunctionType) == true
+            let receiverHasFunctionType = function.receiver?.isRootFunctionType == true
             let parametersHaveFunctionType = function.parameters.contains {
-                isFunctionType($0.varargType ?? $0.type)
+                ($0.varargType ?? $0.type).isRootFunctionType
             }
-            if receiverHasFunctionType || parametersHaveFunctionType || isFunctionType(function.result) {
+            if receiverHasFunctionType || parametersHaveFunctionType || function.result.isRootFunctionType {
                 return true
             }
         }
@@ -802,7 +782,7 @@ final class JVMClasspathIndex {
                     let parameterIndex = index - function.leadingParameterCount
                     if composable.contains(parameterIndex)
                         || function.parameters.indices.contains(parameterIndex)
-                            && sourceTypeIsTopLevelFunction(function.parameters[parameterIndex].sourceType) {
+                            && function.parameters[parameterIndex].callbackShape != nil {
                         return type.referenceName?.hasPrefix("kotlin/jvm/functions/Function") == true
                     }
                     return exposeSuspendType(type)
@@ -2050,6 +2030,18 @@ final class JVMClasspathIndex {
                 }
             }
         }
+        // Only an actual named accessor of an admitted metadata property is
+        // suppressed; an ordinary annotated function or a same-named method
+        // in another owner must remain callable. Avoid name-based JavaBeans
+        // aliases for the explicitly named physical getter.
+        func isExplicitlyNamedPropertyAccessor(_ method: JVMForeignMethod) -> Bool {
+            guard method.hasExplicitJvmNameAnnotation else { return false }
+            func matches(_ candidate: JVMForeignMethod?) -> Bool {
+                candidate?.owner == method.owner && candidate?.name == method.name
+                    && candidate?.descriptor == method.descriptor
+            }
+            return exposedKotlinProperties.values.contains { matches($0.getter) || matches($0.setter) }
+        }
         let instanceFields = info.fields.compactMap { field -> (JVMForeignField, JVMValueType)? in
             guard info.isRuntimeInstanceField(field), JVMPortableIdentifier.accepts(field.name),
                   let type = try? JVMDescriptor.parse("()" + field.descriptor).1, exposeSuspendType(type)
@@ -2087,7 +2079,8 @@ final class JVMClasspathIndex {
             source += "external " + functionDeclaration(method) + "\n"
         }
         let composeContent = info.name == Self.composeView ? composeContentMethod : nil
-        for method in own where !method.isConstructor && !method.isStatic && !isKotlinPropertyAccessor(method) {
+        for method in own where !method.isConstructor && !method.isStatic && !isKotlinPropertyAccessor(method)
+            && !isExplicitlyNamedPropertyAccessor(method) {
             if let composeContent, memberKey(method) == memberKey(composeContent) { continue }
             if inheritedKotlinGetters.contains(memberKey(method)) { continue }
             if let getter = exposedKotlinProperties[method.name]?.getter,
@@ -2162,7 +2155,7 @@ final class JVMClasspathIndex {
             source += "\n"
         }
         for getter in own where !getter.isConstructor && !getter.isStatic && getter.parameters.isEmpty {
-            guard let shape = propertyShape(getter) else { continue }
+            guard !isExplicitlyNamedPropertyAccessor(getter), let shape = propertyShape(getter) else { continue }
             let kotlinProperty = kotlinProperties.first { $0.getter == getter.name }
             let propertyName = shape.name
             guard JVMPortableIdentifier.accepts(propertyName),
@@ -3094,7 +3087,7 @@ final class JVMClasspathIndex {
         let receiver: String
         if let extensionType = function.receiver {
             let receiverType = type(extensionType)
-            receiver = (sourceTypeIsTopLevelFunction(receiverType) ? "(\(receiverType))" : receiverType) + "."
+            receiver = (extensionType.isRootFunctionType ? "(\(receiverType))" : receiverType) + "."
         } else { receiver = "" }
         let operatorModifier = function.isOperator ? "operator " : ""
         let infixModifier = function.isInfix ? "infix " : ""

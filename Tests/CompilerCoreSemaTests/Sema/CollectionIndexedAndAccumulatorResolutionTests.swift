@@ -143,7 +143,7 @@ struct CollectionIndexedHOFResolutionTests {
                 invalidRanges.append(range)
                 #expect(ctx.errorDiagnostics.contains { error in
                     ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0062"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
                 continue
             }
@@ -158,7 +158,7 @@ struct CollectionIndexedHOFResolutionTests {
         #expect(invalidRanges.count == 7)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
         #expect(names.sorted() == [
             "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
@@ -183,6 +183,7 @@ struct CollectionIndexedHOFResolutionTests {
     @Test func zipTransformPreservesFunctionValuesAndLexicalScalarOverloads() throws {
         let ctx = try semaContext(from: """
             package probe
+            class Pair<A, B>(val a: A, val b: B)
             fun List<Int>.zipWithNext(a: Int): String = "list:" + a
             fun Sequence<Int>.zipWithNext(a: Int): String = "seq:" + a
             fun Set<Int>.zipWithNext(a: Int): String = "set:" + a
@@ -192,23 +193,84 @@ struct CollectionIndexedHOFResolutionTests {
             fun l(xs:List<Int>): String = xs.zipWithNext(3)
             fun s(xs:Sequence<Int>): String = xs.zipWithNext(4)
             fun e(xs:Set<Int>): String = xs.zipWithNext(5)
-            """, includeStdlib: true)
+            fun pairList(xs: List<Int>): List<kotlin.Pair<Int,Int>> = xs.zipWithNext()
+            fun pairMutableList(xs: MutableList<Int>): List<kotlin.Pair<Int,Int>> = xs.zipWithNext()
+            fun pairSet(xs: Set<Int>): List<kotlin.Pair<Int,Int>> = xs.zipWithNext()
+            fun pairMutableSet(xs: MutableSet<Int>): List<kotlin.Pair<Int,Int>> = xs.zipWithNext()
+            fun pairCollection(xs: Collection<Int>): List<kotlin.Pair<Int,Int>> = xs.zipWithNext()
+            fun pairMutableCollection(xs: MutableCollection<Int>): List<kotlin.Pair<Int,Int>> = xs.zipWithNext()
+            fun pairSequence(xs: Sequence<Int>): Sequence<kotlin.Pair<Int,Int>> = xs.zipWithNext()
+            fun safePairList(xs: List<Int>?): List<kotlin.Pair<Int,Int>>? = xs?.zipWithNext()
+            fun safePairSequence(xs: Sequence<Int>?): Sequence<kotlin.Pair<Int,Int>>? = xs?.zipWithNext()
+            fun nullablePair(xs: List<Int?>): List<kotlin.Pair<Int?,Int?>> = xs.zipWithNext()
+            fun explicitPair(xs: Sequence<Int>): Sequence<kotlin.Pair<Int,Int>> = xs.zipWithNext<Int>()
+            fun wrongPair(xs: List<Int>): List<Pair<Int,Int>> = xs.zipWithNext()
+            fun localPair(xs: List<Int>): String {
+                fun List<Int>.zipWithNext(): String = "own"
+                return xs.zipWithNext()
+            }
+            """, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
-            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
-            return ctx.interner.resolve(name) == "zipWithNext"
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "zipWithNext"
+            default:
+                return false
+            }
         }
         var names: [String] = []
+        var pairNames: [String] = []
+        var lexicalPairs = 0
         for call in calls {
             let binding = try #require(sema.bindings.callBinding(for: call))
             let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
-            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            let target = callee.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            if !signature.parameterTypes.isEmpty {
+                names.append(target)
+                continue
+            }
+            let result = try #require(sema.bindings.exprType(for: call))
+            if callee.flags.contains(.localFunction) {
+                #expect(result == sema.types.stringType)
+                lexicalPairs += 1
+                continue
+            }
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping.isEmpty)
+            let element = try #require(binding.substitutedTypeArguments.first)
+            #expect(element == sema.types.intType || element == sema.types.makeNullable(sema.types.intType))
+            let isSafe = if case .safeMemberCall = ast.arena.expr(call) { true } else { false }
+            let parameter = try #require(signature.typeParameterSymbols.first)
+            let variable = TypeVarID(rawValue: 0)
+            let declaredResult = sema.types.substituteTypeParameters(
+                in: signature.returnType,
+                substitution: [variable: element],
+                typeVarBySymbol: [parameter: variable]
+            )
+            #expect(result == (isSafe ? sema.types.makeNullable(declaredResult) : declaredResult))
+            guard case let .classType(outer) = sema.types.kind(of: sema.types.makeNonNullable(result)),
+                  case let .invariant(pair)? = outer.args.first,
+                  case let .classType(pairType) = sema.types.kind(of: pair)
+            else {
+                Issue.record("Expected the declared nested Pair result, got \(sema.types.renderType(result))")
+                continue
+            }
+            #expect(sema.symbols.symbol(pairType.classSymbol)?.fqName.map(ctx.interner.resolve) == ["kotlin", "Pair"])
+            #expect(pairType.args == [.invariant(element), .invariant(element)])
+            pairNames.append(target)
         }
         #expect(names.sorted() == [
             "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
             "kotlin.sequences.zipWithNext", "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
         ])
+        #expect(pairNames.filter { $0 == "kotlin.collections.zipWithNext" }.count == 9)
+        #expect(pairNames.filter { $0 == "kotlin.sequences.zipWithNext" }.count == 3)
+        #expect(lexicalPairs == 1)
+        #expect(ctx.errorDiagnostics.count == 1)
     }
 
     @Test(arguments: [

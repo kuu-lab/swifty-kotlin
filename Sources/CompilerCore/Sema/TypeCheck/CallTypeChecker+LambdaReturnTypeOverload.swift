@@ -913,6 +913,7 @@ extension CallTypeChecker {
         blockedLambdaRefinement: Bool,
         hasUnresolvableImplicitLambdaParameter: Bool,
         respectCallableScopeTiers: Bool = false,
+        primitiveDispatchReceiverAnchor: SymbolID? = nil,
         ctx: TypeInferenceContext
     ) -> ResolvedCall {
         let resolved = resolveCallRespectingLambdaReturnTypeImpl(
@@ -934,6 +935,7 @@ extension CallTypeChecker {
             blockedLambdaRefinement: blockedLambdaRefinement,
             hasUnresolvableImplicitLambdaParameter: hasUnresolvableImplicitLambdaParameter,
             respectCallableScopeTiers: respectCallableScopeTiers,
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
             ctx: ctx
         )
         discardRescuedNestedCallArgumentDiagnostics(resolved: resolved, args: args, ctx: ctx)
@@ -959,6 +961,7 @@ extension CallTypeChecker {
         additionalDispatchReceiverTypes: [TypeID] = [],
         additionalBoundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
         preparedArgs: [CallArg]? = nil,
+        primitiveDispatchReceiverAnchor: SymbolID? = nil,
         ctx: TypeInferenceContext
     ) -> CallExpr {
         let resolvedArgs = preparedArgs ?? zip(args, argTypes).map { argument, type in
@@ -986,7 +989,8 @@ extension CallTypeChecker {
             ),
             typeAliasConstructor: typeAliasConstructor,
             elvisLhsExpectedTypeHint: ctx.isElvisBranchExpectedTypeHint,
-            elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint
+            elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint,
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor
         )
     }
 
@@ -1009,6 +1013,7 @@ extension CallTypeChecker {
         blockedLambdaRefinement: Bool,
         hasUnresolvableImplicitLambdaParameter: Bool,
         respectCallableScopeTiers: Bool = false,
+        primitiveDispatchReceiverAnchor: SymbolID? = nil,
         ctx: TypeInferenceContext
     ) -> ResolvedCall {
         let resolvedArgs = zip(args, argTypes).map { argument, type in
@@ -1027,7 +1032,9 @@ extension CallTypeChecker {
                 bindsObjectDispatchReceiver: bindsObjectDispatchReceiver,
                 additionalDispatchReceiverTypes: additionalDispatchReceiverTypes,
                 additionalBoundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates,
-                preparedArgs: resolvedArgs, ctx: ctx
+                preparedArgs: resolvedArgs,
+                primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
+                ctx: ctx
             )
         }
 

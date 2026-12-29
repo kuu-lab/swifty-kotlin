@@ -39,6 +39,31 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // Canonical Sequence numeric aggregates already have monomorphic
+            // declarations. Ordinary applicability owns the return type and
+            // selection for both zero-argument and unusual-arity calls.
+            if (calleeName == knownNames.sum || calleeName == knownNames.average),
+               isSequenceReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(
+                   sema.types.makeNonNullable(receiverType), sema: sema
+               ),
+               owner.fqName == knownNames.kotlinSequenceFQName,
+               receiver.args.count == 1,
+               sema.symbols.lookupAll(
+                   fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
+               ).contains(where: {
+                   guard sema.symbols.isSourceBackedSymbol($0), !sema.symbols.isSyntheticStubSymbol($0),
+                         let signature = sema.symbols.functionSignature(for: $0),
+                         signature.parameterTypes.isEmpty,
+                         let declaredReceiver = signature.receiverType
+                   else { return false }
+                   return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
+                       == knownNames.kotlinSequenceFQName
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 // A known nonnumeric List element type cannot use the legacy
                 // numeric result assumption. Let actual declarations reject
@@ -141,28 +166,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                        interner.intern("kotlin"), interner.intern("collections"), calleeName,
                    ]).contains(where: {
                        sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
-                   })
-                {
-                    didReturnNil = true
-                    return nil
-                }
-                if (calleeName == knownNames.sum || calleeName == knownNames.average),
-                   isSequenceReceiver,
-                   let (receiver, owner) = resolveClassTypeSymbol(
-                       sema.types.makeNonNullable(receiverType), sema: sema
-                   ),
-                   owner.fqName == knownNames.kotlinSequenceFQName,
-                   receiver.args.count == 1,
-                   sema.symbols.lookupAll(
-                       fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
-                   ).contains(where: {
-                       guard sema.symbols.isSourceBackedSymbol($0), !sema.symbols.isSyntheticStubSymbol($0),
-                             let signature = sema.symbols.functionSignature(for: $0),
-                             signature.parameterTypes.isEmpty,
-                             let declaredReceiver = signature.receiverType
-                       else { return false }
-                       return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
-                           == knownNames.kotlinSequenceFQName
                    })
                 {
                     didReturnNil = true

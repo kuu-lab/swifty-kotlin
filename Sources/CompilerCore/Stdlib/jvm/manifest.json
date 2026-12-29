@@ -441,7 +441,15 @@
       "path": "declarations/JavaCollections.kt",
       "virtualPath": "<kswiftk-jvm>/javaCollections.kt",
       "excludeFromStdlibBuild": false,
-      "onlyForStdlibBuild": true
+      "onlyForStdlibBuild": true,
+      "jdkNominalBindings": [
+        "java/util/AbstractCollection",
+        "java/util/AbstractSet",
+        "java/util/AbstractList",
+        "java/util/AbstractMap",
+        "java/util/ListIterator",
+        "java/util/RandomAccess"
+      ]
     },
     {
       "path": "declarations/DeepRecursive.kt",
@@ -2488,7 +2496,8 @@
     {
       "path": "declarations/JavaArrayList.kt",
       "virtualPath": "<kswiftk-jvm>/javaArrayList.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": false,
+      "jdkNominalBindings": ["java/util/ArrayList"]
     },
     {
       "path": "kotlin/collections/ArrayFolds.kt",
