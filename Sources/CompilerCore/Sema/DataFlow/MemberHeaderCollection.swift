@@ -213,7 +213,23 @@ extension DataFlowSemaPhase {
                 expectedVisibility: visibility(from: funDecl.modifiers),
                 sourceFileID: sourceFileID,
                 sourceManager: sourceManager,
-                symbols: symbols
+                symbols: symbols,
+                exactLinkedShape: {
+                    guard sourceManager.hasBundledDeclarationAuthority(for: sourceFileID),
+                          let shape = BundledLinkedConcreteMemberSignature(declaration: declID, ownerFQName: ownerFQName, ast: ast)
+                    else { return nil }
+                    func resolve(_ ref: TypeRefID?) -> TypeID? {
+                        resolveTypeRef(ref, ast: ast, symbols: symbols, types: types,
+                            interner: interner, sourceManager: sourceManager,
+                            localTypeParameters: classLocalTypeParameters, relativeOwnerFQName: ownerFQName,
+                            currentPackageFQName: sourcePackageFQName, imports: sourceImports)
+                    }
+                    let parameters = funDecl.valueParams.compactMap { resolve($0.type) }
+                    guard parameters.count == shape.parameters.count,
+                          !parameters.contains(types.errorType), let result = resolve(funDecl.returnType),
+                          result != types.errorType else { return nil }
+                    return (shape.link, parameters, result, shape.parameters.map(\.name))
+                }
             ) {
                 memberSymbol = existingSyntheticFunction
                 symbols.removeFlags(.synthetic, for: memberSymbol)
@@ -1693,26 +1709,35 @@ extension DataFlowSemaPhase {
         expectedVisibility: Visibility,
         sourceFileID: FileID,
         sourceManager: SourceManager,
-        symbols: SymbolTable
+        symbols: SymbolTable,
+        exactLinkedShape: () -> (link: String, parameters: [TypeID], result: TypeID, names: [InternedString])?
     ) -> SymbolID? {
-        let isBundledSource = sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true
-        guard isBundledSource else {
-            return nil
-        }
-
-        return symbols.lookupAll(fqName: fqName).first { symbolID in
+        guard sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true else { return nil }
+        let siblings = symbols.lookupAll(fqName: fqName).filter { symbolID in
             guard let symbol = symbols.symbol(symbolID),
-                  symbol.kind == .function,
-                  symbol.flags.contains(.synthetic),
-                  symbol.visibility == expectedVisibility,
+                  symbol.kind == .function, symbol.visibility == expectedVisibility,
                   symbols.parentSymbol(for: symbolID) == ownerSymbol,
-                  let signature = symbols.functionSignature(for: symbolID),
-                  signature.parameterTypes.count == valueParamCount
-            else {
-                return false
-            }
-            return true
+                  let signature = symbols.functionSignature(for: symbolID)
+            else { return false }
+            return signature.parameterTypes.count == valueParamCount
         }
+        let placeholders = siblings.filter { symbols.symbol($0)?.flags.contains(.synthetic) == true }
+        // A same-arity sibling may already have been claimed by a prior source
+        // declaration. Count the complete family, not just remaining stubs.
+        guard siblings.count > 1, !placeholders.isEmpty, let exact = exactLinkedShape() else {
+            return placeholders.first
+        }
+        let matches = placeholders.filter { id in
+            guard let signature = symbols.functionSignature(for: id) else { return false }
+            return symbols.externalLinkName(for: id) == exact.link
+                && signature.parameterTypes == exact.parameters && signature.returnType == exact.result
+                && signature.typeParameterSymbols.isEmpty && signature.contextReceiverTypes.isEmpty
+                && signature.contextParameterTypes.isEmpty && !signature.isSuspend
+                && !signature.valueParameterHasDefaultValues.contains(true)
+                && !signature.valueParameterIsVararg.contains(true)
+                && signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name } == exact.names
+        }
+        return matches.count == 1 ? matches.first : nil
     }
 
     private func reusableSyntheticMemberPropertySymbol(

@@ -379,3 +379,64 @@ struct ReaderSourceOwnershipTests {
         }
     }
 }
+
+@Suite
+struct LinkedStreamPlaceholderReuseTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func sourceClaimsExactOverloadWithoutMovingABIPlaceholders(profile: StdlibProfile) throws {
+        let listDeclaration = """
+        @kotlin.internal.KsSymbolName("__kk_input_stream_read_bytes")
+        public open external fun read(buffer: kotlin.collections.List<out kotlin.Int>): kotlin.Int
+        """
+        let byteDeclaration = """
+        @kotlin.internal.KsSymbolName("__kk_input_stream_read_bytes")
+        public open external fun read(buffer: kotlin.ByteArray): kotlin.Int
+        """
+        let userPath = "read-overloads.kt", sourcePath = "__bundled_native/InputStream.kt"
+        var baselineWire: String?
+        for declarations in [[], [byteDeclaration], [listDeclaration], [byteDeclaration, listDeclaration], [listDeclaration, byteDeclaration]] {
+            let manager = SourceManager()
+            _ = manager.addFile(path: userPath, contents: Data("""
+            import java.io.InputStream
+            fun throughBase(input: InputStream, list: List<Int>, array: ByteArray): Int = input.read(list) + input.read(array)
+            """.utf8))
+            if !declarations.isEmpty {
+                let source = "package java.io\npublic abstract class InputStream protected constructor() : Closeable {\n" + declarations.joined(separator: "\n") + "\n}"
+                _ = manager.addFile(path: sourcePath, contents: Data(source.utf8), origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(options: CompilerOptions(moduleName: "LinkedStreamPlaceholderReuse", inputs: [userPath],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(), includeStdlib: false,
+                allowDefaultStdlibLibrary: false, stdlibProfile: profile), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(declarations): \(ctx.diagnostics.diagnostics)")
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.InputStream") })
+            let sema = try #require(ctx.sema), symbols = sema.symbols
+            let fq = ["java", "io", "InputStream"].map(ctx.interner.intern)
+            let owner = try #require(symbols.lookupNominal(fqName: fq)), layout = try #require(symbols.nominalLayout(for: owner))
+            let reads = symbols.lookupAll(fqName: fq + [ctx.interner.intern("read")]).filter { symbols.functionSignature(for: $0)?.parameterTypes.count == 1 }
+            #expect(reads.count == 2)
+            let list = try #require(reads.first { id in
+                guard let signature = symbols.functionSignature(for: id), case let .classType(type) = sema.types.kind(of: signature.parameterTypes[0]) else { return false }
+                return type.args == [.out(sema.types.intType)]
+            })
+            let bytes = try #require(reads.first { $0 != list })
+            for (symbol, declaration, slot) in [(list, listDeclaration, 4), (bytes, byteDeclaration, 5)] {
+                #expect(layout.vtableSlots[symbol] == slot)
+                #expect(symbols.externalLinkName(for: symbol) == "__kk_input_stream_read_bytes")
+                #expect(symbols.symbol(symbol)?.declSite.map { manager.path(of: $0.start.file) } == (declarations.contains(declaration) ? sourcePath : nil))
+            }
+            let wire = MetadataEncoder().serializeVTableSlots(layout.vtableSlots, symbols: symbols, interner: ctx.interner, mangler: NameMangler(), types: sema.types)
+            if let baselineWire { #expect(wire == baselineWire) } else { baselineWire = wire }
+            let kir = try #require(ctx.kir)
+            let function = try #require(kir.arena.declarations.compactMap { entry -> KIRFunction? in
+                guard case let .function(function) = entry, ctx.interner.resolve(function.name) == "throughBase" else { return nil }
+                return function
+            }.first)
+            let slots = function.body.compactMap { instruction -> Int? in
+                guard case let .virtualCall(_, _, _, _, _, _, _, .vtable(slot)) = instruction else { return nil }
+                return slot
+            }
+            #expect(slots == [4, 5])
+        }
+    }
+}

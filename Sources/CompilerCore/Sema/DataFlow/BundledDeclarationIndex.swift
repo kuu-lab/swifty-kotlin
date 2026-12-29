@@ -408,7 +408,8 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             guard contains(key) else { continue }
-            if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager) {
+            if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager)
+                || isDistinctAuthoredLinkedMemberOverload(symbol, key: key, symbols: symbols, sourceManager: sourceManager) {
                 continue
             }
             if Self.isCompilerDefinedPrimitiveMemberWithBundledExtension(
@@ -742,6 +743,42 @@ package struct BundledDeclarationIndex: Sendable {
     // A partial bundled interface can own one concrete overload while an older
     // library/bare fallback supplies another. Name and arity alone cannot make
     // these two distinct signatures duplicates, even when they share an ABI.
+    private func isDistinctAuthoredLinkedMemberOverload(
+        _ symbol: SemanticSymbol, key: BundledMemberKey, symbols: SymbolTable, sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.declSite == nil,
+              let owner = symbols.parentSymbol(for: symbol.id), symbols.symbol(owner)?.kind == .class,
+              let fallback = symbols.functionSignature(for: symbol.id),
+              fallback.typeParameterSymbols.isEmpty, fallback.contextReceiverTypes.isEmpty,
+              fallback.contextParameterTypes.isEmpty, !fallback.isSuspend,
+              !fallback.valueParameterHasDefaultValues.contains(true), !fallback.valueParameterIsVararg.contains(true),
+              let fallbackLink = symbols.externalLinkName(for: symbol.id), !fallbackLink.isEmpty
+        else { return false }
+        let ordinary = symbols.lookupAll(fqName: symbol.fqName).filter { id in
+            guard id != symbol.id, let declaration = symbols.symbol(id), declaration.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id), symbols.parentSymbol(for: id) == owner,
+                  let signature = symbols.functionSignature(for: id)
+            else { return false }
+            return signature.parameterTypes.count == key.arity
+        }
+        return !ordinary.isEmpty && ordinary.allSatisfy { id in
+            guard let declaration = symbols.symbol(id), let source = declaration.declSite?.start.file,
+                  sourceManager?.hasBundledDeclarationAuthority(for: source) == true,
+                  let signature = symbols.functionSignature(for: id), let link = symbols.externalLinkName(for: id), !link.isEmpty,
+                  !declaration.flags.contains(.memberExtension), signature.receiverType == fallback.receiverType,
+                  signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+                  signature.contextParameterTypes.isEmpty, !signature.isSuspend,
+                  !signature.valueParameterHasDefaultValues.contains(true), !signature.valueParameterIsVararg.contains(true),
+                  signature.parameterTypes != fallback.parameterTypes
+            else { return false }
+            let names = signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }
+            return linkedConcreteMembers.contains { shape, count in
+                count == 1 && shape.ownerFQName == key.ownerFQName && shape.name == key.name
+                    && shape.parameters.map(\.name) == names && shape.link == link
+            }
+        }
+    }
+
     private static func isDistinctLinkedInterfaceOverload(
         _ symbol: SemanticSymbol,
         symbols: SymbolTable,
