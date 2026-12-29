@@ -812,8 +812,7 @@ final class JVMClasspathIndex {
             guard function.parameters.count + function.leadingParameterCount
                 + (function.isSuspend ? 1 : 0) == method.parameters.count
             else { return false }
-            if function.receiver?.contains("->") == true || function.result.contains("->")
-                || function.parameters.contains(where: { $0.sourceType.contains("->") }) { return true }
+            if function.containsFunctionTypes { return true }
             return method.parameters.allSatisfy(exposeSuspendType) && exposeSuspendType(method.result)
         }
         if let suspend = method.kotlinSuspendFunction {
@@ -1035,7 +1034,7 @@ final class JVMClasspathIndex {
         if let collection = child.kotlinReadOnlyCollectionSupertypes[name] { return collection }
         if name == "java/lang/Comparable", let comparable = child.kotlinComparableSupertype { return comparable }
         if let parent = classes[name],
-           parent.methods.contains(where: { $0.kotlinFunction?.result.contains("->") == true })
+           parent.methods.contains(where: { $0.kotlinFunction?.resultContainsFunctionType == true })
                || inheritsKotlinProperties(name),
            let arguments = child.kotlinParameterizedSupertypes[name],
            let base = kotlinSupertypeName(name) {
@@ -2100,7 +2099,7 @@ final class JVMClasspathIndex {
                method.result.referenceName == "java/util/Iterator", inherited.contains(.iterable) {
                 overrides = true
             }
-            if !overrides, method.kotlinFunction?.result.contains("->") == true,
+            if !overrides, method.kotlinFunction?.resultContainsFunctionType == true,
                !info.kotlinParameterizedSupertypes.isEmpty {
                 // A generic callback override can have a specialized JVM
                 // descriptor. Its bridge still matches the erased parent.

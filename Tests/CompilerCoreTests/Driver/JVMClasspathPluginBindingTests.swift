@@ -52,6 +52,7 @@ struct JVMClasspathPluginBindingTests {
             "androidx/compose/runtime/Composable", "kotlin/ContextFunctionTypeParams",
             "kotlin/ExtensionFunctionType", "kotlin/coroutines/Continuation",
             "kotlin/Any", "kotlin/SuspendFunction1", "kotlin/Array", "fixture/Box",
+            "fixture/Arrow->", "getProbe", "()Lfixture/Box;",
         ]
         func named(_ name: Int, _ arguments: [[UInt8]] = []) -> [UInt8] {
             field(6, name) + arguments.flatMap { message(2, message(2, $0)) }
@@ -70,23 +71,24 @@ struct JVMClasspathPluginBindingTests {
         let nullableContext = Shape(isNullable: true, isComposable: false, contextParameterCount: 1)
         let plain = named(3, [unit])
         let contextType = named(4, [int, unit]) + context
-        let cases: [(type: [UInt8], shape: Shape?, text: String, flags: Int, inline: Bool, vararg: Bool)] = [
-            (plain, ordinary, "() -> kotlin.Unit", 0, true, false),
-            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, false),
-            (plain + compose + field(3, 1), nullableCompose, "(" + annotation + "() -> kotlin.Unit)?", 0, true, false),
-            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, true, false),
-            (contextType + field(3, 1), nullableContext, "(context(kotlin.Int) () -> kotlin.Unit)?", 0, true, false),
-            (contextType + compose, both, annotation + "context(kotlin.Int) () -> kotlin.Unit", 0, true, false),
-            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 4, true, false),
-            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 8, true, false),
-            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, false, false),
-            (loweredSuspend, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false),
-            (named(13, [int, unit]) + context, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false),
+        let cases: [(type: [UInt8], shape: Shape?, text: String, flags: Int, inline: Bool, vararg: Bool, containsFunction: Bool)] = [
+            (plain, ordinary, "() -> kotlin.Unit", 0, true, false, true),
+            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, false, true),
+            (plain + compose + field(3, 1), nullableCompose, "(" + annotation + "() -> kotlin.Unit)?", 0, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, true, false, true),
+            (contextType + field(3, 1), nullableContext, "(context(kotlin.Int) () -> kotlin.Unit)?", 0, true, false, true),
+            (contextType + compose, both, annotation + "context(kotlin.Int) () -> kotlin.Unit", 0, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 4, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 8, true, false, true),
+            (contextType, contextual, "context(kotlin.Int) () -> kotlin.Unit", 0, false, false, true),
+            (loweredSuspend, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false, true),
+            (named(13, [int, unit]) + context, contextual, "context(kotlin.Int) suspend () -> kotlin.Unit", 0, true, false, true),
             (named(5, [int, string, unit]) + context + extensionType, contextual,
-             "context(kotlin.Int) kotlin.String.() -> kotlin.Unit", 0, true, false),
-            (named(15, [plain + compose]), nil, "fixture.Box<" + annotation + "() -> kotlin.Unit>", 0, true, false),
-            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, true),
-            (string, nil, "kotlin.String", 0, true, false),
+             "context(kotlin.Int) kotlin.String.() -> kotlin.Unit", 0, true, false, true),
+            (named(15, [plain + compose]), nil, "fixture.Box<" + annotation + "() -> kotlin.Unit>", 0, true, false, true),
+            (plain + compose, composable, annotation + "() -> kotlin.Unit", 0, true, true, true),
+            (string, nil, "kotlin.String", 0, true, false, false),
+            (named(16), nil, "fixture.Arrow->", 0, true, false, false),
         ]
         let nameTable = message(1, field(1, names.count))
         for test in cases {
@@ -108,11 +110,59 @@ struct JVMClasspathPluginBindingTests {
             #expect(parameterInfo.sourceType == test.text)
             #expect(parameterInfo.callbackShape == test.shape)
             #expect(parameterInfo.isVararg == test.vararg)
+            #expect(parameterInfo.containsFunctionType == test.containsFunction)
+            #expect(info.containsFunctionTypes == test.containsFunction)
             // These are the former rendering-based decisions, verified only
             // for genuinely decoded metadata, not used in production.
             #expect(info.composableParameters == (test.text.hasPrefix(annotation) ? [0] : []))
             #expect(info.hasInlineContextCallback == (test.inline && test.flags == 0 && test.text.hasPrefix("context(")))
         }
+
+        // A non-final class member without other retention criteria should
+        // retain genuine function containment anywhere in the parsed type.
+        // A nominal metadata name containing the source arrow is not a type.
+        let nested = named(15, [named(15, [plain + field(3, 1)])])
+        let namedArrow = named(16)
+        func member(result: [UInt8], receiver: [UInt8]? = nil, parameter: [UInt8]) throws -> JVMKotlinFunction? {
+            let fn = field(2, 0) + field(9, 16) + message(3, result)
+                + (receiver.map { message(5, $0) } ?? [])
+                + message(6, field(2, 1) + message(3, parameter))
+            let bytes = varint(nameTable.count) + nameTable + message(9, fn)
+            var payload = JVMKotlinMetadataPayload()
+            payload.kind = 1
+            payload.version = [2, 4]
+            payload.data1 = [String(decoding: [0] + bytes.map(UInt16.init), as: UTF16.self)]
+            payload.data2 = names
+            let table = try #require(try payload.functionTable(byteLimit: bytes.count))
+            return try payload.functions(in: table).first
+        }
+        let nestedResult = try #require(try member(result: nested, parameter: string))
+        #expect(nestedResult.resultContainsFunctionType && nestedResult.containsFunctionTypes)
+        #expect(nestedResult.result == "fixture.Box<fixture.Box<(() -> kotlin.Unit)?>>")
+        let nestedReceiver = try #require(try member(result: unit, receiver: nested, parameter: string))
+        #expect(nestedReceiver.receiverContainsFunctionType && nestedReceiver.containsFunctionTypes)
+        let nestedParameter = try #require(try member(result: unit, parameter: nested))
+        #expect(nestedParameter.parameters.first?.containsFunctionType == true)
+        #expect(nestedParameter.parameters.first?.callbackShape == nil)
+        #expect(try member(result: namedArrow, parameter: string) == nil)
+        #expect(try member(result: unit, parameter: namedArrow) == nil)
+
+        // Preserve the broad receiver rejection for nested callbacks; an
+        // ordinary nominal spelling must not accidentally trigger the gate.
+        func property(receiver: [UInt8]) throws -> [JVMKotlinTopLevelProperty] {
+            let getter = message(3, field(1, 17) + field(2, 18))
+            let value = field(2, 0) + message(5, receiver) + message(3, named(15)) + message(100, getter)
+            let bytes = varint(nameTable.count) + nameTable + message(4, value)
+            var payload = JVMKotlinMetadataPayload()
+            payload.kind = 2
+            payload.version = [2, 4]
+            payload.data1 = [String(decoding: [0] + bytes.map(UInt16.init), as: UTF16.self)]
+            payload.data2 = names
+            return try payload.topLevelProperties(byteLimit: bytes.count)
+        }
+        #expect(try property(receiver: nested).isEmpty)
+        #expect(try property(receiver: string).first?.receiver == "kotlin.String")
+        #expect(try property(receiver: namedArrow).first?.receiver == "fixture.Arrow->")
 
         // Text alone cannot authorize ABI lowering, even when it looks like a
         // rendered annotated/context function.
@@ -122,6 +172,7 @@ struct JVMClasspathPluginBindingTests {
             typeParameters: [], contextParameters: [], receiver: nil, isSuspend: false, isInline: true)
         #expect(fake.composableParameters.isEmpty)
         #expect(!fake.hasInlineContextCallback)
+        #expect(!fake.containsFunctionTypes)
     }
 
     @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {
