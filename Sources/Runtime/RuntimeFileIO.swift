@@ -1023,7 +1023,6 @@ private func runtimeStringByteInputStream(_ source: String) -> Int {
 @_cdecl("__kk_input_stream_read")
 public func __kk_input_stream_read(_ streamRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
-        if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) { return try buffered.readCheckedByte() }
         if let callback = runtimeKotlinInputStream(from: streamRaw) { return callback.read(outThrown) }
         if let sequence = runtimeSequenceInputStreamBox(from: streamRaw) { return sequence.readByte(outThrown) }
         guard let stream = runtimeInputStreamBox(from: streamRaw) else {
@@ -1045,7 +1044,6 @@ func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
 @_cdecl("__kk_input_stream_skip")
 public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
-        if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) { return try buffered.skipChecked(countRaw) }
         if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil {
             var skipped = 0
             while skipped < max(0, countRaw) {

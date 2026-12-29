@@ -33,6 +33,13 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         return try work()
     }
 
+    private func checkedCall(_ work: (UnsafeMutablePointer<Int>) -> Int) throws -> Int {
+        var thrown = 0
+        let result = work(&thrown)
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        return result
+    }
+
     private func open() throws -> (Int, RuntimeArrayBox) {
         guard let upstreamRaw, let scratch else {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed"))
@@ -72,10 +79,8 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
         let (_, buffer) = try open()
         end = position
-        var thrown = 0
         let requested = buffer.count - position
-        let read = __kk_input_stream_read_range(upstream, scratchRaw, position, requested, &thrown)
-        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        let read = try checkedCall { __kk_input_stream_read_range(upstream, scratchRaw, position, requested, $0) }
         _ = try open()
         if read > requested {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Invalid input stream read count"))
@@ -94,10 +99,10 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
     }
 
     private func recordingFailure(_ fallback: Int, _ work: () throws -> Int) -> Int {
-        pending = 0
-        do { return try work() }
-        catch let error as RuntimeThrownHandle { pending = error.handle; return fallback }
-        catch { pending = runtimeAllocateIOException(message: error.localizedDescription); return fallback }
+        var thrown = 0
+        let result = runtimeThrowingBridge(&thrown, defaultOnFailure: fallback, work)
+        pending = thrown
+        return result
     }
 
     override func readByte() -> Int { recordingFailure(-1, readCheckedByte) }
@@ -120,9 +125,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
                 let (upstream, buffer) = try open()
                 let remaining = count - copied
                 if position >= end, remaining >= buffer.count, markPosition == nil, array != nil {
-                    var thrown = 0
-                    let read = __kk_input_stream_read_range(upstream, raw, offset + copied, remaining, &thrown)
-                    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+                    let read = try checkedCall { __kk_input_stream_read_range(upstream, raw, offset + copied, remaining, $0) }
                     if read > remaining {
                         throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Invalid input stream read count"))
                     }
@@ -141,9 +144,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
                     copied += amount
                 }
                 if copied < count {
-                    var thrown = 0
-                    let downstreamAvailable = __kk_input_stream_available_throwing(upstream, &thrown)
-                    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+                    let downstreamAvailable = try checkedCall { __kk_input_stream_available_throwing(upstream, $0) }
                     if downstreamAvailable <= 0 { break }
                 }
             }
@@ -154,9 +155,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
     func availableChecked() throws -> Int {
         try synchronized {
             let (upstream, _) = try open()
-            var thrown = 0
-            let available = __kk_input_stream_available_throwing(upstream, &thrown)
-            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            let available = try checkedCall { __kk_input_stream_available_throwing(upstream, $0) }
             return min(Int(Int32.max) - (end - position), max(0, available)) + end - position
         }
     }
@@ -169,10 +168,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
             if requested <= 0 { return 0 }
             if position >= end {
                 if markPosition == nil {
-                    var thrown = 0
-                    let skipped = __kk_input_stream_skip(upstream, requested, &thrown)
-                    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-                    return skipped
+                    return try checkedCall { __kk_input_stream_skip(upstream, requested, $0) }
                 }
                 try refill()
             }
@@ -182,7 +178,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
     }
 
-    override func skip(_ count: Int) -> Int { recordingFailure(0) { try skipChecked(count) } }
+    override func skip(_ count: Int) -> Int { recordingFailure(-1) { try skipChecked(count) } }
 
     func mark(readLimit: Int) {
         synchronized {
@@ -228,9 +224,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
             position = 0
             end = 0
             markPosition = nil
-            var thrown = 0
-            _ = __kk_input_stream_close_throwing(upstreamRaw, &thrown)
-            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            _ = try checkedCall { __kk_input_stream_close_throwing(upstreamRaw, $0) }
         }
     }
 
