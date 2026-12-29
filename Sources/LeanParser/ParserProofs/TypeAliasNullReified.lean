@@ -764,8 +764,8 @@ def planArgument (facts : ArgumentFacts) (carriesComponent : Bool) : ArgumentPla
     else .argument
   ⟨token, component⟩
 
-def plan (runtimeBridge legacyABI : Bool) (arguments : Array ArgumentFacts) : Array ArgumentPlan :=
-  arguments.map fun facts => planArgument facts (!runtimeBridge && !legacyABI)
+def plan (runtimeBridge : Bool) (arguments : Array ArgumentFacts) : Array ArgumentPlan :=
+  arguments.map fun facts => planArgument facts (!runtimeBridge)
 
 theorem nullable_reified_parameter_forwards_nullable_token :
     planArgument ⟨.typeParameter, true, true⟩ true =
@@ -787,13 +787,8 @@ theorem concrete_argument_keeps_its_component :
       ⟨.encodeArgument, .argument⟩ := by
   decide
 
-theorem legacy_abi_omits_component :
-    plan false true #[⟨.typeParameter, true, false⟩] =
-      #[⟨.forwardParameter, .omit⟩] := by
-  decide +kernel
-
 theorem runtime_bridge_omits_component :
-    plan true false #[⟨.typeParameter, true, false⟩] =
+    plan true #[⟨.typeParameter, true, false⟩] =
       #[⟨.forwardParameter, .omit⟩] := by
   decide +kernel
 
