@@ -439,7 +439,7 @@ struct ContractCallSiteEffectsTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 1, "moduleName": "Contracts", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "Contracts", "metadata": "metadata.bin"}
         """
         var record = MetadataRecord(
             kind: .function, mangledName: "_KK_present", fqName: "test.present", arity: 1,
@@ -469,7 +469,7 @@ struct ContractCallSiteEffectsTests {
             #expect(record.contractImplicationEffects.first?.targetTypeSignature != nil)
         }
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try MetadataEncoder().serialize([record]).write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed([record]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "import test.present\nfun probe(x: \(isType ? "Any?" : "String?")) { if (present(x)) println(x.length) }") { path in
             let ctx = makeCompilationContext(inputs: [path], searchPaths: [libDir.path], includeStdlib: true)
             try runSema(ctx)
@@ -484,7 +484,7 @@ struct ContractCallSiteEffectsTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 1, "moduleName": "ReceiverContracts", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "ReceiverContracts", "metadata": "metadata.bin"}
         """
         let record = MetadataRecord(
             kind: .function, fqName: "test.isString", arity: 0,
@@ -495,8 +495,8 @@ struct ContractCallSiteEffectsTests {
             )]
         )
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try MetadataEncoder().serialize([record]).write(
-            to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8
+        try MetadataEncoder().serializeCompactIndexed([record]).write(
+            to: libDir.appendingPathComponent("metadata.bin"), options: .atomic
         )
         try withTemporaryFiles(contents: [
             "import test.isString\nfun probe(x: Any?) { if (x.isString()) println(x.length) }",
