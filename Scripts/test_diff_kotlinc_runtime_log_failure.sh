@@ -89,17 +89,11 @@ for lane in native jvm node wasmtime; do
     esac
     printf '%s\n// DIFF_EXPECT_EXIT: 1\nfun main() {}\n' "$marker" > "$repo/probe.kt"
     for stage in both reference candidate none; do
-        if [[ ${1:-} == old-witness && "$stage" != both ]]; then continue; fi
         export FAIL_SETUP="$stage"
         : > "$TRACE"
         rc=0
         run > "$repo/out" 2> "$repo/err" || rc=$?
-        if [[ ${1:-} == old-witness ]]; then
-            [[ "$rc" == 0 ]]
-            grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-            [[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
-            echo "Old false PASS: $lane; neither runtime executed"
-        elif [[ "$stage" == none ]]; then
+        if [[ "$stage" == none ]]; then
             [[ "$rc" == 0 ]]
             grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
             [[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]
