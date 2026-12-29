@@ -81,7 +81,7 @@ struct JavaThreadLocalTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try """
-        { "formatVersion": 2, "moduleName": "UserThreadLocal", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "UserThreadLocal", "metadata": "metadata.bin" }
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = [
             MetadataRecord(kind: .class, mangledName: "_", fqName: "java.lang.ThreadLocal"),
