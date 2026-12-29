@@ -91,12 +91,12 @@ struct ComparatorNamedArgumentResolutionTests {
     }
 
     @Test(arguments: [
-        ("thenBy", "fun probe(c: Comparator<Int>, wrong: (String) -> Int) = c.thenBy(wrong)"),
-        ("thenByDescending", "fun probe(c: Comparator<Int>, wrong: (String) -> Int) = c.thenByDescending(wrong)"),
-        ("thenComparator", "fun probe(c: Comparator<Int>, wrong: (String, String) -> Int) = c.thenComparator(wrong)"),
-        ("thenDescending", "fun probe(c: Comparator<Int>, wrong: (String, String) -> Int) = c.thenDescending(wrong)"),
-        ("thenBy", "fun probe(c: Comparator<Int>, keys: Comparator<String>, wrong: (Int) -> Int) = c.thenBy(keys, wrong)"),
-        ("thenByDescending", "fun probe(c: Comparator<Int>, keys: Comparator<String>, wrong: (Int) -> Int) = c.thenByDescending(keys, wrong)"),
+        ("thenBy", "fun probe(c: Comparator<Int>, wrong: (String) -> Int): Comparator<Int> = c.thenBy(wrong)"),
+        ("thenByDescending", "fun probe(c: Comparator<Int>, wrong: (String) -> Int): Comparator<Int> = c.thenByDescending(wrong)"),
+        ("thenComparator", "fun probe(c: Comparator<Int>, wrong: (String, String) -> Int): Comparator<Int> = c.thenComparator(wrong)"),
+        ("thenDescending", "fun probe(c: Comparator<Int>, wrong: (String, String) -> Int): Comparator<Int> = c.thenDescending(wrong)"),
+        ("thenBy", "fun probe(c: Comparator<Int>, keys: Comparator<String>, wrong: (Int) -> Int): Comparator<Int> = c.thenBy(keys, wrong)"),
+        ("thenByDescending", "fun probe(c: Comparator<Int>, keys: Comparator<String>, wrong: (Int) -> Int): Comparator<Int> = c.thenByDescending(keys, wrong)"),
     ], [false, true])
     func positionalComparisonCallbacksValidateDeclaredParameterTypes(
         example: (name: String, source: String), aliased: Bool
