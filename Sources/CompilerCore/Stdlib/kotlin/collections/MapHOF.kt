@@ -363,12 +363,8 @@ public inline operator fun <K, V> Map<out K, V>.minus(key: K): Map<K, V> {
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.minus(keys: Iterable<K>): Map<K, V> {
-    val keySet = mutableSetOf<K>()
-    for (k in keys) keySet.add(k)
-    val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (entry.key !in keySet) result[entry.key] = entry.value
-    }
+    val result = (this as Map<K, V>).toMutableMap()
+    result.keys.removeAll(keys)
     return result as Map<K, V>
 }
 
