@@ -222,12 +222,14 @@ struct JVMStdlibCatalogTests {
             "declarations/ReversedViews.kt": "kotlin/collections/CollectionsKt",
             "declarations/ArrayFunctions.kt": "kotlin/collections/ArraysKt",
             "declarations/ArraySequenceFunctions.kt": "kotlin/collections/ArraysKt",
+            "declarations/Regex.kt": "kotlin/text/StringsKt",
         ]
         let actual = Dictionary(uniqueKeysWithValues: entries.compactMap { declaration in
             declaration.legacyFunctionFacade.map { (declaration.path, $0) }
         })
         #expect(actual == expected)
         #expect(entries.allSatisfy { $0.runtimeFacade == nil })
+        #expect(entries.first { $0.path == "declarations/Regex.kt" }?.legacyFunctionFacadeOverrides == ["get": "kotlin/text/jdk8/RegexExtensionsJDK8Kt"])
     }
 
     @Test
@@ -430,7 +432,7 @@ struct JVMStdlibCatalogTests {
             for declaration in manifest.declarations {
                 if context == "stdlib" && declaration.excludeFromStdlibBuild == true { continue }
                 if context == "consumer" && declaration.onlyForStdlibBuild == true { continue }
-                let data = try JVMStdlibCatalog.read(declaration.path, commonSource: declaration.commonSource == true)
+                let data = try JVMStdlibCatalog.readDeclaration(declaration)
                 let text = String(decoding: data, as: UTF8.self)
                 var package = ""
                 for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
