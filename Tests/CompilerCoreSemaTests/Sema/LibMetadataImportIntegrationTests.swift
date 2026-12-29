@@ -41,14 +41,14 @@ struct LibMetadataImportIntegrationTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testInlineParameterReturnModesSurviveSignatureNormalization(indexed: Bool) throws {
+    @Test
+    func testInlineParameterReturnModesSurviveSignatureNormalization() throws {
         let libDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 1, "moduleName": "InlineParameters", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "InlineParameters", "metadata": "metadata.bin"}
         """
         let records = [
             MetadataRecord(
@@ -75,9 +75,9 @@ struct LibMetadataImportIntegrationTests {
             )
         ]
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
+        let metadata = encoder.serializeCompactIndexed(records)
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() {}") { path in
             let ctx = makeCompilationContext(
                 inputs: [path], searchPaths: [libDir.path], includeStdlib: false
@@ -676,8 +676,8 @@ struct LibMetadataImportIntegrationTests {
         return result
     }
 
-    @Test(arguments: [false, true])
-    func testClassAndFactoryAcrossLibrariesKeepDistinctKinds(indexed: Bool) throws {
+    @Test
+    func testClassAndFactoryAcrossLibrariesKeepDistinctKinds() throws {
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -686,11 +686,11 @@ struct LibMetadataImportIntegrationTests {
         func library(_ module: String, records: [MetadataRecord]) throws -> String {
             let path = directory.appendingPathComponent(module).appendingPathExtension("kklib")
             try fm.createDirectory(at: path, withIntermediateDirectories: true)
-            try "{\"formatVersion\":1,\"moduleName\":\"\(module)\",\"metadata\":\"metadata.bin\"}"
+            try "{\"formatVersion\":2,\"moduleName\":\"\(module)\",\"metadata\":\"metadata.bin\"}"
                 .write(to: path.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             let encoder = MetadataEncoder()
-            let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-            try metadata.write(to: path.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+            let metadata = encoder.serializeCompactIndexed(records)
+            try metadata.write(to: path.appendingPathComponent("metadata.bin"), options: .atomic)
             return path.path
         }
 
@@ -737,8 +737,8 @@ struct LibMetadataImportIntegrationTests {
     // duplicate reports KSWIFTK-LIB-0031 instead of crashing. The losing
     // class's members shadow with it — a loser-only member resolving onto
     // the winner's layout would compile and then crash at runtime.
-    @Test(arguments: [false, true])
-    func testDuplicateClassAcrossLibrariesFirstWinsWithWarning(indexed: Bool) throws {
+    @Test
+    func testDuplicateClassAcrossLibrariesFirstWinsWithWarning() throws {
         let fm = FileManager.default
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
@@ -748,7 +748,7 @@ struct LibMetadataImportIntegrationTests {
             let libDir = baseDir.appendingPathComponent(moduleName).appendingPathExtension("kklib")
             try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
             try """
-            {"formatVersion": 1, "moduleName": "\(moduleName)", "metadata": "metadata.bin"}
+            {"formatVersion": 2, "moduleName": "\(moduleName)", "metadata": "metadata.bin"}
             """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             var records = [
                 MetadataRecord(
@@ -774,8 +774,8 @@ struct LibMetadataImportIntegrationTests {
                 )
             }
             let encoder = MetadataEncoder()
-            let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-            try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+            let metadata = encoder.serializeCompactIndexed(records)
+            try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
             return libDir
         }
 
@@ -793,9 +793,10 @@ struct LibMetadataImportIntegrationTests {
                 )
                 try runSema(ctx)
                 #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-                assertHasDiagnostic("KSWIFTK-LIB-0031", in: ctx)
                 let sema = try #require(ctx.sema)
+                // The current compact index reports shadowing on the owner lookup.
                 let owner = try #require(ctx.symbol("dup.Owner"))
+                assertHasDiagnostic("KSWIFTK-LIB-0031", in: ctx)
                 #expect(sema.symbols.moduleFQN(for: owner) == ctx.interner.intern(expectedModule))
                 // Both libraries declare `dup.Owner.value`: exactly one
                 // symbol survives. The losing library's extra member is
@@ -815,8 +816,8 @@ struct LibMetadataImportIntegrationTests {
         try assertWinningOwner(searchPaths: [libB.path, libA.path], expectedModule: secondModule, winnerHasExtra: true)
     }
 
-    @Test(arguments: [false, true])
-    func testSourceDeclarationShadowsImportedLibraryWithSameFQName(indexed: Bool) throws {
+    @Test
+    func testSourceDeclarationShadowsImportedLibraryWithSameFQName() throws {
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -825,7 +826,7 @@ struct LibMetadataImportIntegrationTests {
         let library = directory.appendingPathComponent("Dependency.kklib")
         try fm.createDirectory(at: library, withIntermediateDirectories: true)
         try """
-        {"formatVersion":1,"moduleName":"Dependency","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"Dependency","metadata":"metadata.bin"}
         """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = [
             MetadataRecord(kind: .class, mangledName: "_Dependency_Foo", fqName: "dup.Foo"),
@@ -844,8 +845,8 @@ struct LibMetadataImportIntegrationTests {
             ),
         ]
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: library.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
+        try metadata.write(to: library.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: """
         package dup

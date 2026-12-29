@@ -113,15 +113,15 @@ struct LibraryMetadataSignatureParsingTests {
         }
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func importedInlineParameterReturnPermissionsSurviveNormalization(indexed: Bool, explicit: Bool) throws {
+    @Test(arguments: [false, true])
+    func importedInlineParameterReturnPermissionsSurviveNormalization(explicit: Bool) throws {
         let fm = FileManager.default
         let libDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
-        {"formatVersion": 1, "moduleName": "InlinePermissions", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "moduleName": "InlinePermissions", "metadata": "metadata.bin"}
         """
         let record = MetadataRecord(
             kind: .function,
@@ -134,9 +134,9 @@ struct LibraryMetadataSignatureParsingTests {
             valueParameterAllowsNonLocalReturn: explicit ? [false, false, true] : []
         )
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed([record]) : encoder.serialize([record])
+        let metadata = encoder.serializeCompactIndexed([record])
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
