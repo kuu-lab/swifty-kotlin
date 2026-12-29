@@ -986,6 +986,29 @@ private fun casePrimitiveCallbackAfterCast() {
     catch (e: ClassCastException) { println("wrong type") }
 }
 
+private fun invokeErasedPrimitiveArgument(callback: (Any?) -> String, value: Any?): String = callback(value)
+
+private fun caseErasedDynamicPrimitiveArgument() {
+    val narrow: (Byte) -> Int = { it.toInt() + 1 }
+    @Suppress("UNCHECKED_CAST")
+    val erased = narrow as (Any) -> Int
+    println(erased(7.toByte()))
+    try { println(erased(7)) } catch (e: ClassCastException) { println("int is not byte") }
+    try { println(erased(7u)) } catch (e: ClassCastException) { println("uint is not byte") }
+
+    val identify: (Any?) -> String = { when (it) {
+        is Int -> "int"
+        is Byte -> "byte"
+        is UInt -> "uint"
+        null -> "null"
+        else -> "other"
+    } }
+    fun viaArgument(callback: (Any?) -> String): String =
+        callback(7) + "," + callback(7.toByte()) + "," + callback(7u) + "," + callback(null)
+    println(viaArgument(identify))
+    println(invokeErasedPrimitiveArgument(identify, 7.toByte()))
+}
+
 private fun caseNullablePrimitiveLambdaArgument() {
     println(nullableIndexImplicit(2))
     println(nullableIndexExplicit(2))
@@ -2696,6 +2719,8 @@ fun main() {
     caseStoredPrimitiveLambdaCheckcast()
     println("[primitive_callback_after_cast]")
     casePrimitiveCallbackAfterCast()
+    println("[erased_dynamic_primitive_argument]")
+    caseErasedDynamicPrimitiveArgument()
     println("[SuspendReceiverAssignsInterfaceProperty]")
     caseSuspendReceiverAssignsInterfaceProperty()
     println("[portable_object_literal_captured_extension_function_parameter]")
