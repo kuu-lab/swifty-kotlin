@@ -1220,11 +1220,13 @@ hard error; the compiler does not fall back to injecting bundled sources.
 
 * public API の “ヘッダ情報” を入れる（型・シグネチャ・vtable slot・field offsets）
 * inline 関数は body を `inline-kir/` に保存し、import 側がインライン展開できるようにする。
+  inline KIR テキストには `version=2` ヘッダーが必須。ヘッダーなし・version 1 の旧 inline KIR artifact は拒否するため、現在のコンパイラでライブラリを再ビルドする。
 * wasm artifact では object link がないため、non-inline かつ静的 dispatch できる関数 body も link name キーで `inline-kir/` に保存し、import 側が必要な関数だけ materialize する。open / abstract / override member と member-extension は従来どおり wasm helper / vtable 経路に任せる。
 * inline `reified` 関数では、呼び出し側が hidden type-token 引数を追加するため、metadata に reified 型パラメータのインデックス（`reified=...`）も含める。
 
 新規 `.kklib` は manifest `formatVersion=2` と binary indexed metadata v3 を出力する。
-reader は manifest 1 と legacy v1 / text indexed v2 も引き続き受け付ける。
+通常の外部ライブラリの reader は manifest 1 と legacy v1 / text indexed v2 も引き続き受け付ける。
+明示指定またはキャッシュされた bundled stdlib artifact は manifest 2 / binary indexed metadata v3 と現行の bundled-member index を必須とする。旧 stdlib artifact は再ビルドする。公式の Kotlin `.klib` reader は別経路のため、この制約の対象外である。
 旧 reader は manifest 2 を拒否するため、binary index を legacy text と誤認しない。
 
 v3 の byte layout（全整数は little-endian、alignment 非依存）:
@@ -1253,6 +1255,9 @@ index は shell 登録に必要な shape 専用型を使い、全件の汎用 Me
 名前による検索は登録済み SymbolTable に任せ、wire index に重複した name hash は持たせない。
 共有 string ID によって routing 用の文字列を再利用する。cache integrity check も本文を decode せず、
 index の inline flag / mangledName から必要な inline-KIR blob の存在を検証する。
+
+stdlib の補助 bundled-member index（KKMI）は version 2 を要求し、宣言が実際に持つ owner のみを記録する。
+List メンバーを Iterable メンバーとみなす旧 version 1 の index は受け付けないため、現在のコンパイラで stdlib artifact を再ビルドする。
 
 通常のライブラリを bundled stdlib ソースでコンパイルする場合、stdlib 本体も
 KIR・オブジェクトへ出力する。stdlib 宣言はライブラリの公開メタデータから除外し、

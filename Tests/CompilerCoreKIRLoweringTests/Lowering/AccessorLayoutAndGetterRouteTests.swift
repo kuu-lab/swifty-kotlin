@@ -158,12 +158,14 @@ struct PropertyReferenceGetterRoutePlannerTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try """
-        {"formatVersion":1,"moduleName":"PropertyFixture","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"PropertyFixture","metadata":"metadata.bin"}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try """
-        symbols=1
-        property _ fq=callbacks.doubled schema=v1 sig=I recv=I getterLink=fixture_doubled
-        """.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [MetadataRecord(
+            kind: .property, mangledName: "_", fqName: "callbacks.doubled", typeSignature: "I",
+            propertyReceiverTypeSignature: "I", propertyGetterExternalLinkName: "fixture_doubled"
+        )]
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: """
         import callbacks.doubled

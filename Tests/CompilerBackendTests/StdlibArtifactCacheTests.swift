@@ -375,7 +375,7 @@ struct StdlibArtifactCacheTests {
             "stdlibManifestHash": "wrong",
         ]
         let expectedFirstErrors: [(String, String)] = [
-            ("formatVersion", "manifest formatVersion must be 1 or 2"),
+            ("formatVersion", "manifest formatVersion must be 2 (obsolete stdlib artifact; rebuild with a compatible compiler)"),
             ("moduleName", "manifest moduleName must be KSwiftKStdlib"),
             ("libraryKind", "manifest libraryKind must be stdlib"),
             ("kotlinLanguageVersion", "manifest kotlinLanguageVersion is incompatible"),
@@ -415,51 +415,66 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
-    func cacheCompatibilityKeepsManifestV1AndV2OnTheNormalPath() throws {
+    func oldOrMissingStdlibOwnershipIndexIsRejectedAndCacheRebuilt() throws {
         let target = TargetTriple.hostDefault()
-        let v1Cache = makeTemporaryCacheDirectory()
-        let v2Cache = makeTemporaryCacheDirectory()
-        defer {
-            try? FileManager.default.removeItem(at: v1Cache)
-            try? FileManager.default.removeItem(at: v2Cache)
+        let cache = makeTemporaryCacheDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let v1 = try Self.writeFakeArtifact(
+            at: cache.appendingPathComponent("legacy").path, target: target, inlineMangledNames: [], compact: false
+        )
+        func explicitReason(_ path: String) throws -> String? {
+            do {
+                _ = try StdlibArtifactCache.resolveOrBuild(
+                    target: target, profile: .full, environment: ["KSWIFTK_STDLIB_LIBRARY": path]
+                )
+                return nil
+            } catch let StdlibArtifactCache.Error.explicitArtifactInvalid(_, reason) {
+                return reason
+            }
         }
-
-        var v1Builds = 0
-        func resolveV1() throws -> String {
-            try StdlibArtifactCache.resolveOrBuildCached(target: target, cacheDirectory: v1Cache) { base in
-                v1Builds += 1
+        #expect(try explicitReason(v1)?.contains("obsolete stdlib artifact") == true)
+        var builds = 0
+        func resolve() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(target: target, cacheDirectory: cache) { base in
+                builds += 1
                 return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
             }
         }
-        let v1Artifact = try resolveV1()
-        #expect(try resolveV1() == v1Artifact)
-        #expect(v1Builds == 1)
-
-        var v2Builds = 0
-        func resolveV2() throws -> String {
-            try StdlibArtifactCache.resolveOrBuildCached(
-                target: target,
-                cacheDirectory: v2Cache,
-                profile: .minimal
-            ) { base in
-                v2Builds += 1
-                return try Self.writeFakeArtifact(
-                    at: base,
-                    target: target,
-                    inlineMangledNames: [],
-                    compact: true,
-                    profile: .minimal,
-                    manifestOverrides: ["stdlibProfile": StdlibProfile.minimal.rawValue]
-                )
-            }
-        }
-        let v2Artifact = try resolveV2()
-        #expect(try resolveV2() == v2Artifact)
-        #expect(v2Builds == 1)
+        let artifact = try resolve()
+        #expect(try resolve() == artifact)
+        #expect(builds == 1)
+        let index = URL(fileURLWithPath: artifact + "/bundled-members.bin")
+        var stale = try Data(contentsOf: index)
+        stale[4] = 1
+        try stale.write(to: index)
+        #expect(try explicitReason(artifact)?.contains("obsolete bundled member index") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 2)
+        // A structurally impossible current index must trigger rebuild too.
+        let validEmptyIndex = try Data(contentsOf: index)
+        var truncated = validEmptyIndex
+        truncated[8] = 1
+        try truncated.write(to: index)
+        #expect(try explicitReason(artifact)?.contains("obsolete bundled member index") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 3)
+        var trailing = validEmptyIndex
+        trailing.append(0)
+        try trailing.write(to: index)
+        #expect(try explicitReason(artifact)?.contains("obsolete bundled member index") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 4)
+        let manifestURL = URL(fileURLWithPath: artifact + "/manifest.json")
+        var manifest = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        manifest.removeValue(forKey: "bundledMemberIndex")
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+        #expect(try explicitReason(artifact)?.contains("obsolete stdlib artifact") == true)
+        #expect(try resolve() == artifact)
+        #expect(builds == 5)
     }
 
-    @Test(arguments: [false, true])
-    func cachedArtifactMissingInlineKIRBlobIsRebuilt(compact: Bool) throws {
+    @Test
+    func cachedArtifactMissingInlineKIRBlobIsRebuilt() throws {
         let fm = FileManager.default
         let cacheDirectory = makeTemporaryCacheDirectory()
         defer { try? fm.removeItem(at: cacheDirectory) }
@@ -474,7 +489,7 @@ struct StdlibArtifactCacheTests {
             return try Self.writeFakeArtifact(
                 at: outputBase,
                 target: target,
-                inlineMangledNames: ["alpha_inline", "beta_inline"], compact: compact
+                inlineMangledNames: ["alpha_inline", "beta_inline"]
             )
         }
         #expect(buildCount == 1)
@@ -491,7 +506,7 @@ struct StdlibArtifactCacheTests {
             return try Self.writeFakeArtifact(
                 at: outputBase,
                 target: target,
-                inlineMangledNames: ["alpha_inline", "beta_inline"], compact: compact
+                inlineMangledNames: ["alpha_inline", "beta_inline"]
             )
         }
 
@@ -919,7 +934,7 @@ struct StdlibArtifactCacheTests {
         target: TargetTriple,
         inlineMangledNames: [String],
         omitBlobs: Set<String> = [],
-        compact: Bool = false,
+        compact: Bool = true,
         profile: StdlibProfile = .full,
         manifestOverrides: [String: Any] = [:]
     ) throws -> String {
@@ -952,6 +967,8 @@ struct StdlibArtifactCacheTests {
             }
             try MetadataEncoder().serializeCompactIndexed(records)
                 .write(to: URL(fileURLWithPath: artifactPath + "/metadata.bin"))
+            try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+                .write(to: URL(fileURLWithPath: artifactPath + "/bundled-members.bin"))
         } else {
             try lines.joined(separator: "\n").write(
                 toFile: artifactPath + "/metadata.bin", atomically: true, encoding: .utf8
@@ -979,6 +996,7 @@ struct StdlibArtifactCacheTests {
             "metadata": "metadata.bin",
             "inlineKIRDir": "inline-kir",
         ]
+        if compact { manifest["bundledMemberIndex"] = "bundled-members.bin" }
         for (key, value) in manifestOverrides {
             manifest[key] = value
         }

@@ -173,12 +173,14 @@ enum LSPTestSupport {
             at: root.appendingPathComponent("inline-kir", isDirectory: true),
             withIntermediateDirectories: true
         )
-        try Data().write(to: root.appendingPathComponent("metadata.bin"))
+        try MetadataEncoder().serializeCompactIndexed([]).write(to: root.appendingPathComponent("metadata.bin"))
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: [], interner: StringInterner())
+            .write(to: root.appendingPathComponent("bundled-members.bin"))
         try Data().write(to: root.appendingPathComponent("stdlib.o"))
 
         let target = TargetTriple.hostDefault()
         let manifest: [String: Any] = [
-            "formatVersion": 1,
+            "formatVersion": 2,
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "stdlibManifestHash": BundledStdlib.manifestHash(),
@@ -186,6 +188,7 @@ enum LSPTestSupport {
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "compilerVersion": "0.1.0",
             "metadata": "metadata.bin",
+            "bundledMemberIndex": "bundled-members.bin",
             "inlineKIRDir": "inline-kir",
             "objects": ["stdlib.o"],
         ]

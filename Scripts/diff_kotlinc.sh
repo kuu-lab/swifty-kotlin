@@ -243,10 +243,10 @@ try:
                              parse_constant=nonstandard_constants.add)
 
     require(isinstance(manifest, dict), "manifest.json is not an object")
-    # LibraryDiscovery accepts format 1 and 2; the CLI maps wasm32-wasi
-    # to the canonical wasm32-unknown-wasi manifest target.
+    # Current stdlib artifacts use manifest 2 and a declaration-owned index.
+    # The CLI maps wasm32-wasi to the canonical wasm32-unknown-wasi target.
     require(type(manifest.get("formatVersion")) is int and
-            manifest["formatVersion"] in (1, 2), "unsupported formatVersion")
+            manifest["formatVersion"] == 2, "unsupported formatVersion; rebuild stdlib artifact")
     require(manifest.get("target") == "wasm32-unknown-wasi",
             "expected target wasm32-unknown-wasi")
     require(manifest.get("libraryKind") == "stdlib", "expected libraryKind stdlib")
@@ -254,8 +254,8 @@ try:
         require(isinstance(manifest.get(field), str) and bool(manifest[field]),
                 f"missing {field}")
     # The importer intentionally tolerates missing metadata and defaults to
-    # metadata.bin. Preserve that historical contract, as well as empty or
-    # absent objects for Wasm and the optional bundled member index.
+    # metadata.bin. Preserve that contract, as well as empty or absent
+    # objects for Wasm. A current bundled member index is required.
     metadata = manifest.get("metadata")
     if not isinstance(metadata, str) or not metadata:
         metadata = "metadata.bin"
@@ -267,6 +267,7 @@ try:
     else:
         require(manifest.get("precomputedSyntheticStubs") is not True,
                 "precomputedSyntheticStubs requires bundledMemberIndex")
+        require(False, "missing bundledMemberIndex; rebuild stdlib artifact")
     objects = manifest.get("objects")
     if isinstance(objects, list) and all(isinstance(path, str) for path in objects):
         for path in objects:

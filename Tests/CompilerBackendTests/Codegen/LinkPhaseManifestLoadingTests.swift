@@ -25,7 +25,7 @@ struct LinkPhaseManifestLoadingTests {
         let manifest = library.appendingPathComponent("manifest.json")
         let internalManifest = library.appendingPathComponent("inside.json")
         let externalManifest = root.appendingPathComponent("outside.json")
-        let bytes = Data(#"{"formatVersion":1,"moduleName":"Fixture","objects":["selected.o","../outside.o","selected.o"]}"#.utf8)
+        let bytes = Data(#"{"formatVersion":2,"moduleName":"Fixture","objects":["selected.o","../outside.o","selected.o"]}"#.utf8)
         try bytes.write(to: internalManifest)
         try bytes.write(to: externalManifest)
 
