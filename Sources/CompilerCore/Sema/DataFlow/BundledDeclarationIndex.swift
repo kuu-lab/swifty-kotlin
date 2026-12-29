@@ -376,6 +376,9 @@ package struct BundledDeclarationIndex: Sendable {
             if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
                 continue
             }
+            if hasOnlyDistinctLinkedGenericExtensionOverloads(symbol.id, symbols: symbols, types: types) {
+                continue
+            }
             if Self.isSyntheticCInteropPointerOperatorOverlap(
                 symbol,
                 key: key,
