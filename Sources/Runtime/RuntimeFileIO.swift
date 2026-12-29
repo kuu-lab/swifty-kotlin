@@ -1070,6 +1070,9 @@ public func __kk_input_stream_read_bytes(_ streamRaw: Int, _ bytesRaw: Int, _ ou
         guard let count else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "expected ByteArray/List<Int> buffer"))
         }
+        if let source = RuntimeSourceInputStream(raw: streamRaw), let array = runtimeArrayBox(from: bytesRaw), !(array is RuntimeObjectBox) {
+            return source.readRangeVirtually(bytesRaw, offset: 0, count: count, outThrown: outThrown)
+        }
         return __kk_input_stream_read_range(streamRaw, bytesRaw, 0, count, outThrown)
     }
 }

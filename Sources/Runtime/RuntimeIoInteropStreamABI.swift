@@ -22,6 +22,9 @@ public func __kk_input_stream_read_range(
            let sequence = tryCast(pointer, to: RuntimeSequenceInputStreamBox.self) {
             return sequence.readRange(bytes, offset, count, outThrown)
         }
+        if let source = RuntimeSourceInputStream(raw: stream) {
+            return try source.readDefaultRange(bytes, offset: offset, count: count)
+        }
         guard let input = ioInteropInput(stream) else {
             fatalError("KSwiftK panic: invalid InputStream handle")
         }
@@ -106,6 +109,7 @@ public func __kk_input_stream_available_throwing(_ stream: Int, _ outThrown: Uns
         if let callback = runtimeKotlinInputStream(from: stream) { return callback.available(outThrown) }
         if let pointer = UnsafeMutableRawPointer(bitPattern: stream),
            let sequence = tryCast(pointer, to: RuntimeSequenceInputStreamBox.self) { return sequence.available(outThrown) }
+        if RuntimeSourceInputStream(raw: stream) != nil { return 0 }
         return runtimeInputStreamAvailable(stream)
     }
 }
@@ -119,6 +123,7 @@ public func __kk_input_stream_close_throwing(_ stream: Int, _ outThrown: UnsafeM
         }
         if let pointer = UnsafeMutableRawPointer(bitPattern: stream),
            let sequence = tryCast(pointer, to: RuntimeSequenceInputStreamBox.self) { sequence.close(outThrown); return 0 }
+        if RuntimeSourceInputStream(raw: stream) != nil { return 0 }
         return runtimeInputStreamClose(stream)
     }
 }
