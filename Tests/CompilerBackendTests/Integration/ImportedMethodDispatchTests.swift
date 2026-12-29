@@ -84,14 +84,14 @@ struct ImportedMethodDispatchTests {
         #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
     }
 
-    @Test(arguments: [OptimizationLevel.O0, .O2])
-    func separatelyProducedSubclassesRetainInheritedVtableEntries(level: OptimizationLevel) throws {
-        try verifySeparateSubclassArtifacts(level: level, execute: false)
+    @Test(arguments: [0, 2])
+    func separatelyProducedSubclassesRetainInheritedVtableEntries(level: Int) throws {
+        try verifySeparateSubclassArtifacts(level: try #require(OptimizationLevel(rawValue: level)), execute: false)
     }
 
-    @Test(arguments: [OptimizationLevel.O0, .O2])
-    func separatelyProducedSubclassesExecuteInheritedMethods(level: OptimizationLevel) throws {
-        try verifySeparateSubclassArtifacts(level: level, execute: true)
+    @Test(arguments: [0, 2])
+    func separatelyProducedSubclassesExecuteInheritedMethods(level: Int) throws {
+        try verifySeparateSubclassArtifacts(level: try #require(OptimizationLevel(rawValue: level)), execute: true)
     }
 
     private func verifySeparateSubclassArtifacts(level: OptimizationLevel, execute: Bool) throws {
