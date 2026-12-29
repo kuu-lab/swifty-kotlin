@@ -107,18 +107,24 @@ struct CollectionJoinDeclarationResolutionTests {
         #expect(userCount == 1)
 
         let kir = try #require(ctx.kir)
-        let userJoinCalls = kir.arena.declarations.flatMap { decl -> [SymbolID?] in
+        let defaultSymbols = Set(selected.map { SyntheticSymbolScheme.defaultStubSymbol(for: $0) })
+        let userJoinCalls = kir.arena.declarations.flatMap { decl -> [(SymbolID?, Bool)] in
             guard case let .function(fn) = decl,
                   let range = fn.sourceRange, ctx.sourceManager.origin(of: range.start.file) == .user
             else { return [] }
             return fn.body.compactMap { instruction in
-                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                      ctx.interner.resolve(callee) == "joinToString" else { return nil }
-                return .some(symbol)
+                guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else { return nil }
+                switch ctx.interner.resolve(callee) {
+                case "joinToString": return (symbol, false)
+                case "joinToString$default": return (symbol, true)
+                default: return nil
+                }
             }
         }
         #expect(userJoinCalls.count == 12)
-        #expect(userJoinCalls.allSatisfy { $0.map(selected.contains) == true })
+        #expect(userJoinCalls.allSatisfy { symbol, usesDefaults in
+            symbol.map { (usesDefaults ? defaultSymbols : selected).contains($0) } == true
+        })
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.filter { $0.severity == .error })")
         #expect(KIRVerifier.verify(module: kir, symbols: sema.symbols, interner: ctx.interner).isEmpty)
