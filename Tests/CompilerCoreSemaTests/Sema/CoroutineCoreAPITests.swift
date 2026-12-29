@@ -260,7 +260,8 @@ struct CoroutineAPIShapeTests {
         let encoder = MetadataEncoder()
         let records = encoder.buildRecords(symbols: sema.symbols, types: sema.types,
             moduleName: ctx.options.moduleName, interner: ctx.interner,
-            functionLinkNames: [:], includeSynthetic: false)
+            functionLinkNames: [:], includeNonPublic: true, includeSynthetic: false,
+            includeSyntheticNominalAnchors: true, includePrecomputedStdlibSynthesis: true)
         let dispatcherRecords = records.filter { ["kotlinx.coroutines.CoroutineDispatcher.interceptContinuation", "kotlinx.coroutines.CoroutineDispatcher.plus", "kotlinx.coroutines.CoroutineDispatcher"].contains($0.fqName) }
         try #require(dispatcherRecords.count == 3)
         let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(dispatcherRecords))
