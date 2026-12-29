@@ -960,6 +960,9 @@ extension CallTypeChecker {
         return callableValueAcceptsArgumentShape(
             function, site: .boundValue, request: request,
             argTypes: argumentTypes, locals: locals
+        ) && !localExtensionFunctionShadowsCallableValue(
+            local, request: request, argumentTypes: argumentTypes,
+            receiverType: request.safeCall ? sema.types.makeNonNullable(receiverType) : receiverType
         )
     }
 
