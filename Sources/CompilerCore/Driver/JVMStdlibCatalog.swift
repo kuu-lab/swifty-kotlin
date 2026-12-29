@@ -27,6 +27,14 @@ package enum JVMStdlibCatalog {
             return facades
         }
     }
+    /// Explicit ABI/member registration still needed for authored legacy
+    /// declarations. File naming does not select these binding contracts.
+    enum LegacyTextLibraryBinding: String, Decodable, Sendable {
+        case nominalMembers
+        case collections
+        case regex
+    }
+
     struct Declaration: Decodable, Sendable {
         let path: String
         let virtualPath: String
@@ -34,6 +42,10 @@ package enum JVMStdlibCatalog {
         /// Legacy function owner only; unlike runtimeFacade, this does not
         /// register the declaration's inline bodies or properties.
         let legacyFunctionFacade: String?
+        /// An exact source function's facade can differ from its declaration
+        /// group's ordinary facade (e.g. Sequence.toMap).
+        let legacyFunctionFacadeOverrides: [String: String]?
+        let legacyTextLibraryBinding: LegacyTextLibraryBinding?
         let commonSource: Bool?
         let runtimeFacade: String?
         /// This declaration may use the legacy text operation table when no facade applies.
@@ -47,6 +59,12 @@ package enum JVMStdlibCatalog {
         /// The legacy visitor records only the inline function body for these
         /// consumer declaration files; an explicit facade remains independent.
         let legacyInlineBodyOnly: Bool?
+
+        var needsTextLibraryBinding: Bool {
+            runtimeFacade != nil || legacyFunctionFacade != nil
+                || legacyTextLibraryBinding != nil
+                || (excludeFromStdlibBuild && legacyInlineBodyOnly == true)
+        }
     }
     static func resourceRoot() throws -> URL {
         do {
@@ -181,6 +199,9 @@ package enum JVMStdlibCatalog {
                 ctx.jvmTextOperationFallbackFiles.insert(file)
             }
             ctx.jvmStdlibDeclarationFiles.insert(file)
+            if declaration.needsTextLibraryBinding {
+                ctx.jvmTextLibraryBindings[file] = declaration
+            }
             if declaration.runtimeFacade != nil {
                 ctx.externalJVMFacadeFiles.insert(file)
             }

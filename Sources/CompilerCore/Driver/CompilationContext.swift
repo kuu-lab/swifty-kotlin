@@ -27,6 +27,9 @@ public final class CompilationContext: @unchecked Sendable {
     /// Injected JVM declarations eligible for the legacy text operation planner.
     package var jvmTextOperationFallbackFiles: Set<FileID> = []
     var jvmStdlibDeclarationFiles: Set<FileID> = []
+    /// Explicit facade and residual member bindings captured on actual catalog
+    /// injection. Do not reconstruct ownership from virtual source filenames.
+    var jvmTextLibraryBindings: [FileID: JVMStdlibCatalog.Declaration] = [:]
     /// Injected declaration files whose accessor bodies are owned by a runtime facade.
     package var externalJVMFacadeFiles: Set<FileID> = []
     /// Manifest-owned JVM facade for each injected common producer file.

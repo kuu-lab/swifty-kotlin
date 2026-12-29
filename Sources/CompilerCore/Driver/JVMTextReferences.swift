@@ -49,10 +49,9 @@ extension JVMFunctionBuilder {
                   let file = declared.declSite?.start.file,
                   context.sourceManager.origin(of: file) == .residualStdlib
             else { return nil }
-            let path = context.sourceManager.path(of: file)
-            guard let facade = try JVMStdlibCatalog.manifest().declarations.first(where: {
-                $0.virtualPath == path && $0.runtimeFacade != nil && $0.publicInlineFacadeReferences == true
-            })?.runtimeFacade else { return nil }
+            guard let declaration = context.jvmTextLibraryBindings[file],
+                  declaration.publicInlineFacadeReferences == true,
+                  let facade = declaration.runtimeFacade else { return nil }
             publicInlineFacade = facade
         }
         if let entry = program.textLibraryMethods[symbol] {
