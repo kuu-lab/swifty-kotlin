@@ -176,4 +176,37 @@ struct ImportedMethodDispatchTests {
         let directResult = try CommandRunner.run(executable: direct, arguments: [])
         #expect(directResult.exitCode == 0, "Monolithic execution stderr: \(directResult.stderr)")
     }
+
+    @Test
+    func dependencySlotReferencesRequireCurrentProjectMemberProvenance() {
+        let symbols = SymbolTable(), interner = StringInterner(), types = TypeSystem()
+        func method(_ package: String, imported: Bool, compact: Bool, stdlib: Bool = false) -> SymbolID {
+            let ownerName = [package, "Base"].map(interner.intern)
+            let owner = symbols.define(kind: .class, name: ownerName[1], fqName: ownerName, declSite: nil, visibility: .public)
+            let name = interner.intern("call")
+            let id = symbols.define(kind: .function, name: name, fqName: ownerName + [name], declSite: nil,
+                visibility: .public, flags: imported ? [.synthetic, .importedLibrary] : [.synthetic])
+            symbols.setParentSymbol(owner, for: id)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.intType), for: id)
+            if compact {
+                symbols.setImportedMemberIndexShape(.init(arity: 0, receiverOwnerFQName: ownerName), for: id)
+            }
+            if stdlib { symbols.markImportedStdlibSymbol(id) }
+            return id
+        }
+        let project = method("project", imported: true, compact: true)
+        let official = method("official", imported: true, compact: false)
+        let stdlib = method("stdlib", imported: true, compact: true, stdlib: true)
+        let local = method("local", imported: false, compact: true)
+        let propertyName = ["project", "Base", "value"].map(interner.intern)
+        let property = symbols.define(kind: .property, name: propertyName[2], fqName: propertyName, declSite: nil,
+            visibility: .public, flags: [.synthetic, .importedLibrary, .mutable])
+        symbols.setImportedMemberIndexShape(.init(arity: 0, receiverOwnerFQName: Array(propertyName.dropLast())), for: property)
+        let getter = SyntheticSymbolScheme.propertyAccessorSymbol(for: property, kind: .getter)
+        let setter = SyntheticSymbolScheme.propertyAccessorSymbol(for: property, kind: .setter)
+        let wire = MetadataEncoder().serializeVTableSlots(
+            [project: 1, official: 4, stdlib: 5, local: 6, getter: 2, setter: 3],
+            symbols: symbols, interner: interner, includedSymbolIDs: [])
+        #expect(wire == "v2:project.Base.call#0#0@1|pget:project.Base.value@2|pset:project.Base.value@3")
+    }
 }
