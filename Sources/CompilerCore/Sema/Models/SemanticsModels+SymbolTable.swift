@@ -1212,17 +1212,18 @@ public final class SymbolTable {
     /// kind index. Capture storage before calling the predicate, like allSymbols,
     /// and do not record overload-cache reads. Avoid an intermediate full kind
     /// array when the caller needs only matching records.
+    func symbolRecords(ofKind kind: SymbolKind) -> [SemanticSymbol] {
+        (byKind[kind] ?? []).map { symbolsStorage[Int($0.rawValue)] }
+    }
+
     func symbolRecords(ofKind kind: SymbolKind,
-                       matching predicate: ((SemanticSymbol) -> Bool)? = nil) -> [SemanticSymbol] {
+                       matching predicate: (SemanticSymbol) -> Bool) -> [SemanticSymbol] {
         let ids = byKind[kind] ?? []
         let storage = symbolsStorage
-        if let predicate {
-            return ids.compactMap { id in
-                let symbol = storage[Int(id.rawValue)]
-                return predicate(symbol) ? symbol : nil
-            }
+        return ids.compactMap { id in
+            let symbol = storage[Int(id.rawValue)]
+            return predicate(symbol) ? symbol : nil
         }
-        return ids.map { storage[Int($0.rawValue)] }
     }
 
     public func symbol(_ id: SymbolID) -> SemanticSymbol? {
