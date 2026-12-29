@@ -70,14 +70,15 @@ struct JVMPluginCallLoweringContext {
 /// independent of the dynamic plugin registry until classpath hook lifecycle
 /// integration can preserve its existing authorization and per-context state.
 enum JVMFrameworkClasspathExposureRules {
+    private static let compose: any CompilerPlugin = ComposePlugin()
     private static let metro: any CompilerPlugin = MetroPlugin()
     private static let frameworkPlugins: [any CompilerPlugin] = [
         GlancePlugin(), WorkManagerPlugin(),
         AndroidXContextServicePlugin(), AndroidXLifecyclePlugin(), HiltPlugin(),
     ]
-    // Preserve the original order in each phase: Metro is injected last but
-    // has the first bound-call opportunity.
-    private static let plugins: [any CompilerPlugin] = frameworkPlugins + [metro]
+    // Compose projects initial UI contracts before the other frameworks.
+    // Metro is injected last but has the first bound-call opportunity.
+    private static let plugins: [any CompilerPlugin] = [compose] + frameworkPlugins + [metro]
     private static let loweringPlugins: [any CompilerPlugin] = [metro] + frameworkPlugins
 
     static let ordered: [JVMClasspathExposureRule] = plugins.flatMap { $0.jvmClasspathExposureRules }
@@ -96,6 +97,12 @@ enum JVMFrameworkClasspathExposureRules {
     static func injectSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
         for plugin in plugins {
             plugin.injectSyntheticJVMDeclarations(context)
+        }
+    }
+
+    static func finalizeSyntheticDeclarations(_ context: JVMPluginSyntheticDeclarationContext) {
+        for plugin in plugins {
+            plugin.finalizeSyntheticJVMDeclarations(context)
         }
     }
 
