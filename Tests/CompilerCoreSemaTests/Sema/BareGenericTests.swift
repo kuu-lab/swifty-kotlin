@@ -427,9 +427,19 @@ struct BareObjectCompoundAssignTests {
         let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Any) = Unit }
-        """, includeStdlib: true)
+        """, bundledStdlibFiles: ["kotlin/Unit.kt"])
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let unit = try #require(ctx.symbol("kotlin.Unit"))
+        let symbol = try #require(sema.symbols.symbol(unit))
+        let file = try #require(sema.symbols.sourceFileID(for: unit))
+        #expect(symbol.kind == .object)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/Unit.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
     }
 
     @Test
