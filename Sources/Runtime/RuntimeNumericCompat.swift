@@ -658,8 +658,9 @@ public func kk_any_equals(_ lhs: Int, _ lhsTag: Int, _ rhs: Int, _ rhsTag: Int) 
     return kk_box_bool(equal ? 1 : 0)
 }
 
-@_cdecl("kk_any_member_to_string")
-public func kk_any_member_to_string(_ raw: Int) -> UnsafeMutableRawPointer {
+private func runtimeAnyMemberThrowableToString(
+    _ raw: Int, outThrown: UnsafeMutablePointer<Int>?
+) -> UnsafeMutableRawPointer? {
     // Source-backed Throwable subclasses live in RuntimeObjectBox and keep the
     // flat String ABI in their vtable toString slot. Calling that slot through
     // the raw throwable dispatcher reads the aggregate as a handle (KUU-4545);
@@ -673,11 +674,16 @@ public func kk_any_member_to_string(_ raw: Int) -> UnsafeMutableRawPointer {
             throwableMethod,
             to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
         )
-        if let rendered = UnsafeMutableRawPointer(bitPattern: method(raw, nil)) {
+        if let rendered = UnsafeMutableRawPointer(bitPattern: method(raw, outThrown)) {
             return rendered
         }
     }
-    return kk_any_to_string(raw, 1)
+    return nil
+}
+
+@_cdecl("kk_any_member_to_string")
+public func kk_any_member_to_string(_ raw: Int) -> UnsafeMutableRawPointer {
+    runtimeAnyMemberThrowableToString(raw, outThrown: nil) ?? kk_any_to_string(raw, 1)
 }
 
 @_cdecl("kk_any_member_hashCode")
@@ -1778,6 +1784,14 @@ public func __kk_char_rangeUntil(_ startValue: Int, _ endValue: Int) -> Int {
 @_cdecl("__kk_any_to_string_throwing")
 public func __kk_any_to_string_throwing(_ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer {
     outThrown?.pointee = 0
+    // Preserve the erased member's raw Throwable bridge for object-tagged
+    // runtime throwables; source-backed overrides use the registered bridge
+    // below, which carries their real exception channel.
+    if Int32(truncatingIfNeeded: tag) == 1 {
+        let rendered = runtimeAnyMemberThrowableToString(value, outThrown: outThrown)
+        if let outThrown, outThrown.pointee != 0 { return runtimeMakeStringPointer("") }
+        if let rendered { return rendered }
+    }
     if let raw = runtimeAnyToStringOverrideRaw(value, outThrown: outThrown) {
         if raw == runtimeNullSentinelInt { return runtimeMakeStringPointer("null") }
         if let pointer = UnsafeMutableRawPointer(bitPattern: raw) { return pointer }

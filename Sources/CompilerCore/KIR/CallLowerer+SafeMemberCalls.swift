@@ -555,21 +555,40 @@ extension CallLowerer {
                     break
                 }
             }
-            let tag = anyFallbackTag(for: anyFallbackReceiverType, sema: sema)
-            let intType = sema.types.make(.primitive(.int, .nonNull))
             let callLabel = driver.ctx.makeLoopLabel()
             let endLabel = driver.ctx.makeLoopLabel()
             let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
             emitSafeNullArm(nullExpr, result: result, call: callLabel, end: endLabel, emit: &instructions)
-            let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
-            instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
-            instructions.append(.call(
-                callee: interner.intern("kk_any_to_string"),
-                arguments: [loweredReceiverID, tagID],
-                result: result,
-                canThrow: false
-            ))
+            let isTypeParameterReceiver: Bool = if case .typeParam = sema.types.kind(of: nonNullAnyFallbackReceiverType) {
+                true
+            } else {
+                false
+            }
+            if nonNullAnyFallbackReceiverType == sema.types.anyType || isTypeParameterReceiver {
+                // The null arm already returned null. A real erased receiver
+                // may invoke a throwing override; do not swallow that exception.
+                let rendered = emitAnyToStringWithNullGuard(
+                    valueID: loweredReceiverID,
+                    valueType: anyFallbackReceiverType,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions.instructions
+                )
+                instructions.append(.copy(from: rendered, to: result))
+            } else {
+                let tag = anyFallbackTag(for: anyFallbackReceiverType, sema: sema)
+                let intType = sema.types.make(.primitive(.int, .nonNull))
+                let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
+                instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+                instructions.append(.call(
+                    callee: interner.intern("kk_any_to_string"),
+                    arguments: [loweredReceiverID, tagID],
+                    result: result,
+                    canThrow: false
+                ))
+            }
             instructions.append(.label(endLabel))
             return result
         }

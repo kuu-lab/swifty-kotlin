@@ -930,6 +930,41 @@ class CodedException(val code: Int) : Exception() {
     override val message: String get() = "code=$code"
 }
 
+private class ErasedThrowingString(val failure: IllegalStateException) {
+    var calls = 0
+    override fun toString(): String {
+        calls++
+        throw failure
+    }
+}
+
+private fun erasedObjectString(value: Any): String = value.toString()
+private fun <T : Any> genericObjectString(value: T): String = value.toString()
+private fun nullableObjectString(value: Any?): String? = value?.toString()
+
+private fun caseErasedStringificationThrows() {
+    val failure = IllegalStateException("original toString")
+    val obj = ErasedThrowingString(failure)
+    try {
+        println(erasedObjectString(obj))
+    } catch (caught: IllegalStateException) {
+        println("erased:${caught === failure}:${obj.calls}")
+    }
+    try {
+        println(genericObjectString(obj))
+    } catch (caught: IllegalStateException) {
+        println("generic:${caught === failure}:${obj.calls}")
+    }
+    try {
+        println(nullableObjectString(obj))
+    } catch (caught: IllegalStateException) {
+        println("safe:${caught === failure}:${obj.calls}")
+    }
+    println(nullableObjectString(null))
+    println(erasedObjectString(42))
+    println(genericObjectString("ok"))
+}
+
 private fun caseArtifactThrowableSubclassToString() {
     val cause = Throwable("cause")
     val messageCause = MessageCauseThrowable("message", cause)
@@ -1028,6 +1063,8 @@ fun main() {
     caseNominalCancellationCatchIdentity()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
+    println("[erased_stringification_throws]")
+    caseErasedStringificationThrows()
     println("[catch_sibling_discrimination_basic]")
     caseCatchSiblingDiscriminationBasic()
     println("[migrated_platform_call_results_carry_jvm_check_not_null_message]")

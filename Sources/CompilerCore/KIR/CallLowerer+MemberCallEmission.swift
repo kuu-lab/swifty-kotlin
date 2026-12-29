@@ -1577,11 +1577,19 @@ extension CallLowerer {
                 } else {
                     false
                 }
-            // Nullable primitives with sentinel-prone bits and value classes
-            // need the same null checks and override handling as interpolation.
+            let isTypeParameterReceiver: Bool = if case .typeParam = sema.types.kind(of: nonNullReceiver) {
+                true
+            } else {
+                false
+            }
+            // Erased object calls can dispatch to a throwing user override.
+            // Reuse the renderer's thrown channel, while preserving its
+            // primitive sentinel checks and value-class/flat-string handling.
             if usesPrimitiveAnyFallbackRepresentation(for: receiverType, sema: sema)
                 || hasValueClassReceiver
                 || nonNullReceiver == sema.types.stringType
+                || nonNullReceiver == sema.types.anyType
+                || isTypeParameterReceiver
             {
                 let value = emitAnyToStringWithNullGuard(
                     valueID: receiver.loweredID,
@@ -1592,11 +1600,6 @@ extension CallLowerer {
                     instructions: &instructions
                 )
                 instructions.append(.copy(from: value, to: result))
-            } else if nonNullReceiver == sema.types.anyType {
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_member_to_string"),
-                    arguments: [receiver.loweredID], result: result, canThrow: false
-                ))
             } else {
                 let tag = makeTag(receiverType, into: &instructions)
                 instructions.append(.call(
