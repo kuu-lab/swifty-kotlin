@@ -46,6 +46,11 @@ struct WriterBufferedTypedOwnershipTests {
             let producer = makeCompilationContext(inputs: [], moduleName: "WriterBuffering",
                 emit: .library, outputPath: library.path, includeStdlib: false, stdlibOnly: true)
             try addCatalog(to: producer, mode: mode)
+            if !mode.authored {
+                _ = producer.sourceManager.addFile(path: "__bundled_native/WriterLegacyMarker.kt",
+                    contents: Data("package kotlin.io\npublic fun writerLegacyMarker(): Int = 1".utf8),
+                    origin: .bundledStdlib)
+            }
             try runToLowering(producer)
             try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
             let sema = try #require(producer.sema)
@@ -94,8 +99,8 @@ struct WriterBufferedTypedOwnershipTests {
         let name = ["kotlin", "io", "buffered"].map(ctx.interner.intern)
         let writer = try #require(ctx.symbol("java.io.Writer"))
         let buffered = try #require(ctx.symbol("java.io.BufferedWriter"))
-        let receiver = try #require(sema.symbols.propertyType(for: writer))
-        let result = try #require(sema.symbols.propertyType(for: buffered))
+        let receiver = sema.types.make(.classType(ClassType(classSymbol: writer, args: [], nullability: .nonNull)))
+        let result = sema.types.make(.classType(ClassType(classSymbol: buffered, args: [], nullability: .nonNull)))
         let candidates = sema.symbols.lookupAll(fqName: name).filter {
             sema.symbols.functionSignature(for: $0)?.receiverType == receiver
         }

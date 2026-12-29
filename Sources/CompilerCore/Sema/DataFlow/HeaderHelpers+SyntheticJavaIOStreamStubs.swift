@@ -897,9 +897,9 @@ extension DataFlowSemaPhase {
         let writerName = javaIO + [interner.intern("Writer")]
         let bufferedName = javaIO + [interner.intern("BufferedWriter")]
         guard let writer = symbols.lookupNominal(fqName: writerName),
-              let receiver = symbols.propertyType(for: writer),
-              let buffered = symbols.lookupNominal(fqName: bufferedName),
-              let result = symbols.propertyType(for: buffered) else { return }
+              let buffered = symbols.lookupNominal(fqName: bufferedName) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: writer, args: [], nullability: .nonNull)))
+        let result = types.make(.classType(ClassType(classSymbol: buffered, args: [], nullability: .nonNull)))
         let package = ["kotlin", "io"].map(interner.intern)
         let name = interner.intern("buffered")
         let size = BundledLinkedExtensionParameter(
