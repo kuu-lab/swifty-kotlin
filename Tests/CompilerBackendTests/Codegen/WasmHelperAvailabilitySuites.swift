@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct WasmCheckedMapPropertyABITests {
-    @Test(arguments: ["__kk_map_size_checked", "__kk_map_entries_checked", "__kk_set_iterator_checked", "__kk_list_iterator_checked"])
+    @Test(arguments: ["__kk_map_size_checked", "__kk_map_entries_checked", "__kk_set_iterator_checked"])
     func declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: String) throws {
         let spec = try #require(RuntimeABISpec.byName[name])
         #expect(spec.isThrowing)
@@ -47,6 +47,12 @@ struct WasmCheckedMapPropertyABITests {
         // cannot be emitted as a zero-return unresolved runtime stub.
         #expect(emission.stubbedCallees.isEmpty)
     }
+
+    @Test
+    func checkedListIteratorProducesRealHelperWithNormalReceiverABI() throws {
+        try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_iterator_checked")
+    }
+
 }
 
 @Suite
