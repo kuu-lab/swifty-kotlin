@@ -171,7 +171,9 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
             (["USize", "USize"], "IO UInt32"), (["USize", "UInt8", "UInt32"], "IO Unit")] ||
           parameters == ["USize", "USize"] && result == "IO UInt64" &&
           shapes == #[(["USize", "USize"], "UInt32"), (["USize"], "IO UInt8"),
-            (["USize", "UInt8", "UInt32"], "IO UInt8"), (["USize", "UInt32"], "IO Bool")] do
+            (["USize", "UInt8", "UInt32"], "IO UInt8"), (["USize", "UInt32"], "IO Bool")] ||
+          parameters == ["USize", "USize", "UInt8", "UInt8"] && result == "IO UInt64" &&
+          shapes == #[(["USize", "USize", "USize"], "UInt8"), (["USize", "UInt64"], "IO Unit")] do
         throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
       pure []
     | some transform =>

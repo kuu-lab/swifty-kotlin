@@ -424,6 +424,7 @@ def factIndex : CandidateFact → USize
   | .receiverMatches => 11
   | .isViable => 12
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 @[export kswiftk_lean_local_operator_extension_compute]
 def compute (context candidateCount : USize) (receiverIsError hasCall : UInt8) : IO UInt64 := do
   let selected := select (receiverIsError != 0) candidateCount.toNat (hasCall != 0) fun candidate fact =>

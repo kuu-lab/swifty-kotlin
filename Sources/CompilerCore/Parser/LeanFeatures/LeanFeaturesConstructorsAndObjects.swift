@@ -301,14 +301,8 @@ extension LeanParser {
         case isViable
     }
 
-    private typealias LocalOperatorExtensionQuery = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt8
-    private typealias LocalOperatorExtensionEntry = @convention(c) (
-        UInt8, UInt8, Int, UnsafeRawPointer, LocalOperatorExtensionQuery,
-        UnsafeMutablePointer<UInt64>?, Int
-    ) -> UInt64
-
-    private static let localOperatorExtensionEntry = featureSymbol(
-        "kswiftk_lean_parser_local_operator_extension", as: LocalOperatorExtensionEntry.self
+    private static let localOperatorExtensionEntry = LocalOperatorExtensionBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func localOperatorExtensionSelection(
@@ -322,7 +316,7 @@ extension LeanParser {
         let count = withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { state in
                 output.withUnsafeMutableBufferPointer { buffer in
-                    entry(
+                    entry.call(
                         receiverIsError ? 1 : 0,
                         hasCall ? 1 : 0,
                         candidateCount,
