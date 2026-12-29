@@ -112,6 +112,11 @@ private fun caseStreamConcatParallelFlag() {
     println(Stream.concat(Stream.of("a"), Stream.of("b")).isParallel())
 }
 
+private fun caseStreamFlatMapNullStream() {
+    println(Stream.of("a", "b").flatMap { if (it == "a") null else Stream.of(it) }.toList())
+    println(Stream.of("a").flatMap<String> { null }.toList())
+}
+
 private fun caseJavaStreamOptionalBounds() {
     val nullsFirst = Comparator<String?> { a, b ->
         if (a == null) { if (b == null) 0 else -1 }
@@ -425,6 +430,7 @@ private fun casePrimitiveStreamsAreSingleUse() {
 
 fun main() {
     caseStreamConcatParallelFlag()
+    caseStreamFlatMapNullStream()
     println("[iterate_seed_and_advance_order]")
     caseIterateSeedAndAdvanceOrder()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")

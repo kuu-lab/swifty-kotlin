@@ -43,8 +43,8 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
     public fun <R> map(mapper: Function<T, R>): Stream<R> =
         Stream(consume().map { mapper.apply(it) })
 
-    public fun <R> flatMap(mapper: Function<T, Stream<R>>): Stream<R> =
-        Stream(consume().flatMap { mapper.apply(it).consume() })
+    public fun <R> flatMap(mapper: Function<T, Stream<R>?>): Stream<R> =
+        Stream(consume().flatMap { mapper.apply(it)?.consume() ?: emptySequence() })
 
     public fun distinct(): Stream<T> = Stream(consume().distinct())
 
