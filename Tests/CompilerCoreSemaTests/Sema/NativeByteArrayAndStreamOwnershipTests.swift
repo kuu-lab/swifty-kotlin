@@ -302,8 +302,8 @@ struct InputStreamCopyToSourceOwnershipTests {
                 }
             }
             let ctx = CompilationContext(options: CompilerOptions(
-                moduleName: "InputStreamCopyToOwnership", inputs: [path], outputPath: "unused.kir",
-                emit: .kirDump, target: target, includeStdlib: false, allowDefaultStdlibLibrary: false, stdlibProfile: profile
+                moduleName: "InputStreamCopyToOwnership", inputs: [path], outputPath: "unused.o",
+                emit: .object, target: target, includeStdlib: false, allowDefaultStdlibLibrary: false, stdlibProfile: profile
             ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
