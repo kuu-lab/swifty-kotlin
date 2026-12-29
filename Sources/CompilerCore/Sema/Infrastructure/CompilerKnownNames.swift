@@ -641,16 +641,10 @@ package struct KnownCompilerNames {
     let collectionSpecificMembers: Set<InternedString>
     let mutableListOnlyMembers: Set<InternedString>
     let mutableCollectionMembers: Set<InternedString>
-    /// Names that resolve on a `Map` (or `MutableMap`) receiver. Map is not
-    /// an Iterable in Kotlin, so Iterable/Collection-only members must not be
-    /// admitted for a Map receiver.
-    let mapMembers: Set<InternedString>
     let collectionReturningMembers: Set<InternedString>
     let intReturningMembers: Set<InternedString>
     let boolReturningMembers: Set<InternedString>
-    let destinationCollectionReturningMembers: Set<InternedString>
     let listPreservingMembers: Set<InternedString>
-    let boolOneParamMembers: Set<InternedString>
     let oneParamMembers: Set<InternedString>
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
@@ -1417,27 +1411,11 @@ package struct KnownCompilerNames {
             "retainAll",
             "clear",
         ].map { interner.intern($0) })
-        // KUU-1362: names that may be admitted on a `Map`/`MutableMap` receiver
-        // by the legacy collection-member fallback. This is `collectionMembers`
-        // intersected with the real Map surface (Map is not an Iterable in
-        // Kotlin, so Iterable-only names like filterNotNull/fold/first must be
-        // declined and rejected as SEMA-0024), plus the Map names admitted by
-        // dedicated branches above so the arity check accepts them too.
-        // Everything else — including source-backed Map members like toMap or
-        // forEach — stays on regular overload resolution, which binds the
-        // bundled declarations and their exact result types.
-        mapMembers = Set([
-        ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
-            "asIterable",
             "requireNoNulls",
-            "reduceTo",
-            "zip",
             "toList",
-            "asReversed",
             "sorted",
-            "distinctBy",
             "chunked",
             "windowed",
             "shuffled",
@@ -1453,35 +1431,21 @@ package struct KnownCompilerNames {
             "indexOfFirst",
             "indexOfLast",
             "count",
-            "binarySearch",
         ].map { interner.intern($0) })
+        containsValue = interner.intern("containsValue")
         boolReturningMembers = Set([
-            "contains",
             "containsAll",
-            "containsKey",
-            "containsValue",
             "add",
             "addAll",
             "remove",
             "removeAll",
             "retainAll",
         ].map { interner.intern($0) })
-        destinationCollectionReturningMembers = Set([
-            "reduceTo",
-            "toCollection",
-        ].map { interner.intern($0) })
         listPreservingMembers = Set([
             "sorted",
             "sortedDescending",
             "sortedWith",
             "shuffled",
-            "asReversed",
-            "distinctBy",
-        ].map { interner.intern($0) })
-        boolOneParamMembers = Set([
-            "count",
-            "indexOfFirst",
-            "indexOfLast",
         ].map { interner.intern($0) })
         oneParamMembers = Set([
             "sortedBy",
@@ -1489,12 +1453,6 @@ package struct KnownCompilerNames {
             "sortedByDescending",
             "sortBy",
             "sortByDescending",
-            "maxByOrNull",
-            "minByOrNull",
-            "maxOfOrNull",
-            "minOfOrNull",
-            "maxOf",
-            "minOf",
         ].map { interner.intern($0) })
         progressionFirstLastMemberNames = Set([
             "first",
@@ -1698,7 +1656,6 @@ package struct KnownCompilerNames {
             "single",
             "singleOrNull",
         ].map { interner.intern($0) })
-        containsValue = interner.intern("containsValue")
         keyLabel = interner.intern("key")
         defaultValueLabel = interner.intern("defaultValue")
         fromLabel = interner.intern("from")
