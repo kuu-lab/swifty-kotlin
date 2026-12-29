@@ -20,6 +20,8 @@ for path in Sema/Models/SemanticsModels.swift AST/ASTModels.swift Sema/TypeSyste
   mkdir -p "$repo/Sources/CompilerCore/$(dirname "$path")"
   touch "$repo/Sources/CompilerCore/$path"
 done
+mkdir -p "$repo/Sources/CompilerSyntaxModel"
+touch "$repo/Sources/CompilerSyntaxModel/PrimitiveType.swift"
 touch "$source/Bridge.c" "$source/BridgeSupport.h" "$source/Bridge/One.c" \
   "$source/lakefile.toml" "$source/lake-manifest.json" "$tools/Describe.lean"
 printf 'leanprover/lean4:v4.36.0\n' > "$source/lean-toolchain"

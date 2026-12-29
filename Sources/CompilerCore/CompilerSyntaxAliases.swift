@@ -16,3 +16,4 @@ public typealias Symbol = CompilerSyntaxModel.Symbol
 public typealias TriviaPiece = CompilerSyntaxModel.TriviaPiece
 public typealias TokenKind = CompilerSyntaxModel.TokenKind
 public typealias Token = CompilerSyntaxModel.Token
+public typealias PrimitiveType = CompilerSyntaxModel.PrimitiveType
