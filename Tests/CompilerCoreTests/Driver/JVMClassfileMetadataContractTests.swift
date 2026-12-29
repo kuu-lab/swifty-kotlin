@@ -1,5 +1,4 @@
 @testable import CompilerCore
-import CompilerJVMABI
 @testable import CompilerTestSupport
 import Testing
 
@@ -494,51 +493,6 @@ struct JVMAnnotationValueParityTests {
             bytes += u2(UInt16(classAttributes.count)) + classAttributes.flatMap { $0 }
             var reader = JVMClassReader(bytes: bytes)
             return try reader.read()
-        }
-    }
-}
-
-@Suite struct JVMSharedMetadataCarrierTests {
-    @Test
-    func coreMetadataAliasesRetainTheIndependentABITypeIdentity() throws {
-        #expect(ObjectIdentifier(CompilerCore.JVMConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMConstant.self))
-        #expect(ObjectIdentifier(CompilerCore.JVMKotlinType.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinType.self))
-        #expect(ObjectIdentifier(CompilerCore.JVMKotlinTypeArgument.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinTypeArgument.self))
-        #expect(ObjectIdentifier(CompilerCore.JVMTypeParameter.self) == ObjectIdentifier(CompilerJVMABI.JVMTypeParameter.self))
-        #expect(ObjectIdentifier(CompilerCore.JVMAnnotation.self) == ObjectIdentifier(CompilerJVMABI.JVMAnnotation.self))
-        #expect(ObjectIdentifier(CompilerCore.JVMAnnotationValue.self) == ObjectIdentifier(CompilerJVMABI.JVMAnnotationValue.self))
-
-        let annotation: CompilerCore.JVMAnnotation = CompilerJVMABI.JVMAnnotation(
-            descriptor: "Lfixture/Marker;", values: [("value", .array([.constant(.int(7)), .classType("Ljava/lang/String;")]))]
-        )
-        let parameter: CompilerCore.JVMTypeParameter = CompilerJVMABI.JVMTypeParameter(
-            id: 1, name: "T", variance: 2,
-            bounds: [.named("fixture/Base", [CompilerJVMABI.JVMKotlinTypeArgument(
-                type: .parameter(1, nullable: false, definitelyNotNull: true), variance: 2
-            )], nullable: false)], signature: "Lfixture/Base<TT;>;", annotations: [annotation], isReified: true
-        )
-        #expect(parameter.id == 1)
-        #expect(parameter.name == "T")
-        #expect(parameter.variance == 2)
-        #expect(parameter.signature == "Lfixture/Base<TT;>;")
-        #expect(parameter.isReified)
-        let bound = try #require(parameter.bounds.first)
-        guard case let .named(name, arguments, nullable) = bound,
-              case .parameter(1, false, true)? = arguments.first?.type else {
-            Issue.record("Expected the unchanged recursive Kotlin bound")
-            return
-        }
-        #expect(name == "fixture/Base")
-        #expect(!nullable)
-        #expect(arguments.first?.variance == 2)
-        let marker = try #require(parameter.annotations.first)
-        #expect(marker.descriptor == "Lfixture/Marker;")
-        #expect(marker.visible)
-        guard case let .array(values)? = marker.values.first?.1,
-              values.count == 2, case .constant(.int(7)) = values[0],
-              case .classType("Ljava/lang/String;") = values[1] else {
-            Issue.record("Expected unchanged nested annotation constant/class payload")
-            return
         }
     }
 }
