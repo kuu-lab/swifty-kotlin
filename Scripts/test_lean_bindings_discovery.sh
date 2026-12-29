@@ -73,7 +73,7 @@ reject DuplicateAcrossFiles '-- @describe word ParserProofs.Runtime.Alpha.run'
 # Different ABI keys have separate operation identities; discovery does
 # not impose new type/ABI restrictions beyond its existing contract.
 printf '%s\n' '-- @describe scalar ParserProofs.Runtime.Alpha.run' > "$fixture/runtime/OtherABI.lean"
-python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count | grep -qx 6
+python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count | grep -qx 8
 rm "$fixture/runtime/OtherABI.lean"
 mkdir "$fixture/empty"
 if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/empty" --count > /dev/null 2>&1; then
