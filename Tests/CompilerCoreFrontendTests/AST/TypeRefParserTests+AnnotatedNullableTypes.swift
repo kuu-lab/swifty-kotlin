@@ -253,18 +253,18 @@ extension TypeRefParserTests {
         #expect(segments.map { $0.args.count } == [1, 1])
     }
 
-    @Test(arguments: ["(T?)?", "(T & Any)?"])
-    func nullableVariantReusesAnExistingNamedOrIntersectionID(_ source: String) throws {
+    @Test(arguments: [("(T?)?", 2, false), ("(T & Any)?", 3, true)])
+    func nullableVariantReusesAnExistingNamedOrIntersectionID(_ source: String, expectedRefCount: Int, expectsIntersection: Bool) throws {
         let lexed = lex(source)
         let arena = ASTArena()
         let root = try parseNullableType(lexed, in: arena, options: .expressionInline)
-        #expect(arena.snapshot().typeRefs.count == (source == "(T?)?" ? 2 : 3))
+        #expect(arena.snapshot().typeRefs.count == expectedRefCount)
         switch arena.typeRef(root) {
         case .named(_, _, true):
-            #expect(source == "(T?)?")
+            #expect(!expectsIntersection)
             #expect(root.rawValue == 1)
         case let .intersection(parts):
-            #expect(source == "(T & Any)?")
+            #expect(expectsIntersection)
             #expect(root.rawValue == 2)
             #expect(parts.map(\.rawValue) == [0, 1])
         default:
