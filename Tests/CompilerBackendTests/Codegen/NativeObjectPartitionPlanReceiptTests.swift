@@ -86,8 +86,7 @@ struct NativeObjectPartitionPlanReceiptTests {
             inline fun twice(value: Int): Int = value * 2
             fun result(value: Int): Int = inc(twice(value))
             """) { source in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
             for opt in [OptimizationLevel.O0, .O2] {
                 var trees: [[String: Data]] = []

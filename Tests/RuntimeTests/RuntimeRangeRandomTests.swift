@@ -42,19 +42,19 @@ struct RuntimeRangeRandomTests {
         let unsignedUp = RuntimeRangeBox(first: highStart, last: highEnd, step: 2, kind: .ulongProgression)
         let unsignedDown = RuntimeRangeBox(first: highEnd, last: highStart, step: -2, kind: .ulongProgression)
         var thrown = 0
-        #expect(runtimeSignedRangeRandom(signedUp, randomRaw: raw, outThrown: &thrown) == 7)
+        #expect(runtimeRangeRandom(signedUp, randomRaw: raw, outThrown: &thrown) == 7)
         #expect(thrown == 0)
-        #expect(runtimeSignedRangeRandom(signedDown, randomRaw: raw, outThrown: &thrown) == -5)
+        #expect(runtimeRangeRandom(signedDown, randomRaw: raw, outThrown: &thrown) == -5)
         #expect(thrown == 0)
-        #expect(runtimeUnsignedRangeRandom(unsignedUp, randomRaw: raw, outThrown: &thrown) == highEnd)
+        #expect(runtimeRangeRandom(unsignedUp, randomRaw: raw, outThrown: &thrown) == highEnd)
         #expect(thrown == 0)
-        #expect(runtimeUnsignedRangeRandom(unsignedDown, randomRaw: raw, outThrown: &thrown) == highStart)
+        #expect(runtimeRangeRandom(unsignedDown, randomRaw: raw, outThrown: &thrown) == highStart)
         #expect(thrown == 0)
         #expect(probe.intBounds == [5, 5, 4, 4])
         #expect(probe.longCalls == 0)
 
         let singleton = RuntimeRangeBox(first: -3, last: -3, step: 2, kind: .longProgression)
-        #expect(runtimeSignedRangeRandom(singleton, randomRaw: raw, outThrown: &thrown) == -3)
+        #expect(runtimeRangeRandom(singleton, randomRaw: raw, outThrown: &thrown) == -3)
         #expect(thrown == 0)
         #expect(probe.intBounds == [5, 5, 4, 4])
 
@@ -63,7 +63,7 @@ struct RuntimeRangeRandomTests {
                 first: 0, last: Int(truncatingIfNeeded: Int64(4_294_967_296)),
                 step: 2, kind: .longProgression
             )
-            #expect(runtimeSignedRangeRandom(large, randomRaw: raw, outThrown: &thrown) == 2)
+            #expect(runtimeRangeRandom(large, randomRaw: raw, outThrown: &thrown) == 2)
             #expect(thrown == 0)
             #expect(probe.longCalls == 1)
             #expect(probe.intBounds == [5, 5, 4, 4])

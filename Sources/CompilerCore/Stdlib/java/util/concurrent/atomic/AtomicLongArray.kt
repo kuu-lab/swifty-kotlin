@@ -2,6 +2,9 @@ package java.util.concurrent.atomic
 
 import kotlin.internal.KsSymbolName
 
+@KsSymbolName("kk_atomic_long_array_size")
+private external fun __kkAtomicLongArraySize(array: AtomicLongArray): Int
+
 @KsSymbolName("__kk_atomic_long_array_load")
 private external fun AtomicLongArray.__kk_load(index: Int): Long
 
@@ -66,6 +69,9 @@ public fun AtomicLongArray.fetchAndDecrementAt(index: Int): Long = fetchAndAddAt
 public fun AtomicLongArray.decrementAndFetchAt(index: Int): Long = addAndFetchAt(index, -1L)
 
 public class AtomicLongArray {
+    public val size: Int
+        get() = __kkAtomicLongArraySize(this)
+
     @KsSymbolName("kk_atomic_long_array_create")
     public constructor(size: Int)
 

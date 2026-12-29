@@ -85,12 +85,12 @@ public fun <E, R> SendChannel<E>.onSend(element: E, block: suspend (SendChannel<
 }
 
 public val Channel<*>.onSend: SelectClause2<Any?, Channel<*>>
-    get() = SelectClause2Impl({ token, value ->
+    get() = SelectClause2Impl<Any?, Channel<*>>({ token, value ->
         selectSendReady(__kkSelectPollSend(this, token, value))
     }, { this })
 
 public val SendChannel<*>.onSend: SelectClause2<Any?, SendChannel<*>>
-    get() = SelectClause2Impl({ token, value ->
+    get() = SelectClause2Impl<Any?, SendChannel<*>>({ token, value ->
         selectSendReady(__kkSelectPollSend(this, token, value))
     }, { this })
 
@@ -114,7 +114,7 @@ public fun <R> Job.onJoin(block: suspend () -> R) {
 }
 
 public val Mutex.onLock: SelectClause2<Any?, Mutex>
-    get() = SelectClause2Impl({ token, owner -> selectLockReady(__kkSelectPollLock(this, token, owner)) }, { this })
+    get() = SelectClause2Impl<Any?, Mutex>({ token, owner -> selectLockReady(__kkSelectPollLock(this, token, owner)) }, { this })
 
 public fun <R> Mutex.onLock(owner: Any? = null, block: suspend (Mutex) -> R) {
     currentSelectBuilder<R>().registerClause(

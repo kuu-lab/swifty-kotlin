@@ -6,20 +6,18 @@ import java.lang.Runnable
 import kotlinx.atomicfu.locks.ParkingHandle
 import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
-import kotlin.concurrent.Volatile
 
 public class CyclicBarrier(
     public val parties: Int,
     private val barrierAction: Runnable?
 ) {
+    private class Generation {
+        var broken: Boolean = false
+    }
+
     private val guard = SynchronizedObject()
     private val waiters = ArrayList<ParkingHandle>()
-
-    @Volatile
-    private var generation = 0
-
-    @Volatile
-    private var broken = false
+    private var generation = Generation()
 
     private var remaining: Int = parties
 
@@ -40,7 +38,14 @@ public class CyclicBarrier(
         }
 
     public val isBroken: Boolean
-        get() = broken
+        get() {
+            guard.lock()
+            try {
+                return generation.broken
+            } finally {
+                guard.unlock()
+            }
+        }
 
     public fun await(): Int = awaitNanos(-1L)
 
@@ -48,76 +53,68 @@ public class CyclicBarrier(
         awaitNanos(unit.toNanos(timeout))
 
     public fun reset() {
-        val release: List<ParkingHandle>
         guard.lock()
         try {
-            broken = false
-            generation += 1
-            remaining = parties
-            release = ArrayList(waiters)
-            waiters.clear()
+            breakBarrier()
+            generation = Generation()
         } finally {
             guard.unlock()
         }
-        jucUnparkAll(release)
     }
 
     private fun breakBarrier() {
-        val release: List<ParkingHandle>
-        guard.lock()
-        try {
-            broken = true
-            generation += 1
-            remaining = parties
-            release = ArrayList(waiters)
-            waiters.clear()
-        } finally {
-            guard.unlock()
-        }
-        jucUnparkAll(release)
+        generation.broken = true
+        releaseWaiters()
+    }
+
+    private fun releaseWaiters() {
+        remaining = parties
+        jucUnparkAll(waiters)
+        waiters.clear()
     }
 
     private fun awaitNanos(nanos: Long): Int {
         val deadline = jucDeadlineNanos(nanos)
         val handle = ParkingSupport.currentThreadHandle()
-        val release = ArrayList<ParkingHandle>()
-        val myGeneration: Int
+        val myGeneration: Generation
         val index: Int
         guard.lock()
-        if (broken) {
-            guard.unlock()
-            throw BrokenBarrierException()
-        }
-        myGeneration = generation
-        remaining -= 1
-        index = remaining
-        if (index == 0) {
-            release.addAll(waiters)
-            waiters.clear()
-            remaining = parties
-            generation += 1
-            guard.unlock()
-            // The barrier action runs on the last-arriving thread before the
-            // generation is released, matching JVM ordering.
-            try {
-                barrierAction?.run()
-            } catch (thrown: Throwable) {
-                breakBarrier()
-                throw thrown
+        try {
+            myGeneration = generation
+            if (myGeneration.broken) throw BrokenBarrierException()
+            remaining -= 1
+            index = remaining
+            if (index == 0) {
+                // The barrier action runs on the last-arriving thread before the
+                // generation is released, matching JVM ordering.
+                try {
+                    barrierAction?.run()
+                } catch (thrown: Throwable) {
+                    breakBarrier()
+                    throw thrown
+                }
+                releaseWaiters()
+                generation = Generation()
+                return 0
             }
-            jucUnparkAll(release)
-            return 0
+            waiters.add(handle)
+        } finally {
+            guard.unlock()
         }
-        waiters.add(handle)
-        guard.unlock()
         try {
             while (true) {
-                if (broken) throw BrokenBarrierException()
-                if (generation != myGeneration) return index
-                val left = jucNanosLeft(deadline)
-                if (left <= 0L) {
-                    breakBarrier()
-                    throw TimeoutException()
+                val left: Long
+                guard.lock()
+                try {
+                    if (myGeneration.broken) throw BrokenBarrierException()
+                    if (myGeneration !== generation) return index
+                    left = jucNanosLeft(deadline)
+                    if (left <= 0L) {
+                        breakBarrier()
+                        throw TimeoutException()
+                    }
+                } finally {
+                    guard.unlock()
                 }
                 jucPark(if (deadline < 0L) -1L else left)
             }

@@ -14,7 +14,7 @@ structure ScanResult where
 -- @describe word
 def run (input : ScanInput) : ScanResult :=
   let plan := if input.mode == 0 then
-    ParserProofs.SyntheticSymbolScheme.encode input.kind.toNat input.originalSign.toNat input.magnitude.toNat
+    ParserProofs.SyntheticSymbolScheme.encodeSigned input.kind.toNat input.originalSign.toNat input.magnitude.toNat
   else
     ParserProofs.SyntheticSymbolScheme.decode input.originalSign.toNat input.magnitude.toNat
   ⟨(plan.map UInt64.ofNat).toArray⟩

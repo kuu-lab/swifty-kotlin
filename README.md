@@ -4,7 +4,7 @@
 
 | 属性 | 値 |
 |---|---|
-| 実装言語 | Swift 6.3 (Swift language mode 6) / macOS 12+ |
+| 実装言語 | Swift 6.3 (Swift language mode 6) / macOS 26+ |
 | ビルドシステム | SwiftPM |
 | 出力バイナリ | `kswiftc` |
 | ターゲット | Kotlin 2.4.20 stable; native (macOS/Linux), wasm32-wasi, JVM/Android |

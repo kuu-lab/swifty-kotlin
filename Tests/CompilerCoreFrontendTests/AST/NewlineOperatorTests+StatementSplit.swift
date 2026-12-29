@@ -5,18 +5,11 @@ import Testing
 
 extension NewlineOperatorTests {
     @Test(arguments: [
-        "val n = 1\n+ 2\nn",
-        "val v = f(\n1,\n2)\nval b = v\n as Any\nb",
-        "x = 1 +\n2\nf(\n3,\n4)\nvalue",
+        ("val n = 1\n+ 2\nn", [0, 10, 14]),
+        ("val v = f(\n1,\n2)\nval b = v\n as Any\nb", [0, 17, 35]),
+        ("x = 1 +\n2\nf(\n3,\n4)\nvalue", [0, 10, 19]),
     ])
-    func bodyAndLambdaSplitsRetainNewlineBoundaries(source: String) {
-        let expectedStarts: [Int] = if source.hasPrefix("val n") {
-            [0, 10, 14]
-        } else if source.hasPrefix("val v") {
-            [0, 17, 35]
-        } else {
-            [0, 10, 19]
-        }
+    func bodyAndLambdaSplitsRetainNewlineBoundaries(source: String, expectedStarts: [Int]) {
         let lexed = lex(source)
         let tokens = Array(lexed.tokens.dropLast())
         let bodyDiagnostics = DiagnosticEngine()

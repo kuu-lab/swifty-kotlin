@@ -218,11 +218,19 @@ extension CollectionLiteralConstructionLoweringPass {
             || isHashSetConstructor {
             if arguments.count == 1,
                isCollectionCopyConstructorArgument(arguments[0], module: module, ctx: ctx) {
+                let copiedList = module.arena.appendExpr(.temporary(Int32(module.arena.expressions.count)), type: nil)
+                loweredBody.append(.call(
+                    callee: lookup.kkCollectionToArrayListName,
+                    arguments: [arguments[0]],
+                    result: copiedList,
+                    canThrow: true,
+                    thrownResult: thrownResult
+                ))
                 loweredBody.append(.call(
                     callee: isHashSetConstructor
                         ? lookup.kkIterableToHashSetName
                         : lookup.kkIterableToMutableSetName,
-                    arguments: [arguments[0]],
+                    arguments: [copiedList],
                     result: result,
                     canThrow: false
                 ))

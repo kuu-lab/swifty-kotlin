@@ -339,15 +339,15 @@ struct AnonymousFunctionBodyParsingTests {
     }
 
     @Test(arguments: [
-        "fun main() { fun Int.(): Int = this * 2 }",
-        "fun main() { val f = { fun Int.(): Int = this * 2 } }",
-        "fun main() { listOf(1).forEach { fun Int.(): Int = this * it } }",
-        "fun main() { fun <T>(x: T) = x }",
+        ("fun main() { fun Int.(): Int = this * 2 }", false),
+        ("fun main() { val f = { fun Int.(): Int = this * 2 } }", false),
+        ("fun main() { listOf(1).forEach { fun Int.(): Int = this * it } }", false),
+        ("fun main() { fun <T>(x: T) = x }", true),
     ])
-    func statementPositionNamelessAnonymousFunctions(_ source: String) throws {
+    func statementPositionNamelessAnonymousFunctions(_ source: String, expectsTypeParameterError: Bool) throws {
         let (_, context) = try buildASTModule(from: source, includeStdlib: false)
 
-        if source.contains("<T>") {
+        if expectsTypeParameterError {
             #expect(context.diagnostics.diagnostics.contains {
                 $0.code == "KSWIFTK-PARSE-0001"
                     && $0.message == "type parameters are prohibited here."

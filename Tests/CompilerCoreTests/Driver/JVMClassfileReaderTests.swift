@@ -3,6 +3,18 @@ import Testing
 @testable import CompilerCore
 
 struct JVMRawMethodCodeTests {
+    @Test func portableIdentifierSpellingPreservesAsciiSourceAndMetadataPolicy() {
+        let accepted = ["a", "Z", "_", "_9", "foo123", "when", "class", "Companion", "T0"]
+        let rejected = ["", "9foo", "a$b", "foo-bar", "<init>", "a.b", "a/b",
+                        "a b", "`when`", "é", "あ", "aé", "a\u{0301}", "a\n", "a\0"]
+        for name in accepted {
+            #expect(JVMPortableIdentifier.accepts(name), "\(name)")
+        }
+        for name in rejected {
+            #expect(!JVMPortableIdentifier.accepts(name), "\(name.debugDescription)")
+        }
+    }
+
     private func u2(_ word: UInt16) -> [UInt8] {
         [UInt8(word >> 8), UInt8(truncatingIfNeeded: word)]
     }

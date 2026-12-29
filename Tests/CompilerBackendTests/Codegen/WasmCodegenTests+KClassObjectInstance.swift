@@ -12,29 +12,12 @@ extension WasmCodegenTests {
     let calls = SymbolID(rawValue: 81)
     let initialized = SymbolID(rawValue: 82)
     let failure = SymbolID(rawValue: 83)
-    var declarations = [lastError, calls, initialized, failure].map {
+    let declarations = [lastError, calls, initialized, failure].map {
       arena.appendDecl(.global(KIRGlobal(symbol: $0, type: type)))
     }
-    func call(
-      _ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction], thrown: KIRExprID? = nil
-    ) -> KIRExprID {
-      let result = arena.appendExpr(.unit)
-      body.append(
-        .call(
-          callee: interner.intern(name), arguments: args, result: result, canThrow: thrown != nil,
-          thrownResult: thrown))
-      return result
-    }
-    func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-      declarations.append(
-        arena.appendDecl(
-          .function(
-            makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
-    }
-    func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
-    func param(_ n: Int) -> [KIRParameter] {
-      (0..<n).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
-    }
+    var fixture = WasmRuntimeKIRFixture(
+      arena: arena, type: type, interner: interner,
+      initialDeclarations: declarations, buildWrapper: makeFunction)
     #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_kclass_object_instance", argumentCount: 1))
     #expect(
       !WasmRuntimeHelpers.isEmittedHelperName("__kk_kclass_object_instance", argumentCount: 2))
@@ -46,40 +29,40 @@ extension WasmCodegenTests {
       ("object", "kk_object_new", 2, false),
     ]
     for (i, w) in wrappers.enumerated() {
-      let p = param(w.2)
+      let p = fixture.param(w.2)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
       var b: [KIRInstruction] = zip(a, p).map {
         .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
       }
       let thrown = w.3 ? arena.appendExpr(.unit) : nil
-      let result = call(w.1, a, &b, thrown: thrown)
+      let result = fixture.call(w.1, a, &b, thrown: thrown)
       if let thrown { b.append(.storeGlobal(value: thrown, symbol: lastError)) }
       b.append(.returnValue(result))
-      function(Int32(i + 1), w.0, p, b)
+      fixture.function(Int32(i + 1), w.0, p, b)
     }
     for (i, symbol) in [lastError, calls, initialized, failure].enumerated() {
       let v = arena.appendExpr(.unit)
-      function(
+      fixture.function(
         Int32(30 + i), ["lastError", "calls", "initialized", "failure"][i], [],
         [.loadGlobal(result: v, symbol: symbol), .returnValue(v)])
     }
     let prev = arena.appendExpr(.unit)
     let flag = arena.appendExpr(.unit)
     var success: [KIRInstruction] = [.loadGlobal(result: prev, symbol: calls)]
-    let next = call("kk_op_add", [prev, int(1)], &success)
+    let next = fixture.call("kk_op_add", [prev, fixture.int(1)], &success)
     success.append(.storeGlobal(value: next, symbol: calls))
     success.append(.loadGlobal(result: flag, symbol: initialized))
-    success.append(.jumpIfEqual(lhs: flag, rhs: int(1), target: 9))
-    success.append(.storeGlobal(value: int(1), symbol: initialized))
+    success.append(.jumpIfEqual(lhs: flag, rhs: fixture.int(1), target: 9))
+    success.append(.storeGlobal(value: fixture.int(1), symbol: initialized))
     success.append(.label(9))
     success.append(.returnUnit)
-    function(90, "ensureInit", [], success)
+    fixture.function(90, "ensureInit", [], success)
     let saved = arena.appendExpr(.unit)
-    function(
+    fixture.function(
       91, "failedInit", [], [.loadGlobal(result: saved, symbol: failure), .rethrow(value: saved)])
     for (i, name) in ["successSlot", "failureSlot"].enumerated() {
       let v = arena.appendExpr(.unit)
-      function(
+      fixture.function(
         Int32(92 + i), name, [],
         [
           .constValue(result: v, value: .symbolRef(SymbolID(rawValue: Int32(90 + i)))),
@@ -90,12 +73,12 @@ extension WasmCodegenTests {
     let lit = KIRExprKind.stringLiteral(interner.intern("initializer failed"))
     let msg = arena.appendExpr(lit)
     setup.append(.constValue(result: msg, value: lit))
-    let err = call("__kk_illegal_state_exception_new_message", [msg], &setup)
+    let err = fixture.call("__kk_illegal_state_exception_new_message", [msg], &setup)
     setup.append(.storeGlobal(value: err, symbol: failure))
     setup.append(.returnValue(err))
-    function(94, "setup", [], setup)
+    fixture.function(94, "setup", [], setup)
     let module = KIRModule(
-      files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+      files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena)
     let emission = try WasmEmitter().emitModule(
       module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
       target: .wasmJS, diagnostics: nil)

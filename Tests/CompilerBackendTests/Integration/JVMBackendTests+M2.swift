@@ -27,7 +27,7 @@ extension JVMBackendTests {
         "fun main() { continue }",
         "fun main() { var x: Int; println(x) }",
         "fun main() { val x: Int; x = 1; x = 2 }",
-        "fun main() { for (i in 1..3 step 2) println(i) }",
+        "fun main() { for (i in 1..3 step true) println(i) }",
         "fun main() { println(1) garbage }",
         "fun main() { var x = 1; @Missing x += 2 }",
         "fun main() { var x = 1; @Missing x = 2 }",

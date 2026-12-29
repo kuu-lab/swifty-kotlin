@@ -16,10 +16,7 @@ struct ParallelCodegenEmissionTests {
             moduleName: name, inputs: [], outputPath: "unused",
             emit: .library, target: TargetTriple.hostDefault(), includeStdlib: false
         )
-        let ctx = CompilationContext(
-            options: options, sourceManager: SourceManager(),
-            diagnostics: DiagnosticEngine(), interner: StringInterner()
-        )
+        let ctx = makeBackendTestContext(options: options)
         #expect(throws: CompilerPipelineError.self) { try CodegenPhase().run(ctx) }
         #expect(ctx.diagnostics.diagnostics.contains { $0.message == CompilerOptions.invalidModuleNameMessage })
         let driver = CompilerDriver(backendPhases: { [] })
@@ -242,8 +239,7 @@ struct ParallelCodegenEmissionTests {
     @Test
     func partitionedEmissionRunsAndCoversSerialDefinitions() throws {
         try withTemporaryFile(contents: Self.source) { path in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let timer = PhaseTimer()
@@ -274,8 +270,7 @@ struct ParallelCodegenEmissionTests {
     @Test
     func partitionedEmissionIsDeterministic() throws {
         try withTemporaryFile(contents: Self.source) { path in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let first = try emitLLVMIR(
@@ -364,8 +359,7 @@ struct ParallelCodegenEmissionTests {
     @Test
     func libraryPartitionedEmissionProducesMultipleObjectsAndLinks() throws {
         try withTemporaryFile(contents: Self.source) { libSourcePath in
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try makeBackendTestTemporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
             let libBase = directory.appendingPathComponent("ParLib").path

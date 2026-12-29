@@ -800,8 +800,7 @@ struct LibraryMetadataImportIntegrationTests {
             fun main() { println(plus1(41)) }
             """
             try withTemporaryFile(contents: appSource) { appPath in
-                let outputDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+                let outputDirectory = try makeBackendTestTemporaryDirectory()
                 defer { try? FileManager.default.removeItem(at: outputDirectory) }
                 let outputPath = outputDirectory.appendingPathComponent("app").path
                 let appCtx = makeCompilationContext(

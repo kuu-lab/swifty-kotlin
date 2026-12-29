@@ -6,9 +6,8 @@ import kotlin.internal.KsSymbolName
 //   kk_instant_is_distant_past, kk_instant_is_distant_future,
 //   kk_instant_plus_duration, kk_instant_minus_duration
 //
-// Only the compare/until bare compiler fixtures retain synthetic bridges in
-// HeaderHelpers+SyntheticInstantStubs.swift. All bundled operations below own
-// their runtime bindings through private source extensions.
+// All bundled operations below own their runtime bindings through private
+// source extensions; declaration-free compilations do not expose these bridges.
 
 // KSP-1472: the runtime stores Instant values in an opaque native box. The
 // source declaration supplies the public nominal type and Companion while the

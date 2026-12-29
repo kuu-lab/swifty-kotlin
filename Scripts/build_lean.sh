@@ -25,19 +25,20 @@ binding_swift=Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
 enum_sources=(
     Sources/CompilerCore/Sema/Models/SemanticsModels.swift
     Sources/CompilerCore/AST/ASTModels.swift
-    Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift
+    Sources/CompilerSyntaxModel/PrimitiveType.swift
     Sources/CompilerCore/Sema/NameMangler.swift
     Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift
     Sources/CompilerCore/Parser/LeanEnumModels.swift
     Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift
-    Sources/CompilerCore/Parser/LeanJVMABITypes.swift
+    Sources/CompilerJVMABI/JVMValueType.swift
     Sources/CompilerCore/AST/ASTExprModels.swift
+    Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift
 )
 case "$(uname -s)" in
     Darwin)
         library=liblean_parser.dylib
         libraries=("$library")
-        platform_flags=(-dynamiclib -mmacosx-version-min=12.0 '-Wl,-install_name,@rpath/liblean_parser.dylib' -lc++)
+        platform_flags=(-dynamiclib -mmacosx-version-min=26.0 '-Wl,-install_name,@rpath/liblean_parser.dylib' -lc++)
         ;;
     Linux)
         library=liblean_parser.so
@@ -171,7 +172,7 @@ set_compile_flags() {
         compile_flags+=(-I "$source_dir" -I "$ffi_include_dir")
     fi
     if [[ $(uname -s) == Darwin ]]; then
-        compile_flags+=(-isysroot "$3" -mmacosx-version-min=12.0)
+        compile_flags+=(-isysroot "$3" -mmacosx-version-min=26.0)
     fi
 }
 set_compile_flags ir "$lean_prefix" "${sdk_root:-}"

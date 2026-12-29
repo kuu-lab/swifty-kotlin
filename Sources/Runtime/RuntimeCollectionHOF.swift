@@ -99,10 +99,12 @@ public func kk_closeable_create(_ fnPtr: Int, _ closureRaw: Int) -> Int {
     runtimeCreateCloseableFactory(fnPtr, closureRaw, closeable: true)
 }
 
-@_cdecl("__kk_iterable_firstNotNullOf")
-public func kk_iterable_firstNotNullOf(_ iterableRaw: Int, _ fnPtr: Int, _ closureRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+private func runtimeIterableFirstNotNullValue(
+    _ iterableRaw: Int, _ fnPtr: Int, _ closureRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?, orNull: Bool, caller: StaticString
+) -> Int {
     guard let elements = runtimeCollectionOrArrayElements(from: iterableRaw) else {
-        invalidContainerPanic(#function, "iterable")
+        invalidContainerPanic(caller, "iterable")
     }
     for elem in elements {
         var thrown = 0
@@ -112,24 +114,19 @@ public func kk_iterable_firstNotNullOf(_ iterableRaw: Int, _ fnPtr: Int, _ closu
             return normalized
         }
     }
+    if orNull { return runtimeNullSentinelInt }
     let thrown = runtimeAllocateNoSuchElementException(message: "No element of the collection was transformed to a non-null value.")
     return handleCollectionLambdaThrow(thrown, outThrown)
 }
 
+@_cdecl("__kk_iterable_firstNotNullOf")
+public func kk_iterable_firstNotNullOf(_ iterableRaw: Int, _ fnPtr: Int, _ closureRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeIterableFirstNotNullValue(iterableRaw, fnPtr, closureRaw, outThrown, orNull: false, caller: #function)
+}
+
 @_cdecl("__kk_iterable_firstNotNullOfOrNull")
 public func kk_iterable_firstNotNullOfOrNull(_ iterableRaw: Int, _ fnPtr: Int, _ closureRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    guard let elements = runtimeCollectionOrArrayElements(from: iterableRaw) else {
-        invalidContainerPanic(#function, "iterable")
-    }
-    for elem in elements {
-        var thrown = 0
-        let result = runtimeInvokeCollectionLambda1(fnPtr: fnPtr, closureRaw: closureRaw, value: elem, outThrown: &thrown)
-        if thrown != 0 { return handleCollectionLambdaThrow(thrown, outThrown) }
-        if let normalized = runtimeMapNotNullResultValue(result) {
-            return normalized
-        }
-    }
-    return runtimeNullSentinelInt
+    runtimeIterableFirstNotNullValue(iterableRaw, fnPtr, closureRaw, outThrown, orNull: true, caller: #function)
 }
 
 

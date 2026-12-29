@@ -254,22 +254,16 @@ extension CallLowerer {
             )
             return result
         }
-        if TypeCheckHelpers().arrayElementType(
-            for: nonNullReceiverType,
+        UnsignedElementRead.append(
+            callee: "kk_array_get",
+            arguments: [receiverID, indexID],
+            receiverType: nonNullReceiverType,
+            result: result,
             sema: sema,
-            interner: interner
-        ) == sema.types.ubyteType {
-            let rawResult = arena.appendTemporary(type: sema.types.intType)
-            instructions.append(.call(callee: interner.intern("kk_array_get"), arguments: [receiverID, indexID], result: rawResult, canThrow: false))
-            emitNonThrowingCall(
-                callee: interner.intern("kk_int_to_ubyte"),
-                arg: rawResult,
-                result: result,
-                into: &instructions
-            )
-            return result
-        }
-        instructions.append(.call(callee: interner.intern("kk_array_get"), arguments: [receiverID, indexID], result: result, canThrow: false))
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
         return result
     }
 

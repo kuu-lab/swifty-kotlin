@@ -129,27 +129,43 @@ struct InlineBodyScanLeanTests {
 
     @Test
     func ifElseParsesEndToEnd() throws {
-        let (ast, _) = try buildASTModule(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun demo() {
             if (true) println(1) else println(2)
         }
         """, includeStdlib: false)
-        _ = ast
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ast.arena.exprs.contains {
+            if case let .ifExpr(_, _, elseExpr, _) = $0 { return elseExpr != nil }
+            return false
+        })
     }
 
     @Test
-    func tryCatchFinallyParsesEndToEnd() throws {
-        let (ast, _) = try buildASTModule(from: """
+    func unbracedTryCatchFinallyReportsMissingBlocksAndRecovers() throws {
+        let (ast, ctx) = try buildASTModule(from: """
         fun demo() {
             try println(1) catch (e: Exception) println(2) finally println(3)
         }
         """, includeStdlib: false)
-        _ = ast
+        let missingBlocks = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-PARSE-0004" &&
+                $0.message == "Expected a block body for 'try', 'catch', or 'finally'."
+        }
+        #expect(missingBlocks.count == 3)
+        #expect(missingBlocks.allSatisfy { $0.severity == .error })
+        #expect(missingBlocks.compactMap { $0.primaryRange?.start.offset }.sorted() == [21, 53, 72])
+        #expect(ast.arena.exprs.contains {
+            if case let .tryExpr(_, clauses, finallyExpr, _) = $0 {
+                return clauses.count == 1 && finallyExpr != nil
+            }
+            return false
+        })
     }
 
     @Test
     func whenEntryBodiesParseEndToEnd() throws {
-        let (ast, _) = try buildASTModule(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun demo(x: Int) {
             when (x) {
                 1 -> println(1)
@@ -157,12 +173,18 @@ struct InlineBodyScanLeanTests {
             }
         }
         """, includeStdlib: false)
-        _ = ast
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ast.arena.exprs.contains {
+            if case let .whenExpr(subject, branches, elseExpr, _) = $0 {
+                return subject != nil && branches.count == 1 && elseExpr != nil
+            }
+            return false
+        })
     }
 
     @Test
     func multilineIfElseParsesEndToEnd() throws {
-        let (ast, _) = try buildASTModule(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun demo() {
             if (true)
                 println(1)
@@ -170,7 +192,163 @@ struct InlineBodyScanLeanTests {
                 println(2)
         }
         """, includeStdlib: false)
-        _ = ast
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ast.arena.exprs.contains {
+            if case let .ifExpr(_, _, elseExpr, _) = $0 { return elseExpr != nil }
+            return false
+        })
+    }
+}
+
+@Suite
+struct StatementKindLeanTests {
+
+    @Test
+    func typedStatementKindRetainsLeadingKindAndChildBits() {
+        let cases: [(UInt64, [UInt64], UInt64)] = [
+            (1, [], 1), (2, [1, 2], 2), (3, [0], 3),
+            (4, [0, 2], 4), (4, [1], 4), (4, [0, 0], 0),
+            (4, [], 0), (0, [1, 2], 0), (5, [1], 0), (4, [3], 4),
+        ]
+        for (leadClass, children, expected) in cases {
+            #expect(LeanParser.statementKind(leadClass: leadClass, children: children) == expected)
+        }
+    }
+
+    @Test
+    func functionCallParsesAsBefore() throws {
+        let (ast, ctx) = try buildASTModule(from: """
+        fun demo() {
+            println(1)
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ast.arena.exprs.contains {
+            if case let .call(callee, _, args, _) = $0,
+               case let .nameRef(name, _) = ast.arena.expr(callee) {
+                return ctx.interner.resolve(name) == "println" && args.count == 1
+            }
+            return false
+        })
+    }
+
+    @Test
+    func trailingLambdaCallParsesAsBefore() throws {
+        let (ast, ctx) = try buildASTModule(from: """
+        fun demo() {
+            run {
+                println(1)
+            }
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ast.arena.exprs.contains {
+            if case let .call(callee, _, args, _) = $0,
+               case let .nameRef(name, _) = ast.arena.expr(callee) {
+                return ctx.interner.resolve(name) == "run" && args.count == 1 && args.first?.isTrailingLambda == true
+            }
+            return false
+        })
+    }
+
+    @Test
+    func bareIdentifierStatementParsesAsBefore() throws {
+        let (ast, ctx) = try buildASTModule(from: """
+        fun demo() {
+            val x = 1
+            x
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ast.arena.exprs.contains {
+            if case let .nameRef(name, _) = $0 { return ctx.interner.resolve(name) == "x" }
+            return false
+        })
+    }
+
+    @Test
+    func emptyWhenConditionListKeepsActualArrowLocation() throws {
+        let source = "when { -> {}; true, -> {}; else -> {} }"
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let root = parser.parseWhenStatement(inBlock: false)
+        let arrow = try #require(lexed.tokens.first { $0.kind == .symbol(.arrow) })
+        let firstClose = try #require(lexed.tokens.first { $0.kind == .symbol(.rBrace) })
+        let comma = try #require(lexed.tokens.first { $0.kind == .symbol(.comma) })
+        let lists = parser.arena.nodes.filter { $0.kind == .whenConditionList }
+        let entries = parser.arena.nodes.filter { $0.kind == .whenEntry }
+        try #require(lists.count == 2)
+        try #require(entries.count == 3)
+        #expect(arrow.range.start.offset > 0)
+        #expect(lists[0].childCount == 0)
+        #expect(lists[0].range == SourceRange(start: arrow.range.start, end: arrow.range.start))
+        #expect(entries[0].range == SourceRange(start: arrow.range.start, end: firstClose.range.end))
+        // The ordinary condition list keeps the trailing comma and else creates no list.
+        #expect(lists[1].childCount == 2)
+        #expect(lists[1].range.start.offset == "when { -> {}; ".utf8.count)
+        #expect(lists[1].range.end == comma.range.end)
+        #expect(parser.arena.node(root).kind == .whenExpr)
+        #expect(parser.stream.atEOF())
+        #expect(lexed.diagnostics.diagnostics.isEmpty) // AST layer owns missing-condition diagnostic.
+    }
+
+    @Test
+    func ifWhenTryStatementsParseAsBefore() throws {
+        let (ast, ctx) = try buildASTModule(from: """
+        fun demo() {
+            if (true) println(1)
+            when (1) {
+                1 -> println(1)
+                else -> println(2)
+            }
+            try {
+                println(1)
+            } catch (e: Exception) {
+                println(2)
+            }
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(ast.arena.exprs.contains { if case .ifExpr = $0 { return true }; return false })
+        #expect(ast.arena.exprs.contains { if case .whenExpr = $0 { return true }; return false })
+        #expect(ast.arena.exprs.contains {
+            if case let .tryExpr(_, clauses, _, _) = $0 { return clauses.count == 1 }
+            return false
+        })
+    }
+
+    @Test(arguments: ["while (true)", "for (i in xs)", "do"])
+    func missingLoopBodyPreservesEnclosingBraceAndHeaderRange(header: String) throws {
+        let lexed = lex("{ \(header) }")
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let block = parser.parseBlock()
+        let loopIndex = try #require(parser.arena.nodes.firstIndex { $0.kind == .loopStmt })
+        let loop = parser.arena.node(NodeID(rawValue: Int32(loopIndex)))
+        let closing = try #require(lexed.tokens.first { $0.kind == .symbol(.rBrace) })
+        #expect(loop.range.end.offset == "{ \(header)".utf8.count)
+        #expect(loop.range.end.file == closing.range.start.file)
+        #expect(parser.arena.node(block).range.end == closing.range.end)
+        #expect(parser.stream.atEOF())
+        #expect(!lexed.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0026" })
+        let last = try #require(parser.arena.children(of: NodeID(rawValue: Int32(loopIndex))).last)
+        guard case .node(let emptyBody) = last else { Issue.record("Expected retained empty loop body"); return }
+        #expect(parser.arena.node(emptyBody).childCount == 0)
+
+        let endLexed = lex(header + "  ")
+        let endParser = KotlinParser(tokens: endLexed.tokens, interner: endLexed.interner, diagnostics: endLexed.diagnostics)
+        let endLoop = endParser.parseLoopStatement(inBlock: true)
+        #expect(endParser.arena.node(endLoop).range.end.offset == header.utf8.count)
+        #expect(endParser.stream.atEOF())
+    }
+
+    @Test(arguments: ["while (true) {}", "for (i in xs) {}", "do {} while (true)", "while (true);", "for (i in xs);"])
+    func completeLoopBodiesKeepTheirWholeRange(source: String) {
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let loop = parser.parseLoopStatement(inBlock: true)
+        #expect(parser.arena.node(loop).range.end.offset == source.utf8.count)
+        #expect(parser.stream.atEOF())
+        #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
 }
 

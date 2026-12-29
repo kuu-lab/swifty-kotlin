@@ -27,17 +27,9 @@ struct TypeParameterCastErasureTests {
         """
 
     private func context() throws -> CompilationContext {
-        let ctx = contextWithoutStdlib(source)
+        let ctx = makeContextFromSource(source)
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError)
-        return ctx
-    }
-
-    private func contextWithoutStdlib(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         return ctx
     }
 
@@ -180,7 +172,7 @@ struct TypeParameterCastErasureTests {
             fun <T> queryParam(param: Param<T & Any>): T = null as T
             fun <T> queryNullable(param: Param<T & Any>): T? = null as T?
             """
-        let ctx = contextWithoutStdlib(source)
+        let ctx = makeContextFromSource(source)
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError)
 
@@ -194,7 +186,7 @@ struct TypeParameterCastErasureTests {
             interface Param<T : Any>
             fun <T> queryNullable(param: Param<T & Any>): T? = null as T?
             """
-        let ctx = contextWithoutStdlib(source)
+        let ctx = makeContextFromSource(source)
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError)
 

@@ -102,7 +102,7 @@ extension DataFlowSemaPhase {
         let incoming = declarationFacts(newSymbol, file: newFile)
         // A classfile can distinguish members by their return descriptor even
         // when the Kotlin source emitter cannot declare that ABI.
-        let importedStub = newFile.map { sourceManager.path(of: $0).hasPrefix("<kswiftk-jvm-import>/") } == true
+        let importedStub = newFile.map { sourceManager.jvmProvenance(of: $0)?.usesImportedDeclarationRules == true } == true
 
         let hasConflict = symbols.lookupAll(fqName: fqName).contains { existingID in
             guard existingID != symbol,

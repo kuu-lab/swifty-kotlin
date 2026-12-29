@@ -93,38 +93,112 @@ public final class TestStdlibCache: @unchecked Sendable {
             currentDirectoryPath: fm.currentDirectoryPath,
             environment: ProcessInfo.processInfo.environment
         )
-        let imageFingerprint: String?
+        var compilerFingerprint: String?
         var identityFailure: String?
+        var keyedOn = ""
         switch TestStdlibCompilerIdentity.currentWithDiagnostics() {
-        case .success(let context):
-            imageFingerprint = Self.fullImageFingerprint(
-                imageURL: Self.currentCompilerImageURL(), context: context
-            )
-            if imageFingerprint == nil {
-                identityFailure = "could not hash the loaded compiler image (missing or changed while reading)"
+        case .success(let identity):
+            if let leanParser = Self.leanParserFingerprint(resourceDirectories: Self.leanParserResourceDirectories()) {
+                (compilerFingerprint, keyedOn) = Self.compilerFingerprint(
+                    imageURL: Self.currentCompilerImageURL(),
+                    loadedUUID: Self.loadedImageUUID(),
+                    context: "\(identity)|\(leanParser)"
+                )
+                if compilerFingerprint == nil {
+                    identityFailure = "could not hash the loaded compiler image (missing or changed while reading)"
+                }
+            } else {
+                identityFailure = "could not hash the Lean parser library"
             }
         case .failure(let reason):
-            imageFingerprint = nil
             identityFailure = reason.description
         }
         let manifestHash = BundledStdlib.manifestHash()
         let key = try Self.contentKey(
             manifestHash: manifestHash,
-            compilerFingerprint: imageFingerprint,
+            compilerFingerprint: compilerFingerprint,
             failureDetail: identityFailure
         )
-        return try Self.resolveOrBuildArtifact(
+        var built = false
+        let path = try Self.resolveOrBuildArtifact(
             buildDirectory: buildURL,
             contentKey: key,
             fileManager: fm
         ) { outputBase in
-            try StdlibArtifactBuilder.build(outputBase: outputBase, target: TargetTriple.hostDefault())
+            built = true
+            Self.log("building the stdlib artifact for key \(key.prefix(12)): no artifact yet; keyed on \(keyedOn)")
+            return try StdlibArtifactBuilder.build(outputBase: outputBase, target: TargetTriple.hostDefault())
         }
+        Self.log("\(built ? "built" : "reusing") key \(key.prefix(12)) at \(path); keyed on \(keyedOn)")
+        return path
+    }
+
+    static func compilerFingerprint(
+        imageURL: URL?,
+        loadedUUID: Data?,
+        context: String
+    ) -> (fingerprint: String?, keyedOn: String) {
+        do {
+            let objects = try LinkedObjectFingerprint.fingerprint(imageURL: imageURL, loadedUUID: loadedUUID)
+            return ("\(objects)|\(context)", "compiler objects")
+        } catch {
+            return (
+                fullImageFingerprint(imageURL: imageURL, context: context),
+                "the whole test binary, because \(error)"
+            )
+        }
+    }
+
+    private static func log(_ message: String) {
+        FileHandle.standardError.write(Data("[TestStdlibCache] \(message)\n".utf8))
+    }
+
+    static func leanParserResourceDirectories(mainBundleURL: URL = Bundle.main.bundleURL) -> [URL] {
+        guard var bundleURL = try? BundledStdlib.stdlibResourceRoot().deletingLastPathComponent() else { return [] }
+        let embedded = bundleURL.appendingPathComponent("LeanParserResources", isDirectory: true)
+        while bundleURL.pathExtension != "bundle", bundleURL.pathComponents.count > 1 {
+            bundleURL.deleteLastPathComponent()
+        }
+        let sibling = Bundle(url: mainBundleURL.deletingLastPathComponent()
+            .appendingPathComponent(bundleURL.lastPathComponent))?
+            .resourceURL?.appendingPathComponent("LeanParserResources", isDirectory: true)
+        guard let sibling, sibling.standardizedFileURL != embedded.standardizedFileURL,
+              FileManager.default.fileExists(atPath: sibling.path)
+        else { return [embedded] }
+        return [sibling, embedded]
+    }
+
+    static func leanParserFingerprint(resourceDirectories: [URL]) -> String? {
+        #if os(Linux)
+        let libraries = ["liblean_parser.so", "libleanshared.so"]
+        #else
+        let libraries = ["liblean_parser.dylib"]
+        #endif
+        let paths = resourceDirectories.flatMap { directory in
+            libraries.map { directory.appendingPathComponent($0).path }
+        }
+        let digests = paths.compactMap { CompilerImageIdentity.stableFileHash($0) }
+        return !paths.isEmpty && digests.count == paths.count ? digests.joined(separator: "|") : nil
+    }
+
+    static func loadedImageUUID() -> Data? {
+        #if canImport(Darwin)
+        let anchor: @convention(c) () -> Void = testStdlibCacheImageAnchor
+        var info = Dl_info()
+        guard dladdr(unsafeBitCast(anchor, to: UnsafeRawPointer.self), &info) != 0,
+              let base = info.dli_fbase
+        else { return nil }
+        let commandBytes = Int(base.load(fromByteOffset: 20, as: UInt32.self))
+        let header = UnsafeRawBufferPointer(start: base, count: 32 + commandBytes)
+        return LinkedObjectFingerprint.parse(header, readsDebugMap: false)?.uuid
+        #else
+        return nil
+        #endif
     }
 
     /// Opt in to a directory shared by test processes with the same exact
     /// identity, even when they run from distinct worktree directories. The
-    /// existing content key still includes the loaded compiler image, worker
+    /// existing content key still includes the compiler fingerprint, worker
     /// context, bundled source hash, host target, and semantic environment.
     /// Test and CLI artifacts retain separate filename/layout namespaces.
     static func cacheDirectory(currentDirectoryPath: String, environment: [String: String]) -> URL {
@@ -252,40 +326,8 @@ public final class TestStdlibCache: @unchecked Sendable {
 
     static func fullImageFingerprint(imageURL: URL?, context: String?) -> String? {
         guard let imageURL, let context, !context.isEmpty,
-              let digest = stableFileHash(imageURL.path) else { return nil }
+              let digest = CompilerImageIdentity.stableFileHash(imageURL.path) else { return nil }
         return "loaded-image-v3|\(imageURL.path)|\(digest)|\(context)"
-    }
-
-    private static func stableFileHash(_ path: String) -> String? {
-        let fm = FileManager.default
-        guard let before = try? fm.attributesOfItem(atPath: path),
-              before[.type] as? FileAttributeType == .typeRegular,
-              let changeBefore = fileChangeTime(path),
-              let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
-        else { return nil }
-        let digest = FileFingerprint.compute(for: path, contents: data).contentHash
-        guard let changeAfter = fileChangeTime(path), changeBefore.0 == changeAfter.0,
-              changeBefore.1 == changeAfter.1,
-              let after = try? fm.attributesOfItem(atPath: path),
-              (before[.size] as? NSNumber) == (after[.size] as? NSNumber),
-              (before[.modificationDate] as? Date) == (after[.modificationDate] as? Date),
-              (before[.systemFileNumber] as? NSNumber) == (after[.systemFileNumber] as? NSNumber)
-        else { return nil }
-        return digest
-    }
-
-    private static func fileChangeTime(_ path: String) -> (Int64, Int64)? {
-        #if canImport(Darwin)
-        var info = stat()
-        guard lstat(path, &info) == 0 else { return nil }
-        return (Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
-        #elseif canImport(Glibc)
-        var info = stat()
-        guard lstat(path, &info) == 0 else { return nil }
-        return (Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
-        #else
-        return nil
-        #endif
     }
 }
 
