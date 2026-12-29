@@ -124,7 +124,7 @@ structure Scan where
   endOffset : Nat
 
 @[inline] def classify (start : Nat) (first second : UInt8) : Kind :=
-  if first == 0x20 then .spaces
+  if first == 0x20 || first == 0x0C then .spaces
   else if first == 0x09 then .tabs
   else if first == 0x0D || first == 0x0A then .newline
   else if first == 0x23 && start == 0 && second == 0x21 then .shebang
@@ -227,18 +227,23 @@ theorem scan_spaces {read : Nat → UInt8} (inBounds : start < count) (space : r
       ⟨.spaces, scanRun (fun i => read i == 0x20) (start + 1) (count - (start + 1))⟩ := by
   simp [scan, scanWith, classify, inBounds, space]
 
+theorem scan_formFeed {read : Nat → UInt8} (inBounds : start < count) (formFeed : read start = 0x0C) :
+    scan read count start =
+      ⟨.spaces, scanRun (fun i => read i == 0x0C) (start + 1) (count - (start + 1))⟩ := by
+  simp [scan, scanWith, classify, inBounds, formFeed]
+
 theorem scan_tabs {read : Nat → UInt8} (inBounds : start < count) (tab : read start = 0x09) :
     scan read count start =
       ⟨.tabs, scanRun (fun i => read i == 0x09) (start + 1) (count - (start + 1))⟩ := by
   simp [scan, scanWith, classify, inBounds, tab]
 
 theorem scan_nontrivia {read : Nat → UInt8}
-    (plain : read start ≠ 0x20 ∧ read start ≠ 0x09 ∧ read start ≠ 0x0D ∧ read start ≠ 0x0A)
+    (plain : read start ≠ 0x20 ∧ read start ≠ 0x0C ∧ read start ≠ 0x09 ∧ read start ≠ 0x0D ∧ read start ≠ 0x0A)
     (noShebang : start = 0 → read start = 0x23 → start + 1 < count → read (start + 1) ≠ 0x21)
     (noComment : read start = 0x2F → start + 1 < count →
       read (start + 1) ≠ 0x2F ∧ read (start + 1) ≠ 0x2A) :
     scan read count start = ⟨.stop, start⟩ := by
-  obtain ⟨space, tab, cr, lf⟩ := plain
+  obtain ⟨space, formFeed, tab, cr, lf⟩ := plain
   by_cases inBounds : start < count
   · by_cases next : start + 1 < count
     · have notShebang : ¬(read start = 0x23 ∧ start = 0 ∧ read (start + 1) = 0x21) :=
@@ -250,10 +255,10 @@ theorem scan_nontrivia {read : Nat → UInt8}
       have kindEq : classify start (read start) (read (start + 1)) = .stop := by
         unfold classify
         simp only [beq_iff_eq, Bool.and_eq_true, Bool.or_eq_true, and_assoc]
-        simp only [ite_eq_right space, ite_eq_right tab, ite_eq_right (not_or.mpr ⟨cr, lf⟩),
+        simp only [ite_eq_right (not_or.mpr ⟨space, formFeed⟩), ite_eq_right tab, ite_eq_right (not_or.mpr ⟨cr, lf⟩),
           ite_eq_right notShebang, ite_eq_right notLine, ite_eq_right notBlock]
       simp [scan, scanWith, inBounds, next, kindEq]
-    · simp [scan, scanWith, classify, inBounds, next, space, tab, cr, lf]
+    · simp [scan, scanWith, classify, inBounds, next, space, formFeed, tab, cr, lf]
   · simp [scan, scanWith, inBounds]
 
 theorem scan_comment_leaves_first_lf {read : Nat → UInt8} (next : start + 1 < count)
@@ -285,10 +290,18 @@ end LexerTrivia
 
 namespace ParserProofs.SourcePositions
 
+/-- A CRLF pair ends at LF; a lone CR ends a line by itself. -/
+@[inline] def lineEndByte (bytes : ByteArray) (index : Nat) : Bool :=
+  let byte := bytes[index]!
+  if byte == 10 then true
+  else if byte == 13 then
+    if index + 1 < bytes.size then bytes[index + 1]! != 10 else true
+  else false
+
 private def collectLineStarts (bytes : ByteArray) : Nat → List Nat → List Nat
   | 0, starts => starts
   | n + 1, starts =>
-    collectLineStarts bytes n (if bytes[n]! = 10 then (n + 1) :: starts else starts)
+    collectLineStarts bytes n (if lineEndByte bytes n then (n + 1) :: starts else starts)
 
 def lineStarts (bytes : ByteArray) : Array Nat :=
   (0 :: collectLineStarts bytes bytes.size []).toArray
@@ -296,13 +309,13 @@ def lineStarts (bytes : ByteArray) : Array Nat :=
 private theorem memCollectLineStarts (bytes : ByteArray) (count : Nat) (starts : List Nat)
     (offset : Nat) :
     offset ∈ collectLineStarts bytes count starts ↔
-      offset ∈ starts ∨ ∃ i, i < count ∧ bytes[i]! = 10 ∧ offset = i + 1 := by
+      offset ∈ starts ∨ ∃ i, i < count ∧ lineEndByte bytes i = true ∧ offset = i + 1 := by
   induction count generalizing starts with
   | zero => simp [collectLineStarts]
   | succ n ih =>
     have splitLast :
-        (∃ i, i < n + 1 ∧ bytes[i]! = 10 ∧ offset = i + 1) ↔
-        (offset = n + 1 ∧ bytes[n]! = 10) ∨ (∃ i, i < n ∧ bytes[i]! = 10 ∧ offset = i + 1) := by
+        (∃ i, i < n + 1 ∧ lineEndByte bytes i = true ∧ offset = i + 1) ↔
+        (offset = n + 1 ∧ lineEndByte bytes n = true) ∨ (∃ i, i < n ∧ lineEndByte bytes i = true ∧ offset = i + 1) := by
       constructor
       · rintro ⟨i, hi, lf, atOffset⟩
         by_cases h : i = n
@@ -313,11 +326,11 @@ private theorem memCollectLineStarts (bytes : ByteArray) (count : Nat) (starts :
         · exact ⟨n, by omega, lf, same⟩
         · exact ⟨i, by omega, lf, atOffset⟩
     rw [collectLineStarts, ih, splitLast]
-    by_cases isLF : bytes[n]! = 10 <;> simp [isLF, or_left_comm, or_assoc]
+    by_cases isEnd : lineEndByte bytes n = true <;> simp [isEnd, or_left_comm, or_assoc]
 
 theorem memLineStarts (bytes : ByteArray) (offset : Nat) :
     offset ∈ lineStarts bytes ↔
-      offset = 0 ∨ ∃ i, i < bytes.size ∧ bytes[i]! = 10 ∧ offset = i + 1 := by
+      offset = 0 ∨ ∃ i, i < bytes.size ∧ lineEndByte bytes i = true ∧ offset = i + 1 := by
   simp [lineStarts, memCollectLineStarts]
 
 private theorem collectLineStartsSorted (bytes : ByteArray) (count : Nat) (starts : List Nat)

@@ -11,6 +11,5 @@ public inline fun <T> Array<out T>?.isNullOrEmpty(): Boolean {
         returns(false) implies (this != null)
     }
     val value = this
-    if (value == null) return true
-    return value.size == 0
+    return value == null || value.size == 0
 }

@@ -16,12 +16,9 @@ extension LeanParser {
             input.appendWord(entity.flags)
             input.appendAnnotations(entity.annotations)
         }
-        guard let result = runScan(AllOpenSelectionInput(bytes: input.bytes), capacityBoost: entities.count + 2),
-              let count = result.words.first,
-              count <= UInt64(entities.count),
-              result.words.count == Int(count) + 1
+        guard let result = runScan(AllOpenSelectionInput(bytes: input.bytes), capacityBoost: entities.count + 2)
         else { return nil }
-        return result.words.dropFirst().map(Int.init)
+        return PluginSelectionInput.indexes(from: result.words, entityCount: entities.count)
     }
 }
 
@@ -336,13 +333,20 @@ extension LeanParser {
                 return values
             }
             guard let kept = indices(keptCount), let omitted = indices(omittedCount) else { return nil }
-            let validPosition = { (index: Int) in index >= 0 && index < parameterCount }
-            guard kept.allSatisfy(validPosition), omitted.allSatisfy(validPosition),
-                  kept.count == Set(kept).count, omitted.count == Set(omitted).count,
-                  Set(kept).isDisjoint(with: Set(omitted)),
-                  (kept + omitted).sorted() == Array(0 ..< parameterCount),
-                  kept == kept.sorted(), omitted == omitted.sorted()
-            else { return nil }
+            guard omitted.count <= parameterCount,
+                  kept.count == parameterCount - omitted.count else { return nil }
+            // Merging in source order must consume each position exactly once.
+            var keptIndex = 0
+            var omittedIndex = 0
+            for position in 0 ..< parameterCount {
+                if keptIndex < kept.count, kept[keptIndex] == position {
+                    keptIndex += 1
+                } else if omittedIndex < omitted.count, omitted[omittedIndex] == position {
+                    omittedIndex += 1
+                } else {
+                    return nil
+                }
+            }
             plans.append((kept: kept, omitted: omitted))
         }
         guard offset == result.words.count else { return nil }
@@ -712,68 +716,58 @@ package func mergeMavenManagedVersionsWithLean(
     explicit: [LeanMavenManagedVersionEntry],
     boms: [[LeanMavenManagedVersionEntry]]
 ) -> [LeanMavenManagedVersionEntry]? {
-    LeanParser.mavenManagedVersions(inherited: inherited, explicit: explicit, boms: boms)
-}
-
-extension LeanParser {
-    static func mavenManagedVersions(
-        inherited: [LeanMavenManagedVersionEntry],
-        explicit: [LeanMavenManagedVersionEntry],
-        boms: [[LeanMavenManagedVersionEntry]]
-    ) -> [LeanMavenManagedVersionEntry]? {
-        var input: [UInt64] = []
-        func appendString(_ string: String) {
-            let bytes = Array(string.utf8)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
-        }
-        func appendEntry(_ entry: LeanMavenManagedVersionEntry) {
-            appendString(entry.group)
-            appendString(entry.artifact)
-            appendString(entry.version)
-        }
-        func appendEntries(_ entries: [LeanMavenManagedVersionEntry]) {
-            input.append(UInt64(entries.count))
-            for entry in entries { appendEntry(entry) }
-        }
-
-        appendEntries(inherited)
-        appendEntries(explicit)
-        input.append(UInt64(boms.count))
-        for bom in boms { appendEntries(bom) }
-
-        guard let scanResult = runScan(
-            MavenManagedVersionsInput(words: input),
-            capacityBoost: input.count + 4
-        ), scanResult.valid != 0, scanResult.output.count >= 1 else { return nil }
-        let outputWords = scanResult.output
-        let writtenCount = outputWords.count
-        var offset = 0
-
-        func readCount() -> Int? {
-            guard offset < writtenCount, outputWords[offset] <= UInt64(Int.max) else { return nil }
-            let count = Int(outputWords[offset])
-            offset += 1
-            return count
-        }
-        func readString() -> String? {
-            readCountedUTF8(outputWords, at: &offset)
-        }
-        func readEntry() -> LeanMavenManagedVersionEntry? {
-            guard let group = readString(), let artifact = readString(), let version = readString() else { return nil }
-            return LeanMavenManagedVersionEntry(group: group, artifact: artifact, version: version)
-        }
-
-        guard let count = readCount(), count <= writtenCount - offset else { return nil }
-        var entries: [LeanMavenManagedVersionEntry] = []
-        entries.reserveCapacity(count)
-        for _ in 0 ..< count {
-            guard let entry = readEntry() else { return nil }
-            entries.append(entry)
-        }
-        guard offset == writtenCount else { return nil }
-        return entries
+    var input: [UInt64] = []
+    func appendString(_ string: String) {
+        let bytes = Array(string.utf8)
+        input.append(UInt64(bytes.count))
+        input.append(contentsOf: bytes.map(UInt64.init))
     }
+    func appendEntry(_ entry: LeanMavenManagedVersionEntry) {
+        appendString(entry.group)
+        appendString(entry.artifact)
+        appendString(entry.version)
+    }
+    func appendEntries(_ entries: [LeanMavenManagedVersionEntry]) {
+        input.append(UInt64(entries.count))
+        for entry in entries { appendEntry(entry) }
+    }
+
+    appendEntries(inherited)
+    appendEntries(explicit)
+    input.append(UInt64(boms.count))
+    for bom in boms { appendEntries(bom) }
+
+    guard let scanResult = LeanParser.runScan(
+        MavenManagedVersionsInput(words: input),
+        capacityBoost: input.count + 4
+    ), scanResult.valid != 0, scanResult.output.count >= 1 else { return nil }
+    let outputWords = scanResult.output
+    let writtenCount = outputWords.count
+    var offset = 0
+
+    func readCount() -> Int? {
+        guard offset < writtenCount, outputWords[offset] <= UInt64(Int.max) else { return nil }
+        let count = Int(outputWords[offset])
+        offset += 1
+        return count
+    }
+    func readString() -> String? {
+        LeanParser.readCountedUTF8(outputWords, at: &offset)
+    }
+    func readEntry() -> LeanMavenManagedVersionEntry? {
+        guard let group = readString(), let artifact = readString(), let version = readString() else { return nil }
+        return LeanMavenManagedVersionEntry(group: group, artifact: artifact, version: version)
+    }
+
+    guard let count = readCount(), count <= writtenCount - offset else { return nil }
+    var entries: [LeanMavenManagedVersionEntry] = []
+    entries.reserveCapacity(count)
+    for _ in 0 ..< count {
+        guard let entry = readEntry() else { return nil }
+        entries.append(entry)
+    }
+    guard offset == writtenCount else { return nil }
+    return entries
 }
 
 extension LeanParser {
@@ -881,8 +875,7 @@ extension LeanParser {
         ), scanResult.valid != 0 else {
             preconditionFailure("Lean Maven version comparison is unavailable")
         }
-        let result = scanResult.comparison
-        switch result {
+        switch scanResult.comparison {
         case 0: return .orderedAscending
         case 1: return .orderedSame
         case 2: return .orderedDescending
@@ -945,6 +938,19 @@ extension LeanParser {
 }
 
 // MARK: - LombokSupport
+
+struct LombokConfigFile {
+    let accessorsFluent: Bool
+    let accessorsChain: Bool
+    let accessorsPrefix: [String]
+    let getterNoIsPrefix: Bool
+    let toStringIncludeFieldNames: Bool
+    let toStringOnlyExplicitlyIncluded: Bool
+    let equalsOnlyExplicitlyIncluded: Bool
+    let builderClassName: String
+    let logFieldName: String
+    let logFieldIsStatic: Bool
+}
 
 extension LeanParser {
     private static func appendLombokAccessorU64(_ bytes: inout [UInt8], _ value: UInt64) {
@@ -1033,18 +1039,7 @@ extension LeanParser {
 
     /// Evaluates already-loaded lombok.config lines in file order through Lean.
     /// The packed output is `[valid] + seven booleans + prefix list + builder/log strings`.
-    static func lombokConfig(files: [[String]]) -> (
-        accessorsFluent: Bool,
-        accessorsChain: Bool,
-        accessorsPrefix: [String],
-        getterNoIsPrefix: Bool,
-        toStringIncludeFieldNames: Bool,
-        toStringOnlyExplicitlyIncluded: Bool,
-        equalsOnlyExplicitlyIncluded: Bool,
-        builderClassName: String,
-        logFieldName: String,
-        logFieldIsStatic: Bool
-    )? {
+    static func lombokConfig(files: [[String]]) -> LombokConfigFile? {
         var input: [UInt8] = []
         appendLombokConfigU64(&input, UInt64(files.count))
         for lines in files {
@@ -1083,7 +1078,7 @@ extension LeanParser {
               let logField = readLombokFrameString(bytes, at: builder.1),
               logField.1 == bytes.count
         else { return nil }
-        return (
+        return LombokConfigFile(
             accessorsFluent: boolAt(1),
             accessorsChain: boolAt(2),
             accessorsPrefix: prefixes,
@@ -1550,7 +1545,6 @@ package func androidResourceOverlayPlanWithLean(
         AndroidResourceOverlayInput(words: words, hasAppResources: hasAppResources)
     ))
     precondition(result.valid, "Invalid Lean Android resource overlay input")
-    precondition(result.appResourceInput <= AndroidResourceInputSelection.overlay.rawValue)
     let inputCount = Int(result.inputCount)
     let extraPackageCount = Int(result.extraPackageCount)
     precondition(
@@ -1561,7 +1555,7 @@ package func androidResourceOverlayPlanWithLean(
     return AndroidResourceOverlayPlan(
         resourceInputOrder: Array(selections.prefix(inputCount)),
         extraPackageIndices: Array(selections.dropFirst(inputCount)),
-        appResourceInput: AndroidResourceInputSelection(rawValue: result.appResourceInput) ?? .none,
+        appResourceInput: requireLeanResult(AndroidResourceInputSelection(rawValue: result.appResourceInput)),
         generatesR: result.generatesR
     )
 }
@@ -1707,12 +1701,12 @@ extension LeanParser {
 
 // MARK: - GlanceActivityAction
 
-struct JVMGlanceActivityTargetScan: Equatable {
-    let reifiedIndex: Int?
-    let ordinaryIndex: Int?
-    let defaultIndex: Int?
+package struct JVMGlanceActivityTargetScan: Equatable {
+    package let reifiedIndex: Int?
+    package let ordinaryIndex: Int?
+    package let defaultIndex: Int?
 
-    var complete: (reified: Int, ordinary: Int, defaults: Int)? {
+    package var complete: (reified: Int, ordinary: Int, defaults: Int)? {
         guard let reifiedIndex, let ordinaryIndex, let defaultIndex else { return nil }
         return (reifiedIndex, ordinaryIndex, defaultIndex)
     }
@@ -1739,28 +1733,34 @@ struct JVMGlanceActivityCallPlan: Equatable {
     let mask: UInt32
 }
 
-extension LeanParser {
-    static func glanceActivityActionTargetScan(
-        ordinaryMethods: [JVMForeignMethod],
-        defaultArgumentMethods: [JVMForeignMethod]
+package enum LeanJVMGlanceActivityTargets {
+    package static func scan<Ordinary, Default>(
+        ordinaryMethods: [Ordinary],
+        defaultArgumentMethods: [Default],
+        ordinaryOwner: (Ordinary) -> String,
+        ordinaryName: (Ordinary) -> String,
+        ordinaryDescriptor: (Ordinary) -> String,
+        ordinaryIsStatic: (Ordinary) -> Bool,
+        defaultName: (Default) -> String,
+        defaultDescriptor: (Default) -> String
     ) -> JVMGlanceActivityTargetScan? {
         var bytes: [UInt8] = []
         guard appendLength(ordinaryMethods.count, to: &bytes) else { return nil }
         for method in ordinaryMethods {
-            guard appendFrame(method.owner, to: &bytes),
-                  appendFrame(method.name, to: &bytes),
-                  appendFrame(method.descriptor, to: &bytes)
+            guard appendFrame(ordinaryOwner(method), to: &bytes),
+                  appendFrame(ordinaryName(method), to: &bytes),
+                  appendFrame(ordinaryDescriptor(method), to: &bytes)
             else { return nil }
-            bytes.append(method.isStatic ? 1 : 0)
+            bytes.append(ordinaryIsStatic(method) ? 1 : 0)
         }
         guard appendLength(defaultArgumentMethods.count, to: &bytes) else { return nil }
         for method in defaultArgumentMethods {
-            guard appendFrame(method.name, to: &bytes),
-                  appendFrame(method.descriptor, to: &bytes)
+            guard appendFrame(defaultName(method), to: &bytes),
+                  appendFrame(defaultDescriptor(method), to: &bytes)
             else { return nil }
         }
 
-        guard let result = runScan(GlanceActivityActionTargetInput(bytes: bytes)),
+        guard let result = LeanParser.runScan(GlanceActivityActionTargetInput(bytes: bytes)),
               result.words.count == 3,
               let reifiedIndex = decodeIndex(result.words[0], count: ordinaryMethods.count),
               let ordinaryIndex = decodeIndex(result.words[1], count: ordinaryMethods.count),
@@ -1773,6 +1773,33 @@ extension LeanParser {
         )
     }
 
+    private static func decodeIndex(_ word: UInt64, count: Int) -> Int?? {
+        guard word != 0 else { return .some(nil) }
+        guard word <= UInt64(count), let index = Int(exactly: word - 1) else { return nil }
+        return .some(index)
+    }
+
+    private static func appendLength(_ value: Int, to bytes: inout [UInt8]) -> Bool {
+        guard value >= 0, value <= Int(UInt32.max) else { return false }
+        appendLE32(UInt32(value), to: &bytes)
+        return true
+    }
+
+    private static func appendFrame(_ text: String, to bytes: inout [UInt8]) -> Bool {
+        let frame = Array(text.utf8)
+        guard appendLength(frame.count, to: &bytes) else { return false }
+        bytes.append(contentsOf: frame)
+        return true
+    }
+
+    private static func appendLE32(_ value: UInt32, to bytes: inout [UInt8]) {
+        for shift in stride(from: 0, to: 32, by: 8) {
+            bytes.append(UInt8(truncatingIfNeeded: value >> UInt32(shift)))
+        }
+    }
+}
+
+extension LeanParser {
     static func glanceActivityActionCallPlan(
         hasTypeArgument: Bool,
         isConcreteClass: Bool,
@@ -1819,28 +1846,4 @@ extension LeanParser {
         )
     }
 
-    private static func decodeIndex(_ word: UInt64, count: Int) -> Int?? {
-        guard word != 0 else { return .some(nil) }
-        guard word <= UInt64(count), let index = Int(exactly: word - 1) else { return nil }
-        return .some(index)
-    }
-
-    private static func appendLength(_ value: Int, to bytes: inout [UInt8]) -> Bool {
-        guard value >= 0, value <= Int(UInt32.max) else { return false }
-        appendLE32(UInt32(value), to: &bytes)
-        return true
-    }
-
-    private static func appendFrame(_ text: String, to bytes: inout [UInt8]) -> Bool {
-        let frame = Array(text.utf8)
-        guard appendLength(frame.count, to: &bytes) else { return false }
-        bytes.append(contentsOf: frame)
-        return true
-    }
-
-    private static func appendLE32(_ value: UInt32, to bytes: inout [UInt8]) {
-        for shift in stride(from: 0, to: 32, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt32(shift)))
-        }
-    }
 }

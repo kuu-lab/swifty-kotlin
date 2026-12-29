@@ -416,7 +416,13 @@ extension BuildASTPhase.ExpressionParser {
         guard let segments = LeanParser.lambdaParameterRanges(
             in: params, preservingEmptyRanges: true, diagnostics: diagnostics
         ) else { return false }
-        for range in segments {
+        for (offset, range) in segments.enumerated() {
+            if offset > 0, offset == segments.count - 1,
+               range.isEmpty, range.lowerBound == params.count,
+               params.last?.kind == .symbol(.comma)
+            {
+                continue
+            }
             guard isWellFormedLambdaParamSegment(params[range]) else {
                 return false
             }

@@ -117,24 +117,15 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.localGet(1)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(0)
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(-1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(-1)
         code.localGet(1)
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
         for (arg, flag) in [(0, aH), (1, bH)] {
             code.i64Const(L.dataStart)
             code.localGet(arg)
@@ -324,14 +315,6 @@ extension WasmRuntimeHelpers {
         let i = argumentCount + 2, j = argumentCount + 3
         let e = argumentCount + 4, c = argumentCount + 5
         let ka = argumentCount + 6, kb = argumentCount + 7
-        func returnIfThrown(_ code: inout WasmCode) {
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
-        }
         func guardWrite(_ code: inout WasmCode) {
             // A user comparator/selector may freeze the root or invalidate
             // its view. Recheck after callbacks, not only on entry.
@@ -352,10 +335,7 @@ extension WasmRuntimeHelpers {
         code.localTee(n)
         code.i64Const(1)
         code.op(WasmOpcode.i64LeS)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
         code.localSet(arr)
         code.i64Const(1)
@@ -390,12 +370,12 @@ extension WasmRuntimeHelpers {
             code.i64Load(offset: 0)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke", 2)
             code.localSet(ka)
-            returnIfThrown(&code)
+            emitReturnIfThrown(&code, ctx: ctx)
             code.localGet(1)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke", 2)
             code.localSet(kb)
-            returnIfThrown(&code)
+            emitReturnIfThrown(&code, ctx: ctx)
             code.localGet(2)
             code.i64Truthy()
             code.openIf()
@@ -411,12 +391,7 @@ extension WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_compare_values", 2)
         }
         code.localSet(c)
-        code.globalGet(ctx.thrownGlobal)
-        code.i64Truthy()
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitReturnIfThrown(&code, ctx: ctx)
         // Both stores below are reached only after this comparison, with
         // no intervening user call. Check even when no shift is needed.
         guardWrite(&code)
@@ -519,6 +494,67 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         code.i64Const(0)
+    }
+
+    /// RuntimeABI's primitive floating extrema select an original operand.
+    /// Preserve the first NaN's payload and signed zero like Native.
+    static func emitPrimitiveFloatingExtremumBody(
+        _ code: inout WasmCode,
+        isFloat: Bool,
+        maximum: Bool
+    ) {
+        func operand(_ code: inout WasmCode, _ local: Int) {
+            code.localGet(local)
+            if isFloat {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+            } else {
+                code.op(WasmOpcode.f64ReinterpretI64)
+            }
+        }
+        operand(&code, 0)
+        operand(&code, 0)
+        code.op(isFloat ? WasmOpcode.f32Ne : WasmOpcode.f64Ne)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // When both operands are zeros, prefer the rhs if its sign is
+        // negative for min, or the lhs sign is negative for max.
+        let magnitudeMask: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let signMask: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        code.localGet(0)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(1)
+        code.i64Const(magnitudeMask)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+        code.localGet(maximum ? 0 : 1)
+        code.i64Const(signMask)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.localGet(1)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        operand(&code, 0)
+        operand(&code, 1)
+        if isFloat {
+            code.op(maximum ? WasmOpcode.f32Ge : WasmOpcode.f32Le)
+        } else {
+            code.op(maximum ? WasmOpcode.f64Ge : WasmOpcode.f64Le)
+        }
+        code.openIf(result: .i64)
+        code.localGet(0)
+        code.elseBranch()
+        code.localGet(1)
+        code.end()
     }
 
     static func emitMinMaxOfBody(

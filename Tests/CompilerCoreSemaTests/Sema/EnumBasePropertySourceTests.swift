@@ -12,7 +12,7 @@ struct EnumBasePropertySourceTests {
     }
 
     @Test(arguments: ["name", "ordinal"])
-    func registersOnlyTheUnindexedBootstrapProperty(indexedName: String) {
+    func registersOnlyTheUnindexedBootstrapProperty(indexedName: String) throws {
         let symbols = SymbolTable()
         let types = TypeSystem()
         let interner = StringInterner()
@@ -29,6 +29,58 @@ struct EnumBasePropertySourceTests {
         let fallbackSymbols = symbols.lookupAll(fqName: owner + [interner.intern(fallbackName)])
         #expect(fallbackSymbols.count == 1)
         #expect(fallbackSymbols.allSatisfy(symbols.isSyntheticStubSymbol))
+        let enumSymbol = try #require(symbols.lookupNominal(fqName: owner))
+        let binderFQName = owner + [interner.intern("T")]
+        let binders = symbols.lookupAll(fqName: binderFQName)
+        try #require(binders.count == 1)
+        let binder = try #require(symbols.symbol(binders[0]))
+        #expect(binder.kind == .typeParameter)
+        #expect(binder.visibility == .private)
+        #expect(binder.flags.isEmpty)
+        #expect(types.nominalTypeParameterSymbols(for: enumSymbol) == [binder.id])
+        let fallback = try #require(fallbackSymbols.first)
+        #expect(symbols.parentSymbol(for: fallback) == enumSymbol)
+        #expect(symbols.propertyType(for: fallback) == (fallbackName == "name" ? types.stringType : types.intType))
+    }
+
+    @Test
+    func concreteEnumFallbackPropertyInsertionPreservesExistingDeclarations() throws {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        let scope = BaseScope(parent: nil, symbols: symbols)
+        let ownerName = interner.intern("Example")
+        let owner = symbols.define(
+            kind: .enumClass, name: ownerName, fqName: [ownerName], declSite: nil, visibility: .public
+        )
+        let name = interner.intern("name")
+        let ordinal = interner.intern("ordinal")
+        let existingProperty = symbols.define(
+            kind: .property, name: name, fqName: [ownerName, name], declSite: nil, visibility: .public
+        )
+        symbols.setParentSymbol(owner, for: existingProperty)
+        symbols.setPropertyType(types.stringType, for: existingProperty)
+        let phase = DataFlowSemaPhase()
+        phase.collectSyntheticEnumEntryProperties(
+            ownerSymbol: owner, ownerFQName: [ownerName], symbols: symbols,
+            types: types, scope: scope, interner: interner
+        )
+        let newProperties = symbols.lookupAll(fqName: [ownerName, ordinal])
+        try #require(newProperties.count == 1)
+        let property = newProperties[0]
+        #expect(symbols.lookupAll(fqName: [ownerName, name]) == [existingProperty])
+        #expect(scope.lookup(name).isEmpty)
+        #expect(symbols.symbol(existingProperty)?.flags.contains(.synthetic) == false)
+        #expect(symbols.parentSymbol(for: property) == owner)
+        #expect(symbols.propertyType(for: property) == types.intType)
+        #expect(symbols.isSyntheticStubSymbol(property))
+        #expect(scope.lookup(ordinal) == [property])
+        phase.collectSyntheticEnumEntryProperties(
+            ownerSymbol: owner, ownerFQName: [ownerName], symbols: symbols,
+            types: types, scope: scope, interner: interner
+        )
+        #expect(symbols.lookupAll(fqName: [ownerName, ordinal]) == [property])
+        #expect(scope.lookup(ordinal) == [property])
     }
 
     @Test(arguments: [false, true])

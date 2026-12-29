@@ -54,9 +54,11 @@ public operator fun <T> Iterable<T>.minus(element: T): List<T> {
 }
 
 public operator fun <T> Iterable<T>.minus(elements: Iterable<T>): List<T> {
+    val membership = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
+    if (membership.isEmpty()) return this.toList()
     val result = mutableListOf<T>()
     for (item in this) {
-        if (!listIterableContains(elements, item)) result.add(item)
+        if (!membership.contains(item)) result.add(item)
     }
     return result
 }
@@ -277,6 +279,7 @@ public fun List<Double>.average(): Double {
 }
 
 public fun <T> Iterable<T>.reversed(): List<T> {
+    if (this is Collection<*> && size <= 1) return toList()
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
     result.reverse()

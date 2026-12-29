@@ -94,10 +94,19 @@ final class KIRCanonicalizer {
         // of different classes once ID-derived name parts are normalized).
         // Number them in definition order so they stay distinguishable, which
         // can only over-invalidate.
-        let peers = candidates(fqName: symbol.fqName, shortName: symbol.name)
-            .filter { baseKey(ofID: $0) == base }
-            .sorted { $0.rawValue < $1.rawValue }
-        guard peers.count > 1, let ordinal = peers.firstIndex(of: id) else { return base }
+        var matchingCount = 0
+        var includesID = false
+        var ordinal = 0
+        for candidate in candidates(fqName: symbol.fqName, shortName: symbol.name) {
+            guard baseKey(ofID: candidate) == base else { continue }
+            matchingCount += 1
+            if candidate == id {
+                includesID = true
+            } else if candidate.rawValue < id.rawValue {
+                ordinal += 1
+            }
+        }
+        guard matchingCount > 1, includesID else { return base }
         return "\(base)#\(ordinal)"
     }
 

@@ -1,6 +1,6 @@
 extension JVMProgramBuilder {
     func prepareMetroGraphs() throws {
-        guard context.jvmImports?.metroDeclarationsFile != nil else { return }
+        guard context.jvmImports?.pluginFile(for: MetroPlugin.syntheticFileKey) != nil else { return }
         let factories = classes.values.filter {
             recordsContain($0.symbol, JVMMetro.sourcePackage + ".DependencyGraph.Factory")
         }.sorted { $0.name < $1.name }
@@ -46,7 +46,7 @@ extension JVMProgramBuilder {
                 try emitter.entry(method, key: metroBindingKey(method.metroTypes.result, annotations: method.annotations))
             }
             var graphClass = rawClass(implementation, interfaces: [graph.name] + emitter.extensionInterfaces, access: 0x0031,
-                                      functions: [metroConstructor(implementation, fields: fields)] + entries + emitter.methods,
+                                      functions: [fieldInitializingConstructor(implementation, fields: fields)] + entries + emitter.methods,
                                       fields: fields + emitter.fields)
             graphClass.outerName = graph.name
             graphClass.innerName = "Impl"
@@ -126,22 +126,6 @@ extension JVMProgramBuilder {
         }
     }
 
-    func metroConstructor(_ owner: String, fields: [JVMField], access: UInt16 = 0) -> JVMFunction {
-        let receiver = JVMValue(slot: 0, type: .reference(owner, nullable: false))
-        var locals = [receiver]
-        var instructions: [JVMInstruction] = [.foreignCall(objectConstructor(), receiver: receiver, arguments: [], result: nil)]
-        var slot = 1
-        for field in fields {
-            let parameter = JVMValue(slot: slot, type: field.type)
-            slot += field.type.width
-            locals.append(parameter)
-            instructions.append(.putField(field, receiver, parameter))
-        }
-        instructions.append(.returnValue(nil))
-        return rawFunction(owner, name: "<init>", parameters: fields.map(\.type), result: .unit,
-                           access: access, locals: locals, instructions: instructions, constructor: true)
-    }
-
     private func metroFactoryClass(
         _ factory: JVMClassPlan, method: JVMForeignMethod, implementation: String
     ) throws -> (JVMClass, JVMField) {
@@ -173,7 +157,7 @@ extension JVMProgramBuilder {
         ])
         create.checksParameters = false
         var output = rawClass(owner, interfaces: [factory.name], access: 0x0031,
-                              functions: [metroConstructor(owner, fields: [], access: 0x0002), initialize, create],
+                              functions: [fieldInitializingConstructor(owner, fields: [], access: 0x0002), initialize, create],
                               fields: [instance])
         output.outerName = factory.name
         output.innerName = "Impl"

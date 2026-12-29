@@ -5,6 +5,35 @@ import Testing
 
 @Suite("Suppression range planner")
 struct SuppressionRangePlannerTests {
+    @Test
+    func containmentDoesNotTreatMixedFileEndpointsAsOneSourceRange() {
+        let first = FileID(rawValue: 7)
+        let second = FileID(rawValue: 8)
+        func range(_ startFile: FileID, _ start: Int, _ endFile: FileID, _ end: Int) -> SourceRange {
+            SourceRange(start: SourceLocation(file: startFile, offset: start),
+                        end: SourceLocation(file: endFile, offset: end))
+        }
+
+        let enclosing = range(first, 0, first, 10)
+        let inside = range(first, 2, first, 3)
+        let mixed = range(first, 2, second, 3)
+        let mixedEnclosing = range(first, 0, second, 10)
+        #expect(enclosing.contains(inside))
+        #expect(enclosing.contains(range(first, 10, first, 10)))
+        #expect(!enclosing.contains(mixed))
+        #expect(!mixedEnclosing.contains(inside))
+        #expect(!mixedEnclosing.contains(mixed))
+        #expect(!enclosing.contains(range(second, 2, first, 3)))
+        #expect(!enclosing.contains(range(second, 2, second, 3)))
+
+        let engine = DiagnosticEngine()
+        engine.error("mixed-file", "Keep the mixed-file diagnostic", range: mixed)
+        engine.error("same-file", "Remove the contained diagnostic", range: inside)
+        #expect(engine.removeErrorDiagnostics(containedIn: mixedEnclosing).isEmpty)
+        #expect(engine.removeErrorDiagnostics(containedIn: enclosing).map(\.code) == ["same-file"])
+        #expect(engine.diagnostics.map(\.code) == ["mixed-file"])
+    }
+
     @Test("DiagnosticEngine honors the suppression decision through the production path")
     func engineIntegration() {
         let engine = DiagnosticEngine()

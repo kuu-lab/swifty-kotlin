@@ -451,8 +451,10 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         let module = try #require(ctx.kir)
         let owner = try #require(ctx.symbol("com.example.ParcelFields"))
         let info = try #require(sema.parcelizeClasses[owner])
-        let write = try #require(module.arena.function(for: try #require(info.writeToParcelMethod)))
-        let read = try #require(module.arena.function(for: try #require(info.createFromParcelMethod)))
+        let writeSymbol = try #require(info.writeToParcelMethod)
+        let readSymbol = try #require(info.createFromParcelMethod)
+        let write = try #require(module.arena.function(for: writeSymbol))
+        let read = try #require(module.arena.function(for: readSymbol))
 
         func parcelCalls(_ function: KIRFunction, prefix: String) -> [(String, Int)] {
             function.body.compactMap { instruction in

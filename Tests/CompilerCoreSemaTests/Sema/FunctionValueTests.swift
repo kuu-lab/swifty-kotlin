@@ -450,7 +450,7 @@ struct FunctionBodySemaSnapshotTests {
         "capturedLocalTypesBySymbol", "castTargetTypes", "catchClauseBindings", "charRangeExprIDs",
         "charRangeSymbolIDs", "classRefTargetTypes", "collectionExprIDs", "collectionHOFLambdaExprIDs",
         "collectionSymbolIDs", "compoundAssignReceiverTypes", "constExprValues",
-        "constructorDelegationCallBindings", "constructorDelegationTargets",
+        "constructorDelegationCallBindings",
         "contractCallsInPlaceInitializedSymbolsByExpr",
         "coroutineLauncherLambdaExprIDs", "coroutineScopeImplicitReceiverCallExprs",
         "coroutineScopeLambdaReceiverTypes", "declSymbols", "deferredElementTypesByExpr",
@@ -472,12 +472,53 @@ struct FunctionBodySemaSnapshotTests {
         "primaryConstructorPropertyAnnotations", "primaryConstructorPropertyParameters",
         "primitiveOperatorCallableRefs", "primitiveUnaryOperatorCallableRefs", "rangeExprIDs", "rangeSymbolIDs",
         "rawSuspendEntryLambdaExprIDs", "samConversionExprs", "samInterfaceTypes", "samUnderlyingFunctionTypes",
-        "safeChainIndexedValueTypes", "scopeFunctionExprIDs", "scopeFunctionKinds", "sourceDeclaredExpectedTypeExprIDs",
-        "stdlibSpecialCallExprIDs", "stdlibSpecialCallKinds", "superCallExprs", "typeQualifiedConstructorCallExprIDs",
+        "safeChainIndexedValueTypes", "scopeFunctionKinds", "sourceDeclaredExpectedTypeExprIDs",
+        "stdlibSpecialCallKinds", "superCallExprs", "typeQualifiedConstructorCallExprIDs",
         "typedForDestructuringEntries", "uintRangeExprIDs", "uintRangeSymbolIDs", "ulongRangeExprIDs", "ulongRangeSymbolIDs",
         "unboundCallableRefs", "unitReturnCoercionExprs", "validatedAnnotationOptInMarkers", "whenExhaustiveness",
         "workerExecuteCallees", "workerExecuteJobRanges",
     ]
+
+    @Test
+    func callMarkMembershipFollowsKindsThroughWorkerCopyAndRemoval() {
+        let table = BindingTable()
+        let scope = ExprID(rawValue: 1)
+        let special = ExprID(rawValue: 2)
+        let shared = ExprID(rawValue: 3)
+        let missing = ExprID(rawValue: 4)
+        #expect(table.hasOnlyIndependentScalarBindings(allowingSourceDeclaredExpectedTypeExprIDs: []))
+
+        table.markScopeFunctionExpr(scope, kind: .scopeContext)
+        #expect(!table.hasOnlyIndependentScalarBindings(allowingSourceDeclaredExpectedTypeExprIDs: []))
+        table.markScopeFunctionExpr(scope, kind: .scopeMemScoped)
+        table.markScopeFunctionExpr(shared, kind: .scopeUsePinned)
+        table.markStdlibSpecialCallExpr(special, kind: .contract)
+        table.markStdlibSpecialCallExpr(special, kind: .typeOf)
+        table.markStdlibSpecialCallExpr(shared, kind: .maxOfInt)
+        #expect(table.scopeFunctionExprIDs == [scope, shared])
+        #expect(table.stdlibSpecialCallExprIDs == [special, shared])
+        #expect(table.scopeFunctionKind(for: scope) == .scopeMemScoped)
+        #expect(table.stdlibSpecialCallKind(for: special) == .typeOf)
+
+        let worker = table.makeSemaWorkerBindings()
+        #expect(worker.scopeFunctionExprIDs == table.scopeFunctionExprIDs)
+        #expect(worker.stdlibSpecialCallExprIDs == table.stdlibSpecialCallExprIDs)
+        worker.removeExprBindings(missing)
+        worker.removeExprBindings(shared)
+        #expect(worker.scopeFunctionExprIDs == [scope])
+        #expect(worker.stdlibSpecialCallExprIDs == [special])
+        #expect(worker.scopeFunctionKind(for: shared) == nil)
+        #expect(worker.stdlibSpecialCallKind(for: shared) == nil)
+        #expect(table.scopeFunctionExprIDs == [scope, shared])
+        #expect(table.stdlibSpecialCallExprIDs == [special, shared])
+
+        worker.removeExprBindings(scope)
+        #expect(!worker.hasOnlyIndependentScalarBindings(allowingSourceDeclaredExpectedTypeExprIDs: []))
+        worker.removeExprBindings(special)
+        #expect(worker.scopeFunctionExprIDs.isEmpty)
+        #expect(worker.stdlibSpecialCallExprIDs.isEmpty)
+        #expect(worker.hasOnlyIndependentScalarBindings(allowingSourceDeclaredExpectedTypeExprIDs: []))
+    }
 
     @Test
     func everyBindingTablePropertyIsClassifiedAsCoveredOrPending() {

@@ -154,6 +154,33 @@ struct WriterBufferedSourceOwnershipTests {
                 sema.symbols.functionSignature(for: $0)?.receiverType == receiverType
             }
             #expect(writerOverloads.count == linkage.count)
+            if !bundled {
+                // The bootstrap extension helper only registers non-vararg
+                // parameters; independently verify every existing arity and
+                // retain its distinct default-argument flags.
+                let rows: [(String, String, [Bool])] = [
+                    ("InputStream", "copyTo", [false, true]),
+                    ("OutputStream", "bufferedWriter", [true]),
+                    ("Reader", "readText", []),
+                    ("Reader", "copyTo", [false, false]),
+                    ("Reader", "copyTo", [false]),
+                    ("Writer", "buffered", []),
+                    ("Writer", "buffered", [false]),
+                ]
+                for (owner, name, defaults) in rows {
+                    let ownerSymbol = try #require(sema.symbols.lookupNominal(
+                        fqName: ["java", "io", owner].map(ctx.interner.intern)
+                    ))
+                    let ownerType = try #require(sema.symbols.propertyType(for: ownerSymbol))
+                    let overloads = sema.symbols.lookupAll(fqName: ["kotlin", "io", name].map(ctx.interner.intern))
+                        .compactMap { sema.symbols.functionSignature(for: $0) }
+                        .filter { $0.receiverType == ownerType && $0.parameterTypes.count == defaults.count }
+                    try #require(overloads.count == 1)
+                    let signature = overloads[0]
+                    #expect(signature.valueParameterHasDefaultValues == defaults)
+                    #expect(signature.valueParameterIsVararg == Array(repeating: false, count: defaults.count))
+                }
+            }
             let calls = module.arena.declarations.flatMap { declaration -> [KIRInstruction] in
                 guard case let .function(function) = declaration else { return [] }
                 return function.body

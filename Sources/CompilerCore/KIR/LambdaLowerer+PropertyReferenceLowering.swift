@@ -1,6 +1,95 @@
 extension LambdaLowerer {
     private typealias PropertyReferenceShape = LeanPropertyStubCreatePlanner.PropertyShape
 
+    private func registerPropertyReferenceWrapperLayout(
+        wrapperSymbol: SymbolID, interfaceSymbols: [SymbolID],
+        captureCount: Int, fieldOffsets: [SymbolID: Int],
+        sema: SemaModule, arena: KIRArena
+    ) {
+        let itableSlots = Dictionary(
+            uniqueKeysWithValues: interfaceSymbols.enumerated().map { index, symbol in
+                (symbol, index)
+            }
+        )
+        sema.symbols.setNominalLayout(
+            NominalLayout(
+                objectHeaderWords: 2,
+                instanceFieldCount: captureCount,
+                instanceSizeWords: max(2 + captureCount, 1),
+                fieldOffsets: fieldOffsets,
+                vtableSlots: [:],
+                itableSlots: itableSlots,
+                vtableSize: 0,
+                itableSize: interfaceSymbols.count,
+                superClass: nil
+            ),
+            for: wrapperSymbol
+        )
+        driver.ctx.appendGeneratedCallableDecl(
+            arena.appendDecl(.nominalType(KIRNominalType(symbol: wrapperSymbol)))
+        )
+    }
+
+    private func allocatePropertyReferenceWrapper(
+        wrapperSymbol: SymbolID, boundType: TypeID,
+        slotCount: Int64, intType: TypeID,
+        sema: SemaModule, arena: KIRArena, interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
+        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+        let classID = RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: wrapperSymbol,
+            sema: sema,
+            interner: interner
+        )
+        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
+        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
+        let wrapperValue = arena.appendTemporary(type: boundType)
+        instructions.append(.call(
+            callee: interner.intern("kk_object_new"),
+            arguments: [slotCountExpr, classIDExpr],
+            result: wrapperValue,
+            canThrow: false
+        ))
+        return wrapperValue
+    }
+
+    private func tagPropertyReferenceWrapper(
+        wrapperValue: KIRExprID, boundType: TypeID,
+        name: InternedString, reflectedType: TypeID, arity: Int, intType: TypeID,
+        targetSymbol: SymbolID, captures: [KIRExprID],
+        sema: SemaModule, arena: KIRArena, interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let nameExpr = arena.appendExpr(.stringLiteral(name), type: sema.types.stringType)
+        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(name)))
+        let returnTypeName = interner.intern(
+            sema.types.displayName(of: reflectedType, symbols: sema.symbols, interner: interner)
+        )
+        let returnTypeExpr = arena.appendExpr(.stringLiteral(returnTypeName), type: sema.types.stringType)
+        instructions.append(.constValue(result: returnTypeExpr, value: .stringLiteral(returnTypeName)))
+        let arityExpr = arena.appendExpr(.intLiteral(Int64(arity)), type: intType)
+        instructions.append(.constValue(result: arityExpr, value: .intLiteral(Int64(arity))))
+        let taggedValue = arena.appendTemporary(type: boundType)
+        instructions.append(.call(
+            callee: interner.intern("kk_callable_ref_tag_kproperty"),
+            arguments: [wrapperValue, nameExpr, returnTypeExpr, arityExpr],
+            result: taggedValue,
+            canThrow: false
+        ))
+        emitCallableReferenceIdentity(
+            callableExpr: taggedValue,
+            targetSymbol: targetSymbol,
+            captures: captures,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
+        return taggedValue
+    }
+
     struct PropertyReferenceAccessor {
         let propertySymbol: SymbolID
         let getterSymbol: SymbolID
@@ -170,27 +259,9 @@ extension LambdaLowerer {
             interner: interner
         )
 
-        let itableSlots = Dictionary(
-            uniqueKeysWithValues: interfaceSymbols.enumerated().map { index, symbol in
-                (symbol, index)
-            }
-        )
-        sema.symbols.setNominalLayout(
-            NominalLayout(
-                objectHeaderWords: 2,
-                instanceFieldCount: captureFields.count,
-                instanceSizeWords: max(2 + captureFields.count, 1),
-                fieldOffsets: fieldOffsets,
-                vtableSlots: [:],
-                itableSlots: itableSlots,
-                vtableSize: 0,
-                itableSize: interfaceSymbols.count,
-                superClass: nil
-            ),
-            for: wrapperSymbol
-        )
-        driver.ctx.appendGeneratedCallableDecl(
-            arena.appendDecl(.nominalType(KIRNominalType(symbol: wrapperSymbol)))
+        registerPropertyReferenceWrapperLayout(
+            wrapperSymbol: wrapperSymbol, interfaceSymbols: interfaceSymbols,
+            captureCount: captureFields.count, fieldOffsets: fieldOffsets, sema: sema, arena: arena
         )
 
         emitPropertyReferenceGetter(
@@ -229,22 +300,10 @@ extension LambdaLowerer {
 
         let intType = sema.types.intType
         let slotCount = Int64(max(2 + captureFields.count, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-        let classID = RuntimeTypeCheckToken.stableNominalTypeID(
-            symbol: wrapperSymbol,
-            sema: sema,
-            interner: interner
+        let wrapperValue = allocatePropertyReferenceWrapper(
+            wrapperSymbol: wrapperSymbol, boundType: boundType, slotCount: slotCount,
+            intType: intType, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
-        let wrapperValue = arena.appendTemporary(type: boundType)
-        instructions.append(.call(
-            callee: interner.intern("kk_object_new"),
-            arguments: [slotCountExpr, classIDExpr],
-            result: wrapperValue,
-            canThrow: false
-        ))
 
         registerPropertyReferenceInterfaces(
             wrapperValue: wrapperValue,
@@ -273,30 +332,11 @@ extension LambdaLowerer {
             ))
         }
 
-        let nameExpr = arena.appendExpr(.stringLiteral(memberName), type: sema.types.stringType)
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(memberName)))
-        let returnTypeName = interner.intern(
-            sema.types.displayName(of: reflectedPropertyType, symbols: sema.symbols, interner: interner)
-        )
-        let returnTypeExpr = arena.appendExpr(.stringLiteral(returnTypeName), type: sema.types.stringType)
-        instructions.append(.constValue(result: returnTypeExpr, value: .stringLiteral(returnTypeName)))
-        let arityExpr = arena.appendExpr(.intLiteral(Int64(shape.arity)), type: intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(Int64(shape.arity))))
-        let taggedValue = arena.appendTemporary(type: boundType)
-        instructions.append(.call(
-            callee: interner.intern("kk_callable_ref_tag_kproperty"),
-            arguments: [wrapperValue, nameExpr, returnTypeExpr, arityExpr],
-            result: taggedValue,
-            canThrow: false
-        ))
-        emitCallableReferenceIdentity(
-            callableExpr: taggedValue,
-            targetSymbol: accessor.getterSymbol,
-            captures: captureArguments,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
+        let taggedValue = tagPropertyReferenceWrapper(
+            wrapperValue: wrapperValue, boundType: boundType, name: memberName,
+            reflectedType: reflectedPropertyType, arity: shape.arity, intType: intType,
+            targetSymbol: accessor.getterSymbol, captures: captureArguments,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
         // KUU-3947: pin the JVM-style `val pkg.Owner.name: kotlin.T` text on
         // the wrapper object — its itable has no toString, so println would
@@ -1553,7 +1593,9 @@ extension LambdaLowerer {
             instructions.append(.call(callee: interner.intern("kk_object_register_itable_iface"), arguments: [wrapperValue, interfaceExpr, ifaceSlotExpr], result: registerIfaceResult, canThrow: false))
 
             guard let ifaceLayout = sema.symbols.nominalLayout(for: interfaceSymbol) else { continue }
-            for (methodSymbol, methodSlot) in ifaceLayout.vtableSlots {
+            for (methodSymbol, methodSlot) in ifaceLayout.vtableSlots.sorted(by: { lhs, rhs in
+                lhs.value == rhs.value ? lhs.key.rawValue < rhs.key.rawValue : lhs.value < rhs.value
+            }) {
                 guard let methodInfo = sema.symbols.symbol(methodSymbol) else { continue }
                 let getterFunction = arena.function(for: getterMethodSymbol)
                 let getterReturnsString: Bool
@@ -1753,27 +1795,9 @@ extension LambdaLowerer {
                 named: wrapperName, fqName: wrapperFQName, interface: interfaceSymbol,
                 args: referenceArgs, sema: sema
             )
-            let itableSlots = Dictionary(
-                uniqueKeysWithValues: interfaceSymbols.enumerated().map { index, symbol in
-                    (symbol, index)
-                }
-            )
-            sema.symbols.setNominalLayout(
-                NominalLayout(
-                    objectHeaderWords: 2,
-                    instanceFieldCount: 0,
-                    instanceSizeWords: 2,
-                    fieldOffsets: [:],
-                    vtableSlots: [:],
-                    itableSlots: itableSlots,
-                    vtableSize: 0,
-                    itableSize: interfaceSymbols.count,
-                    superClass: nil
-                ),
-                for: wrapperSymbol
-            )
-            driver.ctx.appendGeneratedCallableDecl(
-                arena.appendDecl(.nominalType(KIRNominalType(symbol: wrapperSymbol)))
+            registerPropertyReferenceWrapperLayout(
+                wrapperSymbol: wrapperSymbol, interfaceSymbols: interfaceSymbols,
+                captureCount: 0, fieldOffsets: [:], sema: sema, arena: arena
             )
             getterMethodSymbol = definePropertyReferenceMethod(
                 name: "get",
@@ -1844,20 +1868,10 @@ extension LambdaLowerer {
         }
 
         let intType = sema.types.intType
-        let slotCountExpr = arena.appendExpr(.intLiteral(2), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(2)))
-        let classID = RuntimeTypeCheckToken.stableNominalTypeID(
-            symbol: wrapperSymbol, sema: sema, interner: interner
+        let wrapperValue = allocatePropertyReferenceWrapper(
+            wrapperSymbol: wrapperSymbol, boundType: boundType, slotCount: 2,
+            intType: intType, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
-        let wrapperValue = arena.appendTemporary(type: boundType)
-        instructions.append(.call(
-            callee: interner.intern("kk_object_new"),
-            arguments: [slotCountExpr, classIDExpr],
-            result: wrapperValue,
-            canThrow: false
-        ))
         registerPropertyReferenceInterfaces(
             wrapperValue: wrapperValue,
             wrapperSymbol: wrapperSymbol,
@@ -1871,30 +1885,11 @@ extension LambdaLowerer {
             instructions: &instructions
         )
 
-        let nameExpr = arena.appendExpr(.stringLiteral(propertyName), type: sema.types.stringType)
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(propertyName)))
-        let returnTypeName = interner.intern(
-            sema.types.displayName(of: propertyType, symbols: sema.symbols, interner: interner)
-        )
-        let returnTypeExpr = arena.appendExpr(.stringLiteral(returnTypeName), type: sema.types.stringType)
-        instructions.append(.constValue(result: returnTypeExpr, value: .stringLiteral(returnTypeName)))
-        let arityExpr = arena.appendExpr(.intLiteral(Int64(receiverTypes.count)), type: intType)
-        instructions.append(.constValue(result: arityExpr, value: .intLiteral(Int64(receiverTypes.count))))
-        let taggedValue = arena.appendTemporary(type: boundType)
-        instructions.append(.call(
-            callee: interner.intern("kk_callable_ref_tag_kproperty"),
-            arguments: [wrapperValue, nameExpr, returnTypeExpr, arityExpr],
-            result: taggedValue,
-            canThrow: false
-        ))
-        emitCallableReferenceIdentity(
-            callableExpr: taggedValue,
-            targetSymbol: getterSymbol,
-            captures: [],
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
+        let taggedValue = tagPropertyReferenceWrapper(
+            wrapperValue: wrapperValue, boundType: boundType, name: propertyName,
+            reflectedType: propertyType, arity: receiverTypes.count, intType: intType,
+            targetSymbol: getterSymbol, captures: [],
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
         // KUU-3947: pin the JVM-style `val pkg.Owner.name: kotlin.T` text on
         // the wrapper so `property` printed inside getValue/setValue/

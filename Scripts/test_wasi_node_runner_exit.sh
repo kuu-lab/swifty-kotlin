@@ -6,9 +6,7 @@ repo="$(mktemp -d)"
 trap 'rm -rf "$repo"' EXIT
 mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/wasm.kklib/inline-kir"
 cp "$scripts/diff_kotlinc.sh" "$scripts/wasi_node_runner.mjs" "$repo/Scripts/"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-printf 'mock' > "$repo/jar/HelloKt.class" # Java execution is mocked below.
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 cat > "$repo/wasm.kklib/manifest.json" <<'JSON'
 {"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","target":"wasm32-unknown-wasi","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","stdlibManifestHash":"mock-source-hash"}
 JSON

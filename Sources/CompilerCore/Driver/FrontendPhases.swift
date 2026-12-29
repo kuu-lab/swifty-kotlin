@@ -372,8 +372,8 @@ public final class BuildASTPhase: CompilerPhase {
         let deferredJVMInlineBodies: [DeclID: JVMInlineBodySyntax]
     }
 
-    /// Cleared between files because different `SyntaxArena`s reuse the same
-    /// `NodeID` space.
+    /// Cleared by buildFileAST before collecting tokens because different
+    /// `SyntaxArena`s reuse the same `NodeID` space.
     var tokenCache: [NodeID: [Token]] = [:]
 
     let diagnostics: DiagnosticEngine?
@@ -523,6 +523,7 @@ public final class BuildASTPhase: CompilerPhase {
         var materializedDeclNodeIDs: Set<NodeID> = []
         var pendingContextReceivers: [ContextReceiverDecl] = []
         var deferredJVMInlineBodies: [DeclID: JVMInlineBodySyntax] = [:]
+        tokenCache.removeAll()
         let rootNode = cst.node(root)
         let fileAnnotations = declarationAnnotations(from: root, in: cst, interner: interner)
             .filter { $0.useSiteTarget == "file" }

@@ -81,6 +81,47 @@ extension SymbolTableTests {
     }
 
     @Test
+    func testMemberExtensionOwnerAcrossAccessorPropertyAndFunctionRoutes() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let ownerKinds: [SymbolKind] = [.class, .interface, .enumClass, .object, .package]
+        for (index, kind) in ownerKinds.enumerated() {
+            func define(_ name: String, kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+                let interned = interner.intern("\(index)-\(name)")
+                return symbols.define(
+                    kind: kind, name: interned, fqName: [interned],
+                    declSite: nil, visibility: .public, flags: flags
+                )
+            }
+            let owner = define("owner", kind: kind)
+            let property = define("property", kind: .property, flags: .memberExtension)
+            let accessor = define("accessor", kind: .function)
+            let function = define("function", kind: .function, flags: .memberExtension)
+            let alias = define("alias", kind: .function, flags: [.memberExtension, .extensionMemberAlias])
+            let noReceiver = define("noReceiver", kind: .function, flags: .memberExtension)
+            symbols.setParentSymbol(owner, for: property)
+            symbols.setParentSymbol(property, for: accessor)
+            for callee in [function, alias, noReceiver] {
+                symbols.setParentSymbol(owner, for: callee)
+            }
+            let signature = FunctionSignature(
+                receiverType: types.stringType, parameterTypes: [], returnType: types.unitType
+            )
+            symbols.setFunctionSignature(signature, for: function)
+            symbols.setFunctionSignature(signature, for: alias)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.unitType), for: noReceiver)
+
+            let expectedOwner: SymbolID? = kind == .package ? nil : owner
+            #expect(symbols.memberExtensionOwnerSymbol(for: accessor) == expectedOwner)
+            #expect(symbols.memberExtensionOwnerSymbol(for: property) == expectedOwner)
+            #expect(symbols.memberExtensionOwnerSymbol(for: function) == expectedOwner)
+            #expect(symbols.memberExtensionOwnerSymbol(for: alias) == nil)
+            #expect(symbols.memberExtensionOwnerSymbol(for: noReceiver) == nil)
+        }
+    }
+
+    @Test
     func testSetAndGetSourceFileID() {
         let interner = StringInterner()
         let symbols = SymbolTable()
@@ -197,6 +238,60 @@ struct ScopeTests {
         let local = symbols.define(kind: .interface, name: name, fqName: [interner.intern("local"), name], declSite: nil, visibility: .public)
         package.insert(local)
         #expect(scope.lookup(name, matching: isClassifier) == [local])
+    }
+
+    @Test
+    func testLocalDeclarationRegistrationDistinguishesFirstDuplicateAndRedeclaration() {
+        let interner = StringInterner()
+        let scope = FileScope(parent: nil, symbols: SymbolTable())
+        let name = interner.intern("local")
+        let other = interner.intern("other")
+        let first = ExprID(rawValue: 1)
+        let second = ExprID(rawValue: 2)
+        #expect(!scope.declaresLocalValueOrClassifier(named: name))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: name, expression: first))
+        #expect(scope.declaresLocalValueOrClassifier(named: name))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: name, expression: first))
+        #expect(scope.registerLocalValueOrClassifierDeclaration(named: name, expression: second))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: name, expression: second))
+        #expect(!scope.declaresLocalValueOrClassifier(named: other))
+        #expect(!scope.registerLocalValueOrClassifierDeclaration(named: other, expression: first))
+        #expect(scope.declaresLocalValueOrClassifier(named: other))
+    }
+
+    @Test
+    func testDeferredScopesShareRegisteredTableWithBaseScope() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let packageName = interner.intern("pkg")
+        let ownerName = interner.intern("Owner")
+        let nestedName = interner.intern("Nested")
+        let owner = symbols.define(
+            kind: .class, name: ownerName, fqName: [packageName, ownerName],
+            declSite: nil, visibility: .public
+        )
+        let receiver = types.make(.classType(ClassType(classSymbol: owner)))
+        let packageScope = PackageMembersScope(
+            parent: nil, symbols: symbols, packages: [(path: [packageName], include: { _ in true })]
+        )
+        let memberScope = ClassMemberScope(
+            parent: nil, symbols: symbols, ownerSymbol: owner, thisType: receiver
+        )
+        #expect(memberScope.owner == owner)
+        #expect(memberScope.receiverType == receiver)
+        #expect(memberScope.deferredCandidates(for: nestedName).isEmpty)
+        let nested = symbols.define(
+            kind: .class, name: nestedName, fqName: [packageName, ownerName, nestedName],
+            declSite: nil, visibility: .public
+        )
+        symbols.setParentSymbol(owner, for: nested)
+        #expect(packageScope.lookup(ownerName) == [owner])
+        #expect(memberScope.lookup(nestedName) == [nested])
+        packageScope.insert(owner)
+        memberScope.insert(nested)
+        #expect(packageScope.lookup(ownerName) == [owner])
+        #expect(memberScope.lookup(nestedName) == [nested])
     }
 
     @Test
@@ -413,18 +508,27 @@ struct CallBindingTests {
 extension SymbolTableTests {
     @Test(arguments: [false, true])
     func testClassAndFactoryCoexistAndDuplicateClassReusesClassifier(factoryFirst: Bool) {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let name = interner.intern("Foo")
-        let fqName = [interner.intern("dup"), name]
-        func define(_ kind: SymbolKind) -> SymbolID {
-            symbols.define(kind: kind, name: name, fqName: fqName, declSite: nil, visibility: .public)
+        let kinds: [SymbolKind] = [.class, .interface, .object, .enumClass, .annotationClass, .typeAlias]
+        for nominalKind in kinds {
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let name = interner.intern("Foo")
+            let fqName = [interner.intern("dup"), name]
+            func define(_ kind: SymbolKind) -> SymbolID {
+                symbols.define(kind: kind, name: name, fqName: fqName, declSite: nil, visibility: .public)
+            }
+            let first = define(factoryFirst ? .function : nominalKind)
+            let second = define(factoryFirst ? nominalKind : .function)
+            let classifier = factoryFirst ? second : first
+            #expect(first != second)
+            #expect(define(nominalKind) == classifier)
+            #expect(symbols.lookupAll(fqName: fqName) == [first, second])
+            // A type alias is deliberately not one of the nominal lookup kinds.
+            #expect(symbols.lookupNominal(fqName: fqName) == (nominalKind == .typeAlias ? first : classifier))
+            for nonOverloadable in [SymbolKind.field, .backingField, .local, .label] {
+                #expect(define(nonOverloadable) == first)
+            }
+            #expect(symbols.lookupAll(fqName: fqName) == [first, second])
         }
-        let first = define(factoryFirst ? .function : .class)
-        let second = define(factoryFirst ? .class : .function)
-        let classifier = factoryFirst ? second : first
-        #expect(first != second)
-        #expect(define(.class) == classifier)
-        #expect(symbols.lookupAll(fqName: fqName).count == 2)
     }
 }

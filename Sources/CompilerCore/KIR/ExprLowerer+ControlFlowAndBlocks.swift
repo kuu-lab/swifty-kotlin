@@ -81,21 +81,9 @@ extension ExprLowerer {
             sema: sema
         )
         {
-            let exceptionType: TypeID = if let symbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"), interner.intern("KotlinNothingValueException"),
-            ]) {
-                sema.types.make(.classType(ClassType(classSymbol: symbol)))
-            } else {
-                sema.types.anyType
+            emitNothingValueException(sema: sema, arena: arena, interner: interner) {
+                instructions.append($0)
             }
-            let exception = arena.appendTemporary(type: exceptionType)
-            instructions.append(.call(
-                callee: interner.intern("__kk_kotlin_nothing_value_exception_new"),
-                arguments: [],
-                result: exception,
-                canThrow: false
-            ))
-            instructions.append(.rethrow(value: exception))
         }
         if let targetType = sema.bindings.platformNullAssertionTypes[exprID] {
             let checked = arena.appendTemporary(type: targetType)
@@ -139,9 +127,51 @@ extension ExprLowerer {
             return finalChecked
         }
         if driver.ctx.hasActivePowerAssertCapture {
-            driver.ctx.recordPowerAssertCapturedValue(exprID: exprID, value: value)
+            // The diagram is formatted after the condition finishes. A raw
+            // local register can be overwritten by a later subexpression.
+            let capturedValue: KIRExprID
+            if driver.ctx.isPowerAssertCaptureTarget(exprID),
+               !sema.symbols.isRecordingOverloadReads,
+               driver.callLowerer.needsEvaluationOrderFreeze(exprID, ast: ast, sema: sema),
+               let symbol = sema.bindings.identifierSymbol(for: exprID),
+               driver.ctx.localValue(for: symbol) == value,
+               driver.ctx.localDeclaredType(for: symbol) == sema.types.intType,
+               sourceType == sema.types.intType,
+               arena.exprType(value) == sema.types.intType,
+               driver.ctx.callableValueInfo(for: value) == nil,
+               arena.callableValueInfo(for: value) == nil,
+               arena.platformNullAssertMessages[value] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(value)
+            {
+                capturedValue = driver.callLowerer.freezeEvaluationOrderOperand(
+                    value, arena: arena, instructions: &instructions
+                )
+            } else {
+                capturedValue = value
+            }
+            driver.ctx.recordPowerAssertCapturedValue(exprID: exprID, value: capturedValue)
         }
         return value
+    }
+
+    func emitNothingValueException(
+        sema: SemaModule, arena: KIRArena, interner: StringInterner, append: (KIRInstruction) -> Void
+    ) {
+        let exceptionType: TypeID = if let symbol = sema.symbols.lookup(fqName: [
+            interner.intern("kotlin"), interner.intern("KotlinNothingValueException"),
+        ]) {
+            sema.types.make(.classType(ClassType(classSymbol: symbol)))
+        } else {
+            sema.types.anyType
+        }
+        let exception = arena.appendTemporary(type: exceptionType)
+        append(.call(
+            callee: interner.intern("__kk_kotlin_nothing_value_exception_new"),
+            arguments: [],
+            result: exception,
+            canThrow: false
+        ))
+        append(.rethrow(value: exception))
     }
 
     private func nonNullNothingResultType(
@@ -557,7 +587,39 @@ extension ExprLowerer {
                     // retroactively observe the mutation. Snapshot into a fresh
                     // register first, same as the `val a = b` aliasing guard in the
                     // `.localDecl` case above.
-                    if isBareVariableRead(value, ast: ast), !driver.ctx.enclosingFinallyBlocks().isEmpty {
+                    let needsFinallySnapshot: Bool
+                    if isBareVariableRead(value, ast: ast) {
+                        needsFinallySnapshot = !driver.ctx.enclosingFinallyBlocks().isEmpty
+                    } else if case let .asCast(operand, _, false, _) = ast.arena.expr(value),
+                              outerLambdaTarget == nil,
+                              !driver.ctx.currentLambdaAllowsNonLocalReturn,
+                              !driver.ctx.enclosingFinallyBlocks().isEmpty,
+                              !sema.symbols.isRecordingOverloadReads,
+                              driver.callLowerer.needsEvaluationOrderFreeze(operand, ast: ast, sema: sema),
+                              let symbol = sema.bindings.identifierSymbol(for: operand),
+                              driver.ctx.localValue(for: symbol) == lowered,
+                              let sourceType = sema.bindings.exprTypes[operand],
+                              driver.ctx.localDeclaredType(for: symbol) == sourceType,
+                              arena.exprType(lowered) == sourceType,
+                              case .temporary = arena.expr(lowered),
+                              case let .typeParam(parameter) = sema.types.kind(of: sourceType),
+                              parameter.nullability == .nonNull,
+                              let targetType = sema.bindings.castTargetType(for: value),
+                              case let .classType(target) = sema.types.kind(of: targetType),
+                              target.nullability == .nonNull,
+                              target.classSymbol == sema.types.comparableInterfaceSymbol,
+                              driver.ctx.callableValueInfo(for: lowered) == nil,
+                              arena.callableValueInfo(for: lowered) == nil,
+                              arena.platformNullAssertMessages[lowered] == nil,
+                              !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(lowered)
+                    {
+                        // A redundant erased Comparable cast can return its
+                        // operand register unchanged. Preserve that raw type.
+                        needsFinallySnapshot = true
+                    } else {
+                        needsFinallySnapshot = false
+                    }
+                    if needsFinallySnapshot {
                         let snapshot = arena.appendTemporary(type: arena.exprType(lowered) ?? sema.types.anyType)
                         instructions.append(.copy(from: lowered, to: snapshot))
                         returnValue = snapshot

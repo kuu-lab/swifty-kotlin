@@ -127,19 +127,31 @@ extension BuildKIRRegressionTests {
 
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
-        let initFunction = try #require(
-            findAllKIRFunctions(in: module).first {
-                ctx.interner.resolve($0.name).hasPrefix("__object_lazy_init_")
-            },
-            "Expected an __object_lazy_init_ function"
-        )
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("A"))
+        let property = try #require(ctx.symbol("A.bNonConst"))
+        let storage = sema.symbols.backingFieldSymbol(for: property) ?? property
+        let initializers = findAllKIRFunctions(in: module).filter { function in
+            function.body.contains {
+                if case let .storeGlobal(_, symbol) = $0 { return symbol == storage }
+                return false
+            }
+        }
+        try #require(initializers.count == 1)
+        let initFunction = try #require(initializers.first)
+        #expect(initFunction.body.contains {
+            if case let .loadGlobal(_, symbol) = $0 { return symbol == owner }
+            return false
+        })
         let callees = extractCallees(from: initFunction.body, interner: ctx.interner)
         #expect(!callees.contains(runtimeCallee(.stringConcatFlat)))
+        let stored = try #require(initFunction.body.compactMap { instruction -> KIRExprID? in
+            if case let .storeGlobal(value, symbol) = instruction, symbol == storage { return value }
+            return nil
+        }.first)
         #expect(initFunction.body.contains { instruction in
-            guard case let .constValue(_, value) = instruction,
-                  case let .stringLiteral(text) = value
-            else { return false }
-            return ctx.interner.resolve(text) == "1234$"
+            guard case let .constValue(result, .stringLiteral(text)) = instruction else { return false }
+            return result == stored && ctx.interner.resolve(text) == "1234$"
         })
     }
 

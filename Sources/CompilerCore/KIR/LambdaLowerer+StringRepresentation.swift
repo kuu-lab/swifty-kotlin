@@ -15,8 +15,7 @@ extension LambdaLowerer {
         }
 
         let name = interner.intern(enclosingClassName)
-        let nameExpr = arena.appendExpr(.stringLiteral(name), type: sema.types.stringType)
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(name)))
+        let nameExpr = emitConstant(.stringLiteral(name), type: sema.types.stringType, arena: arena, into: &instructions)
         instructions.append(.call(
             callee: interner.intern("__kk_function_set_enclosing_class"),
             arguments: [value, nameExpr],
@@ -35,11 +34,9 @@ extension LambdaLowerer {
         instructions: inout [KIRInstruction]
     ) {
         let text = interner.intern(description)
-        let textExpr = arena.appendExpr(.stringLiteral(text), type: sema.types.stringType)
-        instructions.append(.constValue(result: textExpr, value: .stringLiteral(text)))
+        let textExpr = emitConstant(.stringLiteral(text), type: sema.types.stringType, arena: arena, into: &instructions)
         let flag: Int64 = identity ? 1 : 0
-        let flagExpr = arena.appendExpr(.intLiteral(flag), type: sema.types.intType)
-        instructions.append(.constValue(result: flagExpr, value: .intLiteral(flag)))
+        let flagExpr = emitConstant(.intLiteral(flag), type: sema.types.intType, arena: arena, into: &instructions)
         instructions.append(.call(
             callee: interner.intern("__kk_function_set_description"),
             arguments: [value, textExpr, flagExpr],

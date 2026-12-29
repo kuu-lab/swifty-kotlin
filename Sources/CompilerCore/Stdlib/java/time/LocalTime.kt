@@ -41,13 +41,13 @@ public class LocalTime private constructor(
         return ofNanoOfDay(javaTimeFloorMod(nanoOfDay + adjustment, javaTimeNanosPerDay))
     }
 
-    public fun minusHours(hours: Long): LocalTime = plusHours(-hours)
+    public fun minusHours(hours: Long): LocalTime = plusHours(-(hours % 24L))
 
-    public fun minusMinutes(minutes: Long): LocalTime = plusMinutes(-minutes)
+    public fun minusMinutes(minutes: Long): LocalTime = plusMinutes(-(minutes % 1_440L))
 
-    public fun minusSeconds(seconds: Long): LocalTime = plusSeconds(-seconds)
+    public fun minusSeconds(seconds: Long): LocalTime = plusSeconds(-(seconds % javaTimeSecondsPerDay))
 
-    public fun minusNanos(nanos: Long): LocalTime = plusNanos(-nanos)
+    public fun minusNanos(nanos: Long): LocalTime = plusNanos(-(nanos % javaTimeNanosPerDay))
 
     public fun isBefore(other: LocalTime): Boolean = compareTo(other) < 0
 

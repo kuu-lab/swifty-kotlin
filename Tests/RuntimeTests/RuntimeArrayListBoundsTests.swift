@@ -266,3 +266,113 @@ struct RuntimeListBoundsTests {
     }
 }
 #endif
+
+#if canImport(Testing)
+import Foundation
+
+private func makeFrozenListForBoundsTests(_ elements: [Int]) -> Int {
+    let arrayRaw = kk_array_new(elements.count)
+    for (index, value) in elements.enumerated() {
+        var thrown = 0
+        _ = kk_array_set(arrayRaw, index, value, &thrown)
+        #expect(thrown == 0)
+    }
+    return kk_list_of(arrayRaw, elements.count)
+}
+
+@Suite(.serialized)
+struct RuntimeCollectionChunkedTests {
+    @Test
+    func testChunkedRejectsNonPositiveSizes() {
+        let source = makeFrozenListForBoundsTests([1, 2, 3])
+
+        for size in [0, -2] {
+            var thrown = 0
+            let result = kk_list_bridge_chunked(source, size, &thrown)
+
+            #expect(result == runtimeExceptionCaughtSentinel)
+            let throwable = throwableBox(from: thrown)
+            #expect(throwable?.exceptionFQName == "kotlin.IllegalArgumentException")
+            #expect(throwable?.message == "size \(size) must be greater than zero.")
+        }
+    }
+
+    @Test
+    func testChunkedTransformRejectsNonPositiveSizesBeforeInvokingTransform() {
+        let source = makeFrozenListForBoundsTests([1, 2, 3])
+
+        for size in [0, -2] {
+            var thrown = 0
+            let result = kk_list_bridge_chunked_transform(source, size, 0, 0, &thrown)
+
+            #expect(result == runtimeExceptionCaughtSentinel)
+            let throwable = throwableBox(from: thrown)
+            #expect(throwable?.exceptionFQName == "kotlin.IllegalArgumentException")
+            #expect(throwable?.message == "size \(size) must be greater than zero.")
+        }
+    }
+
+}
+
+private let exceptionID = 12345
+
+private let lambdaThatThrows: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, outThrown in
+    outThrown?.pointee = exceptionID
+    return 0
+}
+
+@Suite(.serialized)
+struct RuntimeCollectionHOFThrowTests {
+    @Test
+    func testListForEachThrows() {
+        let array = kk_array_new(1)
+        var thrown = 0
+        _ = kk_array_set(array, 0, 1, &thrown)
+        let list = kk_list_of(array, 1)
+
+        var outThrown = 0
+        let result = kk_list_forEach(list, unsafeBitCast(lambdaThatThrows, to: Int.self), 0, &outThrown)
+
+        #expect(outThrown == exceptionID)
+        #expect(result == runtimeExceptionCaughtSentinel)
+    }
+}
+#endif
+
+#if canImport(Testing)
+
+@Suite
+struct RuntimeCollectionRequireNoNullsTests {
+    @Test
+    func testIterableRequireNoNullsReturnsOriginalCollectionWhenAllElementsArePresent() {
+        let source = makeFrozenListForBoundsTests([1, 2, 3])
+        var thrown = 0
+
+        let result = kk_iterable_requireNoNulls(source, &thrown)
+
+        #expect(result == source)
+        #expect(thrown == 0)
+    }
+
+    @Test
+    func testIterableRequireNoNullsThrowsForNullElement() {
+        let source = makeFrozenListForBoundsTests([runtimeStringRaw("a"), runtimeNullSentinelInt])
+        var thrown = 0
+
+        let result = kk_iterable_requireNoNulls(source, &thrown)
+
+        #expect(result == runtimeExceptionCaughtSentinel)
+        #expect(thrown != 0)
+        let throwable = throwableBox(from: thrown)
+        #expect(throwable?.message == "null element found in collection.")
+    }
+
+    private func runtimeStringRaw(_ value: String) -> Int {
+        value.withCString { cstr in
+            cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
+                Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
+            }
+        }
+    }
+}
+#endif

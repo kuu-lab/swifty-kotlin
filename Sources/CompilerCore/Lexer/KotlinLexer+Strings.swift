@@ -183,13 +183,20 @@ extension KotlinLexer {
             offset += 1
         }
 
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: false)
+    }
+
+    private func finishUnterminatedString(
+        _ tokens: inout [Token], start: Int, segmentStart: Int, isRaw: Bool
+    ) -> [Token] {
         if stoppedForUnavailableScanner { return [] }
         diagnostics.error(
             "KSWIFTK-LEX-0002",
-            "Unterminated string literal.",
+            isRaw ? "Unterminated raw string literal." : "Unterminated string literal.",
             range: makeRange(start: start, end: byteCount())
         )
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
+        offset = byteCount()
         return tokens
     }
 
@@ -252,14 +259,7 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if stoppedForUnavailableScanner { return [] }
-        diagnostics.error(
-            "KSWIFTK-LEX-0002",
-            "Unterminated raw string literal.",
-            range: makeRange(start: start, end: byteCount())
-        )
-        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-        return tokens
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: true)
     }
 
     /// Replays the Lean template-scan event stream: gaps between events are
@@ -301,9 +301,11 @@ extension KotlinLexer {
                         pendingTrivia = trivia
                         break
                     }
+                    let beforeScan = offset
                     let scanned = scanNextTokens(leadingTrivia: trivia)
                     if scanned.isEmpty {
                         if stoppedForUnavailableScanner { return nil }
+                        if offset > beforeScan { continue }
                         diagnostics.error(
                             "KSWIFTK-LEX-0001",
                             "Invalid character in template expression.",
@@ -313,7 +315,28 @@ extension KotlinLexer {
                         continue
                     }
                     tokens.append(contentsOf: scanned)
+                    // The gap lexer may have consumed a whole multi-dollar string
+                    // whose quote is the Lean scanner's paused event.
+                    if offset >= event.end, isLast, !outcome.terminal,
+                       !stoppedForUnavailableScanner,
+                       let opener = scanned.first, let closer = scanned.last,
+                       opener.range.start.offset <= event.start,
+                       opener.range.end.offset == event.end,
+                       closer.kind == opener.kind,
+                       closer.range.start.offset >= opener.range.end.offset,
+                       closer.range.end.offset == offset
+                    {
+                        switch (event.type, opener.kind) {
+                        case (5, .multiDollarStringQuote(let width)), (6, .multiDollarRawStringQuote(let width)):
+                            if width >= 2, event.start - opener.range.start.offset == width {
+                                resume = true
+                            }
+                        default: break
+                        }
+                        if resume { break }
+                    }
                 }
+                if resume { break }
                 guard offset == event.start else { return nil }
 
                 switch event.type {
@@ -465,9 +488,11 @@ extension KotlinLexer {
                 continue
             }
 
+            let beforeScan = offset
             let scanned = scanNextTokens(leadingTrivia: leadingTrivia)
             if stoppedForUnavailableScanner { break }
             if scanned.isEmpty {
+                if offset > beforeScan { continue }
                 diagnostics.error(
                     "KSWIFTK-LEX-0001",
                     "Invalid character in template expression.",
@@ -587,14 +612,7 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if stoppedForUnavailableScanner { return [] }
-        diagnostics.error(
-            "KSWIFTK-LEX-0002",
-            "Unterminated string literal.",
-            range: makeRange(start: start, end: byteCount())
-        )
-        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-        return tokens
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: false)
     }
 
     private func scanDollarInterpolation(dollarCount: Int, segmentStart: inout Int, tokens: inout [Token]) {
@@ -751,14 +769,7 @@ extension KotlinLexer {
             offset += 1
         }
 
-        if stoppedForUnavailableScanner { return [] }
-        diagnostics.error(
-            "KSWIFTK-LEX-0002",
-            "Unterminated raw string literal.",
-            range: makeRange(start: start, end: byteCount())
-        )
-        appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
-        return tokens
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: true)
     }
 
     private func scanRawStringQuoteRun(segmentStart: Int, quoteKind: TokenKind, tokens: inout [Token]) -> Bool {

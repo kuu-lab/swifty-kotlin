@@ -614,6 +614,10 @@ public inline fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<Lis
 public fun <T> Iterable<T>.take(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
+    if (this is Collection<*>) {
+        if (n >= size) return toList()
+        if (n == 1) return listOf(first())
+    }
 
     val result = mutableListOf<T>()
     var count = 0
@@ -797,11 +801,7 @@ public inline fun <T, R : Any> Iterable<T>.firstNotNullOfOrNull(transform: (T) -
 
 @SinceKotlin("1.5")
 public inline fun <T, R : Any> Iterable<T>.firstNotNullOf(transform: (T) -> R?): R {
-    for (element in this) {
-        val result = transform(element)
-        if (result != null) return result
-    }
-    throw NoSuchElementException("No element of the collection was transformed to a non-null value.")
+    return firstNotNullOfOrNull(transform) ?: throw NoSuchElementException("No element of the collection was transformed to a non-null value.")
 }
 
 // Kotlin 2.3.10 models joinTo's transform as a nullable function with a null

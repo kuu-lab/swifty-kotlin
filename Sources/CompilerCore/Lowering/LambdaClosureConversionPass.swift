@@ -9,10 +9,6 @@ final class LambdaClosureConversionPass: LoweringPass {
         let captureParamCount: Int
         let valueParamCount: Int
 
-        var captureParams: [KIRParameter] {
-            Array(function.params.prefix(captureParamCount))
-        }
-
         var valueParams: [KIRParameter] {
             Array(function.params.suffix(valueParamCount))
         }
@@ -217,7 +213,8 @@ final class LambdaClosureConversionPass: LoweringPass {
 
         let closureObjParamSymbol = SymbolID(rawValue: -(30_000_000 + lambdaSymbolRaw))
         let closureObjParam = KIRParameter(symbol: closureObjParamSymbol, type: anyType)
-        let invokeParams = [closureObjParam] + lambdaInfo.valueParams
+        let valueParams = lambdaInfo.valueParams
+        let invokeParams = [closureObjParam] + valueParams
         let returnType = lambdaInfo.function.returnType
 
         var invokeBody: KIRLoweringEmitContext = [.beginBlock]
@@ -236,7 +233,7 @@ final class LambdaClosureConversionPass: LoweringPass {
             let offsetExpr = arena.appendExpr(.intLiteral(fieldOffset), type: intType)
             invokeBody.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
 
-            let captureType = lambdaInfo.captureParams[captureIndex].type
+            let captureType = lambdaInfo.function.params[captureIndex].type
             let loadedExpr = makeTemporaryExpr(arena: arena, nextTempID: &nextTempID, type: captureType)
             invokeBody.append(.call(callee: kk_array_get, arguments: [closureObjExpr, offsetExpr], result: loadedExpr, canThrow: false))
             let normalizedLoadedExpr = normalizePrimitiveClosureCapture(
@@ -251,7 +248,7 @@ final class LambdaClosureConversionPass: LoweringPass {
         }
 
         var valueParamExprs: [KIRExprID] = []
-        for valueParam in lambdaInfo.valueParams {
+        for valueParam in valueParams {
             let paramExpr = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
             invokeBody.append(.constValue(result: paramExpr, value: .symbolRef(valueParam.symbol)))
             valueParamExprs.append(paramExpr)

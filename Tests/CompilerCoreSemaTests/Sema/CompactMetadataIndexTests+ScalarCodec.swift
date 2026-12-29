@@ -88,6 +88,34 @@ extension CompactMetadataIndexTests {
         checkScalar(Signed(-2), bytes: [0xFE] + ones.dropFirst())
     }
 
+    @Test func parallelChunkRangesStayBoundedAtTheTail() {
+        let small = CompactMetadataIndex.DecodeChunkPlan(itemCount: 10, chunkCount: 3)
+        #expect(small.range(at: 0) == 0 ..< 4)
+        #expect(small.range(at: 1) == 4 ..< 8)
+        #expect(small.range(at: 2) == 8 ..< 10)
+
+        // The original 512-processor formula chooses 2048 workers here.
+        let count = 2_097_153
+        let plan = CompactMetadataIndex.DecodeChunkPlan(itemCount: count, chunkCount: 2048)
+        #expect(plan.range(at: 2046) == 2_097_150 ..< count)
+        #expect(plan.range(at: 2047) == count ..< count)
+        var previousEnd = 0
+        for index in 0 ..< 2048 {
+            let range = plan.range(at: index)
+            #expect(range.lowerBound == previousEnd)
+            #expect(range.upperBound <= count)
+            previousEnd = range.upperBound
+        }
+        #expect(previousEnd == count)
+
+        let extreme = CompactMetadataIndex.DecodeChunkPlan(itemCount: Int.max, chunkCount: 2)
+        let half = Int.max / 2 + 1
+        #expect(extreme.range(at: 0) == 0 ..< half)
+        #expect(extreme.range(at: 1) == half ..< Int.max)
+        #expect(extreme.range(at: Int.max) == Int.max ..< Int.max)
+        #expect(CompactMetadataIndex.DecodeChunkPlan(itemCount: 0, chunkCount: 1).range(at: 0).isEmpty)
+    }
+
     @Test func scalarCodecKnownBytes() {
         checkScalar(Int16(-2), bytes: [0xFE, 0xFF])
     }

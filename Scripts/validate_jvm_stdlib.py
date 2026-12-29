@@ -5,6 +5,7 @@ This is a static linkage check. Execution tests remain necessary to verify
 behavior and virtual dispatch, especially implementations of JDK interfaces.
 """
 import argparse
+import os
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -253,8 +254,19 @@ def class_at_entry(data, entry, artifact):
 
 def classes_in(path):
     if path.is_dir():
+        def fail_discovery(error):
+            raise error
+
+        # Unlike rglob, report an unreadable subtree rather than silently
+        # validating only the visible part of the class directory.
+        paths = sorted(
+            Path(directory) / name
+            for directory, dirs, files in os.walk(path, onerror=fail_discovery)
+            for name in dirs + files
+            if os.path.normcase(name).endswith(".class")
+        )
         return [class_at_entry(p.read_bytes(), p.relative_to(path).as_posix(), path)
-                for p in sorted(path.rglob("*.class"))]
+                for p in paths]
     with zipfile.ZipFile(path) as archive:
         names = sorted(name for name in archive.namelist()
                        if name.endswith(".class") and not name.startswith("META-INF/"))

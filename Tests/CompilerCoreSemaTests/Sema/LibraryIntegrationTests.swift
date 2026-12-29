@@ -11,10 +11,11 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "ScopeLib",
           "metadata": "metadata.bin"
         }
@@ -26,7 +27,14 @@ extension LibMetadataImportIntegrationTests {
         class _ fq=sc.util.Engine schema=v1
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "sc.util"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "sc.util.compute", arity: 1, typeSignature: "F1<I,I>"),
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "sc.util.Engine"),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let source = """
         import sc.util.*
@@ -66,10 +74,11 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "StdlibDefault",
           "metadata": "metadata.bin"
         }
@@ -81,7 +90,14 @@ extension LibMetadataImportIntegrationTests {
         function _ fq=kotlin.text.isBlank schema=v1 arity=1 sig=F1<Lkotlin_String;,Z>
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "kotlin"),
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "kotlin.text"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "kotlin.text.isBlank", arity: 1, typeSignature: "F1<Lkotlin_String;,Z>"),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let source = """
         fun main(): Boolean = isBlank("")
@@ -117,10 +133,11 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "NoPackageRecord",
           "metadata": "metadata.bin"
         }
@@ -132,7 +149,13 @@ extension LibMetadataImportIntegrationTests {
         class _ fq=np.api.Worker schema=v1
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "np.api.doWork", arity: 0),
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "np.api.Worker"),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let source = """
         import np.api.*
@@ -178,10 +201,11 @@ extension LibMetadataImportIntegrationTests {
         let baseDir1 = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir1 = baseDir1.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir1, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir1) }
 
         let manifest1 = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "LibA",
           "metadata": "metadata.bin"
         }
@@ -192,16 +216,23 @@ extension LibMetadataImportIntegrationTests {
         function _ fq=lib.a.funcA schema=v1 arity=0
         """
         try manifest1.write(to: libDir1.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata1.write(to: libDir1.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records1 = [
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "lib.a"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "lib.a.funcA", arity: 0),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records1, recordBodies: metadata1.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir1.appendingPathComponent("metadata.bin"), options: .atomic)
 
         // Create second library
         let baseDir2 = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir2 = baseDir2.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir2, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir2) }
 
         let manifest2 = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "LibB",
           "metadata": "metadata.bin"
         }
@@ -212,7 +243,13 @@ extension LibMetadataImportIntegrationTests {
         function _ fq=lib.b.funcB schema=v1 arity=0
         """
         try manifest2.write(to: libDir2.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata2.write(to: libDir2.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records2 = [
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "lib.b"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "lib.b.funcB", arity: 0),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records2, recordBodies: metadata2.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir2.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let source = """
         import lib.a.*
@@ -256,10 +293,11 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "CoexistLib",
           "metadata": "metadata.bin"
         }
@@ -272,7 +310,14 @@ extension LibMetadataImportIntegrationTests {
         function _ fq=cx.util.transform schema=v1 arity=1 sig=F1<I,I>
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "cx.util"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "cx.util.process", arity: 0),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "cx.util.transform", arity: 1, typeSignature: "F1<I,I>"),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let source = """
         import cx.util.*
@@ -316,10 +361,11 @@ extension LibMetadataImportIntegrationTests {
         let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let libDir = baseDir.appendingPathExtension("kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: libDir) }
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "StdlibMulti",
           "metadata": "metadata.bin"
         }
@@ -333,7 +379,16 @@ extension LibMetadataImportIntegrationTests {
         function _ fq=kotlin.text.trim schema=v1 arity=1 sig=F1<Lkotlin_String;,Lkotlin_String;>
         """
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "kotlin"),
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "kotlin.collections"),
+            MetadataRecord(kind: .package, mangledName: "_", fqName: "kotlin.text"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "kotlin.collections.listOf", arity: 0, typeSignature: "F0<A>"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "kotlin.text.trim", arity: 1, typeSignature: "F1<Lkotlin_String;,Lkotlin_String;>"),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(
+            records, recordBodies: metadata.split(separator: "\n").dropFirst().map { Data($0.utf8) }
+        ).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let source = """
         fun main() {

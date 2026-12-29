@@ -1000,19 +1000,6 @@ struct LombokPlugin: CompilerPlugin {
         var prefixes: [String]
     }
 
-    private struct LombokConfigFile {
-        var accessorsFluent = false
-        var accessorsChain = false
-        var accessorsPrefix: [String] = []
-        var getterNoIsPrefix = false
-        var toStringIncludeFieldNames = true
-        var toStringOnlyExplicitlyIncluded = false
-        var equalsOnlyExplicitlyIncluded = false
-        var builderClassName = "*Builder"
-        var logFieldName = "log"
-        var logFieldIsStatic = true
-    }
-
     // Read through the same descriptor that was checked, and bound the
     // actual byte stream as well as the initial size (the file may grow).
     static func readLombokConfig(_ path: String) -> String? {
@@ -1060,19 +1047,7 @@ struct LombokPlugin: CompilerPlugin {
             }
         }
 
-        let evaluated = requireLeanResult(LeanParser.lombokConfig(files: loadedFiles))
-        return LombokConfigFile(
-            accessorsFluent: evaluated.accessorsFluent,
-            accessorsChain: evaluated.accessorsChain,
-            accessorsPrefix: evaluated.accessorsPrefix,
-            getterNoIsPrefix: evaluated.getterNoIsPrefix,
-            toStringIncludeFieldNames: evaluated.toStringIncludeFieldNames,
-            toStringOnlyExplicitlyIncluded: evaluated.toStringOnlyExplicitlyIncluded,
-            equalsOnlyExplicitlyIncluded: evaluated.equalsOnlyExplicitlyIncluded,
-            builderClassName: evaluated.builderClassName,
-            logFieldName: evaluated.logFieldName,
-            logFieldIsStatic: evaluated.logFieldIsStatic
-        )
+        return requireLeanResult(LeanParser.lombokConfig(files: loadedFiles))
     }
 
     private static func isLombokAnnotation(_ fqName: String) -> Bool {

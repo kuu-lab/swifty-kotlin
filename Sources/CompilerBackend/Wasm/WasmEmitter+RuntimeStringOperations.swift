@@ -2,6 +2,26 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    private static func emitLoadStringBytes(_ code: inout WasmCode, string: Int, data: Int, length: Int) {
+        emitLoadAt(&code, baseLocal: string, byteOffset: 0)
+        code.localSet(data)
+        emitLoadAt(&code, baseLocal: string, byteOffset: 16)
+        code.localSet(length)
+    }
+
+    private static func emitLoadByteSearchNeedle(
+        _ code: inout WasmCode, ctx: WasmModuleContext, charNeedle: Bool, data: Int, length: Int
+    ) {
+        if charNeedle {
+            code.i64Const(4)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+            code.localSet(data)
+            emitCharToUtf8(&code, charLocal: 1, bufLocal: data, lenLocal: length)
+        } else {
+            emitLoadStringBytes(&code, string: 1, data: data, length: length)
+        }
+    }
+
     private static func emitByteAt(_ code: inout WasmCode, dataLocal: Int, indexLocal: Int) {
         code.localGet(dataLocal)
         code.op(WasmOpcode.i32WrapI64)
@@ -163,10 +183,7 @@ extension WasmRuntimeHelpers {
     ) {
         let data = argumentCount, len = argumentCount + 1, buf = argumentCount + 2
         let i = argumentCount + 3, c = argumentCount + 4, cl = argumentCount + 5
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(data)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(len)
+        emitLoadStringBytes(&code, string: 0, data: data, length: len)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
         code.localSet(cl)
         code.localGet(len)
@@ -190,12 +207,6 @@ extension WasmRuntimeHelpers {
         // Params: data, byte count, byte offset. Locals: lead, width, scalar,
         // minimum scalar value, next offset, continuation byte.
         let lead = 3, width = 4, scalar = 5, minimum = 6, next = 7, continuation = 8
-        func fail(_ code: inout WasmCode) {
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
-        }
         func select(_ code: inout WasmCode, bytes: Int64, mask: Int64, minimumValue: Int64) {
             code.i64Const(bytes)
             code.localSet(width)
@@ -209,7 +220,7 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
         code.localGet(1)
         code.op(WasmOpcode.i64GeU)
-        fail(&code)
+        code.returnIf(0)
         emitByteAt(&code, dataLocal: 0, indexLocal: 2)
         code.localSet(lead)
         code.localGet(lead)
@@ -229,7 +240,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0xF4)
         code.op(WasmOpcode.i64GtU)
         code.op(WasmOpcode.i32Or)
-        fail(&code)
+        code.returnIf(0)
         code.localGet(lead)
         code.i64Const(0xE0)
         code.op(WasmOpcode.i64LtU)
@@ -251,7 +262,7 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
         code.op(WasmOpcode.i64Sub)
         code.op(WasmOpcode.i64GtU)
-        fail(&code)
+        code.returnIf(0)
         code.localGet(2)
         code.i64Const(1)
         code.op(WasmOpcode.i64Add)
@@ -271,7 +282,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64And)
         code.i64Const(0x80)
         code.op(WasmOpcode.i64Ne)
-        fail(&code)
+        code.returnIf(0)
         code.localGet(scalar)
         code.i64Const(6)
         code.op(WasmOpcode.i64Shl)
@@ -288,7 +299,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0x10FFFF)
         code.op(WasmOpcode.i64GtU)
         code.op(WasmOpcode.i32Or)
-        fail(&code)
+        code.returnIf(0)
         code.localGet(width)
         code.i64Const(32)
         code.op(WasmOpcode.i64Shl)
@@ -362,10 +373,7 @@ extension WasmRuntimeHelpers {
         code.localSet(offset)
         code.end()
         code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(data)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(bytes)
+        emitLoadStringBytes(&code, string: 0, data: data, length: bytes)
         code.openBlock()
         code.openLoop()
         code.localGet(units)
@@ -662,10 +670,7 @@ extension WasmRuntimeHelpers {
     /// replacement byte. Canonical strings return unchanged without copying.
     static func emitConsolePrintableStringBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         let data = 1, size = 2, read = 3, write = 4, buffer = 5, byte = 6, record = 7, object = 8
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(data)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(size)
+        emitLoadStringBytes(&code, string: 0, data: data, length: size)
         code.beginCountedLoop(index: read, limit: size, unsigned: true)
         emitByteAt(&code, dataLocal: data, indexLocal: read)
         code.localTee(byte)
@@ -738,10 +743,7 @@ extension WasmRuntimeHelpers {
         emitUTF16ReadScalar(&code, ctx: ctx, string: 0, cursor: 1)
         code.localTee(record)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(-1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(-1)
         code.localGet(record)
         code.i64Const(32)
         code.op(WasmOpcode.i64ShrU)
@@ -973,10 +975,7 @@ extension WasmRuntimeHelpers {
         code.localTee(aRecord)
         code.i64Const(-1)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(aRecord)
         code.i64Const(0xFFFF)
         code.op(WasmOpcode.i64And)
@@ -1026,16 +1025,10 @@ extension WasmRuntimeHelpers {
         code.localGet(a)
         code.localGet(b)
         code.op(WasmOpcode.i64Ne)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(3)
         code.i64Truthy()
-        code.openIf()
-        code.i64Const(1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(1)
         for (input, output) in [(aRecord, 1), (bRecord, needleCursor)] {
             code.localGet(input)
             code.i64Const(16)
@@ -1059,10 +1052,7 @@ extension WasmRuntimeHelpers {
         code.localTee(length)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
-        code.openIf()
-        code.i64Const(-1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(-1)
         if hasStart {
             code.localGet(2)
         } else {
@@ -1142,12 +1132,6 @@ extension WasmRuntimeHelpers {
 
     static func emitStringCopyIntoCharArrayBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         let count = 5, current = 6, target = 7, step = 8
-        func returnIf(_ code: inout WasmCode) {
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
-        }
         for array in [0, 3] {
             code.localGet(array)
             code.op(WasmOpcode.i64Eqz)
@@ -1155,18 +1139,18 @@ extension WasmRuntimeHelpers {
             code.i64Const(L.nullSentinel)
             code.op(WasmOpcode.i64Eq)
             code.op(WasmOpcode.i32Or)
-            returnIf(&code)
+            code.returnIf(0)
         }
         for offset in [1, 4] {
             code.localGet(offset)
             code.i64Const(0)
             code.op(WasmOpcode.i64LtS)
-            returnIf(&code)
+            code.returnIf(0)
         }
         code.localGet(1)
         code.localGet(2)
         code.op(WasmOpcode.i64GeS)
-        returnIf(&code)
+        code.returnIf(0)
         code.localGet(2)
         code.localGet(1)
         code.op(WasmOpcode.i64Sub)
@@ -1176,14 +1160,14 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Sub)
         code.localGet(count)
         code.op(WasmOpcode.i64LtS)
-        returnIf(&code)
+        code.returnIf(0)
         // Validate the real logical endpoint before writing any destination.
         code.localGet(0)
         code.localGet(2)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
         code.i64Const(-1)
         code.op(WasmOpcode.i64Eq)
-        returnIf(&code)
+        code.returnIf(0)
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
@@ -1810,10 +1794,7 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
         code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(data)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(len)
+        emitLoadStringBytes(&code, string: 0, data: data, length: len)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
         code.localSet(cl)
         code.localGet(len)
@@ -1888,10 +1869,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i32Eqz)
             code.brIf(1)
         }
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(data)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(len)
+        emitLoadStringBytes(&code, string: 0, data: data, length: len)
         code.i64Const(0)
         code.localSet(i)
         code.localGet(len)
@@ -1995,21 +1973,8 @@ extension WasmRuntimeHelpers {
         let base = argumentCount
         let sd = base, sl = base + 1, nd = base + 2, nl = base + 3
         let i = base + 4, j = base + 5, a = base + 6, b = base + 7, res = base + 8
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(sd)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(sl)
-        if charNeedle {
-            code.i64Const(4)
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
-            code.localSet(nd)
-            emitCharToUtf8(&code, charLocal: 1, bufLocal: nd, lenLocal: nl)
-        } else {
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 0)
-            code.localSet(nd)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.localSet(nl)
-        }
+        emitLoadStringBytes(&code, string: 0, data: sd, length: sl)
+        emitLoadByteSearchNeedle(&code, ctx: ctx, charNeedle: charNeedle, data: nd, length: nl)
         code.localGet(2)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
@@ -2080,21 +2045,8 @@ extension WasmRuntimeHelpers {
         let i = base + 4, j = base + 5, a = base + 6, b = base + 7
         let res = base + 8
         let icParam = hasStart ? 3 : 2
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(sd)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(sl)
-        if charNeedle {
-            code.i64Const(4)
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
-            code.localSet(nd)
-            emitCharToUtf8(&code, charLocal: 1, bufLocal: nd, lenLocal: nl)
-        } else {
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 0)
-            code.localSet(nd)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.localSet(nl)
-        }
+        emitLoadStringBytes(&code, string: 0, data: sd, length: sl)
+        emitLoadByteSearchNeedle(&code, ctx: ctx, charNeedle: charNeedle, data: nd, length: nl)
         code.localGet(sl)
         code.localGet(nl)
         code.op(WasmOpcode.i64Sub)
@@ -2103,10 +2055,7 @@ extension WasmRuntimeHelpers {
             code.localGet(2)
             code.i64Const(0)
             code.op(WasmOpcode.i64LtS)
-            code.openIf()
-            code.i64Const(-1)
-            code.op(WasmOpcode.return)
-            code.end()
+            code.returnIf(-1)
             code.localGet(2)
             code.localGet(i)
             code.op(WasmOpcode.i64LtS)
@@ -2118,10 +2067,7 @@ extension WasmRuntimeHelpers {
         code.localGet(i)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
-        code.openIf()
-        code.i64Const(-1)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(-1)
         code.i64Const(-1)
         code.localSet(res)
         code.openBlock()
@@ -2221,20 +2167,14 @@ extension WasmRuntimeHelpers {
         code.localTee(cursor)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(0)
         code.localGet(cursor)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
         code.localTee(cursor)
         code.i64Const(-1)
         code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(0)
         code.localGet(cursor)
         code.localGet(1)
@@ -2256,10 +2196,7 @@ extension WasmRuntimeHelpers {
         let sd = b, sl = b + 1, od = b + 2, ol = b + 3
         let nd = b + 4, nl = b + 5, buf = b + 6, i = b + 7, w = b + 8
         let cnt = b + 9, j = b + 10, a = b + 11, nb = b + 12, resLen = b + 13, cl = b + 14
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(sd)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(sl)
+        emitLoadStringBytes(&code, string: 0, data: sd, length: sl)
         if charNeedles {
             code.i64Const(4)
             emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
@@ -2270,14 +2207,8 @@ extension WasmRuntimeHelpers {
             code.localSet(nd)
             emitCharToUtf8(&code, charLocal: 2, bufLocal: nd, lenLocal: nl)
         } else {
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 0)
-            code.localSet(od)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.localSet(ol)
-            emitLoadAt(&code, baseLocal: 2, byteOffset: 0)
-            code.localSet(nd)
-            emitLoadAt(&code, baseLocal: 2, byteOffset: 16)
-            code.localSet(nl)
+            emitLoadStringBytes(&code, string: 1, data: od, length: ol)
+            emitLoadStringBytes(&code, string: 2, data: nd, length: nl)
         }
         code.i64Const(0)
         code.localSet(cnt)
@@ -2400,6 +2331,52 @@ extension WasmRuntimeHelpers {
         emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: cl, byteLenLocal: resLen, scratchLocal: i)
     }
 
+    // Byte matching cannot see either UTF-16 half of a supplementary scalar,
+    // and inserting a surrogate may change the canonical WTF-8 seam.
+    // Ordinary Char replacements keep the existing byte-copy path.
+    static func emitStringReplaceFirstSurrogatePath(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
+    ) {
+        let index = argumentCount
+        for local in [1, 2] {
+            code.localGet(local)
+            code.i64Const(0xD800)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(0x7FF)
+            code.op(WasmOpcode.i64LeU)
+            if local == 2 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        code.localGet(0)
+        code.localGet(1)
+        code.i64Const(0)
+        code.localGet(3)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_index_of_char", 4)
+        code.localTee(index)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(0)
+        code.i64Const(0)
+        code.localGet(index)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+        code.localGet(2)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_to_string", 1)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.localGet(0)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
     static func emitStringReplaceFirstBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -2410,10 +2387,7 @@ extension WasmRuntimeHelpers {
         let sd = b, sl = b + 1, od = b + 2, ol = b + 3, nd = b + 4, nl = b + 5
         let idx = b + 6, buf = b + 7, i = b + 8, j = b + 9, w = b + 10
         let resLen = b + 11, cl = b + 12, a = b + 13
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(sd)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(sl)
+        emitLoadStringBytes(&code, string: 0, data: sd, length: sl)
         if charNeedles {
             code.i64Const(4)
             emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
@@ -2424,14 +2398,8 @@ extension WasmRuntimeHelpers {
             code.localSet(nd)
             emitCharToUtf8(&code, charLocal: 2, bufLocal: nd, lenLocal: nl)
         } else {
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 0)
-            code.localSet(od)
-            emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-            code.localSet(ol)
-            emitLoadAt(&code, baseLocal: 2, byteOffset: 0)
-            code.localSet(nd)
-            emitLoadAt(&code, baseLocal: 2, byteOffset: 16)
-            code.localSet(nl)
+            emitLoadStringBytes(&code, string: 1, data: od, length: ol)
+            emitLoadStringBytes(&code, string: 2, data: nd, length: nl)
         }
         code.localGet(0)
         code.localGet(1)
@@ -2507,14 +2475,8 @@ extension WasmRuntimeHelpers {
         let b = argumentCount
         let sd = b, sl = b + 1, dd = b + 2, dl = b + 3
         let list = b + 4, i = b + 5, seg = b + 6, j = b + 7, a = b + 8
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-        code.localSet(sd)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.localSet(sl)
-        emitLoadAt(&code, baseLocal: 1, byteOffset: 0)
-        code.localSet(dd)
-        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
-        code.localSet(dl)
+        emitLoadStringBytes(&code, string: 0, data: sd, length: sl)
+        emitLoadStringBytes(&code, string: 1, data: dd, length: dl)
         code.i64Const(0)
         emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
         code.i64Const(0)
@@ -2529,7 +2491,21 @@ extension WasmRuntimeHelpers {
         code.openIf()
         // The two-argument contract splits at every UTF-16 boundary,
         // including before the first and after the last code unit.
-        if argumentCount == 2 {
+        if argumentCount == 2 || argumentCount == 4 {
+            if argumentCount == 4 {
+                // A one-field split never examines the delimiter or input.
+                code.localGet(3)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf()
+                code.localGet(list)
+                code.localGet(0)
+                emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+                code.op(WasmOpcode.drop)
+                code.localGet(list)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
             func appendEmpty() {
                 // Empty slices are valid at the start of every String.
                 code.localGet(list)
@@ -2543,6 +2519,29 @@ extension WasmRuntimeHelpers {
             appendEmpty()
             code.openBlock()
             code.openLoop()
+            if argumentCount == 4 {
+                code.localGet(3)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64GtS)
+                code.openIf()
+                emitLoadAt(&code, baseLocal: list, byteOffset: L.listCountOffset)
+                code.localGet(3)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf()
+                // seg counts logical UTF-16 units, not packed byte cursors.
+                code.localGet(list)
+                code.localGet(0)
+                code.localGet(seg)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 2)
+                emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+                code.op(WasmOpcode.drop)
+                code.localGet(list)
+                code.op(WasmOpcode.return)
+                code.end()
+                code.end()
+            }
             code.localGet(0)
             code.localGet(i)
             emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
@@ -2561,6 +2560,12 @@ extension WasmRuntimeHelpers {
             code.i64Const(16)
             code.op(WasmOpcode.i64ShrU)
             code.localSet(i)
+            if argumentCount == 4 {
+                code.localGet(seg)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Add)
+                code.localSet(seg)
+            }
             code.br(0)
             code.end()
             code.end()
@@ -2585,6 +2590,25 @@ extension WasmRuntimeHelpers {
         code.end()
         code.openBlock()
         code.openLoop()
+        // The four-word bridge supplies ignoreCase and limit. Only the
+        // existing exact-match, nonempty-delimiter path is handled here.
+        if argumentCount == 4 {
+            code.localGet(2)
+            code.op(WasmOpcode.i64Eqz)
+            code.localGet(3)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            code.op(WasmOpcode.i32And)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: list, byteOffset: L.listCountOffset)
+            code.localGet(3)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i64Eq)
+            // Leave the outer scan block; its final slice appends the suffix.
+            code.brIf(2)
+            code.end()
+        }
         code.localGet(i)
         code.localGet(sl)
         code.localGet(dl)
@@ -2695,10 +2719,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
         } else {
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
-            code.localSet(data)
-            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-            code.localSet(len)
+            emitLoadStringBytes(&code, string: 0, data: data, length: len)
             code.i64Const(0)
             code.localSet(i)
             code.openBlock(result: .i64)

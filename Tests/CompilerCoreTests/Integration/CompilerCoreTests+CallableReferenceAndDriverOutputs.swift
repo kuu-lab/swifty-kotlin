@@ -6,6 +6,16 @@ import Testing
 @testable import CompilerTestSupport
 
 extension CompilerCoreTests {
+    private func callableReferenceIDs(in ast: ASTModule, sourceFile: FileID) -> [ExprID] {
+        ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard ast.arena.exprRange(id)?.start.file == sourceFile,
+                  case .callableRef = ast.arena.expr(id)
+            else { return nil }
+            return id
+        }
+    }
+
     @Test func testNoArgLambdaInitializerBuildsLambdaLiteral() throws {
         let source = """
         fun host() {
@@ -800,12 +810,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id) else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 12)
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 12)
         for ref in refs {
@@ -831,12 +836,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id) else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 4)
         for (ref, op) in zip(refs, [BinaryOp.add, .multiply, .add, .multiply]) {
             #expect(sema.bindings.primitiveOperatorCallableRef(for: ref) == op)
@@ -858,13 +858,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id)
-            else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 2)
 
         for ref in refs {
@@ -895,13 +889,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id)
-            else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 3)
         for ref in refs {
             #expect(sema.bindings.primitiveUnaryOperatorCallableRef(for: ref) == nil)
@@ -939,13 +927,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id)
-            else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 3)
 
         for (ref, op) in zip(refs, [BinaryOp.bitwiseAnd, .bitwiseOr, .bitwiseXor]) {
@@ -982,13 +964,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id)
-            else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 5)
 
         let intType = sema.types.make(.primitive(.int, .nonNull))
@@ -1064,13 +1040,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id)
-            else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 3)
         for ref in refs {
             #expect(sema.bindings.primitiveOperatorCallableRef(for: ref) == nil)
@@ -1098,13 +1068,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let refs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard ast.arena.exprRange(id)?.start.file == sourceFile,
-                  case .callableRef = ast.arena.expr(id)
-            else { return nil }
-            return id
-        }
+        let refs = callableReferenceIDs(in: ast, sourceFile: sourceFile)
         #expect(refs.count == 3)
 
         let intType = sema.types.make(.primitive(.int, .nonNull))

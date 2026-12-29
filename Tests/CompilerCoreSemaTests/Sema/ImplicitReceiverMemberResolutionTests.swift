@@ -5,6 +5,22 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite struct ImplicitReceiverMemberScopeFallbackTests {
+    @Test func outerExtensionGroupingPreservesFirstReceiverAndDuplicateSymbols() {
+        let a = TypeID(rawValue: 42)
+        let b = TypeID(rawValue: 7)
+        let c = TypeID(rawValue: 19)
+        let one = SymbolID(rawValue: 11)
+        let two = SymbolID(rawValue: 12)
+        let three = SymbolID(rawValue: 13)
+        #expect(CallTypeChecker.groupOuterExtensionCandidates([]).isEmpty)
+        let groups = CallTypeChecker.groupOuterExtensionCandidates([
+            (one, a), (two, b), (three, a), (one, c),
+            (one, a), (one, b), (three, c),
+        ])
+        #expect(groups.map(\.receiverType) == [a, b, c])
+        #expect(groups.map(\.symbols) == [[one, three, one], [two, one], [one, three]])
+    }
+
     private func makeIsolatedContext(_ source: String) -> CompilationContext {
         makeIsolatedContext([source])
     }
@@ -114,6 +130,16 @@ import Testing
         fun pick(value: String): String = value
         fun S.read(): Int = pick("ok")
         fun S.readName(value: String): Int = pick(value)
+
+        class Inner
+        class Outer {
+            fun regular(n: Int): Int = n
+            fun Inner.extensionMember(n: Int): Int = n
+        }
+        fun <R> withOuter(block: Outer.() -> R): R = Outer().block()
+        fun <R> withInner(block: Inner.() -> R): R = Inner().block()
+        fun outerRegular(): Int = withOuter { withInner { regular(1) } }
+        fun outerExtension(): Int = withOuter { withInner { extensionMember(2) } }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -130,6 +156,13 @@ import Testing
             #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
             #expect(sema.bindings.implicitReceiverMemberNames[call] != nil)
         }
+        for name in ["regular", "extensionMember"] {
+            let ref = try #require(nameRefCallExprID(named: name, in: ast, interner: ctx.interner))
+            let callee = try #require(sema.bindings.callBinding(for: ref)?.chosenCallee)
+            #expect(sema.symbols.symbol(callee)?.fqName.map { ctx.interner.resolve($0) } == ["Outer", name])
+            #expect(sema.bindings.implicitReceiverMemberNames[ref] == ctx.interner.intern(name))
+            #expect(sema.bindings.exprType(for: ref) == sema.types.intType)
+        }
     }
 
     @Test func conditionalIntegerArgumentRetainsMemberContext() throws {
@@ -137,6 +170,15 @@ import Testing
         interface S { fun pick(value: Long): Int }
         fun pick(value: Int): String = "outer"
         fun S.read(): Int = pick(if (true) 1 else 2)
+        class A
+        class B
+        class GroupOwner {
+            fun A.groupPick(value: Int): Int = value
+            fun A.groupPick(value: Boolean): String = "A"
+            fun B.groupPick(value: Boolean): Int = 1
+            fun A.readA(): String = groupPick(true)
+            fun B.readB(): Int = groupPick(true)
+        }
         """)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -145,6 +187,34 @@ import Testing
         let call = try #require(nameRefCallExprID(named: "pick", in: ast, interner: ctx.interner))
         let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["S", "pick"])
+
+        let groupOwner = try #require(ctx.symbol("GroupOwner"))
+        let a = try #require(ctx.symbol("A"))
+        let b = try #require(ctx.symbol("B"))
+        let groupCalls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("groupPick")
+        }
+        #expect(groupCalls.count == 2)
+        var receiverSymbols = Set<SymbolID>()
+        for binding in groupCalls {
+            #expect(sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee) == groupOwner)
+            #expect(binding.parameterMapping == [0: 0])
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.parameterTypes == [sema.types.booleanType])
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected a nominal member extension receiver")
+                continue
+            }
+            receiverSymbols.insert(receiverClass.classSymbol)
+            if receiverClass.classSymbol == a {
+                #expect(signature.returnType == sema.types.stringType)
+            } else {
+                #expect(receiverClass.classSymbol == b)
+                #expect(signature.returnType == sema.types.intType)
+            }
+        }
+        #expect(receiverSymbols == Set([a, b]))
     }
 
     @Test func nestedCallRetainsMemberExpectedReceiverType() throws {

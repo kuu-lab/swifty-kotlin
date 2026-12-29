@@ -16,4 +16,8 @@ void kswiftk_sha256(const uint8_t *data, size_t length, uint8_t digest[32]);
 // without writing the digest.
 int kswiftk_sha256_fd(int descriptor, size_t chunkSize, uint8_t digest[32]);
 
+// Legacy SHA-1 checksum compatibility only. `data` may be NULL for length 0.
+// `digest` receives 20 bytes; not suitable for collision-resistant authentication.
+void kswiftk_sha1(const uint8_t *data, size_t length, uint8_t digest[20]);
+
 #endif

@@ -226,7 +226,6 @@ struct InlineCalleeInstructionFactsTests {
 
 #if canImport(Testing)
 struct InlineCopyTargetTypeTests {
-
     @Test(arguments: [false, true])
     func sourceAndSerializedInlineCopiesRecoverTheReturnType(isSerialized: Bool) throws {
         let interner = StringInterner()
@@ -254,10 +253,10 @@ struct InlineCopyTargetTypeTests {
             body: [
                 .constValue(result: sourceExpr, value: .symbolRef(parameter)),
                 .copy(from: sourceExpr, to: targetExpr),
+                .call(callee: interner.intern("sink"), arguments: [targetExpr, sourceExpr], result: nil, canThrow: false),
                 .returnValue(targetExpr),
             ],
-            isSuspend: false,
-            isInline: true
+            isSuspend: false, isInline: true
         )
         let module = KIRModule(files: [], arena: arena)
         let sema = makeSemaModule(symbols: symbols, types: types, diagnostics: diagnostics).ctx
@@ -292,6 +291,7 @@ struct InlineCopyTargetTypeTests {
         #expect(from == argument)
         #expect(arena.exprType(to) == types.intType)
         #expect(expansion.returnedExpr == to)
+        #expect(expansion.instructions.contains(.call(callee: interner.intern("sink"), arguments: [to, from], result: nil, canThrow: false)))
         if isSerialized {
             #expect(arena.exprType(targetExpr) == nil)
             #expect(arena.expressions.count == initialExpressionCount + 1)

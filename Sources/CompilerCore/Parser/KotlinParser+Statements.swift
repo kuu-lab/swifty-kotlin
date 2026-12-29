@@ -233,18 +233,30 @@ extension KotlinParser {
 
         _ = consumeToken(into: &children, range: &range)
 
-        if case .symbol(.lParen) = stream.peek().kind {
-            let subjectGroup = parseBalancedGroup(
+        let hasSubject = stream.peek().kind == .symbol(.lParen)
+        var subjectCompleted = true
+        if hasSubject {
+            let (subjectGroup, completed) = parseBalancedGroupWithCompletion(
                 opening: .lParen, closing: .rParen, allowsWhenSubjectVariable: true
             )
             children.append(.node(subjectGroup))
             range.append(arena.node(subjectGroup).range)
+            subjectCompleted = completed
         }
 
         if case .symbol(.lBrace) = stream.peek().kind {
             let body = parseWhenBody(inBlock: inBlock)
             children.append(.node(body))
             range.append(arena.node(body).range)
+        } else if subjectCompleted {
+            let next = stream.peek()
+            if next.kind == .eof || (inBlock && next.kind == .symbol(.rBrace)) {
+                diagnostics.error(
+                    "KSWIFTK-PARSE-0004",
+                    "Expected '{' to start 'when' body.",
+                    range: next.rangeIfAvailable
+                )
+            }
         }
 
         return arena.appendNode(kind: .whenExpr, range: range.value ?? invalidRange, children)
@@ -668,7 +680,7 @@ extension KotlinParser {
             break
         }
 
-        return arena.appendNode(kind: .whenConditionList, range: range.value ?? invalidRange, children)
+        return arena.appendNode(kind: .whenConditionList, range: range.value ?? zeroWidthRange(at: stream.peek()), children)
     }
 
     private func consumedTokensEndWithContextClause(_ children: [SyntaxChild]) -> Bool {
@@ -729,9 +741,7 @@ extension KotlinParser {
             .whenExpr
         case .keyword(.try):
             .tryExpr
-        case .identifier, .backtickedIdentifier:
-            .callExpr
-        case .softKeyword:
+        case .identifier, .backtickedIdentifier, .softKeyword:
             .callExpr
         default:
             .statement
@@ -840,6 +850,10 @@ extension KotlinParser {
         let before = stream.index
         let body = parseStatement(inBlock: true)
         children.append(.node(body))
+        if stream.index == before, stream.atEOF() || stream.peek().kind == .symbol(.rBrace) {
+            // The empty statement consumed nothing; keep the enclosing delimiter and loop header range.
+            return
+        }
         range.append(arena.node(body).range)
         if stream.index == before, !stream.atEOF() {
             _ = consumeToken(into: &children, range: &range)
@@ -868,6 +882,9 @@ extension KotlinParser {
             let before = stream.index
             let body = parseStatement(inBlock: true)
             children.append(.node(body))
+            if stream.index == before, stream.atEOF() || stream.peek().kind == .symbol(.rBrace) {
+                return
+            }
             range.append(arena.node(body).range)
             if stream.index == before, !stream.atEOF() {
                 _ = consumeToken(into: &children, range: &range)

@@ -4,17 +4,38 @@ import Testing
 @testable import CompilerTestSupport
 
 extension OverloadResolverTests {
+    private func makeArrayVarargContext(
+        types: TypeSystem, symbols: SymbolTable, interner: StringInterner, base: SemaModule
+    ) -> (SemaModule, SymbolID) {
+        let ctx = SemaModule(
+            symbols: symbols, types: types, bindings: base.bindings,
+            diagnostics: base.diagnostics, interner: interner
+        )
+        let array = symbols.define(
+            kind: .class, name: interner.intern("Array"),
+            fqName: [interner.intern("kotlin"), interner.intern("Array")],
+            declSite: nil, visibility: .public, flags: []
+        )
+        return (ctx, array)
+    }
+
     @Test(arguments: [
-        ("IntArray", false, true, true),
-        ("IntArray", false, false, false),
-        ("LongArray", false, true, false),
-        ("Array", false, true, false),
-        ("List", false, true, false),
-        ("Int", false, true, false),
-        ("IntArray", true, true, false),
+        ("IntArray", false, true, false, true),
+        ("IntArray", false, false, false, false),
+        ("LongArray", false, true, false, false),
+        ("Array", false, true, false, false),
+        ("List", false, true, false, false),
+        ("Int", false, true, false, false),
+        ("IntArray", true, true, false, false),
+        ("IntArray", false, false, true, true),
+        ("IntArray", false, true, true, true),
+        ("LongArray", false, false, true, false),
+        ("LongArray", false, true, true, false),
+        ("IntArray", true, true, true, false),
+        ("Int", false, true, true, false),
     ])
     func testNamedPrimitiveVarargRequiresCompatibleArray(
-        arrayName: String, nullable: Bool, named: Bool, accepted: Bool
+        arrayName: String, nullable: Bool, named: Bool, spread: Bool, accepted: Bool
     ) {
         let (_, types, symbols, interner, base) = makeEnv()
         let ctx = SemaModule(
@@ -40,7 +61,7 @@ extension OverloadResolverTests {
         let resolved = OverloadResolver().resolveCall(
             candidates: [fn],
             call: CallExpr(range: makeRange(start: 0, end: 10), calleeName: interner.intern("namedVararg"), args: [
-                CallArg(label: named ? interner.intern("xs") : nil, type: argType),
+                CallArg(label: named ? interner.intern("xs") : nil, isSpread: spread, type: argType),
             ]), expectedType: nil, ctx: ctx
         )
         #expect((resolved.chosenCallee == fn) == accepted)
@@ -86,15 +107,7 @@ extension OverloadResolverTests {
     @Test(arguments: [nil, false] as [Bool?])
     func testPositionalAfterNamedVarargBindsNextParameter(isTrailingLambda: Bool?) {
         let (resolver, types, symbols, interner, base) = makeEnv()
-        let ctx = SemaModule(
-            symbols: symbols, types: types, bindings: base.bindings,
-            diagnostics: base.diagnostics, interner: interner
-        )
-        let array = symbols.define(
-            kind: .class, name: interner.intern("Array"),
-            fqName: [interner.intern("kotlin"), interner.intern("Array")],
-            declSite: nil, visibility: .public, flags: []
-        )
+        let (ctx, array) = makeArrayVarargContext(types: types, symbols: symbols, interner: interner, base: base)
         let stringArray = types.make(.classType(ClassType(
             classSymbol: array, args: [.out(types.stringType)], nullability: .nonNull
         )))
@@ -137,15 +150,7 @@ extension OverloadResolverTests {
 
     @Test func testPositionalAfterNamedSpreadVarargBindsNextParameter() {
         let (resolver, types, symbols, interner, base) = makeEnv()
-        let ctx = SemaModule(
-            symbols: symbols, types: types, bindings: base.bindings,
-            diagnostics: base.diagnostics, interner: interner
-        )
-        let array = symbols.define(
-            kind: .class, name: interner.intern("Array"),
-            fqName: [interner.intern("kotlin"), interner.intern("Array")],
-            declSite: nil, visibility: .public, flags: []
-        )
+        let (ctx, array) = makeArrayVarargContext(types: types, symbols: symbols, interner: interner, base: base)
         let stringArray = types.make(.classType(ClassType(
             classSymbol: array, args: [.out(types.stringType)], nullability: .nonNull
         )))
@@ -185,15 +190,7 @@ extension OverloadResolverTests {
 
     @Test func testMultiplePositionalsAfterNamedVarargFillTrailingParameters() {
         let (resolver, types, symbols, interner, base) = makeEnv()
-        let ctx = SemaModule(
-            symbols: symbols, types: types, bindings: base.bindings,
-            diagnostics: base.diagnostics, interner: interner
-        )
-        let array = symbols.define(
-            kind: .class, name: interner.intern("Array"),
-            fqName: [interner.intern("kotlin"), interner.intern("Array")],
-            declSite: nil, visibility: .public, flags: []
-        )
+        let (ctx, array) = makeArrayVarargContext(types: types, symbols: symbols, interner: interner, base: base)
         let stringArray = types.make(.classType(ClassType(
             classSymbol: array, args: [.out(types.stringType)], nullability: .nonNull
         )))
@@ -244,15 +241,7 @@ extension OverloadResolverTests {
     // parameter to absorb `6`.
     @Test func testPositionalAfterNamedVarargRejectsArgumentOverflow() {
         let (resolver, types, symbols, interner, base) = makeEnv()
-        let ctx = SemaModule(
-            symbols: symbols, types: types, bindings: base.bindings,
-            diagnostics: base.diagnostics, interner: interner
-        )
-        let array = symbols.define(
-            kind: .class, name: interner.intern("Array"),
-            fqName: [interner.intern("kotlin"), interner.intern("Array")],
-            declSite: nil, visibility: .public, flags: []
-        )
+        let (ctx, array) = makeArrayVarargContext(types: types, symbols: symbols, interner: interner, base: base)
         let stringArray = types.make(.classType(ClassType(
             classSymbol: array, args: [.out(types.stringType)], nullability: .nonNull
         )))
@@ -380,15 +369,7 @@ extension OverloadResolverTests {
 
     @Test func testNamedGenericVarargInfersArrayElementType() {
         let (_, types, symbols, interner, base) = makeEnv()
-        let ctx = SemaModule(
-            symbols: symbols, types: types, bindings: base.bindings,
-            diagnostics: base.diagnostics, interner: interner
-        )
-        let array = symbols.define(
-            kind: .class, name: interner.intern("Array"),
-            fqName: [interner.intern("kotlin"), interner.intern("Array")],
-            declSite: nil, visibility: .public, flags: []
-        )
+        let (ctx, array) = makeArrayVarargContext(types: types, symbols: symbols, interner: interner, base: base)
         let t = defineSymbol(kind: .typeParameter, name: "T", suffix: "namedGeneric_T", symbols: symbols, interner: interner)
         let tType = types.make(.typeParam(TypeParamType(symbol: t)))
         let fn = defineSymbol(kind: .function, name: "namedGeneric", suffix: "namedGeneric", symbols: symbols, interner: interner)

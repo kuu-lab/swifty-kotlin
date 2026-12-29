@@ -86,5 +86,56 @@ struct BuildKIRPhaseTimingTests {
         #expect(omitted.name == prefix(2, status: "skipped") + ".decl0.expr0.fileDecl0")
         #expect(omitted.durationNanos == 0)
     }
+
+    @Test
+    func importedInitializerOrderSkipsIndexedDuplicateOwners() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("kklib")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try #"{"formatVersion":2,"moduleName":"InitOrder","metadata":"metadata.bin"}"#
+            .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        let firstLink = "_KK_probe_First_init", secondLink = "_KK_probe_Second_init"
+        let enumLink = "_KK_probe_Color_init", libraryLink = "_KK_probe_library_init"
+        let records = [
+            MetadataRecord(kind: .object, mangledName: "_KK_probe_First", fqName: "probe.First",
+                           objectInitializerLinkName: firstLink),
+            MetadataRecord(kind: .object, mangledName: "_KK_probe_Second", fqName: "probe.Second",
+                           objectInitializerLinkName: secondLink),
+            MetadataRecord(kind: .enumClass, mangledName: "_KK_probe_Color", fqName: "probe.Color",
+                           enumStaticInitLinkName: enumLink),
+        ]
+        try MetadataEncoder().serializeCompactIndexed(records).write(to: directory.appendingPathComponent("metadata.bin"))
+        let path = "/virtual/InitializerOrder.kt"
+        let ctx = makeCompilationContext(inputs: [path], searchPaths: [directory.path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("fun main() {}".utf8))
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let firstName = ["probe", "First"].map(ctx.interner.intern)
+        let secondName = ["probe", "Second"].map(ctx.interner.intern)
+        #expect(!symbols.allSymbols().contains { $0.fqName == firstName })
+        let second = try #require(symbols.lookup(fqName: secondName))
+        let secondInitializer = try #require(symbols.objectInitializerSymbolIfKnown(for: second))
+        #expect(symbols.externalLinkNameIfKnown(for: secondInitializer) == secondLink)
+
+        let libraryName = ctx.interner.intern("__kk_library_top_level_init_InitOrder")
+        let library = symbols.define(kind: .function, name: libraryName, fqName: [libraryName],
+                                     declSite: nil, visibility: .public, flags: [.importedLibrary])
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: sema.types.unitType), for: library)
+        symbols.setExternalLinkName(libraryLink, for: library)
+        try BuildKIRPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
+        let expected = [secondLink, firstLink, enumLink, libraryLink]
+        let links = main.body.compactMap { instruction -> String? in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return nil }
+            let link = ctx.interner.resolve(callee)
+            return expected.contains(link) ? link : nil
+        }
+        #expect(links == expected)
+    }
+
 }
 #endif

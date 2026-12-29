@@ -290,8 +290,8 @@ struct AnnotationStringMetadataTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func markerFreeLibraryArgumentsAreMigratedBeforeSemanticImport(indexed: Bool) throws {
+    @Test
+    func markerFreeLibraryArgumentsAreMigratedBeforeSemanticImport() throws {
         let legacy = [
             #"""abc"""#, #""""#, #"$$""abc"$$""#, #"$$"$$""#,
             #"""""A\nB"""""#, #"$$""""A\nB"$$""""#, #"$$"""$$""""#,
@@ -308,32 +308,37 @@ struct AnnotationStringMetadataTests {
         let encoder = MetadataEncoder()
         let legacyBody = encoder.serialize([record]).replacingOccurrences(of: "|literalFormat:canonical", with: "")
         let bodyLine = try #require(legacyBody.split(whereSeparator: \.isNewline).last)
-        let metadata = indexed
-            ? "kklib-metadata-v2\nrecords=1\nindex\n0\t\(bodyLine.utf8.count + 1)\tclass Legacy fq=fixture.Legacy schema=v1\nbody\n\(bodyLine)\n"
-            : legacyBody
-        let decoded = try #require(MetadataDecoder().decode(metadata).first)
-        #expect(decoded.annotations[0].arguments == canonical)
-        #expect(decoded.annotations[0].useSiteTarget == "get")
+        let indexedBody = "kklib-metadata-v2\nrecords=1\nindex\n0\t\(bodyLine.utf8.count + 1)\tclass Legacy fq=fixture.Legacy schema=v1\nbody\n\(bodyLine)\n"
+        let expected = [MetadataAnnotationRecord(
+            annotationFQName: "fixture.Marker", arguments: canonical, useSiteTarget: "get"
+        )]
+        // Direct legacy parser coverage is intentional. The library fixture below
+        // instead exercises the current compact index with the original record bytes.
+        for metadata in [legacyBody, indexedBody] {
+            let decoded = try #require(MetadataDecoder().decode(metadata).first)
+            #expect(decoded.annotations == expected)
+        }
 
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":1,"moduleName":"LegacyProducer","metadata":"metadata.bin"}"#.write(
+        try #"{"formatVersion":2,"moduleName":"LegacyProducer","metadata":"metadata.bin"}"#.write(
             to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
         )
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try encoder.serializeCompactIndexedFixture([record], recordBodies: [Data((String(bodyLine) + "\n").utf8)])
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() {}") { path in
             let consumer = makeCompilationContext(inputs: [path], searchPaths: [directory.path], includeStdlib: false)
             try runSema(consumer)
             try #require(!consumer.diagnostics.hasError)
             let sema = try #require(consumer.sema)
             let symbol = try #require(consumer.symbol("fixture.Legacy"))
-            #expect(sema.symbols.annotations(for: symbol) == decoded.annotations)
+            #expect(sema.symbols.annotations(for: symbol) == expected)
         }
     }
 
-    @Test(arguments: [false, true])
-    func sourceAnnotationsSurviveMetadataExportAndLibraryImport(indexed: Bool) throws {
+    @Test
+    func sourceAnnotationsSurviveMetadataExportAndLibraryImport() throws {
         let declarations = Self.literals.enumerated().map { index, literal in
             "@Marker(message = \(literal.0)) class Subject\(index)"
         }.joined(separator: "\n")
@@ -378,11 +383,11 @@ struct AnnotationStringMetadataTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try #"{"formatVersion":1,"moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
+        try #"{"formatVersion":2,"moduleName":"AnnotationProducer","metadata":"metadata.bin"}"#.write(
             to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
         )
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try encoder.serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() {}") { path in
             let consumer = makeCompilationContext(inputs: [path], moduleName: "Consumer", searchPaths: [directory.path], includeStdlib: false)
             try runSema(consumer)
@@ -493,3 +498,38 @@ struct AnnotationHeadLeanTests {
     }
 }
 #endif
+
+// The scanner must retain original slice indices and stop only at top-level
+// separators, including when adjacent separators represent empty arguments.
+extension AnnotationArgumentLeanTests {
+    @Test
+    func annotationTypeArgumentRangesKeepSliceOffsetsAndNestedCommas() throws {
+        let lexed = lex("anchor A<B,C>, (D,E), F[G,H], I")
+        let tokens = lexed.tokens.dropFirst().dropLast()
+        let commas = tokens.indices.filter { tokens[$0].kind == .symbol(.comma) }
+        try #require(commas.count == 6)
+        #expect(LeanParser.annotationTypeArgumentRanges(tokens, diagnostics: lexed.diagnostics) == [
+            tokens.startIndex..<commas[1],
+            (commas[1] + 1)..<commas[3],
+            (commas[3] + 1)..<commas[5],
+            (commas[5] + 1)..<tokens.endIndex,
+        ])
+        #expect(LeanParser.annotationTypeArgumentRanges(tokens.prefix(0), diagnostics: lexed.diagnostics) == [])
+
+        let emptyLexed = lex("anchor ,A,,B,")
+        let empty = emptyLexed.tokens.dropFirst().dropLast()
+        let starts = empty.indices.filter { empty[$0].kind == .symbol(.comma) }
+        try #require(starts.count == 4)
+        #expect(LeanParser.annotationTypeArgumentRanges(empty, diagnostics: emptyLexed.diagnostics) == [
+            empty.startIndex..<starts[0],
+            (starts[0] + 1)..<starts[1],
+            (starts[1] + 1)..<starts[2],
+            (starts[2] + 1)..<starts[3],
+        ])
+        let malformedLexed = lex("anchor A<B,C,D")
+        let malformed = malformedLexed.tokens.dropFirst().dropLast()
+        #expect(LeanParser.annotationTypeArgumentRanges(malformed, diagnostics: malformedLexed.diagnostics) == [
+            malformed.startIndex..<malformed.endIndex,
+        ])
+    }
+}

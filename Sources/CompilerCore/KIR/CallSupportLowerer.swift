@@ -109,6 +109,21 @@ final class CallSupportLowerer {
         return mapping
     }
 
+    private func defaultExpressions(_ parameters: [ValueParamDecl]) -> [ExprID?]? {
+        for (index, parameter) in parameters.enumerated() {
+            guard let firstDefault = parameter.defaultValue else { continue }
+            var defaults: [ExprID?] = []
+            defaults.reserveCapacity(parameters.count)
+            defaults.append(contentsOf: repeatElement(ExprID?.none, count: index))
+            defaults.append(firstDefault)
+            for remaining in parameters[(index + 1)...] {
+                defaults.append(remaining.defaultValue)
+            }
+            return defaults
+        }
+        return nil
+    }
+
     func collectFunctionDefaults(
         _ declID: DeclID,
         ast: ASTModule,
@@ -119,8 +134,7 @@ final class CallSupportLowerer {
         switch decl {
         case let .funDecl(function):
             guard let symbol = sema.bindings.declSymbols[declID] else { return }
-            let defaults = function.valueParams.map(\.defaultValue)
-            if defaults.contains(where: { $0 != nil }) {
+            if let defaults = defaultExpressions(function.valueParams) {
                 mapping[symbol] = defaults
             }
         case let .classDecl(classDecl):
@@ -153,8 +167,7 @@ final class CallSupportLowerer {
         sema: SemaModule,
         mapping: inout [SymbolID: [ExprID?]]
     ) {
-        let primaryDefaults = classDecl.primaryConstructorParams.map(\.defaultValue)
-        if primaryDefaults.contains(where: { $0 != nil }) {
+        if let primaryDefaults = defaultExpressions(classDecl.primaryConstructorParams) {
             let ctorSymbols = sema.symbols.symbols(atDeclSite: classDecl.range).compactMap { sema.symbols.symbol($0) }.filter {
                 $0.kind == .constructor
             }
@@ -163,8 +176,7 @@ final class CallSupportLowerer {
             }
         }
         for secondaryCtor in classDecl.secondaryConstructors {
-            let secDefaults = secondaryCtor.valueParams.map(\.defaultValue)
-            if secDefaults.contains(where: { $0 != nil }) {
+            if let secDefaults = defaultExpressions(secondaryCtor.valueParams) {
                 let secCtorSymbols = sema.symbols.symbols(atDeclSite: secondaryCtor.range).compactMap { sema.symbols.symbol($0) }.filter {
                     $0.kind == .constructor
                 }
@@ -352,22 +364,13 @@ final class CallSupportLowerer {
         var effectiveParameterTypes: [TypeID] = []
         effectiveParameterTypes.reserveCapacity(paramCount)
         for (index, (paramSymbol, paramType)) in zip(signature.valueParameterSymbols, signature.parameterTypes).enumerated() {
-            let effectiveType: TypeID
-            if index < isVararg.count, isVararg[index] {
-                if let list = runtimeReferenceVarargListType(
+            let effectiveType = isVararg[index]
+                ? runtimeReferenceVarargListType(
                     at: index, functionSymbol: originalSymbol, signature: signature, sema: sema, interner: interner
-                ) {
-                    effectiveType = list
-                } else if let primitiveArray = primitiveVarargArrayType(elementType: paramType, sema: sema, interner: interner) {
-                    effectiveType = primitiveArray
-                } else {
-                    effectiveType = referenceVarargArrayType(
-                        elementType: paramType, sema: sema, interner: interner
-                    ) ?? paramType
-                }
-            } else {
-                effectiveType = paramType
-            }
+                ) ?? primitiveVarargArrayType(elementType: paramType, sema: sema, interner: interner)
+                    ?? referenceVarargArrayType(elementType: paramType, sema: sema, interner: interner)
+                    ?? paramType
+                : paramType
             effectiveParameterTypes.append(effectiveType)
             params.append(KIRParameter(symbol: paramSymbol, type: effectiveType))
         }

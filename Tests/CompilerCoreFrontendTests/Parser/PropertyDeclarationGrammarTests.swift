@@ -10,6 +10,7 @@ struct GenericExtensionPropertyDeclarationTests {
             from: "class A\nvar A?.bar: Int",
             includeStdlib: false
         )
+        try JVMSourceValidationPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let property = try #require(ast.files.flatMap(\.topLevelDecls).compactMap { id -> PropertyDecl? in
             guard case let .propertyDecl(value) = ast.arena.decl(id) else { return nil }
@@ -26,9 +27,14 @@ struct GenericExtensionPropertyDeclarationTests {
         #expect(nullable)
     }
 
-    @Test(arguments: ["val <T> Box<T>.read: () -> T get() = { value }", "val <T : Any> Box<T>.read: () -> T get() = { value }", "val <T> Box<T>.read: () -> T where T : Any get() = { value }"])
-    func genericPropertyHeadPreservesParametersAndGetter(_ declaration: String) throws {
+    @Test(arguments: [
+        ("val <T> Box<T>.read: () -> T get() = { value }", 0),
+        ("val <T : Any> Box<T>.read: () -> T get() = { value }", 1),
+        ("val <T> Box<T>.read: () -> T where T : Any get() = { value }", 1),
+    ])
+    func genericPropertyHeadPreservesParametersAndGetter(_ declaration: String, expectedUpperBounds: Int) throws {
         let (ast, ctx) = try buildASTModule(from: "class Box<T>(val value: T)\n" + declaration, includeStdlib: false)
+        try JVMSourceValidationPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let property = try #require(ast.files.flatMap(\.topLevelDecls).compactMap { id -> PropertyDecl? in
             guard case let .propertyDecl(value) = ast.arena.decl(id) else { return nil }
@@ -37,7 +43,7 @@ struct GenericExtensionPropertyDeclarationTests {
         #expect(ctx.interner.resolve(property.name) == "read")
         #expect(property.typeParams.count == 1)
         #expect(ctx.interner.resolve(property.typeParams[0].name) == "T")
-        #expect(property.typeParams[0].upperBounds.count == (declaration.contains("Any") ? 1 : 0))
+        #expect(property.typeParams[0].upperBounds.count == expectedUpperBounds)
         #expect(property.receiverType != nil)
         #expect(property.initializer == nil)
         guard let typeRef = property.type.flatMap({ ast.arena.typeRef($0) }),
@@ -47,6 +53,28 @@ struct GenericExtensionPropertyDeclarationTests {
             Issue.record("Generic declaration must retain its function type and lambda getter")
             return
         }
+    }
+
+    @Test(arguments: [
+        ("val <T> Box<T>.read: T where T : Any get() = value", true),
+        ("val <T> Box<T>.read: T where T : Comparable<Pair<T, String>>, T : Marker get() = value", true),
+        ("var <T> Box<T>.entry: T where T : Any get() = value; set(v) { value = v }", true),
+        ("val <T> Box<T>.read: where get() = where()", true),
+        ("val <T> Box<T>.read: where where T : Any get() = where()", true),
+        ("val value: where = where()", true),
+        ("val <T> Box<T>.read: T where get() = value", false),
+        ("val <T> Box<T>.read: T where T get() = value", false),
+        ("val <T> Box<T>.read: T where T :", false),
+        ("val <T> Box<T>.read: T where , T : Any get() = value", false),
+        ("val <T> Box<T>.read: T where T : Any,, T : Marker get() = value", false),
+        ("val read: Int where T : Any get() = 1", false),
+        ("class Box<T> { val read: T where T : Any get() = value }", false),
+    ])
+    func validatesJVMGenericPropertyWhereConstraints(declaration: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(declaration, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: ["where", "p.where"])
@@ -72,6 +100,27 @@ struct GenericExtensionPropertyDeclarationTests {
         #expect(property.allAccessorsAreInline)
         #expect(property.type != nil)
         #expect(property.initializer == nil)
+    }
+
+    @Test(arguments: [
+        ("var A?.bar: Int", true),
+        ("val pkg.A?.bar: Int get() = 1", true),
+        ("val Box<A, B>?.bar: Int get() = 1", true),
+        ("val A?.`when`: Int get() = 1", true),
+        ("val A? .bar: Int get() = 1", true),
+        ("val A.bar: Int get() = 1", true),
+        ("val x: Int = a?.b", true),
+        ("val A?.: Int get() = 1", false),
+        ("val A?.bar?.baz: Int get() = 1", false),
+        ("val A?.bar<T>: Int get() = 1", false),
+        ("val A?.bar?: Int get() = 1", false),
+        ("val A?.bar.: Int get() = 1", false),
+    ])
+    func validatesJVMNullableExtensionPropertyNames(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: ["inline", "p.inline", "() -> inline"])
@@ -322,6 +371,31 @@ extension ParserPropertyDeclarationTests {
             let children = propertyTailChildren(parser, tokens: Array(lexed.tokens.dropLast()), interleave: false)
             #expect(parser.propertyTailContainsAccessorHeader(children) == (missing == 0))
         }
+    }
+
+    @Test(arguments: [
+        ("var value = 1\nget", true),
+        ("class Probe { var value = 1\nget\n}", true),
+        ("interface Probe { val value: Int\nget }", true),
+        ("annotation class Inject\nclass Probe { var value = 1\n@Inject get\n}", true),
+        ("annotation class `get`\nclass Probe { var value = 1\n@`get` get\n}", true),
+        ("class Probe { var value = 1\nget\nset\n}", true),
+        ("class Probe { var value = 1\nget; fun next() = 2\n}", true),
+        ("class Probe { var value = 1\nget\nfun next() = 2\n}", true),
+        ("class Probe { var value = 1\nget() = 1\n}", true),
+        ("class Probe { var value = 1\nget(): Int { return 1 }\n}", true),
+        ("class Probe { var value = 1\nset\n}", true),
+        ("class Probe { var value = 1\nget = 2\n}", false),
+        ("class Probe { var value = 1\nget: Int\n}", false),
+        ("class Probe { var value = 1\nget { return 1 }\n}", false),
+        ("class Probe { var value = 1\nget(\n}", false),
+        ("class Probe { var value = 1\nget next\n}", false),
+    ])
+    func validatesJVMBodylessPropertyGetters(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     private func propertyTailChildren(

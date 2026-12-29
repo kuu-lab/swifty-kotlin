@@ -246,7 +246,28 @@ extension ExprLowerer {
                 let partID: KIRExprID
                 switch conversion {
                 case .identity:
-                    partID = lowered
+                    // Lean lowers all parts before concatenation. Preserve an
+                    // earlier String local's value if a later part reassigns it.
+                    if !sema.symbols.isRecordingOverloadReads,
+                       sema.bindings.exprTypes[partExpr] == stringType,
+                       driver.callLowerer.needsEvaluationOrderFreeze(partExpr, ast: ast, sema: sema),
+                       let localSymbol = sema.bindings.identifierSymbol(for: partExpr),
+                       driver.ctx.localValue(for: localSymbol) == lowered,
+                       driver.ctx.localDeclaredType(for: localSymbol) == stringType,
+                       arena.exprType(lowered) == stringType,
+                       parts.dropFirst(index + 1).contains(where: { part in
+                           guard case let .expression(expr) = part else { return false }
+                           return driver.callLowerer.expressionMayMutateState(expr, ast: ast)
+                       }),
+                       driver.ctx.callableValueInfo(for: lowered) == nil,
+                       arena.callableValueInfo(for: lowered) == nil,
+                       arena.platformNullAssertMessages[lowered] == nil,
+                       !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(lowered)
+                    {
+                        partID = driver.callLowerer.freezeEvaluationOrderOperand(lowered, arena: arena, instructions: &instructions)
+                    } else {
+                        partID = lowered
+                    }
                 case .nullableString:
                     partID = driver.callLowerer.emitNullableStringConversion(
                         valueID: lowered, stringType: stringType, arena: arena,

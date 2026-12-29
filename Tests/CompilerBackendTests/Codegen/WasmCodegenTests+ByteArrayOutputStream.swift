@@ -8,23 +8,10 @@ extension WasmCodegenTests {
     func inMemoryByteOutputStreamMaintainsSignedBytesSnapshotsAndCheckedRanges() throws {
         let arena = KIRArena(), type = TypeSystem().anyType
         let lastError = SymbolID(rawValue: 80)
-        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
-        func call(
-            _ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
-            thrown: KIRExprID? = nil
-        ) -> KIRExprID {
-            let result = arena.appendExpr(.unit)
-            body.append(.call(
-                callee: interner.intern(name), arguments: args, result: result,
-                canThrow: thrown != nil, thrownResult: thrown
-            ))
-            return result
-        }
-        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-            declarations.append(arena.appendDecl(.function(makeFunction(
-                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
-            ))))
-        }
+        let declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        var fixture = WasmRuntimeKIRFixture(
+          arena: arena, type: type, interner: interner,
+          initialDeclarations: declarations, buildWrapper: makeFunction)
         func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
         let wrappers: [(name: String, callee: String, arity: Int, canThrow: Bool)] = [
             ("defaultStream", "__kk_bytearray_output_stream_new_default", 0, false),
@@ -63,15 +50,15 @@ extension WasmCodegenTests {
             }
             body.append(.storeGlobal(value: int(0), symbol: lastError))
             let thrown = wrapper.canThrow ? arena.appendExpr(.unit) : nil
-            let result = call(wrapper.callee, args, &body, thrown: thrown)
+            let result = fixture.call(wrapper.callee, args, &body, thrown: thrown)
             if let thrown {
                 body.append(.storeGlobal(value: thrown, symbol: lastError))
             }
             body.append(.returnValue(result))
-            function(Int32(index + 1), wrapper.name, params, body)
+            fixture.function(Int32(index + 1), wrapper.name, params, body)
         }
         let error = arena.appendExpr(.unit)
-        function(40, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        fixture.function(40, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
         let nominalIDs = [
             "java.io.ByteArrayOutputStream", "java.io.OutputStream", "kotlin.io.Closeable",
             "kotlin.ByteArray", "kotlin.IllegalArgumentException", "kotlin.IndexOutOfBoundsException",
@@ -81,7 +68,7 @@ extension WasmCodegenTests {
             return hash == 0 ? 1 : hash
         }
         for (index, typeID) in nominalIDs.enumerated() {
-            function(Int32(60 + index), "type" + String(index), [], [.returnValue(int(typeID))])
+            fixture.function(Int32(60 + index), "type" + String(index), [], [.returnValue(int(typeID))])
         }
         let virtuals: [(name: String, arity: Int, dispatch: KIRDispatchKind)] = [
             ("virtualWriteByte", 2, .vtable(slot: 1)),
@@ -108,10 +95,10 @@ extension WasmCodegenTests {
             ))
             body.append(.storeGlobal(value: thrown, symbol: lastError))
             body.append(.returnValue(result))
-            function(Int32(70 + index), method.name, params, body)
+            fixture.function(Int32(70 + index), method.name, params, body)
         }
         let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena
         )
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -140,6 +127,18 @@ extension WasmCodegenTests {
          e.writeByte(x,257n);noError();show(e.snapshot(x));show(snapshot);
          for(const [off,count] of [[-1n,1n],[1n,-1n],[4n,2n],[2147483647n,1n],[0n,2147483647n]]){
           e.writeRange(x,src,off,count);const err=e.lastError();check(err && e.typeID(err)===e.type5(),'range error');console.log(text(e.message(err)));
+         }
+         // Numeric Int input deliberately collides with an aligned live
+         // flat String handle returned by the preceding range failure.
+         e.writeRange(x,src,-1n,1n);
+         const collision=e.message(e.lastError());
+         check(collision>5n && collision<=2147483647n && (collision&7n)===0n,'test needs an aligned Int-valued string handle');
+         const beforeCollision=read(e.snapshot(x)).join(',');
+         for(const [off,count] of [[collision,0n],[0n,collision]]) {
+          e.writeRange(x,src,off,count);
+          const err=e.lastError();check(err && e.typeID(err)===e.type5(),'collision bounds type');
+          check(text(e.message(err))===`Range [${off}, ${off} + ${count}) out of bounds for length 5`,'collision bounds message');
+          check(read(e.snapshot(x)).join(',')===beforeCollision,'invalid collision write changed state');
          }
          show(e.snapshot(x));e.writeRange(x,src,5n,0n);noError();
          for(let i=0;i<40;i++){e.writeByte(x,42n);noError()}

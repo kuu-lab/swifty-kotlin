@@ -159,6 +159,10 @@ private fun caseFloatBitABI() {
     printBits(Int.MIN_VALUE)
     printBits(combine(Int.MIN_VALUE, 1))
     printBits(combine(0x7F80_0001, 0x0040_0000))
+    for (bits in intArrayOf(0, Int.MIN_VALUE, 1, 0x3F80_0000, 0x7F80_0000, 0x7FC1_2345, Int.MIN_VALUE + 0x7F80_0001)) {
+        val boxedFloat: Any = Float.fromBits(bits)
+        println(boxedFloat.hashCode())
+    }
     printBits(combine(Int.MIN_VALUE, 0x7FC1_2345))
     println(combine(0x0123_4500, 0x67))
 }
@@ -378,6 +382,31 @@ private fun caseIntShiftABI() {
     printShifts(Int.MIN_VALUE, 31)
     caseNullableScalarZeroABI()
     caseNullableScalarLiteralEquality()
+
+    println("[wasm_iterable_int_sum]")
+    val emptyInts: Iterable<Int> = emptyList<Int>()
+    println(emptyInts.sum() == 0)
+    println(listOf(Int.MAX_VALUE, 1).sum() == Int.MIN_VALUE)
+    println(listOf(Int.MIN_VALUE, -1).sum() == Int.MAX_VALUE)
+    println(listOf(Int.MAX_VALUE, Int.MAX_VALUE, 2).sum() == 0)
+    println(emptyList<Byte>().sum() == 0)
+    println(listOf<Byte>(-128, 127, 1).sum() == 0)
+    println(emptyList<Short>().sum() == 0)
+    println(listOf<Short>(-32768, 32767, 1).sum() == 0)
+    println(emptyList<Long>().sum() == 0L)
+    println(listOf(Int.MAX_VALUE.toLong(), 1L).sum() == 2147483648L)
+    val throwingInts: Iterable<Int> = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+            private var used = false
+            override fun hasNext(): Boolean = !used
+            override fun next(): Int {
+                used = true
+                throw IllegalStateException("int sum callback")
+            }
+        }
+    }
+    try { println(throwingInts.sum()) }
+    catch (e: IllegalStateException) { println(e.message) }
 }
 
 private fun printShifts(value: Long, count: Int) {
@@ -387,9 +416,45 @@ private fun printShifts(value: Long, count: Int) {
 }
 
 private fun caseLongProgressionStepABI() {
+    val uintRangeSum = (4294967294u..UInt.MAX_VALUE).sum()
+    println(uintRangeSum == 4294967293u)
+    println(uintRangeSum.toLong() == 4294967293L)
+    println((2147483647u..2147483649u).sum() == 2147483648u)
+    println(((4294967291u..UInt.MAX_VALUE) step 2).sum() == 4294967287u)
+    println(((UInt.MAX_VALUE downTo 4294967291u) step 2).sum() == 4294967287u)
+    println((UInt.MAX_VALUE..4294967294u).sum() == 0u)
+    println((0u..3u).sum() == 6u)
     println((4L..12L).step)
+    val boundedAscendingList = ((4L..12L) step 3L).toList()
+    val boundedDescendingList = ((9L downTo 1L) step 4L).toList()
+    println(boundedAscendingList.size)
+    println(boundedAscendingList[0])
+    println(boundedAscendingList[2])
+    println(boundedDescendingList.size)
+    println(boundedDescendingList[0])
+    println(boundedDescendingList[2])
+    println((4L..3L).toList().size)
     println(((4L..12L) step 3L).step)
     println(((12L downTo 4L) step 3L).step)
+    val firstRange: Any = Long.MIN_VALUE..Long.MAX_VALUE
+    val equalRange: Any = Long.MIN_VALUE..Long.MAX_VALUE
+    val differentRange: Any = -4294967296L..Long.MAX_VALUE
+    val emptyLongRange: Any = 3L..1L
+    val otherEmptyLongRange: Any = 0L until Long.MIN_VALUE
+    println(firstRange == equalRange)
+    println(firstRange != differentRange)
+    println(emptyLongRange == otherEmptyLongRange)
+    println(emptyLongRange != firstRange)
+    val smallLongRange: Any = 1L..3L
+    println(smallLongRange == (1..3))
+    println(smallLongRange == ((1L..3L) step 1L))
+    println(firstRange.hashCode())
+    println(equalRange.hashCode())
+    println(differentRange.hashCode())
+    println(emptyLongRange.hashCode())
+    val largeRange: Any = 4294967297L..4294967299L
+    println(largeRange.hashCode())
+    println(listOf(firstRange).contains(equalRange))
     println(((0L..9000000000L) step 3000000000L).step)
     println(((9000000000L downTo 0L) step 3000000000L).step)
     val ascending = ((Long.MIN_VALUE..Long.MAX_VALUE) step Long.MAX_VALUE).toList()
@@ -516,6 +581,28 @@ private fun caseFloatAdjacentValues() {
     )) {
         printNeighbors(bits)
     }
+
+    println("[wasm_iterable_float_sum]")
+    val emptyFloats: Iterable<Float> = emptyList<Float>()
+    println(emptyFloats.sum().toRawBits() == 0.0f.toRawBits())
+    println(listOf(1.5f, 2.25f, -0.5f).sum().toRawBits() == 3.25f.toRawBits())
+    println(listOf(16777216.0f, 1.0f, -16777216.0f).sum().toRawBits() == 0.0f.toRawBits())
+    println(listOf(-0.0f).sum().toRawBits() == 0.0f.toRawBits())
+    println(listOf(Float.MAX_VALUE, Float.MAX_VALUE).sum() == Float.POSITIVE_INFINITY)
+    println(listOf(Float.MIN_VALUE, Float.MIN_VALUE).sum().toRawBits() == Float.fromBits(2).toRawBits())
+    println(listOf(Float.NaN, 1.0f).sum().isNaN())
+    val throwingFloats: Iterable<Float> = object : Iterable<Float> {
+        override fun iterator(): Iterator<Float> = object : Iterator<Float> {
+            private var used = false
+            override fun hasNext(): Boolean = !used
+            override fun next(): Float {
+                used = true
+                throw IllegalStateException("float sum callback")
+            }
+        }
+    }
+    try { println(throwingFloats.sum()) }
+    catch (e: IllegalStateException) { println(e.message) }
 }
 
 private fun xorInt(left: Int, right: Int): Int = left xor right
@@ -533,6 +620,13 @@ private fun caseBitwiseXorABI() {
     println(xorLong(-9223372036854775807L - 1L, 1L))
     println(xorUInt(2147483648u, 1u))
     println(xorUInt(4294967295u, 4294967295u))
+    val highUIntSum = uintArrayOf(2147483647u, 1u).sum()
+    println(highUIntSum == 2147483648u)
+    println(highUIntSum.toLong() == 2147483648L)
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).sum() == 0u)
+    println(uintArrayOf(UInt.MAX_VALUE, UInt.MAX_VALUE).sum().toLong() == 4294967294L)
+    println(uintArrayOf().sum() == 0u)
+    println(uintArrayOf(0u, 1u, 2u).sum() == 3u)
     println(xorULongHigh(9223372036854775808UL, 1UL))
     println(xorULongHigh(9223372036854775808UL, 9223372036854775808UL))
     val highULongSum = ulongArrayOf(Long.MAX_VALUE.toULong(), 1uL).sum()
@@ -740,6 +834,12 @@ private fun caseStaticPrimitiveCompare() {
     println(compareUInt(UInt.MAX_VALUE, 1u))
     println(compareUInt(1u, UInt.MAX_VALUE))
     println(compareUInt(UInt.MAX_VALUE, UInt.MAX_VALUE))
+    val renderedUInt = 8192u
+    println(renderedUInt.toString())
+    println("uint=$renderedUInt")
+    println(UInt.MIN_VALUE.toString())
+    println(2147483648u.toString())
+    println(UInt.MAX_VALUE.toString())
     println(compareULong(ULong.MAX_VALUE, 1uL))
     println(compareULong(1uL, ULong.MAX_VALUE))
     println(compareULong(ULong.MAX_VALUE, ULong.MAX_VALUE))
@@ -750,6 +850,22 @@ private fun caseStaticPrimitiveCompare() {
     println(compareFloat(Float.fromBits(0x7F80_0001), Float.POSITIVE_INFINITY))
     println(compareDouble(Double.fromBits(Long.MIN_VALUE + 0x7FF8_0000_0000_0001L), Double.NaN))
     println(compareDouble(Double.fromBits(0x7FF0_0000_0000_0001L), Double.POSITIVE_INFINITY))
+    val fpA = Float.fromBits(0x8000_0000.toInt())
+    val fpB = Float.fromBits(0)
+    println(fpA == fpB)
+    println(fpA != fpB)
+    println(fpA < fpB)
+    println(fpA <= fpB)
+    println(fpA > fpB)
+    println(fpA >= fpB)
+    val dpA = Double.fromBits(0x7FF8_0000_0000_0001L)
+    val dpB = Double.fromBits(0x3FF0_0000_0000_0000L)
+    println(dpA == dpB)
+    println(dpA != dpB)
+    println(dpA < dpB)
+    println(dpA <= dpB)
+    println(dpA > dpB)
+    println(dpA >= dpB)
     for (a in floatArrayOf(Float.NEGATIVE_INFINITY, -1.5f, -Float.MIN_VALUE, -0.0f, 0.0f, Float.MIN_VALUE, 1.5f, Float.POSITIVE_INFINITY, Float.NaN)) {
         for (b in floatArrayOf(Float.NEGATIVE_INFINITY, -0.0f, 0.0f, Float.POSITIVE_INFINITY, Float.NaN)) {
             println(compareFloat(a, b))
@@ -797,6 +913,17 @@ private fun narrowUShortRow(a: UShort) {
 }
 private fun caseStaticNarrowCompare() {
     println("[static_narrow_compare]")
+    val rawShort = 8192.toShort()
+    val rawUShort = 8192.toUShort()
+    val rawChar = 8192.toChar()
+    println(rawShort.toString())
+    println("short=$rawShort")
+    println(rawUShort.toString())
+    println("ushort=$rawUShort")
+    println(rawChar.toString()[0].code)
+    println("char=$rawChar"[5].code)
+    println(Short.MIN_VALUE.toString())
+    println(UShort.MAX_VALUE.toString())
     println(narrowByteOperand(201, Byte.MIN_VALUE).compareTo(narrowByteOperand(202, Byte.MAX_VALUE)))
     println(narrowShortOperand(203, Short.MAX_VALUE).compareTo(narrowShortOperand(204, Short.MIN_VALUE)))
     println(narrowUByteOperand(205, UByte.MAX_VALUE).compareTo(narrowUByteOperand(206, 1u.toUByte())))
@@ -849,6 +976,24 @@ private fun printBuilderChars(chars: CharArray) {
     }
 }
 
+private fun caseCheckedArrayGetBounds() {
+    println("[wasm_checked_array_get_bounds]")
+    val generic = arrayOf("a", "b")
+    val ints = intArrayOf(11, 22)
+    for (index in intArrayOf(-1, 2, Int.MAX_VALUE)) {
+        try { println(generic[index]) } catch (e: ArrayIndexOutOfBoundsException) { println(e.message) }
+        try { println(ints[index]) } catch (e: ArrayIndexOutOfBoundsException) { println(e.message) }
+    }
+    println(generic[0] == "a" && generic[1] == "b")
+    println(ints[0] == 11 && ints[1] == 22)
+    generic[1] = "ok"
+    ints[1] = 33
+    println(generic[1] == "ok")
+    println(ints[1] == 33)
+    val empty = IntArray(0)
+    try { println(empty[0]) } catch (e: ArrayIndexOutOfBoundsException) { println(e.message) }
+}
+
 private fun caseCharArrayBulkCopyABI() {
     println("[chararray_bulk_copy_abi]")
     val builder = StringBuilder()
@@ -867,6 +1012,18 @@ private fun caseCharArrayBulkCopyABI() {
     printBuilderChars(overlapping)
     builder.toCharArray(target, 4, 0, 0)
     printBuilderChars(target)
+
+    println("[wasm_array_of_nulls_negative_size]")
+    for (size in intArrayOf(-1, -2, Int.MIN_VALUE)) {
+        try { println(arrayOfNulls<String>(size).size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+    }
+    println(arrayOfNulls<String>(0).size)
+    val nullable = arrayOfNulls<String>(2)
+    println(nullable.size == 2)
+    println(nullable[0] == null && nullable[1] == null)
+    nullable[0] = "ok"
+    println(nullable[0] == "ok" && nullable[1] == null)
 }
 
 private fun mixedByteOperand(marker: Int, value: Byte): Byte { println(marker); return value }
@@ -1052,6 +1209,24 @@ private fun values(): Array<OrdinalLight> =
     Array(2) { index -> OrdinalLight.valueOf(if (index == 0) "RED" else "GREEN") }
 
 private fun caseBoxedEnumArrayOrdinals() {
+    println("[wasm_checked_array_constructor_negative_size]")
+    var initializerCalls = 0
+    for (size in intArrayOf(-1, -2, Int.MIN_VALUE)) {
+        try { println(IntArray(size).size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+        try { println(IntArray(size) { initializerCalls++; 7 }.size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+        try { println(Array(size) { initializerCalls++; "unexpected" }.size) }
+        catch (e: NegativeArraySizeException) { println(e.message) }
+    }
+    println(initializerCalls)
+    println(IntArray(0).size)
+    val smallInts = IntArray(2) { index -> initializerCalls++; index + 1 }
+    val smallStrings = Array(2) { index -> initializerCalls++; if (index == 0) "a" else "b" }
+    println(smallInts[0] == 1 && smallInts[1] == 2)
+    println(smallStrings[0] == "a" && smallStrings[1] == "b")
+    println(initializerCalls)
+
     println("[boxed_enum_array_ordinals]")
     val generated = OrdinalLight.values()
     val generic = enumValues<OrdinalLight>()
@@ -1075,18 +1250,83 @@ private fun caseBoxedEnumArrayOrdinals() {
     println(if (generic[0].ordinal == integers[0]) "same zero" else "wrong zero")
 }
 
+private fun caseUnicodeDecimalIntegerParsing() {
+    println("[wasm_unicode_decimal_integer_parsing]")
+    for (text in arrayOf(
+        "١٢٣", "１２３", "+１٢३", "-٠", "-٢١٤٧٤٨٣٦٤٨",
+        "٢١٤٧٤٨٣٦٤٨", "٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٧", "٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٨",
+        "²", "Ⅳ", "Ａ", "𝟙"
+    )) {
+        println(text.toIntOrNull())
+        println(text.toLongOrNull())
+        try { println(text.toInt()) } catch (e: NumberFormatException) { println("invalid Int") }
+        try { println(text.toLong()) } catch (e: NumberFormatException) { println("invalid Long") }
+    }
+}
+
 private fun runExistingNumericABIDomain() {
+    caseLiveMapEntryErasedOperations()
     caseSystemTiming()
+    caseUnicodeDecimalIntegerParsing()
     caseBoxedEnumArrayOrdinals()
+    println("[wasm_arraylist_get_bounds]")
+    val list = arrayListOf(7, 8, 9)
+    println(list[1])
+    for (index in listOf(-1, list.size)) {
+        try {
+            println(list[index])
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+    }
     caseBooleanNotABI()
     caseNextTowards()
     caseFloatFma()
     caseStaticCharCompare()
     caseStaticMixedSignedCompare()
     caseStaticNarrowCompare()
+    val below = Long.MAX_VALUE.toULong() - 1uL
+    val above = below + 4uL
+    println(0uL in (0uL..ULong.MAX_VALUE))
+    println(ULong.MAX_VALUE in (0uL..ULong.MAX_VALUE))
+    println(0uL in (ULong.MAX_VALUE..0uL))
+    println((below + 2uL) in (below..above))
+    println(ULong.MAX_VALUE in (below..above))
+    println((below + 2uL) in ((below..above) step 2L))
+    println((below + 3uL) in ((below..above) step 2L))
+    println((below + 2uL) in ((above downTo below) step 2L))
+    println((below + 3uL) in ((above downTo below) step 2L))
+    println(-1L in (-2L..2L))
+    println(3L in (-2L..2L))
     caseStaticPrimitiveCompare()
     caseMathScalb()
+    println(minOf(2.5f, -1.25f).toRawBits())
+    println(maxOf(-1.25f, 2.5f).toRawBits())
+    println(minOf(-0.0f, 0.0f).toRawBits())
+    println(minOf(0.0f, -0.0f).toRawBits())
+    println(maxOf(-0.0f, 0.0f).toRawBits())
+    println(maxOf(0.0f, -0.0f).toRawBits())
+    println(minOf(Float.NaN, 1.0f).isNaN() && minOf(1.0f, Float.NaN).isNaN())
+    println(maxOf(Float.NaN, 1.0f).isNaN() && maxOf(1.0f, Float.NaN).isNaN())
+    println(minOf(2.5, -1.25).toRawBits())
+    println(maxOf(-1.25, 2.5).toRawBits())
+    println(minOf(-0.0, 0.0).toRawBits())
+    println(minOf(0.0, -0.0).toRawBits())
+    println(maxOf(-0.0, 0.0).toRawBits())
+    println(maxOf(0.0, -0.0).toRawBits())
+    println(minOf(Double.NaN, 1.0).isNaN() && minOf(1.0, Double.NaN).isNaN())
+    println(maxOf(Double.NaN, 1.0).isNaN() && maxOf(1.0, Double.NaN).isNaN())
     caseFloatingUlp()
+    println("[wasm_nullable_double_negative_zero]")
+    for (text in listOf("-0.0", "-0", "-1e-400")) {
+        val parsedZero = text.toDoubleOrNull()
+        println(parsedZero == null)
+        println(parsedZero?.toRawBits() == Long.MIN_VALUE)
+        println((parsedZero ?: 1.0).toRawBits() == Long.MIN_VALUE)
+    }
+    println("0.0".toDoubleOrNull()?.toRawBits() == 0L)
+    println("invalid".toDoubleOrNull() == null)
+    println("-0.0".toDouble().toRawBits() == Long.MIN_VALUE)
     caseFloatAdjacentValues()
     caseBitwiseXorABI()
     val wrappedIntSum = intArrayOf(Int.MAX_VALUE, 1).sum()
@@ -1107,12 +1347,38 @@ private fun runExistingNumericABIDomain() {
     caseFloatingRoundingABI()
     caseDoubleSignalingNaNPayload()
     caseBitwiseComplementABI()
+    println("[wasm_nullable_long_parse_minimum]")
+    val convertedMinimum = "-9223372036854775808".toLongOrNull()
+    println(convertedMinimum == null)
+    println(convertedMinimum == Long.MIN_VALUE)
+    println((convertedMinimum ?: 42L) == Long.MIN_VALUE)
+    println("-0009223372036854775808".toLongOrNull() == Long.MIN_VALUE)
+    println("-9223372036854775809".toLongOrNull() == null)
+    println("9223372036854775807".toLongOrNull() == Long.MAX_VALUE)
+    println("-9223372036854775808".toLong() == Long.MIN_VALUE)
     caseFloatBitABI()
     caseHypot()
     caseSignedFloorDivModABI()
     caseIntShiftABI()
+    println((0uL..ULong.MAX_VALUE).isEmpty())
+    println((ULong.MAX_VALUE..0uL).isEmpty())
+    println((Long.MAX_VALUE.toULong()..(Long.MAX_VALUE.toULong() + 1uL)).isEmpty())
+    println(((Long.MAX_VALUE.toULong() + 1uL)..Long.MAX_VALUE.toULong()).isEmpty())
+    println(((Long.MAX_VALUE.toULong() + 1uL) downTo Long.MAX_VALUE.toULong()).isEmpty())
+    println((Long.MAX_VALUE.toULong() downTo (Long.MAX_VALUE.toULong() + 1uL)).isEmpty())
+    println((Long.MIN_VALUE..Long.MAX_VALUE).isEmpty())
+    println((Long.MAX_VALUE..Long.MIN_VALUE).isEmpty())
     caseSquareRootABI()
+    println(floatArrayOf(1.0f, 2.0f).sum().toRawBits())
+    println(floatArrayOf(16777216.0f, 1.0f, -16777216.0f).sum().toRawBits())
+    println(floatArrayOf(-0.0f).sum().toRawBits())
+    println(floatArrayOf(Float.MIN_VALUE, Float.MIN_VALUE).sum().toRawBits())
+    println(floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE).sum().isInfinite())
+    println(floatArrayOf(Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY).sum().isNaN())
+    println(floatArrayOf().sum().toRawBits())
+    println(doubleArrayOf(1.0, 2.0).sum().toRawBits())
     caseLongShiftABI()
+    caseCheckedArrayGetBounds()
     caseCharArrayBulkCopyABI()
     caseIEEEremainder()
     caseCollectionHashIntWidth()
@@ -1176,6 +1442,24 @@ private fun caseFloatingRoundingABI() {
     printFloatRounding(-0.4f)
     printFloatRounding(-0.0f)
     checkRoundNaN(0.0 / 0.0, 0.0f / 0.0f)
+
+    println("[wasm_floating_infinity_parsing]")
+    for (text in arrayOf("Infinity", "+Infinity", "-Infinity")) {
+        val expectedDouble = if (text == "-Infinity") Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
+        val expectedFloat = if (text == "-Infinity") Float.NEGATIVE_INFINITY else Float.POSITIVE_INFINITY
+        println(text.toDouble().toRawBits() == expectedDouble.toRawBits())
+        println(text.toFloat().toRawBits() == expectedFloat.toRawBits())
+        println(text.toDoubleOrNull()?.toRawBits() == expectedDouble.toRawBits())
+        println(text.toFloatOrNull()?.toRawBits() == expectedFloat.toRawBits())
+    }
+    for (text in arrayOf("infinity", "Infinityx", "Infinityf", "+-Infinity")) {
+        println(text.toDoubleOrNull() == null)
+        println(text.toFloatOrNull() == null)
+        try { text.toDouble(); println("valid Double") } catch (e: NumberFormatException) { println("invalid Double") }
+        try { text.toFloat(); println("valid Float") } catch (e: NumberFormatException) { println("invalid Float") }
+    }
+    println("1.25".toDouble().toRawBits() == 1.25.toRawBits())
+    println("1.25".toFloat().toRawBits() == 1.25f.toRawBits())
 }
 
 private fun runPublicTextUTF16Domain() {
@@ -1192,8 +1476,24 @@ private fun runPublicTextUTF16Domain() {
     println(secondHalf[0].code)
     println(firstHalf + secondHalf == "😀")
     println((firstHalf + secondHalf).hashCode())
+    val startPair = secondHalf.padStart(2, firstHalf[0])
+    val endPair = firstHalf.padEnd(2, secondHalf[0])
+    println(startPair == "😀")
+    println(endPair == "😀")
+    println(startPair.length)
+    println(endPair.length)
+    println(secondHalf.padStart(3, firstHalf[0]) == firstHalf + "😀")
+    println(firstHalf.padEnd(3, secondHalf[0]) == "😀" + secondHalf)
     println("β\uDC00\uD800γ".reversed())
     println(original.startsWith("\uDE00", 3))
+    println("😀".replaceFirst('\uD83D', 'A') == "A\uDE00")
+    println("😀".replaceFirst('\uDE00', 'A') == "\uD83DA")
+    println("😀😀".replaceFirst('\uD83D', 'A') == "A\uDE00😀")
+    println("\uD83DA".replaceFirst('A', '\uDE00') == "😀")
+    println("A\uDE00".replaceFirst('A', '\uD83D') == "😀")
+    println("\uD83Da".replaceFirst('A', '\uDE00', ignoreCase = true) == "😀")
+    println("\uD83Da".replaceFirst('A', '\uDE00') == "\uD83Da")
+    println("aA".replaceFirst('A', 'B', ignoreCase = true))
     println(original.substringAfter('\uD83D')[0].code)
     println("xéÉ".indexOf('É', ignoreCase = true))
     println("xéÉ".indexOf('É', startIndex = 2, ignoreCase = true))
@@ -1208,12 +1508,41 @@ private fun runPublicTextUTF16Domain() {
     println(original.contains('\uD800', ignoreCase = true))
     println(" x😀x ".trim())
 
+    println("[wasm_string_split_positive_limit]")
+    println("a,b,c".split(",", limit = 2))
+    println(",a,,b,".split(",", limit = 3))
+    println("a::b::c".split("::", limit = 2))
+    println("β,😀,Z".split(",", limit = 2))
+    println("abc".split(",", limit = 1))
+    println("a,b,c".split(",", limit = 1))
+    println("a,b,c".split(",", limit = 0))
+    println("".split(",", limit = 2))
+
     println("[wasm_utf16_public_chararray]")
     val words = charArrayOf('p', '\u0000', 'β', '\uD83D', '\uDE00', 's')
     println(words.concatToString(1, 5).length)
     println(words.concatToString(2, 5))
     println(words.concatToString(4, 5)[0].code)
     println(words.concatToString(6, 6).length)
+
+    println("[wasm_string_split_empty_delimiter]")
+    println("abc".split("", limit = 0))
+    println("abc".split("", limit = 1))
+    println("abc".split("", limit = 2))
+    println("abc".split("", limit = 3))
+    println("".split("", limit = 0).size)
+    println("".split("", limit = 1).size)
+    println("é".split("", ignoreCase = true, limit = 0))
+    val emptySplit = "😀Z".split("", limit = 3)
+    println(emptySplit.size)
+    println(emptySplit[0].length)
+    println(emptySplit[1][0].code)
+    println(emptySplit[2][0].code)
+    println(emptySplit[2].substring(1))
+    val danglingSplit = "\uD800X".split("", limit = 0)
+    println(danglingSplit[1][0].code)
+    println(danglingSplit[2])
+    println("😀".split("").size)
 
     println("[wasm_utf16_public_stringbuilder]")
     val b = StringBuilder()
@@ -1255,6 +1584,21 @@ private fun runPublicTextUTF16Domain() {
     println(total)
 }
 
+private fun caseLiveMapEntryErasedOperations() {
+    println("[wasm_live_map_entry_erased_operations]")
+    val left = mutableMapOf(7 to 11)
+    val right = mutableMapOf(7 to 12)
+    val entry: Any = left.entries.first()
+    val other: Any = right.entries.first()
+    println(entry == other)
+    println(entry.hashCode())
+    left[7] = 12
+    println(entry == other)
+    println(entry.hashCode())
+    println(other.hashCode())
+    println(entry == (7 to 12))
+}
+
 private fun printStringComparison(lhs: String, rhs: String) {
     println(lhs.compareTo(rhs))
     println(lhs < rhs)
@@ -1262,6 +1606,12 @@ private fun printStringComparison(lhs: String, rhs: String) {
 }
 
 private fun runStringCompareUTF16Domain() {
+    println("[wasm_triple_render]")
+    val triple: Any = Triple(7, "two", 9)
+    val nested: Any = Triple(Triple(1, 2, 3), "x", Pair(4, 5))
+    println(triple.toString())
+    println(nested.toString())
+    println(listOf(triple, nested).toString())
     println("[wasm_string_compare_utf16]")
     printStringComparison("", "")
     printStringComparison("a", "z")
@@ -1283,6 +1633,15 @@ private fun printNullableStringOrder(lhs: String?, rhs: String?) {
 }
 
 private fun runGenericStringOrderingDomain() {
+    println("[wasm_list_view_render]")
+    val root = mutableListOf(1, 2, 3, 4)
+    val live: Any = root.subList(1, 3)
+    println(live.toString())
+    root[2] = 9
+    println(live.toString())
+    val empty: Any = root.subList(2, 2)
+    println(empty.toString())
+    println(listOf(live, empty).toString())
     println("[wasm_generic_string_ordering]")
     printNullableStringOrder("a", "z")
     printNullableStringOrder("z", "a")
@@ -1329,4 +1688,7 @@ fun main() {
     runPublicTextUTF16Domain()
     runStringCompareUTF16Domain()
     runGenericStringOrderingDomain()
+    println(setOfNotNull<Int>(null).size)
+    println(setOfNotNull<Any>(null, 0, Long.MIN_VALUE).size)
+    println(setOf<Int?>(null, 0).size)
 }

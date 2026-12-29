@@ -8,6 +8,14 @@ import Testing
 // Float.hashCode() is the sign-extended IEEE 754 bit pattern.
 @Suite
 struct RuntimeNumericHashCodeTests {
+    private func arrayOf(_ values: [Int]) -> Int {
+        let raw = kk_array_new(values.count)
+        for (index, value) in values.enumerated() {
+            _ = kk_array_set(raw, index, value, nil)
+        }
+        return raw
+    }
+
     // MARK: - Unboxed (statically-typed, non-Any receiver) dispatch
 
     @Test
@@ -300,14 +308,6 @@ struct RuntimeNumericHashCodeTests {
     // kotlinc/JVM output.
     @Test
     func testContentDeepHashCodeWrapsAtInt32() {
-        func arrayOf(_ values: [Int]) -> Int {
-            let raw = kk_array_new(values.count)
-            for (index, value) in values.enumerated() {
-                _ = kk_array_set(raw, index, value, nil)
-            }
-            return raw
-        }
-
         // arrayOf(arrayOf(1, 2), arrayOf(3, 4)) — kotlinc prints 32833.
         let nested = arrayOf([arrayOf([1, 2]), arrayOf([3, 4])])
         #expect(__kk_array_contentDeepHashCode(nested) == 32_833)
@@ -332,13 +332,6 @@ struct RuntimeNumericHashCodeTests {
 
     @Test
     func testContentDeepHashCodeNestedAndStringElements() {
-        func arrayOf(_ values: [Int]) -> Int {
-            let raw = kk_array_new(values.count)
-            for (index, value) in values.enumerated() {
-                _ = kk_array_set(raw, index, value, nil)
-            }
-            return raw
-        }
         func stringBox(_ value: String) -> Int {
             registerRuntimeObject(RuntimeStringBox(value))
         }
@@ -367,6 +360,27 @@ struct RuntimeNumericHashCodeTests {
         let selfRef = kk_array_new(1)
         _ = kk_array_set(selfRef, 0, selfRef, nil)
         #expect(__kk_array_contentDeepHashCode(selfRef) == 31)
+    }
+}
+#endif
+
+#if canImport(Testing)
+@Suite
+struct RuntimeNativeIdentityHashCodeTests {
+    @Test
+    func testIdentityHashCodeIsStableForRuntimeObject() {
+        let objectRaw = kk_array_new(0)
+        let first = kk_native_identityHashCode(objectRaw)
+        let second = kk_native_identityHashCode(objectRaw)
+
+        #expect(first != 0)
+        #expect(first == second)
+    }
+
+    @Test
+    func testIdentityHashCodeReturnsZeroForNull() {
+        #expect(kk_native_identityHashCode(0) == 0)
+        #expect(kk_native_identityHashCode(runtimeNullSentinelInt) == 0)
     }
 }
 #endif

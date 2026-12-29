@@ -1,4 +1,24 @@
 extension DeclTypeChecker {
+    private func precheckMemberFunctions(
+        named name: InternedString, receiverType: TypeID,
+        in ctx: TypeInferenceContext, requiresZeroArgumentCall: Bool
+    ) -> [SymbolID] {
+        driver.helpers.collectMemberFunctionCandidates(
+            named: name,
+            receiverType: receiverType,
+            sema: ctx.sema,
+            interner: ctx.interner
+        ).filter { candidate in
+            guard ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate)
+            else {
+                return false
+            }
+            return signature.contextReceiverTypes.isEmpty
+                && (!requiresZeroArgumentCall || canBeCalledWithoutArguments(signature))
+        }
+    }
+
     func makeInterfaceTypeCheckContext(
         interfaceDecl: InterfaceDecl,
         symbol: SymbolID,
@@ -1078,19 +1098,9 @@ extension DeclTypeChecker {
             }
             for receiver in ctx.implicitReceiverMemberLookupEntries() {
                 let receiverType = ctx.sema.types.makeNonNullable(receiver.type)
-                let memberCandidates = driver.helpers.collectMemberFunctionCandidates(
-                    named: name,
-                    receiverType: receiverType,
-                    sema: ctx.sema,
-                    interner: ctx.interner
-                ).filter { candidate in
-                    guard ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
-                          let signature = ctx.sema.symbols.functionSignature(for: candidate)
-                    else {
-                        return false
-                    }
-                    return signature.contextReceiverTypes.isEmpty
-                }
+                let memberCandidates = precheckMemberFunctions(
+                    named: name, receiverType: receiverType, in: ctx, requiresZeroArgumentCall: false
+                )
                 let applicableMembers = memberCandidates.filter { candidate in
                     guard let signature = ctx.sema.symbols.functionSignature(for: candidate) else {
                         return false
@@ -1221,20 +1231,9 @@ extension DeclTypeChecker {
 
         for receiver in ctx.implicitReceiverMemberLookupEntries() {
             let receiverType = ctx.sema.types.makeNonNullable(receiver.type)
-            let memberCandidates = driver.helpers.collectMemberFunctionCandidates(
-                named: name,
-                receiverType: receiverType,
-                sema: ctx.sema,
-                interner: ctx.interner
-            ).filter { candidate in
-                guard ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
-                      let signature = ctx.sema.symbols.functionSignature(for: candidate)
-                else {
-                    return false
-                }
-                return signature.contextReceiverTypes.isEmpty
-                    && canBeCalledWithoutArguments(signature)
-            }
+            let memberCandidates = precheckMemberFunctions(
+                named: name, receiverType: receiverType, in: ctx, requiresZeroArgumentCall: true
+            )
             if !memberCandidates.isEmpty {
                 return safePrecheckCallResultType(
                     memberCandidates,
@@ -1389,20 +1388,10 @@ extension DeclTypeChecker {
             }
             return functionType.returnType
         }
-        let invokeCandidates = driver.helpers.collectMemberFunctionCandidates(
-            named: ctx.interner.intern("invoke"),
-            receiverType: receiverType,
-            sema: ctx.sema,
-            interner: ctx.interner
-        ).filter { candidate in
-            guard ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
-                  let signature = ctx.sema.symbols.functionSignature(for: candidate)
-            else {
-                return false
-            }
-            return signature.contextReceiverTypes.isEmpty
-                && canBeCalledWithoutArguments(signature)
-        }
+        let invokeCandidates = precheckMemberFunctions(
+            named: ctx.interner.intern("invoke"), receiverType: receiverType,
+            in: ctx, requiresZeroArgumentCall: true
+        )
         guard !invokeCandidates.isEmpty else { return nil }
         return safePrecheckCallResultType(
             invokeCandidates,

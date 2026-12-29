@@ -728,6 +728,12 @@ struct KIRInterfacePropertyDispatchTests {
 
         fun throughBase(value: Base) = value.member()
         fun throughContract(value: Contract) = value.member()
+        class MembershipBox(val mark: Int)
+        operator fun MembershipBox.contains(value: Int): Boolean = mark == value
+        fun membership(flag: Boolean): Boolean {
+            var box = MembershipBox(10)
+            return (if (flag) { box = MembershipBox(20); 10 } else 10) in box
+        }
         """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let classBody = try findKIRFunctionBody(named: "throughBase", in: module, interner: ctx.interner)
@@ -743,6 +749,20 @@ struct KIRInterfacePropertyDispatchTests {
             return false
         })
         #expect(extractCallees(from: privateBody, interner: ctx.interner).contains("hidden"))
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let membershipExpr = try #require(ast.arena.exprs.firstIndex { if case .inExpr = $0 { return true }; return false })
+        let binding = try #require(sema.bindings.callBinding(for: ExprID(rawValue: Int32(membershipExpr))))
+        #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType != nil)
+        let membershipBody = try findKIRFunctionBody(named: "membership", in: module, interner: ctx.interner)
+        let call = try #require(kirCalls(to: binding.chosenCallee, in: membershipBody).first)
+        try #require(call.arguments.count == 2)
+        let saved = call.arguments[0]
+        let snapshot = try #require(membershipBody[..<call.index].lastIndex { if case let .copy(_, to) = $0 { return to == saved }; return false })
+        guard case let .copy(storage, _) = membershipBody[snapshot] else { Issue.record("Expected saved container"); return }
+        #expect(storage != saved)
+        #expect(module.arena.exprType(storage) == module.arena.exprType(saved))
+        #expect(membershipBody[(snapshot + 1)..<call.index].contains { if case let .copy(_, to) = $0 { return to == storage }; return false })
         #expect(extractVirtualCallees(from: privateBody, interner: ctx.interner).isEmpty)
     }
 }

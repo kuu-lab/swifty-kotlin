@@ -24,6 +24,21 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // Collection<T> and MutableCollection<T> inherit the zero-argument Iterable numeric aggregates.
+            // Nonempty calls and known nonnumeric elements need ordinary applicability.
+            if (calleeName == knownNames.sum || calleeName == knownNames.average),
+               isCollectionReceiver, !isListReceiver, !isSetReceiver,
+               !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver,
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1,
+               (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+                   || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName),
+               (!args.isEmpty || hasKnownNonnumericCollectionElement()),
+               hasSourceBackedZeroArgumentIterableAggregate()
+            {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 // A known nonnumeric List element type cannot use the legacy
                 // numeric result assumption. Let actual declarations reject
@@ -31,11 +46,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 // Keep the bootstrap and erased-Any compatibility path.
                 if (calleeName == knownNames.sum || calleeName == knownNames.average),
                    receiverClassifier.isConcreteListLikeType(receiverType),
-                   collectionElementType != sema.types.anyType,
-                   collectionElementType != sema.types.nullableAnyType,
-                   !checker.typeContainsErrorType(collectionElementType, sema: sema),
-                   !checker.typeMentionsTypeParameter(collectionElementType, sema: sema),
-                   checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil,
+                   hasKnownNonnumericCollectionElement(),
                    sema.symbols.lookupAll(fqName: [
                        interner.intern("kotlin"), interner.intern("collections"), calleeName,
                    ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) })
@@ -135,8 +146,29 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
+                if (calleeName == knownNames.sum || calleeName == knownNames.average),
+                   isSequenceReceiver,
+                   let (receiver, owner) = resolveClassTypeSymbol(
+                       sema.types.makeNonNullable(receiverType), sema: sema
+                   ),
+                   owner.fqName == knownNames.kotlinSequenceFQName,
+                   receiver.args.count == 1,
+                   sema.symbols.lookupAll(
+                       fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]
+                   ).contains(where: {
+                       guard sema.symbols.isSourceBackedSymbol($0), !sema.symbols.isSyntheticStubSymbol($0),
+                             let signature = sema.symbols.functionSignature(for: $0),
+                             signature.parameterTypes.isEmpty,
+                             let declaredReceiver = signature.receiverType
+                       else { return false }
+                       return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName
+                           == knownNames.kotlinSequenceFQName
+                   })
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let lambdaReturnType: TypeID = switch calleeName {
-                case knownNames.filter: sema.types.booleanType
                 case knownNames.forEach: sema.types.unitType
                 case knownNames.count: sema.types.booleanType
                 default: sema.types.anyType
@@ -215,14 +247,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         lambdaArgExpr: args[0].expr,
                         returnType: lambdaBodyType
                     )
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: innerElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
+                    if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
                         resultType = sema.types.make(.classType(ClassType(
                             classSymbol: listSymbol,
                             args: [.invariant(innerElementType)],
@@ -262,9 +287,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
 
-                if isMapReceiver {
-                    _ = bindBundledMapSourceFunction(locals: &locals)
-                }
             }
 
             default:

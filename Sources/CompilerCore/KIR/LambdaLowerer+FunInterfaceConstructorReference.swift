@@ -56,8 +56,7 @@ extension LambdaLowerer {
         thunk.returnValue(samValue)
         thunk.finish(in: driver.ctx)
 
-        let callableExpr = arena.appendExpr(.symbolRef(callableSymbol), type: boundType)
-        instructions.append(.constValue(result: callableExpr, value: .symbolRef(callableSymbol)))
+        let callableExpr = emitConstant(.symbolRef(callableSymbol), type: boundType, arena: arena, into: &instructions)
         let isCollectionHOFReference = sema.bindings.isCollectionHOFLambdaExpr(expression)
         driver.ctx.registerCallableValue(
             callableExpr,

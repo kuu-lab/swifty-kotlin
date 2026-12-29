@@ -202,7 +202,7 @@ public inline operator fun <K, V> MutableMap<in K, in V>.plusAssign(pairs: Array
 }
 
 public inline operator fun <K, V> MutableMap<in K, in V>.plusAssign(map: Map<K, V>) {
-    for (entry in map.entries) put(entry.key, entry.value)
+    putAll(map)
 }
 
 public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) {
@@ -234,11 +234,11 @@ public fun <K, V> Map<K, V>.toMutableMap(): MutableMap<K, V> {
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Map<out K, V>.toMap(): Map<K, V> {
-    if (this.size == 0) return emptyMap<K, V>()
-    if (this.size == 1) {
-        for (entry in this.entries) {
-            return mapOf(Pair(entry.key, entry.value))
-        }
+    val count = this.size
+    if (count == 0) return emptyMap<K, V>()
+    if (count == 1) {
+        val entry = this.entries.iterator().next()
+        return mapOf(Pair(entry.key, entry.value))
     }
     val typedSource = this as Map<K, V>
     val copy = typedSource.toMutableMap() as Map<K, V>

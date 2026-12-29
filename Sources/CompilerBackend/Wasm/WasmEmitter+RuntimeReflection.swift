@@ -11,10 +11,7 @@ extension WasmRuntimeHelpers {
         code.globalGet(reg)
         code.localTee(regL)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: regL, byteOffset: 0)
         code.localSet(nL)
         code.i64Const(0)
@@ -187,6 +184,24 @@ extension WasmRuntimeHelpers {
         code.localGet(nodeL)
     }
 
+    // Walk only the existing reglist links. Keep record predicates and
+    // return/branch behavior at each caller.
+    static func emitBeginReglistLoop(_ code: inout WasmCode, entryLocal: Int) {
+        code.openBlock()
+        code.openLoop()
+        code.localGet(entryLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+    }
+
+    static func emitEndReglistLoop(_ code: inout WasmCode, entryLocal: Int) {
+        emitLoadAt(&code, baseLocal: entryLocal, byteOffset: 96)
+        code.localSet(entryLocal)
+        code.br(0)
+        code.end()
+        code.end()
+    }
+
     static func emitTokenRegisterBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -242,10 +257,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         code.localGet(0)
         code.i64Const(~0x100)
         code.op(WasmOpcode.i64And)
@@ -302,11 +314,7 @@ extension WasmRuntimeHelpers {
         code.openIf()
         emitLoadAt(&code, baseLocal: 1, byteOffset: L.regHeadOffset)
         code.localSet(1)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(1)
-        code.op(WasmOpcode.i64Eqz)
-        code.brIf(1)
+        emitBeginReglistLoop(&code, entryLocal: 1)
         emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
         code.i64Const(1) // __kk_kclass_register_metadata, first payload is qualifiedName.
         code.op(WasmOpcode.i64Eq)
@@ -314,11 +322,7 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 1, byteOffset: 32)
         code.op(WasmOpcode.return)
         code.end()
-        emitLoadAt(&code, baseLocal: 1, byteOffset: 96)
-        code.localSet(1)
-        code.br(0)
-        code.end()
-        code.end()
+        emitEndReglistLoop(&code, entryLocal: 1)
         code.end()
         code.i64Const(0)
     }
@@ -353,34 +357,21 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Sub)
         code.op(WasmOpcode.i64GtU)
         code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(L.kclassTypeID)
         code.op(WasmOpcode.i64Ne)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         // KClass metadata is keyed by its exact type token, just like
         // RuntimeKClassBox.metadata. Do not derive flags from names or tags.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
         code.localTee(entry)
         code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(0)
-        code.op(WasmOpcode.return)
-        code.end()
+        code.returnIf(0)
         emitLoadAt(&code, baseLocal: entry, byteOffset: L.regHeadOffset)
         code.localSet(entry)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(entry)
-        code.op(WasmOpcode.i64Eqz)
-        code.brIf(1)
+        emitBeginReglistLoop(&code, entryLocal: entry)
         // reglist_add prepends records, so the first complete metadata row
         // wins (matching register_metadata's last-write-wins registry).
         emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
@@ -400,11 +391,7 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
         code.op(WasmOpcode.return)
         code.end()
-        emitLoadAt(&code, baseLocal: entry, byteOffset: 96)
-        code.localSet(entry)
-        code.br(0)
-        code.end()
-        code.end()
+        emitEndReglistLoop(&code, entryLocal: entry)
         code.i64Const(0)
     }
 
@@ -1211,6 +1198,14 @@ extension WasmRuntimeHelpers {
         argumentCount: Int
     ) {
         let itL = argumentCount, kL = argumentCount + 1, vL = argumentCount + 2
+        func returnIfThrown(_ code: inout WasmCode) {
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_map_iterator", 1)
         code.localSet(itL)
@@ -1223,15 +1218,18 @@ extension WasmRuntimeHelpers {
         code.localGet(itL)
         emitHelperCall(&code, ctx: ctx, "__kk_map_iterator_next", 1)
         code.localSet(kL)
+        returnIfThrown(&code)
         code.localGet(1)
         code.localGet(kL)
         emitHelperCall(&code, ctx: ctx, "__kk_map_get", 2)
         code.localSet(vL)
+        returnIfThrown(&code)
         code.localGet(0)
         code.localGet(kL)
         code.localGet(vL)
         emitHelperCall(&code, ctx: ctx, "__kk_mutable_map_put", 3)
         code.op(WasmOpcode.drop)
+        returnIfThrown(&code)
         code.br(0)
         code.end()
         code.end()

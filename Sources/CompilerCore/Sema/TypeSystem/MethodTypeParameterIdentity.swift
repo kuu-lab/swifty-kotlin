@@ -86,11 +86,10 @@ func methodUpperBoundsMatch(
     guard !sourceParameters.isEmpty else { return true }
     let instanceOwner = instanceOwner ?? targetOwner
     let sourceBounds = methodTypeParameterBounds(source, types: types).map { bounds in
-        bounds.map { bound in
-            let specialized = specializeMethodOwnerType(bound, owner: sourceOwner, instanceOwner: instanceOwner, types: types)
-            return alphaAlignedMethodType(specialized, sourceParameters: sourceParameters,
-                                          targetParameters: targetParameters, types: types)
-        }
+        alignedMethodParameterTypes(
+            bounds, sourceParameters: sourceParameters, targetParameters: targetParameters,
+            sourceOwner: sourceOwner, instanceOwner: instanceOwner, types: types
+        )
     }
     let targetBounds = methodTypeParameterBounds(target, types: types).map { bounds in
         bounds.map { specializeMethodOwnerType($0, owner: targetOwner, instanceOwner: instanceOwner, types: types) }
@@ -135,7 +134,21 @@ func alignedMethodParameterTypes(
 ) -> [TypeID] {
     let sourceParameters = Array(source.typeParameterSymbols.dropFirst(source.classTypeParameterCount))
     let targetParameters = Array(target.typeParameterSymbols.dropFirst(target.classTypeParameterCount))
-    return (parameterTypes ?? source.parameterTypes).map {
+    return alignedMethodParameterTypes(
+        parameterTypes ?? source.parameterTypes, sourceParameters: sourceParameters, targetParameters: targetParameters,
+        sourceOwner: sourceOwner, instanceOwner: instanceOwner, types: types
+    )
+}
+
+private func alignedMethodParameterTypes(
+    _ parameterTypes: [TypeID],
+    sourceParameters: [SymbolID],
+    targetParameters: [SymbolID],
+    sourceOwner: SymbolID?,
+    instanceOwner: SymbolID,
+    types: TypeSystem
+) -> [TypeID] {
+    parameterTypes.map {
         let specialized = specializeMethodOwnerType($0, owner: sourceOwner, instanceOwner: instanceOwner, types: types)
         return alphaAlignedMethodType(specialized, sourceParameters: sourceParameters,
                                       targetParameters: targetParameters, types: types)

@@ -81,14 +81,15 @@ struct JavaThreadLocalTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try """
-        { "formatVersion": 1, "moduleName": "UserThreadLocal", "metadata": "metadata.bin" }
+        { "formatVersion": 2, "moduleName": "UserThreadLocal", "metadata": "metadata.bin" }
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try """
-        symbols=3
-        class _ fq=java.lang.ThreadLocal schema=v1
-        function _ fq=java.lang.ThreadLocal.get schema=v1 arity=0 sig=F0<Q<T0>>
-        function _ fq=java.lang.ThreadLocal.initialValue schema=v1 arity=0 sig=F0<Q<T0>>
-        """.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "java.lang.ThreadLocal"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "java.lang.ThreadLocal.get", typeSignature: "F0<Q<T0>>"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "java.lang.ThreadLocal.initialValue", typeSignature: "F0<Q<T0>>"),
+        ]
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: directory.appendingPathComponent("metadata.bin"), options: .atomic)
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
                 inputs: [path], searchPaths: [directory.path],

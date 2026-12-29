@@ -91,10 +91,10 @@ public class LineNumberReader(private val `in`: Reader) : Reader() {
         checkOpen()
         if (!marked) throw IOException("Stream not marked")
         pushback.clear()
-        var i = markBuffer.size - 1
-        while (i >= 0) {
-            pushback.add(0, markBuffer[i])
-            i -= 1
+        var i = 0
+        while (i < markBuffer.size) {
+            pushback.add(markBuffer[i])
+            i += 1
         }
         lineNumber = markLine
         lastWasCR = false

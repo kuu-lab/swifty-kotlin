@@ -371,6 +371,8 @@ struct AnyOperandContainsTests {
                       let binding = sema.bindings.callBinding(for: id),
                       let signature = sema.symbols.functionSignature(for: binding.chosenCallee)
                 else { return nil }
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: id) == sema.types.booleanType)
                 return (range, signature.parameterTypes[0])
             default:
                 return nil

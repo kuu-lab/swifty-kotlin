@@ -189,25 +189,30 @@ struct NativeEmitter {
         ]
         var topLevelStringCallableRefThunkSymbols: Set<SymbolID> = []
         var needsTopLevelNameRescan = false
-        let lambdaSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .function(function) = declaration else { return nil }
-            let name = interner.resolve(function.name)
-            // Nonempty names are immutable. If an ID is unresolved (or empty),
-            // retain the original later scan rather than snapshotting emptiness.
-            if name.isEmpty {
-                needsTopLevelNameRescan = true
-            } else if name.hasPrefix("kk_top_level_string_callable_ref_") {
-                topLevelStringCallableRefThunkSymbols.insert(function.symbol)
+        var lambdaSymbols: Set<SymbolID> = []
+        var globalSymbols: Set<SymbolID> = []
+        for declaration in module.arena.declarations {
+            switch declaration {
+            case let .function(function):
+                let name = interner.resolve(function.name)
+                // Nonempty names are immutable. If an ID is unresolved (or empty),
+                // retain the original later scan rather than snapshotting emptiness.
+                if name.isEmpty {
+                    needsTopLevelNameRescan = true
+                } else if name.hasPrefix("kk_top_level_string_callable_ref_") {
+                    topLevelStringCallableRefThunkSymbols.insert(function.symbol)
+                }
+                if name.hasPrefix("kk_lambda_")
+                    || symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
+                {
+                    lambdaSymbols.insert(function.symbol)
+                }
+            case let .global(global):
+                globalSymbols.insert(global.symbol)
+            case .nominalType:
+                break
             }
-            guard name.hasPrefix("kk_lambda_")
-                || symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
-            else { return nil }
-            return function.symbol
-        })
-        let globalSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .global(global) = declaration else { return nil }
-            return global.symbol
-        })
+        }
         if needsTopLevelNameRescan {
             topLevelStringCallableRefThunkSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
                 guard case let .function(function) = declaration,
@@ -421,10 +426,9 @@ struct NativeEmitter {
         return symbolInfo.flags.contains(.synthetic)
     }
 
-    private static func runtimeCallbackArgumentPositionsByCallee(
-        interner: StringInterner
-    ) -> [InternedString: [Int]] {
-        var positionsByCallee: [InternedString: [Int]] = [:]
+    // Retain ABI declaration order and keep interning local to each compiler context.
+    private static let runtimeCallbackArgumentPositionRows: [(name: String, positions: [Int])] = {
+        var rows: [(name: String, positions: [Int])] = []
         for spec in RuntimeABISpec.allFunctions {
             if spec.name == "kk_object_register_itable_method"
                 || spec.name == "kk_object_register_vtable_method"
@@ -462,8 +466,18 @@ struct NativeEmitter {
                 abiIndex += 1
             }
             if !positions.isEmpty {
-                positionsByCallee[interner.intern(spec.name)] = positions
+                rows.append((spec.name, positions))
             }
+        }
+        return rows
+    }()
+
+    private static func runtimeCallbackArgumentPositionsByCallee(
+        interner: StringInterner
+    ) -> [InternedString: [Int]] {
+        var positionsByCallee: [InternedString: [Int]] = [:]
+        for row in runtimeCallbackArgumentPositionRows {
+            positionsByCallee[interner.intern(row.name)] = row.positions
         }
         return positionsByCallee
     }
@@ -1144,7 +1158,7 @@ struct NativeEmitter {
         )
 
         let diFiles = buildDIFiles(diBuilder: diBuilder, defaultFile: diFile)
-        let sourceLocationPlans = buildSourceLocationPlans(
+        let (debugFunctions, sourceLocationPlans) = buildSourceLocationPlans(
             internalFunctions: internalFunctions,
             debugFileIDs: Set(diFiles.keys)
         )
@@ -1155,7 +1169,7 @@ struct NativeEmitter {
             diBuilder: diBuilder, diFile: diFile, diFiles: diFiles,
             sourceLocationPlans: sourceLocationPlans,
             subroutineType: subroutineType, isOptimized: isOptimized,
-            internalFunctions: internalFunctions
+            functions: debugFunctions, internalFunctions: internalFunctions
         )
 
         return DebugInfoContext(
@@ -1193,13 +1207,11 @@ struct NativeEmitter {
         sourceLocationPlans: [SymbolID: LeanNativeSourceLocationPlanner.Plan],
         subroutineType: LLVMCAPIBindings.LLVMMetadataRef?,
         isOptimized: Bool,
+        functions: [KIRFunction],
         internalFunctions: [SymbolID: LLVMFunction]
     ) -> [SymbolID: LLVMCAPIBindings.LLVMMetadataRef] {
         var subprograms: [SymbolID: LLVMCAPIBindings.LLVMMetadataRef] = [:]
-        let functions = module.arena.declarations.compactMap { decl -> (name: String, function: KIRFunction)? in
-            guard case let .function(function) = decl,
-                  internalFunctions[function.symbol] != nil
-            else { return nil }
+        let orderedFunctions = functions.map { function -> (name: String, function: KIRFunction) in
             let name = CodegenSymbolSupport.cFunctionSymbol(
                 for: function,
                 interner: interner,
@@ -1212,16 +1224,10 @@ struct NativeEmitter {
             if lhs.name != rhs.name { return lhs.name < rhs.name }
             return lhs.function.symbol.rawValue < rhs.function.symbol.rawValue
         }
-        for (functionName, function) in functions {
-            guard let llvmFunction = internalFunctions[function.symbol] else { continue }
-            let sourcePlan = sourceLocationPlans[function.symbol]
-                ?? LeanNativeSourceLocationPlanner.plan(
-                    functionRange: function.sourceRange,
-                    instructionRanges: function.instructionLocations,
-                    bodyCount: function.body.count,
-                    sourceManagerAvailable: sourceManager != nil,
-                    debugFileIDs: Set(diFiles.keys)
-                )
+        for (functionName, function) in orderedFunctions {
+            guard let llvmFunction = internalFunctions[function.symbol],
+                  let sourcePlan = sourceLocationPlans[function.symbol]
+            else { continue }
             var lineNo: UInt32 = 0
             var funcDIFile = diFile
             if sourcePlan.functionPosition == .function,
@@ -1252,7 +1258,8 @@ struct NativeEmitter {
     private func buildSourceLocationPlans(
         internalFunctions: [SymbolID: LLVMFunction],
         debugFileIDs: Set<FileID>
-    ) -> [SymbolID: LeanNativeSourceLocationPlanner.Plan] {
+    ) -> (functions: [KIRFunction], plans: [SymbolID: LeanNativeSourceLocationPlanner.Plan]) {
+        var functions: [KIRFunction] = []
         var plans: [SymbolID: LeanNativeSourceLocationPlanner.Plan] = [:]
         for declaration in module.arena.declarations {
             guard case let .function(function) = declaration,
@@ -1260,6 +1267,9 @@ struct NativeEmitter {
             else {
                 continue
             }
+            // Keep arena order for planning and subsequent name rendering, including
+            // duplicate symbols (their source-location plan is still last-wins).
+            functions.append(function)
             plans[function.symbol] = LeanNativeSourceLocationPlanner.plan(
                 functionRange: function.sourceRange,
                 instructionRanges: function.instructionLocations,
@@ -1268,7 +1278,7 @@ struct NativeEmitter {
                 debugFileIDs: debugFileIDs
             )
         }
-        return plans
+        return (functions, plans)
     }
 
     func finalizeDebugInfo(

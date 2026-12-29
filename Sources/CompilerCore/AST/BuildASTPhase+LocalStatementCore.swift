@@ -4,8 +4,6 @@ extension BuildASTPhase {
         let interner: StringInterner
         let astArena: ASTArena
         let parseExpression: (ArraySlice<Token>) -> ExprID?
-        let parseTypeReference: ([Token]) -> TypeRefID?
-        let resolveDeclarationName: (Token, StringInterner) -> InternedString?
         let diagnostics: DiagnosticEngine?
     }
 
@@ -29,16 +27,10 @@ extension BuildASTPhase {
 
     enum LocalStatementCore {
         static func parseLocalDeclaration(
-            from statementTokens: [Token],
-            context: LocalStatementCoreContext,
-            options: LocalStatementCoreOptions
-        ) -> ExprID? {
-            parseLocalDeclaration(from: statementTokens[...], context: context, options: options)
-        }
-
-        static func parseLocalDeclaration(
             from statementTokens: ArraySlice<Token>,
             context: LocalStatementCoreContext,
+            parseTypeReference: ([Token]) -> TypeRefID?,
+            resolveDeclarationName: (Token, StringInterner) -> InternedString?,
             options: LocalStatementCoreOptions
         ) -> ExprID? {
             guard !statementTokens.isEmpty else {
@@ -57,7 +49,7 @@ extension BuildASTPhase {
             var name: InternedString?
             var lookup = statementTokens.index(after: startIndex)
             while lookup < statementTokens.endIndex {
-                if let resolved = context.resolveDeclarationName(statementTokens[lookup], context.interner) {
+                if let resolved = resolveDeclarationName(statementTokens[lookup], context.interner) {
                     nameIndex = lookup
                     name = resolved
                     break
@@ -77,7 +69,7 @@ extension BuildASTPhase {
 
             var typeAnnotation: TypeRefID?
             if let annotation = plan.annotation {
-                typeAnnotation = context.parseTypeReference(Array(tail[annotation.tokens]))
+                typeAnnotation = parseTypeReference(Array(tail[annotation.tokens]))
                 if typeAnnotation == nil {
                     context.diagnostics?.error(
                         "KSWIFTK-PARSE-0020",
@@ -121,14 +113,6 @@ extension BuildASTPhase {
                 isLateinit: isLateinit,
                 range: range
             ))
-        }
-
-        static func parseLocalAssignment(
-            from statementTokens: [Token],
-            context: LocalStatementCoreContext,
-            options: LocalStatementCoreOptions
-        ) -> ExprID? {
-            parseLocalAssignment(from: statementTokens[...], context: context, options: options)
         }
 
         static func parseLocalAssignment(

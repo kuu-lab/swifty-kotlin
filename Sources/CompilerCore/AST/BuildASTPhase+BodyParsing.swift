@@ -660,9 +660,7 @@ extension BuildASTPhase {
             return closeIndex + 1
         case let .exhausted(endIndex)?:
             return endIndex
-        case .missingOpen?:
-            return startIndex
-        case nil:
+        case .missingOpen?, nil:
             return startIndex
         }
     }

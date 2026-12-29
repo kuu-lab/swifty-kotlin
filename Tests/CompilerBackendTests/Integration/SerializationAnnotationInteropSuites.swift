@@ -6,8 +6,7 @@ import Testing
 @Suite(.serialized)
 struct SerializationAnnotationAPITests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -16,8 +15,7 @@ struct SerializationAnnotationAPITests {
 
     @Test
     func sourceAPIsMatchPublishedJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("retention.kt").path
         let output = directory.appendingPathComponent("retention").path
@@ -34,8 +32,7 @@ struct SerializationAnnotationAPITests {
 
     @Test
     func libraryPreservesTypedAnnotationsAndBinaryMetadata() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))
@@ -88,8 +85,7 @@ struct SerializationAnnotationAPITests {
 
     @Test(arguments: ["WARNING", "ERROR"])
     func importedExperimentalAnnotationsConsumeTheirMarkerAtTheApplicationSite(level: String) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let producer = directory.appendingPathComponent("producer.kt").path
@@ -134,8 +130,7 @@ struct SerializationAnnotationAPITests {
 @Suite(.serialized)
 struct SerializationPropertyAnnotationTests {
     private var repository: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
+        backendIntegrationRepositoryRoot(from: #filePath)
     }
 
     private func fixture(_ suffix: String) throws -> String {
@@ -144,8 +139,7 @@ struct SerializationPropertyAnnotationTests {
 
     @Test
     func modeTypeAloneRetainsGeneratedEnumHelpers() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("mode.kt").path
         let output = directory.appendingPathComponent("mode").path
@@ -165,8 +159,7 @@ struct SerializationPropertyAnnotationTests {
 
     @Test
     func sourceAPIsMatchPublishedJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("retention.kt").path
         let output = directory.appendingPathComponent("retention").path
@@ -183,8 +176,7 @@ struct SerializationPropertyAnnotationTests {
 
     @Test
     func separateProducerPreservesActualPropertyAnnotationObjects() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
         let level = try #require(OptimizationLevel(rawValue: 0))

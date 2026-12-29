@@ -218,6 +218,59 @@ struct NativeFunctionDemandDeclarationTests {
 }
 
 @Suite
+struct NativeIteratorResultDiscardTests {
+    @Test
+    func unusedAndNilIteratorResultsDiscardButLiveAndDeadTailReadsRetainValue() throws {
+        let bindings = try #require(LLVMCAPIBindings.loadUsable())
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let next = try runtimeABICallee("iterator_next")
+        let discard = try runtimeABICallee("iterator_next_discard")
+        let callee = interner.intern(next)
+        let iterator = arena.appendTemporary(type: types.intType)
+        let unused = arena.appendTemporary(type: types.intType)
+        let live = arena.appendTemporary(type: types.intType)
+        let tailRead = arena.appendTemporary(type: types.intType)
+        let tailCopy = arena.appendTemporary(type: types.intType)
+        let caller = KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("consume"),
+            params: [], returnType: types.intType,
+            body: [
+                .constValue(result: iterator, value: .intLiteral(0)),
+                .call(callee: callee, arguments: [iterator], result: unused, canThrow: true),
+                .call(callee: callee, arguments: [iterator], result: live, canThrow: true),
+                .call(callee: callee, arguments: [iterator], result: nil, canThrow: true),
+                .call(callee: callee, arguments: [iterator], result: tailRead, canThrow: true),
+                .returnValue(live),
+                .copy(from: tailRead, to: tailCopy),
+            ], isSuspend: false, isInline: false
+        )
+        _ = arena.appendDecl(.function(caller))
+        let emitter = NativeEmitter(
+            target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
+            module: KIRModule(files: [], arena: arena), interner: interner,
+            moduleName: "IteratorDiscard", typeSystem: types
+        )
+        let partition = try emitter.emitFunctionPartitionModule(
+            functions: ArraySlice(emitter.emittableFunctionNames()), runtimeCallbackRawABISymbols: []
+        )
+        defer {
+            bindings.disposeModule(partition.module)
+            bindings.disposeContext(partition.context)
+        }
+        let ir = try #require(bindings.printModule(partition.module))
+        let callLines = ir.components(separatedBy: "\n").filter { $0.contains("call ") }
+        let routes = callLines.compactMap { line -> String? in
+            if line.contains("@\(next)(") { return next }
+            if line.contains("@\(discard)(") { return discard }
+            return nil
+        }
+        #expect(routes == [discard, next, discard, next])
+    }
+}
+
+@Suite
 struct ImportedGlobalReferenceCatalogTests {
     private func makeModule(
         base: Int32, interner: StringInterner, types: TypeSystem

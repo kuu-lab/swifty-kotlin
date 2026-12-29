@@ -290,7 +290,6 @@ extension CallLowerer {
     func makeCollectionHOFExpandedArguments(
         loweredArgID: KIRExprID,
         argExprID: ExprID,
-        adaptOnlyWhenCapturing: Bool = false,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
@@ -300,7 +299,6 @@ extension CallLowerer {
         let callableInfo = driver.ctx.callableValueInfo(for: loweredArgID)
         if let originalCallableInfo = callableInfo,
            !originalCallableInfo.hasClosureParam,
-           !adaptOnlyWhenCapturing || !originalCallableInfo.captureArguments.isEmpty,
            let adapted = makeCollectionHOFCallableAdapter(
                 callableInfo: originalCallableInfo,
                 loweredArgID: loweredArgID,
@@ -536,23 +534,7 @@ extension CallLowerer {
         let valueArity = functionType.contextReceivers.count
             + functionType.params.count
             + (functionType.receiver == nil ? 0 : 1)
-        let createCallee: InternedString
-        switch valueArity {
-        case 0:
-            createCallee = interner.intern("kk_function_create_0")
-        case 1:
-            createCallee = interner.intern("kk_function_create_1")
-        case 2:
-            createCallee = interner.intern("kk_function_create_2")
-        case 3:
-            createCallee = interner.intern("kk_function_create_3")
-        case 4:
-            createCallee = interner.intern("kk_function_create_4")
-        case 5:
-            createCallee = interner.intern("kk_function_create_5")
-        case 6:
-            createCallee = interner.intern("kk_function_create_6")
-        default:
+        guard let createCallee = functionValueCreationCallee(arity: valueArity, interner: interner) else {
             return loweredArgID
         }
 
@@ -1016,20 +998,15 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> (fnPtr: KIRExprID, closureRaw: KIRExprID) {
-        var fnPtr = loweredArgID
-        var callableInfo = driver.ctx.callableValueInfo(for: loweredArgID)
-        if callableInfo == nil {
+        guard var callableInfo = driver.ctx.callableValueInfo(for: loweredArgID) else {
             return makeForwardedFunctionCallback(
                 functionValue: loweredArgID, valueParameterCount: valueParameterCount,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
         }
-        if let callableInfo {
-            fnPtr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
-            instructions.append(.constValue(result: fnPtr, value: .symbolRef(callableInfo.symbol)))
-        }
-        if let originalCallableInfo = callableInfo,
-           let nextFunctionType = sema.bindings.exprTypes[argExprID],
+        var fnPtr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
+        instructions.append(.constValue(result: fnPtr, value: .symbolRef(callableInfo.symbol)))
+        if let nextFunctionType = sema.bindings.exprTypes[argExprID],
            case let .functionType(nextFT) = sema.types.kind(of: nextFunctionType),
            let boxCallee = BoxingCalleeTable(interner: interner).boxCallee(
                for: resolveValueClassKind(
@@ -1041,7 +1018,7 @@ extension CallLowerer {
            )
         {
             let adapterInfo = makeGenerateSequenceBoxingAdapter(
-                callableInfo: originalCallableInfo,
+                callableInfo: callableInfo,
                 valueParamTypes: nextFT.params,
                 returnType: nextFT.returnType,
                 boxCallee: boxCallee,

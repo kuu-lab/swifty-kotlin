@@ -79,22 +79,61 @@ extension DataFlowSemaPhase {
                 to: restrictsSuspensionSymbol,
                 symbols: symbols
             )
-            registerSyntheticConstructorStubs(
-                [SyntheticConstructorStubSpec()],
-                ownerType: .classType(
-                    fqName: ["kotlin", "coroutines", "RestrictsSuspension"],
-                    args: [],
-                    nullability: .nonNull
-                ),
-                context: SyntheticStubRegistrationContext(
-                    ownerFQName: restrictsSuspensionFQName,
-                    parentSymbol: restrictsSuspensionSymbol
-                ),
+            registerRestrictsSuspensionConstructor(
+                ownerFQName: restrictsSuspensionFQName,
+                parentSymbol: restrictsSuspensionSymbol,
                 symbols: symbols,
                 types: types,
                 interner: interner
             )
         }
+    }
+
+    // The bootstrap annotation is the only non-external constructor registered here.
+    private func registerRestrictsSuspensionConstructor(
+        ownerFQName: [InternedString],
+        parentSymbol: SymbolID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        guard let owner = symbols.lookup(fqName: ownerFQName) else { return }
+        let ownerType = types.make(.classType(ClassType(
+            classSymbol: owner, args: [], nullability: .nonNull
+        )))
+        let constructorName = interner.intern("<init>")
+        let constructorFQName = ownerFQName + [constructorName]
+        if symbols.deferWorkUntilImportedMemberMaterializes(at: constructorFQName, work: { [self] in
+            registerRestrictsSuspensionConstructor(
+                ownerFQName: ownerFQName, parentSymbol: parentSymbol,
+                symbols: symbols, types: types, interner: interner
+            )
+        }) {
+            return
+        }
+        if symbols.lookupAll(fqName: constructorFQName).contains(where: { symbolID in
+            guard symbols.symbol(symbolID)?.kind == .constructor,
+                  let signature = symbols.functionSignature(for: symbolID)
+            else { return false }
+            return signature.parameterTypes.isEmpty && signature.returnType == ownerType
+        }) {
+            return
+        }
+        let constructorSymbol = symbols.define(
+            kind: .constructor,
+            name: constructorName,
+            fqName: constructorFQName,
+            declSite: nil,
+            visibility: .public,
+            flags: [.synthetic]
+        )
+        if parentSymbol != .invalid {
+            symbols.setParentSymbol(parentSymbol, for: constructorSymbol)
+        }
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [], returnType: ownerType),
+            for: constructorSymbol
+        )
     }
 
     func registerChannelAndFlowPackages(context: inout SyntheticCoroutineRegistryContext) {

@@ -6,6 +6,32 @@ import Testing
 struct ParserFileStructureTests {}
 
 extension ParserFileStructureTests {
+    @Test(arguments: [
+        ("package p", true),
+        ("package a.b.c\nfun f() = 0", true),
+        ("package suspend", true),
+        ("package p.suspend", true),
+        ("package where", true),
+        ("package `when`.`space name`", true),
+        ("package p; import q.Name; fun f() = 0", true),
+        ("package p\nimport q.*\nfun f() = 0", true),
+        ("package p<T>\nfun f() = 0", false),
+        ("package p & Any", false),
+        ("package (Int) -> Unit", false),
+        ("package (p)", false),
+        ("package p.(Int) -> Unit", false),
+        ("package p.", false),
+        ("package p..q", false),
+        ("package p as alias", false),
+        ("package", false),
+    ])
+    func validatesJVMPackageDottedNames(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
+    }
+
     @Test
     func fileLoopKeepsEnumAndCompanionAsDeclarations() throws {
         let lexed = lex("enum class E { A; companion object {} }")
@@ -43,6 +69,8 @@ extension ParserFileStructureTests {
     @Test(arguments: [
         ("", [Int]()),
         ("// comment\n", []),
+        (" \t\r\n", []),
+        ("// 日本語😀\n", []),
         ("import p.A", [1]),
         ("import p.A\nimport p.B", [2]),
         ("import p.A\npackage p", [1]),
@@ -63,6 +91,14 @@ extension ParserFileStructureTests {
             #expect(parser.stream.index == lexed.tokens.count - 1)
             #expect(parser.stream.peek().kind == .eof)
             #expect(!parsed.arena.tokens.contains { $0.kind == .eof })
+            if groupSizes.isEmpty {
+                #expect(lexed.tokens.count == 1)
+                let location = SourceLocation(
+                    file: tokens.isEmpty ? .invalid : FileID(rawValue: 0),
+                    offset: tokens.isEmpty ? 0 : source.utf8.count
+                )
+                #expect(parsed.arena.node(parsed.root).range == SourceRange(start: location, end: location))
+            }
             #expect(diagnostics.diagnostics.isEmpty)
         }
     }

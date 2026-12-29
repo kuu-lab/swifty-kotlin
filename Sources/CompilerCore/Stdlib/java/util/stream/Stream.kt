@@ -44,7 +44,7 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
         Stream(consume().map { mapper.apply(it) })
 
     public fun <R> flatMap(mapper: Function<T, Stream<R>>): Stream<R> =
-        Stream(consume().flatMap { mapper.apply(it).values })
+        Stream(consume().flatMap { mapper.apply(it).consume() })
 
     public fun distinct(): Stream<T> = Stream(consume().distinct())
 
@@ -71,20 +71,14 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
 
     public fun count(): Long = consume().streamCount()
 
-    public fun anyMatch(predicate: Predicate<T>): Boolean {
-        for (value in consume()) if (predicate.test(value)) return true
-        return false
-    }
+    public fun anyMatch(predicate: Predicate<T>): Boolean =
+        consume().any { predicate.test(it) }
 
-    public fun allMatch(predicate: Predicate<T>): Boolean {
-        for (value in consume()) if (!predicate.test(value)) return false
-        return true
-    }
+    public fun allMatch(predicate: Predicate<T>): Boolean =
+        consume().all { predicate.test(it) }
 
-    public fun noneMatch(predicate: Predicate<T>): Boolean {
-        for (value in consume()) if (predicate.test(value)) return false
-        return true
-    }
+    public fun noneMatch(predicate: Predicate<T>): Boolean =
+        consume().none { predicate.test(it) }
 
     public fun toList(): List<T> = consume().toMutableList()
 
@@ -92,11 +86,8 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
 
     public fun collect(collector: ListCollector): List<T> = consume().toMutableList()
 
-    public fun reduce(identity: T, accumulator: java.util.function.BinaryOperator<T>): T {
-        var result = identity
-        for (value in consume()) result = accumulator.apply(result, value)
-        return result
-    }
+    public fun reduce(identity: T, accumulator: java.util.function.BinaryOperator<T>): T =
+        consume().fold(identity) { result, value -> accumulator.apply(result, value) }
 
     public fun reduce(accumulator: java.util.function.BinaryOperator<T>): Optional<T> {
         val iterator = consume().iterator()
@@ -167,13 +158,14 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
             Stream(streamSequence {
                 object : Iterator<T> {
                     var current = seed
+                    var first = true
 
                     override fun hasNext(): Boolean = true
 
                     override fun next(): T {
-                        val value = current
-                        current = next.apply(value)
-                        return value
+                        if (first) first = false
+                        else current = next.apply(current)
+                        return current
                     }
                 }
             })
@@ -212,7 +204,7 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
             if (value == null) empty() else of(value)
 
         public fun <T> concat(first: Stream<T>, second: Stream<T>): Stream<T> =
-            Stream(first.values + second.values)
+            Stream(first.consume() + second.consume())
 
         public fun <T> generate(supplier: Supplier<T>): Stream<T> =
             Stream(streamSequence {

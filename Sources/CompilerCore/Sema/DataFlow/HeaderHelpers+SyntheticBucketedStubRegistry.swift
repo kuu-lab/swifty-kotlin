@@ -8,9 +8,7 @@ private struct SyntheticStubRegistryEntry {
 struct SyntheticDelegateStubRegistryContext {
     let kotlinPkg: [InternedString]
     let bundledIndex: BundledDeclarationIndex
-    let importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)?
     let nativeSourceIndex: BundledDeclarationIndex
-    let skipStats: SyntheticStubSkipStatsCollector
     let projectsCoroutineContextIsActive: Bool
     let isJVMTarget: Bool
 }
@@ -45,8 +43,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 types: types,
                 interner: interner,
                 bundledIndex: context.bundledIndex,
-                importedStdlibTopLevelFunctionExtension: context.importedStdlibTopLevelFunctionExtension,
-                skipStats: context.skipStats,
                 isJVMTarget: context.isJVMTarget
             )
         },
@@ -95,9 +91,9 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
             phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "InstantRuntimeBridges") { phase, symbols, types, interner, context in
+        SyntheticDelegateStubRegistryEntry(name: "InstantRuntimeBridges") { phase, symbols, types, interner, _ in
             phase.registerSyntheticInstantStubs(
-                symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
+                symbols: symbols, types: types, interner: interner
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "ExperimentalTimeAnchors") { phase, symbols, types, interner, context in

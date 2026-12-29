@@ -29,6 +29,15 @@ extension StdlibArtifactRegressionTests {
             val bits = java.util.BitSet().apply { set(1) }
             println(bits.get(1))
             println(bits.cardinality())
+            println(java.util.BitSet().toString())
+            println(bits.toString())
+            bits.set(63)
+            bits.set(64)
+            bits.set(129)
+            println(bits.toString())
+            bits.clear(1)
+            bits.clear(64)
+            println(bits.toString())
 
             val values = java.util.HashSet<Int>()
             values.add(7)
@@ -65,6 +74,10 @@ extension StdlibArtifactRegressionTests {
                 5
                 true
                 1
+                {}
+                {1}
+                {1, 63, 64, 129}
+                {63, 129}
                 true
                 1
                 6

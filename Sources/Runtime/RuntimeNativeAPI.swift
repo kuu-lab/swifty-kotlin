@@ -27,9 +27,14 @@ func runtimeCurrentStackTraceAddresses() -> [Int] {
 final class RuntimeCPointerBox: @unchecked Sendable {
     let address: UInt
     let pointeeTypeID: Int64
-    init(address: UInt, pointeeTypeID: Int64 = 0) {
+    let owner: AnyObject?
+    let allocation: RuntimeCInteropAllocation?
+
+    init(address: UInt, pointeeTypeID: Int64 = 0, owner: AnyObject? = nil, allocation: RuntimeCInteropAllocation? = nil) {
         self.address = address
         self.pointeeTypeID = pointeeTypeID
+        self.owner = owner
+        self.allocation = allocation
     }
 }
 
@@ -82,15 +87,18 @@ public func kk_cpointer_toKStringFromUtf32(_ handle: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
     guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
     guard box.address != 0, let utf32 = UnsafePointer<Int32>(bitPattern: box.address) else { return 0 }
-    var result = ""
-    var index = 0
-    while utf32[index] != 0 {
-        let codePoint = UInt32(bitPattern: utf32[index])
-        if let scalar = Unicode.Scalar(codePoint) {
-            result.unicodeScalars.append(scalar)
+    guard let result = withLiveCInteropAllocation(box.allocation, {
+        var result = ""
+        var index = 0
+        while utf32[index] != 0 {
+            let codePoint = UInt32(bitPattern: utf32[index])
+            if let scalar = Unicode.Scalar(codePoint) {
+                result.unicodeScalars.append(scalar)
+            }
+            index += 1
         }
-        index += 1
-    }
+        return result
+    }) else { return 0 }
     return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(result))
 }
 
@@ -99,12 +107,15 @@ public func kk_cpointer_toKStringFromUtf16(_ handle: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else { return 0 }
     guard let box = tryCast(ptr, to: RuntimeCPointerBox.self) else { return 0 }
     guard box.address != 0, let utf16 = UnsafePointer<UInt16>(bitPattern: box.address) else { return 0 }
-    var units: [UInt16] = []
-    var index = 0
-    while utf16[index] != 0 {
-        units.append(utf16[index])
-        index += 1
-    }
+    guard let units = withLiveCInteropAllocation(box.allocation, {
+        var units: [UInt16] = []
+        var index = 0
+        while utf16[index] != 0 {
+            units.append(utf16[index])
+            index += 1
+        }
+        return units
+    }) else { return 0 }
     return registerRuntimeObject(RuntimeStringBox(runtimeKotlinStringFromUTF16CodeUnits(units)))
 }
 

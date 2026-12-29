@@ -4,7 +4,7 @@ import kotlin.comparisons.naturalOrder
 import kotlin.comparisons.reverseOrder
 import kotlin.internal.mergeSortWith
 
-fun <T> Set<T>.filter(predicate: (T) -> Boolean): List<T> {
+inline fun <T> Set<T>.filter(predicate: (T) -> Boolean): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {
         if (predicate(element)) result.add(element)
@@ -20,7 +20,7 @@ inline fun <T, R> Set<T>.map(transform: (T) -> R): List<R> {
     return result
 }
 
-fun <T, R> Set<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
+inline fun <T, R> Set<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
         for (subElement in transform(element)) {
@@ -92,7 +92,7 @@ public inline fun <T, R> Set<T>.foldIndexed(initial: R, operation: (Int, R, T) -
     return accumulator
 }
 
-public fun <T> Set<T>.filterNot(predicate: (T) -> Boolean): List<T> {
+public inline fun <T> Set<T>.filterNot(predicate: (T) -> Boolean): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {
         if (!predicate(element)) result.add(element)
@@ -100,7 +100,7 @@ public fun <T> Set<T>.filterNot(predicate: (T) -> Boolean): List<T> {
     return result
 }
 
-public fun <T, R : Any> Set<T>.mapNotNull(transform: (T) -> R?): List<R> {
+public inline fun <T, R : Any> Set<T>.mapNotNull(transform: (T) -> R?): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
         val transformed = transform(element)
@@ -132,15 +132,11 @@ public fun <T> Set<T>.lastOrNull(): T? {
 }
 
 public fun <T> Set<T>.singleOrNull(): T? {
-    var result: T? = null
-    var count = 0
-    for (element in this) {
-        result = element
-        count += 1
-        if (count > 1) return null
-    }
-    if (count == 1) return result
-    return null
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    val single = iterator.next()
+    if (iterator.hasNext()) return null
+    return single
 }
 
 public fun <@kotlin.internal.OnlyInputTypes T> Set<T>.containsAll(elements: Collection<out T>): Boolean {
@@ -250,9 +246,10 @@ public operator fun <T> Set<T>.plus(elements: Array<out T>): Set<T> {
 public inline fun <T> Set<T>.plusElement(element: T): Set<T> = plus(element)
 
 public infix fun <T> Set<T>.intersect(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (other.contains(element)) result.add(element)
+        if (membership.contains(element)) result.add(element)
     }
     return result
 }
@@ -269,9 +266,10 @@ public infix fun <T> Set<T>.union(other: Iterable<T>): Set<T> {
 }
 
 public infix fun <T> Set<T>.subtract(other: Iterable<T>): Set<T> {
+    val membership = if (other is Collection<*>) other as Collection<T> else other.toList()
     val result = mutableSetOf<T>()
     for (element in this) {
-        if (!other.contains(element)) result.add(element)
+        if (!membership.contains(element)) result.add(element)
     }
     return result
 }
@@ -289,6 +287,9 @@ public fun <T : Comparable<T>> Set<T>.sortedDescending(): List<T> {
 }
 
 public fun <T> Set<T>.toSet(): Set<T> {
+    val count = size
+    if (count == 0) return emptySet()
+    if (count == 1) return setOf(iterator().next())
     val result = mutableSetOf<T>()
     for (element in this) {
         result.add(element)

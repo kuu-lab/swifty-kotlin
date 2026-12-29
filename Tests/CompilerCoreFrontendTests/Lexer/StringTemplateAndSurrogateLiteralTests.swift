@@ -20,8 +20,8 @@ struct MultiDollarStringLexerTests {
             #expect(result.literalDollars == literal)
             #expect(result.consumedLength == consumed)
         }
-        #expect(LeanParser.multiDollarInterpolation(requiredWidth: -1, consecutiveDollars: 4, followingByteKind: 0) == nil)
-        #expect(LeanParser.multiDollarInterpolation(requiredWidth: 2, consecutiveDollars: -1, followingByteKind: 0) == nil)
+        #expect([(-1, 4), (2, -1), (1, Int.max)].allSatisfy { LeanParser.multiDollarInterpolation(requiredWidth: $0.0, consecutiveDollars: $0.1, followingByteKind: 0) == nil })
+        #expect(LeanParser.multiDollarInterpolation(requiredWidth: 1, consecutiveDollars: Int.max - 1, followingByteKind: 0)?.consumedLength == Int.max)
     }
 
     @Test
@@ -191,17 +191,21 @@ extension MultiDollarStringLexerTests {
     @Test(arguments: [false, true])
     func unterminatedMultiDollarStringsKeepTheirDiagnostic(raw: Bool) {
         let quote: TokenKind = raw ? .multiDollarRawStringQuote(dollarCount: 2) : .multiDollarStringQuote(dollarCount: 2)
-        let body = "$name"
-        let source = raw ? "$$\"\"\"\(body)" : "$$\"\(body)"
-        let result = lex(source)
+        let bodies = raw ? ["$name", "x", "xy", "é", "😀", "abc\"", "abc\"\""] : ["$name"]
+        for body in bodies {
+            let source = raw ? "$$\"\"\"\(body)" : "$$\"\(body)"
+            let result = lex(source)
 
-        #expect(result.tokens.first?.kind == quote)
-        #expect(result.tokens.last?.kind == .eof)
-        #expect(result.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
-        #expect(result.diagnostics.diagnostics.first?.message ==
-            (raw ? "Unterminated raw string literal." : "Unterminated string literal."))
-        #expect(result.diagnostics.diagnostics.first?.primaryRange?.start.offset == 0)
-        #expect(result.diagnostics.diagnostics.first?.primaryRange?.end.offset == source.utf8.count)
+            #expect(result.tokens.map(\.kind) == [quote, .stringSegment(result.interner.intern(body)), .eof])
+            #expect(result.tokens.dropFirst().first?.range.start.offset == (raw ? 5 : 3))
+            #expect(result.tokens.dropFirst().first?.range.end.offset == source.utf8.count)
+            #expect(result.tokens.last?.range.start.offset == source.utf8.count)
+            #expect(result.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
+            #expect(result.diagnostics.diagnostics.first?.message ==
+                (raw ? "Unterminated raw string literal." : "Unterminated string literal."))
+            #expect(result.diagnostics.diagnostics.first?.primaryRange?.start.offset == 0)
+            #expect(result.diagnostics.diagnostics.first?.primaryRange?.end.offset == source.utf8.count)
+        }
     }
 }
 
@@ -300,6 +304,21 @@ struct TemplateQuotedLiteralLeanTests {
         #expect(result.closeRange == lexer.makeRange(start: end, end: end))
         #expect(lexer.offset == end)
         checkDepthDiagnostic(lexer, start: opening.utf8.count)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func regularStringFinalEscapeDoesNotReplay(multiDollar: Bool, closed: Bool) {
+        let opener = multiDollar ? "$$\"" : "\""
+        let body = closed ? "é\\n" : "é\\"
+        let source = opener + body + (closed ? "\"" : "")
+        let lexer = makeRecoveryLexer(source, start: 0)
+        let quote: TokenKind = multiDollar ? .multiDollarStringQuote(dollarCount: 2) : .stringQuote
+        let tokens = lexer.lexAll()
+        #expect(tokens.map(\.kind) == [quote, .stringSegment(lexer.interner.intern(body))] + (closed ? [quote, .eof] : [.eof]))
+        #expect(tokens.dropFirst().first?.range == lexer.makeRange(start: opener.utf8.count, end: opener.utf8.count + body.utf8.count))
+        #expect(lexer.offset == source.utf8.count)
+        #expect(lexer.diagnostics.diagnostics.map(\.code) == (closed ? [] : ["KSWIFTK-LEX-0002", "KSWIFTK-LEX-0002"]))
+        #expect(lexer.diagnostics.diagnostics.map(\.primaryRange) == (closed ? [] : [lexer.makeRange(start: source.utf8.count - 1, end: source.utf8.count), lexer.makeRange(start: 0, end: source.utf8.count)]))
     }
 
     private func makeRecoveryLexer(_ source: String, start: Int) -> KotlinLexer {

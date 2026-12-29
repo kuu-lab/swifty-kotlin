@@ -7,6 +7,45 @@ import Testing
 @Suite
 struct SourceManagerTests {
     @Test
+    func jvmDeclarationProvenanceFollowsFileIdentityAndSnapshot() {
+        let manager = SourceManager()
+        let contracts: [(JVMSourceProvenance, Bool, Bool)] = [
+            (.importedClassfile, true, true), (.importedProjection, true, true),
+            (.pluginGenerated, true, true), (.jdkPlatform, false, true),
+            (.jdkStreamPlatform, false, false),
+        ]
+        for (offset, contract) in contracts.enumerated() {
+            let path = "RenamedContract\(offset).kt"
+            let id = manager.addFile(path: path, contents: Data("contract".utf8),
+                                     origin: .residualStdlib, jvmProvenance: contract.0)
+            let snapshot = manager.makeSnapshotCopy()
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("contract".utf8),
+                                                       provenance: contract.0) == id)
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("different".utf8),
+                                                       provenance: contract.0) == nil)
+            #expect(manager.origin(of: id) == .residualStdlib)
+            #expect(manager.jvmProvenance(of: id)?.usesImportedDeclarationRules == contract.1)
+            #expect(manager.jvmProvenance(of: id)?.exposesStaticCompanionImports == contract.2)
+            #expect(manager.addFile(path: path, contents: Data("contract".utf8)) == id)
+            #expect(manager.jvmProvenance(of: id) == contract.0)
+            #expect(manager.addFile(path: path, contents: Data("replacement".utf8)) == id)
+            #expect(manager.jvmProvenance(of: id) == nil)
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("replacement".utf8),
+                                                       provenance: contract.0) == nil)
+            #expect(manager.addGeneratedJVMDeclaration(path: path, contents: Data("different".utf8),
+                                                       provenance: contract.0) == nil)
+            #expect(manager.contents(of: id) == Data("replacement".utf8))
+            #expect(snapshot.jvmProvenance(of: id) == contract.0)
+        }
+        let lookalike = manager.addFile(path: "<kswiftk-jvm-import>/user.kt", contents: Data())
+        let residual = manager.addFile(path: "<kswiftk-jvm>/platform/lookalike.kt", contents: Data(),
+                                        origin: .residualStdlib)
+        #expect(manager.jvmProvenance(of: lookalike) == nil)
+        #expect(manager.jvmProvenance(of: residual) == nil)
+        #expect(manager.jvmProvenance(of: FileID(rawValue: 1_000)) == nil)
+    }
+
+    @Test
     func testAddFileAndLookupByIDAndEnumeration() {
         let manager = SourceManager()
         let id = manager.addFile(path: "in-memory.kt", contents: Data("line1\nline2".utf8))
@@ -142,6 +181,37 @@ struct SourceManagerTests {
     }
 
     @Test
+    func testLSPByteOffsetsRetainOriginalMalformedUTF8Coordinates() {
+        let manager = SourceManager()
+        let payload: [UInt8] = [0xFF, 0xF0, 0x9F, 0x98, 0x80, 0x61, 0x0D, 0x0A, 0xE2, 0x82]
+        let padded = Data([0x78] + payload + [0x79])
+        for (index, data) in [Data(payload), padded[1 ..< padded.count - 1]].enumerated() {
+            #expect(data.startIndex == index)
+            let id = manager.addFile(path: "malformed\(index).kt", contents: data)
+            // Replacement of one byte, both UTF-16 halves of an emoji, ASCII, then CRLF.
+            for (character, offset) in [(Int.min, 0), (0, 0), (1, 1), (2, 5), (3, 5), (4, 6), (Int.max, 6)] {
+                #expect(manager.offset(ofLine: 0, utf16Character: character, in: id) == offset)
+            }
+            // One replacement for the truncated two-byte maximal subpart at EOF.
+            #expect(manager.offset(ofLine: 1, utf16Character: 0, in: id) == 8)
+            #expect(manager.offset(ofLine: 1, utf16Character: 1, in: id) == 10)
+            #expect(manager.offset(ofLine: 1, utf16Character: Int.max, in: id) == 10)
+            #expect(manager.offset(ofLine: Int.max, utf16Character: 1, in: id) == 10)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 1)).character == 1)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 6)).character == 4)
+            #expect(manager.lspPosition(of: SourceLocation(file: id, offset: 10)).character == 1)
+        }
+        let singleByte = manager.addFile(path: "single-byte.kt", contents: Data([0xFF]))
+        #expect(manager.offset(ofLine: 0, utf16Character: 1, in: singleByte) == 1)
+        // A three-byte invalid maximal subpart and a real U+FFFD both keep their byte width.
+        for (index, bytes) in [[UInt8(0xF0), 0x90, 0x80], [0xEF, 0xBF, 0xBD]].enumerated() {
+            let id = manager.addFile(path: "same-width\(index).kt", contents: Data(bytes))
+            #expect(manager.offset(ofLine: 0, utf16Character: 1, in: id) == 3)
+            #expect(manager.offset(ofLine: 0, utf16Character: Int.max, in: id) == 3)
+        }
+    }
+
+    @Test
     func testLineColumnReturnsDefaultForEmptyFile() {
         let manager = SourceManager()
         let id = manager.addFile(path: "empty.kt", contents: Data())
@@ -176,6 +246,27 @@ struct SourceManagerTests {
 
         let sliceC = manager.slice(makeRange(file: id, start: 2, end: 99))
         #expect(String(sliceC) == "cdef")
+    }
+
+    @Test
+    func testSliceRejectsMixedFileEndpointsAndRetainsOriginalByteOffsets() {
+        let manager = SourceManager()
+        let data = Data("p😀éq".utf8).dropFirst()
+        let first = manager.addFile(path: "first-slice.kt", contents: data)
+        let second = manager.addFile(path: "second-slice.kt", contents: Data("uvwxyz".utf8))
+        func range(_ startFile: FileID, _ start: Int, _ endFile: FileID, _ end: Int) -> SourceRange {
+            SourceRange(start: SourceLocation(file: startFile, offset: start),
+                        end: SourceLocation(file: endFile, offset: end))
+        }
+
+        #expect(manager.slice(range(first, 0, first, 6)) == "😀é")
+        #expect(manager.slice(range(first, -1, first, 99)) == "😀éq")
+        #expect(manager.slice(range(second, 1, second, 3)) == "vw")
+        #expect(manager.slice(range(first, 0, second, 6)).isEmpty)
+        #expect(manager.slice(range(second, 1, first, 3)).isEmpty)
+        #expect(manager.slice(range(first, 0, .invalid, 4)).isEmpty)
+        #expect(manager.slice(range(.invalid, 0, first, 4)).isEmpty)
+        #expect(manager.contents(of: first) == data)
     }
 
     // MARK: - Additional Coverage
@@ -235,6 +326,7 @@ struct SourceManagerTests {
         let manager = SourceManager()
         let id = manager.addFile(path: "user.kt", contents: Data("fun main() {}".utf8))
         #expect(manager.origin(of: id) == .user)
+        #expect(manager.jvmProvenance(of: id) == nil)
     }
 
     @Test

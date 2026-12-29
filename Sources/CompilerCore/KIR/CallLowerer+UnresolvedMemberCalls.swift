@@ -557,11 +557,12 @@ extension CallLowerer {
         {
             return interner.intern(runtimeLinkName)
         }
-        if let collectionKind = MemberRuntimeDispatch.collectionReceiverKind(
+        let collectionKind = MemberRuntimeDispatch.collectionReceiverKind(
             receiverType: receiverType,
             sema: sema,
             interner: interner
-        ) {
+        )
+        if let collectionKind {
             switch collectionKind {
             case .set, .collection, .iterable:
                 switch memberName {
@@ -574,7 +575,7 @@ extension CallLowerer {
                 break
             }
         }
-        if let collectionKind = MemberRuntimeDispatch.collectionReceiverKind(
+        if let collectionKind = collectionKind ?? MemberRuntimeDispatch.collectionReceiverKind(
             receiverType: receiverType,
             sema: sema,
             interner: interner

@@ -509,7 +509,38 @@ extension ExprLowerer {
                         interner: interner,
                         instructions: &instructions
                     )
-                    driver.ctx.setLocalDelegateStorage(effectiveDelegateID, for: symbol)
+                    // The delegate expression is evaluated at declaration time.
+                    // A mutable local's storage slot is not the retained delegate.
+                    let delegateStorageID: KIRExprID
+                    if effectiveDelegateID == initializerID,
+                       !sema.symbols.isRecordingOverloadReads,
+                       !sema.symbols.hasProvideDelegate(for: symbol),
+                       driver.callLowerer.needsEvaluationOrderFreeze(initializer, ast: ast, sema: sema),
+                       let backingSymbol = sema.bindings.identifierSymbol(for: initializer),
+                       driver.ctx.localValue(for: backingSymbol) == initializerID,
+                       let delegateType = driver.ctx.localDeclaredType(for: backingSymbol),
+                       sema.bindings.exprTypes[initializer] == delegateType,
+                       arena.exprType(initializerID) == delegateType,
+                       case let .classType(delegateClass) = sema.types.kind(of: delegateType),
+                       delegateClass.nullability == .nonNull,
+                       delegateClass.args.isEmpty,
+                       let declaration = sema.symbols.symbol(delegateClass.classSymbol),
+                       declaration.kind == .class,
+                       declaration.declSite != nil,
+                       !declaration.flags.contains(.synthetic),
+                       !declaration.flags.contains(.valueType),
+                       driver.ctx.callableValueInfo(for: initializerID) == nil,
+                       arena.callableValueInfo(for: initializerID) == nil,
+                       arena.platformNullAssertMessages[initializerID] == nil,
+                       !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(initializerID)
+                    {
+                        delegateStorageID = driver.callLowerer.freezeEvaluationOrderOperand(
+                            initializerID, arena: arena, instructions: &instructions
+                        )
+                    } else {
+                        delegateStorageID = effectiveDelegateID
+                    }
+                    driver.ctx.setLocalDelegateStorage(delegateStorageID, for: symbol)
                     let propertyType = sema.symbols.propertyType(for: symbol)
                         ?? arena.exprType(effectiveDelegateID)
                         ?? sema.types.anyType
@@ -576,23 +607,15 @@ extension ExprLowerer {
                     let requiresFreshSlotForMutableAlias = isMutable
                         && declaredTypeIsReferenceLike
                         && initializerIsBareSymbolRef
-                    if !isDelegated,
-                       declaredTypeIsReferenceLike || declaredTypeIsNullablePrimitive,
-                       (initializerType != nil && initializerType != declaredType)
-                       || requiresFreshSlotForMutableAlias
-                    {
-                        let localSlot = arena.appendTemporary(type: declaredType)
-                        instructions.append(.copy(from: initializerID, to: localSlot))
-                        driver.ctx.setLocalValue(localSlot, for: symbol)
-                        if let callableInfo = driver.ctx.callableValueInfo(for: initializerID) {
-                            driver.ctx.callableValueInfoByExprID[localSlot] = callableInfo
-                        }
-                    } else if !isDelegated, isBareVariableRead(initializer, ast: ast) {
-                        // `val a = b` must snapshot `b`'s current value. Binding the
-                        // new local directly to the initializer register would alias
-                        // the two, so a later in-place update of `b` (`b += 1`, which
-                        // copies into the same register) would retroactively change
-                        // `a` as well.
+                    let needsDeclaredSlot = (declaredTypeIsReferenceLike || declaredTypeIsNullablePrimitive)
+                        && ((initializerType != nil && initializerType != declaredType)
+                            || requiresFreshSlotForMutableAlias)
+                    // `val a = b` must snapshot `b`'s current value. Binding the
+                    // new local directly to the initializer register would alias
+                    // the two, so a later in-place update of `b` (`b += 1`, which
+                    // copies into the same register) would retroactively change
+                    // `a` as well.
+                    if !isDelegated, needsDeclaredSlot || isBareVariableRead(initializer, ast: ast) {
                         let localSlot = arena.appendTemporary(type: declaredType)
                         instructions.append(.copy(from: initializerID, to: localSlot))
                         driver.ctx.setLocalValue(localSlot, for: symbol)

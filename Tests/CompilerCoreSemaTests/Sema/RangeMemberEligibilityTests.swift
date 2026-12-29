@@ -64,8 +64,34 @@ struct RangeMemberFallbackEligibilityTests {
         #expect(ctx.errorDiagnostics.count == 4)
     }
 
+    @Test func crossTypeContainsCandidateTablesRejectMissingAndWrongAritySignatures() {
+        let fixture = makeTypeCheckFixture()
+        let types = fixture.types
+        let checker = fixture.driver.callChecker
+        let signed: [TypeID] = [types.byteType, types.longType, types.shortType]
+        let unsigned: [TypeID] = [types.ubyteType, types.ulongType, types.ushortType]
+        let other: [TypeID] = [types.intType, types.uintType, types.charType, types.stringType]
+        for (index, parameter) in (signed + unsigned + other).enumerated() {
+            let name = fixture.interner.intern("candidate\(index)")
+            let symbol = fixture.symbols.define(
+                kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public
+            )
+            #expect(!checker.isIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema))
+            #expect(!checker.isUIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema))
+            fixture.symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.booleanType), for: symbol)
+            #expect(!checker.isIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema))
+            #expect(!checker.isUIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema))
+            fixture.symbols.setFunctionSignature(FunctionSignature(parameterTypes: [parameter], returnType: types.booleanType), for: symbol)
+            #expect(checker.isIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema) == signed.contains(parameter))
+            #expect(checker.isUIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema) == unsigned.contains(parameter))
+            fixture.symbols.setFunctionSignature(FunctionSignature(parameterTypes: [parameter, parameter], returnType: types.booleanType), for: symbol)
+            #expect(!checker.isIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema))
+            #expect(!checker.isUIntRangeCrossTypeContainsCandidate(symbol, sema: fixture.sema))
+        }
+    }
+
     @Test func resolvesRangeAndProgressionCalls() throws {
-        _ = try semaContext(from: """
+        let ctx = try semaContext(from: """
         fun intRange(r: IntRange): List<List<Int>> = r.windowed(size = 2, partialWindows = true)
         fun intProgression(p: IntProgression): Int? = p.firstOrNull { it > 1 }
         fun longRange(r: LongRange, n: Int): Boolean = r.contains(n)
@@ -77,6 +103,38 @@ struct RangeMemberFallbackEligibilityTests {
         fun ulongRange(r: ULongRange, n: UInt): Boolean = r.contains(n)
         fun ulongProgression(p: ULongProgression): List<List<ULong>> = p.windowed(2, 1)
         """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let list = try #require(ctx.symbol("kotlin.collections.List"))
+        let elementTypes: [String: TypeID] = [
+            "IntRange": sema.types.intType, "UIntRange": sema.types.uintType,
+            "UIntProgression": sema.types.uintType, "ULongProgression": sema.types.ulongType,
+        ]
+        var checked = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(receiver, name, _, _, range) = ast.arena.expr(id),
+                  ctx.interner.resolve(name) == "windowed",
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { continue }
+            let receiverType = try #require(sema.bindings.exprType(for: receiver))
+            let result = try #require(sema.bindings.exprType(for: id))
+            guard case let .classType(receiverClass) = sema.types.kind(of: receiverType),
+                  let owner = sema.symbols.symbol(receiverClass.classSymbol),
+                  case let .classType(outer) = sema.types.kind(of: result),
+                  let innerType = outer.args.first?.projectionComponents.type,
+                  case let .classType(inner) = sema.types.kind(of: innerType)
+            else {
+                Issue.record("Expected a nominal range and nested List result")
+                continue
+            }
+            let element = try #require(elementTypes[ctx.interner.resolve(owner.name)])
+            #expect(outer.classSymbol == list)
+            #expect(inner.classSymbol == list)
+            #expect(inner.args.first?.projectionComponents.type == element)
+            checked += 1
+        }
+        #expect(checked == elementTypes.count)
     }
 
     @Test func unsignedRangesAndProgressionsResolveBundledOverloads() throws {

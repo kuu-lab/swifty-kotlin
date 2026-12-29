@@ -116,3 +116,50 @@ struct PrimitiveArrayToTypedArrayCompatibilityTests {
         #expect(thrown == nil)
     }
 }
+
+@Suite
+struct AtomicArrayInitializerEvaluationTests {
+    @Test
+    func bareNumericFactoriesEvaluateBeforeAllocationAndLoop() throws {
+        let ctx = try kirContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.AtomicLongArray
+            fun intInitializer(): (Int) -> Int = { it + 1 }
+            fun longInitializer(): (Int) -> Long = { 1L }
+            fun ints() = AtomicIntArray(0, intInitializer())
+            fun longs() = AtomicLongArray(3, longInitializer())
+            """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let module = try #require(ctx.kir)
+        for (function, factory, marker) in [
+            ("ints", "intInitializer", StdlibSpecialCallKind.atomicIntArrayFactory),
+            ("longs", "longInitializer", .atomicLongArrayFactory),
+        ] {
+            let call = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first {
+                sema.bindings.stdlibSpecialCallKind(for: $0) == marker
+            })
+            let arrayType = try #require(sema.bindings.exprTypes[call])
+            let factorySymbol = try #require(sema.symbols.lookupByShortName(ctx.interner.intern(factory)).first)
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            let factoryIndices = body.indices.filter {
+                if case let .call(symbol, _, _, _, _, _, _, _) = body[$0] { return symbol == factorySymbol }
+                return false
+            }
+            #expect(factoryIndices.count == 1)
+            let evaluation = try #require(factoryIndices.first)
+            let allocation = try #require(body.firstIndex {
+                guard case let .call(_, _, _, result?, _, _, _, _) = $0 else { return false }
+                return module.arena.exprType(result) == arrayType
+            })
+            let condition = try #require(body.firstIndex {
+                if case .jumpIfEqual = $0 { return true }
+                return false
+            })
+            #expect(evaluation < allocation)
+            #expect(allocation < condition)
+        }
+    }
+}

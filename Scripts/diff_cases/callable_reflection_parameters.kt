@@ -13,6 +13,10 @@ import kotlin.reflect.typeOf as reflectedType
 import kotlin.reflect.full.starProjectedType
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.full.primaryConstructor as primary
+import kotlin.reflect.full.cast
+import kotlin.reflect.full.safeCast
+import kotlin.reflect.full.cast as castFromFull
+import kotlin.reflect.full.safeCast as safeCastFromFull
 
 private inline fun foo(init: () -> String): String = init()
 
@@ -81,6 +85,8 @@ private fun caseValueClassBoundCallableReferenceInline() {
 
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
+
+fun reflectionDefaultProbe(value: Int = 7): Int = value
 
 annotation class MigratedReflectionAnno(val value: String)
 
@@ -204,6 +210,9 @@ private fun caseClassMemberDispatchReceiver() {
     println(find("add").callBy(mapOf(addParams[0] to c, addParams[1] to 1)))
     println(find("generic").call(c, 42))
     println(find("varargy").call(c, intArrayOf(1, 2, 3)))
+    val directVararg = MemberDispatchHost::varargy
+    check(directVararg.call(c, intArrayOf()) == 0)
+    check(directVararg.call(c, intArrayOf(1, 2, 3)) == 3)
     addParams.forEach { println("${it.index}:${it.name}:${it.kind}") }
     val baseWho = Base::class.members.first { it.name == "who" }
     println(baseWho.call(Derived()))
@@ -451,6 +460,8 @@ private fun caseCallByToTypedArray() {
     val populatedArray = listOf("typed").toTypedArray()
     println("empty:" + reference.callBy(mapOf(parameter to emptyArray)).size)
     println("populated:" + reference.callBy(mapOf(parameter to populatedArray)).joinToString())
+    check(reference.call(emptyArray).isEmpty())
+    check(reference.call(populatedArray).contentEquals(populatedArray))
 }
 
 class ValueHost {
@@ -530,7 +541,9 @@ open class GenericBase<T>
 class GenericChild<U : Number> : GenericBase<U>()
 
 class Enclosing() {
-    class Nested
+    class Nested {
+        class Deep
+    }
     inner class Inner
 
     fun methodOwner() {
@@ -556,6 +569,9 @@ private fun caseMigratedEnclosingReflection() {
     println(Enclosing.Nested::class.java.getEnclosingClass() == Enclosing::class.java)
     println(Enclosing.Nested::class.java.getDeclaringClass() == Enclosing::class.java)
     println(Enclosing.Inner::class.java.getEnclosingClass() == Enclosing::class.java)
+    println(Enclosing.Inner::class.java.getDeclaringClass() == Enclosing::class.java)
+    println(Enclosing.Nested.Deep::class.java.getEnclosingClass() == Enclosing.Nested::class.java)
+    println(Enclosing.Nested.Deep::class.java.getDeclaringClass() == Enclosing.Nested::class.java)
     Enclosing().methodOwner()
     Enclosing(true)
 
@@ -569,6 +585,46 @@ private fun caseMigratedEnclosingReflection() {
         println(supertypeClassifier.variance)
         println(supertypeClassifier.isReified)
         println(declaredParameter == supertypeClassifier)
+    }
+}
+
+// KUU-1975: explicit and aliased reflection casts retain T / T? and the JVM exception type.
+class CastBox(val value: Int)
+
+fun <T : Any> castAliased(klass: KClass<T>, value: Any?): T = klass.castFromFull(value)
+fun <T : Any> safeCastAliased(klass: KClass<T>, value: Any?): T? = klass.safeCastFromFull(value)
+
+fun caseKuu1975KClassFullCastImports() {
+    val text: String = String::class.cast("typed")
+    val number: Int = Int::class.castFromFull(7)
+    val optionalText: String? = String::class.safeCastFromFull("hello")
+    val optionalNumber: Int? = safeCastAliased(Int::class, 8)
+    val box: CastBox = castAliased(CastBox::class, CastBox(3))
+    println(text.length)
+    println(number + 1)
+    println(optionalText?.length)
+    println(optionalNumber?.plus(1))
+    println(box.value)
+    println(String::class.safeCast(null))
+    println(String::class.safeCastFromFull(1))
+    println(CastBox::class.safeCastFromFull("wrong"))
+    println(safeCastAliased(Int::class, null))
+
+    try {
+        Int::class.cast("wrong")
+        println("missing")
+    } catch (e: TypeCastException) {
+        println("wrong:TypeCastException")
+    } catch (e: ClassCastException) {
+        println("wrong:ClassCastException")
+    }
+    try {
+        String::class.castFromFull(null)
+        println("missing")
+    } catch (e: TypeCastException) {
+        println("null:TypeCastException")
+    } catch (e: ClassCastException) {
+        println("null:ClassCastException")
     }
 }
 
@@ -796,6 +852,8 @@ fun main() {
     caseCachedKClassModalityAndSingletons()
     println("[migrated_enclosing_reflection]")
     caseMigratedEnclosingReflection()
+    println("[kuu1975_kclass_full_cast_imports]")
+    caseKuu1975KClassFullCastImports()
     println("[migrated_classifier_cast_controls]")
     caseMigratedClassifierCastControls()
 
@@ -808,6 +866,10 @@ fun main() {
     println("[primary_constructor_cached_metadata]")
     casePrimaryConstructorCachedMetadata()
     val extension = String::decorate
+    val ordinaryDefault = ::reflectionDefaultProbe
+    check(ordinaryDefault.call(9) == 9)
+    check(ordinaryDefault.callBy(emptyMap()) == 7)
+    check(extension.call("x", ">", arrayOf("a", "b")) == ">xa, b")
     for (parameter in extension.parameters) {
         println("E:${parameter.index}:${parameter.name}:${parameter.kind}:${parameter.isOptional}:${parameter.isVararg}")
     }

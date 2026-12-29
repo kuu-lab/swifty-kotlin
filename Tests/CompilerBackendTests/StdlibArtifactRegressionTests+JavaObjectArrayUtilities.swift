@@ -9,13 +9,13 @@ extension StdlibArtifactRegressionTests {
     func testJavaObjectsCoreHelpersAcrossSourceAndFreshArtifact(useArtifact: Bool) throws {
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("java_util_objects_basic.kt", file: #filePath)
-        let expected = "true\nfalse\ntrue\nfalse\ntrue\n994\n1\n31\n51\n1\nnull\nfallback\n1\nvalue:2\n1\nrequireNonNull:null\nmissing\ntrue\nfalse\nfalse\ntrue\n0\n1\n20\n"
+        let expected = "true\nfalse\ntrue\nfalse\ntrue\n994\n1\n31\n51\n28830\n[first, last]\nhash stop\n[first, throw]\n1\nnull\nfallback\n1\nvalue:2\n1\nrequireNonNull:null\nmissing\ntrue\nfalse\nfalse\ntrue\n0\n1\n20\n"
         try withTemporaryFile(contents: source) { path in
             for level in [OptimizationLevel.O0, .O2] {
                 try assertKotlinExecutableOutput(
                     inputPath: path,
                     moduleName: "JavaObjectsCoreHelpers",
-                    expected: expected,
+                    expected: expected + "compare-same:0:0\ncompare-distinct:37:1\ncompare-null:0:1\ncompare-null-comparator:0:0\ncompare-distinct-null\ncompare-same-throw:0\ncompare-throw:compare-called\n",
                     expectEmptyStderr: true,
                     optLevel: level,
                     stdlibLibraryPath: artifactPath,
@@ -30,7 +30,7 @@ extension StdlibArtifactRegressionTests {
     func testJavaObjectsDeepEqualsAcrossSourceAndFreshArtifact(useArtifact: Bool) throws {
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("java_util_objects_deep_equals.kt", file: #filePath)
-        let expected = "true\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nequals\nnested: equals\n"
+        let expected = "true\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nequals\nnested: equals\nequals-null-right:false:[a:null]\nequals-null-left:false:[]\nequals-identity:true:[]\ndeep-equals-null-right:false:[]\nequals-null-throw:equals\n"
         try withTemporaryFile(contents: source) { path in
             for level in [OptimizationLevel.O0, .O2] {
                 let output = FileManager.default.temporaryDirectory

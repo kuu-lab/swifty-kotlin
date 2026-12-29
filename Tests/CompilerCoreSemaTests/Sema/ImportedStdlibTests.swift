@@ -71,10 +71,42 @@ struct ImportedStdlibIndexMergeTests {
     }
 
     @Test
-    func precomputedMemberIndexPreservesMemberAndAliasLookups() throws {
+    func syntheticBuiltinAnchorsUseTheCanonicalPackageAndUnitObject() throws {
+        let phase = DataFlowSemaPhase()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let kotlin = phase.ensureKotlinPackage(symbols: symbols, interner: interner)
+        phase.registerSyntheticAnyStub(symbols: symbols, types: types, interner: interner, kotlinPkg: kotlin)
+        let any = try #require(types.anyClassSymbol)
+        #expect(symbols.symbol(any)?.fqName == kotlin + [interner.intern("Any")])
+        phase.resolveNumberClassSymbol(symbols: symbols, types: types, interner: interner)
+        let number = try #require(types.numberClassSymbol)
+        #expect(symbols.symbol(number)?.fqName == kotlin + [interner.intern("Number")])
+        #expect(symbols.directSupertypes(for: number) == [any])
+        phase.resolveNumberClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.numberClassSymbol == number)
+
+        phase.resolveUnitClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.unitClassSymbol == nil)
+        let unitName = interner.intern("Unit")
+        let unitPath = kotlin + [unitName]
+        let factory = symbols.define(kind: .function, name: unitName, fqName: unitPath, declSite: nil, visibility: .public)
+        phase.resolveUnitClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.unitClassSymbol == nil)
+        let unit = symbols.define(kind: .object, name: unitName, fqName: unitPath, declSite: nil, visibility: .public)
+        phase.resolveUnitClassSymbol(symbols: symbols, types: types, interner: interner)
+        #expect(types.unitClassSymbol == unit)
+        #expect(unit != factory)
+    }
+
+    @Test
+    func precomputedMemberIndexContainsOnlyDeclaredOwners() throws {
         let interner = StringInterner()
         let records = [
             MetadataRecord(kind: .function, mangledName: "_map", fqName: "kotlin.collections.List.map", arity: 1),
+            MetadataRecord(kind: .function, mangledName: "_iterableMap", fqName: "kotlin.collections.Iterable.map", arity: 2),
             MetadataRecord(kind: .function, mangledName: "_first0", fqName: "kotlin.collections.List.first", arity: 0),
             MetadataRecord(kind: .function, mangledName: "_first1", fqName: "kotlin.collections.List.first", arity: 1),
             MetadataRecord(
@@ -91,22 +123,34 @@ struct ImportedStdlibIndexMergeTests {
         var index = BundledDeclarationIndex.empty
         index.insertImportedStdlibSymbols(
             keys: [],
-            interner: interner,
             precomputedMemberIndex: decoded
         )
 
         let list = ["kotlin", "collections", "List"].map { interner.intern($0) }
         let iterable = ["kotlin", "collections", "Iterable"].map { interner.intern($0) }
         #expect(index.contains(owner: list, name: interner.intern("map"), arity: 1))
-        #expect(index.contains(owner: iterable, name: interner.intern("map"), arity: 1))
-        #expect(index.contains(owner: iterable, name: interner.intern("extension"), arity: 2))
+        #expect(!index.contains(owner: iterable, name: interner.intern("map"), arity: 1))
+        #expect(index.contains(owner: iterable, name: interner.intern("map"), arity: 2))
+        #expect(index.contains(owner: list, name: interner.intern("extension"), arity: 2))
+        #expect(!index.contains(owner: iterable, name: interner.intern("extension"), arity: 2))
         #expect(index.contains(owner: list, name: interner.intern("first"), arity: 0))
-        #expect(index.contains(owner: iterable, name: interner.intern("first"), arity: 1))
+        #expect(index.contains(owner: list, name: interner.intern("first"), arity: 1))
+        #expect(!index.contains(owner: iterable, name: interner.intern("first"), arity: 1))
         #expect(!index.contains(owner: iterable, name: interner.intern("first"), arity: 0))
         #expect(index.contains(owner: [interner.intern("demo"), interner.intern("Widget")],
                                name: interner.intern("<init>"), arity: 2))
         #expect(index.contains(ownerFQName: list, name: interner.intern("map")))
         #expect(PrecomputedBundledMemberIndex(data: Data("invalid".utf8), interner: interner) == nil)
+        var obsolete = data
+        obsolete[4] = 1 // KKMI v1 may contain List/Iterable aliases.
+        #expect(PrecomputedBundledMemberIndex(data: obsolete, interner: interner) == nil)
+        let empty = PrecomputedBundledMemberIndex.encode(keys: [], interner: interner)
+        var missingEntries = empty
+        missingEntries[8] = 1
+        #expect(PrecomputedBundledMemberIndex(data: missingEntries, interner: interner) == nil)
+        var trailing = empty
+        trailing.append(0)
+        #expect(PrecomputedBundledMemberIndex(data: trailing, interner: interner) == nil)
     }
 
     @Test
@@ -135,7 +179,7 @@ struct ImportedStdlibIndexMergeTests {
             append(UInt32(value.utf8.count))
             expected.append(contentsOf: value.utf8)
         }
-        append(1)
+        append(2)
         append(UInt32(ordered.count))
         for (owner, name, arity) in ordered {
             append(UInt32(owner.count))
@@ -173,7 +217,7 @@ struct ImportedStdlibIndexMergeTests {
             append(UInt32(value.utf8.count))
             expected.append(contentsOf: value.utf8)
         }
-        append(1)
+        append(2)
         append(UInt32(names.count))
         for name in names {
             append(UInt32(owner.count))
@@ -184,14 +228,14 @@ struct ImportedStdlibIndexMergeTests {
         #expect(PrecomputedBundledMemberIndex.encode(keys: keys, interner: interner) == expected)
     }
 
-    @Test(arguments: [false, true])
-    func constructorKeysPreserveArityAndDeferIndexedSignatures(indexed: Bool) throws {
+    @Test
+    func constructorKeysPreserveArityAndDeferIndexedSignatures() throws {
         let libDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         try """
-        {"formatVersion":1,"moduleName":"ConstructorShapes","metadata":"metadata.bin"}
+        {"formatVersion":2,"moduleName":"ConstructorShapes","metadata":"metadata.bin"}
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = [
             MetadataRecord(kind: .package, mangledName: "_", fqName: "demo"),
@@ -200,8 +244,8 @@ struct ImportedStdlibIndexMergeTests {
                            arity: 2, typeSignature: "F2<I,I,U>", valueParameterHasDefaultValues: [true, false]),
         ]
         let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        let metadata = encoder.serializeCompactIndexed(records)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
         let ctx = makeCompilationContext(inputs: [], searchPaths: [libDir.path], includeStdlib: true)
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -210,11 +254,12 @@ struct ImportedStdlibIndexMergeTests {
             options: ctx.options, symbols: symbols, types: types, diagnostics: ctx.diagnostics,
             interner: ctx.interner, importedInlineFunctions: ImportedInlineFunctionStore()
         )
-        let binding = try #require(work.importedBindings.first { $0.record.kind == .constructor })
-        if indexed {
-            #expect(!binding.isMaterialized)
-            #expect(symbols.importedMemberIndexShape(for: binding.symbol)?.arity == 2)
-        }
+        // The compact provider registers a constructor shell on lookup.
+        // Its signature must still remain deferred through index construction.
+        let constructor = try #require(symbols.lookup(fqName: ["demo", "Widget", "<init>"].map(ctx.interner.intern)))
+        let binding = try #require(work.importedBindings.first { $0.symbol == constructor })
+        #expect(!binding.isMaterialized)
+        #expect(symbols.importedMemberIndexShape(for: binding.symbol)?.arity == 2)
         let owner = ["demo", "Widget"].map { ctx.interner.intern($0) }
         let name = ctx.interner.intern("<init>")
         let index = phase.mergeImportedStdlibSymbolsIntoBundledIndex(
@@ -222,7 +267,7 @@ struct ImportedStdlibIndexMergeTests {
             symbols: symbols, types: types, interner: ctx.interner
         )
         #expect(index.contains(owner: owner, name: name, arity: 2))
-        if indexed { #expect(!binding.isMaterialized) }
+        #expect(!binding.isMaterialized)
         let signature = try #require(symbols.functionSignature(for: binding.symbol))
         #expect(signature.parameterTypes == [types.intType, types.intType])
         #expect(signature.valueParameterHasDefaultValues == [true, false])
@@ -439,8 +484,8 @@ struct ImportedStdlibIndexMergeTests {
         #expect(symbols.parentSymbol(for: extensionID!) == owner)
         #expect(!index.contains(owner: ownerFQName, name: interner.intern("foreign"), arity: 0))
         #expect(!index.contains(owner: ownerFQName, name: interner.intern("local"), arity: 0))
-        #expect(index.contains(owner: ["kotlin", "collections", "Iterable"].map { interner.intern($0) },
-                               name: interner.intern("touch"), arity: 1))
+        #expect(!index.contains(owner: ["kotlin", "collections", "Iterable"].map { interner.intern($0) },
+                                name: interner.intern("touch"), arity: 1))
     }
 }
 

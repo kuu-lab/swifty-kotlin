@@ -20,7 +20,9 @@ struct CustomIteratorSelectionTests {
         fixture.driver.ctx.setLocalValue(mapValue, for: mapLocal)
         let iterable = appendTypedExpr(.nameRef(fixture.interner.intern("sourceMap"), range), type: mapType, fixture: fixture)
         fixture.bindings.bindIdentifier(iterable, symbol: mapLocal)
-        let body = appendTypedExpr(.intLiteral(1, range), type: intType, fixture: fixture)
+        let firstRead = appendTypedExpr(.nameRef(fixture.interner.intern("first"), range), type: intType, fixture: fixture)
+        let secondRead = appendTypedExpr(.nameRef(fixture.interner.intern("second"), range), type: intType, fixture: fixture)
+        let body = appendTypedExpr(.binary(op: .subtract, lhs: firstRead, rhs: secondRead, range: range), type: intType, fixture: fixture)
         let names: [InternedString?] = [fixture.interner.intern("first"), fixture.interner.intern("second"), nil]
         let expr = fixture.astArena.appendExpr(.forDestructuringExpr(
             names: names, iterable: iterable, body: body, syntax: .parentheses, range: range
@@ -30,6 +32,8 @@ struct CustomIteratorSelectionTests {
         let second = defineSemanticSymbol(in: fixture, kind: .local, fqName: [localPrefix, "second"])
         fixture.symbols.setPropertyType(intType, for: first)
         fixture.symbols.setPropertyType(intType, for: second)
+        fixture.bindings.bindIdentifier(firstRead, symbol: first)
+        fixture.bindings.bindIdentifier(secondRead, symbol: second)
         let previous = fixture.kirArena.appendTemporary(type: intType)
         fixture.driver.ctx.setLocalValue(previous, for: first)
         if named {
@@ -52,23 +56,39 @@ struct CustomIteratorSelectionTests {
             propertyConstantInitializers: shared.propertyConstantInitializers, instructions: &instructions
         )
 
-        let mapRead = try #require(instructions.first { instruction in
+        let mapReadIndex = try #require(instructions.firstIndex { instruction in
             if case let .call(_, _, args, _, _, _, _, _) = instruction {
                 return args.count == 2 && args[0] == mapValue
             }
             return false
         })
-        guard case let .call(_, _, args, mapResult?, canThrow, _, _, _) = mapRead else {
+        guard case let .call(_, _, args, mapResult?, canThrow, _, _, _) = instructions[mapReadIndex] else {
             Issue.record("Map value read must produce a result")
             return
         }
         #expect(!canThrow)
         let key = args[1]
-        let keyCopy = try #require(instructions.compactMap { instruction -> KIRExprID? in
-            if case let .copy(from, to) = instruction, from == key { return to }
-            return nil
-        }.first)
-        #expect((mapResult.rawValue < keyCopy.rawValue) == named)
+        let keyCopyIndex = try #require(instructions.firstIndex { instruction in
+            if case let .copy(from, _) = instruction { return from == key }
+            return false
+        })
+        guard case let .copy(_, keyCopy) = instructions[keyCopyIndex] else {
+            Issue.record("Expected copied map key")
+            return
+        }
+        #expect((mapReadIndex < keyCopyIndex) == named)
+        #expect(keyCopy != mapResult)
+        #expect(fixture.kirArena.exprType(keyCopy) == intType)
+        #expect(fixture.kirArena.exprType(mapResult) == intType)
+        let expectedLHS = named ? mapResult : keyCopy
+        let expectedRHS = named ? keyCopy : mapResult
+        let bodyIndex = try #require(instructions.firstIndex { instruction in
+            if case let .binary(.subtract, lhs, rhs, _) = instruction {
+                return lhs == expectedLHS && rhs == expectedRHS
+            }
+            return false
+        }, "Loop body must read each destructured local in source order")
+        #expect(bodyIndex > max(mapReadIndex, keyCopyIndex))
         #expect(fixture.driver.ctx.localValue(for: first) == previous)
         #expect(fixture.driver.ctx.localValue(for: second) == nil)
     }
@@ -248,6 +268,52 @@ struct CustomIteratorSelectionTests {
 struct IteratorBridgePlanTests {
     enum Origin: CaseIterable {
         case list, set, map, ulongRange, builder
+    }
+
+    @Test(arguments: ["Map", "MutableMap", "foreign", "bare"], [false, true])
+    func unboundMapLoopsKeepEntryAndDestructuringRoutesDistinct(family: String, nullable: Bool) throws {
+        let f = makeKIRDirectLoweringFixture()
+        f.types.symbolTable = f.symbols
+        let name = f.interner.intern(family == "MutableMap" ? "MutableMap" : "Map")
+        let fqName = family == "bare" ? [] : (family == "foreign" ? ["user", "Map"] : ["kotlin", "collections", family]).map(f.interner.intern)
+        let ownerKind: SymbolKind = family == "foreign" || family == "bare" ? .class : .interface
+        let owner = f.symbols.define(kind: ownerKind, name: name, fqName: fqName, declSite: nil, visibility: .public)
+        let type = f.types.make(.classType(ClassType(classSymbol: owner,
+            args: [.invariant(f.types.intType), .invariant(f.types.intType)], nullability: nullable ? .nullable : .nonNull)))
+        let local = defineSemanticSymbol(in: f, kind: .local, fqName: ["pkg", "input"])
+        let slot = f.kirArena.appendTemporary(type: type)
+        f.driver.ctx.setLocalValue(slot, for: local)
+        let range = makeRange()
+        let iterable = appendTypedExpr(.nameRef(f.interner.intern("input"), range), type: type, fixture: f)
+        f.bindings.bindIdentifier(iterable, symbol: local)
+        let body = appendTypedExpr(.intLiteral(1, range), type: f.types.intType, fixture: f)
+        let loop = f.astArena.appendExpr(.forExpr(loopVariable: f.interner.intern("entry"), iterable: iterable, body: body, range: range))
+        let names: [InternedString?] = [f.interner.intern("key"), f.interner.intern("value")]
+        let destructuring = f.astArena.appendExpr(.forDestructuringExpr(names: names, iterable: iterable,
+            body: body, syntax: .parentheses, range: range))
+        let lowerer = f.driver.controlFlowLowerer
+        var single: [KIRInstruction] = []
+        _ = lowerer.lowerForExpr(loop, iterableExpr: iterable, bodyExpr: body, ast: f.ast, sema: f.sema,
+            arena: f.kirArena, interner: f.interner, propertyConstantInitializers: [:], instructions: &single)
+        let singleCalls = kirCalls(in: single)
+        try #require(singleCalls.count == 3)
+        #expect(singleCalls[0].arguments == [slot])
+        let isMap = family != "foreign"
+        #expect(singleCalls[2].canThrow == isMap)
+        var pair: [KIRInstruction] = []
+        _ = lowerer.lowerForDestructuringExpr(destructuring, names: names, iterableExpr: iterable, bodyExpr: body,
+            syntax: .parentheses, ast: f.ast, sema: f.sema, arena: f.kirArena, interner: f.interner,
+            propertyConstantInitializers: [:], instructions: &pair)
+        let pairCalls = kirCalls(in: pair)
+        try #require(pairCalls.count >= 3)
+        let next = try #require(pairCalls[2].result)
+        let components = Array(pairCalls.dropFirst(3))
+        if isMap {
+            #expect(components.map(\.arguments) == [[slot, next]])
+            #expect(pair.contains { if case let .copy(from, _) = $0 { return from == next }; return false })
+        } else {
+            #expect(components.map(\.arguments) == [[next], [next]])
+        }
     }
 
     @Test

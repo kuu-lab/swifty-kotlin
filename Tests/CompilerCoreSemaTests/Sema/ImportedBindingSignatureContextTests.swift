@@ -14,7 +14,7 @@ struct ImportedBindingSignatureContextTests {
         defer { try? fm.removeItem(at: dir) }
         let target = TargetTriple.hostDefault()
         let manifest: [String: Any] = [
-            "formatVersion": 1,
+            "formatVersion": 2,
             "moduleName": "SignatureContext",
             "kotlinLanguageVersion": "2.4.20",
             "compilerVersion": "0.1.0",
@@ -39,8 +39,8 @@ struct ImportedBindingSignatureContextTests {
                            propertyReceiverTypeSignature: "?", propertyGetterExternalLinkName: "probe_get_bad",
                            propertyGetterAbiReturnTypeSignature: "UNREACHED_SIGNATURE"),
         ]
-        try MetadataEncoder().serialize(records).write(
-            to: dir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8
+        try MetadataEncoder().serializeCompactIndexed(records).write(
+            to: dir.appendingPathComponent("metadata.bin"), options: .atomic
         )
 
         try withTemporaryFile(contents: "fun main() = 0") { source in
@@ -78,6 +78,8 @@ struct ImportedBindingSignatureContextTests {
             #expect(symbols.functionABIReturnType(for: extGetter) == types.byteType)
 
             let box = try imported("Box")
+            // Nominal bounds live in the compact body, not its registration shell.
+            symbols.ensureLazyImportedMetadataLoaded(for: box)
             #expect(types.nominalTypeParameterSymbols(for: box).count == 1)
             #expect(types.nominalTypeParameterVariances(for: box) == [.out])
             #expect(types.nominalTypeParameterUpperBounds(for: box) == [[types.intType]])

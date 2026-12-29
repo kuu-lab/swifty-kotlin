@@ -53,11 +53,7 @@ public inline fun <T, R : Any> Sequence<T>.firstNotNullOfOrNull(transform: (T) -
 @SinceKotlin("1.5")
 @kotlin.internal.InlineOnly
 public inline fun <T, R : Any> Sequence<T>.firstNotNullOf(transform: (T) -> R?): R {
-    for (element in this) {
-        val result = transform(element)
-        if (result != null) return result
-    }
-    throw NoSuchElementException("No element of the sequence was transformed to a non-null value.")
+    return firstNotNullOfOrNull(transform) ?: throw NoSuchElementException("No element of the sequence was transformed to a non-null value.")
 }
 
 public inline fun <T, R> Sequence<T>.fold(initial: R, operation: (acc: R, T) -> R): R {
@@ -109,7 +105,6 @@ public inline fun <T> Sequence<T>.singleOrNull(predicate: (T) -> Boolean): T? {
             found = true
         }
     }
-    if (!found) return null
     return single
 }
 
@@ -243,58 +238,16 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var emittedElement = false
-
-            override fun hasNext(): Boolean = sourceIterator.hasNext() || !emittedElement
-
-            override fun next(): T {
-                if (sourceIterator.hasNext()) return sourceIterator.next()
-                if (!emittedElement) {
-                    emittedElement = true
-                    return element
-                }
-                throw NoSuchElementException()
-            }
-        }
-    }
-}
+public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> =
+    sequenceOf<Sequence<T>>(this, sequenceOf<T>(element)).flatten()
 
 public fun <T> Sequence<T>.plusElement(element: T): Sequence<T> = plus(element)
 
 public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> =
     sequenceOf<Sequence<T>>(this, elements.asSequence()).flatten()
 
-public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var otherIterator: Iterator<T>? = null
-
-            fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = elements.iterator()
-            }
-
-            override fun hasNext(): Boolean {
-                if (sourceIterator.hasNext()) return true
-                ensureOtherIterator()
-                return otherIterator!!.hasNext()
-            }
-
-            override fun next(): T {
-                if (sourceIterator.hasNext()) return sourceIterator.next()
-                ensureOtherIterator()
-                if (!otherIterator!!.hasNext()) throw NoSuchElementException()
-                return otherIterator!!.next()
-            }
-        }
-    }
-}
+public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> =
+    sequenceOf<Sequence<T>>(this, elements).flatten()
 
 public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> =
     this.plus<T>(elements = elements.asList())

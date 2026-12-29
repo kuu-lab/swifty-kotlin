@@ -42,10 +42,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
-        iterableInterfaceSymbol: SymbolID,
-        bundledIndex: BundledDeclarationIndex = .empty,
-        importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
-        skipStats: SyntheticStubSkipStatsCollector? = nil
+        iterableInterfaceSymbol: SymbolID
     ) -> SymbolID {
         let collectionName = interner.intern("Collection")
         let collectionFQName = kotlinCollectionsPkg + [collectionName]
@@ -83,27 +80,11 @@ extension DataFlowSemaPhase {
             parameterTypes: [TypeID],
             returnType: TypeID,
             flags: SymbolFlags,
-            externalLinkName: String? = nil,
-            isTopLevelExtensionFallback: Bool = false
+            externalLinkName: String? = nil
         ) {
             let memberName = interner.intern(name)
             let memberFQName = collectionFQName + [memberName]
-            // Native interface placeholders are never displaced by a same-shaped
-            // extension (e.g. containsAll). Only compatibility rows opt in.
-            let key = BundledMemberKey(ownerFQName: collectionFQName, name: memberName, arity: parameterTypes.count)
-            if isTopLevelExtensionFallback && (
-                bundledIndex.containsSourceTopLevelFunctionExtension(
-                    ownerFQName: key.ownerFQName, name: key.name, arity: key.arity
-                ) || importedStdlibTopLevelFunctionExtension?(key) == true
-            ) {
-                skipStats?.recordSkip(
-                    ownerFQName: collectionFQName,
-                    name: memberName,
-                    arity: parameterTypes.count,
-                    interner: interner
-                )
-                return
-            }
+            // Native interface members are not displaced by same-shaped extensions.
             guard symbols.lookup(fqName: memberFQName) == nil else { return }
             let memberSymbol = symbols.define(
                 kind: .function,
@@ -174,8 +155,7 @@ extension DataFlowSemaPhase {
         // vtable/itable"). Setting externalLinkName makes
         // CallLowerer+MemberCallDefaultsAndResolution.tryEmitVirtualDispatch
         // skip virtual dispatch and call the (already receiver-type-agnostic)
-        // kk_op_contains directly instead, exactly like the random/
-        // randomOrNull/last members below.
+        // kk_op_contains directly instead.
         defineCollectionFunctionMember(
             name: "contains",
             parameterTypes: [typeParamType],
@@ -211,24 +191,6 @@ extension DataFlowSemaPhase {
             returnType: types.booleanType,
             flags: [.synthetic],
             externalLinkName: "__kk_collection_containsAll"
-        )
-
-        defineCollectionFunctionMember(
-            name: "random",
-            parameterTypes: [],
-            returnType: typeParamType,
-            flags: [.synthetic],
-            externalLinkName: "kk_list_random",
-            isTopLevelExtensionFallback: true
-        )
-
-        defineCollectionFunctionMember(
-            name: "randomOrNull",
-            parameterTypes: [],
-            returnType: types.makeNullable(typeParamType),
-            flags: [.synthetic],
-            externalLinkName: "kk_list_randomOrNull",
-            isTopLevelExtensionFallback: true
         )
 
         return collectionInterfaceSymbol
@@ -684,6 +646,36 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
+        func defineNoArgMember(
+            name: InternedString, fqName: [InternedString],
+            owner: SymbolID, receiver: TypeID, returns: @autoclosure () -> TypeID,
+            typeParameter: SymbolID, externalLinkName: String?,
+            flags: SymbolFlags, canThrow: Bool
+        ) {
+            let member = symbols.define(
+                kind: .function, name: name, fqName: fqName,
+                declSite: nil, visibility: .public, flags: flags
+            )
+            symbols.setParentSymbol(owner, for: member)
+            if let externalLinkName {
+                symbols.setExternalLinkName(externalLinkName, for: member)
+            }
+            symbols.setPropertyType(types.make(.functionType(FunctionType(
+                params: [], returnType: returns(), isSuspend: false, nullability: .nonNull
+            ))), for: member)
+            symbols.setFunctionSignature(
+                FunctionSignature(
+                    receiverType: receiver,
+                    parameterTypes: [],
+                    returnType: returns(),
+                    canThrow: canThrow,
+                    typeParameterSymbols: [typeParameter],
+                    classTypeParameterCount: 1
+                ),
+                for: member
+            )
+        }
+
         let iterFnName = interner.intern("iterator")
         let iterFnFQName = iterableFQName + [iterFnName]
         let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
@@ -704,34 +696,13 @@ extension DataFlowSemaPhase {
                 args: [.out(typeParamType)],
                 nullability: .nonNull
             )))
-            let iterFnSymbol = symbols.define(
-                kind: .function,
-                name: iterFnName,
-                fqName: iterFnFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .operatorFunction]
-            )
-            symbols.setParentSymbol(iterableInterfaceSymbol, for: iterFnSymbol)
             // KSP-998: Explicit Iterable.iterator() calls must preserve the
             // source iterator's thrown channel and remain lazy.
-            symbols.setExternalLinkName("kk_iterable_iterator", for: iterFnSymbol)
-            symbols.setPropertyType(types.make(.functionType(FunctionType(
-                params: [],
-                returnType: iteratorReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            ))), for: iterFnSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: iterableReceiverType,
-                    parameterTypes: [],
-                    returnType: iteratorReturnType,
-                    canThrow: true,
-                    typeParameterSymbols: [typeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: iterFnSymbol
+            defineNoArgMember(
+                name: iterFnName, fqName: iterFnFQName,
+                owner: iterableInterfaceSymbol, receiver: iterableReceiverType, returns: iteratorReturnType,
+                typeParameter: typeParamSymbol, externalLinkName: "kk_iterable_iterator",
+                flags: [.synthetic, .operatorFunction], canThrow: true
             )
         }
 
@@ -740,24 +711,11 @@ extension DataFlowSemaPhase {
         if symbols.lookup(fqName: hasNextFQName) == nil,
            !bundledIndex.contains(owner: iteratorFQName, name: hasNextName, arity: 0)
         {
-            let sym = symbols.define(
-                kind: .function, name: hasNextName, fqName: hasNextFQName,
-                declSite: nil, visibility: .public, flags: [.synthetic, .operatorFunction]
-            )
-            symbols.setParentSymbol(iteratorSymbol, for: sym)
-            symbols.setExternalLinkName("kk_iterator_hasNext", for: sym)
-            symbols.setPropertyType(types.make(.functionType(FunctionType(
-                params: [], returnType: types.booleanType, isSuspend: false, nullability: .nonNull
-            ))), for: sym)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: iteratorReceiverType,
-                    parameterTypes: [],
-                    returnType: types.booleanType,
-                    typeParameterSymbols: [itTypeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: sym
+            defineNoArgMember(
+                name: hasNextName, fqName: hasNextFQName,
+                owner: iteratorSymbol, receiver: iteratorReceiverType, returns: types.booleanType,
+                typeParameter: itTypeParamSymbol, externalLinkName: "kk_iterator_hasNext",
+                flags: [.synthetic, .operatorFunction], canThrow: false
             )
         }
 
@@ -766,24 +724,11 @@ extension DataFlowSemaPhase {
         if symbols.lookup(fqName: nextFQName) == nil,
            !bundledIndex.contains(owner: iteratorFQName, name: nextName, arity: 0)
         {
-            let sym = symbols.define(
-                kind: .function, name: nextName, fqName: nextFQName,
-                declSite: nil, visibility: .public, flags: [.synthetic, .operatorFunction]
-            )
-            symbols.setParentSymbol(iteratorSymbol, for: sym)
-            symbols.setExternalLinkName("kk_iterator_next", for: sym)
-            symbols.setPropertyType(types.make(.functionType(FunctionType(
-                params: [], returnType: iteratorTypeParamType, isSuspend: false, nullability: .nonNull
-            ))), for: sym)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: iteratorReceiverType,
-                    parameterTypes: [],
-                    returnType: iteratorTypeParamType,
-                    typeParameterSymbols: [itTypeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: sym
+            defineNoArgMember(
+                name: nextName, fqName: nextFQName,
+                owner: iteratorSymbol, receiver: iteratorReceiverType, returns: iteratorTypeParamType,
+                typeParameter: itTypeParamSymbol, externalLinkName: "kk_iterator_next",
+                flags: [.synthetic, .operatorFunction], canThrow: false
             )
         }
 
@@ -830,23 +775,11 @@ extension DataFlowSemaPhase {
         let removeName = interner.intern("remove")
         let removeFQName = mutableIteratorFQName + [removeName]
         if symbols.lookup(fqName: removeFQName) == nil {
-            let removeSymbol = symbols.define(
-                kind: .function, name: removeName, fqName: removeFQName,
-                declSite: nil, visibility: .public, flags: [.synthetic]
-            )
-            symbols.setParentSymbol(mutableIteratorSymbol, for: removeSymbol)
-            symbols.setPropertyType(types.make(.functionType(FunctionType(
-                params: [], returnType: types.unitType, isSuspend: false, nullability: .nonNull
-            ))), for: removeSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: mutableIteratorReceiverType,
-                    parameterTypes: [],
-                    returnType: types.unitType,
-                    typeParameterSymbols: [mutableIteratorTypeParamSymbol],
-                    classTypeParameterCount: 1
-                ),
-                for: removeSymbol
+            defineNoArgMember(
+                name: removeName, fqName: removeFQName,
+                owner: mutableIteratorSymbol, receiver: mutableIteratorReceiverType, returns: types.unitType,
+                typeParameter: mutableIteratorTypeParamSymbol, externalLinkName: nil,
+                flags: [.synthetic], canThrow: false
             )
         }
 
@@ -942,33 +875,18 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) -> SymbolID {
-        let sequenceFQName = packageFQName + [interner.intern("Sequence")]
+        let requestedSequenceFQName = packageFQName + [interner.intern("Sequence")]
         // lookupNominal: `kotlin.sequences.Sequence` also names the bundled
         // `Sequence(iterator)` factory; the factory is source-backed yet is
         // not the nominal this stub must reuse (KUU-3246).
-        if let existing = symbols.lookupNominal(fqName: sequenceFQName),
+        if let existing = symbols.lookupNominal(fqName: requestedSequenceFQName),
            symbols.isSourceBackedSymbol(existing) {
             return existing
         }
         let kotlinCollectionsPkg: [InternedString] = [
             interner.intern("kotlin"), interner.intern("collections")
         ]
-        return ensureSyntheticSequenceStub(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg,
-            bundledIndex: BundledSyntheticStubRegistration.bundledIndex
-        )
-    }
-
-    func ensureSyntheticSequenceStub(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinCollectionsPkg: [InternedString],
-        bundledIndex: BundledDeclarationIndex = .empty
-    ) -> SymbolID {
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
         let kotlinSequencesPkg: [InternedString] = [
             interner.intern("kotlin"), interner.intern("sequences")
         ]

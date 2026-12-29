@@ -210,14 +210,8 @@ public object Math {
         return product.toUInt().toInt()
     }
 
-    public fun unsignedMultiplyExact(a: kotlin.Long, b: kotlin.Int): kotlin.Long {
-        val unsignedA = a.toULong()
-        val unsignedB = b.toUInt().toULong()
-        if (unsignedB != 0uL && unsignedA > kotlin.ULong.MAX_VALUE / unsignedB) {
-            throw ArithmeticException("unsigned long overflow")
-        }
-        return (unsignedA * unsignedB).toLong()
-    }
+    public fun unsignedMultiplyExact(a: kotlin.Long, b: kotlin.Int): kotlin.Long =
+        unsignedMultiplyExact(a, b.toLong() and 0xffff_ffffL)
 
     public fun unsignedMultiplyExact(a: kotlin.Long, b: kotlin.Long): kotlin.Long {
         val unsignedA = a.toULong()
@@ -373,19 +367,37 @@ public object Math {
 
     public fun clamp(value: kotlin.Float, min: kotlin.Float, max: kotlin.Float): kotlin.Float {
         if (min.isNaN() || max.isNaN() || min > max) throw IllegalArgumentException("invalid bounds")
-        return if (value < min) min else if (value > max) max else value
+        if (min == 0.0f && max == 0.0f && min.toRawBits() >= 0 && max.toRawBits() < 0) {
+            throw IllegalArgumentException("0.0 > -0.0")
+        }
+        if (value < min) return min
+        if (value > max) return max
+        if (value == 0.0f) {
+            if (min == 0.0f && min.toRawBits() >= 0) return min
+            if (max == 0.0f && max.toRawBits() < 0) return max
+        }
+        return value
     }
 
     public fun clamp(value: kotlin.Double, min: kotlin.Double, max: kotlin.Double): kotlin.Double {
         if (min.isNaN() || max.isNaN() || min > max) throw IllegalArgumentException("invalid bounds")
-        return if (value < min) min else if (value > max) max else value
+        if (min == 0.0 && max == 0.0 && min.toRawBits() >= 0L && max.toRawBits() < 0L) {
+            throw IllegalArgumentException("0.0 > -0.0")
+        }
+        if (value < min) return min
+        if (value > max) return max
+        if (value == 0.0) {
+            if (min == 0.0 && min.toRawBits() >= 0L) return min
+            if (max == 0.0 && max.toRawBits() < 0L) return max
+        }
+        return value
     }
 
     public fun ceil(value: kotlin.Double): kotlin.Double = kotlinCeil(value)
     public fun floor(value: kotlin.Double): kotlin.Double = kotlinFloor(value)
     public fun rint(value: kotlin.Double): kotlin.Double = kotlinRound(value)
-    public fun round(value: kotlin.Double): kotlin.Long = value.roundToLong()
-    public fun round(value: kotlin.Float): kotlin.Int = value.roundToInt()
+    public fun round(value: kotlin.Double): kotlin.Long = if (value.isNaN()) 0L else value.roundToLong()
+    public fun round(value: kotlin.Float): kotlin.Int = if (value.isNaN()) 0 else value.roundToInt()
 
     public fun sqrt(value: kotlin.Double): kotlin.Double = kotlinSqrt(value)
     public fun cbrt(value: kotlin.Double): kotlin.Double = kotlinCbrt(value)
@@ -445,12 +457,12 @@ public object Math {
 
     public fun getExponent(value: kotlin.Double): kotlin.Int {
         val exponent = ((value.toRawBits() ushr 52) and 0x7ffL).toInt()
-        return if (exponent == 0) -1023 else exponent - 1023
+        return exponent - 1023
     }
 
     public fun getExponent(value: kotlin.Float): kotlin.Int {
         val exponent = (value.toRawBits() ushr 23) and 0xff
-        return if (exponent == 0) -127 else exponent - 127
+        return exponent - 127
     }
 
     @KsSymbolName("__kk_math_scalb")

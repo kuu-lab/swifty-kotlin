@@ -332,17 +332,23 @@ extension NativeEmitter.FunctionEmissionContext {
 
         let iteratorNext = interner.intern("kk_iterator_next")
         let iteratorNextDiscard = interner.intern("__kk_iterator_next_discard")
-        let hasIteratorNext = function.body.contains {
-            if case let .call(_, callee, _, _, true, _, false, _) = $0 {
-                return callee == iteratorNext
+        var unreadIteratorResults: Set<KIRExprID> = []
+        for instruction in function.body {
+            if case let .call(_, callee, arguments, result?, true, _, false, _) = instruction,
+               callee == iteratorNext, arguments.count == 1
+            {
+                unreadIteratorResults.insert(result)
             }
-            return false
         }
         // Only application-level uses count. The emitter's own root bookkeeping
-        // is not an observable use of the element.
-        let readExpressions: Set<KIRExprID> = hasIteratorNext
-            ? Set(function.body.flatMap { useExpressions(for: $0) })
-            : []
+        // is not an observable use of the element. Track only results that can
+        // actually be discarded, including reads in the original dead tails.
+        if !unreadIteratorResults.isEmpty {
+            for instruction in function.body {
+                unreadIteratorResults.subtract(useExpressions(for: instruction))
+                if unreadIteratorResults.isEmpty { break }
+            }
+        }
 
         for (instructionIndex, instruction) in function.body.enumerated() {
             // Lowering may leave dead expression tails after an unconditional
@@ -567,7 +573,8 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 if operandProbeCannotBeNull {
                     storeResult(result, operandValue)
-                    continue
+                    // Still run the per-instruction dead-root clearance.
+                    break
                 }
                 if let notNullFunc = declareExternalFunction(
                     named: "kk_op_notnull",
@@ -602,7 +609,7 @@ extension NativeEmitter.FunctionEmissionContext {
             case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, _):
                 let discardIteratorValue = callee == iteratorNext && usesThrownChannel
                     && !isSuperCall && arguments.count == 1
-                    && (result.map { !readExpressions.contains($0) } ?? true)
+                    && (result.map { unreadIteratorResults.contains($0) } ?? true)
                 emitDirectCall(
                     symbol: discardIteratorValue ? nil : symbol,
                     callee: discardIteratorValue ? iteratorNextDiscard : callee,
@@ -717,17 +724,10 @@ extension NativeEmitter.FunctionEmissionContext {
                     }
                     emitGCGlobalStore(symbol: targetSymbol, pointer: globalPtr, value: copySource)
                 } else {
-                    if stringAggregateBridge.isStringAggregateType(fromType), !stringAggregateBridge.isStringAggregateType(toType) {
-                        copySource = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                            copySource,
-                            suffix: "copy_\(instructionIndex)"
-                        ) ?? copySource
-                    } else if !stringAggregateBridge.isStringAggregateType(fromType), stringAggregateBridge.isStringAggregateType(toType) {
-                        copySource = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(
-                            copySource,
-                            suffix: "copy_\(instructionIndex)"
-                        ) ?? copySource
-                    }
+                    copySource = coerceStringValueForType(
+                        copySource, from: fromType, to: toType,
+                        suffix: "copy_\(instructionIndex)"
+                    )
                     storeAssignment(to, copySource)
                 }
 
@@ -809,20 +809,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 emitGCFrameExit(returnValue: zeroReturnValue)
 
             case let .returnValue(value):
-                let resolvedReturnValue = resolveValue(value)
-                let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
-                    stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                        resolvedReturnValue,
-                        suffix: "return_\(instructionIndex)"
-                    ) ?? resolvedReturnValue
-                } else {
-                    coerceStringValueForType(
-                        resolvedReturnValue,
-                        from: module.arena.exprType(value),
-                        to: function.returnType,
-                        suffix: "return_\(instructionIndex)"
-                    )
-                }
+                let returnValue = valueForReturn(value, label: "return", instructionIndex: instructionIndex)
                 emitGCFrameExit(result: returnValue, returnValue: returnValue)
 
             case .resumeNonLocalReturn:
@@ -832,20 +819,7 @@ extension NativeEmitter.FunctionEmissionContext {
             case let .nonLocalReturn(value, _):
                 assertionFailure("nonLocalReturn reached codegen -- InlineLoweringPass should have converted it")
                 if let value {
-                    let resolvedReturnValue = resolveValue(value)
-                    let returnValue: LLVMCAPIBindings.LLVMValueRef = if returnsRawStringRuntimeCallback {
-                        stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
-                            resolvedReturnValue,
-                            suffix: "nonlocal_return_\(instructionIndex)"
-                        ) ?? resolvedReturnValue
-                    } else {
-                        coerceStringValueForType(
-                            resolvedReturnValue,
-                            from: module.arena.exprType(value),
-                            to: function.returnType,
-                            suffix: "nonlocal_return_\(instructionIndex)"
-                        )
-                    }
+                    let returnValue = valueForReturn(value, label: "nonlocal_return", instructionIndex: instructionIndex)
                     emitGCFrameExit(result: returnValue, returnValue: returnValue)
                 } else {
                     emitGCFrameExit(returnValue: zeroReturnValue)

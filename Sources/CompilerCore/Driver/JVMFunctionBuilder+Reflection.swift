@@ -124,11 +124,12 @@ extension JVMFunctionBuilder {
     }
 
     func javaClass(_ type: JVMValueType) throws -> JVMValue {
-        let result = try value(.reference("java/lang/Class", nullable: false))
+        let classType: JVMValueType = .reference("java/lang/Class", nullable: false)
         let wrappers: [JVMValueType: String] = [.byte: "Byte", .short: "Short", .char: "Character", .int: "Integer", .long: "Long", .float: "Float", .double: "Double", .boolean: "Boolean", .unit: "Void"]
         if let wrapper = wrappers[type] {
-            instructions.append(.getStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: result.type, access: 0x19), result)); return result
+            return try loadStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: classType, access: 0x19))
         }
+        let result = try value(classType)
         instructions.append(.classLiteral(type.unsignedName ?? type.referenceName!, result))
         return result
     }

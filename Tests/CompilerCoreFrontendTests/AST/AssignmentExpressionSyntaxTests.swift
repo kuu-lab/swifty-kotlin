@@ -58,21 +58,19 @@ struct CallResultCompoundAssignmentTests {
     }
 
     @Test(arguments: [
-        "class Box { operator fun plus(value: Int): Box = this }",
-        "class Box { fun plusAssign(value: Int) {} }",
-        "class Box { operator fun plusAssign(value: Int): Int = value }",
+        ("class Box { operator fun plus(value: Int): Box = this }", "KSWIFTK-SEMA-0014"),
+        ("class Box { fun plusAssign(value: Int) {} }", "KSWIFTK-SEMA-0014"),
+        ("class Box { operator fun plusAssign(value: Int): Int = value }", "KSWIFTK-SEMA-0300"),
     ], ["create()", "factory.get()"])
-    func invalidCallResultAssignmentIsRejected(declaration: String, lhs: String) throws {
+    func invalidCallResultAssignmentIsRejected(declaration: (source: String, expectedCode: String), lhs: String) throws {
         let context = makeContext("""
-        \(declaration)
+        \(declaration.source)
         fun create(): Box = Box()
         class Factory { fun get(): Box = Box() }
         fun probe(factory: Factory) { \(lhs) += 1 }
         """)
         try runSema(context)
-        let expectedCode = declaration.contains("operator fun plusAssign")
-            ? "KSWIFTK-SEMA-0300" : "KSWIFTK-SEMA-0014"
-        assertHasDiagnostic(expectedCode, in: context)
+        assertHasDiagnostic(declaration.expectedCode, in: context)
     }
 
     @Test
@@ -168,15 +166,14 @@ struct CompoundAssignmentTests {
         #expect(range.end.offset == source.utf8.count - "; }".utf8.count)
     }
 
-    @Test(arguments: ["1 += 2", "x += y = 3"])
-    func rejectedAssignmentsReportTheUnexpectedOperator(statement: String) throws {
+    @Test(arguments: [("1 += 2", 2), ("x += y = 3", 7)])
+    func rejectedAssignmentsReportTheUnexpectedOperator(statement: String, unexpectedOperatorOffset: Int) throws {
         let prefix = "fun probe() { "
         let (_, context) = try buildASTModule(from: prefix + statement + " }", includeStdlib: false)
         let errors = context.errorDiagnostics
         let diagnostic = try #require(errors.first)
         #expect(errors.count == 1)
         #expect(diagnostic.code == "KSWIFTK-PARSE-0018")
-        let unexpectedOperatorOffset = statement == "1 += 2" ? 2 : 7
         #expect(diagnostic.primaryRange?.start.offset == prefix.utf8.count + unexpectedOperatorOffset)
     }
 }
@@ -238,12 +235,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsAssignmentInCondition(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -265,12 +257,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsMalformedWhenHeader(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -285,12 +272,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsNonExpressionWhenSubject(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -305,12 +287,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func rejectsAssignmentInWhenSubjectVariableInitializer(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -329,12 +306,7 @@ struct AssignmentInControlFlowConditionTests {
     ])
     func acceptsComparisonInCondition(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
@@ -361,12 +333,7 @@ struct AssignmentInValuePositionTests {
     ])
     func rejectsAssignmentOperatorInExpressionSlice(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         _ = parser.parse()
 
@@ -399,12 +366,7 @@ struct AssignmentInValuePositionTests {
     ])
     func acceptsStatementPositionAssignmentsAndNamedArguments(_ source: String) throws {
         let lexed = lex(source)
-        let parser = BuildASTPhase.ExpressionParser(
-            tokens: lexed.tokens.dropLast(),
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            diagnostics: lexed.diagnostics
-        )
+        let parser = makeLexedExpressionParser(lexed)
 
         #expect(parser.parse() != nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)

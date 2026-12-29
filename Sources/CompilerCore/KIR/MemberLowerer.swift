@@ -342,9 +342,9 @@ final class MemberLowerer {
                     ))
                 }
                 let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                    classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                    classSymbol: symbol, shared: shared
                 ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                    classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                    classSymbol: symbol, shared: shared
                 )
                 let kirID = arena.appendDecl(.nominalType(KIRNominalType(
                     symbol: symbol, memberDecls: nestedDirect + forwardingDecls
@@ -405,9 +405,9 @@ final class MemberLowerer {
                 compilationCtx: compilationCtx
             )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                classSymbol: symbol, shared: shared
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+                classSymbol: symbol, shared: shared
             )
             let kirID = arena.appendDecl(.nominalType(KIRNominalType(
                 symbol: symbol, memberDecls: nestedDirect + forwardingDecls

@@ -11,6 +11,8 @@ extension WasmCodegenTests {
             symbols: nil, types: nil, isWASI: false, target: .wasmJS
         )
         context.heapGlobal = context.module.addGlobal(initialValue: 0, name: "heap")
+        context.edgeHeadGlobal = context.module.addGlobal(initialValue: 0, name: "typeEdges")
+        context.typeEdgeEpochGlobal = context.module.addGlobal(initialValue: 0, name: "typeEdgeEpoch")
         context.dataEndGlobal = context.module.addGlobal(initialValue: 32, name: "dataEnd")
         context.thrownGlobal = context.module.addGlobal(initialValue: 0, name: "thrown")
         for (helper, name, arity) in [
@@ -57,6 +59,10 @@ extension WasmCodegenTests {
         for (const name of ["array", "checkedArray", "object", "nullableArray"]) {
           for (const count of bad) {
             const e = fresh(), before = snapshot(e);
+            if ((name === "checkedArray" || name === "nullableArray") && count < 0n) {
+              check(e[name](count, 123n) === 0n && e.thrown.value > 1n, "negative size was not thrown");
+              continue;
+            }
             if (name === "nullableArray") {
               check(e[name](count) === 0n && e.thrown.value === 1n, "managed failure changed");
             } else {
@@ -319,6 +325,11 @@ extension WasmCodegenTests {
         ])
         compare("kk_nullable_primitive_eq", taggedAddressPayload, taggedAddressPayloadCopy, 0)
         compare("kk_nullable_primitive_eq", taggedAddressPayload, taggedMinimumPayload, 0)
+        let distinctRawWord = int(-17)
+        for boxed in [boxedLongMinimum, boxedULongHighBit, boxedDoubleNaN] {
+            compare("kk_nullable_primitive_eq", boxed, distinctRawWord, 0)
+            compare("kk_nullable_primitive_eq", distinctRawWord, boxed, 0)
+        }
 
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
@@ -326,7 +337,7 @@ extension WasmCodegenTests {
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0, "Node stderr: \(run?.stderr ?? "")")
-        #expect(run?.stdout == "1\n0\n0\n1\n1\n0\n1\n0\n0\n1\n0\n1\n0\n1\n1\n0\n1\n0\n1\n0\n0\n1\n1\n1\n0\n1\n1\n1\n0\n0\n0\n1\n1\n1\n0\n1\n1\n0\n1\n1\n0\n")
+        #expect(run?.stdout == "1\n0\n0\n1\n1\n0\n1\n0\n0\n1\n0\n1\n0\n1\n1\n0\n1\n0\n1\n0\n0\n1\n1\n1\n0\n1\n1\n1\n0\n0\n0\n1\n1\n1\n0\n1\n1\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n")
     }
 
     @Test

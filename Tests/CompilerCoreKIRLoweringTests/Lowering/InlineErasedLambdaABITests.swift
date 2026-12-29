@@ -4,6 +4,15 @@ import Testing
 @testable import CompilerTestSupport
 
 struct InlineErasedLambdaABITests {
+    private func inlineErasedLambdaContext(
+        symbols: SymbolTable, types: TypeSystem, diagnostics: DiagnosticEngine, interner: StringInterner
+    ) -> KIRContext {
+        let sema = makeSemaModule(symbols: symbols, types: types, diagnostics: diagnostics).ctx
+        return makeKIRContext(
+            moduleName: "InlineErasedLambdaABI", interner: interner, sema: sema, diagnostics: diagnostics
+        )
+    }
+
     @Test(arguments: [false, true])
     func preservesParameterTypeOfAlreadyUnboxedImportedArgument(nullable: Bool) {
         let interner = StringInterner()
@@ -189,17 +198,7 @@ struct InlineErasedLambdaABITests {
         let importedHOF = define("importedHOF", flags: [.inlineFunction, .importedLibrary])
         let importedNonHOF = define("importedNonHOF", flags: [.inlineFunction, .importedLibrary])
         let localHOF = define("localHOF", flags: [.inlineFunction])
-        let sema = makeSemaModule(
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics
-        ).ctx
-        let ctx = makeKIRContext(
-            moduleName: "InlineErasedLambdaABI",
-            interner: interner,
-            sema: sema,
-            diagnostics: diagnostics
-        )
+        let ctx = inlineErasedLambdaContext(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner)
 
         let importedHOFTarget = KIRFunction(
             symbol: importedHOF,
@@ -251,17 +250,7 @@ struct InlineErasedLambdaABITests {
         let genericType = types.make(.typeParam(TypeParamType(symbol: genericSymbol)))
         let nullableIntType = types.makeNullable(types.intType)
         let nullableLongType = types.makeNullable(types.longType)
-        let sema = makeSemaModule(
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics
-        ).ctx
-        let ctx = makeKIRContext(
-            moduleName: "InlineErasedLambdaABI",
-            interner: interner,
-            sema: sema,
-            diagnostics: diagnostics
-        )
+        let ctx = inlineErasedLambdaContext(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner)
         let module = KIRModule(files: [], arena: arena)
         let lambda = KIRFunction(
             symbol: SymbolID(rawValue: 10),
@@ -352,17 +341,7 @@ struct InlineErasedLambdaABITests {
             params: [types.intType],
             returnType: types.intType
         )))
-        let sema = makeSemaModule(
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics
-        ).ctx
-        let ctx = makeKIRContext(
-            moduleName: "InlineErasedLambdaABI",
-            interner: interner,
-            sema: sema,
-            diagnostics: diagnostics
-        )
+        let ctx = inlineErasedLambdaContext(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner)
         let module = KIRModule(files: [], arena: arena)
         let callable = arena.appendTemporary(type: callbackType)
         let originalErased = arena.appendTemporary(type: genericType)
@@ -426,29 +405,19 @@ struct InlineErasedLambdaABITests {
         #expect(nullableUnboxCallee == nil)
     }
 
-    @Test
-    func unboxesErasedInvokeResultsBeforeFloatingPointOperators() {
+    @Test(arguments: [false, true], [false, true])
+    func unboxesErasedInvokeResultsBeforeFloatingPointOperators(erasedByType: Bool, parallel: Bool) {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
         let symbols = SymbolTable()
         let diagnostics = DiagnosticEngine()
-        let sema = makeSemaModule(
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics
-        ).ctx
-        let ctx = makeKIRContext(
-            moduleName: "InlineErasedLambdaABI",
-            interner: interner,
-            sema: sema,
-            diagnostics: diagnostics
-        )
+        let ctx = inlineErasedLambdaContext(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner)
         let module = KIRModule(files: [], arena: arena)
-        let invokeResult = arena.appendTemporary()
+        let invokeResult = arena.appendTemporary(type: erasedByType ? types.anyType : nil)
         let other = arena.appendExpr(.floatLiteral(1), type: types.floatType)
         let invokeCallee = LoweringTestRuntime.callee("function_invoke", interner: interner)
-        var body = KIRLoweringEmitContext([
+        var body = KIRLoweringEmitContext(erasedByType ? [.nop] : [
             .call(
                 callee: invokeCallee,
                 arguments: [],
@@ -456,7 +425,7 @@ struct InlineErasedLambdaABITests {
                 canThrow: false
             ),
         ])
-
+        arena.isParallelTransformActive = parallel
         let normalized = InlineErasedLambdaABI.unboxErasedArithmeticArgumentsIfNeeded(
             callee: LoweringTestRuntime.callee("op_fadd", interner: interner),
             arguments: [invokeResult, other],
@@ -464,7 +433,7 @@ struct InlineErasedLambdaABITests {
             ctx: ctx,
             into: &body
         )
-        #expect(normalized[0] != invokeResult)
+        #expect(normalized[0] != invokeResult && arena.exprType(normalized[0]) == types.floatType)
         #expect(normalized[1] == other)
     }
 
@@ -474,17 +443,7 @@ struct InlineErasedLambdaABITests {
         let arena = KIRArena()
         let types = TypeSystem()
         let diagnostics = DiagnosticEngine()
-        let sema = makeSemaModule(
-            symbols: SymbolTable(),
-            types: types,
-            diagnostics: diagnostics
-        ).ctx
-        let ctx = makeKIRContext(
-            moduleName: "InlineErasedLambdaABI",
-            interner: interner,
-            sema: sema,
-            diagnostics: diagnostics
-        )
+        let ctx = inlineErasedLambdaContext(symbols: SymbolTable(), types: types, diagnostics: diagnostics, interner: interner)
         let module = KIRModule(files: [], arena: arena)
         let primitiveType = types.make(.primitive(primitive, .nonNull))
         let returned = arena.appendTemporary(type: primitiveType)
@@ -527,17 +486,7 @@ struct InlineErasedLambdaABITests {
             visibility: .private
         )
         let genericType = types.make(.typeParam(TypeParamType(symbol: genericSymbol)))
-        let sema = makeSemaModule(
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics
-        ).ctx
-        let ctx = makeKIRContext(
-            moduleName: "InlineErasedLambdaABI",
-            interner: interner,
-            sema: sema,
-            diagnostics: diagnostics
-        )
+        let ctx = inlineErasedLambdaContext(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner)
         let module = KIRModule(files: [], arena: arena)
         let inlineTarget = KIRFunction(
             symbol: SymbolID(rawValue: 40),

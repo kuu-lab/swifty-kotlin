@@ -1041,18 +1041,8 @@ extension LambdaLowerer {
             }
             return true
         }()
-        let needsTopLevelStringReturnWrapper: Bool = {
-            guard driver.ctx.topLevelPropertyCallableReferenceInitializerExprID == exprID,
-                  sema.bindings.callableRefKind(for: exprID) == .functionRef,
-                  captureArguments.isEmpty,
-                  let boundType,
-                  case let .functionType(functionType) = sema.types.kind(of: boundType),
-                  case .stringStruct = sema.types.kind(of: functionType.returnType)
-            else {
-                return false
-            }
-            return true
-        }()
+        let needsTopLevelStringReturnWrapper = driver.ctx.topLevelPropertyCallableReferenceInitializerExprID == exprID
+            && needsFunctionValueStringReturnWrapper
         let needsInlineWrapper: Bool = {
             guard let callTargetSymbol else { return false }
             let targetFlags = sema.symbols.symbol(callTargetSymbol)?.flags
@@ -1229,8 +1219,7 @@ extension LambdaLowerer {
             thunk.returnResult(callResult, types: sema.types)
             thunk.finish(in: driver.ctx)
         } else if let callTargetSymbol,
-                  needsHOFWrapper || needsInlineWrapper || needsTopLevelStringReturnWrapper
-                    || needsFunctionValueStringReturnWrapper
+                  needsHOFWrapper || needsInlineWrapper || needsFunctionValueStringReturnWrapper
         {
             callableSymbol = driver.ctx.syntheticLambdaSymbol(for: exprID)
             callableName = needsTopLevelStringReturnWrapper
@@ -2078,7 +2067,7 @@ extension LambdaLowerer {
         return receiver.classSymbol
     }
 
-    private func functionReferenceMemberScope(
+    func functionReferenceMemberScope(
         targetSymbol: SymbolID?,
         receiverClassSymbol: SymbolID?,
         sema: SemaModule
@@ -2106,13 +2095,10 @@ extension LambdaLowerer {
         }
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(declaringParameters)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (index, arg) in lifted.enumerated() where declaringParameters.indices.contains(index) {
-            guard let typeVar = typeVarBySymbol[declaringParameters[index]] else { continue }
-            if let type = arg.projectionComponents.type {
-                substitution[typeVar] = type
-            }
-        }
+        let substitution = requireLeanResult(LeanParser.liftedTypeArgumentSubstitution(
+            variables: declaringParameters.map { typeVarBySymbol[$0] },
+            arguments: lifted
+        ))
         guard !substitution.isEmpty else { return nil }
         return (substitution, typeVarBySymbol)
     }

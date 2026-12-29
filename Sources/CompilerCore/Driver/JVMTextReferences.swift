@@ -49,10 +49,9 @@ extension JVMFunctionBuilder {
                   let file = declared.declSite?.start.file,
                   context.sourceManager.origin(of: file) == .residualStdlib
             else { return nil }
-            let path = context.sourceManager.path(of: file)
-            guard let facade = try JVMStdlibCatalog.manifest().declarations.first(where: {
-                $0.virtualPath == path && $0.runtimeFacade != nil && $0.publicInlineFacadeReferences == true
-            })?.runtimeFacade else { return nil }
+            guard let declaration = context.jvmTextLibraryBindings[file],
+                  declaration.publicInlineFacadeReferences == true,
+                  let facade = declaration.runtimeFacade else { return nil }
             publicInlineFacade = facade
         }
         if let entry = program.textLibraryMethods[symbol] {
@@ -228,5 +227,23 @@ extension JVMFunctionBuilder {
         try initializeReferenceSuperclass(&generated, arity: arity, bound: bound, sourceOwner: sourceOwner, sourceName: sourceName, signatureName: signatureName, sourceDescriptor: sourceDescriptor, flags: flags)
         program.closureClasses.append(generated)
         return try constructJDK(name, parameters: captures.map(\.type), arguments: captures)
+    }
+}
+
+// The JVM registry is immutable. Encode its scalar selection facts once, lazily,
+// while keeping the original candidate indices tied to JVMTextOperation.operations.
+extension LeanTextReferenceTargetPlanner {
+    private static let jvmOperations = makeOperationTable(
+        JVMTextOperation.operations,
+        name: \.name,
+        receiver: \.receiver,
+        parameters: \.parameters,
+        descriptor: { $0.type.descriptor },
+        variadic: \.variadic,
+        hasFallback: { $0.fallback != nil }
+    )
+
+    static func authoritativeSelect(library: LibraryFacts?, query: Query) -> Decision {
+        authoritativeSelect(library: library, query: query, operations: jvmOperations)
     }
 }

@@ -40,16 +40,8 @@ struct GenericClassPropertyInitTypeParamScopeTests {
         }
     }
 
-    private func contextWithoutStdlib(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
-
     @Test func nullableClassTypeArgumentPreservesPropertyType() throws {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         fun <X> makeIt(x: X): X = x
         class P<T : Any> {
             private val instance = makeIt<T?>(null)
@@ -70,7 +62,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
     }
 
     @Test func unresolvedCalleeDoesNotLoseNullableClassTypeParameterScope() {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         class P<T : Any> {
             private val instance = atomic<T?>(null)
         }
@@ -106,7 +98,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
             private val instance = \(initializer)
         }
         """
-        let ctx = contextWithoutStdlib(source)
+        let ctx = makeContextFromSource(source)
         try? runSema(ctx)
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0025")
         #expect(diagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
@@ -120,7 +112,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
     }
 
     @Test func repeatedUnresolvedTypeArgumentsKeepDistinctSourceRanges() throws {
-        let ctx = contextWithoutStdlib("""
+        let ctx = makeContextFromSource("""
         fun <X> makeIt(x: X): X = x
         class P<T : Any> {
             private val first = makeIt<Missing?>(null)
@@ -228,9 +220,11 @@ struct GenericMemberExtensionInferenceTests {
         let ctx = try kirContext(from: """
         open class GenericOffset<T>(private val offset: T) {
             fun Int.getOffset(): T = offset
+            fun memberValue(): T = offset
         }
         class DerivedOffset : GenericOffset<String>("value") {
             fun run(n: Int) = n.getOffset()
+            fun memberRun() = memberValue()
         }
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
@@ -238,9 +232,17 @@ struct GenericMemberExtensionInferenceTests {
             sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("getOffset")
         })
         #expect(sema.bindings.exprType(for: call.key) == sema.types.stringType)
+        let memberCall = try #require(sema.bindings.callBindings.first { _, binding in
+            sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("memberValue")
+        })
+        #expect(sema.bindings.exprType(for: memberCall.key) == sema.types.stringType)
+        let memberSignature = try #require(sema.symbols.functionSignature(for: memberCall.value.chosenCallee))
+        #expect(memberSignature.receiverType == nil)
         let module = try #require(ctx.kir)
         let run = try findKIRFunction(named: "run", in: module, interner: ctx.interner)
         #expect(run.returnType == sema.types.stringType)
+        let memberRun = try findKIRFunction(named: "memberRun", in: module, interner: ctx.interner)
+        #expect(memberRun.returnType == sema.types.stringType)
     }
 
     @Test

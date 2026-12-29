@@ -6,6 +6,11 @@ import Testing
 
 @Suite
 struct BundledStdlibTemplateTests {
+    // Structural checks read the same immutable packaged Native sources.
+    private static let bundledNativeSources: Result<[(path: String, contents: Data)], Error> = Result {
+        try BundledStdlib.collectBundledStdlibSources()
+    }
+
     private static let layoutTemplate = """
     // Ordinary comments may precede the directives.
     //@   file  Ints Int  Long
@@ -200,7 +205,7 @@ struct BundledStdlibTemplateTests {
 
     @Test
     func testOptionalPrimitiveTemplateKeepsNominalPathsAndTypeSpecificBodies() throws {
-        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let sources = try Self.bundledNativeSources.get()
         let cases = [("Double", "0.0"), ("Int", "0"), ("Long", "0L")]
         for (type, zero) in cases {
             let name = "Optional\(type)"
@@ -224,7 +229,7 @@ struct BundledStdlibTemplateTests {
     @Test
     func testPrimitiveArrayIndexedFiltersKeepUnsignedInlineOnlyOutOfTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         for (name, isOwned) in [("SignedArrayIndexedFilters", true), ("UnsignedArrayIndexedFilters", false)] {
             let path = "kotlin/collections/\(name).kt.tmpl"
             let declaration = try #require(manifest.declarations.first { $0.path == path })
@@ -247,7 +252,7 @@ struct BundledStdlibTemplateTests {
     /// unsigned element types; the remaining drift is marked in the template.
     @Test
     func testPrimitiveArrayHOFTemplateKeepsSixPathsAndDrift() throws {
-        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let sources = try Self.bundledNativeSources.get()
         let names = ["", "+ByteShort", "+DoubleFloat", "+BooleanChar", "+UByteUShort", "+UIntULong"]
         let paths = names.map { "__bundled_kotlin/collections/PrimitiveArrayHOF\($0).kt" }
         #expect(sources.map(\.path).filter { $0.contains("PrimitiveArrayHOF") } == paths.sorted())
@@ -278,7 +283,7 @@ struct BundledStdlibTemplateTests {
     @Test
     func testPrimitiveArrayFoldIndexedKeepsUnsignedInlineOnlyOutOfTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         for (name, isOwned) in [("SignedArrayFoldIndexed", true), ("UnsignedArrayFoldIndexed", false)] {
             let path = "kotlin/collections/\(name).kt.tmpl"
             let declaration = try #require(manifest.declarations.first { $0.path == path })
@@ -303,7 +308,7 @@ struct BundledStdlibTemplateTests {
         #expect(declaration.excludeFromStdlibBuild)
         #expect(!manifest.commonSources.contains(path))
         let source = try JVMStdlibCatalog.readDeclaration(declaration)
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         let sharedSource = try #require(native.first { $0.path == "__bundled_kotlin/collections/PrimitiveArrayFind.kt" })
         #expect(source == sharedSource.contents)
         let text = String(decoding: source, as: UTF8.self)
@@ -318,7 +323,7 @@ struct BundledStdlibTemplateTests {
     @Test
     func testPrimitiveArrayQuantifiersKeepOnlySignedDeclarationsInTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         for (name, isOwned) in [("SignedArrayQuantifiers", true), ("UnsignedArrayQuantifiers", false)] {
             let path = "kotlin/collections/\(name).kt.tmpl"
             let declaration = try #require(manifest.declarations.first { $0.path == path })
@@ -349,7 +354,7 @@ struct BundledStdlibTemplateTests {
         #expect(declaration.excludeFromStdlibBuild)
         #expect(!manifest.commonSources.contains(path))
         let source = try JVMStdlibCatalog.readDeclaration(declaration)
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         let shared = try #require(native.first { $0.path == "__bundled_kotlin/collections/CollectionCount.kt" })
         #expect(source == shared.contents)
         let nativeText = native.map { String(decoding: $0.contents, as: UTF8.self) }.joined()
@@ -365,7 +370,7 @@ struct BundledStdlibTemplateTests {
         #expect(declaration.excludeFromStdlibBuild)
         #expect(!manifest.commonSources.contains(path))
         let source = try JVMStdlibCatalog.readDeclaration(declaration)
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         let shared = try #require(native.first { $0.path == "__bundled_kotlin/collections/SignedArrayCount.kt" })
         #expect(source == shared.contents)
         let contents = String(decoding: source, as: UTF8.self)
@@ -388,7 +393,7 @@ struct BundledStdlibTemplateTests {
         #expect(!manifest.commonSources.contains(path))
 
         let source = try JVMStdlibCatalog.readDeclaration(declaration)
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         let sharedSource = try #require(native.first {
             $0.path == "__bundled_kotlin/collections/UnsignedArrayInlineEndpoints.kt"
         })
@@ -414,7 +419,7 @@ struct BundledStdlibTemplateTests {
         #expect(manifest.commonSources.contains(path))
         #expect(declaration.runtimeFacade == "kotlin/collections/ArraysKt")
         let source = try JVMStdlibCatalog.readDeclaration(declaration)
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         let sharedSource = try #require(native.first {
             $0.path == "__bundled_kotlin/collections/SignedArrayPredicateEndpoints.kt"
         })
@@ -431,7 +436,7 @@ struct BundledStdlibTemplateTests {
         #expect(manifest.commonSources.contains(path))
         #expect(declaration.runtimeFacade == "kotlin/collections/unsigned/UArraysKt")
         let source = try JVMStdlibCatalog.readDeclaration(declaration)
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         let sharedSource = try #require(native.first {
             $0.path == "__bundled_kotlin/collections/UnsignedArrayNullableEndpoints.kt"
         })
@@ -443,7 +448,7 @@ struct BundledStdlibTemplateTests {
     /// the last (Double) body verbatim, directly after its closing brace.
     @Test
     func testPrimitiveArrayCollectionOpsTemplateKeepsPathAndTrailer() throws {
-        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let sources = try Self.bundledNativeSources.get()
         let path = "__bundled_kotlin/collections/PrimitiveArrayCollectionOps.kt"
         #expect(sources.map(\.path).filter { $0.contains("PrimitiveArrayCollectionOps") } == [path])
         let source = try #require(sources.first { $0.path == path })
@@ -457,9 +462,22 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testArraySearchHOFTemplateKeepsUnsignedSuffixOrder() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let path = "__bundled_kotlin/collections/ArraySearchHOF.kt"
+        #expect(sources.map(\.path).filter { $0.contains("ArraySearchHOF") } == [path])
+        let source = try #require(sources.first { $0.path == path })
+        let text = String(decoding: source.contents, as: UTF8.self)
+        let types = ["UByte", "UShort", "UInt", "ULong"]
+        let starts = types.compactMap { text.range(of: "@ExperimentalUnsignedTypes\npublic operator fun \($0)Array.contains(element: \($0))")?.lowerBound }
+        #expect(starts.count == types.count && starts == starts.sorted())
+        #expect(text.contains("public inline fun <T> Array<out T>.find("))
+    }
+
+    @Test
     func testPrimitiveArrayReductionsKeepUnsignedInlineOnlyOutOfTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
-        let native = try BundledStdlib.collectBundledStdlibSources()
+        let native = try Self.bundledNativeSources.get()
         for (name, isOwned) in [("SignedArrayReductions", true), ("UnsignedArrayReductions", false)] {
             let path = "kotlin/collections/\(name).kt.tmpl"
             let declaration = try #require(manifest.declarations.first { $0.path == path })
@@ -481,7 +499,7 @@ struct BundledStdlibTemplateTests {
     /// through `compareTo`, keeping total ordering for NaN and signed zero.
     @Test
     func testStableSortTemplateKeepsPathAndFloatingCompare() throws {
-        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let sources = try Self.bundledNativeSources.get()
         let path = "__bundled_kotlin/collections/StableSort.kt"
         #expect(sources.map(\.path).filter { $0.contains("StableSort") } == [path])
         let source = try #require(sources.first { $0.path == path })
@@ -492,6 +510,36 @@ struct BundledStdlibTemplateTests {
         #expect(text.contains("internal fun <T> MutableList<T>.stableSortWith(comparator: Comparator<T>)"))
         #expect(text.components(separatedBy: "this[j].compareTo(element) < 0").count - 1 == 2)
         #expect(text.components(separatedBy: "this[j] < element").count - 1 == types.count - 2)
+
+        let sortingPath = "__bundled_kotlin/collections/ArraySortingHOF.kt"
+        #expect(sources.map(\.path).filter { $0.contains("ArraySortingHOF") } == [sortingPath])
+        let sorting = try #require(sources.first { $0.path == sortingPath })
+        let sortingText = String(decoding: sorting.contents, as: UTF8.self)
+        let rangeStarts = types.compactMap { sortingText.range(of: "private fun \($0)Array.sortRange(")?.lowerBound }
+        #expect(rangeStarts.count == types.count && rangeStarts == rangeStarts.sorted())
+        #expect(sortingText.components(separatedBy: "val cmp = this[mid].compareTo(element)").count - 1 == 2)
+        #expect(sortingText.components(separatedBy: "val midVal = this[mid]").count - 1 == types.count - 2)
+        let trailerTypes = ["Int", "Long", "Short", "Byte", "Char", "Double", "Float", "UByte", "UShort", "UInt", "ULong"]
+        let trailerStarts = trailerTypes.compactMap { sortingText.range(of: "public fun \($0)Array.sortedDescending(): List<\($0)>")?.lowerBound }
+        #expect(trailerStarts.count == trailerTypes.count && trailerStarts == trailerStarts.sorted())
+    }
+
+    @Test
+    func testPrimitiveArraySumTemplateKeepsPathAndDeprecatedSuffixOrder() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let path = "__bundled_kotlin/collections/PrimitiveArraySum.kt"
+        #expect(sources.map(\.path).filter { $0.contains("PrimitiveArraySum") } == [path])
+        let source = try #require(sources.first { $0.path == path })
+        let text = String(decoding: source.contents, as: UTF8.self)
+        let types = ["Byte", "Short", "Int", "Long", "Float", "Double", "Boolean", "Char", "UByte", "UShort", "UInt", "ULong"]
+        let blockStarts = types.compactMap { text.range(of: "public inline fun \($0)Array.sumByDouble(selector: (\($0)) -> Double): Double")?.lowerBound }
+        #expect(blockStarts.count == types.count && blockStarts == blockStarts.sorted())
+        #expect(text.components(separatedBy: "Array.sumByDouble(").count - 1 == types.count)
+        let first = try #require(blockStarts.first)
+        let suffix = String(text[first...])
+        #expect(suffix.components(separatedBy: "@ExperimentalUnsignedTypes").count - 1 == 4)
+        #expect(text.contains("public fun IntArray.sum(): Int"))
+        #expect(text.contains("public inline fun ULongArray.sumBy(selector: (ULong) -> UInt): UInt"))
     }
 
     @Test

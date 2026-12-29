@@ -155,7 +155,7 @@ extension OverloadResolver {
         else { return }
         var arguments: [UInt8] = []
         for (explicit, expected) in zip(call.explicitTypeArgs, expected.args) {
-            let (projection, expectedType) = javaCollectionsProjectionParts(expected)
+            let (projection, expectedType) = expected.projectionComponents
             arguments.append(javaCollectionsNullabilityTag(ctx.types.nullability(of: explicit)))
             arguments.append(projection.rawValue)
             arguments.append(javaCollectionsNullabilityTag(expectedType.map(ctx.types.nullability(of:))))
@@ -225,7 +225,7 @@ extension OverloadResolver {
         var methodAndArguments = Array(interner.resolve(fqName[3]).utf8)
         let methodLength = methodAndArguments.count
         for argument in result.args {
-            let (projection, type) = javaCollectionsProjectionParts(argument)
+            let (projection, type) = argument.projectionComponents
             let parameterNullability: Nullability? = if let type, case let .typeParam(parameter) = ctx.types.kind(of: type) {
                 parameter.nullability
             } else {
@@ -240,22 +240,6 @@ extension OverloadResolver {
             preconditionFailure("Lean Java Collections signature policy is unavailable")
         }
         return decision.isPlatform
-    }
-
-    private enum JavaCollectionsProjection: UInt8 {
-        case invariant = 0
-        case out = 1
-        case `in` = 2
-        case star = 3
-    }
-
-    private func javaCollectionsProjectionParts(_ argument: TypeArg) -> (JavaCollectionsProjection, TypeID?) {
-        switch argument {
-        case let .invariant(type): (.invariant, type)
-        case let .out(type): (.out, type)
-        case let .in(type): (.in, type)
-        case .star: (.star, nil)
-        }
     }
 
     private func javaCollectionsNullabilityTag(_ nullability: Nullability?) -> UInt8 {

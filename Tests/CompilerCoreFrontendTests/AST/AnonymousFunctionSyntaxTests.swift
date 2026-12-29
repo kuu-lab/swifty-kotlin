@@ -93,8 +93,30 @@ struct AnonymousFunctionBodyParsingTests {
     ])
     func acceptsPlainExpressionBodies(_ source: String) throws {
         let (_, context) = try buildASTModule(from: source, includeStdlib: false)
+        try JVMSourceValidationPhase().run(context)
 
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        ("val f = named@ fun(): String = \"ok\"", true),
+        ("val f = named@fun(x: Int): Int = x", true),
+        ("val f = `named label`@ fun(): Int { return 1 }", true),
+        ("val f = named@ fun String.(): String = this", true),
+        ("fun host() { named@ fun(): Int = 1 }", true),
+        ("val f = fun(): Int = 1", true),
+        ("val f = named@ { 1 }", true),
+        ("fun host() { named@ while (true) { break@named } }", true),
+        ("val f = named @ fun(): Int = 1", false),
+        ("val f = named@ fun(): Int", false),
+        ("val f = named@ fun declared(): Int = 1", false),
+        ("val f = named@ fun(", false),
+    ])
+    func validatesJVMLabeledAnonymousFunctionHeaders(source: String, accepted: Bool) throws {
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(ctx)
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(ctx.diagnostics.hasError == !accepted, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func expressionBodyInsideArrayLambdaIsPreserved() throws {
@@ -317,15 +339,15 @@ struct AnonymousFunctionBodyParsingTests {
     }
 
     @Test(arguments: [
-        "fun main() { fun Int.(): Int = this * 2 }",
-        "fun main() { val f = { fun Int.(): Int = this * 2 } }",
-        "fun main() { listOf(1).forEach { fun Int.(): Int = this * it } }",
-        "fun main() { fun <T>(x: T) = x }",
+        ("fun main() { fun Int.(): Int = this * 2 }", false),
+        ("fun main() { val f = { fun Int.(): Int = this * 2 } }", false),
+        ("fun main() { listOf(1).forEach { fun Int.(): Int = this * it } }", false),
+        ("fun main() { fun <T>(x: T) = x }", true),
     ])
-    func statementPositionNamelessAnonymousFunctions(_ source: String) throws {
+    func statementPositionNamelessAnonymousFunctions(_ source: String, expectsTypeParameterError: Bool) throws {
         let (_, context) = try buildASTModule(from: source, includeStdlib: false)
 
-        if source.contains("<T>") {
+        if expectsTypeParameterError {
             #expect(context.diagnostics.diagnostics.contains {
                 $0.code == "KSWIFTK-PARSE-0001"
                     && $0.message == "type parameters are prohibited here."

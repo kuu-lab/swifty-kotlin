@@ -75,6 +75,7 @@ private enum ExpressionAnnotationStdlibFixture {
             withIntermediateDirectories: true
         )
         var metadataData = Data()
+        var memberIndexData = Data()
         try withTemporaryFile(contents: source) { path in
             let context = makeCompilationContext(inputs: [path], moduleName: "KSwiftKStdlib", includeStdlib: false)
             try runSema(context)
@@ -90,8 +91,10 @@ private enum ExpressionAnnotationStdlibFixture {
                 includeSynthetic: false
             )
             metadataData = encoder.serializeCompactIndexed(records)
+            memberIndexData = BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: context.interner)
         }
         try metadataData.write(to: root.appendingPathComponent("metadata.bin"))
+        try memberIndexData.write(to: root.appendingPathComponent("bundled-members.bin"))
         try Data().write(to: root.appendingPathComponent("stdlib.o"))
 
         let target = TargetTriple.hostDefault()
@@ -104,6 +107,7 @@ private enum ExpressionAnnotationStdlibFixture {
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "compilerVersion": CompilerBuildInfo.version,
             "metadata": "metadata.bin",
+            "bundledMemberIndex": "bundled-members.bin",
             "inlineKIRDir": "inline-kir",
             "objects": ["stdlib.o"],
         ]
@@ -279,20 +283,38 @@ struct ExpressionAnnotationSemanticTests {
         @Target(AnnotationTarget.EXPRESSION) @Retention(AnnotationRetention.SOURCE)
         private annotation class Hidden
         fun valid(): Int = @Hidden 7
+        class ProducerLexical {
+            @Target(AnnotationTarget.EXPRESSION) @Retention(AnnotationRetention.SOURCE)
+            annotation class LexicalTag
+            fun validExpr(): Int = @LexicalTag 9
+            fun invalidType(): Int { val x: @LexicalTag Int = 9; return x }
+        }
         """
         let consumer = """
         fun invalid(): Int = @Hidden 8
         fun invalidIncrement(): Int { var value = 1; return ++@Hidden value }
         fun invalidIndexedIncrement(): Int { val values = IntArray(1); return ++@Hidden values[0] }
+        class ConsumerLexical {
+            @Target(AnnotationTarget.TYPE)
+            annotation class LexicalTag
+            fun validType(): Int { val x: @LexicalTag Int = 9; return x }
+            fun invalidExpr(): Int = @LexicalTag 9
+        }
         """
         try withTemporaryFile(contents: producer) { producerPath in
             try withTemporaryFile(contents: consumer) { consumerPath in
                 let context = try makeExpressionAnnotationContext(inputs: [producerPath, consumerPath])
                 try runSema(context)
                 let errors = context.errorDiagnostics
-                #expect(errors.count == 3, "\(errors)")
-                #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0040" }, "\(errors)")
-                #expect(errors.allSatisfy { $0.primaryRange?.start.file == context.sourceManager.fileID(forPath: consumerPath) })
+                #expect(errors.count == 5, "\(errors)")
+                let visibilityErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0040" }
+                #expect(visibilityErrors.count == 3, "\(errors)")
+                #expect(visibilityErrors.allSatisfy { $0.primaryRange?.start.file == context.sourceManager.fileID(forPath: consumerPath) })
+                let targetErrors = errors.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+                #expect(targetErrors.count == 2, "\(errors)")
+                #expect(targetErrors.filter { $0.primaryRange?.start.file == context.sourceManager.fileID(forPath: producerPath) }.count == 1)
+                #expect(targetErrors.filter { $0.primaryRange?.start.file == context.sourceManager.fileID(forPath: consumerPath) }.count == 1)
+                #expect(targetErrors.allSatisfy { $0.message.contains("LexicalTag") })
             }
         }
     }

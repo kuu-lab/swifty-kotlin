@@ -354,3 +354,87 @@ struct MemberApplicabilityScopeTests {
 
 }
 #endif
+
+@Suite
+struct PrimitiveOuterReceiverScopeTests {
+    enum Expected: Equatable, Sendable {
+        case primitiveDirect
+        case primitiveOuter
+        case primitiveExplicit
+        case innerMember
+        case innerExtension
+        case localFunction
+    }
+
+    @Test(arguments: [
+        ("fun Int.probe(): Int = shl(bitCount = 1)", Expected.primitiveDirect),
+        ("fun Int.probe(): Empty.() -> Int = { shl(bitCount = 1) }", .primitiveOuter),
+        ("fun Int.probe(): Empty.() -> Int = { this@probe.shl(bitCount = 1) }", .primitiveExplicit),
+        ("fun Int.probe(): Inner.() -> Int = { shl(bitCount = 1) }", .innerMember),
+        ("fun Empty.shl(bitCount: Int): Int = 9\nfun Int.probe(): Empty.() -> Int = { shl(bitCount = 1) }", .innerExtension),
+        ("fun Int.probe(): Empty.() -> Int = { fun shl(bitCount: Int): Int = 9; shl(bitCount = 1) }", .localFunction),
+    ])
+    func ordinaryPrimitiveOuterReceiverDoesNotDisturbNearerScopes(probe: String, expected: Expected) throws {
+        let ctx = try semaContext(from: """
+            package receiverprobe
+            class Empty
+            class Inner { fun shl(bitCount: Int): Int = 7 }
+            \(probe)
+            """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        // No package-level synthetic conversion adapter can rescue this call.
+        #expect(sema.symbols.lookupAll(fqName: ["kotlin", "shl"].map(ctx.interner.intern)).isEmpty)
+        let call: ExprID
+        if expected == .primitiveExplicit {
+            call = try #require(memberCallExprIDs(named: "shl", in: ast, interner: ctx.interner).first)
+        } else {
+            call = try #require(nameRefCallExprID(named: "shl", in: ast, interner: ctx.interner))
+        }
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        switch expected {
+        case .primitiveDirect, .primitiveOuter, .primitiveExplicit:
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Int", "shl"])
+            #expect(symbol.flags.contains(.compilerDefinedMember))
+            #expect(sema.symbols.functionSignature(for: callee)?.receiverType == sema.types.intType)
+        case .innerMember:
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["receiverprobe", "Inner", "shl"])
+        case .innerExtension:
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["receiverprobe", "shl"])
+        case .localFunction:
+            #expect(symbol.flags.contains(.localFunction))
+        }
+        if expected == .primitiveOuter {
+            let function = try #require(sema.symbols.lookupAll(fqName: ["receiverprobe", "probe"].map(ctx.interner.intern)).first)
+            #expect(sema.bindings.implicitReceiverOuterReceiver(for: call) == SyntheticSymbolScheme.receiverParameterSymbol(for: function))
+        }
+    }
+}
+
+extension PrimitiveOuterReceiverScopeTests {
+    @Test
+    func aliasedExtensionAndPrimitiveCallableReferenceRemainAvailable() throws {
+        let ctx = try semaContext(from: [
+            """
+            package aliases
+            fun Int.shift(): Int = this.shl(1)
+            """,
+            """
+            package receiverprobe
+            import aliases.shift as renamed
+            class Empty
+            fun Int.aliased(): Empty.() -> Int = { renamed() }
+            fun reference(): (Int, Int) -> Int = Int::shl
+            """,
+        ], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(nameRefCallExprID(named: "renamed", in: ast, interner: ctx.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["aliases", "shift"])
+    }
+}

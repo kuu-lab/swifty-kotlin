@@ -255,17 +255,18 @@ extension WasmCodegenTests {
         let list = receiver(["kotlin", "collections", "List"])
         let set = receiver(["kotlin", "collections", "Set"])
         let unrelated = receiver(["sample", "List"])
-        func check(_ name: String, receiver: TypeID, argumentCount: Int = 1, result: TypeID? = nil, helper: String?) {
+        func check(_ name: String, receiver: TypeID, argumentCount: Int = 1, result: TypeID? = nil,
+                   helper: String?, owner: [String] = ["kotlin", "collections"], parameterType: TypeID? = nil) {
             let shortName = interner.intern(name)
             let symbol = symbols.define(
-                kind: .function, name: shortName, fqName: ["kotlin", "collections"].map(interner.intern) + [shortName],
+                kind: .function, name: shortName, fqName: owner.map(interner.intern) + [shortName],
                 declSite: nil, visibility: .public, flags: [.importedLibrary]
             )
             let link = "kk_fn_\(name)_\(symbol.rawValue)__sample"
             symbols.setExternalLinkName(link, for: symbol)
             symbols.setFunctionSignature(FunctionSignature(
                 receiverType: receiver,
-                parameterTypes: Array(repeating: types.intType, count: argumentCount - 1),
+                parameterTypes: Array(repeating: parameterType ?? types.intType, count: argumentCount - 1),
                 returnType: result ?? types.booleanType
             ), for: symbol)
             context.functionIndexBySymbol[symbol] = 42
@@ -280,8 +281,23 @@ extension WasmCodegenTests {
             }
         }
 
+        let uintArray = receiver(["kotlin", "UIntArray"])
+        let uintType = types.make(.primitive(.uint, .nonNull))
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_wasm_prim_array_sum_uint", argumentCount: 1))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_wasm_prim_array_sum_uint", argumentCount: 2))
+        check("sum", receiver: uintArray, result: uintType, helper: "__kk_wasm_prim_array_sum_uint")
         check("isEmpty", receiver: array, helper: nil)
         check("isEmpty", receiver: unrelated, helper: nil)
+        for (arrayName, helper) in [
+            ("UByteArray", "__kk_wasm_prim_array_sum_ubyte"),
+            ("UShortArray", "__kk_wasm_prim_array_sum_ushort"),
+        ] {
+            let unsignedArray = receiver(["kotlin", arrayName])
+            let result = types.make(.primitive(.uint, .nonNull))
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(helper, argumentCount: 1))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(helper, argumentCount: 2))
+            check("sum", receiver: unsignedArray, result: result, helper: helper)
+        }
         check("isEmpty", receiver: list, helper: "__kk_list_is_empty")
         check("indexOf", receiver: array, argumentCount: 2, result: types.intType, helper: nil)
         check("indexOf", receiver: list, argumentCount: 2, result: types.intType, helper: "__kk_list_index_of")
@@ -295,14 +311,24 @@ extension WasmCodegenTests {
         check("contains", receiver: set, argumentCount: 2, helper: "__kk_set_contains")
         check("toList", receiver: array, result: list, helper: "__kk_byteArray_toList")
         check("toList", receiver: list, result: list, helper: "__kk_list_to_list")
+        // Imported public ULong contains bodies are routed through the range
+        // helper by the Wasm materialized-library shim.
+        check("contains", receiver: receiver(["kotlin", "ranges", "ULongRange"]), argumentCount: 2,
+              helper: "__kk_range_contains", owner: ["kotlin", "ranges", "ULongRange"], parameterType: types.ulongType)
+        check("contains", receiver: receiver(["kotlin", "ranges", "ULongProgression"]), argumentCount: 2,
+              helper: "__kk_range_contains", owner: ["kotlin", "ranges"], parameterType: types.ulongType)
     }
 
 }
 
 @Suite
 struct WasmArtifactStubBoundaryTests {
-    @Test(arguments: [false, true], ["unknown", "wrongArity", "console", "noop"], [false, true])
-    func unsupportedExecutableIsNotPublished(isWASI: Bool, fixture: String, existingOutput: Bool) throws {
+    @Test(
+        arguments: [(false, false), (false, true), (true, false), (true, true)],
+        ["unknown", "wrongArity", "console", "noop"]
+    )
+    func unsupportedExecutableIsNotPublished(mode: (Bool, Bool), fixture: String) throws {
+        let (isWASI, existingOutput) = mode
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("wasm-artifact-gate-\(UUID().uuidString).wasm")
         defer { try? FileManager.default.removeItem(at: output) }

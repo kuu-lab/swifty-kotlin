@@ -84,6 +84,29 @@ struct RuntimeRangeFactoryTests {
         #expect(RuntimeRangeFactory(rawValue: "__kk_range_first") == nil)
     }
 
+    @Test func rangeBoxOwnerKeepsBothNameAndFQNameFallbacks() {
+        let names = ["IntRange", "LongRange", "CharRange", "UIntRange", "ULongRange",
+                     "IntProgression", "LongProgression", "CharProgression", "UIntProgression", "ULongProgression"]
+        let controls = names.flatMap { name in
+            [(name, ["kotlin", "ranges", name], true), ("Other", ["kotlin", "ranges", name], true),
+             (name, ["kotlin", "ranges", "Other"], true), (name, ["user", "ranges", name], false)]
+        } + [("ClosedRange", ["kotlin", "ranges", "ClosedRange"], false),
+             ("Other", ["kotlin", "ranges", "Other"], false), ("IntRange", ["kotlin", "IntRange"], false),
+             ("IntRange", ["kotlin", "ranges", "nested", "IntRange"], false)]
+        for (name, fqName, direct) in controls {
+            let f = makeKIRDirectLoweringFixture()
+            let owner = f.symbols.define(kind: .class, name: f.interner.intern(name),
+                fqName: fqName.map(f.interner.intern), declSite: nil, visibility: .public, flags: [.openType])
+            let method = defineSemanticSymbol(in: f, kind: .function, fqName: fqName + ["member"])
+            f.symbols.setParentSymbol(owner, for: method)
+            f.symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: f.types.unitType), for: method)
+            f.symbols.setNominalLayout(NominalLayout(objectHeaderWords: 2, instanceFieldCount: 0, instanceSizeWords: 2,
+                vtableSlots: [method: 3], itableSlots: [:], superClass: nil), for: owner)
+            let dispatch = resolveVirtualDispatchKind(callee: method, receiverTypeID: nil, sema: f.sema, interner: f.interner)
+            #expect(dispatch == (direct ? nil : .vtable(slot: 3)), "\(name): \(fqName)")
+        }
+    }
+
     @Test
     func rawClosedAndOpenRangeFactoriesKeepResultAndNominalRegistration() throws {
         let fixture = makeKIRDirectLoweringFixture()

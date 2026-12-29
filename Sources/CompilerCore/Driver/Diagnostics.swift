@@ -333,7 +333,7 @@ public final class DiagnosticEngine: @unchecked Sendable {
             let position = sourceManager.lineColumn(of: range.start)
             let path = sourceManager.path(of: range.start.file)
             let header = "\(path):\(position.line):\(position.column): \(severityLabel) \(diagnostic.code): \(diagnostic.message)"
-            if let snippet = sourceSnippet(for: range.start, sourceManager: sourceManager) {
+            if let snippet = sourceSnippet(for: range.start, line: position.line, sourceManager: sourceManager) {
                 rendered = "\(header)\n\(snippet)"
             } else {
                 rendered = header
@@ -345,7 +345,7 @@ public final class DiagnosticEngine: @unchecked Sendable {
             let position = sourceManager.lineColumn(of: secondaryRange.start)
             let path = sourceManager.path(of: secondaryRange.start.file)
             var note = "\(path):\(position.line):\(position.column): note: \(secondaryRangeLabel(for: diagnostic.code))"
-            if let snippet = sourceSnippet(for: secondaryRange.start, sourceManager: sourceManager) {
+            if let snippet = sourceSnippet(for: secondaryRange.start, line: position.line, sourceManager: sourceManager) {
                 note += "\n\(snippet)"
             }
             rendered += "\n\(note)"
@@ -366,30 +366,11 @@ public final class DiagnosticEngine: @unchecked Sendable {
         }
     }
 
-    private func sourceSnippet(for location: SourceLocation, sourceManager: SourceManager) -> String? {
-        guard !sourceManager.path(of: location.file).isEmpty else {
-            return nil
-        }
+    private func sourceSnippet(for location: SourceLocation, line: Int, sourceManager: SourceManager) -> String? {
+        guard !sourceManager.path(of: location.file).isEmpty,
+              let (sourceLine, prefix) = sourceManager.diagnosticLineText(at: location, line: line)
+        else { return nil }
 
-        let contents = sourceManager.contents(of: location.file)
-        let offset = max(0, min(location.offset, contents.count))
-
-        var lineStart = offset
-        while lineStart > 0, contents[lineStart - 1] != 0x0A {
-            lineStart -= 1
-        }
-
-        var lineEnd = offset
-        while lineEnd < contents.count, contents[lineEnd] != 0x0A {
-            lineEnd += 1
-        }
-
-        let visibleLineEnd = lineEnd > lineStart && contents[lineEnd - 1] == 0x0D
-            ? lineEnd - 1
-            : lineEnd
-        let sourceLine = String(decoding: contents[lineStart ..< visibleLineEnd], as: UTF8.self)
-        let prefixEnd = min(offset, visibleLineEnd)
-        let prefix = String(decoding: contents[lineStart ..< prefixEnd], as: UTF8.self)
         let caretIndentation = prefix.unicodeScalars.reduce(into: "") { result, scalar in
             if scalar.value == 0x09 {
                 result.append("\t")

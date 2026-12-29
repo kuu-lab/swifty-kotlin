@@ -1,5 +1,7 @@
 import java.io.StringWriter
 import java.lang.Character as JCharacter
+import java.util.regex.Pattern
+import java.util.regex.Matcher
 
 // Execution coverage for the string APIs checked by the RF-FIXTURE-022 Sema
 // fixtures but not covered by stdlib_string_ops.kt / string_edge_cases.kt /
@@ -9,6 +11,7 @@ import java.lang.Character as JCharacter
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.text.Appendable
+import java.util.Locale
 
 import kotlin.math.*
 
@@ -1458,6 +1461,64 @@ private fun case_match_group_value_range() {
     println(group.range.last)
 }
 
+private var calls = 0
+
+private fun nextText(): String {
+    calls++
+    return "BCDEFGHI"
+}
+
+private fun caseKuu1766StringEncodingDefaultIndices() {
+    println(nextText().encodeToByteArray(4).decodeToString())
+    println("calls:$calls")
+    println("BCDEFGHI".encodeToByteArray(startIndex = 4).decodeToString())
+    println("BCDEFGHI".encodeToByteArray(endIndex = 4).decodeToString())
+    println("BCDEFGHI".encodeToByteArray(2, 6).decodeToString())
+    println("BCDEFGHI".encodeToByteArray().decodeToString())
+    println("BCDEFGHI".encodeToByteArray(startIndex = 8).size)
+    println("".encodeToByteArray(startIndex = 0).size)
+    println("".encodeToByteArray(endIndex = 0).size)
+    println("Aé中Z".encodeToByteArray(1).decodeToString())
+    println("Aé中Z".encodeToByteArray(endIndex = 3).decodeToString())
+    println("A😀Z".encodeToByteArray(3).decodeToString())
+    println("A😀Z".encodeToByteArray(endIndex = 3).decodeToString())
+    try {
+        "abc".encodeToByteArray(-1)
+    } catch (e: IndexOutOfBoundsException) {
+        println("negative-start")
+    }
+    try {
+        "abc".encodeToByteArray(4)
+    } catch (e: IllegalArgumentException) {
+        println("past-end")
+    }
+    try {
+        "abc".encodeToByteArray(endIndex = 4)
+    } catch (e: IndexOutOfBoundsException) {
+        println("invalid-end")
+    }
+    try {
+        "abc".encodeToByteArray(2, 1)
+    } catch (e: IllegalArgumentException) {
+        println("reversed-range")
+    }
+    try {
+        "abc".encodeToByteArray(endIndex = -1)
+    } catch (e: IllegalArgumentException) {
+        println("negative-end")
+    }
+    try {
+        "abc".encodeToByteArray(5, 4)
+    } catch (e: IndexOutOfBoundsException) {
+        println("outside-before-reversed")
+    }
+    try {
+        "abc".encodeToByteArray(-1, -2)
+    } catch (e: IndexOutOfBoundsException) {
+        println("negative-before-reversed")
+    }
+}
+
 private fun case_string_encode_charset() {
     // encodeToByteArray() — always UTF-8
     val utf8 = "Hello".encodeToByteArray()
@@ -1678,6 +1739,22 @@ private fun case_string_format_byte_short_hex() {
     println("%x %<X".format(bm))
     println("%02x %04x %08x %016x".format(bm, sm, im, -1L))
     println("%5.3s-%02x".format("abcdef", b))
+}
+
+private fun caseKuu2020StringFormatLocaleExtension() {
+    val locale = Locale("en", "US")
+    val nullableLocale: Locale? = null
+    println("literal".format(Locale("en")))
+    println("%s".format(Locale("en"), "x"))
+    println("%s".format(nullableLocale, "nullable"))
+    println("%s|%s".format(locale, "a", "b"))
+    println("%s".format(null, "null"))
+    println("%s".format("a"))
+    println("%s|%s".format("a", "b"))
+    println(String.format(locale, "%s", "companion"))
+    println('a'.uppercase(locale))
+    val erased: Any = locale
+    println(erased === locale)
 }
 
 private fun caseLocaleToStringRepresentations() {
@@ -2060,6 +2137,49 @@ private fun case_string_substring_slice_range() {
     // slice(Iterable<Int>)
     println("hello".slice(listOf(0, 2, 4)))
     println("hello".slice(listOf<Int>()) + "|")
+    for (mode in listOf("empty", "indices", "size-throws", "iterator-throws", "bad-index")) {
+        val trace = StringBuilder()
+        val values = when (mode) {
+            "empty" -> emptyList<Int>()
+            "bad-index" -> listOf(0, 9)
+            else -> listOf(2, 0, 2)
+        }
+        val indices: Iterable<Int> = object : Collection<Int> by values {
+            override val size: Int
+                get() {
+                    trace.append("S;")
+                    if (mode == "size-throws") throw IllegalStateException("size")
+                    return values.size
+                }
+            override fun iterator(): Iterator<Int> {
+                trace.append("I;")
+                if (mode == "empty" || mode == "iterator-throws") throw IllegalStateException("iterator")
+                val cursor = values.iterator()
+                return object : Iterator<Int> {
+                    override fun hasNext(): Boolean { trace.append("H;"); return cursor.hasNext() }
+                    override fun next(): Int { trace.append("N;"); return cursor.next() }
+                }
+            }
+        }
+        try {
+            println("hello".slice(indices) + "|")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        } catch (_: IndexOutOfBoundsException) {
+            println("bounds")
+        }
+        println(trace.toString())
+    }
+    var calls = 0
+    val once: Iterable<Int> = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            calls += 1
+            if (calls > 1) error("second iterator")
+            return listOf(2, 0, 2).iterator()
+        }
+    }
+    println("hello".slice(once))
+    println(calls)
 
     // removeRange
     println("hello".removeRange(1, 3))
@@ -2571,10 +2691,30 @@ private fun case_string_replace_ignore_case() {
     println("abcABC".replaceFirst("abc", "X", ignoreCase = true))
     println("HELLO world HELLO".replaceFirst("hello", "hi", ignoreCase = true))
     println("hello".replaceFirst("xyz", "Z", ignoreCase = true))
+    for (source in listOf("", "aAa", "A\u0000\uD83D\uDE00\uD800a\uDC00", "ςσΣ", "ıiIİ")) {
+        for (needle in listOf("", "!", "A", "Aa", "\u0000", "\uD83D\uDE00", "\uD800", "\uDC00", "Σσ", "Ii")) {
+            for (ignore in listOf(false, true)) {
+                println(source.replaceFirst(needle, "", ignoreCase = ignore).map { it.code })
+                println(source.replaceFirst(needle, "\uDC00\u0000", ignoreCase = ignore).map { it.code })
+            }
+        }
+    }
+    val noNeedleMatchSource: String = StringBuilder("A\u0000B").toString()
+    println(noNeedleMatchSource.replaceFirst("!", "?") === noNeedleMatchSource)
 }
 
 private fun case_string_replace_first_kotlin_char_folding() {
     println("ςσΣ".replaceFirst('Σ', 'X', ignoreCase = true))
+    for (source in listOf("", "\u0000A\uD83D\uDE00\uD800a\uDC00", "aAa", "ςσΣ", "ıiIİ")) {
+        for (needle in charArrayOf('!', 'A', '\u0000', '\uD83D', '\uDE00', '\uD800', '\uDC00', 'Σ', 'I')) {
+            for (ignore in listOf(false, true)) {
+                println(source.replaceFirst(needle, needle, ignoreCase = ignore).map { it.code })
+                println(source.replaceFirst(needle, '\uD800', ignoreCase = ignore).map { it.code })
+            }
+        }
+    }
+    val noMatchSource: String = StringBuilder("A\u0000B").toString()
+    println(noMatchSource.replaceFirst('!', '?') === noMatchSource)
     println("Σςσ".replaceFirst('ς', 'X', ignoreCase = true))
     println("ıiIİ".replaceFirst('I', 'X', ignoreCase = true))
     println("İIıi".replaceFirst('i', 'X', ignoreCase = true))
@@ -5378,6 +5518,21 @@ private fun caseEdgeKotlinTextSubstringEdgeCases() {
 
     // substring on empty string, start=0 end=0 OK
     println("".substring(0, 0))
+    val substringUnits: String = "A\u0000\uD83D\uDE00\uD800X\uDC00"
+    for (begin in 0..substringUnits.length) {
+        println(substringUnits.substring(begin).map { it.code })
+        for (end in begin..substringUnits.length) {
+            println(substringUnits.substring(begin, end).map { it.code })
+        }
+    }
+    for (badStart in listOf(Int.MIN_VALUE, -1, substringUnits.length + 1, Int.MAX_VALUE)) {
+        try { println(substringUnits.substring(badStart)) }
+        catch (e: IndexOutOfBoundsException) { println(e::class.simpleName) }
+    }
+    for ((begin, end) in listOf(Int.MIN_VALUE to Int.MAX_VALUE, 0 to Int.MIN_VALUE, Int.MAX_VALUE to Int.MIN_VALUE, 1 to 0, 0 to Int.MAX_VALUE, substringUnits.length + 1 to substringUnits.length)) {
+        try { println(substringUnits.substring(begin, end)) }
+        catch (e: IndexOutOfBoundsException) { println(e::class.simpleName) }
+    }
 
     // out-of-range start: negative
     try {
@@ -5798,6 +5953,28 @@ private fun caseEdgeStringBuilderReverseSurrogatePairs() {
     println(unpaired[0] == '\uD800')
     println(unpaired[1] == '\uDC00')
 
+    fun units(text: CharSequence): List<Int> = (0 until text.length).map { text[it].code }
+    for (text in listOf("", "abc", "a\uD800\uDC00b", "\uDC00\uD800",
+            "\uD800\uDC00\uD801", "\uDC00\uD800\uDC01", "\u0000\uD801\uDC01")) {
+        val generic: CharSequence = text
+        println(units(text.reversed()))
+        val reversed = generic.reversed()
+        println(units(reversed))
+        println(reversed is StringBuilder)
+    }
+    val trace = StringBuilder()
+    val value = "a\uD800\uDC00b"
+    val custom: CharSequence = object : CharSequence {
+        override val length: Int get() { trace.append("L;"); return value.length }
+        override fun get(index: Int): Char {
+            trace.append("G$index;")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("slice")
+        override fun toString(): String = error("render")
+    }
+    println(units(custom.reversed()))
+    println(trace.toString())
     println(StringBuilder("abc").reverse().toString())
     println(StringBuilder("x").reverse().toString())
     println(StringBuilder("").reverse().toString().length)
@@ -6019,6 +6196,73 @@ private fun caseEdgeStringSignedIntRadix() {
     try { "1".toInt(37) } catch (e: IllegalArgumentException) { println("IllegalArgumentException: ${e.message}") }
     try { "bad!".toInt() } catch (e: NumberFormatException) { println("NumberFormatException: ${e.message}") }
     try { "bad!".toInt(16) } catch (e: NumberFormatException) { println("NumberFormatException: ${e.message}") }
+}
+
+private fun caseKuu3060JavaRegexPatternMatcher() {
+    val matcher = Pattern.compile("[a-z]+").matcher("12word34")
+    matcher.region(2, 6)
+    println(matcher.find())
+    println(matcher.end())
+    println(matcher.group())
+    println(matcher.start())
+    println(matcher.find())
+
+    matcher.reset("a42b")
+    println(matcher.find())
+    println(matcher.group())
+    println(matcher.start())
+    println(matcher.end())
+
+    val outOfRegion = Pattern.compile("word").matcher("12word34").region(0, 4)
+    println(outOfRegion.find())
+    try {
+        outOfRegion.end()
+        println("missing-match-end")
+    } catch (exception: IllegalStateException) {
+        println("illegal-state")
+    }
+
+    val anchored = Pattern.compile("^word$").matcher("12word34").region(2, 6)
+    println(anchored.find())
+    println(anchored.group())
+
+    val adapted = Regex("word", RegexOption.IGNORE_CASE).toPattern().matcher("WORD")
+    println(adapted.find())
+    println(adapted.group())
+
+    val caseInsensitive = Pattern.compile("a+", Pattern.CASE_INSENSITIVE)
+    println(caseInsensitive.pattern())
+    println(caseInsensitive.flags())
+    println(caseInsensitive.matcher("AAA").matches())
+    println(Pattern.matches("a+", "aaa"))
+    println(Pattern.matches("a+", "baaa"))
+
+    val comma = Pattern.compile(",")
+    println(comma.split("a,b,,").joinToString("|"))
+    println(comma.split("a,b,,", -1).joinToString("|"))
+    println(comma.split("a,b,c", 2).joinToString("|"))
+    println(Pattern.compile("^").split("abc").joinToString("|"))
+    println(Pattern.compile("").split("abc").joinToString("|"))
+
+    val quotedPattern = Pattern.quote("a.E\\E")
+    println(Pattern.compile(quotedPattern).matcher("a.E\\E").matches())
+    println(Pattern.compile("[a-z]+").matcher("word42").lookingAt())
+
+    val findAt = Pattern.compile("[a-z]+").matcher("12word34")
+    println(findAt.find(2))
+    println(findAt.group())
+    println(findAt.start())
+
+    println(Pattern.compile("\\d+").matcher("a12b34").replaceAll("x"))
+    println(Pattern.compile("\\d+").matcher("a12b34").replaceFirst("x"))
+    println(Pattern.compile("x").matcher("x").replaceAll(Matcher.quoteReplacement("$" + "1")))
+
+    val appendMatcher = Pattern.compile("(?<digits>\\d+)").matcher("a12b34")
+    val appendBuffer = StringBuilder()
+    val namedReplacement = "<" + '$' + "{digits}>"
+    while (appendMatcher.find()) appendMatcher.appendReplacement(appendBuffer, namedReplacement)
+    appendMatcher.appendTail(appendBuffer)
+    println(appendBuffer.toString())
 }
 
 private fun caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit() {
@@ -6707,6 +6951,14 @@ private fun caseEdgeKotlinTextLinesEdgeCases() {
 
     // single line (no newline)
     println("hello".lines())
+    val lineBuilderSources = listOf("", "\r\n\r\n\r\n", "\r\r\n\n\r", "A\u0000\r\n\uD83D\uDE00\r\uD800\n\uDC00", "\uD800\r\n\uDC00\r", "\u2028\u2029\u0085\nZ", "\r\n  a\r\n  b\r\n")
+    for (lineBuilderSource in lineBuilderSources) {
+        val lineParts = lineBuilderSource.lines()
+        println(lineParts.size)
+        for (linePart in lineParts) println(linePart.map { it.code })
+        println(lineBuilderSource.replaceIndent("> ").map { it.code })
+        println(lineBuilderSource.prependIndent(".").map { it.code })
+    }
 
     // trailing newline — runtime includes trailing empty element
     println("hello\n".lines())
@@ -7282,6 +7534,60 @@ private fun caseHexFormatNumberBuilderValidation() {
     println("number token roundtrip=" + "0XffH".hexToInt(tokens))
 }
 
+// Scratch regression, Kotlin/JVM reference fixed independently.
+class SetterControl {
+    var calls: Int = 0
+    var value: Int = 1
+        set(v) {
+            calls += 1
+            field = v * 2
+        }
+    var plain: Int = 0
+    fun update() {
+        value += 1
+        value++
+        plain += 3
+    }
+}
+fun caseKuu1767HexFormatCompoundSetters() {
+    HexFormat {
+        bytes {
+            bytesPerLine = 1
+            bytesPerGroup = 1
+            bytePrefix = "["
+            byteSuffix = "]"
+            byteSeparator = ":"
+            try { bytesPerLine -= 1 } catch (failure: IllegalArgumentException) {
+                println("line-compound")
+            }
+            println(bytesPerLine)
+            try { bytesPerGroup-- } catch (failure: IllegalArgumentException) {
+                println("group-postfix")
+            }
+            println(bytesPerGroup)
+            try { bytePrefix += "\n" } catch (failure: IllegalArgumentException) {
+                println("prefix-compound")
+            }
+            println(bytePrefix)
+            try { byteSuffix += "\r" } catch (failure: IllegalArgumentException) {
+                println("suffix-compound")
+            }
+            println(byteSuffix)
+            try { byteSeparator += "\r" } catch (failure: IllegalArgumentException) {
+                println("separator-compound")
+            }
+            println(byteSeparator)
+            groupSeparator += "\n"
+            println(groupSeparator.endsWith("\n"))
+        }
+    }
+    val control = SetterControl()
+    control.update()
+    println(control.value)
+    println(control.calls)
+    println(control.plain)
+}
+
 // KUU-1106: Kotlin 2.2+ HexFormat APIs are stable without stdlib opt-in.
 private fun caseMigratedHexFormatBuilder() {
     caseHexFormatNumberBuilderValidation()
@@ -7478,6 +7784,19 @@ private fun caseBuildStringImplicitReceiverMethods() {
     println(buildString { append("abcd"); setRange(1, 3, "XY") })
     println(buildString { append("abcd"); deleteRange(1, 3) })
     println(buildString { append("hello"); append(toString().length) })
+    for (source in listOf("", buildString { append("ab") }, "\u0000", "a\uD83D\uDE00")) {
+        val generic: CharSequence = source
+        for (count in listOf(-1, 0, 1, 2, 4)) {
+            try {
+                val repeated = source.repeat(count)
+                println(repeated.map { it.code })
+                println(repeated == generic.repeat(count))
+                if (count == 1 && source.isNotEmpty()) println(repeated === source)
+            } catch (e: IllegalArgumentException) {
+                println(e.message)
+            }
+        }
+    }
 }
 
 private fun caseCharSequenceListMaterialization() {
@@ -7535,6 +7854,8 @@ fun main() {
     caseBuildStringImplicitReceiverMethods()
     println("[migrated_char_sequence_if_empty_only_reads_length]")
     caseMigratedCharSequenceIfEmptyOnlyReadsLength()
+    println("[kuu1767_hex_format_compound_setters]")
+    caseKuu1767HexFormatCompoundSetters()
     println("[migrated_hex_format_builder]")
     caseMigratedHexFormatBuilder()
     println("[hex_format_descriptions]")
@@ -7720,6 +8041,8 @@ fun main() {
     caseEdgeStringSignedIntRadix()
     println("[signed_rendering_rejects_invalid_radix]")
     caseSignedRenderingRejectsInvalidRadix()
+    println("[java_util_regex_pattern_matcher]")
+    caseKuu3060JavaRegexPatternMatcher()
     println("[edge_regex_split_with_limit_zero_width_and_negative_limit]")
     caseEdgeRegexSplitWithLimitZeroWidthAndNegativeLimit()
     println("[edge_regex_replace_transform_edge_cases]")
@@ -7857,6 +8180,8 @@ fun main() {
     case_match_group_regex_constructor()
     println("[match_group_value_range]")
     case_match_group_value_range()
+    println("[string_encoding_default_indices]")
+    caseKuu1766StringEncodingDefaultIndices()
     println("[string_encode_charset]")
     case_string_encode_charset()
     println("[string_encoding]")
@@ -7869,6 +8194,8 @@ fun main() {
     case_string_format_byte_short_hex()
     println("[string_format_hash_hex_datetime]")
     case_string_format_hash_hex_datetime()
+    println("[string_format_locale_extension]")
+    caseKuu2020StringFormatLocaleExtension()
     println("[locale_to_string_representations]")
     caseLocaleToStringRepresentations()
     println("[string_format_previous_arg]")

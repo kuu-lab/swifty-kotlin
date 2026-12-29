@@ -3,6 +3,57 @@
 import Testing
 
 struct EnumLazyInitTriggerTests {
+    @Test
+    func importedEnumRegistrationIgnoresCompanionOnlyAndInvalidInitializers() {
+        let (sema, symbols, _, interner) = makeSemaModule()
+        let context = KIRLoweringContext()
+        let ensureName = interner.intern(EnumPropertyHelperNames.ensureInitName)
+        let specs: [(String, SymbolKind?, SymbolFlags, String?, Bool)] = [
+            ("Both", .function, [.importedLibrary], "importedEnumInit", false),
+            ("CompanionOnly", nil, [], nil, false),
+            ("LocalFunction", .function, [], "localEnumInit", false),
+            ("MissingLink", .function, [.importedLibrary], nil, false),
+            ("EmptyLink", .function, [.importedLibrary], "", false),
+            ("NotFunction", .field, [.importedLibrary], "wrongKind", false),
+            ("AlreadyRegistered", .function, [.importedLibrary], "ignoredImportedInit", true),
+        ]
+        var expected: [SymbolID: SymbolID] = [:]
+        for (name, kind, flags, externalLink, registered) in specs {
+            let ownerName = interner.intern(name)
+            let owner = symbols.define(kind: .enumClass, name: ownerName, fqName: [ownerName],
+                                       declSite: nil, visibility: .public, flags: [.importedLibrary])
+            let companionName = interner.intern("Companion")
+            let companion = symbols.define(kind: .object, name: companionName, fqName: [ownerName, companionName],
+                                           declSite: nil, visibility: .public, flags: [.importedLibrary])
+            symbols.setParentSymbol(owner, for: companion)
+            symbols.setCompanionObjectSymbol(companion, for: owner)
+            let companionInitName = interner.intern("companionInit")
+            let companionInit = symbols.define(kind: .function, name: companionInitName,
+                                               fqName: [ownerName, companionName, companionInitName],
+                                               declSite: nil, visibility: .public, flags: [.importedLibrary])
+            symbols.setExternalLinkName(name + "CompanionInit", for: companionInit)
+            symbols.setObjectLazyInitializerSymbol(companionInit, for: companion)
+            if let kind {
+                let candidate = symbols.define(kind: kind, name: ensureName, fqName: [ownerName, ensureName],
+                                               declSite: nil, visibility: .public, flags: flags)
+                if let externalLink { symbols.setExternalLinkName(externalLink, for: candidate) }
+                if name == "Both" { expected[owner] = candidate }
+            }
+            if registered {
+                let existingName = interner.intern("existingInit")
+                let existing = symbols.define(kind: .function, name: existingName, fqName: [ownerName, existingName],
+                                              declSite: nil, visibility: .public)
+                context.registerEnumLazyInit(for: owner, symbol: existing, name: existingName)
+                expected[owner] = existing
+            }
+        }
+        KIRLoweringDriver(ctx: context).registerImportedEnumEnsureInitializers(sema: sema, interner: interner)
+        #expect(context.enumLazyInitByOwner.mapValues { $0.symbol } == expected)
+        for (owner, symbol) in expected {
+            #expect(context.enumLazyInitByOwner[owner]?.name == symbols.symbol(symbol)?.name)
+        }
+    }
+
     @Test(arguments: [false, true])
     func entryReadsAndCompanionCallsPreserveOrder(hasEnumStorage: Bool) throws {
         let (sema, symbols, types, interner) = makeSemaModule()
@@ -208,9 +259,43 @@ struct EnumLazyInitGuardTests {
         let fixture = makeFixture()
         let localName = fixture.interner.intern("__companion_lazy_init_\(fixture.companionSymbol.rawValue)")
         let localInit = defineFunction(fixture, name: localName)
+        let otherName = fixture.interner.intern("otherLocalInit")
+        let other = defineFunction(fixture, name: otherName)
+        _ = fixture.arena.appendDecl(.global(KIRGlobal(symbol: fixture.entrySymbol, type: fixture.types.intType)))
+        addLocalFunction(fixture, symbol: other, name: otherName)
         addLocalFunction(fixture, symbol: localInit, name: localName)
+        addLocalFunction(fixture, symbol: other, name: localName)
 
         #expect(selectedCallSymbol(emittedInstructions(fixture)) == localInit)
+    }
+
+    @Test(arguments: [false, true])
+    func enumCollectionsKeepNominalOwnerAndResultType(entries: Bool) throws {
+        let fixture = makeFixture()
+        let owner = try #require(fixture.symbols.symbol(fixture.enumSymbol))
+        let runtime: BuildKIRRuntimeOperation = entries ? .enumMakeEntriesListCached : .enumMakeValuesArray
+        let runtimeName = runtimeCallee(runtime)
+        let enumType = fixture.types.make(.classType(ClassType(classSymbol: fixture.enumSymbol)))
+        let resultFQName = (entries ? ["kotlin", "enums", "EnumEntries"] : ["kotlin", "Array"]).map(fixture.interner.intern)
+        let resultNominal = fixture.symbols.define(kind: entries ? .interface : .class,
+            name: resultFQName.last!, fqName: resultFQName, declSite: nil, visibility: .public)
+        let boundType = fixture.types.make(.classType(ClassType(classSymbol: resultNominal, args: [.invariant(enumType)])))
+        var instructions: [KIRInstruction] = []
+        let result = emitEnumEntryCollection(nominalSymbol: owner, boundType: boundType,
+            runtimeCalleeName: runtimeName, sema: fixture.sema,
+            arena: fixture.arena, interner: fixture.interner, instructions: &instructions)
+        #expect(fixture.arena.exprType(result) == boundType)
+        let call = try #require(kirCalls(in: instructions).last { fixture.interner.resolve($0.callee) == runtimeName })
+        #expect(call.result == result && !call.canThrow)
+        try #require(call.arguments.count == 3)
+        #expect(fixture.arena.expr(call.arguments[1]) == .intLiteral(1))
+        let ownerID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: fixture.enumSymbol,
+            symbols: fixture.symbols, interner: fixture.interner)
+        #expect(fixture.arena.expr(call.arguments[2]) == .intLiteral(ownerID))
+        #expect(instructions.contains {
+            if case let .constValue(_, .symbolRef(symbol)) = $0 { return symbol == fixture.entrySymbol }
+            return false
+        })
     }
 
     @Test
@@ -235,6 +320,53 @@ struct EnumLazyInitGuardTests {
         fixture.symbols.setObjectLazyInitializerSymbol(importedInit, for: fixture.companionSymbol)
 
         #expect(selectedCallSymbol(emittedInstructions(fixture)) == importedInit)
+    }
+
+    @Test
+    func enumValuesMarkerAloneAdmitsReifiedAndConcreteCallShapes() throws {
+        let f = makeKIRDirectLoweringFixture()
+        let selected = defineSemanticSymbol(in: f, kind: .function, fqName: ["probe"])
+        let parameter = defineSemanticSymbol(in: f, kind: .typeParameter, fqName: ["probe", "T"], flags: [.reifiedTypeParameter])
+        let parameterType = f.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let enumOwner = defineSemanticSymbol(in: f, kind: .enumClass, fqName: ["pkg", "E"])
+        let concrete = f.types.make(.classType(ClassType(classSymbol: enumOwner)))
+        let array = defineSemanticSymbol(in: f, kind: .class, fqName: ["kotlin", "Array"])
+        let resultType = f.types.make(.classType(ClassType(classSymbol: array, args: [.invariant(concrete)])))
+        let token = f.kirArena.appendTemporary(type: f.types.intType)
+        f.driver.ctx.setLocalValue(token, for: SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter))
+        let markers: [StdlibSpecialCallKind?] = [nil, .enumEntries, .enumValues]
+        let substitutions: [[TypeID]?] = [nil, [], [.invalid], [parameterType], [concrete]]
+        let range = makeRange()
+        let callee = appendTypedExpr(.nameRef(f.interner.intern("probe"), range), type: nil, fixture: f)
+        for marker in markers {
+            for substitution in substitutions {
+                let type = substitution?.first
+                let call = appendTypedExpr(.call(callee: callee, typeArgs: [], args: [], range: range),
+                    type: resultType, fixture: f)
+                if let substitution {
+                    f.bindings.bindCall(call, binding: CallBinding(chosenCallee: selected,
+                        substitutedTypeArguments: substitution, parameterMapping: [:]))
+                }
+                if let marker { f.bindings.markStdlibSpecialCallExpr(call, kind: marker) }
+                var instructions: [KIRInstruction] = []
+                let before = f.kirArena.expressions.count
+                let result = f.driver.callLowerer.lowerEnumValuesCallExpr(call, args: [], sema: f.sema,
+                    arena: f.kirArena, interner: f.interner, instructions: &instructions)
+                if marker == .enumValues, type == parameterType {
+                    let value = try #require(result)
+                    let calls = kirCalls(in: instructions)
+                    try #require(calls.count == 1)
+                    #expect(calls[0].symbol == selected && calls[0].arguments == [token] && calls[0].result == value)
+                    #expect(!calls[0].canThrow && f.kirArena.exprType(value) == resultType)
+                } else if marker == .enumValues, type == concrete {
+                    let value = try #require(result)
+                    #expect(f.kirArena.exprType(value) == resultType)
+                    #expect(kirCalls(in: instructions).last?.result == value)
+                } else {
+                    #expect(result == nil && instructions.isEmpty && f.kirArena.expressions.count == before)
+                }
+            }
+        }
     }
 
     @Test

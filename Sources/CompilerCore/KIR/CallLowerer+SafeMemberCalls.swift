@@ -193,6 +193,7 @@ extension CallLowerer {
             calleeName: calleeName,
             args: args,
             loweredReceiverID: loweredReceiverID,
+            allowReceiverSnapshot: precomputedReceiverID == nil,
             boundType: boundType,
             shared: shared,
             emit: &instructions
@@ -245,17 +246,49 @@ extension CallLowerer {
         if shouldLowerKClassReflectionMember(exprID, memberName: calleeStr, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
+            var kclassExpr = loweredReceiverID
             let callLabel = driver.ctx.makeLoopLabel()
             let endLabel = driver.ctx.makeLoopLabel()
             instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
             let nullValue = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
             emitSafeNullArm(nullValue, result: result, call: callLabel, end: endLabel, emit: &instructions)
             let valueArgs: [KIRExprID] = calleeStr == "isInstance"
-                ? args.map { driver.lowerExpr($0.expr, shared: shared, emit: &instructions) }
+                ? args.map { argument in
+                    // A mutable local may be overwritten by this argument.
+                    // Snapshot the evaluated handle only on the nonnull arm.
+                    if precomputedReceiverID == nil,
+                       args.count == 1, argument.label == nil, !argument.isSpread,
+                       !sema.symbols.isRecordingOverloadReads,
+                       needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+                       expressionMayMutateState(argument.expr, ast: ast),
+                       let symbol = sema.bindings.identifierSymbol(for: receiverExpr),
+                       driver.ctx.localValue(for: symbol) == loweredReceiverID,
+                       sema.bindings.exprTypes[receiverExpr] == safeReceiverType,
+                       driver.ctx.localDeclaredType(for: symbol) == safeReceiverType,
+                       arena.exprType(loweredReceiverID) == safeReceiverType,
+                       sema.types.nullability(of: safeReceiverType) == .nullable,
+                       { () -> Bool in
+                           switch sema.types.kind(of: safeReceiverType) {
+                           case .kClassType: return true
+                           case let .classType(type): return type.classSymbol == sema.types.kClassInterfaceSymbol
+                           default: return false
+                           }
+                       }(),
+                       driver.ctx.callableValueInfo(for: loweredReceiverID) == nil,
+                       arena.callableValueInfo(for: loweredReceiverID) == nil,
+                       arena.platformNullAssertMessages[loweredReceiverID] == nil,
+                       !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(loweredReceiverID)
+                    {
+                        let saved = arena.appendTemporary(type: safeReceiverType)
+                        instructions.append(.copy(from: loweredReceiverID, to: saved))
+                        kclassExpr = saved
+                    }
+                    return driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                }
                 : []
             let memberResult = lowerKClassRuntimeMemberCall(
                 exprID,
-                kclassExpr: loweredReceiverID,
+                kclassExpr: kclassExpr,
                 memberName: calleeStr,
                 valueArgs: valueArgs,
                 sema: sema,
@@ -810,8 +843,53 @@ extension CallLowerer {
                 break
             }
             if var callPrefix {
-                let loweredArgIDs = args.map { argument in
-                    driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
+                    let raw = driver.lowerExpr(argument.expr, shared: shared, emit: &instructions)
+                    // The stored callable has already been loaded in the
+                    // non-null arm. Preserve earlier primitive operands
+                    // before a later argument can overwrite their slots.
+                    guard argumentIndex + 1 < args.count,
+                          callLabel != nil,
+                          precomputedReceiverID == nil,
+                          !sema.symbols.isRecordingOverloadReads,
+                          case let .localValue(propertySymbol) = callableBinding.target,
+                          callSymbol == propertySymbol,
+                          callPrefix.count == 1,
+                          sema.symbols.symbol(propertySymbol)?.kind == .property,
+                          sema.symbols.isSourceBackedSymbol(propertySymbol),
+                          !sema.symbols.isSyntheticStubSymbol(propertySymbol),
+                          let owner = sema.symbols.parentSymbol(for: propertySymbol),
+                          sema.symbols.symbol(owner)?.kind == .class,
+                          sema.symbols.extensionPropertyReceiverType(for: propertySymbol) == nil,
+                          case let .classType(receiverClass) = sema.types.kind(of: safeReceiverType),
+                          receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+                          let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+                          receiverSymbol.kind == .class,
+                          !receiverSymbol.flags.contains(.valueType),
+                          fnType.nullability == .nonNull,
+                          !fnType.isSuspend,
+                          fnType.receiver == nil,
+                          fnType.contextReceivers.isEmpty,
+                          callableBinding.extensionCallableExpr == nil,
+                          callableBinding.implicitInvokeReceiverExpr == nil,
+                          callableBinding.contextArgumentCount == 0,
+                          callableBinding.receiverArgumentOffset == 0,
+                          callableBinding.parameterMapping[argumentIndex] == argumentIndex,
+                          fnType.params.indices.contains(argumentIndex),
+                          needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                          anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                          let argumentType = sema.bindings.exprTypes[argument.expr],
+                          argumentType == fnType.params[argumentIndex],
+                          arena.exprType(raw) == argumentType,
+                          case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                          driver.ctx.callableValueInfo(for: raw) == nil,
+                          arena.callableValueInfo(for: raw) == nil,
+                          arena.platformNullAssertMessages[raw] == nil,
+                          !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+                    else { return raw }
+                    let snapshot = arena.appendTemporary(type: arena.exprType(raw))
+                    instructions.append(.copy(from: raw, to: snapshot))
+                    return snapshot
                 }
                 callPrefix.append(contentsOf: normalizedCallableValueArguments(
                     providedArguments: loweredArgIDs,
@@ -1008,10 +1086,40 @@ extension CallLowerer {
                 chosen: chosen
             )
             defer { driver.ctx.pendingLambdaNonLocalReturnAllowance = previousAllowance }
-            return driver.lowerExpr(
+            let raw = driver.lowerExpr(
                 argument.expr,
                 shared: shared, emit: &instructions
             )
+            // Arguments are consumed after all source argument evaluations.
+            // A later assignment must not change an earlier primitive value.
+            guard argumentIndex + 1 < args.count,
+                  callLabel != nil,
+                  precomputedReceiverID == nil,
+                  let chosen,
+                  sema.bindings.callBindings[exprID]?.chosenCallee == chosen,
+                  sema.bindings.callableValueCalls[exprID] == nil,
+                  !sema.symbols.isRecordingOverloadReads,
+                  needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
+                  anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                  sema.symbols.symbol(chosen)?.kind == .function,
+                  sema.symbols.isSourceBackedSymbol(chosen),
+                  !sema.symbols.isSyntheticStubSymbol(chosen),
+                  case let .classType(receiverClass) = sema.types.kind(of: safeReceiverType),
+                  receiverClass.nullability == .nullable || receiverClass.nullability == .nonNull,
+                  let receiverSymbol = sema.symbols.symbol(receiverClass.classSymbol),
+                  receiverSymbol.kind == .class,
+                  !receiverSymbol.flags.contains(.valueType),
+                  let argumentType = sema.bindings.exprTypes[argument.expr],
+                  arena.exprType(raw) == argumentType,
+                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                  driver.ctx.callableValueInfo(for: raw) == nil,
+                  arena.callableValueInfo(for: raw) == nil,
+                  arena.platformNullAssertMessages[raw] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            else { return raw }
+            let snapshot = arena.appendTemporary(type: arena.exprType(raw))
+            instructions.append(.copy(from: raw, to: snapshot))
+            return snapshot
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,
@@ -1400,21 +1508,9 @@ extension CallLowerer {
                sema: sema
            ) != nil
         {
-            let exceptionType: TypeID = if let symbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"), interner.intern("KotlinNothingValueException"),
-            ]) {
-                sema.types.make(.classType(ClassType(classSymbol: symbol)))
-            } else {
-                sema.types.anyType
+            driver.exprLowerer.emitNothingValueException(sema: sema, arena: arena, interner: interner) {
+                instructions.append($0)
             }
-            let exception = arena.appendTemporary(type: exceptionType)
-            instructions.append(.call(
-                callee: interner.intern("__kk_kotlin_nothing_value_exception_new"),
-                arguments: [],
-                result: exception,
-                canThrow: false
-            ))
-            instructions.append(.rethrow(value: exception))
         }
         instructions.append(.label(endLabel))
         return result

@@ -76,6 +76,23 @@ extension NativeEmitter.FunctionEmissionContext {
         return value
     }
 
+    func valueForReturn(_ value: KIRExprID, label: String, instructionIndex: Int) -> LLVMCAPIBindings.LLVMValueRef {
+        let resolvedReturnValue = resolveValue(value)
+        return if returnsRawStringRuntimeCallback {
+            stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(
+                resolvedReturnValue,
+                suffix: "\(label)_\(instructionIndex)"
+            ) ?? resolvedReturnValue
+        } else {
+            coerceStringValueForType(
+                resolvedReturnValue,
+                from: module.arena.exprType(value),
+                to: function.returnType,
+                suffix: "\(label)_\(instructionIndex)"
+            )
+        }
+    }
+
     func allocateI64Slot(name: String) -> LLVMCAPIBindings.LLVMValueRef? {
         guard let slot = stringAggregateBridge.buildEntrySlot(name: name) else {
             return nil

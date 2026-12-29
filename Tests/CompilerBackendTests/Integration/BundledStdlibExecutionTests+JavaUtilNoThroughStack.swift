@@ -13,9 +13,16 @@ extension BundledStdlibExecutionTests {
             v
             d
             inherited
+            string-names-snapshot:[child, inherited, shadow]:[child, inherited, later, localLater, shadow]
+            string-names-readonly:UOE:UOE:UOE:UOE
+            string-names-retained:[child, inherited, shadow]:a
             d
             empty
             fb
+            property-names:[base, child, number, shadow]
+            property-names-now:[base, child, later, localLater, number, shadow]
+            string-property-names:[base, child, later, localLater, shadow]
+            property-names-bad-key
 
             """,
             allowDefaultStdlibLibrary: false

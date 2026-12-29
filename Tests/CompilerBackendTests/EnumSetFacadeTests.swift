@@ -44,6 +44,9 @@ struct EnumSetFacadeTests {
         true
         true
         true
+        clone-distinct:true:true
+        clone-detached:ONE,TWO,THREE:THREE
+        clone-empty:true:TWO
         wrong enum
         null element
         false
@@ -57,6 +60,10 @@ struct EnumSetFacadeTests {
         one
         one
         null
+        enum-copy-empty:true:true:true:TWO
+        enum-copy-nonempty:ONE,THREE:true
+        enum-copy-list:ONE,TWO
+        enum-copy-empty-list:Collection is empty
 
         """
         let accepted = [
@@ -185,8 +192,7 @@ private func compileEnumSetConsumers(
     optimization: OptimizationLevel,
     check: (CompilationContext, [String]) throws -> Void
 ) throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let directory = try makeBackendTestTemporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let paths = try sources.enumerated().map { index, source in
         let path = directory.appendingPathComponent("Consumer\(index).kt").path

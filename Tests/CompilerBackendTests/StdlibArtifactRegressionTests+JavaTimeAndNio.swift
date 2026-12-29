@@ -34,6 +34,9 @@ extension StdlibArtifactRegressionTests {
             val monthDay = MonthDay.of(2, 29)
             println(monthDay)
             println(monthDay.atYear(2023))
+            for (formatYear in listOf(-999999999, -10000, -1, 0, 1, 9999, 10000, 999999999)) {
+                println("year-format:${Year.of(formatYear)}:${YearMonth.of(formatYear, 2)}")
+            }
 
             val zoned = ZonedDateTime.of(2024, 2, 29, 12, 0, 0, 0, ZoneId.of("UTC"))
             println(zoned.zone.id)
@@ -44,6 +47,14 @@ extension StdlibArtifactRegressionTests {
             val clock = Clock.systemUTC()
             println(clock.zone == ZoneOffset.UTC)
             println(clock.instant().toEpochMilli() > 0)
+            val plusSecondClock = Clock.system(ZoneOffset.ofTotalSeconds(1))
+            val sameOffsetClock = Clock.system(ZoneOffset.ofTotalSeconds(1))
+            val minusSecondClock = Clock.system(ZoneOffset.ofTotalSeconds(-1))
+            val utcRegionClock = Clock.system(ZoneId.ofOffset("UTC", ZoneOffset.UTC))
+            println("clock-utc:${clock.equals(Clock.system(ZoneOffset.UTC))}:${clock.hashCode()}")
+            println("clock-offset:${plusSecondClock.equals(sameOffsetClock)}:${plusSecondClock.hashCode()}:${sameOffsetClock.hashCode()}:${minusSecondClock.hashCode()}:${plusSecondClock.equals(minusSecondClock)}")
+            println("clock-zone-id:${clock.equals(utcRegionClock)}:${utcRegionClock.equals(Clock.system(ZoneId.ofOffset("UTC", ZoneOffset.UTC)))}")
+            println("clock-null-other:${plusSecondClock.equals(null)}:${plusSecondClock.equals(ZoneOffset.UTC)}")
 
             val chars = CharBuffer.allocate(3).put('A').put('B').flip()
             println(chars.toString())
@@ -91,6 +102,16 @@ extension StdlibArtifactRegressionTests {
             println(longCopy.reset().position())
             println(longView.position())
             try { longReadonly.put(1, 99L) } catch (e: java.nio.ReadOnlyBufferException) { println("long-readonly") }
+
+            val intValue = IntBuffer.wrap(intArrayOf(99, Int.MIN_VALUE, 7, 88), 1, 2).mark()
+            val intEqual = IntBuffer.wrap(intArrayOf(Int.MIN_VALUE, 7)).asReadOnlyBuffer()
+            println(intValue.equals(intEqual).toString() + ":" + intValue.hashCode() + ":" + intEqual.hashCode() + ":" + intValue.reset().position() + ":" + intValue.limit())
+            val longValue = LongBuffer.wrap(longArrayOf(99L, Long.MIN_VALUE, 4294967297L, 88L), 1, 2).mark()
+            val longEqual = LongBuffer.wrap(longArrayOf(Long.MIN_VALUE, 4294967297L)).asReadOnlyBuffer()
+            println(longValue.equals(longEqual).toString() + ":" + longValue.hashCode() + ":" + longEqual.hashCode() + ":" + longValue.reset().position() + ":" + longValue.limit())
+            val longCollision = LongBuffer.wrap(longArrayOf(Long.MIN_VALUE, 1L))
+            println(intValue.equals(IntBuffer.wrap(intArrayOf(Int.MIN_VALUE, 8))).toString() + ":" + longValue.equals(longCollision) + ":" + (longValue.hashCode() == longCollision.hashCode()))
+            println(IntBuffer.allocate(0).equals(IntBuffer.allocate(1).position(1)).toString() + ":" + LongBuffer.allocate(0).hashCode() + ":" + IntBuffer.allocate(0).hashCode())
         }
         """
         let input = directory.appendingPathComponent("Main.kt")
@@ -102,6 +123,14 @@ extension StdlibArtifactRegressionTests {
         true
         --02-29
         2023-02-28
+        year-format:-999999999:-999999999-02
+        year-format:-10000:-10000-02
+        year-format:-1:-0001-02
+        year-format:0:0000-02
+        year-format:1:0001-02
+        year-format:9999:9999-02
+        year-format:10000:10000-02
+        year-format:999999999:999999999-02
         UTC
         UTC
         Z
@@ -109,6 +138,10 @@ extension StdlibArtifactRegressionTests {
         20240229
         true
         true
+        clock-utc:true:1
+        clock-offset:true:2:2:0:false
+        clock-zone-id:false:true
+        clock-null-other:false:false
         AB
         b
         z
@@ -136,6 +169,10 @@ extension StdlibArtifactRegressionTests {
         1
         1
         long-readonly
+        true:-2147482470:-2147482470:1:3
+        true:992:992:1:3
+        false:false:true
+        true:1:1
         """ + "\n"
 
         let artifactPath = try Self.buildStdlibArtifact()

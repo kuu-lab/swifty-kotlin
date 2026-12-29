@@ -9,6 +9,10 @@ struct StringTemplateLoweringLeanTests {
         fun first(value: String?): String? = value
         fun second(value: Double?): Double? = value
         fun render(text: String?, number: Double?): String = "a${first(text)}b${second(number)}c"
+        fun renderMutable(flag: Boolean): String {
+            var text = "a"
+            return "$text${if (flag) { text = "b"; "c" } else "c"}"
+        }
         """, includeStdlib: false)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
@@ -69,6 +73,31 @@ struct StringTemplateLoweringLeanTests {
             }.first)
         }
         #expect(body.contains(.returnValue(accumulator)))
+
+        let sema = try #require(ctx.sema)
+        let mutableBody = try findKIRFunctionBody(named: "renderMutable", in: module, interner: ctx.interner)
+        let concats = kirCalls(in: mutableBody).filter { call in
+            call.symbol == nil && !call.canThrow && call.arguments.count == 2
+                && call.arguments.allSatisfy { module.arena.exprType($0) == sema.types.stringType }
+                && call.result.flatMap(module.arena.exprType) == sema.types.stringType
+        }
+        try #require(concats.count == 1)
+        let concat = try #require(concats.first)
+        let saved = concat.arguments[0]
+        let snapshot = try #require(mutableBody[..<concat.index].lastIndex {
+            if case let .copy(_, to) = $0 { return to == saved }
+            return false
+        })
+        guard case let .copy(storage, _) = mutableBody[snapshot] else {
+            Issue.record("Expected saved String operand")
+            return
+        }
+        #expect(storage != saved)
+        #expect(module.arena.exprType(storage) == sema.types.stringType)
+        #expect(mutableBody[(snapshot + 1)..<concat.index].contains {
+            if case let .copy(_, to) = $0 { return to == storage }
+            return false
+        })
     }
 
     @Test func binaryConcatNormalizesRightBeforeLeftAndKeepsArgumentOrder() throws {
@@ -382,3 +411,58 @@ struct StringRuntimeCallShapeTests {
         }
     }
 }
+
+#if canImport(Testing)
+extension StringRuntimeCallShapeTests {
+    @Test(arguments: [false, true])
+    func selectedNominalAndFlatStringRelationsCompareReturnedValueAgainstZero(selected: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let types = fixture.types, arena = fixture.kirArena
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Order"])
+        let nominal = types.make(.classType(ClassType(classSymbol: owner)))
+        let compare = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Order", "compareTo"])
+        fixture.symbols.setParentSymbol(owner, for: compare)
+        fixture.symbols.setFunctionSignature(FunctionSignature(receiverType: nominal, parameterTypes: [nominal],
+            returnType: types.intType), for: compare)
+        let operandType = selected ? nominal : types.stringType
+        let range = makeRange()
+        func operand(_ name: String) -> (ExprID, KIRExprID) {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .local, fqName: [name])
+            let value = arena.appendTemporary(type: operandType)
+            fixture.driver.ctx.setLocalValue(value, for: symbol)
+            let expr = appendTypedExpr(.nameRef(fixture.interner.intern(name), range), type: operandType, fixture: fixture)
+            fixture.bindings.bindIdentifier(expr, symbol: symbol)
+            return (expr, value)
+        }
+        let (lhs, left) = operand("left"), (rhs, right) = operand("right")
+        let cases: [(BinaryOp, KIRBinaryOp)] = [
+            (.lessThan, .lessThan), (.lessOrEqual, .lessOrEqual),
+            (.greaterThan, .greaterThan), (.greaterOrEqual, .greaterOrEqual),
+        ]
+        for (op, expected) in cases {
+            let expr = appendTypedExpr(.binary(op: op, lhs: lhs, rhs: rhs, range: range), type: types.booleanType, fixture: fixture)
+            if selected {
+                fixture.bindings.bindCall(expr, binding: CallBinding(chosenCallee: compare, substitutedTypeArguments: [], parameterMapping: [0: 0]))
+            }
+            var instructions: [KIRInstruction] = []
+            let result = fixture.driver.callLowerer.lowerBinaryExpr(expr, op: op, lhs: lhs, rhs: rhs,
+                ast: fixture.ast, sema: fixture.sema, arena: arena, interner: fixture.interner,
+                propertyConstantInitializers: [:], instructions: &instructions)
+            let calls = kirCalls(in: instructions)
+            try #require(calls.count == 1)
+            let call = calls[0]
+            #expect(call.symbol == (selected ? compare : nil))
+            #expect(call.arguments == [left, right])
+            #expect(!call.canThrow)
+            let compared = try #require(call.result)
+            #expect(arena.exprType(compared) == types.intType)
+            guard case let .binary(binary, lhs, zero, output)? = instructions.last else {
+                Issue.record("Missing relational comparison"); continue
+            }
+            #expect(binary == expected && lhs == compared && output == result)
+            #expect(arena.exprType(zero) == types.intType && arena.expr(zero) == .intLiteral(0))
+            #expect(instructions.dropLast().last == .constValue(result: zero, value: .intLiteral(0)))
+        }
+    }
+}
+#endif

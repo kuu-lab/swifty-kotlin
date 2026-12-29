@@ -16,7 +16,7 @@ public class Duration private constructor(
 
     public fun minus(other: Duration): Duration = ofSeconds(seconds - other.seconds, nano.toLong() - other.nano)
 
-    public fun plusSeconds(secondsToAdd: Long): Duration = ofSeconds(seconds + secondsToAdd, nano.toLong())
+    public fun plusSeconds(secondsToAdd: Long): Duration = ofSeconds(java.lang.Math.addExact(seconds, secondsToAdd), nano.toLong())
 
     public fun plusMillis(millisToAdd: Long): Duration = plus(ofMillis(millisToAdd))
 
@@ -25,7 +25,8 @@ public class Duration private constructor(
         nano.toLong() + nanosToAdd % javaTimeNanosPerSecond
     )
 
-    public fun minusSeconds(secondsToSubtract: Long): Duration = plusSeconds(-secondsToSubtract)
+    public fun minusSeconds(secondsToSubtract: Long): Duration =
+        if (secondsToSubtract == Long.MIN_VALUE) plusSeconds(Long.MAX_VALUE).plusSeconds(1L) else plusSeconds(-secondsToSubtract)
 
     public fun minusMillis(millisToSubtract: Long): Duration = plusMillis(-millisToSubtract)
 
@@ -35,12 +36,21 @@ public class Duration private constructor(
     public fun multipliedBy(multiplicand: Long): Duration {
         if (isZero() || multiplicand == 0L) return ZERO
         if (multiplicand == 1L) return this
-        val secondsProduct = durationMultiplyExact(seconds, multiplicand)
-        val nanosProduct = durationMultiplyExact(nano.toLong(), multiplicand)
+        if (multiplicand == -1L) return negated()
+        val secondsProduct = java.lang.Math.multiplyExact(seconds, multiplicand)
+        val nanosProduct = java.lang.Math.multiplyExact(nano.toLong(), multiplicand)
         return ofSeconds(secondsProduct, nanosProduct)
     }
 
-    public fun negated(): Duration = ofSeconds(-seconds, -nano.toLong())
+    public fun negated(): Duration {
+        if (nano == 0) {
+            if (seconds == Long.MIN_VALUE) {
+                throw ArithmeticException("Exceeds capacity of Duration: 9223372036854775808000000000")
+            }
+            return ofSeconds(-seconds)
+        }
+        return ofSeconds(-1L - seconds, javaTimeNanosPerSecond - nano.toLong())
+    }
 
     public fun toDays(): Long = seconds / javaTimeSecondsPerDay
 
@@ -48,9 +58,23 @@ public class Duration private constructor(
 
     public fun toMinutes(): Long = seconds / 60L
 
-    public fun toMillis(): Long = seconds * 1_000L + nano / 1_000_000
+    public fun toMillis(): Long {
+        val adjustedSeconds = if (seconds < 0L) seconds + 1L else seconds
+        val adjustedNanos = if (seconds < 0L) nano.toLong() - javaTimeNanosPerSecond else nano.toLong()
+        return java.lang.Math.addExact(
+            java.lang.Math.multiplyExact(adjustedSeconds, 1_000L),
+            adjustedNanos / 1_000_000L
+        )
+    }
 
-    public fun toNanos(): Long = seconds * javaTimeNanosPerSecond + nano
+    public fun toNanos(): Long {
+        val adjustedSeconds = if (seconds < 0L) seconds + 1L else seconds
+        val adjustedNanos = if (seconds < 0L) nano.toLong() - javaTimeNanosPerSecond else nano.toLong()
+        return java.lang.Math.addExact(
+            java.lang.Math.multiplyExact(adjustedSeconds, javaTimeNanosPerSecond),
+            adjustedNanos
+        )
+    }
 
     public fun toSeconds(): Long = seconds
 
@@ -65,18 +89,18 @@ public class Duration private constructor(
 
     override fun toString(): String {
         val negative = seconds < 0L
-        val absoluteSeconds: Long
+        val nonPositiveSeconds: Long
         val absoluteNano: Int
         if (negative && nano > 0) {
-            absoluteSeconds = -(seconds + 1L)
+            nonPositiveSeconds = seconds + 1L
             absoluteNano = 1_000_000_000 - nano
         } else {
-            absoluteSeconds = if (negative) -seconds else seconds
+            nonPositiveSeconds = if (negative) seconds else -seconds
             absoluteNano = nano
         }
-        val hours = absoluteSeconds / 3_600L
-        val minutes = absoluteSeconds % 3_600L / 60L
-        val secondPart = absoluteSeconds % 60L
+        val hours = -(nonPositiveSeconds / 3_600L)
+        val minutes = -(nonPositiveSeconds % 3_600L / 60L)
+        val secondPart = -(nonPositiveSeconds % 60L)
         val sign = if (negative) "-" else ""
         val builder = StringBuilder("PT")
         if (hours != 0L) builder.append(sign).append(hours).append('H')
@@ -97,11 +121,11 @@ public class Duration private constructor(
     public companion object {
         public val ZERO: Duration = Duration(0L, 0)
 
-        public fun ofDays(days: Long): Duration = ofSeconds(days * javaTimeSecondsPerDay)
+        public fun ofDays(days: Long): Duration = ofSeconds(java.lang.Math.multiplyExact(days, javaTimeSecondsPerDay))
 
-        public fun ofHours(hours: Long): Duration = ofSeconds(hours * 3_600L)
+        public fun ofHours(hours: Long): Duration = ofSeconds(java.lang.Math.multiplyExact(hours, 3_600L))
 
-        public fun ofMinutes(minutes: Long): Duration = ofSeconds(minutes * 60L)
+        public fun ofMinutes(minutes: Long): Duration = ofSeconds(java.lang.Math.multiplyExact(minutes, 60L))
 
         public fun ofSeconds(seconds: Long): Duration = if (seconds == 0L) ZERO else Duration(seconds, 0)
 
@@ -139,15 +163,4 @@ public class Duration private constructor(
                 endExclusive.nano.toLong() - startInclusive.nano
             )
     }
-}
-
-private fun durationMultiplyExact(left: Long, right: Long): Long {
-    if (left == 0L || right == 0L) return 0L
-    val minValue = -9_223_372_036_854_775_807L - 1L
-    if ((left == minValue && right == -1L) || (right == minValue && left == -1L)) {
-        throw ArithmeticException("long overflow")
-    }
-    val product = left * right
-    if (product / right != left) throw ArithmeticException("long overflow")
-    return product
 }

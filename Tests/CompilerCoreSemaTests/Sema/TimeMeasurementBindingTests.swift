@@ -8,6 +8,65 @@ import TestStdlibCache
 @Suite
 struct AbstractTimeSourceBindingTests {
     @Test
+    func timeSourceNestedNominalsPreserveExistingIdentityAndSyntheticFlags() throws {
+        for preexisting in [false, true] {
+            let phase = DataFlowSemaPhase()
+            let interner = StringInterner()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            types.symbolTable = symbols
+            let packageFQName = phase.ensurePackage(path: ["kotlin", "time"], symbols: symbols, interner: interner)
+            let owner = phase.ensureInterfaceSymbol(
+                named: "TimeSource", in: packageFQName, symbols: symbols, interner: interner
+            )
+            let ownerPath = packageFQName + [interner.intern("TimeSource")]
+            let rows: [(name: String, kind: SymbolKind, flags: SymbolFlags)] = [
+                ("WithComparableMarks", .interface, [.synthetic]),
+                ("Monotonic", .object, [.synthetic, .static]),
+            ]
+            var ids: [SymbolID] = []
+            if preexisting {
+                for row in rows {
+                    let name = interner.intern(row.name)
+                    let id = symbols.define(
+                        kind: row.kind, name: name, fqName: ownerPath + [name],
+                        declSite: nil, visibility: .private, flags: []
+                    )
+                    symbols.setParentSymbol(owner, for: id)
+                    ids.append(id)
+                }
+            }
+            for _ in 0 ..< 2 {
+                phase.registerSyntheticExperimentalTimeStubs(
+                    symbols: symbols, types: types, interner: interner
+                )
+                var resolved: [SymbolID] = []
+                for row in rows {
+                    let path = ownerPath + [interner.intern(row.name)]
+                    let candidates = symbols.lookupAll(fqName: path)
+                    try #require(candidates.count == 1)
+                    let id = try #require(candidates.first)
+                    let info = try #require(symbols.symbol(id))
+                    #expect(info.fqName == path)
+                    #expect(info.kind == row.kind)
+                    #expect(info.visibility == (preexisting ? .private : .public))
+                    #expect(info.flags == (preexisting ? [] : row.flags))
+                    #expect(symbols.parentSymbol(for: id) == owner)
+                    resolved.append(id)
+                }
+                if ids.isEmpty {
+                    ids = resolved
+                }
+                #expect(resolved == ids)
+                #expect(symbols.directSupertypes(for: ids[0]) == [owner])
+                #expect(symbols.directSupertypes(for: ids[1]) == [ids[0]])
+                #expect(types.directNominalSupertypes(for: ids[0]) == [owner])
+                #expect(types.directNominalSupertypes(for: ids[1]) == [ids[0]])
+            }
+        }
+    }
+
+    @Test
     func inheritedUnitAndMarkBindings() throws {
         let source = """
         @file:Suppress("DEPRECATION", "DEPRECATION_ERROR")
@@ -357,6 +416,65 @@ struct AbstractDoubleTimeSourceConstructorTests {
         let sema = try #require(ctx.sema)
         for name in ["AbstractDoubleTimeSource", "AbstractLongTimeSource", "TestTimeSource"] {
             #expect(sema.symbols.lookupAll(fqName: ["kotlin", "time", name].map(ctx.interner.intern)).isEmpty)
+        }
+    }
+}
+
+extension AbstractTimeSourceBindingTests {
+    @Test
+    func syntheticMarkNowMembersKeepExplicitFlagsAndUpdateExistingLink() throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner)
+        let prefix = ["kotlin", "time", "TimeSource"]
+        let rows: [(owner: [String], result: String, flags: SymbolFlags)] = [
+            (prefix, "TimeMark", [.synthetic]),
+            (prefix + ["WithComparableMarks"], "ComparableTimeMark", [.synthetic, .abstractType, .overrideMember]),
+            (prefix + ["Monotonic"], "ComparableTimeMark", [.synthetic]),
+        ]
+        var members: [SymbolID] = []
+        var links: [String] = []
+        for row in rows {
+            let path = row.owner.map(interner.intern)
+            let owner = try #require(symbols.lookup(fqName: path))
+            let candidates = symbols.lookupAll(fqName: path + [interner.intern("markNow")])
+            try #require(candidates.count == 1)
+            let member = try #require(candidates.first)
+            let info = try #require(symbols.symbol(member))
+            let signature = try #require(symbols.functionSignature(for: member))
+            let receiver = types.make(.classType(ClassType(
+                classSymbol: owner, args: [], nullability: .nonNull
+            )))
+            let result = try #require(symbols.lookup(fqName: ["kotlin", "time", row.result].map(interner.intern)))
+            #expect(info.visibility == .public)
+            #expect(info.flags == row.flags)
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(signature.receiverType == receiver)
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.returnType == types.make(.classType(ClassType(
+                classSymbol: result, args: [], nullability: .nonNull
+            ))))
+            #expect(!signature.isSuspend)
+            let link = try #require(symbols.externalLinkName(for: member))
+            #expect(!link.isEmpty)
+            members.append(member)
+            links.append(link)
+            symbols.setExternalLinkName("old_test_link", for: member)
+        }
+        symbols.insertFlags(.operatorFunction, for: members[1])
+        phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner)
+        for (index, row) in rows.enumerated() {
+            let path = (row.owner + ["markNow"]).map(interner.intern)
+            #expect(symbols.lookupAll(fqName: path) == [members[index]])
+            #expect(symbols.externalLinkName(for: members[index]) == links[index])
+            var expectedFlags = row.flags
+            if index == 1 {
+                expectedFlags.insert(.operatorFunction)
+            }
+            #expect(symbols.symbol(members[index])?.flags == expectedFlags)
         }
     }
 }

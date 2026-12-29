@@ -1,32 +1,5 @@
 import Foundation
 
-struct JVMCollectionAggregateEmissionPlan {
-    let elementType: JVMValueType
-    let accumulatorType: JVMValueType
-    let usesCounter: Bool
-    let emptyAverageIsNaN: Bool
-
-    init?(plan: JVMCollectionAggregatePlan) {
-        guard plan.selection == .numericAggregate,
-              let elementType = plan.elementType?.jvmValueType,
-              let accumulatorType = plan.accumulatorType?.jvmValueType
-        else { return nil }
-        self.elementType = elementType
-        self.accumulatorType = accumulatorType
-        self.usesCounter = plan.usesCounter
-        self.emptyAverageIsNaN = plan.emptyAverageIsNaN
-    }
-
-    var initialAccumulator: JVMConstant {
-        switch accumulatorType {
-        case .long, .ulong: .long(0)
-        case .float: .float(0)
-        case .double: .double(0)
-        default: .int(0)
-        }
-    }
-}
-
 extension JVMFunctionBuilder {
     func collectionAggregateMember(_ receiverID: ExprID, name: String, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         let operation = JVMCollectionAggregateOperation(member: name)
@@ -80,15 +53,14 @@ extension JVMFunctionBuilder {
         plan: JVMCollectionAggregatePlan,
         id: ExprID
     ) throws -> JVMIntrinsicResult? {
-        guard let emissionPlan = JVMCollectionAggregateEmissionPlan(plan: plan) else { return nil }
-        let elementType = emissionPlan.elementType
-        let accumulatorType = emissionPlan.accumulatorType
+        guard plan.selection == .numericAggregate,
+              let elementType = plan.elementType?.jvmValueType,
+              let accumulatorType = plan.accumulatorType?.jvmValueType else { return nil }
 
         let collection = try convert(requireValue(receiverID), to: .reference("java/lang/Iterable", nullable: false))
         guard let iterator = try jdkIterableIterator(collection) else { return nil }
-        let accumulator = try value(accumulatorType)
-        instructions.append(.constant(emissionPlan.initialAccumulator, accumulator))
-        let count = emissionPlan.usesCounter ? try constant(.int(0), .int) : nil
+        let accumulator = try zero(accumulatorType)
+        let count = plan.usesCounter ? try constant(.int(0), .int) : nil
         let loop = label(), end = label()
         mark(loop)
         guard let hasNext = try jdkIteratorHasNext(iterator) else { return nil }
@@ -109,7 +81,7 @@ extension JVMFunctionBuilder {
 
         if let count {
             let result = try value(.double)
-            if emissionPlan.emptyAverageIsNaN {
+            if plan.emptyAverageIsNaN {
                 let isEmpty = try value(.boolean)
                 instructions.append(.binary(.equal, count, try constant(.int(0), .int), isEmpty))
                 let divide = label(), done = label()

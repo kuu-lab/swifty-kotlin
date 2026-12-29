@@ -143,7 +143,8 @@ struct KIRBuildClassLoweringTests {
         }
     }
 
-    @Test func testBuildKIRPhaseEmitsWarningWhenNoFunctionsAreLowered() throws {
+    @Test(arguments: [false, true])
+    func testBuildKIRPhaseEmitsWarningWhenNoFunctionsAreLowered(preexistingError: Bool) throws {
         let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
         let astArena = ASTArena()
         let ast = ASTModule(
@@ -164,23 +165,20 @@ struct KIRBuildClassLoweringTests {
         let setup = makeSemaModule()
         ctx.ast = ast
         ctx.sema = setup.ctx
-
+        if preexistingError { ctx.diagnostics.error("KSWIFTK-TYPE-0001", "existing error", range: nil) }
         try BuildKIRPhase().run(ctx)
 
         let module = try #require(ctx.kir)
         #expect(module.functionCount == 0)
-        assertHasDiagnostic("KSWIFTK-KIR-0001", in: ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-KIR-0001" } == !preexistingError)
     }
 
     @Test func testBuildKIRPhaseProducesModuleForValidInput() throws {
-        let source = """
-        fun answer(): Int = 42
-        """
-
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: "interface BuildKIRWarningProbeMarker {}\nfun answer(): Int = 42", includeStdlib: true)
 
         let module = try #require(ctx.kir)
         #expect(module.functionCount >= 1)
+        #expect(module.arena.declarations.contains { if case .nominalType = $0 { return true }; return false })
         assertNoDiagnostic("KSWIFTK-KIR-0001", in: ctx)
     }
 

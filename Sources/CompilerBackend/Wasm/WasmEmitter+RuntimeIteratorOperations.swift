@@ -98,7 +98,8 @@ extension WasmRuntimeHelpers {
                 : stableNominalTypeID("kotlin.collections.LinkedHashSet")
             emitListBoxBody(
                 &code, ctx: ctx, typeID: typeID,
-                readOnly: mode == .toSet,
+                // Populate through the mutable storage helper before publishing a read-only Set.
+                readOnly: false,
                 arrayLocal: arr, countLocal: nil, objectLocal: dst,
                 listItables: false
             )
@@ -172,6 +173,10 @@ extension WasmRuntimeHelpers {
                 for: isSet ? "__kk_mutable_set_add" : "__kk_mutable_list_add",
                 argumentCount: 2
             ))
+            if isSet {
+                // Equality in Set insertion can call user code. Do not probe the source again on failure.
+                emitReturnIfThrown(&code, ctx: ctx)
+            }
             code.op(WasmOpcode.drop)
             code.localGet(i)
             code.i64Const(1)
@@ -189,12 +194,7 @@ extension WasmRuntimeHelpers {
             code.localGet(dst)
             code.localGet(e)
             emitHelperCall(&code, ctx: ctx, "__kk_mutable_set_add", 2)
-            code.globalGet(ctx.thrownGlobal)
-            code.i64Truthy()
-            code.openIf()
-            code.i64Const(0)
-            code.op(WasmOpcode.return)
-            code.end()
+            emitReturnIfThrown(&code, ctx: ctx)
             code.op(WasmOpcode.drop)
         case .drop:
             code.localGet(i)
@@ -332,22 +332,10 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64ShrU)
             code.op(WasmOpcode.i64GeU)
             code.brIf(1)
-            code.localGet(arr)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(i)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
+            code.elementAddress(array: arr, index: i)
             code.i64Load(offset: 0)
             code.localSet(e)
-            code.localGet(arr)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(i)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
+            code.elementAddress(array: arr, index: i)
             code.localGet(arr)
             code.op(WasmOpcode.i32WrapI64)
             code.localGet(cnt)
@@ -374,13 +362,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i32Add)
             code.localGet(e)
             code.i64Store(offset: 0)
-            code.localGet(i)
-            code.i64Const(1)
-            code.op(WasmOpcode.i64Add)
-            code.localSet(i)
-            code.br(0)
-            code.end()
-            code.end()
+            code.endCountedLoop(index: i)
         case .sorted:
             code.localGet(dst)
             code.i64Const(0)
@@ -414,6 +396,14 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
         default:
             break
+        }
+        if mode == .toSet {
+            // Preserve the epoch accumulated by successful insertions while sealing the result.
+            emitLoadAt(&code, baseLocal: dst, byteOffset: L.listFlagsOffset)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Or)
+            code.localSet(i)
+            emitStoreAt(&code, baseLocal: dst, byteOffset: L.listFlagsOffset, valueLocal: i)
         }
         code.localGet(dst)
     }
@@ -459,7 +449,7 @@ extension WasmRuntimeHelpers {
     }
 
     enum IterScalarMode {
-        case count, sumInt, sumFp
+        case count, sumInt, sumFp, sumFloat
         case min, max, minOrNull, maxOrNull
         case first, firstOrNull, last, lastOrNull
         case single, singleOrNull, elementAt, elementAtOrNull
@@ -609,6 +599,20 @@ extension WasmRuntimeHelpers {
             code.localGet(e)
             code.op(WasmOpcode.i64Add)
             code.localSet(acc)
+        case .sumFloat:
+            // Iterable's erased iterator uses the existing Float unbox ABI.
+            // Keep each addition in f32, as in the source accumulation loop.
+            code.localGet(acc)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.localGet(e)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_unbox_float", 1)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f32Add)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
+            code.localSet(acc)
         case .sumFp:
             emitLoadAt(&code, baseLocal: e, byteOffset: 16)
             code.op(WasmOpcode.f64ReinterpretI64)
@@ -716,12 +720,13 @@ extension WasmRuntimeHelpers {
     }
 
     enum PrimArrayMode {
-        case sumInt, sumFp, sortedCopy, sortedCopyDesc
+        case sumInt, sumFp, sumFloat, sortedCopy, sortedCopyDesc
     }
 
     static func emitPrimArrayScanBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
+        unsignedElementMask: Int64? = nil,
         mode: PrimArrayMode,
         argumentCount: Int,
         narrowIntResult: Bool = false
@@ -752,38 +757,34 @@ extension WasmRuntimeHelpers {
         code.localSet(acc)
         code.i64Const(0)
         code.localSet(i)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(i)
-        code.localGet(n)
-        code.op(WasmOpcode.i64GeS)
-        code.brIf(1)
-        code.localGet(0)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(i)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Const(8)
-        code.op(WasmOpcode.i32Mul)
-        code.op(WasmOpcode.i32Add)
+        code.beginCountedLoop(index: i, limit: n, unsigned: false)
+        code.elementAddress(array: 0, index: i)
         code.i64Load(offset: 0)
+        if let unsignedElementMask {
+            code.i64Const(unsignedElementMask)
+            code.op(WasmOpcode.i64And)
+        }
         if mode == .sumFp {
             code.op(WasmOpcode.f64ReinterpretI64)
             code.localGet(acc)
             code.op(WasmOpcode.f64ReinterpretI64)
             code.op(WasmOpcode.f64Add)
             code.op(WasmOpcode.i64ReinterpretF64)
+        } else if mode == .sumFloat {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.localGet(acc)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f32Add)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
         } else {
             code.localGet(acc)
             code.op(WasmOpcode.i64Add)
         }
         code.localSet(acc)
-        code.localGet(i)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(i)
-        code.br(0)
-        code.end()
-        code.end()
+        code.endCountedLoop(index: i)
         code.localGet(acc)
         if narrowIntResult {
             // Wrapping each addition modulo 2^32 is equivalent to narrowing

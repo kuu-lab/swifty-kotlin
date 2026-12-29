@@ -91,16 +91,16 @@ struct EnumHeaderScanLeanTests {
 @Suite
 struct NamedDeclarationPrimaryConstructorTests {
     @Test(arguments: [
-        "object O() {}",
-        "object O(value: Int) {}",
-        "interface I() {}",
-        "interface I(value: Int) {}",
+        ("object O() {}", true),
+        ("object O(value: Int) {}", true),
+        ("interface I() {}", false),
+        ("interface I(value: Int) {}", false),
     ])
-    func rejectsPrimaryConstructorParametersOnObjectsAndInterfaces(source: String) {
+    func rejectsPrimaryConstructorParametersOnObjectsAndInterfaces(source: String, expectsObject: Bool) {
         let parsed = parse("\(source)\nfun after() = 1")
 
         #expect(parsed.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-PARSE-0006"])
-        #expect(parsed.arena.nodes.count { $0.kind == (source.hasPrefix("object") ? .objectDecl : .interfaceDecl) } == 1)
+        #expect(parsed.arena.nodes.count { $0.kind == (expectsObject ? .objectDecl : .interfaceDecl) } == 1)
         #expect(parsed.arena.nodes.count { $0.kind == .funDecl } == 1)
     }
 
@@ -119,6 +119,26 @@ struct NamedDeclarationPrimaryConstructorTests {
 
 @Suite
 struct PrimaryConstructorHeaderLeanTests {
+    @Test(arguments: [
+        ("class Box @A private @B(1) constructor(val value: Int)\nfun next() = 0", true),
+        ("class C private @A constructor()", true),
+        ("class C @A private @B @C constructor(val x: Int)", true),
+        ("class C @A private constructor()", true),
+        ("class C private constructor()", true),
+        ("class C(val x: Int)", true),
+        ("class Empty\nprivate @A fun next() = 0", true),
+        ("class Empty\nprivate @A class Next", true),
+        ("class C private @A( constructor()", false),
+        ("class C @A private @B(1) constructor(val value:)", false),
+        ("class C private @A constructor(,)", false),
+    ])
+    func validatesJVMInterleavedPrimaryConstructorHeader(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
     @Test
     func annotationArgumentsSplitAtTopLevelAndFoldStringConcatenation() throws {
         let (ast, context) = try buildASTModule(from: #"""

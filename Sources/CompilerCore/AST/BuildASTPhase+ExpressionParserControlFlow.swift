@@ -377,8 +377,6 @@ extension BuildASTPhase.ExpressionParser {
                 }
                 return expr
             },
-            parseTypeReference: { _ in nil },
-            resolveDeclarationName: { _, _ in nil },
             diagnostics: self.diagnostics
         )
         guard let expr = BuildASTPhase.LocalStatementCore.parseLocalAssignment(
@@ -475,7 +473,7 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         switch token.kind {
-        case .identifier, .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon), .symbol(.question):
+        case .identifier, .backtickedIdentifier, .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon), .symbol(.question):
             set(29, true)
         default: break
         }
@@ -493,6 +491,8 @@ extension BuildASTPhase.ExpressionParser {
             set(35, true)
             let resolved = interner.resolve(name)
             set(36, resolved == "downTo" || resolved == "step")
+        } else if case .backtickedIdentifier = token.kind {
+            set(35, true)
         }
         set(38, hasLeadingNewline(token))
 
@@ -1195,14 +1195,20 @@ extension BuildASTPhase.ExpressionParser {
         return astArena.appendExpr(.tryExpr(body: bodyExpr, catchClauses: catchClauses, finallyExpr: finallyExpr, range: range))
     }
 
+    private func catchParameterName(_ kind: TokenKind?) -> InternedString? {
+        switch kind {
+        case let .identifier(name), let .backtickedIdentifier(name): return name
+        default: return nil
+        }
+    }
+
     private func classifyCatchParamToken(_ kind: TokenKind) -> UInt64 {
         switch kind {
         case .symbol(.lParen): return 1
         case .symbol(.rParen): return 2
         case .symbol(.at): return 3
         case .symbol(.colon): return 4
-        case .identifier: return 5
-        default: return 0
+        default: return catchParameterName(kind) == nil ? 0 : 5
         }
     }
 
@@ -1262,7 +1268,7 @@ extension BuildASTPhase.ExpressionParser {
         var typeWidth = 0
         var nameConsumed = false
         var colonConsumed = false
-        if case let .identifier(name) = current()?.kind {
+        if let name = catchParameterName(current()?.kind) {
             paramName = name
             _ = consume()
             nameConsumed = true

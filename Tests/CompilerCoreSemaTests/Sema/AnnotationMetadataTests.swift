@@ -7,6 +7,75 @@ import Testing
 @Suite(.serialized)
 struct AnnotationRetentionMetadataTests {
     @Test
+    func syntheticMetaAnnotationRegistrationKeepsPairOrderAndExistingMetadata() throws {
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        for preexisting in [false, true] {
+            let phase = DataFlowSemaPhase()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let interner = StringInterner()
+            types.symbolTable = symbols
+            BundledSyntheticStubRegistration.bundledIndex = .empty
+            BundledSyntheticStubRegistration.types = types
+            BundledSyntheticStubRegistration.skippedCount = 0
+            let packageFQName = phase.ensurePackage(path: ["kotlin", "annotation"], symbols: symbols, interner: interner)
+            let packageSymbol = try #require(symbols.lookup(fqName: packageFQName))
+            let existingMarker = MetadataAnnotationRecord(annotationFQName: "ExistingMarker")
+            let targetRecord = MetadataAnnotationRecord(
+                annotationFQName: "kotlin.annotation.Target", arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
+            )
+            var existingTarget: SymbolID?
+            if preexisting {
+                let name = interner.intern("Target")
+                let id = symbols.define(
+                    kind: .annotationClass, name: name, fqName: packageFQName + [name],
+                    declSite: nil, visibility: .private, flags: []
+                )
+                symbols.setAnnotations([existingMarker], for: id)
+                existingTarget = id
+            }
+            var previousIDs: [SymbolID] = []
+            for _ in 0 ..< 2 {
+                phase.registerSyntheticKotlinAnnotationStubs(symbols: symbols, types: types, interner: interner)
+                var ids: [SymbolID] = []
+                for name in ["Target", "MustBeDocumented", "Repeatable", "Retention"] {
+                    let path = packageFQName + [interner.intern(name)]
+                    let candidates = symbols.lookupAll(fqName: path)
+                    try #require(candidates.count == 1)
+                    let id = try #require(candidates.first)
+                    let info = try #require(symbols.symbol(id))
+                    #expect(info.kind == .annotationClass)
+                    #expect(info.flags == (id == existingTarget ? [] : [.synthetic]))
+                    #expect(info.visibility == (id == existingTarget ? .private : .public))
+                    #expect(symbols.parentSymbol(for: id) == packageSymbol)
+                    #expect(symbols.annotations(for: id) == (id == existingTarget ? [existingMarker, targetRecord] : [targetRecord]))
+                    ids.append(id)
+                }
+                for name in ["AnnotationTarget", "AnnotationRetention"] {
+                    let id = try #require(symbols.lookup(fqName: packageFQName + [interner.intern(name)]))
+                    #expect(symbols.symbol(id)?.kind == .enumClass)
+                    ids.append(id)
+                }
+                #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
+                if let existingTarget {
+                    #expect(ids.first == existingTarget)
+                }
+                if !previousIDs.isEmpty {
+                    #expect(ids == previousIDs)
+                }
+                previousIDs = ids
+            }
+        }
+    }
+
+    @Test
     func optionalRetentionMetadataRoundTripsAlongsideLegacyRecords() throws {
         let annotations = [
             MetadataAnnotationRecord(annotationFQName: "Legacy"),

@@ -246,6 +246,28 @@ public class MessageFormat {
 
     private class ChoiceOption(val limit: Double, val message: String)
 
+    private fun appendQuoted(text: String, start: Int, out: StringBuilder): Int {
+        var i = start + 1
+        if (i < text.length && text[i] == '\'') {
+            out.append('\'')
+            return i + 1
+        }
+        while (i < text.length) {
+            if (text[i] == '\'') {
+                if (i + 1 < text.length && text[i + 1] == '\'') {
+                    out.append('\'')
+                    i += 2
+                } else {
+                    return i + 1
+                }
+            } else {
+                out.append(text[i])
+                i++
+            }
+        }
+        return i
+    }
+
     private fun parsePattern(pattern: String): List<FormatElement> {
         val elements = mutableListOf<FormatElement>()
         val literal = StringBuilder()
@@ -259,28 +281,7 @@ public class MessageFormat {
         while (i < pattern.length) {
             val ch = pattern[i]
             when {
-                ch == '\'' -> {
-                    if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                        literal.append('\'')
-                        i += 2
-                    } else {
-                        i++
-                        while (i < pattern.length) {
-                            if (pattern[i] == '\'') {
-                                if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                                    literal.append('\'')
-                                    i += 2
-                                } else {
-                                    i++
-                                    break
-                                }
-                            } else {
-                                literal.append(pattern[i])
-                                i++
-                            }
-                        }
-                    }
-                }
+                ch == '\'' -> i = appendQuoted(pattern, i, literal)
                 ch == '{' -> {
                     flushLiteral()
                     val (element, next) = parseArgumentElement(pattern, i)
@@ -444,14 +445,13 @@ public class MessageFormat {
         val negative: NumberPatternBody?,
     )
 
-    private fun parseNumberPattern(pattern: String): NumberPattern {
-        var semi = -1
+    private fun indexOfUnquoted(text: String, first: Char, second: Char): Int {
         var inQuote = false
         var i = 0
-        while (i < pattern.length) {
-            val ch = pattern[i]
+        while (i < text.length) {
+            val ch = text[i]
             if (ch == '\'') {
-                if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
+                if (i + 1 < text.length && text[i + 1] == '\'') {
                     i += 2
                     continue
                 }
@@ -459,36 +459,18 @@ public class MessageFormat {
                 i++
                 continue
             }
-            if (ch == ';' && !inQuote) {
-                semi = i
-                break
-            }
+            if (!inQuote && (ch == first || ch == second)) return i
             i++
         }
+        return -1
+    }
+
+    private fun parseNumberPattern(pattern: String): NumberPattern {
+        val semi = indexOfUnquoted(pattern, ';', ';')
         val positiveText = if (semi >= 0) pattern.substring(0, semi) else pattern
         val negativeText = if (semi >= 0) pattern.substring(semi + 1) else null
         val negativeBody = negativeText?.let {
-            var nestedQuote = false
-            var k = 0
-            var found = false
-            while (k < it.length) {
-                val ch = it[k]
-                if (ch == '\'') {
-                    if (k + 1 < it.length && it[k + 1] == '\'') {
-                        k += 2
-                        continue
-                    }
-                    nestedQuote = !nestedQuote
-                    k++
-                    continue
-                }
-                if (ch == ';' && !nestedQuote) {
-                    found = true
-                    break
-                }
-                k++
-            }
-            if (found) {
+            if (indexOfUnquoted(it, ';', ';') >= 0) {
                 throw IllegalArgumentException("Unparseable number pattern \"$pattern\"")
             }
             parseNumberPatternBody(it)
@@ -500,26 +482,7 @@ public class MessageFormat {
         if (text.isEmpty()) {
             throw IllegalArgumentException("Unparseable number pattern \"\"")
         }
-        var coreStart = -1
-        var quote = false
-        var scan = 0
-        while (scan < text.length) {
-            val ch = text[scan]
-            if (ch == '\'') {
-                if (scan + 1 < text.length && text[scan + 1] == '\'') {
-                    scan += 2
-                    continue
-                }
-                quote = !quote
-                scan++
-                continue
-            }
-            if (!quote && (ch == '0' || ch == '#')) {
-                coreStart = scan
-                break
-            }
-            scan++
-        }
+        val coreStart = indexOfUnquoted(text, '0', '#')
         if (coreStart < 0) {
             throw IllegalArgumentException("Unparseable number pattern \"$text\"")
         }
@@ -612,28 +575,7 @@ public class MessageFormat {
         while (i < raw.length) {
             val ch = raw[i]
             when {
-                ch == '\'' -> {
-                    if (i + 1 < raw.length && raw[i + 1] == '\'') {
-                        out.append('\'')
-                        i += 2
-                    } else {
-                        i++
-                        while (i < raw.length) {
-                            if (raw[i] == '\'') {
-                                if (i + 1 < raw.length && raw[i + 1] == '\'') {
-                                    out.append('\'')
-                                    i += 2
-                                } else {
-                                    i++
-                                    break
-                                }
-                            } else {
-                                out.append(raw[i])
-                                i++
-                            }
-                        }
-                    }
-                }
+                ch == '\'' -> i = appendQuoted(raw, i, out)
                 ch == '%' -> {
                     multiplier *= 100
                     out.append('%')
@@ -717,26 +659,7 @@ public class MessageFormat {
         info: JavaTextNumberLocale,
     ): String {
         val rounded = value.setScale(body.maxFracDigits, RoundingMode.HALF_EVEN)
-        val parts = decimalDigits(rounded)
-        var intPart = parts.intDigits.trimStart('0')
-        if (intPart.isEmpty()) intPart = "0"
-        intPart = intPart.padStart(body.minIntDigits, '0')
-        var fracPart = parts.fracDigits.trimEnd('0')
-        if (fracPart.length < body.minFracDigits) {
-            fracPart = fracPart.padEnd(body.minFracDigits, '0')
-        }
-        if (body.grouping && intPart.length > 3) {
-            intPart = insertGrouping(intPart, info.groupingSeparator)
-        }
-        val prefix = body.prefix.replace("¤", info.currencySymbol)
-        val suffix = body.suffix.replace("¤", info.currencySymbol)
-        val core = StringBuilder()
-        core.append(intPart)
-        if (fracPart.isNotEmpty()) {
-            core.append(info.decimalSeparator)
-            core.append(fracPart)
-        }
-        return prefix + core.toString() + suffix
+        return renderNumberDigits(rounded, body, info, false, 0)
     }
 
     private fun formatScientific(
@@ -759,22 +682,37 @@ public class MessageFormat {
             mantissa = mantissa.movePointLeft(1)
             finalExp++
         }
-        val parts = decimalDigits(mantissa)
+        return renderNumberDigits(mantissa, body, info, true, finalExp)
+    }
+
+    private fun renderNumberDigits(
+        value: BigDecimal,
+        body: NumberPatternBody,
+        info: JavaTextNumberLocale,
+        scientific: Boolean,
+        exponent: Int,
+    ): String {
+        val parts = decimalDigits(value)
         var intPart = parts.intDigits.trimStart('0')
         if (intPart.isEmpty()) intPart = "0"
-        intPart = intPart.padStart(body.minIntDigits.coerceAtLeast(1), '0')
+        val minInt = if (scientific) body.minIntDigits.coerceAtLeast(1) else body.minIntDigits
+        intPart = intPart.padStart(minInt, '0')
         var fracPart = parts.fracDigits.trimEnd('0')
         if (fracPart.length < body.minFracDigits) {
             fracPart = fracPart.padEnd(body.minFracDigits, '0')
         }
+        if (!scientific && body.grouping && intPart.length > 3) {
+            intPart = insertGrouping(intPart, info.groupingSeparator)
+        }
         val prefix = body.prefix.replace("¤", info.currencySymbol)
+        val suffix = if (scientific) "" else body.suffix.replace("¤", info.currencySymbol)
         val core = StringBuilder()
         core.append(intPart)
         if (fracPart.isNotEmpty()) {
             core.append(info.decimalSeparator)
             core.append(fracPart)
         }
-        return prefix + core.toString() + scientificSuffix(finalExp, body, info)
+        return prefix + core.toString() + (if (scientific) scientificSuffix(exponent, body, info) else suffix)
     }
 
     private fun scientificSuffix(exp: Int, body: NumberPatternBody, info: JavaTextNumberLocale): String {
@@ -919,16 +857,11 @@ public class MessageFormat {
     private val NUMBER_LOCALE_EXACT: Map<String, JavaTextNumberLocale> = mapOf(
         "en_GB" to NUMBER_LOCALE_EN_GB,
         "en_IN" to NUMBER_LOCALE_EN_GB,
-        "en_IE" to NUMBER_LOCALE_EN,
         "en_NZ" to NUMBER_LOCALE_EN_GB,
         "en_SG" to NUMBER_LOCALE_EN_GB,
         "en_HK" to NUMBER_LOCALE_EN_GB,
         "en_ZA" to NUMBER_LOCALE_EN_GB,
         "en_001" to NUMBER_LOCALE_EN_GB,
-        "en_CA" to NUMBER_LOCALE_EN,
-        "en_US" to NUMBER_LOCALE_EN,
-        "en_AU" to NUMBER_LOCALE_EN,
-        "en_PH" to NUMBER_LOCALE_EN,
         "de_CH" to JavaTextNumberLocale("'", ".", "", "%", "¤\u00A0#,##0.00", "CHF"),
         "fr_CA" to NUMBER_LOCALE_FR_CA,
         "zh_TW" to NUMBER_LOCALE_ZH_TW,
@@ -937,21 +870,6 @@ public class MessageFormat {
         "pt_PT" to NUMBER_LOCALE_PT_PT,
         "pt_BR" to NUMBER_LOCALE_PT_BR,
         "es_MX" to NUMBER_LOCALE_ES_MX,
-        "es_ES" to NUMBER_LOCALE_ES,
-        "es_AR" to NUMBER_LOCALE_ES,
-        "ja_JP" to NUMBER_LOCALE_JA,
-        "de_DE" to NUMBER_LOCALE_DE,
-        "fr_FR" to NUMBER_LOCALE_FR,
-        "zh_CN" to NUMBER_LOCALE_ZH,
-        "ko_KR" to NUMBER_LOCALE_EN,
-        "it_IT" to NUMBER_LOCALE_IT,
-        "ru_RU" to NUMBER_LOCALE_RU,
-        "hi_IN" to NUMBER_LOCALE_HI,
-        "nl_NL" to NUMBER_LOCALE_NL,
-        "sv_SE" to NUMBER_LOCALE_SV,
-        "tr_TR" to NUMBER_LOCALE_TR,
-        "pl_PL" to NUMBER_LOCALE_PL,
-        "ar_SA" to NUMBER_LOCALE_AR,
     )
 
     public companion object {

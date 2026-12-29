@@ -714,19 +714,32 @@ final class WasmModuleContext {
                     "HashSet", "LinkedHashSet",
                 ]
                 if components.count == 3 || listBoxOwners.contains(components[2]) {
+                    func projectedElementType(_ arg: TypeArg) -> TypeID? {
+                        switch arg {
+                        case let .invariant(id), let .out(id), let .in(id): id
+                        case .star: nil
+                        }
+                    }
                     func elementIsFp(_ sig: FunctionSignature?) -> Bool {
                         guard let t = sig?.receiverType, let types,
                               case let .classType(ct) = types.kind(of: t),
                               let arg = ct.args.first
                         else { return false }
-                        let argType: TypeID
-                        switch arg {
-                        case let .invariant(id), let .out(id), let .in(id):
-                            argType = id
-                        case .star:
-                            return false
-                        }
+                        guard let argType = projectedElementType(arg) else { return false }
                         guard case .primitive(.double, _) = types.kind(of: argType)
+                        else { return false }
+                        return true
+                    }
+                    func isIterableFloat(_ sig: FunctionSignature?) -> Bool {
+                        guard let receiver = sig?.receiverType, let types,
+                              case let .classType(ct) = types.kind(of: receiver),
+                              ct.nullability == .nonNull,
+                              let receiverSymbol = symbols?.symbol(ct.classSymbol),
+                              receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "collections", "Iterable"],
+                              let arg = ct.args.first
+                        else { return false }
+                        guard let argType = projectedElementType(arg) else { return false }
+                        guard case .primitive(.float, .nonNull) = types.kind(of: argType)
                         else { return false }
                         return true
                     }
@@ -781,6 +794,9 @@ final class WasmModuleContext {
                         "Array": "__kk_array_toList",
                     ]
                     let sig = symbols?.functionSignature(for: symbol)
+                    if member == "sum", argumentCount == 1, isIterableFloat(sig) {
+                        return "__kk_wasm_iterable_sum_float"
+                    }
                     let hasListBoxReceiver: Bool
                     if components.count > 3 {
                         hasListBoxReceiver = true  // Owner checked above.
@@ -798,6 +814,22 @@ final class WasmModuleContext {
                     }
                     func listBoxShim(_ helper: String) -> String? {
                         hasListBoxReceiver ? helper : nil
+                    }
+                    if member == "sum", argumentCount == 1, let sig, let receiver = sig.receiverType, let types,
+                       sig.returnType == types.intType,
+                       case let .classType(ct) = types.kind(of: receiver),
+                       ct.nullability == .nonNull,
+                       let receiverSymbol = symbols?.symbol(ct.classSymbol),
+                       receiverSymbol.fqName.map({ interner.resolve($0) }) == ["kotlin", "collections", "Iterable"],
+                       let arg = ct.args.first
+                    {
+                        if let argType = projectedElementType(arg) {
+                            switch types.kind(of: argType) {
+                            case .primitive(.int, .nonNull), .primitive(.byte, .nonNull), .primitive(.short, .nonNull):
+                                return "__kk_wasm_iterable_sum_int32"
+                            default: break
+                            }
+                        }
                     }
                     switch member {
                     case "indexOf": return listBoxShim("__kk_list_index_of")
@@ -942,12 +974,19 @@ final class WasmModuleContext {
                         return "__kk_wasm_iterable_sorted_with"
                     case "sortedBy":
                         return "__kk_wasm_iterable_sorted_by"
+                    case "sum" where argumentCount == 1 && receiverIsPrimArray(sig, names: ["UByteArray"]):
+                        return "__kk_wasm_prim_array_sum_ubyte"
+                    case "sum" where argumentCount == 1 && receiverIsPrimArray(sig, names: ["UShortArray"]):
+                        return "__kk_wasm_prim_array_sum_ushort"
                     case "sortedByDescending":
                         return "__kk_wasm_iterable_sorted_by_desc"
+                    case "sum" where argumentCount == 1 && receiverIsPrimArray(sig, names: ["UIntArray"]):
+                        return "__kk_wasm_prim_array_sum_uint"
                     case "sum":
-                        if receiverIsPrimArray(
-                            sig, names: ["DoubleArray", "FloatArray"]
-                        ) {
+                        if receiverIsPrimArray(sig, names: ["FloatArray"]) {
+                            return "__kk_wasm_prim_array_sum_float"
+                        }
+                        if receiverIsPrimArray(sig, names: ["DoubleArray"]) {
                             return "__kk_wasm_prim_array_sum_fp"
                         }
                         if receiverIsPrimArray(sig, names: [
@@ -998,7 +1037,15 @@ final class WasmModuleContext {
                     return receiverIsChar
                         ? "__kk_wasm_char_lower_str"
                         : "__kk_wasm_string_lower"
-                case "uppercaseChar", "titlecaseChar", "toTitleCase":
+                case "uppercaseChar":
+                    return "__kk_wasm_char_upper"
+                case "titlecaseChar", "toTitleCase":
+                    if argumentCount == 1, let sig, let receiver = sig.receiverType, let types,
+                       case .primitive(.char, .nonNull) = types.kind(of: receiver),
+                       case .primitive(.char, .nonNull) = types.kind(of: sig.returnType)
+                    {
+                        return "__kk_wasm_char_title"
+                    }
                     return "__kk_wasm_char_upper"
                 case "lowercaseChar":
                     return "__kk_wasm_char_lower"

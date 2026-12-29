@@ -43,11 +43,9 @@ final class ComparableCharEscapeAnalyzer {
     private let bindings: BindingTable
     private let compareToName: InternedString
 
-    private var candidates: Set<SymbolID> = []
     private var candidateDepth: [SymbolID: Int] = [:]
     private var uses: [UseSite] = []
     private var boxed: Set<SymbolID> = []
-    private var unionParent: [SymbolID: SymbolID] = [:]
     private var candidateOrder: [SymbolID] = []
     private var copyEdges: [(source: SymbolID, target: SymbolID)] = []
 
@@ -65,7 +63,7 @@ final class ComparableCharEscapeAnalyzer {
                 collectDecl(declID, depth: 0)
             }
         }
-        guard !candidates.isEmpty else { return [] }
+        guard !candidateDepth.isEmpty else { return [] }
         for file in ast.sortedFiles {
             for declID in file.topLevelDecls {
                 eachDeclChild(of: declID, depth: 1) { [self] exprID, depth, isStatement in
@@ -107,17 +105,17 @@ final class ComparableCharEscapeAnalyzer {
         guard badSymbols.count < 65536 else {
             preconditionFailure("Too many escaped Comparable<Char> symbols for the Lean encoding")
         }
-        var badIndices: [Int] = []
+        var badCount = 0
         for symbol in badSymbols {
             guard let index = indexBySymbol[symbol] else { continue }
-            badIndices.append(index)
+            badCount += 1
             appendUInt16(index, to: &bytes)
         }
         let indices = requireLeanResult(LeanParser.comparableCharComponents(
             bytes: bytes,
             candidateCount: candidateOrder.count,
             edgeCount: copyEdges.count,
-            badCount: badIndices.count
+            badCount: badCount
         ))
         return Set(indices.map { candidateOrder[$0] })
     }
@@ -156,27 +154,11 @@ final class ComparableCharEscapeAnalyzer {
         }
         guard case .nameRef = ast.arena.expr(current),
               let symbol = bindings.identifierSymbols[current],
-              candidates.contains(symbol)
+              candidateDepth[symbol] != nil
         else {
             return nil
         }
         return symbol
-    }
-
-    private func unionFind(_ symbol: SymbolID) -> SymbolID {
-        var current = symbol
-        while let parent = unionParent[current], parent != current {
-            current = parent
-        }
-        return current
-    }
-
-    private func unionCopy(_ lhs: SymbolID, _ rhs: SymbolID) {
-        unionParent[unionFind(rhs)] = unionFind(lhs)
-    }
-
-    private func recordCopy(source: SymbolID, target: SymbolID) {
-        copyEdges.append((source: source, target: target))
     }
 
     private func eachChildExpr(
@@ -187,26 +169,27 @@ final class ComparableCharEscapeAnalyzer {
         guard let expr = ast.arena.expr(exprID) else {
             return
         }
-        let eachBody: (FunctionBody, Int) -> Void = { body, bodyDepth in
-            switch body {
-            case let .block(exprs, _):
-                for e in exprs { visit(e, bodyDepth, true) }
-            case let .expr(e, _):
-                visit(e, bodyDepth, false)
-            case .unit:
-                break
-            }
-        }
         switch expr {
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            if let initializer { visit(initializer, depth, false) }
-        case let .localAssign(_, value, _):
-            visit(value, depth, false)
-        case let .memberAssign(receiver, _, value, _),
-             let .safeMemberAssign(receiver, _, value, _):
-            visit(receiver, depth, false)
-            visit(value, depth, false)
-        case let .indexedAssign(receiver, indices, value, _):
+        case let .localDecl(_, _, _, child, _, _, _),
+             let .returnExpr(child, _, _), let .callableRef(child, _, _):
+            if let child { visit(child, depth, false) }
+        case let .localAssign(_, child, _), let .compoundAssign(_, _, child, _),
+             let .unaryExpr(_, child, _), let .isCheck(child, _, _, _),
+             let .asCast(child, _, _, _), let .nullAssert(child, _),
+             let .throwExpr(child, _), let .destructuringDecl(_, _, child, _):
+            visit(child, depth, false)
+        case let .memberAssign(first, _, second, _),
+             let .safeMemberAssign(first, _, second, _),
+             let .memberCompoundAssign(_, first, _, second, _),
+             let .binary(_, first, second, _),
+             let .inExpr(first, second, _), let .notInExpr(first, second, _),
+             let .forExpr(_, first, second, _, _),
+             let .forDestructuringExpr(_, first, second, _, _),
+             let .whileExpr(first, second, _, _), let .doWhileExpr(first, second, _, _):
+            visit(first, depth, false)
+            visit(second, depth, false)
+        case let .indexedAssign(receiver, indices, value, _),
+             let .indexedCompoundAssign(_, receiver, indices, value, _):
             visit(receiver, depth, false)
             for index in indices { visit(index, depth, false) }
             visit(value, depth, false)
@@ -220,9 +203,6 @@ final class ComparableCharEscapeAnalyzer {
         case let .indexedAccess(receiver, indices, _):
             visit(receiver, depth, false)
             for index in indices { visit(index, depth, false) }
-        case let .binary(_, lhs, rhs, _):
-            visit(lhs, depth, false)
-            visit(rhs, depth, false)
         case let .whenExpr(subject, branches, elseExpr, _):
             if let subject { visit(subject, depth, false) }
             for branch in branches {
@@ -231,8 +211,6 @@ final class ComparableCharEscapeAnalyzer {
                 visit(branch.body, depth, false)
             }
             if let elseExpr { visit(elseExpr, depth, false) }
-        case let .returnExpr(value, _, _):
-            if let value { visit(value, depth, false) }
         case let .ifExpr(condition, thenExpr, elseExpr, _):
             visit(condition, depth, false)
             visit(thenExpr, depth, false)
@@ -241,32 +219,13 @@ final class ComparableCharEscapeAnalyzer {
             visit(body, depth, false)
             for clause in catchClauses { visit(clause.body, depth, false) }
             if let finallyExpr { visit(finallyExpr, depth, false) }
-        case let .unaryExpr(_, operand, _):
-            visit(operand, depth, false)
-        case let .isCheck(subject, _, _, _), let .asCast(subject, _, _, _):
-            visit(subject, depth, false)
-        case let .nullAssert(inner, _):
-            visit(inner, depth, false)
-        case let .compoundAssign(_, _, value, _):
-            visit(value, depth, false)
-        case let .indexedCompoundAssign(_, receiver, indices, value, _):
-            visit(receiver, depth, false)
-            for index in indices { visit(index, depth, false) }
-            visit(value, depth, false)
-        case let .memberCompoundAssign(_, receiver, _, value, _):
-            visit(receiver, depth, false)
-            visit(value, depth, false)
-        case let .throwExpr(value, _):
-            visit(value, depth, false)
         case let .lambdaLiteral(_, body, _, _):
             visit(body, depth + 1, false)
         case let .localFunDecl(_, _, valueParams, _, body, _, _, _, _):
             for param in valueParams {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth + 1, false) }
             }
-            eachBody(body, depth + 1)
-        case let .callableRef(receiver, _, _):
-            if let receiver { visit(receiver, depth, false) }
+            eachBody(body, depth: depth + 1, visit)
         case let .blockExpr(statements, trailingExpr, _):
             for statement in statements { visit(statement, depth, true) }
             if let trailingExpr { visit(trailingExpr, depth, false) }
@@ -274,45 +233,20 @@ final class ComparableCharEscapeAnalyzer {
             for part in parts {
                 if case let .expression(partExpr) = part { visit(partExpr, depth, false) }
             }
-        case let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
-            visit(lhs, depth, false)
-            visit(rhs, depth, false)
-        case let .destructuringDecl(_, _, initializer, _):
-            visit(initializer, depth, false)
-        case let .forExpr(_, iterable, body, _, _):
-            visit(iterable, depth, false)
-            visit(body, depth, false)
-        case let .forDestructuringExpr(_, iterable, body, _, _):
-            visit(iterable, depth, false)
-            visit(body, depth, false)
-        case let .whileExpr(condition, body, _, _):
-            visit(condition, depth, false)
-            visit(body, depth, false)
-        case let .doWhileExpr(body, condition, _, _):
-            visit(body, depth, false)
-            visit(condition, depth, false)
         case let .objectLiteral(_, declID, _):
             guard let declID, let decl = ast.arena.decl(declID),
                   case let .objectDecl(objectDecl) = decl
             else { break }
-            for arg in objectDecl.superTypeConstructorArgs {
-                visit(arg.expr, depth, false)
-            }
-            for entry in objectDecl.superTypeEntries {
-                if let delegateExpression = entry.delegateExpression {
-                    visit(delegateExpression, depth, false)
-                }
-                for arg in entry.constructorArgs {
-                    visit(arg.expr, depth, false)
-                }
-            }
-            for initBlock in objectDecl.initBlocks {
-                eachBody(initBlock, depth + 1)
-            }
-            for member in objectDecl.memberFunctions + objectDecl.memberProperties {
-                eachDeclChild(of: member, depth: depth + 1, visit)
-            }
-            eachNestedNominal(of: objectDecl, depth: depth + 1, visit)
+            eachObjectConstruction(of: objectDecl, argumentDepth: depth, initDepth: depth + 1, visit)
+            eachNestedNominal(
+                memberFunctions: objectDecl.memberFunctions,
+                memberProperties: objectDecl.memberProperties,
+                nestedClasses: objectDecl.nestedClasses,
+                nestedObjects: objectDecl.nestedObjects,
+                companion: nil,
+                depth: depth + 1,
+                visit
+            )
         case let .localNominalDecl(declID, _):
             eachDeclChild(of: declID, depth: depth + 1, visit)
         case .nullLiteral, .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral,
@@ -326,29 +260,19 @@ final class ComparableCharEscapeAnalyzer {
         guard let decl = ast.arena.decl(declID) else {
             return
         }
-        let eachBody: (FunctionBody) -> Void = { body in
-            switch body {
-            case let .block(exprs, _):
-                for e in exprs { visit(e, depth, true) }
-            case let .expr(e, _):
-                visit(e, depth, false)
-            case .unit:
-                break
-            }
-        }
         let eachProperty: (PropertyDecl) -> Void = { property in
             if let initializer = property.initializer { visit(initializer, depth, false) }
             if let delegateExpression = property.delegateExpression { visit(delegateExpression, depth, false) }
             if let initializer = property.explicitBackingField?.initializer { visit(initializer, depth, false) }
-            if let getter = property.getter { eachBody(getter.body) }
-            if let setter = property.setter { eachBody(setter.body) }
-            if let delegateBody = property.delegateBody { eachBody(delegateBody) }
+            if let getter = property.getter { self.eachBody(getter.body, depth: depth, visit) }
+            if let setter = property.setter { self.eachBody(setter.body, depth: depth, visit) }
+            if let delegateBody = property.delegateBody { self.eachBody(delegateBody, depth: depth, visit) }
         }
         let eachFun: (FunDecl) -> Void = { fun in
             for param in fun.valueParams {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth, false) }
             }
-            eachBody(fun.body)
+            self.eachBody(fun.body, depth: depth, visit)
         }
         let eachCtor: (ConstructorDecl) -> Void = { ctor in
             for param in ctor.valueParams {
@@ -357,7 +281,7 @@ final class ComparableCharEscapeAnalyzer {
             if let delegationCall = ctor.delegationCall {
                 for arg in delegationCall.args { visit(arg.expr, depth, false) }
             }
-            eachBody(ctor.body)
+            self.eachBody(ctor.body, depth: depth, visit)
         }
         switch decl {
         case let .funDecl(fun):
@@ -368,15 +292,12 @@ final class ComparableCharEscapeAnalyzer {
             for param in classDecl.primaryConstructorParams {
                 if let defaultValue = param.defaultValue { visit(defaultValue, depth, false) }
             }
-            for entry in classDecl.superTypeEntries {
-                if let delegateExpression = entry.delegateExpression { visit(delegateExpression, depth, false) }
-                for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
-            }
-            for initBlock in classDecl.initBlocks { eachBody(initBlock) }
+            eachSuperTypeEntry(classDecl.superTypeEntries, depth: depth, visit)
+            for initBlock in classDecl.initBlocks { eachBody(initBlock, depth: depth, visit) }
             for ctor in classDecl.secondaryConstructors { eachCtor(ctor) }
             for entry in classDecl.enumEntries {
                 for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
-                for initBlock in entry.initBlocks { eachBody(initBlock) }
+                for initBlock in entry.initBlocks { eachBody(initBlock, depth: depth, visit) }
                 for member in entry.memberFunctions + entry.memberProperties + entry.nestedClasses {
                     eachDeclChild(of: member, depth: depth, visit)
                 }
@@ -391,12 +312,7 @@ final class ComparableCharEscapeAnalyzer {
                 visit
             )
         case let .objectDecl(objectDecl):
-            for arg in objectDecl.superTypeConstructorArgs { visit(arg.expr, depth, false) }
-            for entry in objectDecl.superTypeEntries {
-                if let delegateExpression = entry.delegateExpression { visit(delegateExpression, depth, false) }
-                for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
-            }
-            for initBlock in objectDecl.initBlocks { eachBody(initBlock) }
+            eachObjectConstruction(of: objectDecl, argumentDepth: depth, initDepth: depth, visit)
             eachNestedNominal(
                 memberFunctions: objectDecl.memberFunctions,
                 memberProperties: objectDecl.memberProperties,
@@ -435,10 +351,16 @@ final class ComparableCharEscapeAnalyzer {
         depth: Int,
         _ visit: @escaping (ExprID, Int, Bool) -> Void
     ) {
-        for member in memberFunctions + memberProperties {
+        for member in memberFunctions {
             eachDeclChild(of: member, depth: depth, visit)
         }
-        for nested in nestedClasses + nestedObjects {
+        for member in memberProperties {
+            eachDeclChild(of: member, depth: depth, visit)
+        }
+        for nested in nestedClasses {
+            eachDeclChild(of: nested, depth: depth, visit)
+        }
+        for nested in nestedObjects {
             eachDeclChild(of: nested, depth: depth, visit)
         }
         if let companion {
@@ -446,16 +368,30 @@ final class ComparableCharEscapeAnalyzer {
         }
     }
 
-    private func eachNestedNominal(of objectDecl: ObjectDecl, depth: Int, _ visit: @escaping (ExprID, Int, Bool) -> Void) {
-        eachNestedNominal(
-            memberFunctions: [],
-            memberProperties: [],
-            nestedClasses: objectDecl.nestedClasses,
-            nestedObjects: objectDecl.nestedObjects,
-            companion: nil,
-            depth: depth,
-            visit
-        )
+    private func eachBody(_ body: FunctionBody, depth: Int, _ visit: (ExprID, Int, Bool) -> Void) {
+        switch body {
+        case let .block(exprs, _):
+            for expr in exprs { visit(expr, depth, true) }
+        case let .expr(expr, _):
+            visit(expr, depth, false)
+        case .unit:
+            break
+        }
+    }
+
+    private func eachSuperTypeEntry(_ entries: [SuperTypeEntry], depth: Int, _ visit: (ExprID, Int, Bool) -> Void) {
+        for entry in entries {
+            if let delegateExpression = entry.delegateExpression { visit(delegateExpression, depth, false) }
+            for arg in entry.constructorArgs { visit(arg.expr, depth, false) }
+        }
+    }
+
+    private func eachObjectConstruction(
+        of objectDecl: ObjectDecl, argumentDepth: Int, initDepth: Int, _ visit: (ExprID, Int, Bool) -> Void
+    ) {
+        for arg in objectDecl.superTypeConstructorArgs { visit(arg.expr, argumentDepth, false) }
+        eachSuperTypeEntry(objectDecl.superTypeEntries, depth: argumentDepth, visit)
+        for initBlock in objectDecl.initBlocks { eachBody(initBlock, depth: initDepth, visit) }
     }
 
     private func collectDecl(_ declID: DeclID, depth: Int) {
@@ -470,10 +406,9 @@ final class ComparableCharEscapeAnalyzer {
            let symbol = bindings.identifierSymbols[exprID],
            isComparableCharType(symbols.propertyType(for: symbol) ?? bindings.exprTypes[exprID])
         {
-            if candidates.insert(symbol).inserted {
+            if candidateDepth.updateValue(depth, forKey: symbol) == nil {
                 candidateOrder.append(symbol)
             }
-            candidateDepth[symbol] = depth
         }
         eachChildExpr(of: exprID, depth: depth) { [self] child, childDepth, _ in
             collectExpr(child, depth: childDepth)
@@ -494,8 +429,7 @@ final class ComparableCharEscapeAnalyzer {
                     boxed.insert(site.symbol)
                     continue
                 }
-                recordCopy(source: site.symbol, target: target)
-                unionCopy(target, site.symbol)
+                copyEdges.append((source: site.symbol, target: target))
             }
         }
     }
@@ -532,7 +466,7 @@ final class ComparableCharEscapeAnalyzer {
     }
 
     private func collectWrite(target exprID: ExprID, value: ExprID, depth: Int) {
-        let target = bindings.identifierSymbols[exprID].flatMap { candidates.contains($0) ? $0 : nil }
+        let target = bindings.identifierSymbols[exprID].flatMap { candidateDepth[$0] != nil ? $0 : nil }
         if let source = candidateRead(value) {
             collectRead(source, kind: .copySource, depth: depth, copyTarget: target)
             return
@@ -569,7 +503,7 @@ final class ComparableCharEscapeAnalyzer {
             collectWrite(target: exprID, value: value, depth: depth)
 
         case let .compoundAssign(_, _, value, _):
-            if let symbol = bindings.identifierSymbols[exprID], candidates.contains(symbol) {
+            if let symbol = bindings.identifierSymbols[exprID], candidateDepth[symbol] != nil {
                 uses.append(UseSite(
                     use: ComparableCharUse(kind: .compoundAssignment), symbol: symbol, copyTarget: nil
                 ))

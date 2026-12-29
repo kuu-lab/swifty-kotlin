@@ -27,17 +27,9 @@ extension TypeSystem {
         }
         if case .nothing(.nullable) = lhs {
             switch rhs {
-            case .nullableUnit, .platformUnit:
+            case .nullableUnit, .platformUnit, .error:
                 return true
-            case .error:
-                return true
-            case let .any(n):
-                return nullabilitySubtype(.nullable, n)
-            case let .nothing(n):
-                return nullabilitySubtype(.nullable, n)
-            case let .stringStruct(n):
-                return nullabilitySubtype(.nullable, n)
-            case let .primitive(_, n):
+            case let .any(n), let .nothing(n), let .stringStruct(n), let .primitive(_, n):
                 return nullabilitySubtype(.nullable, n)
             case let .classType(ct):
                 return nullabilitySubtype(.nullable, ct.nullability)
@@ -80,11 +72,9 @@ extension TypeSystem {
         }
         if case .any(.nonNull) = rhs {
             switch lhs {
-            case .any(.nonNull), .any(.platformType), .unit, .platformUnit, .nothing(.nonNull):
+            case .any(.nonNull), .any(.platformType), .unit, .platformUnit:
                 return true
-            case let .stringStruct(nullability):
-                return nullabilitySubtype(nullability, .nonNull)
-            case let .primitive(_, nullability):
+            case let .stringStruct(nullability), let .primitive(_, nullability):
                 return nullabilitySubtype(nullability, .nonNull)
             case let .classType(classType):
                 return nullabilitySubtype(classType.nullability, .nonNull)
@@ -97,8 +87,6 @@ extension TypeSystem {
                 return typeParam.nullability == .platformType || !canHoldNull(subtype)
             case let .kClassType(kClassType):
                 return nullabilitySubtype(kClassType.nullability, .nonNull)
-            case .intersection:
-                return isSubtype(subtype, supertype)
             default:
                 return false
             }
@@ -148,7 +136,6 @@ extension TypeSystem {
         }
 
         if case let .classType(rhsClass) = rhs, let annotationSym = annotationInterfaceSymbol, rhsClass.classSymbol == annotationSym {
-            if case .nothing(.nonNull) = lhs { return true }
             if case let .classType(lhsClass) = lhs {
                 guard nullabilitySubtype(lhsClass.nullability, rhsClass.nullability) else {
                     return false
@@ -195,9 +182,6 @@ extension TypeSystem {
         }
 
         switch (lhs, rhs) {
-        case (.any(.nonNull), .any(.nullable)):
-            return true
-
         case let (.typeParam(leftParam), .typeParam(rightParam)):
             return leftParam.symbol == rightParam.symbol
                 && nullabilitySubtype(leftParam.nullability, rightParam.nullability)
@@ -221,7 +205,8 @@ extension TypeSystem {
                     return false
                 }
                 let mappedArgs = liftedNominalSupertypeArgs(from: leftClass, to: rightClass.classSymbol) ?? []
-                if mappedArgs.count == allTypeArguments(for: rightClass).count, !mappedArgs.isEmpty {
+                let rightArguments = allTypeArguments(for: rightClass)
+                if mappedArgs.count == rightArguments.count, !mappedArgs.isEmpty {
                     let liftedSupertype = make(.classType(classType(
                         for: rightClass.classSymbol,
                         arguments: mappedArgs,
@@ -229,7 +214,7 @@ extension TypeSystem {
                     )))
                     return isSubtype(liftedSupertype, supertype)
                 }
-                return allTypeArguments(for: rightClass).isEmpty || allTypeArguments(for: rightClass).allSatisfy { arg in
+                return rightArguments.allSatisfy { arg in
                     if case .star = arg {
                         return true
                     }
@@ -417,7 +402,7 @@ extension TypeSystem {
                 return false
             }
             let children = symbols.declaredChildren(of: leftClass.classSymbol)
-            var abstractSignatures: [(SymbolID, FunctionSignature)] = []
+            var abstractSignatures: [FunctionSignature] = []
             for childID in children {
                 guard let childSym = symbols.symbol(childID),
                       childSym.kind == .function,
@@ -426,21 +411,18 @@ extension TypeSystem {
                 else {
                     continue
                 }
-                abstractSignatures.append((childID, signature))
+                abstractSignatures.append(signature)
             }
             guard abstractSignatures.count == 1 else { return false }
-            let samSignature = abstractSignatures[0].1
+            let samSignature = abstractSignatures[0]
             let typeParamSymbols = nominalTypeParameterSymbols(for: leftClass.classSymbol)
             guard typeParamSymbols.count == leftClass.args.count else { return false }
             let typeVarBySymbol = makeTypeVarBySymbol(typeParamSymbols)
             var substitution: [TypeVarID: TypeID] = [:]
-            for (index, arg) in leftClass.args.enumerated() {
-                guard index < typeParamSymbols.count else { break }
-                let tpSymbol = typeParamSymbols[index]
+            for (tpSymbol, arg) in zip(typeParamSymbols, leftClass.args) {
                 guard let typeVar = typeVarBySymbol[tpSymbol] else { continue }
                 switch arg {
-                case let .invariant(type): substitution[typeVar] = type
-                case let .out(type): substitution[typeVar] = type
+                case let .invariant(type), let .out(type): substitution[typeVar] = type
                 case .in, .star: substitution[typeVar] = anyType
                 }
             }
@@ -454,14 +436,9 @@ extension TypeSystem {
             )
             guard samParamTypes.count == rightFunction.params.count else { return false }
             guard samSignature.isSuspend == rightFunction.isSuspend else { return false }
-            for (samParam, rightParam) in zip(samParamTypes, rightFunction.params) {
-                // swiftlint:disable:next for_where
-                if !isSubtype(rightParam, samParam) { return false }
-            }
-            return isSubtype(samReturnType, rightFunction.returnType)
-
-        case let (.any(leftNullability), .any(rightNullability)):
-            return nullabilitySubtype(leftNullability, rightNullability)
+            return zip(samParamTypes, rightFunction.params).allSatisfy { samParam, rightParam in
+                isSubtype(rightParam, samParam)
+            } && isSubtype(samReturnType, rightFunction.returnType)
 
         case let (.kClassType(leftKClass), .kClassType(rightKClass)):
             guard nullabilitySubtype(leftKClass.nullability, rightKClass.nullability) else {
@@ -483,7 +460,7 @@ extension TypeSystem {
             guard isNominalSubtypeSymbol(kClassSymbol, of: rightClass.classSymbol) else {
                 return false
             }
-            return rightClass.args.isEmpty || rightClass.args.allSatisfy {
+            return rightClass.args.allSatisfy {
                 if case .star = $0 { return true }
                 return false
             }
@@ -548,10 +525,22 @@ extension TypeSystem {
     }
 
     private func lub(_ types: [TypeID], retainingCommonIntersection: Bool) -> TypeID {
-        let hasNullableNothing = types.contains { kind(of: $0) == .nothing(.nullable) }
-        let filtered = types.filter { kind(of: $0) != .error && kind(of: $0) != .nothing(.nonNull) && kind(of: $0) != .nothing(.nullable) }
+        var hasNullableNothing = false
+        var hasNothing = false
+        var filtered: [TypeID] = []
+        for type in types {
+            switch kind(of: type) {
+            case .error:
+                break
+            case .nothing(.nullable):
+                hasNullableNothing = true
+            case .nothing(.nonNull):
+                hasNothing = true
+            default:
+                filtered.append(type)
+            }
+        }
         guard let first = filtered.first else {
-            let hasNothing = types.contains { kind(of: $0) == .nothing(.nonNull) || kind(of: $0) == .nothing(.nullable) }
             if hasNullableNothing { return nullableNothingType }
             return hasNothing ? nothingType : errorType
         }
@@ -585,9 +574,10 @@ extension TypeSystem {
         integerLiterals: [TypeID: IntegerLiteralProvenance] = [:]
     ) -> TypeID {
         let filtered = types.filter {
-            kind(of: $0) != .error
-                && kind(of: $0) != .nothing(.nonNull)
-                && kind(of: $0) != .nothing(.nullable)
+            switch kind(of: $0) {
+            case .error, .nothing(.nonNull), .nothing(.nullable): false
+            default: true
+            }
         }
         if filtered.count > 1,
            filtered.allSatisfy(isIntegerFamilyJoinInput),
@@ -826,12 +816,13 @@ extension TypeSystem {
         guard types.count > 1 else { return nil }
 
         var candidates: [TypeID] = []
+        var candidateSeen = Set<TypeID>()
         var pending = types
         var visitedParameters: Set<SymbolID> = []
         while let input = pending.popLast() {
             guard let parameter = typeParamPart(of: input) else { continue }
             if let capture = parameter.capture {
-                if !candidates.contains(capture.upper) {
+                if candidateSeen.insert(capture.upper).inserted {
                     candidates.append(capture.upper)
                 }
                 continue
@@ -840,7 +831,7 @@ extension TypeSystem {
 
             for bound in declaredUpperBounds(for: parameter.symbol) {
                 let candidate = parameter.nullability == .nullable ? makeNullable(bound) : bound
-                if !candidates.contains(candidate) {
+                if candidateSeen.insert(candidate).inserted {
                     candidates.append(candidate)
                 }
                 if case .typeParam = kind(of: candidate) {
@@ -1084,21 +1075,21 @@ extension TypeSystem {
         return makeNullable(base)
     }
 
+    private func captureOrDeclaredUpperBounds(of parameter: TypeParamType) -> [TypeID] {
+        if let capture = parameter.capture {
+            return [capture.upper]
+        }
+        return declaredUpperBounds(for: parameter.symbol)
+    }
+
     private func isNullableCapableTypeParameter(
         _ type: TypeID,
         visitedParameters: Set<SymbolID>
     ) -> Bool {
         guard case let .typeParam(parameter) = kind(of: type) else { return false }
         if parameter.nullability == .nullable { return true }
-        let bounds: [TypeID]
-        if let capture = parameter.capture {
-            bounds = [capture.upper]
-        } else {
-            guard !visitedParameters.contains(parameter.symbol) else {
-                return true
-            }
-            bounds = declaredUpperBounds(for: parameter.symbol)
-        }
+        if parameter.capture == nil, visitedParameters.contains(parameter.symbol) { return true }
+        let bounds = captureOrDeclaredUpperBounds(of: parameter)
         guard !bounds.isEmpty else { return true }
         var visited = visitedParameters
         visited.insert(parameter.symbol)
@@ -1164,6 +1155,7 @@ extension TypeSystem {
         guard types.count > 1 else { return nil }
 
         var candidates: [TypeID] = []
+        var candidateSeen = Set<TypeID>()
         var pending = types
         var visitedParameters: Set<SymbolID> = []
         while let input = pending.popLast() {
@@ -1174,15 +1166,10 @@ extension TypeSystem {
                 continue
             }
 
-            let bounds: [TypeID]
-            if let capture = parameter.capture {
-                bounds = [capture.upper]
-            } else {
-                bounds = declaredUpperBounds(for: parameter.symbol)
-            }
+            let bounds = captureOrDeclaredUpperBounds(of: parameter)
             for bound in bounds {
                 let candidate = makeNonNullable(bound)
-                if !candidates.contains(candidate) {
+                if candidateSeen.insert(candidate).inserted {
                     candidates.append(candidate)
                 }
                 if case .typeParam = kind(of: candidate) {
@@ -1249,12 +1236,7 @@ extension TypeSystem {
 
         var nextVisited = visitedParameters
         nextVisited.insert(parameter.symbol)
-        let bounds: [TypeID]
-        if let capture = parameter.capture {
-            bounds = [capture.upper]
-        } else {
-            bounds = declaredUpperBounds(for: parameter.symbol)
-        }
+        let bounds = captureOrDeclaredUpperBounds(of: parameter)
         if bounds.isEmpty {
             return isSubtype(subtype, supertype)
         }
@@ -1493,29 +1475,19 @@ extension TypeSystem {
         return inputs.allSatisfy({ isSubtype($0, candidate) }) ? candidate : nil
     }
 
-    private func functionNArity(of classSymbol: SymbolID) -> Int? {
-        for (arity, symbolID) in functionNInterfaceSymbols where symbolID == classSymbol {
-            return arity
-        }
-        return nil
-    }
-
-    private func suspendFunctionNArity(of classSymbol: SymbolID) -> Int? {
-        for (arity, symbolID) in suspendFunctionNInterfaceSymbols where symbolID == classSymbol {
-            return arity
-        }
-        return nil
-    }
-
     private func functionInterfaceArity(of classSymbol: SymbolID, isSuspend: Bool) -> Int? {
-        isSuspend ? suspendFunctionNArity(of: classSymbol) : functionNArity(of: classSymbol)
+        let interfaces = isSuspend ? suspendFunctionNInterfaceSymbols : functionNInterfaceSymbols
+        for (arity, symbolID) in interfaces where symbolID == classSymbol {
+            return arity
+        }
+        return nil
     }
 
     func nominalFunctionInterfaceShape(of classSymbol: SymbolID) -> (arity: Int, isSuspend: Bool)? {
-        if let arity = functionNArity(of: classSymbol) {
+        if let arity = functionInterfaceArity(of: classSymbol, isSuspend: false) {
             return (arity, false)
         }
-        if let arity = suspendFunctionNArity(of: classSymbol) {
+        if let arity = functionInterfaceArity(of: classSymbol, isSuspend: true) {
             return (arity, true)
         }
         return nil
@@ -1534,10 +1506,7 @@ extension TypeSystem {
             guard visitedTypeParameters.insert(parameter.symbol).inserted else {
                 return []
             }
-            if let capture = parameter.capture {
-                return [capture.upper]
-            }
-            return declaredUpperBounds(for: parameter.symbol)
+            return captureOrDeclaredUpperBounds(of: parameter)
         }
         switch kind(of: type) {
         case let .functionType(function):
@@ -1592,8 +1561,9 @@ extension TypeSystem {
         guard case let .classType(classType) = kind(of: type) else {
             return nil
         }
-        let isSuspend = suspendFunctionNArity(of: classType.classSymbol) != nil
-        if let arity = functionInterfaceArity(of: classType.classSymbol, isSuspend: isSuspend),
+        let suspendArity = functionInterfaceArity(of: classType.classSymbol, isSuspend: true)
+        let isSuspend = suspendArity != nil
+        if let arity = suspendArity ?? functionInterfaceArity(of: classType.classSymbol, isSuspend: false),
            classType.args.count == arity + 1
         {
             return nominalFunctionType(for: classType, arity: arity, isSuspend: isSuspend)

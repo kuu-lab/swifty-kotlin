@@ -556,11 +556,37 @@ extension CoroutineLoweringPass {
             }
         }
 
-        while propagated {
+        // A second ordered round handles shallow reverse edges without
+        // allocating a graph. Only deeper propagation needs a worklist.
+        if propagated {
             propagated = false
             for edge in edges {
                 if propagateSymbol(from: edge.from, to: edge.to) {
                     propagated = true
+                }
+            }
+        }
+        if propagated {
+            var destinations: [KIRExprID: [KIRExprID]] = [:]
+            var pending: [KIRExprID] = []
+            for edge in edges {
+                if destinations[edge.from] == nil,
+                   symbolByExprRaw[edge.from.rawValue] != nil || ambiguousSymbolExprRaws.contains(edge.from.rawValue)
+                {
+                    pending.append(edge.from)
+                }
+                destinations[edge.from, default: []].append(edge.to)
+            }
+            var next = 0
+            while next < pending.count {
+                let source = pending[next]
+                next += 1
+                // Evidence only moves from unknown to a symbol to
+                // absorbing ambiguity; a changed destination is revisited.
+                for destination in destinations[source] ?? [] {
+                    if propagateSymbol(from: source, to: destination), destinations[destination] != nil {
+                        pending.append(destination)
+                    }
                 }
             }
         }

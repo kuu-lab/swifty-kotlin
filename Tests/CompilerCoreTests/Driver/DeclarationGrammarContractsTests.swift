@@ -25,6 +25,31 @@ import Testing
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
+    @Test(arguments: ["\n", "\r\n", ";", " ", ""])
+    func declarationSeparatorsUseRelativeOffsetsForSlicedSource(separator: String) throws {
+        let source = "fun first() {}" + separator + "fun second() {}"
+        let normal = Data(source.utf8)
+        let padding = String(repeating: "p", count: 64)
+        let sliced = Data((padding + source + "tail").utf8).dropFirst(64).dropLast(4)
+        #expect(sliced.startIndex != 0)
+
+        func validate(_ bytes: Data) throws -> [Diagnostic] {
+            let context = makeCompilationContext(inputs: ["source.kt"], emit: .jvmJar, includeStdlib: false)
+            let file = context.sourceManager.addFile(path: "source.kt", contents: bytes)
+            #expect(context.sourceManager.contents(of: file).startIndex == bytes.startIndex)
+            // Lex identical zero-based bytes so this tests the validator independently of lexer ingress.
+            let tokens = KotlinLexer(file: file, source: normal, interner: context.interner,
+                                     diagnostics: context.diagnostics).lexAll()
+            context.storeLexResults(allTokens: Array(tokens.dropLast()), tokensByFile: [(file, tokens)])
+            try JVMSourceValidationPhase().run(context)
+            return context.diagnostics.diagnostics
+        }
+        let expected = try validate(normal)
+        #expect(try validate(sliced) == expected)
+        let valid = separator == "\n" || separator == "\r\n" || separator == ";"
+        #expect(expected.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+    }
+
     @Test
     func acceptsGenericAnnotationApplications() throws {
         let context = makeContextFromSource("""
@@ -59,6 +84,29 @@ import Testing
     }
 }
 
+@Suite struct JVMTypeParameterTrailingCommaGrammarTests {
+    @Test(arguments: [
+        ("fun <T> f(x: T): T = x", true),
+        ("fun <T,> f(x: T): T = x", true),
+        ("fun <T : Any,> f(x: T): T = x", true),
+        ("fun <T, U,> f(x: T): T = x", true),
+        ("class Box<T,> {}", true),
+        ("interface Store<K : Any,> {}", true),
+        ("typealias Boxed<T,> = List<T>", true),
+        ("fun <> f(x: Int) = x", false),
+        ("fun <,T> f(x: T) = x", false),
+        ("fun <T,,U> f(x: T) = x", false),
+        ("fun <T,,> f(x: T) = x", false),
+        ("fun <T, f(x: T) = x", false),
+    ])
+    func acceptsSingleTrailingTypeParameterComma(source: String, valid: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+    }
+}
+
 @Suite struct JVMConstructorPropertiesGrammarTests {
     @Test(arguments: [
         "class Validator(private vararg val values: Int)",
@@ -73,6 +121,30 @@ import Testing
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        ("class Box<T> where T : Any", true),
+        ("class Box<T> where T : Comparable<Pair<T, String>>, T : Marker", true),
+        ("class Box<T>(val value: T) where T : Any { fun read(): T = value }", true),
+        ("interface Box<T> where T : Marker { fun read(): T }", true),
+        ("class Box<T> : Base<T>() where T : Any {}", true),
+        ("class Box<T>(val value: T) : Base<T> by value where T : Base<T> {}", true),
+        ("class Box<T>\nwhere T : Any\nclass Next", true),
+        ("class Box<T> where", false),
+        ("class Box<T> where T", false),
+        ("class Box<T> where T :", false),
+        ("class Box<T> where , T : Any", false),
+        ("class Box<T> where T : Any,, T : Marker", false),
+        ("class Box where T : Any", false),
+        ("object Box where T : Any {}", false),
+        ("enum class Box<T> where T : Any { Entry }", false),
+    ])
+    func validatesGenericClassWhereConstraints(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [
@@ -98,6 +170,32 @@ import Testing
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)
+    }
+}
+
+@Suite struct JVMTypeReferenceTrailingCommaGrammarTests {
+    @Test(arguments: [
+        ("fun take(x: List<Int>) {}", true),
+        ("fun take(x: List<Int,>) {}", true),
+        ("fun take(x: Map<String, Int,>) {}", true),
+        ("fun take(x: List<*,>) {}", true),
+        ("fun take(x: MutableList<in Int,>) {}", true),
+        ("fun take(x: MutableList<out Int,>) {}", true),
+        ("class Outer<T>\nfun take(x: Map<Outer<Int,>, Map<*, String,>,>) {}", true),
+        ("class Outer<T> { inner class Inner<U> }\nfun take(f: context(String) Outer<Int,>.Inner<String,>.() -> Unit) {}", true),
+        ("fun take(x: List<>) {}", false),
+        ("fun take(x: List<,Int>) {}", false),
+        ("fun take(x: List<Int,,String>) {}", false),
+        ("fun take(x: List<Int,,>) {}", false),
+        ("fun take(x: List<out,>) {}", false),
+        ("fun take(x: List<Int,) {}", false),
+        ("fun main() { consume<Int,> { 1 } }", false),
+    ])
+    func acceptsSingleTrailingTypeReferenceArgumentComma(source: String, valid: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
     }
 }
 
@@ -146,6 +244,22 @@ import Testing
     }
 }
 
+@Suite struct JVMDefinitelyNonNullTypeGrammarTests {
+    @Test(arguments: [("Any", true), ("`Any`", true), ("String", false), ("`String`", false)])
+    func acceptsOnlyAnyMarkerWithEitherIdentifierSpelling(marker: String, valid: Bool) throws {
+        let source = "fun <T> keep(x: T & \(marker)): T & \(marker) = x"
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        let diagnostics = context.diagnostics.diagnostics
+        #expect(diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
+        if !valid {
+            let range = try #require(diagnostics.first?.primaryRange)
+            #expect(String(context.sourceManager.slice(range)) == marker)
+        }
+    }
+}
+
 /// JVM source grammar coverage for property accessors, including the
 /// explicit getter return type (`val x get(): Int = 1`) that kotlinc accepts
 /// and uses for property type inference.
@@ -185,6 +299,27 @@ import Testing
     }
 
     @Test(arguments: [
+        ("var x: Int = 0 set(value) { field = value }", true),
+        ("var x: Int = 0 set(value,) { field = value }", true),
+        ("var x: Int = 0 set(value: Int,) { field = value }", true),
+        ("class C { var x: Int = 0 set(out,) { field = out } }", true),
+        ("class C { var x: Int = 0 set(value: Int) { field = value } }", true),
+        ("class C { var x: Int = 0 private set }", true),
+        ("var x: Int = 0 set() { field = 1 }", false),
+        ("var x: Int = 0 set(,) { field = 1 }", false),
+        ("var x: Int = 0 set(,value) { field = value }", false),
+        ("var x: Int = 0 set(value,,) { field = value }", false),
+        ("var x: Int = 0 set(value,other) { field = value }", false),
+        ("var x: Int = 0 set(value:, ) { field = value }", false),
+    ])
+    func validatesSetterParameterTrailingComma(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
         // Getters cannot declare parameters; only setters take the value.
         "val x get(unused: Int): Int = 1",
         "class A { val x get(unused: Int) { return 1 } }",
@@ -211,6 +346,28 @@ import Testing
         try JVMSourceValidationPhase().run(context)
         try BuildASTPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+}
+
+@Suite struct JVMNamedContextParameterGrammarTests {
+    @Test(arguments: [
+        ("context(a: String) fun f(): String = a", true),
+        ("context(a: String,) fun f(): String = a", true),
+        ("context(a: String, b: Int,) fun f() {}", true),
+        ("val f = context(a: String,) fun(): String = a", true),
+        ("fun demo() { val f = context(a: String,) fun(y: String): String = a + y }", true),
+        ("context(,a: String) fun f() {}", false),
+        ("context(a: String,, b: Int) fun f() {}", false),
+        ("context(a: String,,) fun f() {}", false),
+        ("context(a, ) fun f() {}", false),
+        ("context(a: String, fun f() {}", false),
+        ("val f = context(a: String,,) fun(): String = a", false),
+    ])
+    func acceptsSingleTrailingNamedContextParameterComma(source: String, valid: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.diagnostics.map(\.code) == (valid ? [] : ["KSWIFTK-JVM-0001"]))
     }
 }
 
@@ -274,6 +431,29 @@ import Testing
 
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0020" })
         #expect(!ctx.diagnostics.hasError)
+    }
+}
+
+@Suite struct JVMLocalDestructuringGrammarTests {
+    @Test(arguments: [
+        ("fun f(pair: Pair<Int, Int>) { val (a, b) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (a, b,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { var (a, b,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (a,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (_, b,) = pair }", true),
+        ("fun f(pair: Pair<Int, Int>) { val (a, b,) = pair; consume(b) }", true),
+        ("fun f(pair: Pair<Int, Int>) { val () = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (,) = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (, a) = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (a,, b) = pair }", false),
+        ("fun f(pair: Pair<Int, Int>) { val (a,,) = pair }", false),
+        ("fun f() { val (a, b,) }", false),
+    ])
+    func validatesLocalDestructuringTrailingComma(source: String, accepted: Bool) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 }
 

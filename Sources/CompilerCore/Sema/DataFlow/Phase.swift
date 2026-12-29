@@ -130,9 +130,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("predeclareBundledHeaders", timer: ctx.phaseTimer) {
             if ctx.options.emit.isJVM {
                 for file in ast.sortedFiles {
-                    let isPlatform = ctx.sourceManager.path(of: file.fileID).hasPrefix("<kswiftk-jvm>/")
-                    let isImportedCoroutine = ctx.jvmImports?.sourceClasses[file.fileID]?.name.hasPrefix("kotlinx/coroutines/") == true
-                    guard isPlatform || isImportedCoroutine else { continue }
+                    guard ctx.needsEarlyJVMNominalHeaders(for: file.fileID) else { continue }
                     if let scope = fileScopes[file.fileID.rawValue] {
                         predeclareNominalTypeHeaders(file: file, ast: ast, symbols: symbols, scope: scope, sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics, interner: ctx.interner, into: &predeclaredEarlyHeaders)
                     }
@@ -209,7 +207,6 @@ final class DataFlowSemaPhase: CompilerPhase {
                     types: types,
                     interner: ctx.interner,
                     bundledIndex: bundledIndex,
-                    importedStdlibTopLevelFunctionExtension: importDeferredWork.containsStdlibTopLevelFunctionExtension,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmImports?.projectsCoroutineContextIsActive == true,
                     isJVMTarget: ctx.options.emit.isJVM
@@ -520,7 +517,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             var updatedIndex = bundledIndex
             updatedIndex.insertImportedStdlibSymbols(
                 keys: [],
-                interner: interner,
                 precomputedMemberIndex: precomputedMemberIndex
             )
             return updatedIndex
@@ -536,16 +532,14 @@ final class DataFlowSemaPhase: CompilerPhase {
         if let stdlibMemberKeys {
             var updatedIndex = bundledIndex
             updatedIndex.insertImportedStdlibSymbols(
-                keys: stdlibMemberKeys,
-                interner: interner
+                keys: stdlibMemberKeys
             )
             return updatedIndex
         }
         if let stdlibIndexSource {
             var updatedIndex = bundledIndex
             updatedIndex.insertImportedStdlibSymbols(
-                keys: stdlibIndexSource.memberKeys(),
-                interner: interner
+                keys: stdlibIndexSource.memberKeys()
             )
             return updatedIndex
         }
@@ -621,7 +615,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols.setParentSymbol(receiverSymbol, for: symbol.id)
         }
         var updatedIndex = bundledIndex
-        updatedIndex.insertImportedStdlibSymbols(keys: importedStdlibKeys, interner: interner)
+        updatedIndex.insertImportedStdlibSymbols(keys: importedStdlibKeys)
         return updatedIndex
     }
 

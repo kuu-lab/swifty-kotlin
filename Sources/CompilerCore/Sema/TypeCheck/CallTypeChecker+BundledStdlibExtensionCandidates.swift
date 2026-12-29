@@ -57,46 +57,6 @@ extension CallTypeChecker {
         return KnownCompilerNames(interner: interner).atomicMigrationReceiverFQNames.contains(symbol.fqName)
     }
 
-    /// Older stdlib artifacts expose the Instant overrides as package-level
-    /// extensions. New artifacts and bundled source use ordinary members.
-    func collectLegacyImportedInstantValueSemanticsCandidates(
-        named calleeName: InternedString,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard knownNames.instantValueSemanticsMemberNames.contains(calleeName),
-              let receiverOwner = driver.helpers.nominalSymbol(
-                  of: sema.types.makeNonNullable(receiverType),
-                  types: sema.types
-              ),
-              let receiverSymbol = sema.symbols.symbol(receiverOwner),
-              receiverSymbol.fqName == knownNames.kotlinTimeInstantFQName
-        else {
-            return []
-        }
-
-        let kotlinTimePackage = knownNames.kotlinTimePackage
-        return sema.symbols.lookupByShortName(calleeName).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isImportedStdlibSymbol(candidate),
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  Array(symbol.fqName.dropLast()) == kotlinTimePackage,
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType
-            else {
-                return false
-            }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: receiverType,
-                declaredReceiver: declaredReceiver,
-                sema: sema
-            )
-        }
-    }
-
     func collectBundledStdlibExtensionCandidates(
         named calleeName: InternedString,
         receiverType: TypeID,
@@ -290,5 +250,255 @@ extension CallTypeChecker {
         }
     }
 
+    private func arraySourceCandidates(
+        sourceFQName: [InternedString],
+        receiverSymbol: SemanticSymbol,
+        sema: SemaModule
+    ) -> [SymbolID] {
+        return sema.symbols.lookupAll(fqName: sourceFQName).filter { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  let signatureReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
+                  let signatureClass = driver.helpers.nominalSymbol(of: sema.types.makeNonNullable(signatureReceiver), types: sema.types),
+                  let signatureSymbol = sema.symbols.symbol(signatureClass)
+            else {
+                return false
+            }
+            return signatureSymbol.fqName == receiverSymbol.fqName
+        }
+    }
+
+    func collectPrimitiveArraySourceMembers(
+        named calleeName: InternedString,
+        receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> [SymbolID] {
+        let knownNames = KnownCompilerNames(interner: interner)
+        if sema.requiresResolvedLibraryCalls, calleeName == knownNames.withIndex {
+            return []
+        }
+        guard knownNames.primitiveArraySourceMemberNames.contains(calleeName),
+              let receiverClass = driver.helpers.nominalSymbol(of: sema.types.makeNonNullable(receiverType), types: sema.types),
+              let receiverSymbol = sema.symbols.symbol(receiverClass),
+              receiverSymbol.fqName.count == 2,
+              receiverSymbol.fqName[0] == knownNames.kotlin,
+              receiverSymbol.name != knownNames.array,
+              knownNames.isArrayLikeName(receiverSymbol.name)
+        else {
+            return []
+        }
+
+        let sourceFQName = [
+            knownNames.kotlin,
+            knownNames.collections,
+            calleeName,
+        ]
+        return arraySourceCandidates(
+            sourceFQName: sourceFQName, receiverSymbol: receiverSymbol, sema: sema
+        )
+    }
+
+    func collectArraySourceBackedCandidates(
+        named calleeName: InternedString,
+        receiverType: TypeID,
+        arguments: [CallArgument]? = nil,
+        ctx: TypeInferenceContext,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> [SymbolID] {
+        let knownNames = KnownCompilerNames(interner: interner)
+        guard knownNames.arraySourceBackedNames.contains(calleeName),
+              let receiverClass = driver.helpers.nominalSymbol(of: sema.types.makeNonNullable(receiverType), types: sema.types),
+              let receiverSymbol = sema.symbols.symbol(receiverClass),
+              receiverSymbol.fqName.count == 2,
+              receiverSymbol.fqName[0] == knownNames.kotlin,
+              knownNames.isArrayLikeName(receiverSymbol.name)
+        else {
+            return []
+        }
+
+        let sourceFQName = [
+            knownNames.kotlin,
+            knownNames.collections,
+            calleeName,
+        ]
+        let sourceCandidates = arraySourceCandidates(
+            sourceFQName: sourceFQName, receiverSymbol: receiverSymbol, sema: sema
+        )
+        let userCandidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
+            guard let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  sema.symbols.isSourceBackedSymbol(candidate),
+                  Array(symbol.fqName.dropLast()) != Array(sourceFQName.dropLast()),
+                  let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
+            else {
+                return false
+            }
+            return extensionSyntheticFallbackReceiverMatches(
+                callSiteReceiver: sema.types.makeNonNullable(receiverType),
+                declaredReceiver: declaredReceiver,
+                sema: sema
+            )
+        }
+        guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
+        let fixedArguments = arguments.flatMap { args in
+            !args.isEmpty && !args.contains(where: \.isSpread) ? args : nil
+        }
+        let hasSingleArgument = fixedArguments?.count == 1
+        let argumentLabel = hasSingleArgument ? arguments?.first?.label : nil
+        let candidates = userCandidates + sourceCandidates
+        if let arguments, !userCandidates.isEmpty, !sourceCandidates.isEmpty,
+           let applicableTier = applicableArrayExtensionTier(
+               candidates, named: calleeName, arguments: arguments, ctx: ctx,
+               receiverType: sema.types.makeNonNullable(receiverType)
+           ) {
+            return applicableTier
+        }
+        let preferred: Set<SymbolID>
+        if fixedArguments != nil, !userCandidates.isEmpty, !sourceCandidates.isEmpty {
+            let candidateIDs = Set(candidates)
+            // Use the ordinary value lookup order, including single-name
+            // imports before package declarations. Equal-tier overloads
+            // are kept together for normal ambiguity checking.
+            preferred = Set(ctx.valueScopeLookup(calleeName, matching: { candidate in
+                guard candidateIDs.contains(candidate),
+                      let symbol = sema.symbols.symbol(candidate)
+                else { return false }
+                return !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                    && ctx.visibilityChecker.isAccessible(
+                        symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                    )
+            }).matches)
+        } else {
+            preferred = []
+        }
+        func plannerCandidate(
+            _ candidate: SymbolID,
+            isUserCandidate: Bool
+        ) -> LeanArraySourceBackedCandidatesPlanner.Candidate {
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType
+            else {
+                preconditionFailure("Array source-backed candidate lost its function signature")
+            }
+            let labelMatches: Bool
+            var parameterTypes = signature.parameterTypes
+            if let fixedArguments, fixedArguments.count > 1 {
+                // Compare types in call order after the ordinary mapper
+                // validates labels and default availability. Keep omitted
+                // parameter types in the key so differing full signatures
+                // still compete normally.
+                if signature.parameterTypes.count >= fixedArguments.count,
+                   !signature.valueParameterIsVararg.contains(true),
+                   let first = fixedArguments.first,
+                   let callRange = ctx.ast.arena.exprRange(first.expr),
+                   let mapping = parameterMappingForCallArguments(
+                       fixedArguments, in: signature, callRange: callRange, ctx: ctx
+                   ) {
+                    let mappedIndices = fixedArguments.indices.compactMap { mapping[$0] }
+                    let supplied = Set(mappedIndices)
+                    labelMatches = mappedIndices.count == fixedArguments.count
+                        && supplied.count == fixedArguments.count
+                        && mappedIndices.allSatisfy { parameterTypes.indices.contains($0) }
+                    if labelMatches {
+                        let omitted = signature.parameterTypes.indices.filter { !supplied.contains($0) }
+                        parameterTypes = (mappedIndices + omitted).map { signature.parameterTypes[$0] }
+                    }
+                } else {
+                    labelMatches = false
+                }
+            } else if isUserCandidate, let argumentLabel {
+                labelMatches = signature.valueParameterSymbols.first
+                    .flatMap { sema.symbols.symbol($0)?.name } == argumentLabel
+            } else {
+                labelMatches = true
+            }
+            return LeanArraySourceBackedCandidatesPlanner.Candidate(
+                symbol: candidate,
+                hasTypeParameters: !signature.typeParameterSymbols.isEmpty,
+                hasVararg: signature.valueParameterIsVararg.contains(true),
+                isSuspend: signature.isSuspend,
+                receiverType: receiver,
+                contextReceiverTypes: signature.contextReceiverTypes,
+                parameterTypes: parameterTypes,
+                labelMatches: labelMatches
+            )
+        }
+        if !preferred.isEmpty {
+            var seen = Set<SymbolID>()
+            let unique = candidates.filter { seen.insert($0).inserted }
+            return LeanArraySourceBackedCandidatesPlanner.select(
+                userCandidates: unique.filter(preferred.contains).map { plannerCandidate($0, isUserCandidate: true) },
+                sourceCandidates: unique.filter { !preferred.contains($0) }.map { plannerCandidate($0, isUserCandidate: false) },
+                shadowedSignatureArity: fixedArguments?.count ?? 0
+            )
+        }
+        return LeanArraySourceBackedCandidatesPlanner.select(
+            userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
+            sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
+            shadowedSignatureArity: 0
+        )
+    }
+
+    /// Keep lexical tiers separate from within-tier specificity when the
+    /// already-typed call can be probed without choosing a contextual type.
+    private func applicableArrayExtensionTier(
+        _ candidates: [SymbolID],
+        named calleeName: InternedString,
+        arguments: [CallArgument],
+        ctx: TypeInferenceContext,
+        receiverType: TypeID
+    ) -> [SymbolID]? {
+        let sema = ctx.sema
+        let argTypes = arguments.compactMap { sema.bindings.exprTypes[$0.expr] }
+        var seen = Set<SymbolID>()
+        let unique = candidates.filter { seen.insert($0).inserted }
+        guard unique.count > 1, arguments.count >= 2, arguments.count == argTypes.count,
+              let first = arguments.first,
+              let range = ctx.ast.arena.exprRange(first.expr),
+              arguments.allSatisfy({ argument in
+                  !argument.isSpread && !ctx.ast.arena.isAnonymousFunction(argument.expr)
+                      && ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
+              }),
+              argTypes.allSatisfy({ $0 != sema.types.errorType && $0 != sema.types.anyType
+                  && !sema.types.typeContainsAnyTypeParam($0) })
+        else { return nil }
+
+        let signatures = unique.compactMap { sema.symbols.functionSignature(for: $0) }
+        guard signatures.count == unique.count,
+              Set(signatures.map { $0.parameterTypes.count }).count > 1,
+              signatures.allSatisfy({ signature in
+                  signature.typeParameterSymbols.isEmpty && signature.contextReceiverTypes.isEmpty
+                      && !signature.valueParameterIsVararg.contains(true)
+              })
+        else { return nil }
+
+        let call = CallExpr(
+            range: range,
+            calleeName: calleeName,
+            args: zip(arguments, argTypes).map { argument, type in
+                let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                return CallArg.source(
+                    argument, type: type, callRange: range, ast: ctx.ast,
+                    signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned
+                )
+            }
+        )
+        let visible = unique.filter { candidate in
+            guard let symbol = sema.symbols.symbol(candidate) else { return false }
+            return !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+                && ctx.visibilityChecker.isAccessible(
+                    symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                )
+        }
+        let viable = Set(ctx.resolver.probeCall(
+            candidates: visible, call: call, expectedType: nil,
+            implicitReceiverType: receiverType, ctx: sema
+        ).viableCandidates.map(\.symbol))
+        let tier = Set(ctx.valueScopeLookup(calleeName, matching: viable.contains).matches)
+        return tier.isEmpty ? nil : unique.filter(tier.contains)
+    }
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length

@@ -120,6 +120,10 @@ final class KotlinParser {
             if action.flushImports {
                 flushPendingImports()
             }
+            // A trivia-only file has a real EOF location even without syntax items.
+            if range.value == nil, parser.stream.index < parser.stream.tokens.count, parser.stream.atEOF() {
+                range.append(parser.zeroWidthRange(at: parser.stream.peek()))
+            }
             return parser.arena.appendNode(
                 kind: action.rootKind, range: range.value ?? parser.invalidRange, children
             )

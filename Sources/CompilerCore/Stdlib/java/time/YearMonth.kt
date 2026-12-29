@@ -76,7 +76,8 @@ public class YearMonth private constructor(
 
     override fun hashCode(): Int = year * 13 + monthValue
 
-    override fun toString(): String = javaTimeFormatYear(year) + "-" + javaTimeTwoDigits(monthValue)
+    override fun toString(): String =
+        (if (year > 9_999) year.toString() else javaTimeFormatYear(year)) + "-" + javaTimeTwoDigits(monthValue)
 
     public companion object {
         public val MIN: YearMonth = YearMonth(-999_999_999, 1)

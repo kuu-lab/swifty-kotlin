@@ -411,6 +411,7 @@ public final class ASTArena: @unchecked Sendable {
         _exprs.append(contentsOf: snapshot.expressions.map { remapper.remap($0) })
         _typeRefs.append(contentsOf: snapshot.typeRefs.map { remapper.remap($0) })
         _expressionRangeIndex = nil
+        _callArgumentParentsByExpr = nil
         for (key, value) in snapshot.loopLabels {
             _loopLabels[remapper.remap(key)] = remapper.remap(value)
         }
@@ -656,6 +657,7 @@ public final class ASTArena: @unchecked Sendable {
     public func indexedInnermostExpr(at offset: Int, in fileID: FileID) -> ExprID? {
         lock.lock()
         defer { lock.unlock() }
+        guard offset >= 0 else { return nil }
         return expressionRangeIndexLocked().innermostExpr(at: offset, in: fileID)
     }
 
@@ -671,7 +673,8 @@ public final class ASTArena: @unchecked Sendable {
         }
         var entriesByFile: [FileID: [ASTExpressionRangeIndex.Entry]] = [:]
         for (index, expr) in _exprs.enumerated() {
-            guard let range = Self.expressionRange(of: expr) else { continue }
+            guard let range = Self.expressionRange(of: expr),
+                  range.start.file == range.end.file else { continue }
             entriesByFile[range.start.file, default: []].append(
                 ASTExpressionRangeIndex.Entry(
                     startOffset: range.start.offset,

@@ -38,51 +38,17 @@ public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R)
     return result
 }
 
-@IgnorableReturnValue
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.flatMapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> Iterable<R>
-): C {
-    for (entry in this.entries) {
-        val list = transform(entry)
-        destination.addAll(list)
-    }
-    return destination
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.jvm.JvmName("flatMapSequenceTo")
-@IgnorableReturnValue
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.flatMapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> Sequence<R>
-): C {
-    for (entry in this.entries) {
-        val list = transform(entry)
-        destination.addAll(list)
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <K, V> Map<K, V>.filter(predicate: (Map.Entry<K, V>) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (predicate(entry)) result[entry.key] = entry.value
-    }
-    return result as Map<K, V>
+    return filterTo<K, V, MutableMap<K, V>>(result, predicate) as Map<K, V>
 }
 
 
 @Suppress("UNCHECKED_CAST")
 public inline fun <K, V> Map<K, V>.filterNot(predicate: (Map.Entry<K, V>) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (!predicate(entry)) result[entry.key] = entry.value
-    }
-    return result as Map<K, V>
+    return filterNotTo<K, V, MutableMap<K, V>>(result, predicate) as Map<K, V>
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -328,6 +294,7 @@ public inline fun <K, V, R : Comparable<R>> Map<out K, V>.minOfOrNull(
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.plus(pair: Pair<K, V>): Map<K, V> {
+    if (this.isEmpty()) return mapOf(pair)
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         result[entry.key] = entry.value
@@ -386,10 +353,9 @@ public operator fun <K, V> Map<out K, V>.plus(pairs: Array<out Pair<K, V>>): Map
 
 @Suppress("UNCHECKED_CAST")
 public inline operator fun <K, V> Map<out K, V>.minus(key: K): Map<K, V> {
-    val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (entry.key != key) result[entry.key] = entry.value
-    }
+    val typedSource = this as Map<K, V>
+    val result = typedSource.toMutableMap()
+    result.remove(key)
     return result as Map<K, V>
 }
 

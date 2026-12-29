@@ -195,8 +195,11 @@ extension DataFlowSemaPhase {
                   let owner = symbols.symbol(symbol) else { return nil }
             return (decl.range, owner.fqName)
         }
+        // SourceRange.contains rejects owners with a different start file.
+        // Preserve each file's original declaration order for equal-span ties.
+        let ownersByFile = Dictionary(grouping: owners) { $0.0.start.file }
         validateBodyEmbeddedTypeAnnotations(
-            ast: ast, owners: owners, types: types, bindings: bindings,
+            ast: ast, ownersByFile: ownersByFile, types: types, bindings: bindings,
             symbols: symbols, diagnostics: diagnostics, interner: interner,
             filesByID: filesByID, sourceManager: sourceManager
         )
@@ -207,7 +210,7 @@ extension DataFlowSemaPhase {
         var seenAnnotationUsages: Set<String> = []
         for exprID in annotationsByExpr.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
             guard let range = ast.arena.exprRange(exprID), let file = ast.file(for: range.start.file) else { continue }
-            let enclosingOwners = owners.filter { $0.0.contains(range) }.sorted {
+            let enclosingOwners = (ownersByFile[range.start.file] ?? []).filter { $0.0.contains(range) }.sorted {
                 ($0.0.end.offset - $0.0.start.offset) < ($1.0.end.offset - $1.0.start.offset)
             }.map { $0.1 }
             let resolutionContext = AnnotationTargetResolutionContext(
@@ -283,7 +286,7 @@ extension DataFlowSemaPhase {
 
     private func validateBodyEmbeddedTypeAnnotations(
         ast: ASTModule,
-        owners: [(SourceRange, [InternedString])],
+        ownersByFile: [FileID: [(SourceRange, [InternedString])]],
         types: TypeSystem,
         bindings: BindingTable,
         symbols: SymbolTable,
@@ -339,7 +342,7 @@ extension DataFlowSemaPhase {
                   typeRefs.contains(where: { typeRefContainsAnnotations($0, arena: ast.arena) }),
                   let range = ast.arena.exprRange(exprID),
                   let file = ast.file(for: range.start.file) else { continue }
-            let enclosingOwners = owners.filter { $0.0.contains(range) }.sorted {
+            let enclosingOwners = (ownersByFile[range.start.file] ?? []).filter { $0.0.contains(range) }.sorted {
                 ($0.0.end.offset - $0.0.start.offset) < ($1.0.end.offset - $1.0.start.offset)
             }.map { $0.1 }
             let resolutionContext = AnnotationTargetResolutionContext(
@@ -370,26 +373,34 @@ extension DataFlowSemaPhase {
         guard let typeRef = arena.typeRef(typeRefID) else {
             return false
         }
+        if case .annotated = typeRef {
+            return true
+        }
+        return anyChildTypeRef(of: typeRef) { typeRefContainsAnnotations($0, arena: arena) }
+    }
+
+    /// Visits children in validation order; returns immediately when the visitor succeeds.
+    /// Annotated references are handled by the caller before walking their base.
+    private func anyChildTypeRef(of typeRef: TypeRef, _ visit: (TypeRefID) -> Bool) -> Bool {
         switch typeRef {
         case .named, .qualifiedNamed:
             return (typeRef.namedType?.args ?? []).contains { arg in
                 switch arg {
                 case let .invariant(inner), let .out(inner), let .in(inner):
-                    typeRefContainsAnnotations(inner, arena: arena)
+                    visit(inner)
                 case .star:
                     false
                 }
             }
         case let .functionType(_, receiver, params, returnType, _, _):
-            if let receiver, typeRefContainsAnnotations(receiver, arena: arena) {
+            if let receiver, visit(receiver) {
                 return true
             }
-            return params.contains { typeRefContainsAnnotations($0, arena: arena) }
-                || typeRefContainsAnnotations(returnType, arena: arena)
+            return params.contains(where: visit) || visit(returnType)
         case let .intersection(parts):
-            return parts.contains { typeRefContainsAnnotations($0, arena: arena) }
+            return parts.contains(where: visit)
         case .annotated:
-            return true
+            return false
         }
     }
 
@@ -405,25 +416,12 @@ extension DataFlowSemaPhase {
             return
         }
 
-        validateAnnotationRepeatability(
-            annotations: file.annotations, file: file, symbols: symbols,
-            diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+        validateAnnotationGroup(
+            file.annotations, site: .file, ownerRange: file.range,
+            decl: nil, file: file, propertySymbol: nil, symbols: symbols,
+            diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+            resolutionContext: resolutionContext
         )
-        for annotation in file.annotations {
-            validateAnnotationTarget(
-                annotation: annotation,
-                site: .file,
-                ownerRange: file.range,
-                decl: nil,
-                file: file,
-                propertySymbol: nil,
-                symbols: symbols,
-                diagnostics: diagnostics,
-                interner: interner,
-                filesByID: filesByID,
-                resolutionContext: resolutionContext
-            )
-        }
     }
 
     private func validateAnnotationTargets(
@@ -479,25 +477,12 @@ extension DataFlowSemaPhase {
             diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
         )
         for typeParam in annotationTypeParameters(in: decl) {
-            validateAnnotationRepeatability(
-                annotations: typeParam.annotations, file: file, symbols: symbols,
-                diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+            validateAnnotationGroup(
+                typeParam.annotations, site: .typeParameter, ownerRange: decl.range,
+                decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                resolutionContext: resolutionContext
             )
-            for annotation in typeParam.annotations {
-                validateAnnotationTarget(
-                    annotation: annotation,
-                    site: .typeParameter,
-                    ownerRange: decl.range,
-                    decl: decl,
-                    file: file,
-                    propertySymbol: nil,
-                    symbols: symbols,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    filesByID: filesByID,
-                    resolutionContext: resolutionContext
-                )
-            }
         }
 
         if !resolutionContext.hasInferredBodies, !decl.annotations.isEmpty,
@@ -573,25 +558,12 @@ extension DataFlowSemaPhase {
                     resolutionContext: memberResolutionContext
                 )
             }
-            validateAnnotationRepeatability(
-                annotations: classDecl.primaryConstructorAnnotations, file: file, symbols: symbols,
-                diagnostics: diagnostics, interner: interner, resolutionContext: memberResolutionContext
+            validateAnnotationGroup(
+                classDecl.primaryConstructorAnnotations, site: .constructor, ownerRange: decl.range,
+                decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                resolutionContext: memberResolutionContext
             )
-            for annotation in classDecl.primaryConstructorAnnotations {
-                validateAnnotationTarget(
-                    annotation: annotation,
-                    site: .constructor,
-                    ownerRange: decl.range,
-                    decl: decl,
-                    file: file,
-                    propertySymbol: nil,
-                    symbols: symbols,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    filesByID: filesByID,
-                    resolutionContext: memberResolutionContext
-                )
-            }
             for param in classDecl.primaryConstructorParams {
                 validateValueParamAnnotations(
                     param: param, ownerDecl: decl, file: file,
@@ -600,25 +572,12 @@ extension DataFlowSemaPhase {
                 )
             }
             for ctor in classDecl.secondaryConstructors {
-                validateAnnotationRepeatability(
-                    annotations: ctor.annotations, file: file, symbols: symbols,
-                    diagnostics: diagnostics, interner: interner, resolutionContext: memberResolutionContext
+                validateAnnotationGroup(
+                    ctor.annotations, site: .constructor, ownerRange: decl.range,
+                    decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                    diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                    resolutionContext: memberResolutionContext
                 )
-                for annotation in ctor.annotations {
-                    validateAnnotationTarget(
-                        annotation: annotation,
-                        site: .constructor,
-                        ownerRange: decl.range,
-                        decl: decl,
-                        file: file,
-                        propertySymbol: nil,
-                        symbols: symbols,
-                        diagnostics: diagnostics,
-                        interner: interner,
-                        filesByID: filesByID,
-                        resolutionContext: memberResolutionContext
-                    )
-                }
                 for param in ctor.valueParams {
                     validateValueParamAnnotations(
                         param: param, ownerDecl: decl, file: file,
@@ -628,25 +587,12 @@ extension DataFlowSemaPhase {
                 }
             }
             for entry in classDecl.enumEntries {
-                validateAnnotationRepeatability(
-                    annotations: entry.annotations, file: file, symbols: symbols,
-                    diagnostics: diagnostics, interner: interner, resolutionContext: memberResolutionContext
+                validateAnnotationGroup(
+                    entry.annotations, site: .enumEntry, ownerRange: decl.range,
+                    decl: decl, file: file, propertySymbol: nil, symbols: symbols,
+                    diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                    resolutionContext: memberResolutionContext
                 )
-                for annotation in entry.annotations {
-                    validateAnnotationTarget(
-                        annotation: annotation,
-                        site: .enumEntry,
-                        ownerRange: decl.range,
-                        decl: decl,
-                        file: file,
-                        propertySymbol: nil,
-                        symbols: symbols,
-                        diagnostics: diagnostics,
-                        interner: interner,
-                        filesByID: filesByID,
-                        resolutionContext: memberResolutionContext
-                    )
-                }
             }
         case let .interfaceDecl(interfaceDecl):
             validateMemberAnnotationTargets(
@@ -695,21 +641,12 @@ extension DataFlowSemaPhase {
             }
         case let .propertyDecl(property):
             for accessor in [property.getter, property.setter].compactMap({ $0 }) {
-                validateAnnotationRepeatability(
-                    annotations: accessor.annotations, file: file, symbols: symbols,
-                    diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+                validateAnnotationGroup(
+                    accessor.annotations, site: accessor.kind == .getter ? .getter : .setter, ownerRange: accessor.range,
+                    decl: decl, file: file, propertySymbol: symbolID, symbols: symbols,
+                    diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                    resolutionContext: resolutionContext
                 )
-                for annotation in accessor.annotations {
-                    validateAnnotationTarget(
-                        annotation: annotation,
-                        site: accessor.kind == .getter ? .getter : .setter,
-                        ownerRange: accessor.range, decl: decl, file: file,
-                        propertySymbol: symbolID, symbols: symbols,
-                        diagnostics: diagnostics, interner: interner,
-                        filesByID: filesByID,
-                        resolutionContext: resolutionContext
-                    )
-                }
             }
         case .typeAliasDecl, .enumEntryDecl:
             break
@@ -963,6 +900,33 @@ extension DataFlowSemaPhase {
             typeAlias.typeParams
         case .objectDecl, .enumEntryDecl:
             []
+        }
+    }
+
+    private func validateAnnotationGroup(
+        _ annotations: [AnnotationNode],
+        site: AnnotationUsageSite,
+        ownerRange: SourceRange?,
+        decl: Decl?,
+        file: ASTFile,
+        propertySymbol: SymbolID?,
+        symbols: SymbolTable,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        filesByID: [Int32: ASTFile],
+        resolutionContext: AnnotationTargetResolutionContext
+    ) {
+        validateAnnotationRepeatability(
+            annotations: annotations, file: file, symbols: symbols,
+            diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
+        )
+        for annotation in annotations {
+            validateAnnotationTarget(
+                annotation: annotation, site: site, ownerRange: ownerRange, decl: decl,
+                file: file, propertySymbol: propertySymbol, symbols: symbols,
+                diagnostics: diagnostics, interner: interner, filesByID: filesByID,
+                resolutionContext: resolutionContext
+            )
         }
     }
 
@@ -1754,65 +1718,47 @@ private extension DataFlowSemaPhase {
         filesByID: [Int32: ASTFile],
         resolutionContext: AnnotationTargetResolutionContext
     ) {
+        func validate(_ typeRefID: TypeRefID?) {
+            guard let typeRefID else { return }
+            validateTypeAnnotationTargets(
+                typeRefID: typeRefID, ownerRange: decl.range,
+                file: file, ast: ast, symbols: symbols, diagnostics: diagnostics,
+                interner: interner, filesByID: filesByID, resolutionContext: resolutionContext
+            )
+        }
+
         switch decl {
         case let .classDecl(classDecl):
             for superType in classDecl.superTypeEntries {
-                validateTypeAnnotationTargets(
-                    typeRefID: superType.typeRef,
-                    ownerRange: classDecl.range,
-                    file: file,
-                    ast: ast,
-                    symbols: symbols,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    filesByID: filesByID,
-                    resolutionContext: resolutionContext
-                )
+                validate(superType.typeRef)
             }
-            let constructorParameters = classDecl.primaryConstructorParams
-                + classDecl.secondaryConstructors.flatMap(\.valueParams)
-            for param in constructorParameters {
-                if let type = param.type {
-                    validateTypeAnnotationTargets(typeRefID: type, ownerRange: classDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
+            for param in classDecl.primaryConstructorParams {
+                validate(param.type)
+            }
+            for constructor in classDecl.secondaryConstructors {
+                for param in constructor.valueParams {
+                    validate(param.type)
                 }
             }
         case let .interfaceDecl(interfaceDecl):
             for superType in interfaceDecl.superTypes {
-                validateTypeAnnotationTargets(typeRefID: superType, ownerRange: interfaceDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
+                validate(superType)
             }
         case let .funDecl(funDecl):
-            if let receiverType = funDecl.receiverType {
-                validateTypeAnnotationTargets(typeRefID: receiverType, ownerRange: funDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
+            validate(funDecl.receiverType)
             for param in funDecl.valueParams {
-                if let type = param.type {
-                    validateTypeAnnotationTargets(typeRefID: type, ownerRange: funDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-                }
+                validate(param.type)
             }
-            if let returnType = funDecl.returnType {
-                validateTypeAnnotationTargets(typeRefID: returnType, ownerRange: funDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
+            validate(funDecl.returnType)
         case let .propertyDecl(propertyDecl):
-            if let receiverType = propertyDecl.receiverType {
-                validateTypeAnnotationTargets(typeRefID: receiverType, ownerRange: propertyDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
-            if let type = propertyDecl.type {
-                validateTypeAnnotationTargets(typeRefID: type, ownerRange: propertyDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
-            if let fieldType = propertyDecl.explicitBackingField?.type {
-                validateTypeAnnotationTargets(typeRefID: fieldType, ownerRange: propertyDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
+            validate(propertyDecl.receiverType)
+            validate(propertyDecl.type)
+            validate(propertyDecl.explicitBackingField?.type)
         case let .typeAliasDecl(typeAliasDecl):
-            if let underlyingType = typeAliasDecl.underlyingType {
-                validateTypeAnnotationTargets(typeRefID: underlyingType, ownerRange: typeAliasDecl.range, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
+            validate(typeAliasDecl.underlyingType)
         case let .objectDecl(objectDecl):
             for entry in objectDecl.superTypeEntries {
-                validateTypeAnnotationTargets(
-                    typeRefID: entry.typeRef, ownerRange: objectDecl.range,
-                    file: file, ast: ast, symbols: symbols, diagnostics: diagnostics,
-                    interner: interner, filesByID: filesByID, resolutionContext: resolutionContext
-                )
+                validate(entry.typeRef)
             }
         case .enumEntryDecl:
             break
@@ -1834,29 +1780,14 @@ private extension DataFlowSemaPhase {
             return
         }
 
-        switch typeRef {
-        case .named, .qualifiedNamed:
-            for arg in typeRef.namedType?.args ?? [] {
-                switch arg {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    validateTypeAnnotationTargets(typeRefID: inner, ownerRange: ownerRange, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-                case .star:
-                    break
-                }
-            }
-        case let .functionType(_, receiver, params, returnType, _, _):
-            if let receiver {
-                validateTypeAnnotationTargets(typeRefID: receiver, ownerRange: ownerRange, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
-            for param in params {
-                validateTypeAnnotationTargets(typeRefID: param, ownerRange: ownerRange, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
-            validateTypeAnnotationTargets(typeRefID: returnType, ownerRange: ownerRange, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-        case let .intersection(parts):
-            for part in parts {
-                validateTypeAnnotationTargets(typeRefID: part, ownerRange: ownerRange, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
-            }
-        case let .annotated(base, annotations):
+        func validate(_ child: TypeRefID) {
+            validateTypeAnnotationTargets(
+                typeRefID: child, ownerRange: ownerRange, file: file, ast: ast, symbols: symbols,
+                diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext
+            )
+        }
+
+        if case let .annotated(base, annotations) = typeRef {
             validateAnnotationRepeatability(
                 annotations: annotations, file: file, symbols: symbols,
                 diagnostics: diagnostics, interner: interner, resolutionContext: resolutionContext
@@ -1877,7 +1808,12 @@ private extension DataFlowSemaPhase {
                     ast: ast
                 )
             }
-            validateTypeAnnotationTargets(typeRefID: base, ownerRange: ownerRange, file: file, ast: ast, symbols: symbols, diagnostics: diagnostics, interner: interner, filesByID: filesByID, resolutionContext: resolutionContext)
+            validate(base)
+        } else {
+            _ = anyChildTypeRef(of: typeRef) { child in
+                validate(child)
+                return false
+            }
         }
     }
 }

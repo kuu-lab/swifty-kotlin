@@ -4,7 +4,11 @@ public fun <T> Array<out T>.distinct(): List<T> = asIterable().distinct()
 
 public fun <T> Array<out T>.minusElement(element: T): List<T> = asList().minusElement(element)
 
-public fun <T> Array<out T>.toSet(): Set<T> = asIterable().toSet()
+public fun <T> Array<out T>.toSet(): Set<T> = when (size) {
+    0 -> emptySet()
+    1 -> setOf(this[0])
+    else -> asIterable().toSet()
+}
 
 public fun <T> Array<out T>.toMutableSet(): MutableSet<T> = asIterable().toMutableSet()
 
@@ -56,14 +60,7 @@ public inline fun <T, K, V> Array<out T>.groupBy(
 // Keep typed transform calls in Kotlin; forwarding through the collection
 // runtime's HOF adapter loses the Array overload's argument representation.
 public infix fun <T, R> Array<out T>.zip(other: Array<out R>): List<Pair<T, R>> {
-    val result = mutableListOf<Pair<T, R>>()
-    val length = if (size < other.size) size else other.size
-    var index = 0
-    while (index < length) {
-        result.add(Pair(this[index], other[index]))
-        index++
-    }
-    return result
+    return zip(other) { left, right -> Pair(left, right) }
 }
 
 public inline fun <T, R, V> Array<out T>.zip(other: Array<out R>, transform: (T, R) -> V): List<V> {
@@ -78,13 +75,7 @@ public inline fun <T, R, V> Array<out T>.zip(other: Array<out R>, transform: (T,
 }
 
 public infix fun <T, R> Array<out T>.zip(other: Iterable<R>): List<Pair<T, R>> {
-    val result = mutableListOf<Pair<T, R>>()
-    var index = 0
-    for (element in other) {
-        if (index >= size) break
-        result.add(Pair(this[index++], element))
-    }
-    return result
+    return zip(other) { left, right -> Pair(left, right) }
 }
 
 public inline fun <T, R, V> Array<out T>.zip(other: Iterable<R>, transform: (T, R) -> V): List<V> {

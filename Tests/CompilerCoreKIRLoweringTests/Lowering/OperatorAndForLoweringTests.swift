@@ -400,6 +400,37 @@ struct OperatorAndForLoweringTests {
         #expect(!hasEndBlock, "endBlock should be removed by NormalizeBlocksPass")
     }
 
+    @Test(arguments: 0..<8)
+    func testNormalizeBlocksKeepsSkipAndRepairRoutes(flags: Int) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let hasMarkers = flags & 1 != 0
+        let hasReturn = flags & 2 != 0
+        let needsLocationRepair = flags & 4 != 0
+        let location = SourceRange(
+            start: SourceLocation(file: FileID(rawValue: 0), offset: 10),
+            end: SourceLocation(file: FileID(rawValue: 0), offset: 11)
+        )
+        let nops = Array(repeating: KIRInstruction.nop, count: 64)
+        let body: [KIRInstruction] = nops + (hasMarkers ? [.beginBlock, .endBlock] : []) + (hasReturn ? [.returnUnit] : [])
+        var function = KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("main"), params: [],
+            returnType: TypeSystem().unitType, body: body, isSuspend: false, isInline: false,
+            instructionLocations: Array(repeating: location, count: body.count)
+        )
+        // Exercise the existing location-repair route, not the initializer's alignment precondition.
+        if needsLocationRepair { function.instructionLocations = [location] }
+        let declID = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        try NormalizeBlocksPass().run(module: module, ctx: makeKIRContext(interner: interner))
+        let normalized = try #require(arena.decl(declID)?.function)
+        #expect(normalized.body == nops + [.returnUnit])
+        let expectedLocations: [SourceRange?] = needsLocationRepair
+            ? [location] + Array(repeating: nil, count: 64)
+            : Array(repeating: location, count: 64) + [hasReturn ? location : nil]
+        #expect(normalized.instructionLocations == expectedLocations)
+    }
+
     // swiftformat:enable trailingCommas
 }
 #endif

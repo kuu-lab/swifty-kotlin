@@ -206,12 +206,48 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // A real Sequence declaration has one Comparator parameter.
+            // As for List/Set, ordinary applicability owns non-contextual
+            // comparator values and unusual arities, not direct SAM literals/references.
+            if isSequenceReceiver,
+               (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiver.args.count == 1, owner.fqName == knownNames.kotlinSequenceFQName,
+               sema.symbols.lookupAll(fqName: Array(knownNames.kotlinSequenceFQName.dropLast()) + [calleeName]).contains(where: { candidate in
+                   guard sema.symbols.isSourceBackedSymbol(candidate),
+                         !sema.symbols.isSyntheticStubSymbol(candidate),
+                         let signature = sema.symbols.functionSignature(for: candidate),
+                         let declaredReceiver = signature.receiverType,
+                         resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinSequenceFQName,
+                         signature.parameterTypes.count == 1,
+                         resolveClassTypeSymbol(signature.parameterTypes[0], sema: sema)?.symbol.fqName == knownNames.kotlinComparatorFQName
+                   else { return false }
+                   return true
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
+                if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull
+                       || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
+                   hasDeclaredCollectionComparatorOverload(parameterCount: 1)
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
                     : sema.types.errorType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
+            }
+            if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull
+                || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
+               hasDeclaredCollectionComparatorOverload(parameterCount: 1, requiresNonContextualComparator: true)
+            {
+                didReturnNil = true
+                return nil
             }
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
             let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
@@ -224,12 +260,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 nil
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-            if isMapReceiver,
-               calleeName == knownNames.maxWith || calleeName == knownNames.minWith
-                   || calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull
-            {
-                _ = bindBundledMapSourceFunction(locals: &locals)
-            } else if !isSequenceReceiver, bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
+            if !isSequenceReceiver, bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
@@ -284,11 +315,25 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             guard args.count == 2 else {
+                if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull
+                       || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
+                   hasDeclaredCollectionComparatorOverload(parameterCount: 2)
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
                     : sema.types.errorType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
+            }
+            if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull
+                || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
+               hasDeclaredCollectionComparatorOverload(parameterCount: 2, requiresNonContextualComparator: true)
+            {
+                didReturnNil = true
+                return nil
             }
             let selectorExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [collectionElementType],
@@ -323,19 +368,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 nil
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-            if isMapReceiver,
-               calleeName == knownNames.maxOfWith || calleeName == knownNames.minOfWith
-                   || calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull
-            {
-                if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorResultType, locals: &locals) {
-                    if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                    }
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                }
-            } else if bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorResultType]) {
+            if bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorResultType]) {
                 if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
                 }
@@ -354,6 +387,49 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 break
         }
         return nil
+    }
+
+    // Collection<T> and MutableCollection<T> inherit the Iterable comparator overloads. Ordinary
+    // applicability owns unusual arities and non-contextual comparator values.
+    private func hasDeclaredCollectionComparatorOverload(
+        parameterCount: Int,
+        requiresNonContextualComparator: Bool = false
+    ) -> Bool {
+        // MutableSet inherits both Iterable comparator overload families.
+        // Other set-like receiver families keep their existing paths.
+        let allowsMutableSet = (parameterCount == 1 || parameterCount == 2)
+            && isSetReceiver && receiverClassification.isMutableSetReceiver
+        guard isCollectionReceiver, !isListReceiver, (!isSetReceiver || allowsMutableSet),
+              !isSequenceReceiver, !isMapReceiver, !isArrayReceiver, !isRangeReceiver
+        else { return false }
+        if requiresNonContextualComparator {
+            guard let comparator = args.first,
+                  ast.arena.expr(comparator.expr)?.isLambdaOrCallableRef != true
+            else { return false }
+        }
+        guard let (receiver, owner) = resolveClassTypeSymbol(receiverType, sema: sema),
+              receiver.args.count == 1,
+              ((!isSetReceiver
+                  && (owner.fqName == knownNames.kotlinCollectionsCollectionFQName
+                      || owner.fqName == knownNames.kotlinCollectionsMutableCollectionFQName))
+                  || (allowsMutableSet && owner.fqName == knownNames.kotlinCollectionsMutableSetFQName))
+        else { return false }
+        return sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [calleeName]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType,
+                  resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName,
+                  signature.parameterTypes.count == parameterCount,
+                  let comparator = signature.parameterTypes.first,
+                  resolveClassTypeSymbol(comparator, sema: sema)?.symbol.fqName == knownNames.kotlinComparatorFQName
+            else { return false }
+            if parameterCount == 1 { return true }
+            guard parameterCount == 2,
+                  case .functionType = sema.types.kind(of: signature.parameterTypes[1])
+            else { return false }
+            return true
+        }
     }
 
 }

@@ -14,6 +14,8 @@ import kotlinx.io.IOException
 import kotlinx.io.RawSink
 import kotlinx.io.RawSource
 import kotlinx.io.UnsafeIoApi
+import kotlinx.io.checkByteCount
+import kotlinx.io.checkOffsetAndCount
 import kotlinx.io.unsafe.UnsafeBufferOperations
 
 public sealed interface FileSystem {
@@ -79,7 +81,7 @@ public class FileMetadata(
 @OptIn(UnsafeIoApi::class)
 private class FileSource(private var fd: Int) : RawSource {
     override fun readAtMostTo(sink: Buffer, byteCount: Long): Long {
-        if (byteCount < 0L) throw IllegalArgumentException("byteCount ($byteCount) < 0")
+        checkByteCount(byteCount)
         if (fd < 0) throw IOException("Stream Closed")
         if (byteCount == 0L) return 0L
         val written = UnsafeBufferOperations.writeToTail(sink, 1) { data, startIndex, endIndex ->
@@ -107,11 +109,7 @@ private class FileSource(private var fd: Int) : RawSource {
 @OptIn(UnsafeIoApi::class)
 private class FileSink(private var fd: Int) : RawSink {
     override fun write(source: Buffer, byteCount: Long) {
-        if (byteCount < 0L || source.size < byteCount) {
-            throw IllegalArgumentException(
-                "offset (0) and byteCount ($byteCount) are not within the range [0..size(${source.size}))"
-            )
-        }
+        checkOffsetAndCount(source.size, 0L, byteCount)
         if (fd < 0) throw IOException("Stream Closed")
         var remaining = byteCount
         while (remaining > 0L) {

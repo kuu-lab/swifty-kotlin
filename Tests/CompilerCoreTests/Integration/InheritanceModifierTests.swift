@@ -901,17 +901,18 @@ import TestStdlibCache
 
         let manifest = """
         {
-          "formatVersion": 1,
+          "formatVersion": 2,
           "moduleName": "BaseLib",
           "metadata": "metadata.bin"
         }
         """
-        let metadata = """
-        symbols=1
-        class _kk_Base fq=base.Base schema=v1 fields=0 layoutWords=2 vtable=0 itable=0
-        """
+        let records = [MetadataRecord(
+            kind: .class, mangledName: "_kk_Base", fqName: "base.Base", declaredFieldCount: 0,
+            declaredInstanceSizeWords: 2, declaredVtableSize: 0, declaredItableSize: 0
+        )]
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(

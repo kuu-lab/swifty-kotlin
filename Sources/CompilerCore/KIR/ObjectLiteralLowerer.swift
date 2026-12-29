@@ -137,9 +137,9 @@ final class ObjectLiteralLowerer {
                 shared: shared
             )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                classSymbol: ownerSymbol, shared: shared, compilationCtx: nil
+                classSymbol: ownerSymbol, shared: shared
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                classSymbol: ownerSymbol, shared: shared, compilationCtx: nil
+                classSymbol: ownerSymbol, shared: shared
             )
             for forwardingDeclID in forwardingDecls {
                 driver.ctx.appendGeneratedCallableDecl(forwardingDeclID)
@@ -193,9 +193,9 @@ final class ObjectLiteralLowerer {
                 shared: shared
             )
             let forwardingDecls = driver.synthesizeClassDelegationForwardingMethods(
-                classSymbol: objectSymbol, shared: shared, compilationCtx: nil
+                classSymbol: objectSymbol, shared: shared
             ) + driver.synthesizeClassDelegationForwardingPropertyAccessors(
-                classSymbol: objectSymbol, shared: shared, compilationCtx: nil
+                classSymbol: objectSymbol, shared: shared
             )
             for declID in forwardingDecls {
                 driver.ctx.appendGeneratedCallableDecl(declID)
@@ -510,12 +510,47 @@ final class ObjectLiteralLowerer {
             return
         }
 
-        var loweredArgs: [KIRExprID] = []
-        for arg in objectDecl.superTypeConstructorArgs {
-            loweredArgs.append(driver.lowerExpr(
+        let sourceArgs = objectDecl.superTypeConstructorArgs
+        let loweredArgs = sourceArgs.enumerated().map { argumentIndex, arg in
+            let raw = driver.lowerExpr(
                 arg.expr, ast: ast, sema: sema, arena: arena, interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
-            ))
+            )
+            // Super arguments execute in the enclosing scope. Save a local
+            // primitive before a later argument can overwrite its slot.
+            guard argumentIndex + 1 < sourceArgs.count,
+                  !sema.symbols.isRecordingOverloadReads,
+                  driver.callLowerer.needsEvaluationOrderFreeze(arg.expr, ast: ast, sema: sema),
+                  driver.callLowerer.anyExpressionMayMutateState(sourceArgs.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
+                  sourceArgs.allSatisfy({ $0.label == nil && !$0.isSpread }),
+                  let callBinding,
+                  callBinding.chosenCallee == superCtorSymbol,
+                  callBinding.parameterMapping[argumentIndex] == argumentIndex,
+                  superclassInfo.kind == .class,
+                  !superclassInfo.flags.contains(.innerClass),
+                  !superclassInfo.flags.contains(.valueType),
+                  sema.symbols.isSourceBackedSymbol(superCtorSymbol),
+                  sema.symbols.externalLinkNameIfKnown(for: superCtorSymbol) == nil,
+                  let signature = sema.symbols.functionSignature(for: superCtorSymbol),
+                  signature.typeParameterSymbols.isEmpty,
+                  signature.classTypeParameterCount == 0,
+                  signature.contextReceiverTypes.isEmpty,
+                  signature.contextParameterTypes.isEmpty,
+                  signature.parameterTypes.count == sourceArgs.count,
+                  !signature.valueParameterIsVararg.contains(true),
+                  let localSymbol = sema.bindings.identifierSymbol(for: arg.expr),
+                  driver.ctx.localValue(for: localSymbol) == raw,
+                  let argumentType = sema.bindings.exprTypes[arg.expr],
+                  driver.ctx.localDeclaredType(for: localSymbol) == argumentType,
+                  signature.parameterTypes[argumentIndex] == argumentType,
+                  arena.exprType(raw) == argumentType,
+                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
+                  driver.ctx.callableValueInfo(for: raw) == nil,
+                  arena.callableValueInfo(for: raw) == nil,
+                  arena.platformNullAssertMessages[raw] == nil,
+                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+            else { return raw }
+            return driver.callLowerer.freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
         }
 
         // `object : Outer.Inner()` inherits the inner superclass's `$outer`

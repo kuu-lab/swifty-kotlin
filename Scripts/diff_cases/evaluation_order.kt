@@ -276,7 +276,34 @@ private class Fahrenheit(initial: Double) {
         }
 }
 
+private open class CompoundAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedCompoundAssignmentReceiverSnapshot(initial: Int) : CompoundAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseCompoundAssignmentReceiverSnapshot() {
+    val first = CompoundAssignmentReceiverSnapshot(10)
+    val second = DerivedCompoundAssignmentReceiverSnapshot(20)
+    var selected: CompoundAssignmentReceiverSnapshot = first
+    selected.stored += if (first !== second) { selected = second; 5 } else 0
+    println("compound_stored=${first.stored}:${second.stored}")
+    selected = first
+    selected.custom += if (first !== second) { selected = second; 5 } else 0
+    println("compound_custom=${first.custom}:${second.custom}")
+    val stable: CompoundAssignmentReceiverSnapshot = DerivedCompoundAssignmentReceiverSnapshot(20)
+    stable.stored += 2
+    stable.custom += 1
+    println("compound_stable=${stable.stored}:${stable.custom}")
+}
+
 fun caseCompoundAssignmentEvaluationOrder(): String {
+    caseCompoundAssignmentReceiverSnapshot()
     val box = EvaluationBox(2)
     var receiverCalls = 0
     fun receiver(): EvaluationBox {
@@ -294,14 +321,68 @@ fun caseCompoundAssignmentEvaluationOrder(): String {
     return "$receiverCalls|$value|${box.events.joinToString(",")}"
 }
 
+private open class MemberAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedMemberAssignmentReceiverSnapshot(initial: Int) : MemberAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseMemberAssignmentReceiverSnapshot() {
+    val first = MemberAssignmentReceiverSnapshot(10)
+    val second = DerivedMemberAssignmentReceiverSnapshot(20)
+    var selected: MemberAssignmentReceiverSnapshot = first
+    selected.stored = if (first !== second) { selected = second; 42 } else 0
+    println("stored=${first.stored}:${second.stored}")
+    selected = first
+    selected.custom = if (first !== second) { selected = second; 42 } else 0
+    println("custom=${first.custom}:${second.custom}")
+    selected.stored = 7
+    selected.custom = 7
+    println("stable=${second.stored}:${second.custom}")
+}
+
 fun caseCustomGetterSetterRead(): String {
+    caseMemberAssignmentReceiverSnapshot()
     val temperature = Fahrenheit(37.0)
     val before = temperature.value
     temperature.value = 212.0
     return "$before|${temperature.celsius}|${temperature.value}"
 }
 
+private open class SafeAssignmentReceiverSnapshot(initial: Int) {
+    var stored = initial
+    open var custom = initial
+        set(value) { field = value + 1 }
+}
+
+private class DerivedSafeAssignmentReceiverSnapshot(initial: Int) : SafeAssignmentReceiverSnapshot(initial) {
+    override var custom = initial
+        set(value) { field = value + 100 }
+}
+
+private fun caseSafeAssignmentReceiverSnapshot(present: Boolean) {
+    val first = SafeAssignmentReceiverSnapshot(10)
+    val second = DerivedSafeAssignmentReceiverSnapshot(20)
+    var selected: SafeAssignmentReceiverSnapshot? = if (present) first else null
+    selected?.stored = if (first !== second) { selected = second; 42 } else 0
+    println("safe_stored=${first.stored}:${second.stored}:${selected === second}")
+    selected = if (present) first else null
+    selected?.custom = if (first !== second) { selected = second; 42 } else 0
+    println("safe_custom=${first.custom}:${second.custom}:${selected === second}")
+    val stable: SafeAssignmentReceiverSnapshot? = if (present) DerivedSafeAssignmentReceiverSnapshot(20) else null
+    stable?.stored = 7
+    stable?.custom = 7
+    println("safe_stable=${stable?.stored}:${stable?.custom}")
+}
+
 fun caseElvisFallbackShortCircuit(): String {
+    caseSafeAssignmentReceiverSnapshot(true)
+    caseSafeAssignmentReceiverSnapshot(false)
     var fallbackCalls = 0
     fun fallback(): String {
         fallbackCalls++
@@ -563,6 +644,26 @@ fun returnBeforeFinally(): Int {
     }
 }
 
+private open class SafeArgumentSnapshot {
+    fun pairDirect(a: Int, b: Int): Int = a * 100 + b
+    open fun pairVirtual(a: Int, b: Int): Int = a * 100 + b
+}
+
+private class DerivedSafeArgumentSnapshot : SafeArgumentSnapshot() {
+    override fun pairVirtual(a: Int, b: Int): Int = a * 100 + b + 1
+}
+
+private fun safeArgumentSnapshot(present: Boolean) {
+    val receiver: SafeArgumentSnapshot? = if (present) DerivedSafeArgumentSnapshot() else null
+    var n = 10
+    println(receiver?.pairDirect(n, if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    n = 10
+    println(receiver?.pairVirtual(b = n, a = if (n == 10) { n = 20; 15 } else 0))
+    println(n)
+    println(receiver?.pairDirect(n, 1))
+}
+
 private fun caseUnaryPlusLocalSnapshot() {
     println("[unary_plus_local_snapshot]")
     var n = 10
@@ -582,6 +683,8 @@ private fun caseUnaryPlusLocalSnapshot() {
 
     var p = 10
     println(combine(+p, p++))
+    safeArgumentSnapshot(true)
+    safeArgumentSnapshot(false)
 }
 
 // KUU-2307 regression, based on the Kotlin compiler ObjectReceiverProbebox fixture below.

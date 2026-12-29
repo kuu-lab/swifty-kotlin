@@ -589,6 +589,22 @@ extension CallLowerer {
         let isStringAdd = op == .add
             && sema.bindings.exprTypes[exprID] == stringType
             && ConstantCollector.isBuiltinStringPlusCallee(exprID, sema: sema, interner: interner)
+        func emitCompareToZero(
+            _ compared: KIRExprID,
+            invalidMessage: @autoclosure () -> String,
+            into instructions: inout [KIRInstruction]
+        ) {
+            let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
+            instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let cmpOp: KIRBinaryOp = switch op {
+            case .lessThan: .lessThan
+            case .lessOrEqual: .lessOrEqual
+            case .greaterThan: .greaterThan
+            case .greaterOrEqual: .greaterOrEqual
+            default: fatalError(invalidMessage())
+            }
+            instructions.append(.binary(op: cmpOp, lhs: compared, rhs: zeroExpr, result: result))
+        }
         let isCompareToDesugaring: Bool = switch op {
         case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             sema.bindings.callBindings[exprID] != nil
@@ -738,17 +754,8 @@ extension CallLowerer {
                     }
                 }
                 if isCompareToDesugaring {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    let cmpOp: KIRBinaryOp
-                    switch op {
-                    case .lessThan: cmpOp = .lessThan
-                    case .lessOrEqual: cmpOp = .lessOrEqual
-                    case .greaterThan: cmpOp = .greaterThan
-                    case .greaterOrEqual: cmpOp = .greaterOrEqual
-                    default: fatalError("Unreachable: isCompareToDesugaring should only be true for comparison operators")
-                    }
-                    instructions.append(.binary(op: cmpOp, lhs: callResult, rhs: zeroExpr, result: result))
+                    emitCompareToZero(callResult, invalidMessage: "Unreachable: isCompareToDesugaring should only be true for comparison operators",
+                                      into: &instructions)
                 }
                 if isEqualsDesugaring {
                     instructions.append(.unary(op: .not, operand: callResult, result: result))
@@ -772,23 +779,23 @@ extension CallLowerer {
                 return result
             }
             if op == .subtract {
-                let rewriteResult = emitSequencePlusMinusRewrite(
-                    operation: .minus,
-                    receiver: lhsID,
-                    argument: rhsID,
-                    argumentIsCollection: sema.bindings.isCollectionExpr(rhs),
-                    result: result,
-                    arena: arena,
-                    callees: callees,
-                    instructions: &instructions
-                )
-                if case .emitted = rewriteResult {
-                    return result
+                if sema.bindings.isCollectionExpr(rhs) {
+                    // Collection-removal is not yet supported at the ABI level.
+                    // Return the LHS unchanged rather than falling through to
+                    // the generic arithmetic path which would miscompile.
+                    instructions.append(.copy(from: lhsID, to: result))
+                } else {
+                    emitSequencePlusMinusRewrite(
+                        operation: .minus,
+                        receiver: lhsID,
+                        argument: rhsID,
+                        argumentIsCollection: false,
+                        result: result,
+                        arena: arena,
+                        callees: callees,
+                        instructions: &instructions
+                    )
                 }
-                // Collection-removal is not yet supported at the ABI level.
-                // Return the LHS unchanged rather than falling through to
-                // the generic arithmetic path which would miscompile.
-                instructions.append(.copy(from: lhsID, to: result))
                 return result
             }
         }
@@ -848,17 +855,8 @@ extension CallLowerer {
                     result: compareResult,
                     canThrow: false
                 ))
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                let cmpOp: KIRBinaryOp
-                switch op {
-                case .lessThan: cmpOp = .lessThan
-                case .lessOrEqual: cmpOp = .lessOrEqual
-                case .greaterThan: cmpOp = .greaterThan
-                case .greaterOrEqual: cmpOp = .greaterOrEqual
-                default: fatalError("Unreachable: unexpected comparison operator for string operands")
-                }
-                instructions.append(.binary(op: cmpOp, lhs: compareResult, rhs: zeroExpr, result: result))
+                emitCompareToZero(compareResult, invalidMessage: "Unreachable: unexpected comparison operator for string operands",
+                                  into: &instructions)
                 return result
             default:
                 break

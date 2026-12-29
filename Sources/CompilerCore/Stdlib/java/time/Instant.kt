@@ -12,8 +12,13 @@ public class Instant private constructor(
     public fun getNano(): Int = nano
 
     public fun toEpochMilli(): Long {
-        val secondsInMillis = epochSecond * 1_000L
-        return secondsInMillis + nano / 1_000_000
+        val millisFromNanos = nano / 1_000_000
+        if (epochSecond < 0L && nano > 0) {
+            val secondsInMillis = java.lang.Math.multiplyExact(epochSecond + 1L, 1_000L)
+            return java.lang.Math.addExact(secondsInMillis, millisFromNanos.toLong() - 1_000L)
+        }
+        val secondsInMillis = java.lang.Math.multiplyExact(epochSecond, 1_000L)
+        return java.lang.Math.addExact(secondsInMillis, millisFromNanos.toLong())
     }
 
     public fun plusSeconds(secondsToAdd: Long): Instant = ofEpochSecond(epochSecond + secondsToAdd, nano.toLong())

@@ -62,6 +62,59 @@ extension WasmCodegenTests {
             body.append(.loadGlobal(result: value, symbol: iterator))
             body.append(.returnValue(value))
         }
+        // Map.Entry's erased operations read live values rather than the
+        // cached pair slot, and must stop if that lookup throws.
+        var entryFailureBody: [KIRInstruction] = []
+        let entryFailureReceiver = arena.appendExpr(.symbolRef(parameter.symbol))
+        let entryPrior = arena.appendExpr(.unit)
+        entryFailureBody.append(.loadGlobal(result: entryPrior, symbol: counts[3]))
+        let entryAttempt = call("kk_op_add", [entryPrior, int(1)], &entryFailureBody)
+        entryFailureBody.append(.storeGlobal(value: entryAttempt, symbol: counts[3]))
+        entryFailureBody.append(.storeGlobal(value: entryFailureReceiver, symbol: firstError))
+        entryFailureBody.append(.rethrow(value: entryFailureReceiver))
+        function(19, "entrySemanticsThrowingEquals", [
+            parameter, KIRParameter(symbol: SymbolID(rawValue: 106), type: type),
+        ], entryFailureBody)
+        for (id, name, hashes, fails) in [
+            (Int32(20), "entrySemanticsEqual", false, false),
+            (Int32(21), "entrySemanticsHash", true, false),
+            (Int32(22), "entrySemanticsEqualsThrows", false, true),
+            (Int32(23), "entrySemanticsHashThrows", true, true),
+        ] {
+            var entryBody: [KIRInstruction] = []
+            func map(_ value: Int64, blocker: KIRExprID? = nil) -> KIRExprID {
+                let count = int(blocker == nil ? 1 : 2)
+                let keys = call("kk_array_new", [count], &entryBody)
+                let values = call("kk_array_new", [count], &entryBody)
+                if let blocker {
+                    _ = call("kk_array_set", [keys, int(0), blocker], &entryBody)
+                    _ = call("kk_array_set", [values, int(0), int(99)], &entryBody)
+                }
+                let index = int(blocker == nil ? 0 : 1)
+                _ = call("kk_array_set", [keys, index, int(7)], &entryBody)
+                _ = call("kk_array_set", [values, index, int(value)], &entryBody)
+                return call("__kk_hash_map_of", [keys, values, count], &entryBody)
+            }
+            let blocker = fails ? call("__kk_illegal_state_exception_new", [], &entryBody) : nil
+            let leftMap = map(11, blocker: blocker)
+            let rightMap = map(12)
+            let left = call("__kk_wasm_map_entry", [leftMap, int(7)], &entryBody)
+            let right = call("__kk_wasm_map_entry", [rightMap, int(7)], &entryBody)
+            if let blocker {
+                _ = call("kk_object_register_equals_override",
+                         [blocker, arena.appendExpr(.symbolRef(SymbolID(rawValue: 19)))], &entryBody)
+            } else {
+                _ = call("__kk_mutable_map_put", [leftMap, int(7), int(12)], &entryBody)
+            }
+            let error = arena.appendExpr(.unit)
+            let result = hashes
+                ? call("kk_any_member_hashCode", [left], &entryBody, thrown: error)
+                : call("kk_any_member_equals", [left, right], &entryBody, thrown: error)
+            entryBody.append(.storeGlobal(value: error, symbol: lastError))
+            entryBody.append(.returnValue(result))
+            function(id, name, [], entryBody)
+        }
+
         callback(1, "hasNext") { body in
             let value = arena.appendExpr(.unit)
             body.append(.loadGlobal(result: value, symbol: counts[2]))
@@ -111,6 +164,56 @@ extension WasmCodegenTests {
         callback(3, "transform") { body in body.append(.returnValue(str("ok"))) }
         callback(4, "render") { body in body.append(.returnValue(str("rendered"))) }
 
+        // Map.Entry.toString has a live map value getter between the two render calls.
+        var entryEqualsBody: [KIRInstruction] = []
+        let entryEqualsCount = arena.appendExpr(.unit)
+        entryEqualsBody.append(.loadGlobal(result: entryEqualsCount, symbol: counts[3]))
+        let incremented = call("kk_op_add", [entryEqualsCount, int(1)], &entryEqualsBody)
+        entryEqualsBody.append(.storeGlobal(value: incremented, symbol: counts[3]))
+        let keyError = call("__kk_illegal_state_exception_new", [], &entryEqualsBody)
+        entryEqualsBody.append(.storeGlobal(value: keyError, symbol: firstError))
+        entryEqualsBody.append(.rethrow(value: keyError))
+        function(12, "entryEquals", [parameter, KIRParameter(symbol: SymbolID(rawValue: 105), type: type)],
+                 entryEqualsBody)
+        for (id, name, firstThrows, getterThrows) in [
+            (Int32(13), "entryKeyRenderFails", true, false),
+            (Int32(14), "entryGetterFails", false, true),
+            (Int32(15), "entryValueRenderFails", false, false),
+        ] {
+            var entryBody: [KIRInstruction] = [.storeGlobal(value: int(getterThrows ? 0 : 5), symbol: stage)]
+            for global in counts + [firstError, lastError] {
+                entryBody.append(.storeGlobal(value: int(0), symbol: global))
+            }
+            let element = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Element"))],
+                               &entryBody)
+            let key = firstThrows ? element : int(7)
+            let blocker = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Key"))],
+                               &entryBody)
+            let count = int(getterThrows ? 2 : 1)
+            let keys = call("kk_array_new", [count], &entryBody)
+            let values = call("kk_array_new", [count], &entryBody)
+            if getterThrows {
+                _ = call("kk_array_set", [keys, int(0), blocker], &entryBody)
+                _ = call("kk_array_set", [values, int(0), int(11)], &entryBody)
+            }
+            let index = int(getterThrows ? 1 : 0)
+            _ = call("kk_array_set", [keys, index, key], &entryBody)
+            _ = call("kk_array_set", [values, index, element], &entryBody)
+            let map = call("__kk_hash_map_of", [keys, values, count], &entryBody)
+            let entry = call("__kk_wasm_map_entry", [map, key], &entryBody)
+            _ = call("kk_object_register_any_to_string",
+                     [element, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &entryBody)
+            if getterThrows {
+                _ = call("kk_object_register_equals_override",
+                         [blocker, arena.appendExpr(.symbolRef(SymbolID(rawValue: 12)))], &entryBody)
+            }
+            let error = arena.appendExpr(.unit)
+            let rendered = call("__kk_wasm_entry_to_string", [entry], &entryBody, thrown: error)
+            entryBody.append(.storeGlobal(value: error, symbol: lastError))
+            entryBody.append(.returnValue(rendered))
+            function(id, name, [], entryBody)
+        }
+
         let stageParam = SymbolID(rawValue: 101)
         let stageExpr = arena.appendExpr(.symbolRef(stageParam))
         let limitParam = SymbolID(rawValue: 102)
@@ -157,6 +260,29 @@ extension WasmCodegenTests {
         body.append(.label(50))
         body.append(.constValue(result: transform, value: .intLiteral(0)))
         body.append(.label(51))
+        // Exercise the erased Triple renderer with a registered element override.
+        for position in 0...3 {
+            var tupleBody: [KIRInstruction] = []
+            for global in counts + [firstError, lastError] {
+                tupleBody.append(.storeGlobal(value: int(0), symbol: global))
+            }
+            tupleBody.append(.storeGlobal(value: int(position == 3 ? 0 : 5), symbol: stage))
+            let element = call("kk_object_new",
+                               [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.TripleElement"))],
+                               &tupleBody)
+            _ = call("kk_object_register_any_to_string",
+                     [element, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &tupleBody)
+            let fields = (0..<3).map { index in
+                index >= position || position == 3 ? element : int(Int64(index + 1))
+            }
+            let tuple = call("__kk_triple_new", fields, &tupleBody)
+            let error = arena.appendExpr(.unit)
+            let rendered = call("__kk_any_to_string_throwing", [tuple, int(1)],
+                                &tupleBody, thrown: error)
+            tupleBody.append(.storeGlobal(value: error, symbol: lastError))
+            tupleBody.append(.returnValue(rendered))
+            function(Int32(24 + position), "tripleRender\(position)", [], tupleBody)
+        }
         let params = [stageParam, limitParam, sizeParam].map { KIRParameter(symbol: $0, type: type) }
         let arguments = [source, str(","), str("["), str("]"), limit, str("..."), transform]
         var maskedBody = body
@@ -227,6 +353,43 @@ extension WasmCodegenTests {
                 .loadGlobal(result: value, symbol: global), .returnValue(value),
             ])
         }
+        var collectionBody: [KIRInstruction] = [
+            .constValue(result: stageExpr, value: .symbolRef(stageParam)),
+            .storeGlobal(value: stageExpr, symbol: stage),
+            .constValue(result: sizeExpr, value: .symbolRef(sizeParam)),
+            .storeGlobal(value: sizeExpr, symbol: size),
+        ]
+        for global in counts + [firstError, lastError] {
+            collectionBody.append(.storeGlobal(value: int(0), symbol: global))
+        }
+        let collection = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Iterable"))],
+                              &collectionBody)
+        let collectionIterator = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Iterator"))],
+                                      &collectionBody)
+        collectionBody.append(.storeGlobal(value: collectionIterator, symbol: iterator))
+        let collectionElement = call("kk_object_new", [int(2), int(WasmRuntimeHelpers.stableNominalTypeID("test.Element"))],
+                                     &collectionBody)
+        _ = call("kk_object_register_any_to_string",
+                 [collectionElement, arena.appendExpr(.symbolRef(SymbolID(rawValue: 5)))], &collectionBody)
+        collectionBody.append(.storeGlobal(value: collectionElement, symbol: renderObject))
+        for (object, name, methods) in [
+            (collection, "kotlin.collections.Iterable", [(Int64(0), Int32(1))]),
+            (collectionIterator, "kotlin.collections.Iterator", [(Int64(0), Int32(2)), (Int64(1), Int32(3))]),
+        ] {
+            _ = call("kk_object_register_itable_iface",
+                     [object, int(WasmRuntimeHelpers.stableNominalTypeID(name)), int(0)], &collectionBody)
+            for (slot, id) in methods {
+                _ = call("kk_object_register_itable_method",
+                         [object, int(0), int(slot), arena.appendExpr(.symbolRef(SymbolID(rawValue: id)))], &collectionBody)
+            }
+        }
+        let collectionThrown = arena.appendExpr(.unit)
+        let collectionResult = call("__kk_wasm_list_to_string", [collection], &collectionBody, thrown: collectionThrown)
+        collectionBody.append(.storeGlobal(value: collectionThrown, symbol: lastError))
+        collectionBody.append(.returnValue(collectionResult))
+        function(11, "collectionRender", [
+            KIRParameter(symbol: stageParam, type: type), KIRParameter(symbol: sizeParam, type: type),
+        ], collectionBody)
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -238,6 +401,18 @@ extension WasmCodegenTests {
         import assert from "node:assert/strict";
         import fs from "node:fs";
         const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        for (const [name, renders, comparisons] of [
+            ["entryKeyRenderFails", 1n, 0n],
+            ["entryGetterFails", 0n, 1n],
+            ["entryValueRenderFails", 1n, 0n],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e[name](), 0n);
+            assert.equal(e.state4(), renders);
+            assert.equal(e.state3(), comparisons);
+            assert.notEqual(e.state5(), 0n);
+            assert.equal(e.state6(), e.state5());
+        }
         const cases = [];
         {
             const e=(await WebAssembly.instantiate(module)).exports;
@@ -259,8 +434,42 @@ extension WasmCodegenTests {
         }
         for (const size of [0, 3])
             for (const limit of [-2, -1, 0, 1, 2, 3, 4]) cases.push([0, limit, size, 0]);
+        for (const [name, expected] of [
+            ["entrySemanticsEqual", 1n], ["entrySemanticsHash", 11n],
+            ["entrySemanticsEqualsThrows", 0n], ["entrySemanticsHashThrows", 0n],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e[name](), expected);
+            if (name.endsWith("Throws")) {
+                assert.equal(e.state3(), 1n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            } else {
+                assert.equal(e.state6(), 0n);
+            }
+        }
         cases.push([6, 2, 3, 0], [0, 0, 3, 8]);
         for (const stage of [1, 2, 3, 4, 5]) cases.push([stage, -1, 3, 0]);
+        for (const stage of [0, 1, 2, 3, 5]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e.collectionRender(BigInt(stage), 3n);
+            const counts = [0, 1, 2, 3, 4].map(i => Number(e["state" + i]()));
+            if (stage === 0) {
+                assert.deepEqual(counts, [1, 4, 3, 0, 0]);
+                const p = Number(result), view = new DataView(e.memory.buffer);
+                const data = Number(view.getBigInt64(p, true));
+                const length = Number(view.getBigInt64(p + 16, true));
+                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)), "[7, 7, 7]");
+                assert.equal(e.state6(), 0n);
+            } else {
+                const expected = {1: [1, 0, 0, 0, 0], 2: [1, 1, 0, 0, 0],
+                                  3: [1, 1, 1, 0, 0], 5: [1, 1, 1, 0, 1]};
+                assert.deepEqual(counts, expected[stage]);
+                assert.equal(result, 0n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            }
+        }
         const failureCounts = {
             1: [1, 0, 0, 0, 0], 2: [1, 1, 0, 0, 0], 3: [1, 1, 1, 0, 0],
             4: [1, 1, 1, 1, 0], 5: [1, 1, 1, 0, 1], 6: [1, 3, 3, 2, 0],
@@ -285,6 +494,24 @@ extension WasmCodegenTests {
             }
         }
         let tested = 0;
+        for (let position = 0; position < 4; ++position) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e["tripleRender" + position]();
+            if (position < 3) {
+                assert.equal(e.state4(), 1n);
+                assert.notEqual(e.state5(), 0n);
+                assert.equal(e.state6(), e.state5());
+            } else {
+                assert.equal(e.state4(), 3n);
+                assert.equal(e.state5(), 0n);
+                assert.equal(e.state6(), 0n);
+                const p = Number(result), view = new DataView(e.memory.buffer);
+                const data = Number(view.getBigInt64(p, true));
+                const length = Number(view.getBigInt64(p + 16, true));
+                assert.equal(new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length)),
+                             "(rendered, rendered, rendered)");
+            }
+        }
         for (const masked of [false, true]) for (const [stage, limit, size, mask] of cases) {
             if (!masked && mask !== 0) continue;
             const instance = await WebAssembly.instantiate(module);

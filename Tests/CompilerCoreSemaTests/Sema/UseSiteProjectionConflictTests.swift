@@ -72,10 +72,6 @@ struct UseSiteProjectionConflictTests {
         #expect(diagnostics.contains { $0.severity == .error } == rejects, "\(diagnostics)")
     }
 
-    // `.timeLimit` requires macOS 13+; the package floor is macOS 12, so the
-    // trait expression must be type-checked under a macOS 13 context. On older
-    // hosts the test is skipped; Linux and macOS 13+ run it normally.
-    @available(macOS 13.0, *)
     @Test(.timeLimit(.minutes(1)))
     func sharedExpandedAliasDagIsBounded() throws {
         let (_, symbols, types, interner) = makeSemaModule()
@@ -210,4 +206,37 @@ extension UseSiteProjectionConflictTests {
             == [[64, 96], [133, 181], [133, 181]])
     }
 
+}
+
+extension UseSiteProjectionConflictTests {
+    @Test
+    func validationKeysPreserveSubstitutionOrderAndProjectionIdentity() {
+        let first = SymbolID(rawValue: 2)
+        let second = SymbolID(rawValue: 7)
+        let type = TypeID(rawValue: 3)
+        var forward: [SymbolID: TypeArg] = [:]
+        forward[first] = .out(type)
+        forward[second] = .star
+        var reverse: [SymbolID: TypeArg] = [:]
+        reverse[second] = .star
+        reverse[first] = .out(type)
+        let key = TypeArgumentValidationKey.substitutionKey(forward)
+        #expect(key == TypeArgumentValidationKey.substitutionKey(reverse))
+        #expect(key.map(\.symbol) == [first, second])
+        #expect(key.map(\.argument) == [.out(type), .star])
+
+        reverse[first] = .in(type)
+        let changed = TypeArgumentValidationKey.substitutionKey(reverse)
+        let uses: Set<TypeArgumentValidationKey.TypeUse> = [
+            .init(type: type, substitutions: key),
+            .init(type: type, substitutions: changed),
+        ]
+        #expect(uses.count == 2)
+        let alias = TypeArgumentValidationKey.AliasUse(symbol: first, arguments: [.star], substitutions: key)
+        let sameAlias = TypeArgumentValidationKey.AliasUse(
+            symbol: first, arguments: [.star], substitutions: TypeArgumentValidationKey.substitutionKey(forward)
+        )
+        let otherAlias = TypeArgumentValidationKey.AliasUse(symbol: first, arguments: [.invariant(type)], substitutions: key)
+        #expect(Set([alias, sameAlias, otherAlias]).count == 2)
+    }
 }

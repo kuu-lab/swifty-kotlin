@@ -4,6 +4,33 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
+private func hasLiveValueClassConstructorCall(
+    in module: KIRModule,
+    ctx: CompilationContext
+) throws -> Bool {
+    let sema = try #require(ctx.sema)
+    var stubToCtor: [SymbolID: SymbolID] = [:]
+    for sym in sema.symbols.allSymbols() where sym.kind == .constructor {
+        stubToCtor[SyntheticSymbolScheme.defaultStubSymbol(for: sym.id)] = sym.id
+    }
+    for function in findAllKIRFunctions(in: module) {
+        for instruction in function.body {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction,
+                  let symbol
+            else { continue }
+            let ctorSymbol = stubToCtor[symbol] ?? symbol
+            guard let sym = sema.symbols.symbol(ctorSymbol),
+                  sym.kind == .constructor,
+                  let parentID = sema.symbols.parentSymbol(for: ctorSymbol),
+                  let parentSym = sema.symbols.symbol(parentID),
+                  parentSym.flags.contains(.valueType)
+            else { continue }
+            return true
+        }
+    }
+    return false
+}
+
 @Suite
 struct ValueClassUnboxingTests {
 
@@ -87,10 +114,7 @@ struct ValueClassUnboxingTests {
 
         let module = try #require(ctx.kir)
 
-        #expect(
-            module.executedLowerings.contains("ValueClassUnboxing"),
-            "ValueClassUnboxing pass should have been recorded"
-        )
+        #expect(module.stage == .abiLowered)
 
         let interner = ctx.interner
         let kk_object_new = LoweringTestRuntime.callee("object_new", interner: interner)
@@ -135,6 +159,69 @@ struct ValueClassUnboxingTests {
             !hasValueClassAlloc,
             "The object allocation for a value class should be eliminated by unboxing"
         )
+        #expect(
+            try !hasLiveValueClassConstructorCall(in: module, ctx: ctx),
+            "field-only constructor (including its default stub) should still be rewritten to a copy"
+        )
+    }
+
+    @Test
+    func registrationScanOnlyRemovesLocalElidableClassIDs() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let arena = KIRArena()
+        let valueName = interner.intern("Meter")
+        let valueSymbol = symbols.define(kind: .class, name: valueName, fqName: [valueName],
+                                         declSite: nil, visibility: .public, flags: [.valueType])
+        symbols.setValueClassUnderlyingType(types.intType, for: valueSymbol)
+        let valueType = types.make(.classType(ClassType(classSymbol: valueSymbol)))
+        let nominal = arena.appendDecl(.nominalType(KIRNominalType(symbol: valueSymbol)))
+        let objectNew = LoweringTestRuntime.callee("object_new", interner: interner)
+        let register = LoweringTestRuntime.callee("type_register_super", interner: interner)
+        func integer(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value), type: types.intType) }
+        let size = integer(2), classID = integer(41)
+        let child = integer(41), parent = integer(99)
+        let allocation = arena.appendTemporary(type: valueType)
+        let registered = arena.appendTemporary(type: types.intType)
+        let location: SourceRange? = makeRange()
+        let elidedBody: [KIRInstruction] = [
+            .constValue(result: size, value: .intLiteral(2)),
+            .constValue(result: classID, value: .intLiteral(41)),
+            .call(callee: objectNew, arguments: [size, classID], result: allocation, canThrow: false),
+            .constValue(result: child, value: .intLiteral(41)),
+            .constValue(result: parent, value: .intLiteral(99)),
+            .call(callee: register, arguments: [child, parent], result: registered, canThrow: false),
+            .returnUnit,
+        ]
+        let retainedChild = integer(41), retainedParent = integer(99)
+        let retainedRegistration = arena.appendTemporary(type: types.intType)
+        let retainedBody: [KIRInstruction] = [
+            .constValue(result: retainedChild, value: .intLiteral(41)),
+            .constValue(result: retainedParent, value: .intLiteral(99)),
+            .call(callee: register, arguments: [retainedChild, retainedParent],
+                  result: retainedRegistration, canThrow: false),
+            .returnUnit,
+        ]
+        func append(_ body: [KIRInstruction], symbol: Int32, name: String) -> KIRDeclID {
+            arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: symbol), name: interner.intern(name), params: [],
+                returnType: types.unitType, body: body, isSuspend: false, isInline: false,
+                instructionLocations: Array(repeating: location, count: body.count)
+            )))
+        }
+        let elided = append(elidedBody, symbol: 700, name: "elided")
+        let retained = append(retainedBody, symbol: 701, name: "retained")
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [nominal, elided, retained])],
+                               arena: arena)
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        try ValueClassUnboxingPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let removed = try #require(arena.decl(elided)?.function)
+        let unchanged = try #require(arena.decl(retained)?.function)
+        #expect(removed.body == Array(repeating: KIRInstruction.nop, count: 6) + [.returnUnit])
+        #expect(unchanged.body == retainedBody)
+        #expect(removed.instructionLocations == Array(repeating: location, count: elidedBody.count))
+        #expect(unchanged.instructionLocations == Array(repeating: location, count: retainedBody.count))
     }
 
     @Test
@@ -253,33 +340,6 @@ struct ValueClassUnboxingTests {
 
 @Suite
 struct ValueClassUnboxingInitSideEffectTests {
-    private func hasLiveValueClassConstructorCall(
-        in module: KIRModule,
-        ctx: CompilationContext
-    ) throws -> Bool {
-        let sema = try #require(ctx.sema)
-        var stubToCtor: [SymbolID: SymbolID] = [:]
-        for sym in sema.symbols.allSymbols() where sym.kind == .constructor {
-            stubToCtor[SyntheticSymbolScheme.defaultStubSymbol(for: sym.id)] = sym.id
-        }
-        for function in findAllKIRFunctions(in: module) {
-            for instruction in function.body {
-                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction,
-                      let symbol
-                else { continue }
-                let ctorSymbol = stubToCtor[symbol] ?? symbol
-                guard let sym = sema.symbols.symbol(ctorSymbol),
-                      sym.kind == .constructor,
-                      let parentID = sema.symbols.parentSymbol(for: ctorSymbol),
-                      let parentSym = sema.symbols.symbol(parentID),
-                      parentSym.flags.contains(.valueType)
-                else { continue }
-                return true
-            }
-        }
-        return false
-    }
-
     @Test
     func testInitBlockConstructorCallSurvivesUnboxing() throws {
         let source = """
@@ -296,32 +356,10 @@ struct ValueClassUnboxingInitSideEffectTests {
         let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
-        #expect(
-            module.executedLowerings.contains("ValueClassUnboxing"),
-            "ValueClassUnboxing pass should have been recorded"
-        )
+        #expect(module.stage == .abiLowered)
         #expect(
             try hasLiveValueClassConstructorCall(in: module, ctx: ctx),
             "constructor with an init block must keep its call so side effects run"
-        )
-    }
-
-    @Test
-    func testTrivialConstructorStillElided() throws {
-        let source = """
-        value class Meter(val amount: Int)
-
-        fun create(): Int {
-            val m = Meter(42)
-            return m.amount
-        }
-        """
-        let ctx = try loweringContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-        #expect(
-            try !hasLiveValueClassConstructorCall(in: module, ctx: ctx),
-            "field-only constructor should still be rewritten to a copy"
         )
     }
 

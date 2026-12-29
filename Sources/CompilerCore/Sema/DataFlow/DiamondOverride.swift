@@ -206,10 +206,10 @@ extension DataFlowSemaPhase {
 
         for directInterfaceID in interfaceSupertypes {
             var visited: Set<SymbolID> = []
-            var queue: [(SymbolID, Int)] = [(directInterfaceID, 0)]
+            var queue: ArraySlice<(SymbolID, Int)> = [(directInterfaceID, 0)]
 
-            while !queue.isEmpty {
-                let (currentInterfaceID, depth) = queue.removeFirst()
+            while let next = queue.popFirst() {
+                let (currentInterfaceID, depth) = next
                 guard visited.insert(currentInterfaceID).inserted else { continue }
                 guard symbols.symbol(currentInterfaceID) != nil else { continue }
 
@@ -379,10 +379,9 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable
     ) -> Set<SymbolID> {
         var visited: Set<SymbolID> = [childInterfaceID]
-        var queue = symbols.directSupertypes(for: childInterfaceID)
+        var queue = ArraySlice(symbols.directSupertypes(for: childInterfaceID))
         var inherited: Set<SymbolID> = []
-        while !queue.isEmpty {
-            let currentInterfaceID = queue.removeFirst()
+        while let currentInterfaceID = queue.popFirst() {
             guard visited.insert(currentInterfaceID).inserted,
                   symbols.symbol(currentInterfaceID)?.kind == .interface
             else {
@@ -476,14 +475,13 @@ extension DataFlowSemaPhase {
     ) -> [DiamondDispatchKey: [SymbolID]] {
         var members: [DiamondDispatchKey: [SymbolID]] = [:]
         var visited: Set<SymbolID> = [symbol]
-        var queue = symbols.directSupertypes(for: symbol)
+        var queue = ArraySlice(symbols.directSupertypes(for: symbol)
             .filter {
                 guard let superSym = symbols.symbol($0) else { return false }
                 return superSym.kind == .class || superSym.kind == .enumClass || superSym.kind == .object
-            }
+            })
 
-        while !queue.isEmpty {
-            let current = queue.removeFirst()
+        while let current = queue.popFirst() {
             guard visited.insert(current).inserted,
                   symbols.symbol(current) != nil
             else {
@@ -519,10 +517,9 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable
     ) -> Set<SymbolID> {
         var visited: Set<SymbolID> = [symbol]
-        var queue = symbols.directSupertypes(for: symbol)
+        var queue = ArraySlice(symbols.directSupertypes(for: symbol))
         var inherited: Set<SymbolID> = []
-        while !queue.isEmpty {
-            let current = queue.removeFirst()
+        while let current = queue.popFirst() {
             guard visited.insert(current).inserted,
                   let info = symbols.symbol(current)
             else {

@@ -157,8 +157,12 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (exponent < 0) {
             throw ArithmeticException("Negative exponent")
         }
-        var result = ONE
-        var factor = this
+        return multiplyPower(ONE, this, exponent)
+    }
+
+    private fun multiplyPower(initial: BigInteger, base: BigInteger, exponent: Int): BigInteger {
+        var result = initial
+        var factor = base
         var remaining = exponent
         while (remaining > 0) {
             if (remaining % 2 != 0) {
@@ -190,10 +194,15 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         val negative = decimalValue[0] == '-'
         val start = if (negative) 1 else 0
         if (n < 0) {
+            // Widen before negating: Int.MIN_VALUE is a valid right-shift distance.
+            val distance = -n.toLong()
+            // A nonzero d-digit decimal magnitude is below 2^(4*d).
+            if (distance >= (decimalValue.length - start).toLong() * 4L) {
+                return if (negative) BigInteger("-1") else ZERO
+            }
             val digits = decimalMagnitudeDigits(decimalValue, start)
             var length = decimalValue.length - start
-            // Widen before negating: Int.MIN_VALUE is a valid right-shift distance.
-            var remaining = -n.toLong()
+            var remaining = distance
             var discarded = false
             while (remaining > 0L && length > 0) {
                 if (digits[0] % 2 != 0) {
@@ -213,16 +222,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
                     length++
                 }
             }
-            if (length == 0) {
-                return ZERO
-            }
-            var result = if (negative) "-" else ""
-            var index = length - 1
-            while (index >= 0) {
-                result += digits[index].toString()
-                index--
-            }
-            return BigInteger(result)
+            return signedInteger(negative, digitsToMagnitude(digits, length))
         }
 
         if (n.toLong() + (decimalValue.length - start).toLong() * 4L > Int.MAX_VALUE.toLong()) {
@@ -237,19 +237,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
                 throw ArithmeticException("BigInteger would overflow supported range")
             }
         }
-        var result = this
-        var factor = valueOf(2L)
-        var remaining = n
-        while (remaining > 0) {
-            if (remaining % 2 != 0) {
-                result = result.multiply(factor)
-            }
-            remaining /= 2
-            if (remaining > 0) {
-                factor = factor.multiply(factor)
-            }
-        }
-        return result
+        return multiplyPower(this, valueOf(2L), n)
     }
 
     public fun shiftRight(n: Int): BigInteger = shiftLeft(-n)
@@ -263,6 +251,12 @@ public class BigInteger : Number(), Comparable<BigInteger> {
     public fun testBit(n: Int): Boolean {
         if (n < 0) {
             throw ArithmeticException("Negative bit address")
+        }
+        val negative = decimalValue[0] == '-'
+        val start = if (negative) 1 else 0
+        // All bits above the nonzero decimal magnitude bound are sign bits.
+        if (n.toLong() >= (decimalValue.length - start).toLong() * 4L) {
+            return negative
         }
         val width = maxOf(bitLength(), n) + 2
         return twosComplementBits(width)[n] == 1
@@ -295,21 +289,19 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         return BigInteger(signedBitsToDecimal(bits))
     }
 
-    public fun bitLength(): Int {
+    private fun significantBits(): IntArray {
         val magnitude = magnitudeOf(decimalValue)
-        if (decimalValue[0] != '-') {
-            return magnitudeToBits(magnitude).size
-        }
-        return magnitudeToBits(subtractMagnitudes(magnitude, "1")).size
-    }
-
-    public fun bitCount(): Int {
-        val magnitude = magnitudeOf(decimalValue)
-        val bits = if (decimalValue[0] != '-') {
+        return if (decimalValue[0] != '-') {
             magnitudeToBits(magnitude)
         } else {
             magnitudeToBits(subtractMagnitudes(magnitude, "1"))
         }
+    }
+
+    public fun bitLength(): Int = significantBits().size
+
+    public fun bitCount(): Int {
+        val bits = significantBits()
         var count = 0
         var index = 0
         while (index < bits.size) {
@@ -326,7 +318,24 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (decimalValue == "0") {
             return -1
         }
-        val bits = magnitudeToBits(magnitudeOf(decimalValue))
+        val magnitude = magnitudeOf(decimalValue)
+        // Keep the full prior conversion for lengths whose bits allocation
+        // bound would overflow Int; ordinary magnitudes need only the low bit.
+        if (magnitude.length <= Int.MAX_VALUE / 4) {
+            if (((magnitude[magnitude.length - 1].code - '0'.code) and 1) != 0) {
+                return 0
+            }
+            val digits = decimalMagnitudeDigits(magnitude, 0)
+            var length = magnitude.length
+            var index = 0
+            while (length > 0) {
+                if ((digits[0] and 1) != 0) return index
+                length = halveDecimalMagnitude(digits, length)
+                index++
+            }
+            return -1
+        }
+        val bits = magnitudeToBits(magnitude)
         var index = 0
         while (index < bits.size) {
             if (bits[index] == 1) {
@@ -601,10 +610,9 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (leftSign == 0) {
             return 0
         }
-        val order = compareMagnitudes(
-            magnitudeOf(decimalValue),
-            magnitudeOf(other.decimalValue)
-        )
+        // Equal nonzero signs imply identical leading sign prefixes.
+        // Length and lexicographic digit order are unchanged by that prefix.
+        val order = compareMagnitudes(decimalValue, other.decimalValue)
         return if (leftSign > 0) order else -order
     }
 
@@ -617,7 +625,10 @@ public class BigInteger : Number(), Comparable<BigInteger> {
     public override fun hashCode(): Int {
         val negative = decimalValue[0] == '-'
         var digitIndex = if (negative) 1 else 0
-        val words = LongArray(decimalValue.length - digitIndex)
+        val digitCount = decimalValue.length - digitIndex
+        // Nine decimal digits fit in one unsigned 32-bit word.
+        val wordCapacity = digitCount / 9 + if (digitCount % 9 == 0) 0 else 1
+        val words = LongArray(wordCapacity)
         var wordCount = 0
         while (digitIndex < decimalValue.length) {
             var carry = (decimalValue[digitIndex].code - '0'.code).toLong()
@@ -955,10 +966,13 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
         var low = 0
         var high = 9
         var digit = 0
+        var selectedProduct = "0"
         while (low <= high) {
             val mid = (low + high) / 2
-            if (compareMagnitudes(multiplyByDigit(divisor, mid), remainder) <= 0) {
+            val product = multiplyByDigit(divisor, mid)
+            if (compareMagnitudes(product, remainder) <= 0) {
                 digit = mid
+                selectedProduct = product
                 low = mid + 1
             } else {
                 high = mid - 1
@@ -966,7 +980,7 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
         }
         quotient[index] = ('0'.code + digit).toChar()
         if (digit != 0) {
-            remainder = subtractMagnitudes(remainder, multiplyByDigit(divisor, digit))
+            remainder = subtractMagnitudes(remainder, selectedProduct)
         }
         index++
     }
@@ -1084,10 +1098,7 @@ private fun signMagnitudeToDecimal(signum: Int, magnitude: ByteArray): String {
     return if (signum < 0) "-" + result else result
 }
 
-private fun randomMagnitudeDecimal(numBits: Int, random: Random): String {
-    if (numBits < 0) {
-        throw IllegalArgumentException("numBits must be non-negative")
-    }
+private fun randomBits(numBits: Int, random: Random): IntArray {
     val bits = IntArray(numBits)
     var produced = 0
     while (produced < numBits) {
@@ -1100,7 +1111,14 @@ private fun randomMagnitudeDecimal(numBits: Int, random: Random): String {
         }
         produced += count
     }
-    return bitsToMagnitude(bits)
+    return bits
+}
+
+private fun randomMagnitudeDecimal(numBits: Int, random: Random): String {
+    if (numBits < 0) {
+        throw IllegalArgumentException("numBits must be non-negative")
+    }
+    return bitsToMagnitude(randomBits(numBits, random))
 }
 
 private fun randomPrimeDecimal(bitLength: Int, random: Random): String {
@@ -1108,18 +1126,7 @@ private fun randomPrimeDecimal(bitLength: Int, random: Random): String {
         throw ArithmeticException("bitLength < 2")
     }
     while (true) {
-        val bits = IntArray(bitLength)
-        var produced = 0
-        while (produced < bitLength) {
-            val count = minOf(32, bitLength - produced)
-            val chunk = random.delegate.nextBits(count)
-            var index = 0
-            while (index < count) {
-                bits[produced + index] = (chunk ushr index) and 1
-                index++
-            }
-            produced += count
-        }
+        val bits = randomBits(bitLength, random)
         bits[0] = 1
         bits[bitLength - 1] = 1
         val candidate = BigInteger(bitsToMagnitude(bits))

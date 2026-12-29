@@ -74,6 +74,38 @@ struct KlibBinaryEncodingTests {
     }
 
     @Test
+    func expressionCoordinatesUseLastVarintAndKeepZigZagMode() throws {
+        // IrExpression.missing_expression (44), and protobuf varint fields 3/4.
+        // The encoded value is 0x838C_8FB0_B3BC_BF40 from the known vector above.
+        let operation: [UInt8] = [0xE2, 0x02, 0x00]
+        let encoded: [UInt8] = [0xC0, 0xFE, 0xF2, 0x9D, 0x8B, 0xF6, 0xA3, 0xC6, 0x83, 0x01]
+        let global = [UInt8(0x18)] + encoded
+        let local = [UInt8(0x20)] + encoded
+        let expectedGlobal = KlibCoordinates(start: 0x1234_5678, end: Int32(bitPattern: 0xACF1_3568))
+        let expectedLocal = KlibCoordinates(start: 0x091A_2B3C, end: Int32(bitPattern: 0xA3D7_0A2C))
+
+        let valid = try KlibIrDecoding.expression(ProtoFields(operation + global + local))
+        #expect(valid.globalCoordinates == expectedGlobal)
+        #expect(valid.localCoordinates == expectedLocal)
+
+        let lastVarint = try KlibIrDecoding.expression(ProtoFields(
+            operation + [0x1A, 0x00] + global + [0x20, 0x00] + local
+        ))
+        #expect(lastVarint.globalCoordinates == expectedGlobal)
+        #expect(lastVarint.localCoordinates == expectedLocal)
+
+        let wrongWireLast = try KlibIrDecoding.expression(ProtoFields(
+            operation + global + [0x1A, 0x00, 0x22, 0x00]
+        ))
+        #expect(wrongWireLast.globalCoordinates == nil)
+        #expect(wrongWireLast.localCoordinates == nil)
+
+        let missing = try KlibIrDecoding.expression(ProtoFields(operation))
+        #expect(missing.globalCoordinates == nil)
+        #expect(missing.localCoordinates == nil)
+    }
+
+    @Test
     func typeProjectionMatchesKnownVectors() {
         #expect(KlibBinaryEncoding.decodeTypeProjection(0) == .star)
     }
@@ -372,6 +404,35 @@ struct ProtoReaderTests {
         ]
         let proto = try ProtoFields(bytes)
         #expect(try proto.int32List(1) == [3, 270, 5])
+    }
+
+    @Test
+    func signedVarintListsPreserveMixedOrderAndRejectMalformedValues() throws {
+        let negative: [UInt8] = Array(repeating: 0xFF, count: 9) + [0x01]
+        let aboveInt32: [UInt8] = [0x80, 0x80, 0x80, 0x80, 0x08] // 2^31
+        let bytes: [UInt8] = [0x08, 0x03, 0x0A, 0x0F] + negative + aboveInt32
+            + [0x0A, 0x00, 0x08, 0x05]
+        let proto = try ProtoFields(bytes)
+        #expect(try proto.int32List(1) == [3, -1, Int32.min, 5])
+        #expect(try proto.int64List(1) == [3, -1, 2_147_483_648, 5])
+        #expect(try proto.int32List(2).isEmpty)
+        #expect(try proto.int64List(2).isEmpty)
+
+        let wrongWire = try ProtoFields(bytes + [0x0D, 0, 0, 0, 0])
+        #expect(throws: KlibFormatError.corruptProto("field 1 is not a varint list")) {
+            try wrongWire.int32List(1)
+        }
+        #expect(throws: KlibFormatError.corruptProto("field 1 is not a varint list")) {
+            try wrongWire.int64List(1)
+        }
+
+        let malformed = try ProtoFields(bytes + [0x0A, 0x01, 0x80, 0x0D, 0, 0, 0, 0])
+        #expect(throws: KlibFormatError.corruptProto("truncated varint")) {
+            try malformed.int32List(1)
+        }
+        #expect(throws: KlibFormatError.corruptProto("truncated varint")) {
+            try malformed.int64List(1)
+        }
     }
 
     @Test

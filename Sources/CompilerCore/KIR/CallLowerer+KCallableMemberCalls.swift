@@ -223,52 +223,6 @@ extension CallLowerer {
         )
     }
 
-    private static let kParameterMemberMap: [String: String] = [
-        "index": "__kk_kparameter_get_index",
-        "type": "__kk_kparameter_get_type",
-        "isOptional": "__kk_kparameter_is_optional",
-        "isVararg": "__kk_kparameter_is_vararg",
-        "kind": "__kk_kparameter_get_kind",
-    ]
-
-    func tryLowerKParameterMemberAccess(
-        _ exprID: ExprID,
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        let calleeStr = interner.resolve(calleeName)
-        guard let runtimeFunc = Self.kParameterMemberMap[calleeStr] else { return nil }
-
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        // Ordinary properties on a user class named KParameter are not
-        // reflective parameter metadata. Require the selected declaration
-        // to belong to the Kotlin reflection interface.
-        let parameterOwner = ["kotlin", "reflect", "KParameter"].map(interner.intern)
-        guard let (_, receiverSymbol) = resolveClassTypeSymbol(
-                  sema.types.makeNonNullable(receiverType), sema: sema
-              ),
-              receiverSymbol.fqName == parameterOwner,
-              let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
-              sema.symbols.symbol(propertySymbol)?.fqName == parameterOwner + [calleeName]
-        else { return nil }
-
-        return lowerReflectiveMemberRead(
-            exprID,
-            receiverExpr: receiverExpr,
-            runtimeCallee: runtimeFunc,
-            fallbackType: sema.types.anyType,
-            ast: ast, sema: sema, arena: arena, interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-    }
-
     func tryLowerKFunctionCallInvocation(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -322,10 +276,54 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            argExprs.append(spreadFlags[index] ? argExpr : boxValueForAnySlot(
+            let boxedArg = spreadFlags[index] ? argExpr : boxValueForAnySlot(
                 argExpr, sourceType: sema.bindings.exprTypes[arg.expr] ?? sema.types.anyType, types: sema.types,
                 symbols: sema.symbols, interner: interner, arena: arena, requireNonNull: true, sema: sema, into: &instructions
-            ))
+            )
+            // Boxing can leave an ordinary object handle in the original
+            // local slot. Packing follows all evaluations, so save that handle
+            // before a later argument can reassign the local.
+            if calleeStr == "call",
+               index + 1 < args.count,
+               !sema.symbols.isRecordingOverloadReads,
+               boxedArg == argExpr,
+               args.allSatisfy({ $0.label == nil && !$0.isSpread }),
+               spreadFlags.allSatisfy({ !$0 }),
+               case let .functionType(function) = sema.types.kind(of: receiverType),
+               function.isCallableReference,
+               function.nullability == .nonNull,
+               !function.isSuspend,
+               function.contextReceivers.isEmpty,
+               let callBinding,
+               callBinding.chosenCallee == selected,
+               callBinding.parameterMapping[index] == 0,
+               callBinding.contextParameterArgumentMapping.isEmpty,
+               callBinding.contextParameterReceiverSymbols.isEmpty,
+               callBinding.boundContextParameterTypes.isEmpty,
+               callBinding.dispatchReceiverSymbol == nil,
+               sema.symbols.functionSignature(for: selected)?.valueParameterIsVararg == [true],
+               needsEvaluationOrderFreeze(arg.expr, ast: ast, sema: sema),
+               anyExpressionMayMutateState(args.dropFirst(index + 1).lazy.map(\.expr), ast: ast),
+               let localSymbol = sema.bindings.identifierSymbol(for: arg.expr),
+               driver.ctx.localValue(for: localSymbol) == argExpr,
+               let argumentType = sema.bindings.exprTypes[arg.expr],
+               driver.ctx.localDeclaredType(for: localSymbol) == argumentType,
+               arena.exprType(argExpr) == argumentType,
+               case let .classType(nominal) = sema.types.kind(of: argumentType),
+               nominal.nullability == .nonNull,
+               nominal.args.isEmpty,
+               let declaration = sema.symbols.symbol(nominal.classSymbol),
+               declaration.kind == .class,
+               !declaration.flags.contains(.valueType),
+               driver.ctx.callableValueInfo(for: argExpr) == nil,
+               arena.callableValueInfo(for: argExpr) == nil,
+               arena.platformNullAssertMessages[argExpr] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(argExpr)
+            {
+                argExprs.append(freezeEvaluationOrderOperand(argExpr, arena: arena, instructions: &instructions))
+            } else {
+                argExprs.append(boxedArg)
+            }
         }
 
         let list = driver.callSupportLowerer.packVarargArguments(

@@ -45,16 +45,8 @@ public fun Source.readByteString(): ByteString {
 
 /** Consumes exactly [byteCount] bytes, throwing [EOFException] if there are not enough. */
 @OptIn(UnsafeByteStringApi::class, InternalIoApi::class)
-public fun Source.readByteString(byteCount: Int): ByteString {
-    checkByteCount(byteCount.toLong())
-    require(byteCount.toLong())
-    val data = ByteArray(byteCount)
-    var offset = 0
-    while (offset < byteCount) {
-        offset += buffer.readAtMostTo(data, offset, byteCount)
-    }
-    return UnsafeByteStringOperations.wrapUnsafe(data)
-}
+public fun Source.readByteString(byteCount: Int): ByteString =
+    UnsafeByteStringOperations.wrapUnsafe(readByteArray(byteCount))
 
 /** Searches without consuming bytes, fetching more data into the buffer as needed. */
 @OptIn(InternalIoApi::class, UnsafeByteStringApi::class)

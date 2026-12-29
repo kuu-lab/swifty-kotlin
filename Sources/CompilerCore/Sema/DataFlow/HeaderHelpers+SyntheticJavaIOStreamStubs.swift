@@ -87,19 +87,23 @@ extension DataFlowSemaPhase {
         }
         let javaIOPkgSymbol = symbols.lookup(fqName: javaIOPkg)
 
-        let fileSymbol = ensureClassSymbol(
-            named: "File",
-            in: javaIOPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        if let javaIOPkgSymbol {
-            symbols.setParentSymbol(javaIOPkgSymbol, for: fileSymbol)
+        func declareClass(
+            named name: String, in packageFQName: [InternedString], parent: SymbolID?
+        ) -> (SymbolID, TypeID) {
+            let symbol = ensureClassSymbol(
+                named: name, in: packageFQName, symbols: symbols, interner: interner
+            )
+            if let parent {
+                symbols.setParentSymbol(parent, for: symbol)
+            }
+            let type = nominalType(symbol, types: types)
+            symbols.setPropertyType(type, for: symbol)
+            return (symbol, type)
         }
-        let fileType = types.make(.classType(ClassType(
-            classSymbol: fileSymbol, args: [], nullability: .nonNull
-        )))
-        symbols.setPropertyType(fileType, for: fileSymbol)
+
+        let (fileSymbol, fileType) = declareClass(
+            named: "File", in: javaIOPkg, parent: javaIOPkgSymbol
+        )
         let hasSourceBackedFileContract = symbols.symbol(fileSymbol).map { symbol in
             symbol.declSite != nil || !symbol.flags.contains(.synthetic)
         } ?? false
@@ -191,99 +195,51 @@ extension DataFlowSemaPhase {
                 ]
             ),
         ]
-        registerSyntheticTopLevelFunction(
+        func registerTempOverloads(
+            named name: String, annotations: [MetadataAnnotationRecord], links: [String]
+        ) {
+            for (arity, link) in links.enumerated() {
+                var parameters: [(name: String, type: TypeID)] = []
+                if arity >= 1 {
+                    parameters.append((name: "prefix", type: types.stringType))
+                }
+                if arity >= 2 {
+                    parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
+                }
+                if arity >= 3 {
+                    parameters.append((name: "directory", type: types.makeNullable(fileType)))
+                }
+                registerSyntheticTopLevelFunction(
+                    named: name,
+                    packageFQName: createTempKotlinIOPkg,
+                    parameters: parameters,
+                    returnType: fileType,
+                    externalLinkName: link,
+                    annotations: annotations,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
+        registerTempOverloads(
             named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir_default",
             annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
+            links: [
+                "__kk_io_createTempDir_default",
+                "__kk_io_createTempDir_prefix",
+                "__kk_io_createTempDir_prefix_suffix",
+                "__kk_io_createTempDir",
+            ]
         )
-        registerSyntheticTopLevelFunction(
-            named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [(name: "prefix", type: types.stringType)],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir_prefix",
-            annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir_prefix_suffix",
-            annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempDir",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-                (name: "directory", type: types.makeNullable(fileType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempDir",
-            annotations: deprecatedCreateTempDirAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
+        registerTempOverloads(
             named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile_default",
             annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [(name: "prefix", type: types.stringType)],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile_prefix",
-            annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile_prefix_suffix",
-            annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticTopLevelFunction(
-            named: "createTempFile",
-            packageFQName: createTempKotlinIOPkg,
-            parameters: [
-                (name: "prefix", type: types.stringType),
-                (name: "suffix", type: types.makeNullable(types.stringType)),
-                (name: "directory", type: types.makeNullable(fileType)),
-            ],
-            returnType: fileType,
-            externalLinkName: "__kk_io_createTempFile",
-            annotations: deprecatedCreateTempFileAnnotations,
-            symbols: symbols,
-            interner: interner
+            links: [
+                "__kk_io_createTempFile_default",
+                "__kk_io_createTempFile_prefix",
+                "__kk_io_createTempFile_prefix_suffix",
+                "__kk_io_createTempFile",
+            ]
         )
 
         let nullableStringType = types.makeNullable(types.stringType)
@@ -548,19 +504,9 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         let javaLangPkgSymbol = symbols.lookup(fqName: javaLangPkg)
-        let classLoaderSymbol = ensureClassSymbol(
-            named: "ClassLoader",
-            in: javaLangPkg,
-            symbols: symbols,
-            interner: interner
+        let (classLoaderSymbol, classLoaderType) = declareClass(
+            named: "ClassLoader", in: javaLangPkg, parent: javaLangPkgSymbol
         )
-        if let javaLangPkgSymbol {
-            symbols.setParentSymbol(javaLangPkgSymbol, for: classLoaderSymbol)
-        }
-        let classLoaderType = types.make(.classType(ClassType(
-            classSymbol: classLoaderSymbol, args: [], nullability: .nonNull
-        )))
-        symbols.setPropertyType(classLoaderType, for: classLoaderSymbol)
         let inputStreamSymbol = ensureClassSymbol(
             named: "InputStream",
             in: javaIOPkg,
@@ -774,19 +720,9 @@ extension DataFlowSemaPhase {
             symbols.insertFlags(.openType, for: member)
         }
 
-        let bufferedInputStreamSymbol = ensureClassSymbol(
-            named: "BufferedInputStream",
-            in: javaIOPkg,
-            symbols: symbols,
-            interner: interner
+        let (bufferedInputStreamSymbol, bufferedInputStreamType) = declareClass(
+            named: "BufferedInputStream", in: javaIOPkg, parent: javaIOPkgSymbol
         )
-        if let javaIOPkgSymbol {
-            symbols.setParentSymbol(javaIOPkgSymbol, for: bufferedInputStreamSymbol)
-        }
-        let bufferedInputStreamType = types.make(.classType(ClassType(
-            classSymbol: bufferedInputStreamSymbol, args: [], nullability: .nonNull
-        )))
-        symbols.setPropertyType(bufferedInputStreamType, for: bufferedInputStreamSymbol)
 
         symbols.setDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
         types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
@@ -811,7 +747,6 @@ extension DataFlowSemaPhase {
             returnType: types.longType,
             externalLinkName: "__kk_input_stream_copyTo",
             valueParameterHasDefaultValues: [false, true],
-            valueParameterIsVararg: [false, false],
             symbols: symbols,
             interner: interner
         )
@@ -881,50 +816,15 @@ extension DataFlowSemaPhase {
             )
         }
 
-        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("resourceExists"), arity: 1) {
-            registerTopLevelResourceFunction(
-                packageFQName: kotlinIOPkg,
-                name: "resourceExists",
-                parameters: [("name", types.stringType)],
-                returnType: types.booleanType,
-                externalLinkName: "__kk_resource_exists",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-        if !bundledIndex.contains(owner: kotlinIOPkg, name: interner.intern("readResourceAsText"), arity: 1) {
-            registerTopLevelResourceFunction(
-                packageFQName: kotlinIOPkg,
-                name: "readResourceAsText",
-                parameters: [("name", types.stringType)],
-                returnType: types.stringType,
-                externalLinkName: "__kk_readResourceAsText",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
         let kotlinTextPkgFQName = ensurePackage(
             path: ["kotlin", "text"],
             symbols: symbols,
             interner: interner
         )
         let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
-        let outputStreamCharsetSymbol = ensureClassSymbol(
-            named: "Charset",
-            in: kotlinTextPkgFQName,
-            symbols: symbols,
-            interner: interner
+        let (_, outputStreamCharsetType) = declareClass(
+            named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
         )
-        if let kotlinTextPkgSymbol {
-            symbols.setParentSymbol(kotlinTextPkgSymbol, for: outputStreamCharsetSymbol)
-        }
-        let outputStreamCharsetType = types.make(.classType(ClassType(
-            classSymbol: outputStreamCharsetSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(outputStreamCharsetType, for: outputStreamCharsetSymbol)
 
         registerKotlinIOExtensionFunction(
             named: "bufferedWriter",
@@ -934,7 +834,6 @@ extension DataFlowSemaPhase {
             returnType: bufferedWriterType,
             externalLinkName: "__kk_output_stream_bufferedWriter",
             valueParameterHasDefaultValues: [true],
-            valueParameterIsVararg: [false],
             symbols: symbols,
             interner: interner
         )
@@ -961,7 +860,6 @@ extension DataFlowSemaPhase {
             returnType: types.longType,
             externalLinkName: "__kk_reader_copyTo",
             valueParameterHasDefaultValues: [false, false],
-            valueParameterIsVararg: [false, false],
             symbols: symbols,
             interner: interner
         )
@@ -1099,7 +997,6 @@ extension DataFlowSemaPhase {
         returnType: TypeID,
         externalLinkName: String,
         valueParameterHasDefaultValues: [Bool]? = nil,
-        valueParameterIsVararg: [Bool]? = nil,
         symbols: SymbolTable,
         interner: StringInterner
     ) {
@@ -1116,8 +1013,7 @@ extension DataFlowSemaPhase {
         let parameterTypes = parameters.map(\.type)
         let defaults = valueParameterHasDefaultValues
             ?? Array(repeating: false, count: parameters.count)
-        let varargs = valueParameterIsVararg
-            ?? Array(repeating: false, count: parameters.count)
+        let varargs = Array(repeating: false, count: parameters.count)
 
         if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
             registerKotlinIOExtensionFunction(
@@ -1128,7 +1024,6 @@ extension DataFlowSemaPhase {
                 returnType: returnType,
                 externalLinkName: externalLinkName,
                 valueParameterHasDefaultValues: valueParameterHasDefaultValues,
-                valueParameterIsVararg: valueParameterIsVararg,
                 symbols: symbols,
                 interner: interner
             )
@@ -1357,24 +1252,10 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
         let closeableName = interner.intern("Closeable")
-        let closeableFQName = javaIOPkg + [closeableName]
-        if let existing = symbols.lookupAll(fqName: closeableFQName).first(where: {
-            symbols.symbol($0)?.kind == .interface
-        }) {
-            return existing
-        }
-        let symbol = symbols.define(
-            kind: .interface,
-            name: closeableName,
-            fqName: closeableFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+        return ensureJavaInterfaceAnchor(
+            fqName: javaIOPkg + [closeableName], packageFQName: javaIOPkg,
+            defineName: { closeableName }, symbols: symbols
         )
-        if let packageSymbol = symbols.lookup(fqName: javaIOPkg) {
-            symbols.setParentSymbol(packageSymbol, for: symbol)
-        }
-        return symbol
     }
 
     func ensureJavaLangAutoCloseableCompatibilityAnchor(
@@ -1387,20 +1268,32 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         let closeableFQName = javaLangPkg + [interner.intern("AutoCloseable")]
-        if let existing = symbols.lookupAll(fqName: closeableFQName).first(where: {
+        return ensureJavaInterfaceAnchor(
+            fqName: closeableFQName, packageFQName: javaLangPkg,
+            defineName: { interner.intern("AutoCloseable") }, symbols: symbols
+        )
+    }
+
+    private func ensureJavaInterfaceAnchor(
+        fqName: [InternedString],
+        packageFQName: [InternedString],
+        defineName: () -> InternedString,
+        symbols: SymbolTable
+    ) -> SymbolID {
+        if let existing = symbols.lookupAll(fqName: fqName).first(where: {
             symbols.symbol($0)?.kind == .interface
         }) {
             return existing
         }
         let symbol = symbols.define(
             kind: .interface,
-            name: interner.intern("AutoCloseable"),
-            fqName: closeableFQName,
+            name: defineName(),
+            fqName: fqName,
             declSite: nil,
             visibility: .public,
             flags: [.synthetic]
         )
-        if let packageSymbol = symbols.lookup(fqName: javaLangPkg) {
+        if let packageSymbol = symbols.lookup(fqName: packageFQName) {
             symbols.setParentSymbol(packageSymbol, for: symbol)
         }
         return symbol

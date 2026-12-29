@@ -65,6 +65,11 @@ extension BuildASTPhase {
                     tokens: tokens, interner: interner, astArena: astArena, diagnostics: self.diagnostics
                 ).parse()
             },
+            diagnostics: self.diagnostics
+        )
+        return LocalStatementCore.parseLocalDeclaration(
+            from: statementTokens[...],
+            context: context,
             parseTypeReference: { typeTokens in
                 self.parseTypeRef(from: typeTokens, interner: interner, astArena: astArena)
             },
@@ -74,11 +79,6 @@ extension BuildASTPhase {
                 }
                 return self.internedIdentifier(from: token, interner: interner)
             },
-            diagnostics: self.diagnostics
-        )
-        return LocalStatementCore.parseLocalDeclaration(
-            from: statementTokens,
-            context: context,
             options: .declaration
         )
     }
@@ -96,12 +96,10 @@ extension BuildASTPhase {
                     tokens: tokens, interner: interner, astArena: astArena, diagnostics: self.diagnostics
                 ).parse()
             },
-            parseTypeReference: { _ in nil },
-            resolveDeclarationName: { _, _ in nil },
             diagnostics: self.diagnostics
         )
         return LocalStatementCore.parseLocalAssignment(
-            from: statementTokens,
+            from: statementTokens[...],
             context: context,
             options: .blockExpression
         )

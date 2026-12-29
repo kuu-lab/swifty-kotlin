@@ -325,12 +325,136 @@ private fun caseFirstNotNullOfDeclaredTransforms() {
     var calls = 0
     println(values.firstNotNullOf(transform = { item -> calls++; if (item == 2) "two" else null }))
     println(calls)
+    fun exitIterable(source: Iterable<String?>): Int {
+        source.firstNotNullOf<String?, String> { if (it == "stop") return 41; if (it == "hit") it else null }
+        return -1
+    }
+    fun exitSequence(source: Sequence<String?>): Int {
+        source.firstNotNullOf<String?, String> { if (it == "stop") return 42; if (it == "hit") it else null }
+        return -1
+    }
+    fun exitArray(source: Array<String?>): Int {
+        source.firstNotNullOf<String?, String> { if (it == "stop") return 43; if (it == "hit") it else null }
+        return -1
+    }
+    val exitItems = listOf<String?>(null, "stop", "hit")
+    val exitProbe = SharedNullableEndsIterable(exitItems)
+    println(exitIterable(exitProbe))
+    println(exitProbe.trace.toString())
+    val sequenceExitProbe = SharedNullableEndsIterable(exitItems)
+    val sequenceExit: Sequence<String?> = object : Sequence<String?> {
+        override fun iterator(): Iterator<String?> = sequenceExitProbe.iterator()
+    }
+    println(exitSequence(sequenceExit))
+    println(sequenceExitProbe.trace.toString())
+    println(exitArray(arrayOf(null, "stop", "hit")))
+    for (mode in listOf("empty", "hit", "miss", "throw")) {
+        val items: List<String?> = when (mode) {
+            "empty" -> emptyList()
+            "hit" -> listOf(null, "hit", "late")
+            else -> listOf(null, "late")
+        }
+        for (sequenceMode in listOf(false, true)) {
+            val probe = SharedNullableEndsIterable(items)
+            val sequence: Sequence<String?> = object : Sequence<String?> {
+                override fun iterator(): Iterator<String?> = probe.iterator()
+            }
+            val transform: (String?) -> String? = {
+                if (it == "late" && mode == "throw") throw IllegalStateException("transform")
+                if (it == "hit") it else null
+            }
+            try {
+                println(if (sequenceMode) sequence.firstNotNullOf(transform) else probe.firstNotNullOf(transform))
+            } catch (e: NoSuchElementException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.trace.toString())
+        }
+    }
+    val changing = arrayOf<String?>(null, "before", "late")
+    println(changing.firstNotNullOf { element ->
+        if (element == null) changing[1] = "hit"
+        if (element == "hit") element else null
+    })
     println(values.firstNotNullOfOrNull(transform = { item -> if (item > 3) "late" else null }))
     println(arrayOf(1, 2, 3).firstNotNullOfOrNull(transform = { if (it == 2) "array" else null }))
     println(mapOf(1 to "one", 2 to "two").firstNotNullOfOrNull(
         transform = { entry -> if (entry.key == 2) entry.value else null }
     ))
     println(sequenceOf(1, 2, 3).firstNotNullOf(transform = { if (it == 2) "sequence" else null }))
+
+    for (count in listOf(0, 1, 3)) {
+        for (mode in 0..2) {
+            for (fail in listOf("", "H2", "N2", "T2", "miss")) {
+                val backing = linkedMapOf<Int, String?>()
+                for (key in 1..count) backing[key] = if (key == 1) null else "value$key"
+                val trace = mutableListOf<String>()
+                val source: Map<Int, String?> = object : Map<Int, String?> by backing {
+                    override val entries: Set<Map.Entry<Int, String?>>
+                        get() {
+                            trace.add("E")
+                            return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                                override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                    trace.add("I")
+                                    val iterator = backing.entries.iterator()
+                                    var probes = 0
+                                    var nexts = 0
+                                    return object : Iterator<Map.Entry<Int, String?>> {
+                                        override fun hasNext(): Boolean {
+                                            probes++
+                                            val event = "H$probes"
+                                            trace.add(event)
+                                            if (event == fail) error(event)
+                                            return iterator.hasNext()
+                                        }
+                                        override fun next(): Map.Entry<Int, String?> {
+                                            nexts++
+                                            val event = "N$nexts"
+                                            trace.add(event)
+                                            if (event == fail) error(event)
+                                            return iterator.next()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                }
+                val transform: (Map.Entry<Int, String?>) -> String? = { entry ->
+                    val event = "T${entry.key}"
+                    trace.add(event)
+                    if (event == fail) error(event)
+                    if (fail == "miss") null else entry.value
+                }
+                try {
+                    when (mode) {
+                        0 -> println(source.firstNotNullOf(transform))
+                        1 -> println(source.firstNotNullOfOrNull(transform))
+                        else -> println(source.mapNotNull(transform))
+                    }
+                } catch (e: NoSuchElementException) { println(e.message) }
+                catch (e: IllegalStateException) { println(e.message) }
+                println(trace)
+            }
+        }
+    }
+    fun mapFirstNonlocal(): String {
+        mapOf<Int, String?>(1 to null, 2 to "later").firstNotNullOf {
+            if (it.value == null) return "map-first-nonlocal"
+            it.value
+        }
+        return "missed"
+    }
+    fun mapAllNonlocal(): String {
+        linkedMapOf<Int, String?>(1 to "accepted", 2 to null, 3 to "tail").mapNotNull {
+            if (it.value == null) return "map-map-nonlocal"
+            it.value
+        }
+        return "missed"
+    }
+    println(mapFirstNonlocal())
+    println(mapAllNonlocal())
 }
 
 private class ObservedQuantifierList<T>(
@@ -1064,6 +1188,29 @@ private fun caseCodegenListToMapKeepsLastValueForDuplicateKeys() {
     println(map[1])
     println(map[2])
     println(map.containsKey(3))
+    for (failSize in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val backing = emptyList<Pair<Long?, String?>>()
+        val source: List<Pair<Long?, String?>> = object : List<Pair<Long?, String?>> by backing {
+            override val size: Int get() {
+                trace.add("size")
+                if (failSize) error("size")
+                return 0
+            }
+            override fun iterator(): Iterator<Pair<Long?, String?>> {
+                trace.add("iterator")
+                error("iterator")
+            }
+        }
+        try {
+            val result = source.toMap()
+            println("${result.isEmpty()}:${result === emptyMap<Long?, String?>()}")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(trace)
+    }
+    println(listOf(null to "first", Long.MIN_VALUE to null, null to "last").toMap())
 }
 
 private class SharedOrEmptyTrace : AbstractCollection<String?>() {
@@ -3440,6 +3587,30 @@ private fun case_list_ksp429_surface() {
     val values = listOf(1, 2, 3)
     println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
     println(values.toSet())
+    for (count in listOf(0, 1)) {
+        for (initial in listOf<Long?>(null, Long.MIN_VALUE)) {
+            for (failure in listOf("", "size", "get", "iterator")) {
+                val trace = mutableListOf<String>()
+                val backing = mutableListOf<Long?>()
+                if (count == 1) backing.add(initial)
+                val source: List<Long?> = object : List<Long?> by backing {
+                    override val size: Int get() { trace.add("size"); if (failure == "size") error(failure); return backing.size }
+                    override fun get(index: Int): Long? { trace.add("get:$index"); if (failure == "get") error(failure); return backing[index] }
+                    override fun iterator(): Iterator<Long?> { trace.add("iterator"); if (failure == "iterator") error(failure); return backing.iterator() }
+                }
+                try {
+                    val copied = source.toSet()
+                    backing.clear()
+                    backing.add(7L)
+                    println("${copied.size}:${copied.firstOrNull()}")
+                } catch (e: IllegalStateException) { println(e.message) }
+                println(trace)
+            }
+        }
+    }
+    val listSetMarker = Any()
+    println(listOf(listSetMarker).toSet().first() === listSetMarker)
+    println(listOf<Long?>(null, Long.MIN_VALUE, null, 7L).toSet())
     println(values.toHashSet())
     println(values.toMutableList())
     println(values.toMutableSet())
@@ -3742,6 +3913,84 @@ private fun caseListMinIntAndEmpty() {
     } catch (e: NoSuchElementException) {
         println("empty")
     }
+}
+
+private fun caseIterableReversedSmallCollectionDispatch() {
+    for (listReceiver in listOf(false, true)) {
+        for (firstSize in listOf(-2, -1, 0, 1)) {
+            for (secondSize in listOf(-2, 0, 1)) {
+                for (emptyBacking in listOf(false, true)) {
+                    val trace = mutableListOf<String>()
+                    val backing = if (emptyBacking) emptyList<String?>() else listOf(null, "later")
+                    var reads = 0
+                    fun sizeProbe(): Int {
+                        trace.add("size")
+                        val reported = if (reads++ == 0) firstSize else secondSize
+                        if (reported == -2) error("size failed")
+                        return reported
+                    }
+                    fun observedIterator(): Iterator<String?> {
+                        trace.add("iterator")
+                        val cursor = backing.iterator()
+                        return object : Iterator<String?> {
+                            override fun hasNext(): Boolean {
+                                trace.add("hasNext")
+                                return cursor.hasNext()
+                            }
+                            override fun next(): String? {
+                                trace.add("next")
+                                return cursor.next()
+                            }
+                        }
+                    }
+                    val source: Iterable<String?> = if (listReceiver) {
+                        object : List<String?> by backing {
+                            override val size: Int get() = sizeProbe()
+                            override fun get(index: Int): String? {
+                                trace.add("get:$index")
+                                return backing[index]
+                            }
+                            override fun iterator(): Iterator<String?> = observedIterator()
+                        }
+                    } else {
+                        object : Collection<String?> by backing {
+                            override val size: Int get() = sizeProbe()
+                            override fun iterator(): Iterator<String?> = observedIterator()
+                        }
+                    }
+                    try {
+                        val result = source.reversed()
+                        println(result)
+                        if (result.isEmpty()) println(result === emptyList<String?>())
+                        if (result.size == 1) {
+                            try {
+                                (result as MutableList<String?>).removeAt(0)
+                                println("removed")
+                            } catch (_: UnsupportedOperationException) {
+                                println("read-only")
+                            } catch (_: ClassCastException) {
+                                println("not mutable")
+                            }
+                        }
+                    } catch (failure: IllegalStateException) {
+                        println(failure.message)
+                    } catch (_: IndexOutOfBoundsException) {
+                        println("index bounds")
+                    } catch (_: NoSuchElementException) {
+                        println("iterator exhausted")
+                    }
+                    println(trace)
+                }
+            }
+        }
+    }
+    var used = false
+    val source: Iterable<String?> = Iterable {
+        if (used) error("second iterator")
+        used = true
+        listOf("a", null, "b").iterator()
+    }
+    println(source.reversed())
 }
 
 private fun caseListTransformsPrefixSuffixAndExceptions() {
@@ -5307,6 +5556,37 @@ private fun caseCollectionZipWithNextOverloads() {
     println(values.zipWithNext())
     println(values.zipWithNext { left, right -> right - left })
     println(listOf(1).zipWithNext())
+    for (count in 0..3) {
+        for (failure in listOf("", "has:1", "next:1")) {
+            val trace = mutableListOf<String>()
+            val backing = listOf<Long?>(null, Long.MIN_VALUE, 7L)
+            val source = object : Iterable<Long?> {
+                override fun iterator(): Iterator<Long?> {
+                    trace.add("iterator")
+                    return object : Iterator<Long?> {
+                        var index = 0
+                        override fun hasNext(): Boolean {
+                            val event = "has:$index"
+                            trace.add(event)
+                            if (failure == event) error(event)
+                            return index < count
+                        }
+                        override fun next(): Long? {
+                            val event = "next:$index"
+                            trace.add(event)
+                            if (failure == event) error(event)
+                            return backing[index++]
+                        }
+                    }
+                }
+            }
+            try {
+                val pairs: List<Pair<Long?, Long?>> = source.zipWithNext()
+                println(pairs)
+            } catch (e: IllegalStateException) { println(e.message) }
+            println(trace)
+        }
+    }
 }
 
 private fun caseCollectionZipWithNextRangeReceiver() {
@@ -5451,6 +5731,15 @@ private fun case_stdlib_kotlin_collections_ArrayDeque_ArrayDeque_n() {
     println(smallResult === smallDestination)
     println(smallResult.size)
     println(smallResult[0])
+    val exactDestination = arrayOfNulls<Int?>(deque.size)
+    println(deque.toArray(exactDestination) === exactDestination)
+    println(exactDestination.toList())
+    val emptyDeque = ArrayDeque<Int?>()
+    val oversizedEmptyDestination = arrayOf<Int?>(7, 8)
+    println(emptyDeque.toArray(oversizedEmptyDestination) === oversizedEmptyDestination)
+    println(oversizedEmptyDestination.toList())
+    val zeroDestination = arrayOfNulls<Int?>(0)
+    println(emptyDeque.toArray(zeroDestination) === zeroDestination)
 
     try {
         deque.add(-1, 0)
@@ -5490,6 +5779,20 @@ private fun case_stdlib_kotlin_collections_ArrayDeque_ArrayDeque_n() {
     println(nullable.contains(null))
     println(nullable.indexOf(null))
     println(nullable.toArray()[0])
+    val membership = ArrayDeque<Int?>(listOf(null, 1, null, 2, 1))
+    println(membership.removeAll(listOf(null, 2)))
+    println(membership)
+    println(membership.removeAll(emptyList<Int?>()))
+    println(membership.retainAll(listOf(1, null)))
+    println(membership)
+    println(membership.retainAll(emptyList<Int?>()))
+    println(membership)
+    println(membership.removeAll(listOf(null)))
+    val selfMembership = ArrayDeque<Int?>(listOf(1, null, 2))
+    println(selfMembership.retainAll(selfMembership))
+    println(selfMembership)
+    println(selfMembership.removeAll(selfMembership))
+    println(selfMembership)
 
     deque.clear()
     println(deque.isEmpty())
@@ -6116,6 +6419,39 @@ private fun caseDeclaredMapSequenceEntryReads() {
     println("${first.next().key}:${first.next().value}")
     val second = sequence.iterator()
     println("${second.next().key}:${source.reads}")
+    for (failEntries in listOf(false, true)) {
+        val trace = StringBuilder()
+        val live = linkedMapOf<Int, String?>(1 to null)
+        var attempts = 0
+        val captured: Set<Map.Entry<Int, String?>> = object : Set<Map.Entry<Int, String?>> by live.entries {
+            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                trace.append("I;")
+                attempts += 1
+                if (attempts == 1) throw IllegalStateException("iterator")
+                return live.entries.iterator()
+            }
+        }
+        val observed: Map<Int, String?> = object : Map<Int, String?> by live {
+            override val entries: Set<Map.Entry<Int, String?>>
+                get() {
+                    trace.append("E;")
+                    if (failEntries) throw IllegalStateException("entries")
+                    return captured
+                }
+        }
+        try {
+            val view = observed.asSequence()
+            println(trace.toString())
+            live[2] = "two"
+            try { view.iterator() } catch (e: IllegalStateException) { println(e.message) }
+            println(view.map { it.key to it.value }.toList())
+            live[3] = null
+            println(view.map { it.key to it.value }.toList())
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(trace.toString())
+    }
 }
 
 private fun caseDeclaredMapAsSequence() {
@@ -6233,6 +6569,55 @@ private fun caseDeclaredMapMinus() {
     println(absent?.minus(key = 7))
     println(lexicalMapMinusControl(raw))
     println(listOf(2, 7, 11).minus(7))
+
+    for (removed in listOf(1, 2, 9)) {
+        for (failure in listOf("", "K1", "V1", "V2")) {
+            val trace = mutableListOf<String>()
+            val backing = linkedMapOf<Int, String?>(1 to null, 2 to "two", 3 to "three")
+            val observed: Map<out Number, String?> = object : Map<Int, String?> by backing {
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("E")
+                        return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.add("I")
+                                val source = backing.entries.iterator()
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean = source.hasNext()
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        val entry = source.next()
+                                        val id = entry.key
+                                        return object : Map.Entry<Int, String?> {
+                                            override val key: Int get() {
+                                                trace.add("K$id")
+                                                if (failure == "K$id") error(failure)
+                                                return entry.key
+                                            }
+                                            override val value: String? get() {
+                                                trace.add("V$id")
+                                                if (failure == "V$id") error(failure)
+                                                if (id == 1) backing[3] = "changed-in-getter"
+                                                return entry.value
+                                            }
+                                            override fun equals(other: Any?): Boolean = entry == other
+                                            override fun hashCode(): Int = entry.hashCode()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            try {
+                val copied: Map<Number, String?> = observed.minus(key = removed)
+                backing[3] = "changed-after-copy"
+                println(copied)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-minus-single:$removed:$failure:$trace")
+        }
+    }
 }
 
 private fun lexicalMapPlusControl(source: Map<Int, String?>): String {
@@ -6250,11 +6635,147 @@ private fun caseDeclaredMapPlus() {
     println(projected.plus(pairs = listOf(11 to "eleven")).keys.toList())
     println(projected.plus(pairs = arrayOf<Pair<Number, String?>>(11 to "eleven")).keys.toList())
     println(projected.plus(pairs = sequenceOf(11 to "eleven")).keys.toList())
+    for (empty in listOf(false, true)) {
+        for (fail in listOf(false, true)) {
+            val trace = StringBuilder()
+            val backing = mutableMapOf("existing" to 1)
+            val rhsBacking: Map<String, Int> = if (empty) emptyMap() else linkedMapOf("a" to 2, "b" to 3)
+            val rhs: Map<String, Int> = ObservedEntriesMap(rhsBacking, fail)
+            val destination: MutableMap<String, Int> = object : MutableMap<String, Int> {
+                override val size: Int get() = backing.size
+                override val keys: MutableSet<String> get() = backing.keys
+                override val values: MutableCollection<Int> get() = backing.values
+                override val entries: MutableSet<MutableMap.MutableEntry<String, Int>> get() = backing.entries
+                override fun isEmpty(): Boolean = backing.isEmpty()
+                override fun containsKey(key: String): Boolean = backing.containsKey(key)
+                override fun containsValue(value: Int): Boolean = backing.containsValue(value)
+                override fun get(key: String): Int? = backing[key]
+                override fun put(key: String, value: Int): Int? {
+                    trace.append("P;")
+                    return backing.put(key, value)
+                }
+                override fun putAll(from: Map<out String, Int>) {
+                    trace.append("B;")
+                    println(from === rhs)
+                    if (fail) throw IllegalStateException("bulk")
+                    backing.putAll(from)
+                }
+                override fun remove(key: String): Int? = backing.remove(key)
+                override fun clear() { backing.clear() }
+            }
+            try {
+                destination.plusAssign(rhs)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(trace.toString())
+            println(backing)
+        }
+    }
+    val assigned = linkedMapOf<String, Int?>("old" to 1, "replace" to 2)
+    assigned.plusAssign(linkedMapOf("replace" to null, "new" to 3))
+    println(assigned)
     println(raw.values.toList())
     val absent: Map<out Number, String?>? = null
     println(absent?.plus(pair = 7 to null))
+
+    for (count in listOf(0, 2)) {
+        for (failure in listOf("", "isEmpty", "entries")) {
+            val trace = mutableListOf<String>()
+            val backing = linkedMapOf<Int, String?>()
+            if (count != 0) {
+                backing[2] = null
+                backing[7] = "seven"
+            }
+            val input: Map<out Number, String?> = object : Map<Int, String?> by backing {
+                override fun isEmpty(): Boolean {
+                    trace.add("empty")
+                    if (failure == "isEmpty") error("isEmpty")
+                    return backing.isEmpty()
+                }
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("entries")
+                        if (failure == "entries") error("entries")
+                        return backing.entries
+                    }
+            }
+            try {
+                val result: Map<Number, String?> = input.plus(pair = 7 to null)
+                backing[7] = "changed"
+                println(result)
+                if (count == 0) {
+                    fun addOutcome(map: Map<Number, String?>): String {
+                        return try {
+                            (map as MutableMap<Number, String?>)[9] = "extra"
+                            "added"
+                        } catch (_: UnsupportedOperationException) { "unsupported" }
+                        catch (_: ClassCastException) { "cast" }
+                    }
+                    println(addOutcome(result) == addOutcome(mapOf<Number, String?>(7 to null)))
+                }
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-plus-pair:$count:$failure:$trace")
+        }
+    }
     println(lexicalMapPlusControl(raw))
     println(listOf(2, 7) + 11)
+
+    for (count in listOf(0, 1)) {
+        for (failure in listOf("", "S2", "E", "I", "H", "N")) {
+            val backing = linkedMapOf<Int, String?>()
+            if (count == 1) backing[7] = null
+            val trace = mutableListOf<String>()
+            var reads = 0
+            val input: Map<out Number, String?> = object : Map<Int, String?> by backing {
+                override val size: Int
+                    get() {
+                        reads++
+                        trace.add("S$reads")
+                        if (failure == "S2" && reads == 2) error("S2")
+                        return backing.size
+                    }
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("E")
+                        if (failure == "E") error("E")
+                        return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.add("I")
+                                if (failure == "I") error("I")
+                                val iterator = backing.entries.iterator()
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean {
+                                        trace.add("H")
+                                        if (failure == "H") error("H")
+                                        return iterator.hasNext()
+                                    }
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        trace.add("N")
+                                        if (failure == "N") error("N")
+                                        return iterator.next()
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            try {
+                val copy: Map<Number, String?> = input.toMap()
+                backing[7] = "changed"
+                println(copy)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-tomap:$count:$failure:$trace")
+        }
+    }
+    val large = linkedMapOf<Int, String?>(7 to null, 2 to "two")
+    val largeCopy = large.toMap()
+    large[7] = "changed"
+    println(largeCopy)
 }
 
 private fun lexicalMapToListControl(source: Map<Int, String?>): String {
@@ -6506,6 +7027,70 @@ private fun caseDeclaredMapFilter() {
     println(lexicalMapFilterControl(raw))
     println(listOf(2, 7, 9).filter { it > 2 })
     println(sequenceOf(2, 7, 9).filter { it > 2 }.toList())
+
+    for (negated in listOf(false, true)) {
+        for (failure in listOf("", "P2", "V1", "V2")) {
+            val trace = mutableListOf<String>()
+            val backing = linkedMapOf<Int, String?>(1 to null, 2 to "two", 3 to "three")
+            val source: Map<Int, String?> = object : Map<Int, String?> by backing {
+                override val entries: Set<Map.Entry<Int, String?>>
+                    get() {
+                        trace.add("E")
+                        return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                            override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                trace.add("I")
+                                val iterator = backing.entries.iterator()
+                                return object : Iterator<Map.Entry<Int, String?>> {
+                                    override fun hasNext(): Boolean = iterator.hasNext()
+                                    override fun next(): Map.Entry<Int, String?> {
+                                        val entry = iterator.next()
+                                        val id = entry.key
+                                        return object : Map.Entry<Int, String?> {
+                                            override val key: Int get() { trace.add("K$id"); return entry.key }
+                                            override val value: String? get() {
+                                                trace.add("V$id")
+                                                if (failure == "V$id") error(failure)
+                                                return entry.value
+                                            }
+                                            override fun equals(other: Any?): Boolean = entry == other
+                                            override fun hashCode(): Int = entry.hashCode()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            val select: (Map.Entry<Int, String?>) -> Boolean = { entry ->
+                val key = entry.key
+                trace.add("P$key")
+                if (failure == "P$key") error(failure)
+                if (key == 1) backing[1] = "changed-in-predicate"
+                key % 2 == 1
+            }
+            try {
+                val result = if (negated) source.filterNot(select) else source.filter(select)
+                backing[1] = "changed-after-copy"
+                println(result)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("map-filter-result:$negated:$failure:$trace")
+        }
+    }
+    fun filterNonlocal(negated: Boolean): String {
+        val input = linkedMapOf<Int, String?>(1 to "first", 2 to null, 3 to "tail")
+        if (negated) input.filterNot { entry ->
+            if (entry.value == null) return "map-filterNot-nonlocal"
+            false
+        } else input.filter { entry ->
+            if (entry.value == null) return "map-filter-nonlocal"
+            true
+        }
+        return "missed"
+    }
+    println(filterNonlocal(false))
+    println(filterNonlocal(true))
 }
 
 private fun lexicalIteratorChoice(values: Map<Int, String?>): Int {
@@ -6605,6 +7190,61 @@ private fun caseDeclaredMapComparatorRequiringEntry() {
     val optional: Map<Int, String?>? = null
     println(optional?.minWith(comparator = order))
     println(listOf(1, 2).maxWith(Comparator { a, b -> a.compareTo(b) }))
+
+    for (count in listOf(0, 1, 3)) {
+        val backing = linkedMapOf<Int, String?>()
+        for (key in 0 until count) backing[key] = if (key == 0) null else "x"
+        val stableEntries = backing.entries.toList()
+        for (mode in 0..3) {
+            for (failure in listOf("", "H2", "N2", "C")) {
+                val trace = StringBuilder()
+                val input: Map<Int, String?> = object : Map<Int, String?> by backing {
+                    override val entries: Set<Map.Entry<Int, String?>>
+                        get() {
+                            trace.append("E")
+                            return object : Set<Map.Entry<Int, String?>> by backing.entries {
+                                override fun iterator(): Iterator<Map.Entry<Int, String?>> {
+                                    trace.append("I")
+                                    var index = 0
+                                    var probes = 0
+                                    return object : Iterator<Map.Entry<Int, String?>> {
+                                        override fun hasNext(): Boolean {
+                                            probes++
+                                            trace.append("H").append(probes)
+                                            if (failure == "H2" && probes == 2) throw IllegalStateException(failure)
+                                            return index < stableEntries.size
+                                        }
+                                        override fun next(): Map.Entry<Int, String?> {
+                                            trace.append("N").append(index + 1)
+                                            if (failure == "N2" && index == 1) throw IllegalStateException(failure)
+                                            return stableEntries[index++]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                }
+                val cmp = Comparator<Map.Entry<Int, String?>> { left, right ->
+                    trace.append("C").append(left.key).append(right.key)
+                    if (failure == "C") throw IllegalStateException(failure)
+                    (left.value?.length ?: 0).compareTo(right.value?.length ?: 0)
+                }
+                try {
+                    val result = when (mode) {
+                        0 -> input.maxWith(cmp)
+                        1 -> input.minWith(cmp)
+                        2 -> input.maxWithOrNull(cmp)
+                        else -> input.minWithOrNull(cmp)
+                    }
+                    println("map-entry-comparator:$count:$mode:$failure:${result?.key}:${result != null && result === stableEntries[result.key]}:$trace")
+                } catch (e: NoSuchElementException) {
+                    println("map-entry-comparator:$count:$mode:$failure:empty:${e.message}:$trace")
+                } catch (e: IllegalStateException) {
+                    println("map-entry-comparator:$count:$mode:$failure:${e.message}:$trace")
+                }
+            }
+        }
+    }
 }
 
 private fun caseDeclaredMapSelectorComparator() {
@@ -7224,6 +7864,73 @@ private fun case_set_hof_filter_empty() {
 private fun case_set_hof_filter_not() {
     val s = setOf(1, 2, 3, 4)
     println(s.filterNot { it % 2 == 0 })
+
+    val seen = mutableListOf<String?>()
+    fun escape(mode: Int): String {
+        val input: Set<String?> = linkedSetOf("first", null, "tail")
+        when (mode) {
+            0 -> input.filter { value ->
+                seen.add(value)
+                if (value == null) return "set-filter-nonlocal"
+                true
+            }
+            1 -> input.filterNot { value ->
+                seen.add(value)
+                if (value == null) return "set-filterNot-nonlocal"
+                false
+            }
+            else -> input.mapNotNull { value ->
+                seen.add(value)
+                if (value == null) return "set-mapNotNull-nonlocal"
+                value
+            }
+        }
+        return "missed"
+    }
+    for (mode in 0..2) {
+        seen.clear()
+        println(escape(mode))
+        println(seen)
+    }
+    class FilterBox(var label: String)
+    for (mode in 0..2) {
+        val first = FilterBox("first")
+        val second = FilterBox("second")
+        val boxes: Set<FilterBox> = linkedSetOf(first, second)
+        val labels = mutableListOf<String>()
+        fun observe(value: FilterBox): String {
+            labels.add(value.label)
+            if (value === first) second.label = "changed"
+            return value.label
+        }
+        when (mode) {
+            0 -> println(boxes.filter { observe(it) == "changed" }.map { it.label })
+            1 -> println(boxes.filterNot { observe(it) == "first" }.map { it.label })
+            else -> println(boxes.mapNotNull { observe(it).takeIf { label -> label != "first" } })
+        }
+        println(labels)
+    }
+    for (mode in 0..2) {
+        val observed = mutableListOf<String?>()
+        val source: Set<String?> = linkedSetOf("first", null, "tail")
+        fun observe(value: String?): String? {
+            observed.add(value)
+            if (value == null) error("set-filter-stop")
+            return value
+        }
+        try {
+            when (mode) {
+                0 -> source.filter { observe(it) != null }
+                1 -> source.filterNot { observe(it) == null }
+                else -> source.mapNotNull { observe(it) }
+            }
+        } catch (e: IllegalStateException) { println(e.message) }
+        println(observed)
+    }
+    val empty: Set<String?> = emptySet()
+    println(empty.filter { error("empty callback") })
+    println(empty.filterNot { error("empty callback") })
+    println(empty.mapNotNull<String?, String> { error("empty callback") })
 }
 
 private fun case_set_hof_map() {
@@ -7248,11 +7955,124 @@ private fun caseDeclaredIterableSetOperations() {
     println(left.union(other = "lexical"))
     val absent: Set<Number?>? = null
     println(absent?.subtract(other = left))
+
+    for (subtract in listOf(false, true)) {
+        for (leftEmpty in listOf(false, true)) {
+            for (collectionRhs in listOf(false, true)) {
+                for (failure in listOf("", "RI", "RN1", "LI", "C2")) {
+                    val trace = mutableListOf<String>()
+                    fun event(label: String) {
+                        trace.add(label)
+                        if (label == failure) error(label)
+                    }
+                    val base: Set<Int?> = if (leftEmpty) emptySet() else linkedSetOf(2, null, 3)
+                    val setLeft: Set<Int?> = object : Set<Int?> by base {
+                        override fun iterator(): Iterator<Int?> {
+                            event("LI")
+                            val iterator = base.iterator()
+                            return object : Iterator<Int?> {
+                                override fun hasNext(): Boolean { event("LH"); return iterator.hasNext() }
+                                override fun next(): Int? { event("LN"); return iterator.next() }
+                            }
+                        }
+                    }
+                    val values = listOf<Int?>(null, 2, 2)
+                    val rhs: Iterable<Int?> = if (collectionRhs) {
+                        object : Collection<Int?> by values {
+                            override fun contains(element: Int?): Boolean {
+                                event("C$element")
+                                return values.contains(element)
+                            }
+                            override fun iterator(): Iterator<Int?> = error("collection membership iterator")
+                        }
+                    } else {
+                        object : Iterable<Int?> {
+                            private var acquired = false
+                            override fun iterator(): Iterator<Int?> {
+                                if (acquired) error("rhs second iterator")
+                                acquired = true
+                                event("RI")
+                                val iterator = values.iterator()
+                                var pulls = 0
+                                return object : Iterator<Int?> {
+                                    override fun hasNext(): Boolean { event("RH"); return iterator.hasNext() }
+                                    override fun next(): Int? {
+                                        pulls++
+                                        event("RN$pulls")
+                                        return iterator.next()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    try {
+                        val result: Set<Int?> = if (subtract) setLeft.subtract(rhs) else setLeft.intersect(rhs)
+                        println(result)
+                    } catch (e: IllegalStateException) { println(e.message) }
+                    println("set-membership:$subtract:$leftEmpty:$collectionRhs:$failure:$trace")
+                }
+            }
+        }
+    }
 }
 
 private fun case_set_hof_flat_map() {
     val s = setOf(1, 2)
     println(s.flatMap { listOf(it, it * 10) })
+
+    fun observedInner(value: String?, trace: MutableList<String>, failure: String): Iterable<Long?> {
+        return object : Iterable<Long?> {
+            private var acquired = false
+            override fun iterator(): Iterator<Long?> {
+                if (acquired) error("second nested iterator")
+                acquired = true
+                val name = "I$value"
+                trace.add(name)
+                if (failure == name) error(name)
+                var index = 0
+                return object : Iterator<Long?> {
+                    override fun hasNext(): Boolean {
+                        val event = "H$value:$index"
+                        trace.add(event)
+                        if (failure == event) error(event)
+                        return index < (if (value == null) 0 else 2)
+                    }
+                    override fun next(): Long? {
+                        val event = "N$value:$index"
+                        trace.add(event)
+                        if (failure == event) error(event)
+                        return if (index++ == 0) Long.MIN_VALUE else null
+                    }
+                }
+            }
+        }
+    }
+    val source: Set<String?> = linkedSetOf("first", null, "tail")
+    fun escape(trace: MutableList<String>): String {
+        source.flatMap { value ->
+            trace.add("T$value")
+            if (value == null) return "set-flatMap-nonlocal"
+            observedInner(value, trace, "")
+        }
+        return "missed"
+    }
+    val escapingTrace = mutableListOf<String>()
+    println(escape(escapingTrace))
+    println(escapingTrace)
+    for (failure in listOf("", "Tnull", "Ifirst", "Hfirst:1", "Nfirst:1")) {
+        val trace = mutableListOf<String>()
+        val transform: (String?) -> Iterable<Long?> = { value ->
+            val event = "T$value"
+            trace.add(event)
+            if (failure == event) error(event)
+            observedInner(value, trace, failure)
+        }
+        try { println(source.flatMap(transform)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(trace)
+    }
+    val emptyTransform: (String?) -> Iterable<Long?> = { error("empty transform") }
+    println(emptySet<String?>().flatMap(emptyTransform))
 }
 
 private fun case_set_hof_all() {
@@ -7316,6 +8136,64 @@ private fun case_singleton_set_factory_evaluation() {
     println(nonNull)
     println(empty.isEmpty())
     println(singletonSetFactoryEvaluations)
+
+    for (count in listOf(0, 1)) {
+        for (initial in listOf<Long?>(null, Long.MIN_VALUE)) {
+            for (failure in listOf("", "size", "iterator", "H", "N")) {
+                val trace = mutableListOf<String>()
+                val backing = linkedSetOf<Long?>()
+                if (count == 1) backing.add(initial)
+                val source: Set<Long?> = object : Set<Long?> by backing {
+                    override val size: Int get() {
+                        trace.add("size")
+                        if (failure == "size") error(failure)
+                        return backing.size
+                    }
+                    override fun iterator(): Iterator<Long?> {
+                        trace.add("iterator")
+                        if (failure == "iterator") error(failure)
+                        val iterator = backing.iterator()
+                        return object : Iterator<Long?> {
+                            override fun hasNext(): Boolean {
+                                trace.add("H")
+                                if (failure == "H") error(failure)
+                                return iterator.hasNext()
+                            }
+                            override fun next(): Long? {
+                                trace.add("N")
+                                if (failure == "N") error(failure)
+                                return iterator.next()
+                            }
+                        }
+                    }
+                }
+                try {
+                    val copied: Set<Long?> = source.toSet()
+                    backing.clear()
+                    backing.add(7L)
+                    println("${copied.size}:${copied.firstOrNull()}")
+                    val canonical: Set<Long?> = if (count == 0) emptySet() else setOf(initial)
+                    if (count == 0) println(copied === canonical)
+                    fun addOutcome(values: Set<Long?>): String {
+                        return try {
+                            (values as MutableSet<Long?>).add(9L)
+                            "added"
+                        } catch (_: UnsupportedOperationException) { "unsupported" }
+                        catch (_: ClassCastException) { "cast" }
+                    }
+                    println(addOutcome(copied) == addOutcome(canonical))
+                } catch (e: IllegalStateException) { println(e.message) }
+                println("set-toset-small:$count:$initial:$failure:$trace")
+            }
+        }
+    }
+    val marker = Any()
+    val markerSet: Set<Any?> = setOf(marker)
+    println(markerSet.toSet().first() === marker)
+    val many = linkedSetOf<Long?>(null, Long.MIN_VALUE, 7L)
+    val manyCopy = many.toSet()
+    many.clear()
+    println(manyCopy)
 }
 
 private fun case_mutable_set_add_all_collections() {
@@ -7415,6 +8293,54 @@ private fun case_set_hof_single_or_null() {
 
 private fun case_set_hof_single_or_null_multiple() {
     println(setOf(1, 2).singleOrNull())
+
+    for (shape in 0..4) {
+        for (failure in listOf("", "I", "H1", "N1", "H2", "N2")) {
+            val marker = Any()
+            val backing: Set<Any?> = when (shape) {
+                0 -> emptySet()
+                1 -> setOf(null)
+                2 -> setOf(marker)
+                3 -> linkedSetOf(marker, null)
+                else -> linkedSetOf(null, marker)
+            }
+            val trace = mutableListOf<String>()
+            var acquired = false
+            fun event(label: String) {
+                trace.add(label)
+                if (label == failure) error(label)
+            }
+            val input: Set<Any?> = object : Set<Any?> by backing {
+                override fun iterator(): Iterator<Any?> {
+                    if (acquired) error("second iterator")
+                    acquired = true
+                    event("I")
+                    val iterator = backing.iterator()
+                    var probes = 0
+                    var pulls = 0
+                    return object : Iterator<Any?> {
+                        override fun hasNext(): Boolean {
+                            probes++
+                            event("H$probes")
+                            return iterator.hasNext()
+                        }
+                        override fun next(): Any? {
+                            pulls++
+                            event("N$pulls")
+                            return iterator.next()
+                        }
+                    }
+                }
+            }
+            try {
+                val result = input.singleOrNull()
+                println(if (result === marker) "same" else if (result == null) "null" else "other")
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println("set-single-cursor:$shape:$failure:$trace")
+        }
+    }
 }
 
 private fun case_set_hof_empty_edge_cases() {
@@ -8707,6 +9633,17 @@ private fun casePutIfAbsentPropagatesPutException() {
     }
 }
 
+// KUU-1860: Match Kotlin/JVM MutableMap.putIfAbsent for absent, present, and null mappings.
+// Pinned upstream program: https://github.com/DmitryTsyvtsyn/Kotlin-Algorithms-and-Design-Patterns/blob/1f89f062a056e24cc289ffdd0c6e23cadf8df887/src/main/kotlin/structures/Graph.kt
+
+private fun caseKuu1860MutableMapPutIfAbsentNative() {
+    val values = linkedMapOf<String, String?>("null" to null, "present" to "old")
+    println(values.putIfAbsent("new", "first"))
+    println(values.putIfAbsent("present", "replacement"))
+    println(values.putIfAbsent("null", "filled"))
+    println(values.entries.joinToString(",") { "${it.key}=${it.value}" })
+}
+
 private fun case_stdlib_kotlin_collections_n_MutableMap() {
     val map: MutableMap<String, Int?> = mutableMapOf("present" to 1, "nullable" to null)
     map["present"] = 2
@@ -9120,6 +10057,21 @@ private fun case_list_access_element_at() {
     println(nums.elementAtOrNull(5))
     println(nums.elementAtOrElse(1) { -1 })
     println(nums.elementAtOrElse(5) { it * 10 })
+    for (count in listOf(0, 2)) {
+        for (failure in listOf(0, 2)) {
+            for (index in listOf(0, 3)) {
+                val probe = ForwardFoldDispatchProbe(count, failure)
+                val source: List<Int> = probe
+                try { println(source.elementAtOrNull(index)) }
+                catch (e: IllegalStateException) { println(e.message) }
+                println(probe.calls)
+            }
+        }
+    }
+    val nullable: List<Long?> = listOf(null, Long.MIN_VALUE)
+    println(nullable.elementAtOrNull(0))
+    println(nullable.elementAtOrNull(1))
+    println(nullable.elementAtOrNull(2))
 }
 
 private fun case_list_access_element_at_bounds() {
@@ -9298,6 +10250,91 @@ private fun sharedTakeLastExit(values: List<Int>): Int {
     return -1
 }
 
+private fun caseIterableTakeSmallCollectionDispatch() {
+    for (listReceiver in listOf(false, true)) {
+        for (mode in listOf("negative", "zero", "first-size-throws", "second-size-throws", "empty-copy", "single-copy", "single-first", "first-empty", "first-isEmpty-throws")) {
+            for (emptyBacking in listOf(false, true)) {
+                val trace = mutableListOf<String>()
+                val backing = if (emptyBacking) emptyList<String?>() else listOf(null, "later")
+                val n = when (mode) {
+                    "negative" -> -1
+                    "zero" -> 0
+                    "single-first", "first-empty", "first-isEmpty-throws" -> 1
+                    else -> 2
+                }
+                var reads = 0
+                fun sizeProbe(): Int {
+                    trace.add("size")
+                    reads++
+                    if (mode == "negative" || mode == "zero" || mode == "first-size-throws" || (mode == "second-size-throws" && reads == 2)) {
+                        error("size failed")
+                    }
+                    if (mode == "single-first" || mode == "first-empty" || mode == "first-isEmpty-throws") return 2
+                    return if (reads == 1 || mode == "empty-copy") 0 else 1
+                }
+                fun observedIterator(): Iterator<String?> {
+                    trace.add("iterator")
+                    val cursor = backing.iterator()
+                    return object : Iterator<String?> {
+                        override fun hasNext(): Boolean {
+                            trace.add("hasNext")
+                            return cursor.hasNext()
+                        }
+                        override fun next(): String? {
+                            trace.add("next")
+                            return cursor.next()
+                        }
+                    }
+                }
+                val source: Iterable<String?> = if (listReceiver) {
+                    object : List<String?> by backing {
+                        override val size: Int get() = sizeProbe()
+                        override fun isEmpty(): Boolean {
+                            trace.add("isEmpty")
+                            if (mode == "first-isEmpty-throws") error("isEmpty failed")
+                            return mode == "first-empty" || emptyBacking
+                        }
+                        override fun get(index: Int): String? {
+                            trace.add("get:$index")
+                            return backing[index]
+                        }
+                        override fun iterator(): Iterator<String?> = observedIterator()
+                    }
+                } else {
+                    object : Collection<String?> by backing {
+                        override val size: Int get() = sizeProbe()
+                        override fun iterator(): Iterator<String?> = observedIterator()
+                    }
+                }
+                try {
+                    val result = source.take(n)
+                    println(result)
+                    if (result.isEmpty()) println(result === emptyList<String?>())
+                    if (result.size == 1) {
+                        try {
+                            (result as MutableList<String?>).removeAt(0)
+                            println("removed")
+                        } catch (_: UnsupportedOperationException) {
+                            println("read-only")
+                        } catch (_: ClassCastException) {
+                            println("not mutable")
+                        }
+                    }
+                } catch (failure: IllegalArgumentException) {
+                    println(failure.message)
+                } catch (failure: IllegalStateException) {
+                    println(failure.message)
+                } catch (_: IndexOutOfBoundsException) {
+                    println("index bounds")
+                } catch (_: NoSuchElementException) {
+                    println("iterator exhausted")
+                }
+                println(trace)
+            }
+        }
+    }
+}
+
 private fun case_codegen_list_slice_take_drop_family() {
     for (last in listOf(false, true)) {
         for (items in listOf(listOf<String?>(null, "tail"), listOf<String?>("head", null, null))) {
@@ -9360,6 +10397,33 @@ private fun case_codegen_list_slice_take_drop_family() {
     println(list.drop(2))
     println(list.takeLast(2))
     println(list.dropLast(2))
+    for (count in listOf(-1, 1, 2, 9)) {
+        val trace = StringBuilder()
+        val values = listOf<String?>(null, "tail")
+        val source: List<String?> = object : AbstractList<String?>() {
+            override val size: Int get() { trace.append("S;"); return values.size }
+            override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+            override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+            override fun subList(fromIndex: Int, toIndex: Int): List<String?> {
+                trace.append("V;")
+                return super.subList(fromIndex, toIndex)
+            }
+        }
+        try {
+            val result = source.dropLast(count)
+            println(result)
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        println(trace.toString())
+    }
+    val backing = mutableListOf<String?>(null, "middle", "tail")
+    val dropped = backing.dropLast(1)
+    val unchangedCount = backing.dropLast(0)
+    backing[0] = "changed"
+    println(dropped)
+    println(unchangedCount)
+    println(backing)
     println(list.takeWhile { it < 3 })
     println(list.dropWhile { it < 3 })
     class ForwardWhileObservedList(
@@ -9530,6 +10594,41 @@ private fun caseCollectionZip() {
     println(values.zip(arrayOf(6, 7)) { left, right -> left + right })
     val mappedWithoutCapture = values.zip(listOf(4, 5)) { left, right -> left to right }
     println(mappedWithoutCapture)
+    fun traced(label: String, data: List<Long?>, fail: String, trace: MutableList<String>): Iterable<Long?> =
+        object : Iterable<Long?> {
+            override fun iterator(): Iterator<Long?> {
+                trace.add("$label.iterator")
+                return object : Iterator<Long?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        val event = "$label.has:$index"
+                        trace.add(event)
+                        if (event == fail) error(event)
+                        return index < data.size
+                    }
+                    override fun next(): Long? {
+                        val event = "$label.next:$index"
+                        trace.add(event)
+                        if (event == fail) error(event)
+                        return data[index++]
+                    }
+                }
+            }
+        }
+    for (fail in listOf("", "left.next:1", "right.has:1", "right.next:0")) {
+        val trace = mutableListOf<String>()
+        val left = traced("left", listOf(null, Long.MIN_VALUE, 7L), fail, trace)
+        val right = traced("right", listOf(1L, null), fail, trace)
+        try { println(left.zip(right)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(trace)
+    }
+    for (right in listOf(emptyArray<Long?>(), arrayOf<Long?>(null), arrayOf<Long?>(Long.MIN_VALUE, 2L))) {
+        val trace = mutableListOf<String>()
+        val left = traced("left", listOf(null, Long.MIN_VALUE, 7L), "", trace)
+        println(left.zip(right))
+        println(trace)
+    }
     val offset = 1
     val mapped = values.zip(listOf(4, 5)) { left, right -> (left + offset) to right }
     println(mapped.unzip().second)
@@ -9775,6 +10874,55 @@ private fun caseDeclaredMapFlatMap() {
     println(seen)
     val absent: Map<out Number, String?>? = null
     println(absent?.flatMap { listOf(it.value) })
+
+    for (failure in listOf("", "T2", "I7", "H7:1", "N7:1")) {
+        val trace = mutableListOf<String>()
+        fun event(label: String) {
+            trace.add(label)
+            if (failure == label) error(label)
+        }
+        val transform: (Map.Entry<Number, String?>) -> Sequence<Long?> = { entry ->
+            val key = entry.key
+            event("T$key")
+            var acquired = false
+            object : Sequence<Long?> {
+                override fun iterator(): Iterator<Long?> {
+                    if (acquired) error("second nested iterator")
+                    acquired = true
+                    event("I$key")
+                    var index = 0
+                    return object : Iterator<Long?> {
+                        override fun hasNext(): Boolean {
+                            event("H$key:$index")
+                            return index < if (entry.value == null) 0 else 2
+                        }
+                        override fun next(): Long? {
+                            event("N$key:$index")
+                            return if (index++ == 0) Long.MIN_VALUE else null
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            val result: List<Long?> = source.flatMap(transform)
+            println(result)
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(trace)
+    }
+    val noTransform: (Map.Entry<Int, String?>) -> Sequence<Long?> = { error("empty transform") }
+    println(emptyMap<Int, String?>().flatMap(noTransform))
+    fun mapSequenceNonlocal(): String {
+        val input: Map<Int, String?> = linkedMapOf(1 to "first", 2 to null, 3 to "tail")
+        input.flatMap { entry ->
+            if (entry.value == null) return "flatMap-sequence-nonlocal"
+            sequenceOf<Long?>(Long.MIN_VALUE, null)
+        }
+        return "missed"
+    }
+    println(mapSequenceNonlocal())
 }
 
 private class RejectingTypedDestination : MutableCollection<Any?> {
@@ -9813,7 +10961,145 @@ private fun caseSharedReifiedFilterDestinations() {
     println(dest2.values)
 }
 
+// KUU-1941: preserve inherited HashMap storage and virtual member dispatch.
+class MyStrMap : HashMap<String, Int>()
+
+open class NamedMap(val name: String) : HashMap<String, Int>() {
+    init { put("initial", 1) }
+}
+
+class ChildMap : NamedMap("child")
+
+class TrackingMap : HashMap<String, Int>() {
+    var writes = 0
+    var reads = 0
+    override fun put(key: String, value: Int): Int? {
+        writes++
+        return super.put(key, value)
+    }
+    override fun get(key: String): Int? {
+        reads++
+        return super.get(key)
+    }
+}
+
+class NoStorageMap : HashMap<String, Int>() {
+    var writes = 0
+    var reads = 0
+    override fun put(key: String, value: Int): Int? {
+        writes++
+        return null
+    }
+    override fun get(key: String): Int? {
+        reads++
+        return null
+    }
+    override val size: Int get() = 123
+}
+
+class VisibleEntriesMap : HashMap<String, Int>() {
+    override val size: Int get() = 1
+    override val entries: MutableSet<MutableMap.MutableEntry<String, Int>>
+        get() = hashMapOf("visible" to 11).entries
+}
+
+fun putThroughMutableMap(map: MutableMap<String, Int>) {
+    map.put("tracked", 9)
+}
+
+fun getThroughMap(map: Map<String, Int>): Int? = map["tracked"]
+
+fun sizeThroughMap(map: Map<String, Int>): Int = map.size
+
+private fun caseHashMapSubclassMembers() {
+    val minimal = MyStrMap()
+    minimal["k"] = 5
+    println(minimal["k"])
+
+    val mm = ChildMap()
+    println(mm.name)
+    println(mm["initial"])
+    println(mm.put("k", 5))
+    println(mm.put("k", 7))
+    val map: Map<String, Int> = mm
+    val mutable: MutableMap<String, Int> = mm
+    println(map["k"])
+    mutable["second"] = 2
+    println(mm.size)
+    println(mm.containsKey("second"))
+    println(mm.containsValue(7))
+    println(mm.entries.size)
+    println(mm.keys.contains("k"))
+    println(mm.values.contains(2))
+    println(mm.remove("k"))
+    println(mm["k"])
+    mm.putAll(mapOf("third" to 3))
+    println(mm["third"])
+    mm.clear()
+    println(mm.isEmpty())
+    println(mm.size)
+    val separate = ChildMap()
+    println(separate["initial"])
+    val erased: Any = separate
+    println(erased is HashMap<*, *>)
+
+    val tracking = TrackingMap()
+    putThroughMutableMap(tracking)
+    println(tracking.writes)
+    println(getThroughMap(tracking))
+    println(tracking.reads)
+
+    val noStorage = NoStorageMap()
+    putThroughMutableMap(noStorage)
+    println(noStorage.writes)
+    println(getThroughMap(noStorage))
+    println(noStorage.reads)
+    println(sizeThroughMap(noStorage))
+
+    val copied = hashMapOf<String, Int>()
+    copied.putAll(VisibleEntriesMap())
+    println(copied["visible"])
+}
+
+// KUU-4043: vararg/projected Array<Pair> toMap and destination identity.
+fun named(vararg n: Pair<String, Int>) = n.toMap()
+
+fun <K, V> copyPairs(source: Array<out Pair<K, V>>): Map<K, V> = source.toMap()
+
+fun <K, V, M : MutableMap<in K, in V>> copyPairsInto(
+    source: Array<out Pair<K, V>>,
+    destination: M,
+): M = source.toMap(destination)
+
+private fun caseVarargArrayToMap() {
+    println(named("a" to 1))
+    println(named("a" to 1, "b" to 2))
+    println(named())
+
+    val arr: Array<Pair<String, Int>> = arrayOf("x" to 3, "y" to 4)
+    println(arr.toMap())
+    val out: Array<out Pair<String, Int>> = arr
+    println(out.toMap())
+    println(arrayOf("z" to 5).toMap())
+
+    println(mapOf("k" to 9).toMap())
+    println(listOf("l" to 8).toMap())
+
+    println(arrayOf("a" to 1, "a" to 2).toMap())
+    println(copyPairs(arr))
+    println(emptyArray<Pair<String, Int>>().toMap())
+
+    val destination = mutableMapOf<String, Int>("seed" to -1)
+    println(arr.toMap(destination) === destination)
+    println(destination)
+    println(copyPairsInto(out, mutableMapOf()))
+}
+
 fun main() {
+    println("[hashmap_subclass_members]")
+    caseHashMapSubclassMembers()
+    println("[kuu_4043_vararg_array_tomap]")
+    caseVarargArrayToMap()
     println("[shared_reified_filter_destinations]")
     caseSharedReifiedFilterDestinations()
     println("[private_nested_contains_fold]")
@@ -9863,6 +11149,8 @@ fun main() {
     caseFixtureCollectionsListIsNotEmpty()
     println("[fixture_collections_list_subtract]")
     caseFixtureCollectionsListSubtract()
+    println("[iterable_minus_bulk_membership_order]")
+    caseIterableMinusBulkMembershipOrder()
     println("[fixture_collections_list_sum]")
     caseFixtureCollectionsListSum()
     println("[iterable_minus_element_virtual_size]")
@@ -9906,6 +11194,8 @@ fun main() {
     case_list_minus_values()
     println("[iterable_minus_sequence_array]")
     case_iterable_minus_sequence_array()
+    println("[iterable_take_small_collection_dispatch]")
+    caseIterableTakeSmallCollectionDispatch()
     println("[list_slice_take_drop_family]")
     case_codegen_list_slice_take_drop_family()
     println("[iterable_slice_non_collection_result_shape]")
@@ -10209,6 +11499,8 @@ fun main() {
     caseListMinIntAndEmpty()
     println("[list_transforms_prefix_suffix_and_exceptions]")
     caseListTransformsPrefixSuffixAndExceptions()
+    println("[iterable_reversed_small_collection_dispatch]")
+    caseIterableReversedSmallCollectionDispatch()
     println("[list_maxby_minby]")
     case_list_maxby_minby()
     println("[list_minof_float_double_nan]")
@@ -10618,6 +11910,8 @@ fun main() {
     casePutIfAbsentUsesCustomDataClassKeyEquality()
     println("[PutIfAbsentPropagatesPutException]")
     casePutIfAbsentPropagatesPutException()
+    println("[kuu1860_mutable_map_put_if_absent_native]")
+    caseKuu1860MutableMapPutIfAbsentNative()
     println("[stdlib_kotlin_collections_n_MutableList]")
     case_stdlib_kotlin_collections_n_MutableList()
     println("[stdlib_kotlin_collections_n_MutableMap]")
@@ -10982,6 +12276,78 @@ private fun caseFixtureCollectionsListIndexOfFirst() {
 private fun caseFixtureCollectionsListIsNotEmpty() {
     println(listOf(1).isNotEmpty())
     println(emptyList<Int>().isNotEmpty())
+}
+
+private fun caseIterableMinusBulkMembershipOrder() {
+    for (mode in listOf("one-shot", "empty-left", "empty-right", "singleton-left", "rhs-throws", "lhs-throws", "custom-empty", "custom-false", "custom-alternating", "custom-empty-throws", "custom-contains-throws")) {
+        val trace = mutableListOf<String>()
+        val leftValues = when (mode) {
+            "empty-left" -> emptyList<String?>()
+            "singleton-left" -> listOf<String?>(null)
+            else -> listOf("b", null, "a", "b")
+        }
+        val rightValues = if (mode == "empty-right" || mode == "singleton-left") emptyList<String?>() else listOf<String?>(null, "b")
+        fun observed(role: String, data: List<String?>): Iterable<String?> {
+            var used = false
+            return Iterable {
+                trace.add("$role:iterator")
+                if (used) error("$role:second")
+                used = true
+                val cursor = data.iterator()
+                object : Iterator<String?> {
+                    var count = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("$role:hasNext")
+                        return cursor.hasNext()
+                    }
+                    override fun next(): String? {
+                        trace.add("$role:next")
+                        if (((mode == "rhs-throws" && role == "rhs") || (mode == "lhs-throws" && role == "lhs")) && count++ == 1) {
+                            error("$role:failed")
+                        }
+                        return cursor.next()
+                    }
+                }
+            }
+        }
+        val left = observed("lhs", leftValues)
+        val right: Iterable<String?> = if (mode.startsWith("custom")) {
+            object : Collection<String?> by rightValues {
+                var calls = 0
+                override val size: Int get() = error("unexpected size")
+                override fun isEmpty(): Boolean {
+                    trace.add("isEmpty")
+                    if (mode == "custom-empty-throws") error("isEmpty failed")
+                    return mode == "custom-empty"
+                }
+                override fun iterator(): Iterator<String?> = error("unexpected rhs iterator")
+                override fun contains(element: String?): Boolean {
+                    trace.add("contains:$element")
+                    calls++
+                    if (mode == "custom-contains-throws" && calls == 2) error("contains failed")
+                    return mode != "custom-false" && calls % 2 == 1
+                }
+            }
+        } else observed("rhs", rightValues)
+        try {
+            val result = left.minus(elements = right)
+            println(result)
+            if (result.isEmpty()) println(result === emptyList<String?>())
+            if (result.size == 1) {
+                try {
+                    (result as MutableList<String?>).removeAt(0)
+                    println("removed")
+                } catch (_: UnsupportedOperationException) {
+                    println("read-only")
+                } catch (_: ClassCastException) {
+                    println("not mutable")
+                }
+            }
+        } catch (failure: IllegalStateException) {
+            println(failure.message)
+        }
+        println(trace)
+    }
 }
 
 private fun caseFixtureCollectionsListSubtract() {

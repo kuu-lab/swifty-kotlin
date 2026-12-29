@@ -302,6 +302,11 @@ struct SuperCallAndQualifiedThisTests {
         // The overridden greet() should contain a call to greet with isSuperCall=true
         let superGreetCall = flags.first { $0.callee == "greet" && $0.isSuperCall }
         #expect(superGreetCall != nil, "Expected a call to 'greet' with isSuperCall=true in Child.greet() body, got: \(flags)")
+
+        // The full dump should include 'super=1' for the super.greet() call
+        let dumpOutput = module.dump(interner: ctx.interner, symbols: ctx.sema?.symbols)
+        #expect(dumpOutput.contains("super=1"),
+                      "Expected KIR dump to contain 'super=1' for super call, got:\n\(dumpOutput)")
     }
 
     @Test func testRegularMemberCallHasIsSuperCallFalse() throws {
@@ -474,25 +479,6 @@ struct SuperCallAndQualifiedThisTests {
         let ctx = try kirContext(from: Self.nestedReceiverLambdaSource, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         _ = try #require(ctx.kir)
-    }
-
-    @Test func testKIRDumpFormatIncludesSuperTag() throws {
-        let source = """
-        open class Base {
-            open fun greet(): String = "hello"
-        }
-        class Child : Base() {
-            override fun greet(): String = super.greet()
-        }
-        """
-        let ctx = try kirContext(from: source, includeStdlib: true)
-
-        let module = try #require(ctx.kir)
-
-        // The full dump should include 'super=1' for the super.greet() call
-        let dumpOutput = module.dump(interner: ctx.interner, symbols: ctx.sema?.symbols)
-        #expect(dumpOutput.contains("super=1"),
-                      "Expected KIR dump to contain 'super=1' for super call, got:\n\(dumpOutput)")
     }
 
     @Test func testKIRDumpDoesNotIncludeSuperTagForRegularCalls() throws {

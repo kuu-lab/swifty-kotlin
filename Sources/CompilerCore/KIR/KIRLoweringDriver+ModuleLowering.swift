@@ -534,9 +534,9 @@ extension KIRLoweringDriver {
             compilationCtx: compilationCtx
         )
         let forwardingDecls = synthesizeClassDelegationForwardingMethods(
-            classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+            classSymbol: symbol, shared: shared
         ) + synthesizeClassDelegationForwardingPropertyAccessors(
-            classSymbol: symbol, shared: shared, compilationCtx: compilationCtx
+            classSymbol: symbol, shared: shared
         )
         let kirID = arena.appendDecl(.nominalType(KIRNominalType(
             symbol: symbol, memberDecls: directMembers + forwardingDecls
@@ -650,13 +650,17 @@ extension KIRLoweringDriver {
             )
         }
 
-        let importedSymbols = sema.symbols.allSymbols().filter { $0.flags.contains(.importedLibrary) }
-        let materializedOwnerFQNames = Set(importedSymbols.compactMap { symbol -> String? in
-            guard symbol.kind == .object || symbol.kind == .class || symbol.kind == .interface
-                || symbol.kind == .annotationClass || symbol.kind == .enumClass
-            else { return nil }
-            return symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
-        })
+        var importedSymbols: [SemanticSymbol] = []
+        var materializedOwnerFQNames: Set<String> = []
+        for symbol in sema.symbols.allSymbols() where symbol.flags.contains(.importedLibrary) {
+            importedSymbols.append(symbol)
+            switch symbol.kind {
+            case .object, .class, .interface, .annotationClass, .enumClass:
+                materializedOwnerFQNames.insert(symbol.fqName.map { interner.resolve($0) }.joined(separator: "."))
+            default:
+                break
+            }
+        }
         let indexedInitializerLinks = sema.symbols.eagerIndexedLibraryInitializerLinks(
             materializedOwnerFQNames: materializedOwnerFQNames
         )

@@ -1,12 +1,4 @@
 
-private enum NativeConcurrentRegistrationStep: CaseIterable {
-    case topLevelNominalAnchors
-    case continuationTypes
-    case worker
-    case future
-    case markerAnnotations
-}
-
 extension DataFlowSemaPhase {
     func registerSyntheticNativeConcurrentStubs(
         symbols: SymbolTable,
@@ -20,71 +12,44 @@ extension DataFlowSemaPhase {
         )
         let nativeConcurrentPkgSymbol = symbols.lookup(fqName: nativeConcurrentPkg)
 
-        for step in NativeConcurrentRegistrationStep.allCases {
-            registerNativeConcurrentStep(
-                step,
-                packageFQName: nativeConcurrentPkg,
-                pkgSymbol: nativeConcurrentPkgSymbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        }
+        registerNativeConcurrentTopLevelNominalAnchors(
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        registerNativeConcurrentContinuationTypes(
+            packageFQName: nativeConcurrentPkg,
+            pkgSymbol: nativeConcurrentPkgSymbol,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        registerNativeConcurrentWorker(
+            packageFQName: nativeConcurrentPkg,
+            pkgSymbol: nativeConcurrentPkgSymbol,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        registerNativeConcurrentFuture(
+            packageFQName: nativeConcurrentPkg,
+            pkgSymbol: nativeConcurrentPkgSymbol,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        registerNativeConcurrentMarkerAnnotations(
+            packageFQName: nativeConcurrentPkg,
+            pkgSymbol: nativeConcurrentPkgSymbol,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
     }
 }
 
 
 extension DataFlowSemaPhase {
-    private func registerNativeConcurrentStep(
-        _ step: NativeConcurrentRegistrationStep,
-        packageFQName: [InternedString],
-        pkgSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        switch step {
-        case .topLevelNominalAnchors:
-            registerNativeConcurrentTopLevelNominalAnchors(
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        case .continuationTypes:
-            registerNativeConcurrentContinuationTypes(
-                packageFQName: packageFQName,
-                pkgSymbol: pkgSymbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        case .worker:
-            registerNativeConcurrentWorker(
-                packageFQName: packageFQName,
-                pkgSymbol: pkgSymbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        case .future:
-            registerNativeConcurrentFuture(
-                packageFQName: packageFQName,
-                pkgSymbol: pkgSymbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        case .markerAnnotations:
-            registerNativeConcurrentMarkerAnnotations(
-                packageFQName: packageFQName,
-                pkgSymbol: pkgSymbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        }
-    }
-
     private func registerNativeConcurrentTopLevelNominalAnchors(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -371,7 +336,6 @@ extension DataFlowSemaPhase {
             name: "dispose",
             returnType: types.unitType,
             parameters: [],
-            defaultValues: [],
             typeParameterSymbols: typeParameterSymbols,
             classTypeParameterCount: typeParameterSymbols.count,
             symbols: symbols,
@@ -385,7 +349,6 @@ extension DataFlowSemaPhase {
             parameters: typeParameterTypes.enumerated().map { index, type in
                 (name: "p\(index + 1)", type: type)
             },
-            defaultValues: [],
             typeParameterSymbols: typeParameterSymbols,
             classTypeParameterCount: typeParameterSymbols.count,
             flags: [.synthetic, .operatorFunction, .overrideMember, .openType],
@@ -474,11 +437,12 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(companionType, for: companionSymbol)
 
         if !bundledIndex.contains(ownerFQName: workerFQName, name: interner.intern("isTerminated"), arity: 0) {
-            registerNativeConcurrentReadOnlyProperty(
+            registerSyntheticObjectProperty(
                 ownerSymbol: workerSymbol,
+                ownerType: workerType,
                 name: "isTerminated",
                 propertyType: types.booleanType,
-                getterLinkName: "kk_worker_is_terminated",
+                externalLinkName: "kk_worker_is_terminated",
                 symbols: symbols,
                 interner: interner
             )

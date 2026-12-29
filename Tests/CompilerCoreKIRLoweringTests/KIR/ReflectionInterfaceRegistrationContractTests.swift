@@ -22,6 +22,21 @@ struct PropertyReferenceInterfaceRegistrationLeanTests {
         let sema = try #require(ctx.sema)
         func registeredImplementations(in name: String) throws -> [KIRFunction] {
             let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
+            let tag = try #require(kirCalls(to: .tagKProperty, in: function.body, interner: ctx.interner).first)
+            try #require(tag.arguments.count == 4)
+            let allocation = try #require(kirCalls(to: .objectNew, in: function.body, interner: ctx.interner).first {
+                $0.result == tag.arguments[0]
+            })
+            try #require(allocation.arguments.count == 2)
+            // The two header words plus the bound receiver form a three-word wrapper.
+            #expect(module.arena.expr(allocation.arguments[0]) == .intLiteral(3))
+            #expect(module.arena.expr(tag.arguments[1]) == .stringLiteral(ctx.interner.intern("value")))
+            #expect(module.arena.expr(tag.arguments[3]) == .intLiteral(0))
+            #expect(allocation.index < tag.index)
+            let tagged = try #require(tag.result)
+            #expect(kirCalls(to: .callableRefSetIdentity, in: function.body, interner: ctx.interner).contains {
+                $0.index > tag.index && $0.arguments.first == tagged
+            })
             return kirCalls(to: .registerITableMethod, in: function.body, interner: ctx.interner).compactMap { call in
                 guard call.arguments.count == 4,
                       let functionExpression = call.arguments.last,
@@ -80,6 +95,36 @@ struct KClassAncestorRegistrationTests {
     private enum MetadataEvent: Equatable {
         case metadata(String)
         case sealedEdge(parent: String, child: String)
+    }
+
+    @Test
+    func ancestorWordTransportPreservesStrictFramesAndEventOrder() throws {
+        let missing = try #require(LeanParser.kclassAncestorRegistrationPlan(
+            values: [1, 1, UInt64.max, 0, 0], capacityBoost: 16
+        ))
+        #expect(missing.valid == 1 && missing.status == 1 && missing.needed == UInt64.max)
+        #expect(missing.words.isEmpty)
+        let complete = try #require(LeanParser.kclassAncestorRegistrationPlan(
+            values: [1, 0, 1, 0, 1, 1, 1, 0, 0, 0], capacityBoost: 16
+        ))
+        #expect(complete.valid == 1 && complete.status == 0 && complete.needed == 0)
+        #expect(complete.words == [1, 1, 4, 1, 5, 1, 2])
+        let malformed: [[UInt64]] = [
+            [1, 0, 1, 0], [2, 0, 1, 0, 0], [1, 2, 1, 0, 0],
+            [1, 0, 1, 2, 1, 1, 0], [1, 0, 1, 0, 0, 0],
+            [1, 0, 1, 0, 2, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0],
+            [1, 0, 1, 0, 1, 1, 2, 0, 0, 0], [1, 0, 1, 0, 1, 1, 1, 2, 0, 0],
+            [1, 0, 1, 0, 1, 1, 1, 0, 1, 2],
+            [1, 0, 1, UInt64.max, 0], [1, 0, 1, 0, UInt64.max],
+            [1, 0, 1, 0, 1, 1, 1, 0, UInt64.max, 0],
+        ]
+        for values in malformed {
+            let result = try #require(LeanParser.kclassAncestorRegistrationPlan(
+                values: values, capacityBoost: 16
+            ))
+            #expect(result.valid == 0 && result.status == 0 && result.needed == 0)
+            #expect(result.words.isEmpty)
+        }
     }
 
     private func metadataEvents(

@@ -51,9 +51,10 @@ final class InlineExpansionIndex {
                     return false
                 }
             }.map(\.symbol))
-            var changed = true
-            while changed {
-                changed = false
+            // Keep the original short-circuit scan for shallow graphs, where
+            // building every reverse edge could cost more than convergence.
+            func propagateOneScan() -> Bool {
+                var changed = false
                 for function in inlineFunctionsBySymbol.values where !templates.contains(function.symbol) {
                     if function.body.contains(where: {
                         if case let .call(symbol?, _, _, _, _, _, _, _) = $0 { return templates.contains(symbol) }
@@ -61,6 +62,29 @@ final class InlineExpansionIndex {
                     }) {
                         templates.insert(function.symbol)
                         changed = true
+                    }
+                }
+                return changed
+            }
+            if !templates.isEmpty, propagateOneScan(), propagateOneScan() {
+                // Deeper graphs need only one reverse-edge scan. The final
+                // marker-reachable set has no traversal order dependency.
+                let inlineSymbols = Set(inlineFunctionsBySymbol.values.map(\.symbol))
+                var callersByCallee: [SymbolID: Set<SymbolID>] = [:]
+                for function in inlineFunctionsBySymbol.values where !templates.contains(function.symbol) {
+                    for instruction in function.body {
+                        guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction,
+                              inlineSymbols.contains(symbol)
+                        else { continue }
+                        callersByCallee[symbol, default: []].insert(function.symbol)
+                    }
+                }
+                var pending = Array(templates)
+                while let callee = pending.popLast() {
+                    for caller in callersByCallee.removeValue(forKey: callee) ?? []
+                        where templates.insert(caller).inserted
+                    {
+                        pending.append(caller)
                     }
                 }
             }
@@ -183,13 +207,24 @@ final class InlineExpansionIndex {
     var inlineFunctionsByName: [InternedString: [SymbolID]] {
         if let cachedInlineFunctionsByName { return cachedInlineFunctionsByName }
         var groups: [InternedString: [SymbolID]] = [:]
-        for (symbol, function) in inlineFunctionsBySymbol.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+        for (symbol, function) in inlineFunctionsBySymbol {
             groups[function.name, default: []].append(symbol)
         }
-        for (symbol, descriptor) in importedStore.descriptors.sorted(by: { $0.key.rawValue < $1.key.rawValue })
+        func ordered(_ symbols: [SymbolID]) -> [SymbolID] {
+            symbols.count > 1 ? symbols.sorted { $0.rawValue < $1.rawValue } : symbols
+        }
+        groups = groups.mapValues(ordered)
+
+        // Preserve the existing precedence: available bodies precede
+        // descriptor-only candidates, with ascending IDs within each cohort.
+        var deferredGroups: [InternedString: [SymbolID]] = [:]
+        for (symbol, descriptor) in importedStore.descriptors
             where inlineFunctionsBySymbol[symbol] == nil
         {
-            groups[descriptor.name, default: []].append(symbol)
+            deferredGroups[descriptor.name, default: []].append(symbol)
+        }
+        for (name, symbols) in deferredGroups {
+            groups[name, default: []].append(contentsOf: ordered(symbols))
         }
         cachedInlineFunctionsByName = groups
         return groups
@@ -223,6 +258,24 @@ final class InlineExpansionIndex {
             .map(\.key)
     }
 
+    /// The frozen original bodies already reference interned names. A
+    /// single value snapshot avoids locking the interner in every comparison.
+    func snapshotOrderedBodies(interner: StringInterner) -> [KIRFunction] {
+        let bodies = originalBodies.values
+        guard bodies.count > 1 else { return Array(bodies) }
+        let names = interner.snapshotValues()
+        guard bodies.allSatisfy({ names.indices.contains(Int($0.name.rawValue)) }) else {
+            // Keep the live interner's existing recovery semantics for a
+            // malformed or not-yet-interned name ID.
+            return bodies.sorted { Self.snapshotExpansionOrder($0, $1, interner: interner) }
+        }
+        return bodies.sorted {
+            Self.snapshotExpansionOrder(
+                $0, $1, lhsName: names[Int($0.name.rawValue)], rhsName: names[Int($1.name.rawValue)]
+            )
+        }
+    }
+
     static func snapshotExpansionOrder(
         _ lhs: KIRFunction,
         _ rhs: KIRFunction,
@@ -230,6 +283,12 @@ final class InlineExpansionIndex {
     ) -> Bool {
         let lhsName = interner.resolve(lhs.name)
         let rhsName = interner.resolve(rhs.name)
+        return snapshotExpansionOrder(lhs, rhs, lhsName: lhsName, rhsName: rhsName)
+    }
+
+    private static func snapshotExpansionOrder(
+        _ lhs: KIRFunction, _ rhs: KIRFunction, lhsName: String, rhsName: String
+    ) -> Bool {
         if lhsName != rhsName { return lhsName < rhsName }
         if lhs.params.count != rhs.params.count { return lhs.params.count < rhs.params.count }
         if let lhsRange = lhs.sourceRange, let rhsRange = rhs.sourceRange {

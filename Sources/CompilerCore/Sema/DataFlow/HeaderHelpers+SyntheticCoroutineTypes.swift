@@ -12,11 +12,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let kotlinCoroutineContextType = types.make(.classType(ClassType(
-            classSymbol: kotlinCoroutineContextSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let kotlinCoroutineContextType = nominalType(kotlinCoroutineContextSymbol, types: types)
         symbols.setPropertyType(kotlinCoroutineContextType, for: kotlinCoroutineContextSymbol)
 
         let kotlinResultSymbol = ensureClassSymbol(
@@ -133,11 +129,7 @@ extension DataFlowSemaPhase {
         types.setNominalTypeParameterVariances([.in], for: continuationSymbol)
         symbols.setPropertyType(continuationType, for: continuationSymbol)
         let continuationTypeParameterSymbol = continuationTypeParamSymbol
-        let continuationInterceptorType = types.make(.classType(ClassType(
-            classSymbol: continuationInterceptorSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let continuationInterceptorType = nominalType(continuationInterceptorSymbol, types: types)
         symbols.setPropertyType(continuationInterceptorType, for: continuationInterceptorSymbol)
 
         let continuationFactoryTypeParamName = interner.intern("T")
@@ -192,33 +184,21 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let throwableType = types.make(.classType(ClassType(
-            classSymbol: throwableSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let throwableType = nominalType(throwableSymbol, types: types)
         let exceptionSymbol = ensureClassSymbol(
             named: "Exception",
             in: kotlinPkg,
             symbols: symbols,
             interner: interner
         )
-        let exceptionType = types.make(.classType(ClassType(
-            classSymbol: exceptionSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let exceptionType = nominalType(exceptionSymbol, types: types)
         let coroutineScopeSymbol = ensureInterfaceSymbol(
             named: "CoroutineScope",
             in: coroutinesPkg,
             symbols: symbols,
             interner: interner
         )
-        let coroutineScopeType = types.make(.classType(ClassType(
-            classSymbol: coroutineScopeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let coroutineScopeType = nominalType(coroutineScopeSymbol, types: types)
         let jobSymbol = ensureInterfaceSymbol(
             named: "Job",
             in: coroutinesPkg,
@@ -372,11 +352,7 @@ extension DataFlowSemaPhase {
                 flags: [.synthetic]
             )
         }
-        let jobType = types.make(.classType(ClassType(
-            classSymbol: jobSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let jobType = nominalType(jobSymbol, types: types)
         // Source-backed `Deferred<out T>` (#7485 / KSP-1564) carries one
         // class-level type parameter. Residual `async` registration often runs
         // before that declaration is attached when CompilerCoreTests compile
@@ -406,22 +382,14 @@ extension DataFlowSemaPhase {
             args: [.out(types.make(.typeParam(TypeParamType(symbol: flowTypeParamSymbol, nullability: .nonNull))))],
             nullability: .nonNull
         )))
-        let dispatcherType = types.make(.classType(ClassType(
-            classSymbol: dispatcherSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let dispatcherType = nominalType(dispatcherSymbol, types: types)
         let coroutineStartSymbol = ensureEnumClassSymbol(
             named: "CoroutineStart",
             in: coroutinesPkg,
             symbols: symbols,
             interner: interner
         )
-        let coroutineStartType = types.make(.classType(ClassType(
-            classSymbol: coroutineStartSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let coroutineStartType = nominalType(coroutineStartSymbol, types: types)
         let coroutineStartFQName = coroutinesPkg + [interner.intern("CoroutineStart")]
         // KUU-4375: bundled `kotlinx/coroutines/CoroutineStart.kt` declares the
         // enum in Kotlin source, so its real entries (name/ordinal/values/
@@ -470,16 +438,8 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(channelType, for: channelSymbol)
-        let channelIteratorType = types.make(.classType(ClassType(
-            classSymbol: channelIteratorSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let cancellationType = types.make(.classType(ClassType(
-            classSymbol: cancellationSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        let channelIteratorType = nominalType(channelIteratorSymbol, types: types)
+        let cancellationType = nominalType(cancellationSymbol, types: types)
 
         context.throwableSymbol = throwableSymbol
         context.throwableType = throwableType

@@ -732,25 +732,34 @@ extension JVMProgramBuilder {
         type.isRuntimeFallback = isRuntimeFallback
         return type
     }
+    func fieldInitializingConstructor(_ owner: String, fields: [JVMField], access: UInt16 = 0) -> JVMFunction {
+        let receiver = JVMValue(slot: 0, type: .reference(owner, nullable: false))
+        var locals = [receiver]
+        var instructions: [JVMInstruction] = [.foreignCall(objectConstructor(), receiver: receiver, arguments: [], result: nil)]
+        var slot = 1
+        for field in fields {
+            let parameter = JVMValue(slot: slot, type: field.type)
+            slot += field.type.width
+            locals.append(parameter)
+            instructions.append(.putField(field, receiver, parameter))
+        }
+        instructions.append(.returnValue(nil))
+        return rawFunction(owner, name: "<init>", parameters: fields.map(\.type), result: .unit,
+                           access: access, locals: locals, instructions: instructions, constructor: true)
+    }
+
     func objectConstructor() -> JVMForeignMethod {
         JVMForeignMethod.constructor(of: "java/lang/Object")
     }
     func closureClass(_ name: String, captures: [(String, JVMValueType)], inputs: [JVMValueType], result: JVMValueType, helper: JVMFunctionReference, suspend: Bool = false, superclass: String = "java/lang/Object") throws -> JVMClass {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let receiver = JVMValue(slot: 0, type: .reference(name, nullable: false))
-        var constructorLocals = [receiver], slot = 1
-        var constructorCode: [JVMInstruction] = [.foreignCall(objectConstructor(), receiver: receiver, arguments: [], result: nil)]
         let fields = captures.map { JVMField(owner: name, name: $0.0, type: $0.1, access: 0x0012) }
-        for field in fields {
-            let parameter = JVMValue(slot: slot, type: field.type); slot += field.type.width; constructorLocals.append(parameter)
-            constructorCode.append(.putField(field, receiver, parameter))
-        }
-        constructorCode.append(.returnValue(nil))
-        let constructor = rawFunction(name, name: "<init>", parameters: captures.map { $0.1 }, result: .unit, access: 1, locals: constructorLocals, instructions: constructorCode, constructor: true)
+        let constructor = fieldInitializingConstructor(name, fields: fields, access: 1)
         let inputs = inputs + (suspend ? [JVMValueType.reference("kotlin/coroutines/Continuation", nullable: false)] : [])
         var locals = [receiver], code: [JVMInstruction] = [], args: [JVMValue] = []
         for i in inputs.indices { locals.append(JVMValue(slot: i + 1, type: object)) }
-        slot = inputs.count + 1
+        var slot = inputs.count + 1
         func value(_ type: JVMValueType) -> JVMValue { let v = JVMValue(slot: slot, type: type); slot += type.width; locals.append(v); return v }
         for field in fields { let v = value(field.type); code.append(.getField(field, receiver, v)); args.append(v) }
         for (i, type) in inputs.enumerated() { let v = value(type); code.append(.copy(locals[i + 1], v)); args.append(v) }
@@ -787,7 +796,7 @@ extension JVMProgramBuilder {
         if context.jvmImports?.classes["kotlin/Unit"] != nil { return result }
         let name = "kotlin/Unit", unit: JVMValueType = .reference("kotlin/Unit", nullable: false)
         let receiver = JVMValue(slot: 0, type: unit), text = JVMValue(slot: 1, type: .string)
-        let constructor = rawFunction(name, name: "<init>", parameters: [], result: .unit, access: 2, locals: [receiver], instructions: [.foreignCall(objectConstructor(), receiver: receiver, arguments: [], result: nil), .returnValue(nil)], constructor: true)
+        let constructor = fieldInitializingConstructor(name, fields: [], access: 2)
         let own = JVMForeignMethod.constructor(of: name)
         let field = JVMField(owner: name, name: "INSTANCE", type: unit, access: 0x19)
         let initializer = rawFunction(name, name: "<clinit>", parameters: [], result: .unit, access: 8, locals: [receiver], instructions: [.allocate(name, receiver), .foreignCall(own, receiver: receiver, arguments: [], result: nil), .putStatic(field, receiver), .returnValue(nil)])

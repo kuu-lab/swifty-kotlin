@@ -134,38 +134,31 @@ extension CoroutineLoweringPass {
         contType: TypeID,
         launcherArgGetCallee: InternedString
     ) -> [KIRInstruction] {
-        let contRef = module.arena.appendExpr(
-            .symbolRef(thunkContParamSymbol),
-            type: contType
+        buildLauncherThunkBody(
+            suspendFunction: suspendFunction, parameterIndices: 0 ..< 1, firstSlot: 1,
+            loweredTarget: loweredTarget, thunkContParamSymbol: thunkContParamSymbol,
+            module: module, intType: intType, contType: contType, launcherArgGetCallee: launcherArgGetCallee
         )
-        let builderSlotExpr = module.arena.appendExpr(
-            .intLiteral(1),
-            type: intType
-        )
-        let builderResult = module.arena.appendTemporary(type: suspendFunction.params[0].type
-        )
-        let callResult = module.arena.appendTemporary(type: contType
-        )
-        return [
-            .call(
-                callee: launcherArgGetCallee,
-                arguments: [contRef, builderSlotExpr],
-                result: builderResult,
-                canThrow: false
-            ),
-            .call(
-                symbol: loweredTarget.symbol,
-                callee: loweredTarget.name,
-                arguments: [builderResult, contRef],
-                result: callResult,
-                canThrow: true
-            ),
-            .returnValue(callResult),
-        ]
     }
 
     func buildLauncherThunkBody(
         suspendFunction: KIRFunction,
+        loweredTarget: LoweredSuspendFunction,
+        thunkContParamSymbol: SymbolID,
+        module: KIRModule,
+        intType: TypeID?,
+        contType: TypeID,
+        launcherArgGetCallee: InternedString
+    ) -> [KIRInstruction] {
+        buildLauncherThunkBody(
+            suspendFunction: suspendFunction, parameterIndices: 0 ..< suspendFunction.params.count, firstSlot: 0,
+            loweredTarget: loweredTarget, thunkContParamSymbol: thunkContParamSymbol,
+            module: module, intType: intType, contType: contType, launcherArgGetCallee: launcherArgGetCallee
+        )
+    }
+
+    private func buildLauncherThunkBody(
+        suspendFunction: KIRFunction, parameterIndices: Range<Int>, firstSlot: Int,
         loweredTarget: LoweredSuspendFunction,
         thunkContParamSymbol: SymbolID,
         module: KIRModule,
@@ -180,9 +173,9 @@ extension CoroutineLoweringPass {
         )
 
         var callArgExprs: [KIRExprID] = []
-        for paramIndex in 0 ..< suspendFunction.params.count {
+        for paramIndex in parameterIndices {
             let slotExpr = module.arena.appendExpr(
-                .intLiteral(Int64(paramIndex)),
+                .intLiteral(Int64(paramIndex + firstSlot)),
                 type: intType
             )
             let argResult = module.arena.appendTemporary(type: suspendFunction.params[paramIndex].type
@@ -511,6 +504,55 @@ extension CoroutineLoweringPass {
         )
     }
 
+    private func launcherContinuationPrefix(
+        for loweredTarget: LoweredSuspendFunction, using rewrite: SuspendRewriteContext
+    ) -> (KIRExprID, [KIRInstruction]) {
+        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
+            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
+            type: rewrite.intType
+        )
+        let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
+        )
+
+        let rewritten: [KIRInstruction] = [
+            .call(
+                callee: rewrite.continuationFactory,
+                arguments: [loweredFunctionIDExpr],
+                result: continuationExpr,
+                canThrow: false
+            ),
+        ]
+        return (continuationExpr, rewritten)
+    }
+
+    private func appendLauncherCall(
+        runtimeCallee: @autoclosure () -> InternedString,
+        thunk: LoweredSuspendFunction, continuationExpr: KIRExprID,
+        leading: KIRExprID? = nil, trailing: KIRExprID? = nil,
+        canThrow: @autoclosure () -> Bool, thrownResult: KIRExprID?,
+        call: CallRewriteInput, using rewrite: SuspendRewriteContext, into rewritten: inout [KIRInstruction]
+    ) {
+        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
+        )
+        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(thunk.symbol)))
+        let callee = runtimeCallee()
+        let arguments: [KIRExprID]
+        switch (leading, trailing) {
+        case let (leading?, trailing?):
+            arguments = [leading, thunkRefExpr, continuationExpr, trailing]
+        case let (leading?, nil):
+            arguments = [leading, thunkRefExpr, continuationExpr]
+        case let (nil, trailing?):
+            arguments = [thunkRefExpr, continuationExpr, trailing]
+        case (nil, nil):
+            arguments = [thunkRefExpr, continuationExpr]
+        }
+        rewritten.append(.call(
+            callee: callee, arguments: arguments, result: call.result,
+            canThrow: canThrow(), thrownResult: thrownResult
+        ))
+    }
+
     // Resolve the callee after both temporaries, preserving the dispatcher interning order.
     private func rewriteZeroArgLauncher(
         runtimeCallee: @autoclosure () -> InternedString,
@@ -609,11 +651,10 @@ extension CoroutineLoweringPass {
             using: rewrite, into: &rewritten
         )
 
-        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(thunk.symbol)))
-        rewritten.append(
-            .call(callee: runtimeCallee, arguments: [thunkRefExpr, continuationExpr, dispatcherExpr], result: call.result, canThrow: call.canThrow)
+        appendLauncherCall(
+            runtimeCallee: runtimeCallee, thunk: thunk,
+            continuationExpr: continuationExpr, trailing: dispatcherExpr, canThrow: call.canThrow,
+            thrownResult: nil, call: call, using: rewrite, into: &rewritten
         )
         return rewritten
     }
@@ -828,17 +869,10 @@ extension CoroutineLoweringPass {
             using: rewrite, into: &rewritten
         )
 
-        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(thunk.symbol)))
-        rewritten.append(
-            .call(
-                callee: runtimeCallee,
-                arguments: [scopeExpr, thunkRefExpr, continuationExpr],
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult
-            )
+        appendLauncherCall(
+            runtimeCallee: runtimeCallee, thunk: thunk,
+            continuationExpr: continuationExpr, leading: scopeExpr, canThrow: call.canThrow,
+            thrownResult: call.thrownResult, call: call, using: rewrite, into: &rewritten
         )
         return rewritten
     }
@@ -884,38 +918,19 @@ extension CoroutineLoweringPass {
         let structuredBlockingRuntimes: Set<InternedString> = [
             rewrite.ctx.interner.intern("kk_kxmini_run_blocking_with_cont"),
         ]
-        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
-            type: rewrite.intType
-        )
-        let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-
-        var rewritten: [KIRInstruction] = [
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [loweredFunctionIDExpr],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
+        let (continuationExpr, prefix) = launcherContinuationPrefix(for: loweredTarget, using: rewrite)
+        var rewritten = prefix
 
         appendLauncherArguments(
             extraArgs, continuation: continuationExpr,
             using: rewrite, into: &rewritten
         )
 
-        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(thunk.symbol)))
-        rewritten.append(
-            .call(
-                callee: runtimeWithContCallee,
-                arguments: [thunkRefExpr, continuationExpr],
-                result: call.result,
-                canThrow: call.canThrow || structuredBlockingRuntimes.contains(runtimeWithContCallee),
-                thrownResult: call.thrownResult
-            )
+        appendLauncherCall(
+            runtimeCallee: runtimeWithContCallee, thunk: thunk,
+            continuationExpr: continuationExpr,
+            canThrow: call.canThrow || structuredBlockingRuntimes.contains(runtimeWithContCallee),
+            thrownResult: call.thrownResult, call: call, using: rewrite, into: &rewritten
         )
         return rewritten
     }
@@ -928,21 +943,8 @@ extension CoroutineLoweringPass {
         call: CallRewriteInput,
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction] {
-        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
-            type: rewrite.intType
-        )
-        let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-
-        var rewritten: [KIRInstruction] = [
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [loweredFunctionIDExpr],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
+        let (continuationExpr, prefix) = launcherContinuationPrefix(for: loweredTarget, using: rewrite)
+        var rewritten = prefix
 
         // Slot 0 is reserved for the produced channel receiver.
         appendLauncherArguments(
@@ -950,17 +952,10 @@ extension CoroutineLoweringPass {
             using: rewrite, into: &rewritten
         )
 
-        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(thunk.symbol)))
-        rewritten.append(
-            .call(
-                callee: runtimeWithContCallee,
-                arguments: [thunkRefExpr, continuationExpr],
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult
-            )
+        appendLauncherCall(
+            runtimeCallee: runtimeWithContCallee, thunk: thunk,
+            continuationExpr: continuationExpr, canThrow: call.canThrow,
+            thrownResult: call.thrownResult, call: call, using: rewrite, into: &rewritten
         )
         return rewritten
     }
@@ -1045,21 +1040,8 @@ extension CoroutineLoweringPass {
             ?? rewrite.module.arena.lambdaCaptureArgsBySymbol[suspendSymbol]
             ?? Array(call.arguments.dropFirst(2))
 
-        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
-            type: rewrite.intType
-        )
-        let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-
-        var rewritten: [KIRInstruction] = [
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [loweredFunctionIDExpr],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
+        let (continuationExpr, prefix) = launcherContinuationPrefix(for: loweredTarget, using: rewrite)
+        var rewritten = prefix
 
         let launcherArguments = callableInfo?.hasClosureParam == true
             ? captures + [channelExpr]
@@ -1069,17 +1051,10 @@ extension CoroutineLoweringPass {
             using: rewrite, into: &rewritten
         )
 
-        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(thunk.symbol)))
-        rewritten.append(
-            .call(
-                callee: rewrite.ctx.interner.intern("__kk_produce_launch_with_cont"),
-                arguments: [channelExpr, thunkRefExpr, continuationExpr],
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult
-            )
+        appendLauncherCall(
+            runtimeCallee: rewrite.ctx.interner.intern("__kk_produce_launch_with_cont"), thunk: thunk,
+            continuationExpr: continuationExpr, leading: channelExpr, canThrow: call.canThrow,
+            thrownResult: call.thrownResult, call: call, using: rewrite, into: &rewritten
         )
         return rewritten
     }
@@ -1257,26 +1232,16 @@ extension CoroutineLoweringPass {
         var instructions: [KIRInstruction] = []
 
         let entryExpr: KIRExprID
-        let envExpr: KIRExprID
+        let captures: [KIRExprID]
         if let callableInfo = arena.callableValueInfo(for: suspendArgExpr) {
             entryExpr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: rewrite.intType)
             instructions.append(.constValue(result: entryExpr, value: .symbolRef(callableInfo.symbol)))
-            switch callableInfo.captureArguments.count {
-            case 0:
-                envExpr = arena.appendExpr(.intLiteral(0), type: rewrite.intType)
-                instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
-            default:
-                envExpr = emitPackedCaptureEnvironment(
-                    callableInfo.captureArguments,
-                    using: rewrite,
-                    into: &instructions
-                )
-            }
+            captures = callableInfo.captureArguments
         } else {
             entryExpr = suspendArgExpr
-            envExpr = arena.appendExpr(.intLiteral(0), type: rewrite.intType)
-            instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
+            captures = []
         }
+        let envExpr = emitLauncherCaptureEnvironment(captures, using: rewrite, into: &instructions)
 
         instructions.append(
             .call(
@@ -1290,6 +1255,19 @@ extension CoroutineLoweringPass {
             )
         )
         return instructions
+    }
+
+    func emitLauncherCaptureEnvironment(
+        _ captures: [KIRExprID],
+        using rewrite: SuspendRewriteContext,
+        into instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        guard !captures.isEmpty else {
+            let envExpr = rewrite.module.arena.appendExpr(.intLiteral(0), type: rewrite.intType)
+            instructions.append(.constValue(result: envExpr, value: .intLiteral(0)))
+            return envExpr
+        }
+        return emitPackedCaptureEnvironment(captures, using: rewrite, into: &instructions)
     }
 
     func emitPackedCaptureEnvironment(

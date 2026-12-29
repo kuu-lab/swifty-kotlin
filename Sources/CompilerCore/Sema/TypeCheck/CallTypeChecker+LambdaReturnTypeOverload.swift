@@ -402,23 +402,12 @@ extension CallTypeChecker {
                     // A lifted covariant result supplies a hint, not an exact
                     // argument requirement. A fixed Box<Int> factory can fail
                     // against Box<Any> while still satisfying the outer Base<Any>.
-                    if expectedTypeHintIndices.contains(index),
-                       contextualType == sema.types.errorType || emittedError {
-                        sema.diagnostics.rollback(to: diagnosticsCheckpoint)
-                        removedDiagnostics.forEach { sema.diagnostics.emit($0) }
-                        discardedExpectedTypeHintIndices.insert(index)
-                        inferredNonLambdaArgTypes[index] = driver.inferExpr(
-                            argument.expr, ctx: argumentCtx, locals: &locals
-                        )
-                        continue
-                    }
                     if contextualType == sema.types.errorType || emittedError {
                         // The override is only a contextual hint: an argument
                         // that cannot be inferred under it may still resolve
                         // plainly, letting an inapplicable member fall through
                         // to an extension overload (KUU-4188). Roll back the
-                        // failed pass's diagnostics and re-infer without the
-                        // hint, the same recovery the hint indices above use.
+                        // failed pass's diagnostics and re-infer without the hint.
                         sema.diagnostics.rollback(to: diagnosticsCheckpoint)
                         removedDiagnostics.forEach { sema.diagnostics.emit($0) }
                         discardedExpectedTypeHintIndices.insert(index)
@@ -568,7 +557,12 @@ extension CallTypeChecker {
                             sema: sema
                         )
                     }
-                case .callableRef:
+                case .callableRef, .blockExpr:
+                    if case .blockExpr = argumentExpr,
+                       !ast.arena.isAnonymousFunction(argument.expr)
+                    {
+                        break
+                    }
                     contextualExpectedType = contextualCallableReferenceArgumentType(
                         at: index,
                         argumentLabel: argument.label,
@@ -583,30 +577,7 @@ extension CallTypeChecker {
                         resolver: ctx.resolver,
                         ctx: ctx
                     )
-                case .blockExpr where ast.arena.isAnonymousFunction(argument.expr):
-                    contextualExpectedType = contextualCallableReferenceArgumentType(
-                        at: index,
-                        argumentLabel: argument.label,
-                        args: args,
-                        callRange: callRange,
-                        expectedCandidates: expectedTypeCandidates,
-                        callCandidates: candidates,
-                        explicitTypeArgs: explicitTypeArgs,
-                        receiverType: receiverType,
-                        inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
-                        callResultType: contextualCallResultType,
-                        resolver: ctx.resolver,
-                        ctx: ctx
-                    )
-                case .ifExpr:
-                    contextualExpectedType = uniformContextualParameterType(
-                        for: argument,
-                        at: index,
-                        candidates: expectedTypeCandidates,
-                        receiverType: receiverType ?? ctx.implicitReceiverType,
-                        ctx: ctx
-                    )
-                case let .binary(op, _, _, _) where op == .elvis:
+                case .ifExpr, .binary(.elvis, _, _, _):
                     contextualExpectedType = uniformContextualParameterType(
                         for: argument,
                         at: index,
@@ -1800,7 +1771,7 @@ extension CallTypeChecker {
         _ expectation: TypeID?,
         callResultType: TypeID?,
         candidates: [SymbolID],
-        argumentIndex: Int?,
+        argumentIndex: Int,
         argumentLabel: InternedString?,
         args: [CallArgument],
         inferredNonLambdaArgTypes: [Int: TypeID],
@@ -1856,10 +1827,9 @@ extension CallTypeChecker {
         // argument. For example, `minOfWith(Comparator<Int>()) { ... }` must
         // keep the selector result as Int even when the whole call is coerced
         // to Unit by an enclosing lambda.
-        if let argumentIndex,
-           let lambdaParameterIndex = parameterIndexForCallArgument(
-               at: argumentIndex, label: argumentLabel, in: signature, sema: sema
-           )
+        if let lambdaParameterIndex = parameterIndexForCallArgument(
+            at: argumentIndex, label: argumentLabel, in: signature, sema: sema
+        )
         {
             for (otherIndex, inferredType) in inferredNonLambdaArgTypes
             where otherIndex != argumentIndex && inferredType != sema.types.errorType

@@ -734,7 +734,8 @@
     {
       "path": "declarations/StringBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m19-builder.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": false,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "kotlin/text/TypeAliases.kt",
@@ -744,32 +745,42 @@
     {
       "path": "declarations/Regex.kt",
       "virtualPath": "<kswiftk-jvm>/m19-regex.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "regex",
+      "legacyFunctionFacade": "kotlin/text/StringsKt",
+      "legacyFunctionFacadeOverrides": {
+        "get": "kotlin/text/jdk8/RegexExtensionsJDK8Kt"
+      }
     },
     {
       "path": "declarations/IntProgression.kt",
       "virtualPath": "<kswiftk-jvm>/m19-int-progression.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/IntRange.kt",
       "virtualPath": "<kswiftk-jvm>/m19-ranges.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/LongRange.kt",
       "virtualPath": "<kswiftk-jvm>/m19-long-range.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/CharRange.kt",
       "virtualPath": "<kswiftk-jvm>/m19-char-range.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/Sequence.kt",
       "virtualPath": "<kswiftk-jvm>/m19-sequence.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/SequenceIteratorFactory.kt",
@@ -889,7 +900,8 @@
       "path": "declarations/Collections.kt",
       "virtualPath": "<kswiftk-jvm>/collections.kt",
       "excludeFromStdlibBuild": false,
-      "appendForConsumers": "declarations/CollectionFactories.kt"
+      "appendForConsumers": "declarations/CollectionFactories.kt",
+      "legacyTextLibraryBinding": "collections"
     },
     {
       "path": "declarations/IterableIteratorFactory.kt",
@@ -923,7 +935,8 @@
     {
       "path": "declarations/Pair.kt",
       "virtualPath": "<kswiftk-jvm>/m20-pairs.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "kotlin/Synchronized.kt",
@@ -1273,22 +1286,26 @@
       "path": "kotlin/OverloadResolutionByLambdaReturnType.kt",
       "virtualPath": "<kswiftk-jvm>/m20-inference-annotations.kt",
       "excludeFromStdlibBuild": true,
-      "commonSource": true
+      "commonSource": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/ExperimentalTypeInference.kt",
       "virtualPath": "<kswiftk-jvm>/m20-inference-experimental.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/Comparable.kt",
       "virtualPath": "<kswiftk-jvm>/m20-comparable.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": false,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/RestrictsSuspension.kt",
       "virtualPath": "<kswiftk-jvm>/m21-restriction.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
@@ -1335,7 +1352,8 @@
       "path": "declarations/SequenceBuilder.kt",
       "virtualPath": "<kswiftk-jvm>/m21-sequence-builder.kt",
       "excludeFromStdlibBuild": true,
-      "legacyFunctionFacade": "kotlin/sequences/SequencesKt"
+      "legacyFunctionFacade": "kotlin/sequences/SequencesKt",
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "kotlin/sequences/SequenceAssociateWithDestination.kt",
@@ -1439,7 +1457,10 @@
       "path": "declarations/SequenceFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-sequence-runtime.kt",
       "excludeFromStdlibBuild": true,
-      "legacyFunctionFacade": "kotlin/sequences/SequencesKt"
+      "legacyFunctionFacade": "kotlin/sequences/SequencesKt",
+      "legacyFunctionFacadeOverrides": {
+        "toMap": "kotlin/collections/MapsKt"
+      }
     },
     {
       "path": "kotlin/collections/IterableComparatorSort.kt",
@@ -1482,7 +1503,8 @@
     {
       "path": "declarations/ArrayUtilities.kt",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/collections/ArrayReverse.kt",
@@ -1856,7 +1878,8 @@
     {
       "path": "declarations/Deque.kt",
       "virtualPath": "<kswiftk-jvm>/m20-deque-runtime.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/UnsignedArrayCopies.kt",
@@ -2450,12 +2473,14 @@
     {
       "path": "declarations/CharIterator.kt",
       "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/IntIterator.kt",
       "virtualPath": "<kswiftk-jvm>/m19-int-iterator.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "legacyTextLibraryBinding": "nominalMembers"
     },
     {
       "path": "declarations/JavaArrayList.kt",

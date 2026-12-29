@@ -10,7 +10,7 @@ struct ConstraintSolverTests {
 
     @Test func testSolveInitializesSubstitutionForAllVariables() {
         let (solver, types) = makeDeps()
-        let vars = [TypeVarID(rawValue: 1), TypeVarID(rawValue: 2)]
+        let vars = [TypeVarID(rawValue: 1), TypeVarID(rawValue: 2), TypeVarID(rawValue: 1)]
         let constraints: [Constraint] = []
 
         let solution = solver.solve(vars: vars, constraints: constraints, typeSystem: types)
@@ -19,6 +19,7 @@ struct ConstraintSolverTests {
         #expect(solution.failure == nil)
         #expect(solution.substitution[vars[0]] == types.errorType)
         #expect(solution.substitution[vars[1]] == types.errorType)
+        #expect(Set(solution.substitution.keys) == Set(vars))
     }
 
     @Test func testSolveSupportsSubtypeEqualAndSupertypeConstraints() {
@@ -61,6 +62,19 @@ struct ConstraintSolverTests {
         #expect(solution.failure?.severity == .error)
         #expect(solution.failure?.code == "KSWIFTK-TYPE-0001")
         #expect(solution.failure?.primaryRange == blameRange)
+        #expect(solution.failure?.message == "Type constraint could not be satisfied.")
+        let argument = solver.solve(
+            vars: [variable],
+            constraints: [VariableConstraint(
+                kind: .supertype, left: .type(boolType), right: .type(intType),
+                blameRange: blameRange, origin: .callArgument
+            )],
+            typeSystem: types
+        )
+        #expect(!argument.isSuccess)
+        #expect(argument.failure?.code == "KSWIFTK-SEMA-0473")
+        #expect(argument.failure?.message == "Argument type mismatch.")
+        #expect(argument.failure?.primaryRange == blameRange)
     }
 
     @Test func testSolveVariableConstraintsBindsTypeVariablesFromEqualityAndBounds() {

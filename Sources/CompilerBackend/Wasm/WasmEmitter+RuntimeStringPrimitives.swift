@@ -203,7 +203,7 @@ extension WasmRuntimeHelpers {
     /// Canonicalize a pair created at the join of two otherwise valid WTF-8
     /// buffers. Valid independent surrogate halves are encoded in three bytes
     /// each; a new adjacent pair is encoded as one four-byte scalar.
-    private static func emitCanonicalizeConcatBoundary(
+    static func emitCanonicalizeConcatBoundary(
         _ code: inout WasmCode, ctx: WasmModuleContext,
         buffer: Int, leftBytes: Int, rightBytes: Int, total: Int,
         cursor: Int, high: Int, low: Int, scalar: Int
@@ -314,12 +314,7 @@ extension WasmRuntimeHelpers {
         code.localSet(2)
         code.i64Const(0)
         code.localSet(3)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(3)
-        code.localGet(4)
-        code.op(WasmOpcode.i64GeS)
-        code.brIf(1)
+        code.beginCountedLoop(index: 3, limit: 4, unsigned: false)
         code.localGet(2)
         code.op(WasmOpcode.i32WrapI64)
         code.localGet(3)
@@ -332,21 +327,10 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Add)
         code.i32Load8U()
         code.i32Store8()
-        code.localGet(3)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(3)
-        code.br(0)
-        code.end()
-        code.end()
+        code.endCountedLoop(index: 3)
         code.i64Const(0)
         code.localSet(3)
-        code.openBlock()
-        code.openLoop()
-        code.localGet(3)
-        code.localGet(5)
-        code.op(WasmOpcode.i64GeS)
-        code.brIf(1)
+        code.beginCountedLoop(index: 3, limit: 5, unsigned: false)
         code.localGet(2)
         code.op(WasmOpcode.i32WrapI64)
         code.localGet(4)
@@ -362,13 +346,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32Add)
         code.i32Load8U()
         code.i32Store8()
-        code.localGet(3)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(3)
-        code.br(0)
-        code.end()
-        code.end()
+        code.endCountedLoop(index: 3)
         code.localGet(4)
         code.localGet(5)
         code.op(WasmOpcode.i64Add)
@@ -457,13 +435,7 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.return)
         code.end()
-        code.localGet(2)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(2)
-        code.br(0)
-        code.end()
-        code.end()
+        code.endCountedLoop(index: 2)
         code.i64Const(1)
     }
 
@@ -525,10 +497,23 @@ extension WasmRuntimeHelpers {
         // Tag 14 is always a raw signed Int on wasm (integer boxing is the
         // identity there), so an address-valued bit pattern is a collision,
         // not an object reference to inspect.
+        // UInt is likewise raw and must not load the nominal box at a
+        // coincident address.
+        code.localGet(1)
+        code.i64Const(9)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
         code.localGet(1)
         code.i64Const(14)
         code.op(WasmOpcode.i64Ne)
         code.op(WasmOpcode.i32And)
+        // The other raw narrow payloads likewise cannot be heap references.
+        for tag: Int64 in [4, 11, 13] {
+            code.localGet(1)
+            code.i64Const(tag)
+            code.op(WasmOpcode.i64Ne)
+            code.op(WasmOpcode.i32And)
+        }
         code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(Self.stableNominalTypeID("kotlin.Long"))
@@ -564,8 +549,7 @@ extension WasmRuntimeHelpers {
         // [dataEnd, heap) carrying the string typeID are already their own
         // string — covers tag-1 dispatch of collection string elements
         // (`setOf("a","b").joinToString("+")` → "a+b", not raw addresses).
-        // UInt, ULong, and signed-Int tags carry raw integers even at valid
-        // heap addresses.
+        // Typed raw narrow words, UInt and ULong are not heap references.
         code.localGet(0)
         code.globalGet(ctx.dataEndGlobal)
         code.op(WasmOpcode.i64GeU)
@@ -573,7 +557,7 @@ extension WasmRuntimeHelpers {
         code.globalGet(ctx.heapGlobal)
         code.op(WasmOpcode.i64LtU)
         code.op(WasmOpcode.i32And)
-        for tag: Int64 in [7, 9, 14] {
+        for tag: Int64 in [4, 7, 9, 11, 13, 14] {
             code.localGet(1)
             code.i64Const(tag)
             code.op(WasmOpcode.i64Ne)
@@ -636,6 +620,16 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
+        // A subList has its own storage tag but uses the ordinary List renderer.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.listViewTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_list_to_string", 1)
+        code.op(WasmOpcode.return)
+        code.end()
         for (fqName, helper) in [
             ("kotlin.collections.LinkedHashSet", "__kk_wasm_list_to_string"),
             ("kotlin.collections.HashSet", "__kk_wasm_list_to_string"),
@@ -653,6 +647,7 @@ extension WasmRuntimeHelpers {
             ("kotlin.ranges.LongProgression", "__kk_wasm_range_to_string"),
             ("kotlin.ranges.CharProgression", "__kk_wasm_range_to_string"),
             ("kotlin.collections.IndexedValue", "__kk_wasm_indexed_value_to_string"),
+            ("kotlin.Triple", "__kk_wasm_triple_to_string"),
         ] {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
             code.i64Const(Self.stableNominalTypeID(fqName))

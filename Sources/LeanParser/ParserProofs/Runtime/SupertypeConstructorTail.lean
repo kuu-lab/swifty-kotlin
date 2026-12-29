@@ -56,6 +56,7 @@ theorem supertypeConstructorCannotStartInsideType
 /-- Scan the tail of a supertype entry starting at `start`: 0 = no valid tail,
 1 = type-only (nothing after the type), `close + 2` = constructor call whose
 closing parenthesis is at input index `close`. -/
+-- @describe borrowedTokenScan TypeArguments.FFI.scanSupertypeConstructorTailFFI
 @[export kswiftk_lean_supertype_constructor_tail]
 def scanSupertypeConstructorTailFFI (context count start : USize) : IO UInt64 :=
   let input := callbackInput context count

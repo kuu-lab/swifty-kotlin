@@ -103,12 +103,7 @@ public final class TypeSystem {
             return nullableAnyType
         }
 
-        let upperBound: TypeID
-        if upperBounds.count == 1 {
-            upperBound = upperBounds[0]
-        } else {
-            upperBound = make(.intersection(upperBounds))
-        }
+        let upperBound = effectiveUpperBound(of: upperBounds)
         return makeCapturedType(parameter: parameter, lower: nothingType, upper: upperBound, origin: origin)
     }
     private var kindToID: [TypeKind: TypeID] = [:]
@@ -726,7 +721,8 @@ public final class TypeSystem {
         return nominalBounds[owner.index]
     }
 
-    public func enclosingTypeParameterSymbols(for nominal: SymbolID) -> [SymbolID] {
+    /// Enclosing owners in nearest-to-farthest order, stopping at the first non-inner owner.
+    private func enclosingInnerClassOwners(for nominal: SymbolID) -> [SymbolID] {
         guard let symbolTable,
               symbolTable.symbol(nominal)?.flags.contains(.innerClass) == true
         else {
@@ -740,7 +736,11 @@ public final class TypeSystem {
             guard ownerSymbol.flags.contains(.innerClass) else { break }
             currentOwner = symbolTable.parentSymbol(for: owner)
         }
-        return owners.reversed().flatMap { nominalTypeParameterSymbols(for: $0) }
+        return owners
+    }
+
+    public func enclosingTypeParameterSymbols(for nominal: SymbolID) -> [SymbolID] {
+        enclosingInnerClassOwners(for: nominal).reversed().flatMap { nominalTypeParameterSymbols(for: $0) }
     }
 
     public func allTypeParameterSymbols(for nominal: SymbolID) -> [SymbolID] {
@@ -770,20 +770,7 @@ public final class TypeSystem {
     }
 
     public func enclosingTypeParameterVariances(for nominal: SymbolID) -> [TypeVariance] {
-        guard let symbolTable,
-              symbolTable.symbol(nominal)?.flags.contains(.innerClass) == true
-        else {
-            return []
-        }
-
-        var owners: [SymbolID] = []
-        var currentOwner = symbolTable.parentSymbol(for: nominal)
-        while let owner = currentOwner, let ownerSymbol = symbolTable.symbol(owner) {
-            owners.append(owner)
-            guard ownerSymbol.flags.contains(.innerClass) else { break }
-            currentOwner = symbolTable.parentSymbol(for: owner)
-        }
-        return owners.reversed().flatMap { owner in
+        enclosingInnerClassOwners(for: nominal).reversed().flatMap { owner in
             normalizedNominalVariances(
                 for: owner,
                 arity: max(
@@ -866,34 +853,40 @@ public final class TypeSystem {
         typeContainsTypeParam(type) { _ in true }
     }
 
-    private func typeContainsTypeParam(_ type: TypeID, where predicate: (TypeParamType) -> Bool) -> Bool {
+    func typeContainsAnyTypeParamIncludingCaptured(_ type: TypeID) -> Bool {
+        typeContainsTypeParam(type, includeCaptured: true) { _ in true }
+    }
+
+    private func typeContainsTypeParam(
+        _ type: TypeID, includeCaptured: Bool = false, where predicate: (TypeParamType) -> Bool
+    ) -> Bool {
         switch kind(of: type) {
         case let .typeParam(tp):
-            return tp.capture == nil && predicate(tp)
+            return (includeCaptured || tp.capture == nil) && predicate(tp)
         case let .classType(ct):
             return allTypeArguments(for: ct).contains { arg in
                 switch arg {
                 case let .invariant(inner), let .out(inner), let .in(inner):
-                    typeContainsTypeParam(inner, where: predicate)
+                    typeContainsTypeParam(inner, includeCaptured: includeCaptured, where: predicate)
                 case .star:
                     false
                 }
             }
         case let .functionType(ft):
-            if ft.contextReceivers.contains(where: { typeContainsTypeParam($0, where: predicate) }) {
+            if ft.contextReceivers.contains(where: { typeContainsTypeParam($0, includeCaptured: includeCaptured, where: predicate) }) {
                 return true
             }
-            if let receiver = ft.receiver, typeContainsTypeParam(receiver, where: predicate) {
+            if let receiver = ft.receiver, typeContainsTypeParam(receiver, includeCaptured: includeCaptured, where: predicate) {
                 return true
             }
-            if ft.params.contains(where: { typeContainsTypeParam($0, where: predicate) }) {
+            if ft.params.contains(where: { typeContainsTypeParam($0, includeCaptured: includeCaptured, where: predicate) }) {
                 return true
             }
-            return typeContainsTypeParam(ft.returnType, where: predicate)
+            return typeContainsTypeParam(ft.returnType, includeCaptured: includeCaptured, where: predicate)
         case let .kClassType(kc):
-            return typeContainsTypeParam(kc.argument, where: predicate)
+            return typeContainsTypeParam(kc.argument, includeCaptured: includeCaptured, where: predicate)
         case let .intersection(parts):
-            return parts.contains { typeContainsTypeParam($0, where: predicate) }
+            return parts.contains { typeContainsTypeParam($0, includeCaptured: includeCaptured, where: predicate) }
         default:
             return false
         }
@@ -960,13 +953,13 @@ public final class TypeSystem {
             }
             for directSupertype in directNominalSupertypes(for: current).reversed() {
                 let directArgsTemplate = nominalSupertypeTypeArgs(for: current, supertype: directSupertype)
-                let substitutedDirectArgs = directArgsTemplate.map {
-                    substituteNominalTypeArg(
-                        $0,
-                        owner: current,
-                        ownerArgs: currentArgs,
-                        includeEnclosingParameters: includeEnclosingParameters
-                    )
+                let substitutedDirectArgs = directArgsTemplate.map { argument in
+                    argument.mapTypes {
+                        substituteNominalType(
+                            $0, owner: current, ownerArgs: currentArgs,
+                            includeEnclosingParameters: includeEnclosingParameters
+                        )
+                    }
                 }
                 stack.append((directSupertype, substitutedDirectArgs))
             }
@@ -1047,55 +1040,18 @@ public final class TypeSystem {
         }
         var resolved: [SymbolID: TypeID] = [:]
         for (symbolicArg, concreteArg) in zip(symbolicSupertypeArgs, supertypeArgs) {
-            let symbolicType: TypeID?
-            switch symbolicArg {
-            case let .invariant(t), let .out(t), let .in(t): symbolicType = t
-            case .star: symbolicType = nil
-            }
-            guard let symbolicType,
+            guard let symbolicType = symbolicArg.projectionComponents.type,
                   case let .typeParam(tp) = kind(of: symbolicType),
                   subtypeParams.contains(tp.symbol)
             else {
                 continue
             }
-            let concreteType: TypeID?
-            switch concreteArg {
-            case let .invariant(t), let .out(t), let .in(t): concreteType = t
-            case .star: concreteType = nil
-            }
-            guard let concreteType else { continue }
+            guard let concreteType = concreteArg.projectionComponents.type else { continue }
             resolved[tp.symbol] = concreteType
         }
         guard !resolved.isEmpty else { return nil }
         return subtypeParams.map { symbol in
             resolved[symbol].map { TypeArg.invariant($0) } ?? .star
-        }
-    }
-
-    private func substituteNominalTypeArg(
-        _ arg: TypeArg,
-        owner: SymbolID,
-        ownerArgs: [TypeArg],
-        includeEnclosingParameters: Bool = false
-    ) -> TypeArg {
-        switch arg {
-        case let .invariant(type):
-            .invariant(substituteNominalType(
-                type, owner: owner, ownerArgs: ownerArgs,
-                includeEnclosingParameters: includeEnclosingParameters
-            ))
-        case let .out(type):
-            .out(substituteNominalType(
-                type, owner: owner, ownerArgs: ownerArgs,
-                includeEnclosingParameters: includeEnclosingParameters
-            ))
-        case let .in(type):
-            .in(substituteNominalType(
-                type, owner: owner, ownerArgs: ownerArgs,
-                includeEnclosingParameters: includeEnclosingParameters
-            ))
-        case .star:
-            .star
         }
     }
 

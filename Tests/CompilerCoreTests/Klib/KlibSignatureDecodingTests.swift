@@ -126,6 +126,25 @@ struct KlibIdSignatureTests {
 @Suite
 struct KlibPublicSignatureTests {
     @Test
+    func qualifiedNamePreservesSegmentOrderAndFirstFailure() throws {
+        let module = try module(signatures: [], stringBytes: [Array("日本語".utf8), [], Array("a.b".utf8), [0x80]])
+        #expect(try module.fqName([2, 0, 1, 2], fileIndex: 0) == "a.b.日本語..a.b")
+        #expect(try module.fqName([], fileIndex: -1) == "")
+        #expect(throws: KlibFormatError.corruptChunk("invalid WobblyTF8 leading byte")) {
+            try module.fqName([3, 99], fileIndex: 0)
+        }
+        #expect(throws: KlibFormatError.corruptChunk("column index 99 out of bounds (row 0 has 4)")) {
+            try module.fqName([99, 3], fileIndex: 0)
+        }
+        #expect(throws: KlibFormatError.corruptChunk("column index -1 out of bounds (row 0 has 4)")) {
+            try module.fqName([-1], fileIndex: 0)
+        }
+        #expect(throws: KlibFormatError.corruptChunk("row index -1 out of bounds (rows 1)")) {
+            try module.fqName([0], fileIndex: -1)
+        }
+    }
+
+    @Test
     func assemblesPublicNodesAndSuppressesLocalVariants() throws {
         let module = try module(
             signatures: [
@@ -294,7 +313,9 @@ struct KlibPublicSignatureTests {
         }
     }
 
-    private func module(signatures: [[UInt8]], strings: [String] = []) throws -> KlibIrModule {
+    private func module(
+        signatures: [[UInt8]], strings: [String] = [], stringBytes: [[UInt8]]? = nil
+    ) throws -> KlibIrModule {
         let fs = FileManager.default
         let root = fs.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).klib")
         let component = root.appendingPathComponent("default")
@@ -309,7 +330,7 @@ struct KlibPublicSignatureTests {
             ("bodies.knb", [table([])]),
             ("types.knt", [table([])]),
             ("signatures.knt", [table(signatures)]),
-            ("strings.knt", [table(strings.map { Array($0.utf8) })]),
+            ("strings.knt", [table(stringBytes ?? strings.map { Array($0.utf8) })]),
         ]
         for (name, records) in tables {
             try Data(table(records)).write(to: ir.appendingPathComponent(name))

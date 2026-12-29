@@ -189,9 +189,13 @@ extension ExprTypeChecker {
                 + ctx.outerReceiverTypes.compactMap(\.symbol)
                 + enclosingContextSymbols
         )
-        let inferredImplicitItType = params.isEmpty
-            ? inferItParameterType(ctx: ctx, id: id, sema: sema, locals: locals)
-            : nil
+        let inferredImplicitItType: TypeID? = if params.isEmpty {
+            findParentCallContext(for: id, ctx: ctx).flatMap {
+                inferTypeFromHOFContext($0, ctx: ctx, sema: sema, locals: locals)
+            }
+        } else {
+            nil
+        }
         let inferredAssignmentItType: TypeID? = if !expectedTypeIsHintOnly, params.isEmpty,
                                                    let inferredImplicitItType
         {
@@ -521,13 +525,13 @@ extension ExprTypeChecker {
         )
         sema.bindings.bindCaptureSymbols(id, symbols: captures)
 
+        func isTypeParameterReturn(_ returnType: TypeID) -> Bool {
+            if case .typeParam = sema.types.kind(of: returnType) { return true }
+            return false
+        }
+
         if samConversion, let expectedType, let expectedFunctionType {
-            let expectedReturnIsTypeParam: Bool = {
-                guard case .typeParam = sema.types.kind(of: expectedFunctionType.returnType) else {
-                    return false
-                }
-                return true
-            }()
+            let expectedReturnIsTypeParam = isTypeParameterReturn(expectedFunctionType.returnType)
             let deferReturnConstraint = expectedTypeIsHintOnly
                 || expectedFunctionType.returnType == sema.types.unitType
                 || expectedReturnIsTypeParam
@@ -605,12 +609,7 @@ extension ExprTypeChecker {
                     sema: sema
                 )
 
-            let expectedReturnIsTypeParam: Bool = {
-                guard case .typeParam = sema.types.kind(of: expectedFunctionType.returnType) else {
-                    return false
-                }
-                return true
-            }()
+            let expectedReturnIsTypeParam = isTypeParameterReturn(expectedFunctionType.returnType)
             // A bounded type parameter (`fun <R : Any> f(g: () -> R)`) cannot be
             // constrained locally either — `Int <: R` is never satisfiable while
             // `R` is still a placeholder, and the upper bound is verified by the
@@ -618,7 +617,6 @@ extension ExprTypeChecker {
             let shouldSkipSubtypeConstraint =
                 expectedTypeIsHintOnly
                 || lambdaUsesUnitCoercion
-                || expectedFunctionType.returnType == sema.types.unitType
                 || expectedReturnIsTypeParam
                 || expectedReturnHasUnresolvedOutputTypeParameter
             if !shouldSkipSubtypeConstraint {
@@ -670,18 +668,15 @@ extension ExprTypeChecker {
             // leave the constructor's T constrained only by itself. Preserve
             // that input so the call resolver can collect `T <: String`, while
             // keeping the body's value coerced to Unit.
-            let hasAnnotatedUnresolvedUnitInput =
+            func hasUnresolvedUnitInput(_ hasInput: @autoclosure () -> Bool) -> Bool {
                 lambdaUsesUnitCoercion
-                && annotatedParameterTypes != nil
-                && zip(parameterTypes, expectedFunctionType.params).contains { actual, expected in
-                    actual != expected && typeMentionsTypeParameter(expected, sema: sema)
-                }
-            let hasInferredUnresolvedUnitInput =
-                lambdaUsesUnitCoercion
-                && inferredAssignmentItType != nil
-                && zip(parameterTypes, expectedFunctionType.params).contains { actual, expected in
-                    actual != expected && typeMentionsTypeParameter(expected, sema: sema)
-                }
+                    && hasInput()
+                    && zip(parameterTypes, expectedFunctionType.params).contains { actual, expected in
+                        actual != expected && typeMentionsTypeParameter(expected, sema: sema)
+                    }
+            }
+            let hasAnnotatedUnresolvedUnitInput = hasUnresolvedUnitInput(annotatedParameterTypes != nil)
+            let hasInferredUnresolvedUnitInput = hasUnresolvedUnitInput(inferredAssignmentItType != nil)
             let shouldReturnResolvedFunctionType = expectedTypeIsHintOnly
                 || preservesSafeCallReturnPrecision
                 || expectedReturnIsTypeParam
@@ -723,7 +718,7 @@ extension ExprTypeChecker {
         case member(receiverType: TypeID?, calleeName: InternedString, argIndex: Int, typeArgs: [TypeRefID])
     }
 
-    private func findParentCallContext(for lambdaId: ExprID, ctx: TypeInferenceContext, sema _: SemaModule) -> ParentLambdaCallContext? {
+    private func findParentCallContext(for lambdaId: ExprID, ctx: TypeInferenceContext) -> ParentLambdaCallContext? {
         let ast = ctx.ast
         for parent in ast.arena.callArgumentParents(of: lambdaId) {
             guard let expr = ast.arena.expr(parent.callExprID) else { continue }
@@ -749,18 +744,6 @@ extension ExprTypeChecker {
             default:
                 continue
             }
-        }
-        return nil
-    }
-
-    private func inferItParameterType(
-        ctx: TypeInferenceContext,
-        id: ExprID,
-        sema: SemaModule,
-        locals: LocalBindings
-    ) -> TypeID? {
-        if let parentCall = findParentCallContext(for: id, ctx: ctx, sema: sema) {
-            return inferTypeFromHOFContext(parentCall, ctx: ctx, sema: sema, locals: locals)
         }
         return nil
     }
@@ -1017,14 +1000,8 @@ extension ExprTypeChecker {
                 return false
             }
             for (templateArgument, targetArgument) in zip(templateClass.args, targetClass.args) {
-                func projectedType(_ argument: TypeArg) -> TypeID? {
-                    switch argument {
-                    case let .invariant(type), let .out(type), let .in(type): type
-                    case .star: nil
-                    }
-                }
-                guard let templateType = projectedType(templateArgument),
-                      let targetType = projectedType(targetArgument)
+                guard let templateType = templateArgument.projectionComponents.type,
+                      let targetType = targetArgument.projectionComponents.type
                 else {
                     return false
                 }

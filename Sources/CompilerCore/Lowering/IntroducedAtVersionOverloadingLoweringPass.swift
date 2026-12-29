@@ -227,29 +227,25 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
         )
     }
 
-    private func buildWrapperBody(
-        function: KIRFunction,
+    private func appendForwardedArguments(
         signature: FunctionSignature,
         layout: FunctionParameterLayout,
         retainedValueParameterIndices: [Int],
-        unitType: TypeID,
-        longType: TypeID,
+        parameterAt: (Int, Int) -> KIRParameter,
         arena: KIRArena,
-        interner: StringInterner
-    ) -> [KIRInstruction] {
-        var body: [KIRInstruction] = [.beginBlock]
-        var forwardedArguments: [KIRExprID] = []
-
+        body: inout [KIRInstruction],
+        forwardedArguments: inout [KIRExprID]
+    ) -> DefaultArgumentMask {
         for parameter in layout.prefixParameters {
             forwardedArguments.append(appendParameterReference(parameter, arena: arena, body: &body))
         }
 
         var valueArguments: [Int: KIRExprID] = [:]
-        for parameter in retainedValueParameterIndices {
+        for (wrapperIndex, sourceIndex) in retainedValueParameterIndices.enumerated() {
             let expression = appendParameterReference(
-                layout.valueParameters[parameter], arena: arena, body: &body
+                parameterAt(wrapperIndex, sourceIndex), arena: arena, body: &body
             )
-            valueArguments[parameter] = expression
+            valueArguments[sourceIndex] = expression
         }
 
         var defaultMask = DefaultArgumentMask(parameterCount: signature.parameterTypes.count)
@@ -267,6 +263,27 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
         for tokenParameter in layout.reifiedTokenParameters {
             forwardedArguments.append(appendParameterReference(tokenParameter, arena: arena, body: &body))
         }
+        return defaultMask
+    }
+
+    private func buildWrapperBody(
+        function: KIRFunction,
+        signature: FunctionSignature,
+        layout: FunctionParameterLayout,
+        retainedValueParameterIndices: [Int],
+        unitType: TypeID,
+        longType: TypeID,
+        arena: KIRArena,
+        interner: StringInterner
+    ) -> [KIRInstruction] {
+        var body: [KIRInstruction] = [.beginBlock]
+        var forwardedArguments: [KIRExprID] = []
+        let defaultMask = appendForwardedArguments(
+            signature: signature, layout: layout,
+            retainedValueParameterIndices: retainedValueParameterIndices,
+            parameterAt: { _, sourceIndex in layout.valueParameters[sourceIndex] },
+            arena: arena, body: &body, forwardedArguments: &forwardedArguments
+        )
         for mask in defaultMask.stubWords {
             let maskExpr = arena.appendExpr(.intLiteral(mask), type: longType)
             body.append(.constValue(result: maskExpr, value: .intLiteral(mask)))
@@ -327,33 +344,12 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
 
         var body: [KIRInstruction] = [.beginBlock]
         var forwardedArguments: [KIRExprID] = []
-        for parameter in layout.prefixParameters {
-            forwardedArguments.append(appendParameterReference(parameter, arena: arena, body: &body))
-        }
-
-        var valueArguments: [Int: KIRExprID] = [:]
-        for (wrapperIndex, sourceIndex) in retainedValueParameterIndices.enumerated() {
-            let expression = appendParameterReference(
-                wrapperValueParameters[wrapperIndex], arena: arena, body: &body
-            )
-            valueArguments[sourceIndex] = expression
-        }
-
-        var omittedMask = DefaultArgumentMask(parameterCount: signature.parameterTypes.count)
-        for index in signature.parameterTypes.indices {
-            if let expression = valueArguments[index] {
-                forwardedArguments.append(expression)
-            } else {
-                let sentinel = arena.appendExpr(.intLiteral(0), type: signature.parameterTypes[index])
-                body.append(.constValue(result: sentinel, value: .intLiteral(0)))
-                forwardedArguments.append(sentinel)
-                omittedMask.insert(index)
-            }
-        }
-
-        for tokenParameter in layout.reifiedTokenParameters {
-            forwardedArguments.append(appendParameterReference(tokenParameter, arena: arena, body: &body))
-        }
+        let omittedMask = appendForwardedArguments(
+            signature: signature, layout: layout,
+            retainedValueParameterIndices: retainedValueParameterIndices,
+            parameterAt: { wrapperIndex, _ in wrapperValueParameters[wrapperIndex] },
+            arena: arena, body: &body, forwardedArguments: &forwardedArguments
+        )
 
         var incomingMaskExpressions: [KIRExprID] = []
         for parameter in wrapperMaskParameters {
@@ -477,10 +473,14 @@ private struct ComparableVersion: Comparable, Equatable {
     }
 
     private let source: String
-    private let tokens: [Token]
 
     init(_ source: String) {
         self.source = source
+    }
+
+    // Compute host tokens only for the Unicode/bridge-unavailable path.
+    // Successful Lean comparisons never need this duplicate parsing.
+    private var tokens: [Token] {
         var parsed: [Token] = []
         var current = ""
         var currentIsNumber: Bool?
@@ -510,7 +510,7 @@ private struct ComparableVersion: Comparable, Equatable {
             }
         }
         appendCurrent()
-        tokens = parsed
+        return parsed
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {

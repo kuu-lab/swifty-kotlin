@@ -6,6 +6,53 @@ import Testing
 @Suite
 struct ControlFlowAndCallLowererDirectCoverageTests {
     @Test(arguments: [false, true], [false, true])
+    func localInitializerSlotPreservesTypeAndCallableIdentity(isBareRead: Bool, widened: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let functionType = fixture.types.make(.functionType(FunctionType(params: [], returnType: fixture.types.intType)))
+        let initializerType = isBareRead ? functionType : fixture.types.intType
+        let declaredType = widened ? fixture.types.anyType : initializerType
+        let local = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["local"])
+        fixture.symbols.setPropertyType(declaredType, for: local)
+        let source = defineSemanticSymbol(in: fixture, kind: .local, fqName: ["source"])
+        let sourceValue = fixture.kirArena.appendTemporary(type: initializerType)
+        fixture.driver.ctx.setLocalValue(sourceValue, for: source)
+        fixture.driver.ctx.setLocalDeclaredType(initializerType, for: source)
+        let callableSymbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["invoke"])
+        let callee = fixture.interner.intern("invoke")
+        if isBareRead {
+            fixture.driver.ctx.registerCallableValue(
+                sourceValue, symbol: callableSymbol, callee: callee, captureArguments: [], hasClosureParam: false
+            )
+        }
+        let initializer = appendTypedExpr(
+            isBareRead ? .nameRef(fixture.interner.intern("source"), makeRange()) : .intLiteral(42, makeRange()),
+            type: initializerType, fixture: fixture
+        )
+        if isBareRead { fixture.bindings.bindIdentifier(initializer, symbol: source) }
+        let decl = appendTypedExpr(.localDecl(
+            name: fixture.interner.intern("local"), isMutable: false, typeAnnotation: nil,
+            initializer: initializer, range: makeRange()
+        ), type: fixture.types.unitType, fixture: fixture)
+        fixture.bindings.bindIdentifier(decl, symbol: local)
+        var instructions: [KIRInstruction] = []
+        _ = fixture.driver.lowerExpr(
+            decl, ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner,
+            propertyConstantInitializers: [:], instructions: &instructions
+        )
+        let slot = try #require(fixture.driver.ctx.localValue(for: local))
+        #expect(fixture.kirArena.exprType(slot) == declaredType)
+        let copies = instructions.filter { if case .copy = $0 { return true }; return false }
+        #expect(copies.count == (isBareRead || widened ? 1 : 0))
+        if isBareRead {
+            #expect(slot != sourceValue && copies == [.copy(from: sourceValue, to: slot)])
+            #expect(fixture.driver.ctx.callableValueInfo(for: slot)?.symbol == callableSymbol)
+            #expect(fixture.driver.ctx.callableValueInfo(for: slot)?.callee == callee)
+        } else {
+            #expect(fixture.driver.ctx.callableValueInfo(for: slot) == nil)
+        }
+    }
+
+    @Test(arguments: [false, true], [false, true])
     func resultCallbackAdapterKeepsErasedReturn(
         hasCallableInfo: Bool, hasClosureParam: Bool
     ) throws {

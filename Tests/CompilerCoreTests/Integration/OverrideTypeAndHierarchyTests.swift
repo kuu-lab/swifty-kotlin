@@ -11,6 +11,15 @@ struct InterfaceDiamondSemaTests {
         interface KTrait: BK { override fun foo() = "30" }
         class A : BK, KTrait {}
 
+        interface KLeft : KTrait
+        interface KRight : KTrait
+        interface KJoined : KLeft, KRight
+        class SharedPaths : BK, KJoined {}
+
+        open class Implementation : BK { override fun foo() = "implemented" }
+        open class Intermediate : Implementation()
+        class Covered : Intermediate(), BK
+
         interface Base { fun bar(): String = "base" }
         interface Left: Base { override fun bar() = "left" }
         interface Right: Base { override fun bar() = "right" }

@@ -1,5 +1,45 @@
 // DIFF_JVM
 
+// KUU-2047: runtime interface bridges must not compete with concrete super implementations.
+open class Base : Iterator<Int> {
+    override fun hasNext(): Boolean = false
+    override fun next(): Int = 7
+}
+class Child : Base(), MutableIterator<Int> {
+    override fun next(): Int = super.next()
+    override fun remove() {}
+}
+class Qualified : Base(), MutableIterator<Int> {
+    override fun next(): Int = super<Base>.next()
+    override fun remove() {}
+}
+interface I { fun next(): Int }
+interface M : I { fun remove() }
+open class B : I { override fun next(): Int = 9 }
+class C : B(), M {
+    override fun next(): Int = super.next()
+    override fun remove() {}
+}
+open class ThrowingBase : Iterator<Int> {
+    override fun hasNext(): Boolean = false
+    override fun next(): Int = throw NoSuchElementException("empty")
+}
+class ThrowingChild : ThrowingBase(), MutableIterator<Int> {
+    override fun next(): Int = super.next()
+    override fun remove() {}
+}
+private fun case_kuu2047_super_iterator_runtime_fallback() {
+    println(Child().next())
+    println(Qualified().next())
+    println(C().next())
+    println(Child().hasNext())
+    try {
+        ThrowingChild().next()
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+}
+
 private class TrackedTraversalIterator(val values: List<Int>, val failingIndex: Int = -1) : Iterator<Int> {
     var index = 0
     var checks = 0
@@ -37,6 +77,46 @@ private fun caseIteratorTraversalOrdinary() {
     println("${escaped.checks}:${escaped.reads}"); println(escaped.next())
     val nullable: Iterator<String?> = listOf("a", null).iterator()
     nullable.forEach { println(it) }
+}
+
+private class TrackingCharSequence(private val value: String) : CharSequence {
+    var characterReads = 0
+
+    override val length: Int get() = value.length
+
+    override operator fun get(index: Int): Char {
+        characterReads++
+        return value[index]
+    }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        value.subSequence(startIndex, endIndex)
+}
+
+fun lineSequenceForJava(value: String): Sequence<String> = value.lineSequence()
+
+fun caseHistoricalJvmStringLineSequence() {
+    println("basic:" + "a\nb".lineSequence().count())
+    println("lf:" + "a\nb".lineSequence().toList())
+    println("crlf:" + "a\r\nb".lineSequence().toList())
+    println("trailing:" + "a\nb\n".lineSequence().toList())
+    println("empty-count:" + "".lineSequence().count())
+    println("empty-first:<" + "".lineSequence().first() + ">")
+    println("cr:" + "a\rb".lineSequence().toList())
+
+    val charSequence: CharSequence = "one\ntwo"
+    println("char-sequence:" + charSequence.lineSequence().toList())
+
+    val sequence = "first\nsecond\nthird".lineSequence()
+    println("lazy-first:" + sequence.first())
+    println("lazy-take:" + sequence.take(2).toList())
+    println("lazy-repeat:" + sequence.toList())
+
+    val tracked = TrackingCharSequence("first\nsecond")
+    val trackedLines = tracked.lineSequence()
+    println("lazy-before:" + tracked.characterReads)
+    println("lazy-tracked-first:" + trackedLines.first())
+    println("lazy-after-first:" + tracked.characterReads)
 }
 
 private fun case_sequence_builder_lexical_scope() {
@@ -1666,6 +1746,11 @@ private fun caseSequenceMapDestinations() {
     println("${escapeSequenceMapNotNullTo(sequenceOf(-1, 4, 8), destination)}:$destination")
 }
 
+private fun escapeSequenceFilterNotDestination(values: Sequence<Int>, destination: MutableList<Int>): Int {
+    values.filterNotTo(destination) { if (it > 0) return it; false }
+    return -1
+}
+
 private fun caseSequenceFilterDestinations() {
     val source = listOf(3, null, 2, 3)
     var trace = ""
@@ -1679,11 +1764,53 @@ private fun caseSequenceFilterDestinations() {
     val necessary = mutableListOf<Any>(0)
     val nonnull = source.asSequence().filterNotNullTo(necessary)
     println("nonnull=$necessary:${nonnull === necessary}")
+    val marker = Any()
+    for (fail in listOf(false, true)) {
+        val events = mutableListOf<String>()
+        val values = arrayOf<Any?>(marker, null, Long.MIN_VALUE, "stop", "tail")
+        val input: Sequence<Any?> = sequenceNaturalSortedTrace(values, events)
+        val stored = mutableListOf<Any>()
+        val output: MutableList<Any> = object : MutableList<Any> by stored {
+            override fun add(element: Any): Boolean {
+                events.add(if (element === marker) "add:marker" else "add:$element")
+                if (fail && element == "stop") error("add")
+                return stored.add(element)
+            }
+        }
+        try {
+            val answer = input.filterNotNullTo<MutableList<Any>, Any>(output)
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("${stored[0] === marker}:${stored.size}:${stored[1]}:$events")
+    }
     val empty = emptySequence<Int>()
     println("empty=${empty.filterTo(dest) { error("unexpected") } === dest}:$dest")
     val escape = mutableListOf<Int>()
     val escaped = escapeSequenceFilterDestination(sequenceOf(-1, 2, 4), escape)
     println("escape=$escaped:$escape")
+    escape.clear()
+    println("inverseEscape=${escapeSequenceFilterNotDestination(sequenceOf(-1, 2, 4), escape)}:$escape")
+    for (fail in listOf("", "predicate", "add")) {
+        val events = mutableListOf<String>()
+        val input = tracedSequenceMapDestination(arrayOf<String?>(null, "skip", "stop", "tail"), events)
+        val backing = mutableListOf<Any?>("seed")
+        val output: MutableList<Any?> = object : MutableList<Any?> by backing {
+            override fun add(element: Any?): Boolean {
+                events.add("add:$element")
+                if (fail == "add" && element == "stop") error(fail)
+                return backing.add(element)
+            }
+        }
+        try {
+            val answer = input.filterNotTo(output) { item ->
+                events.add("predicate:$item")
+                if (fail == "predicate" && item == "stop") error(fail)
+                item == "skip"
+            }
+            println(answer === output)
+        } catch (e: IllegalStateException) { println(e.message) }
+        println("$backing:$events")
+    }
 }
 
 private fun case_sequence_windowed() {
@@ -2111,6 +2238,8 @@ fun main() {
     caseSequenceNaturalSortedFailure()
     println("[sequence_identity_view]")
     case_sequence_identity_view()
+    println("[kuu2047_super_iterator_runtime_fallback]")
+    case_kuu2047_super_iterator_runtime_fallback()
     println("[sequence_scalar_terminals]")
     case_sequence_scalar_terminals()
     println("[sequence_grouping_by]")
@@ -2231,6 +2360,8 @@ fun main() {
     case_sequence_yieldall_lazy_order()
     println("[sequence_all_equal]")
     caseSequenceAllEqual()
+    println("[historical_jvm_string_line_sequence]")
+    caseHistoricalJvmStringLineSequence()
     println("[sequence_zipwithnext]")
     case_sequence_zipwithnext()
 }

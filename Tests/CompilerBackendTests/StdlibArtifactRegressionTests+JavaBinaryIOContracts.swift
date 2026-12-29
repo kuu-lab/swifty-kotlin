@@ -33,7 +33,10 @@ extension StdlibArtifactRegressionTests {
             val printer = PrintWriter(writer)
             printer.print("z")
             printer.println(42)
+            println(printer.checkError())
             printer.close()
+            println(printer.checkError())
+            println(printer.checkError())
             println(writer.toString())
             printer.print("ignored after close")
             println(printer.checkError())
@@ -56,6 +59,9 @@ extension StdlibArtifactRegressionTests {
         99
         -1
         x
+        false
+        false
+        false
         xy
         z42
 
@@ -252,6 +258,17 @@ extension StdlibArtifactRegressionTests {
             val destination = ByteArray(3)
             copied.get(destination)
             println(destination.joinToString(","))
+
+            val valueBuffer = ByteBuffer.wrap(byteArrayOf(99, -1, 2, -128, 88)).position(1).limit(4).mark()
+            val readOnlyValue = ByteBuffer.wrap(byteArrayOf(-1, 2, -128)).asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN).mark()
+            val directValue = ByteBuffer.allocateDirect(3).put(byteArrayOf(-1, 2, -128)).flip().mark()
+            println("buffer-value:${valueBuffer.equals(readOnlyValue)}:${readOnlyValue.equals(directValue)}:${valueBuffer.hashCode()}:${readOnlyValue.hashCode()}:${directValue.hashCode()}")
+            println("buffer-state:${valueBuffer.position()}:${valueBuffer.limit()}:${valueBuffer.reset().position()}:${readOnlyValue.position()}:${readOnlyValue.reset().position()}")
+            println("buffer-distinct:${valueBuffer.equals(ByteBuffer.wrap(byteArrayOf(-1, 2, 127)))}:${valueBuffer.equals(ByteBuffer.wrap(byteArrayOf(-1, 2)))}:${valueBuffer.equals(null)}:${valueBuffer.equals("x")}")
+            println("buffer-empty:${ByteBuffer.allocate(0).equals(ByteBuffer.allocateDirect(3).position(3))}:${ByteBuffer.allocate(0).hashCode()}")
+            val slicedValue = valueBuffer.slice()
+            valueBuffer.put(2, 7.toByte())
+            println("buffer-live:${slicedValue.equals(valueBuffer)}:${valueBuffer.equals(readOnlyValue)}:${slicedValue.hashCode()}")
         }
         """
         let input = directory.appendingPathComponent("Main.kt")
@@ -282,6 +299,11 @@ extension StdlibArtifactRegressionTests {
         3.25
         -5.5
         1,2,3
+        buffer-value:true:true:-93156:-93156:-93156
+        buffer-state:1:4:1:0:0
+        buffer-distinct:false:false:false:false
+        buffer-empty:true:1
+        buffer-live:true:false:-93001
         """ + "\n"
 
         let artifactPath = try Self.buildStdlibArtifact()

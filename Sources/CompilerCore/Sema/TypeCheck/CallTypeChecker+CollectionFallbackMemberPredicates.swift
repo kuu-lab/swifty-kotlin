@@ -19,8 +19,12 @@ extension CallTypeChecker {
         let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
         let isNominalSequenceForEach = name == names.forEach && hasSingleElement
             && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        let isNominalCollectionForEach = name == names.forEach && hasSingleElement
+            && (nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
+                || nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableCollectionFQName)
+        let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
-            || isNominalSet || isNominalSequenceForEach
+            || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
         else { return false }
         if name == names.count, args.isEmpty { return false }
         if args.count == 1,
@@ -28,13 +32,23 @@ extension CallTypeChecker {
         {
             return false
         }
-        if isNominalSequenceForEach {
-            return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+        // Collection<T> and MutableCollection<T> inherit Iterable.forEach; MutableSet<T> inherits
+        // Set callback declarations. Let actual declarations decide non-contextual
+        // callbacks and unusual arities, as for Sequence.
+        if isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet {
+            let declaredOwner = if isNominalSequenceForEach {
+                names.kotlinSequenceFQName
+            } else if isNominalMutableSet {
+                names.kotlinCollectionsSetFQName
+            } else {
+                names.kotlinCollectionsIterableFQName
+            }
+            return sema.symbols.lookupAll(fqName: Array(declaredOwner.dropLast()) + [name]).contains { candidate in
                 guard sema.symbols.isSourceBackedSymbol(candidate),
                       !sema.symbols.isSyntheticStubSymbol(candidate),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let receiver = signature.receiverType,
-                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                      resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == declaredOwner,
                       signature.parameterTypes.count == 1,
                       case .functionType = sema.types.kind(of: signature.parameterTypes[0])
                 else { return false }
@@ -195,7 +209,6 @@ extension CallTypeChecker {
         let collectionSpecificMembers = knownNames.collectionSpecificMembers
         let mutableListOnlyMembers = knownNames.mutableListOnlyMembers
         let mutableCollectionMembers = knownNames.mutableCollectionMembers
-        let mapOnlyMembers = knownNames.mapOnlyMembers
         if listOnlyMembers.contains(memberName) {
             return isListReceiver
         }
@@ -204,9 +217,6 @@ extension CallTypeChecker {
         }
         if memberName == knownNames.minus {
             return isListReceiver || isSetReceiver
-        }
-        if mapOnlyMembers.contains(memberName) {
-            return isMapReceiver
         }
         if mutableListOnlyMembers.contains(memberName) {
             return isMutableListReceiver
@@ -229,7 +239,7 @@ extension CallTypeChecker {
         // admitted for a Map receiver — they previously bound a result type
         // with no callee and lowered to undefined symbols (LINK-0001).
         if isMapReceiver {
-            return knownNames.mapMembers.contains(memberName)
+            return false
         }
         return collectionMembers.contains(memberName)
     }
@@ -307,7 +317,7 @@ extension CallTypeChecker {
         if surfaceSpecs.contains(where: { $0.arity.accepts(argCount) }) {
             return true
         }
-        if isMapReceiver, !knownNames.mapMembers.contains(memberName) {
+        if isMapReceiver {
             return false
         }
         switch memberName {
@@ -317,9 +327,8 @@ extension CallTypeChecker {
             // parameter and generic return type through ordinary resolution.
             return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
-             knownNames.asIterable,
              knownNames.toList,
-            knownNames.asReversed, knownNames.sorted,
+            knownNames.sorted,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
              knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.toMutableList,
@@ -329,27 +338,16 @@ extension CallTypeChecker {
             return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
             return argCount == 0 || argCount == 1
-        case knownNames.unzip, knownNames.eachCount:
+        case knownNames.unzip:
             return argCount == 0
         case knownNames.get,
              knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
              knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull,
              knownNames.sortedByDescending, knownNames.sortedWith,
-             knownNames.sortBy, knownNames.sortByDescending,
-             knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
-             knownNames.maxOfOrNull, knownNames.minOfOrNull,
-             knownNames.maxOf, knownNames.minOf,
-             knownNames.maxWith, knownNames.maxWithOrNull,
-             knownNames.minWith, knownNames.minWithOrNull:
+             knownNames.sortBy, knownNames.sortByDescending:
             return argCount == 1
         case knownNames.toCollection:
             return argCount == 1
-        case knownNames.reduceTo:
-            return argCount == 2
-        case knownNames.getValue:
-            return isMapReceiver && argCount == 1
-        case knownNames.getOrElse:
-            return argCount == 2
         case knownNames.elementAtOrElse:
             return argCount == 2
         case knownNames.add, knownNames.addAll, knownNames.remove, knownNames.removeAll,
@@ -366,8 +364,6 @@ extension CallTypeChecker {
             ) && argCount == 1
         case knownNames.clear:
             return (isMutableListReceiver || isMutableSetReceiver) && argCount == 0
-        case knownNames.putAll:
-            return isMutableMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
         case knownNames.reduceIndexed:
@@ -381,6 +377,33 @@ extension CallTypeChecker {
         default:
             return true
         }
+    }
+
+    /// nil means the existing fallback cannot establish conformance from this argument.
+    private func checkableCollectionFallbackArgumentType(
+        _ argumentExpr: ExprID,
+        sema: SemaModule,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
+        if sema.bindings.exprTypes[argumentExpr] == nil {
+            var argumentCtx = ctx
+            argumentCtx.callArgumentExprBeingInferred = argumentExpr
+            _ = driver.inferExpr(argumentExpr, ctx: argumentCtx, locals: &locals)
+        }
+        let inferredArgumentType = sema.bindings.exprTypes[argumentExpr] ?? sema.types.anyType
+        let argumentType = sourceLevelRangeArgumentType(
+            argumentExpr,
+            inferredType: inferredArgumentType,
+            ctx: ctx
+        )
+        let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
+        guard nonNullArgumentType != sema.types.anyType,
+              !typeContainsErrorType(nonNullArgumentType, sema: sema)
+        else {
+            return nil
+        }
+        return argumentType
     }
 
     /// KUU-4318: `containsAll`/`addAll`/`removeAll`/`retainAll` are bound by
@@ -408,8 +431,7 @@ extension CallTypeChecker {
             || memberName == knownNames.retainAll
         let isElementMember = !isMapReceiver
             && (memberName == knownNames.add
-                || memberName == knownNames.remove
-                || memberName == knownNames.contains)
+                || memberName == knownNames.remove)
         guard isContainsAll || isBulkMutation || isElementMember,
               args.count == 1,
               !args[0].isSpread
@@ -421,23 +443,9 @@ extension CallTypeChecker {
             return true
         }
         let sema = ctx.sema
-        if sema.bindings.exprTypes[argumentExpr] == nil {
-            var argumentCtx = ctx
-            argumentCtx.callArgumentExprBeingInferred = argumentExpr
-            _ = driver.inferExpr(argumentExpr, ctx: argumentCtx, locals: &locals)
-        }
-        let inferredArgumentType = sema.bindings.exprTypes[argumentExpr] ?? sema.types.anyType
-        let argumentType = sourceLevelRangeArgumentType(
-            argumentExpr,
-            inferredType: inferredArgumentType,
-            ctx: ctx
-        )
-        let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
-        guard nonNullArgumentType != sema.types.anyType,
-              !typeContainsErrorType(nonNullArgumentType, sema: sema)
-        else {
-            return true
-        }
+        guard let argumentType = checkableCollectionFallbackArgumentType(
+            argumentExpr, sema: sema, ctx: ctx, locals: &locals
+        ) else { return true }
         if isElementMember {
             return sema.types.isSubtype(argumentType, receiverElementType)
         }
@@ -483,23 +491,9 @@ extension CallTypeChecker {
         }
         let sema = ctx.sema
         let interner = ctx.interner
-        if sema.bindings.exprTypes[argumentExpr] == nil {
-            var argumentCtx = ctx
-            argumentCtx.callArgumentExprBeingInferred = argumentExpr
-            _ = driver.inferExpr(argumentExpr, ctx: argumentCtx, locals: &locals)
-        }
-        let inferredArgumentType = sema.bindings.exprTypes[argumentExpr] ?? sema.types.anyType
-        let argumentType = sourceLevelRangeArgumentType(
-            argumentExpr,
-            inferredType: inferredArgumentType,
-            ctx: ctx
-        )
-        let nonNullArgumentType = sema.types.makeNonNullable(argumentType)
-        guard nonNullArgumentType != sema.types.anyType,
-              !typeContainsErrorType(nonNullArgumentType, sema: sema)
-        else {
-            return true
-        }
+        guard let argumentType = checkableCollectionFallbackArgumentType(
+            argumentExpr, sema: sema, ctx: ctx, locals: &locals
+        ) else { return true }
         let randomFQName: [InternedString] = [
             interner.intern("kotlin"),
             interner.intern("random"),
@@ -518,6 +512,7 @@ extension CallTypeChecker {
 
     /// Typed named reduction values must preserve the declared S/T accumulator
     /// constraints instead of replacing S with the receiver element type.
+    /// Unusual arity must also use ordinary applicability, including lexical overloads.
     func requiresDeclaredReductionValue(
         named name: InternedString, args: [CallArgument], receiverType: TypeID,
         ctx: TypeInferenceContext
@@ -525,9 +520,17 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let names = KnownCompilerNames(interner: ctx.interner)
         guard name == names.reduce || name == names.reduceOrNull
-                || name == names.reduceIndexed || name == names.reduceIndexedOrNull,
-              args.count == 1, case .nameRef = ctx.ast.arena.expr(args[0].expr),
-              let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+                || name == names.reduceIndexed || name == names.reduceIndexedOrNull
+        else { return false }
+        if args.count == 1 {
+            switch ctx.ast.arena.expr(args[0].expr) {
+            case .nameRef, .intLiteral, .boolLiteral:
+                break
+            default:
+                return false
+            }
+        }
+        guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
         else { return false }
         let requiredReceiver: [InternedString]

@@ -51,6 +51,56 @@ struct TestScopeClockSourceOwnershipTests {
             for name in ["testScheduler", "backgroundScope"] {
                 #expect(symbols.lookupAll(fqName: owner + [interner.intern(name)]).count == 1)
             }
+
+            phase.registerCoroutineSyncStubs(context: &context)
+            let schedulerPath = ["kotlinx", "coroutines", "test", "TestCoroutineScheduler"].map(interner.intern)
+            let mutexPath = ["kotlinx", "coroutines", "sync", "Mutex"].map(interner.intern)
+            let semaphorePath = ["kotlinx", "coroutines", "sync", "Semaphore"].map(interner.intern)
+            var nominalTypes: [TypeID] = []
+            var nominalIDs: [SymbolID] = []
+            for nominalPath in [schedulerPath, owner, mutexPath, semaphorePath] {
+                let nominal = try #require(symbols.lookupNominal(fqName: nominalPath))
+                let type = try #require(symbols.propertyType(for: nominal))
+                #expect(type == types.make(.classType(ClassType(
+                    classSymbol: nominal, args: [], nullability: .nonNull
+                ))))
+                nominalTypes.append(type)
+                nominalIDs.append(nominal)
+            }
+            #expect(nominalTypes.map(\.rawValue) == nominalTypes.map(\.rawValue).sorted())
+            let schedulerProperty = try #require(symbols.lookup(fqName: owner + [interner.intern("testScheduler")]))
+            #expect(symbols.propertyType(for: schedulerProperty) == nominalTypes[0])
+            #expect(symbols.parentSymbol(for: schedulerProperty) == nominalIDs[1])
+            #expect(symbols.directSupertypes(for: nominalIDs[1]) == [scope])
+            #expect(types.directNominalSupertypes(for: nominalIDs[1]) == [scope])
+            let background = try #require(symbols.lookup(fqName: owner + [interner.intern("backgroundScope")]))
+            #expect(symbols.propertyType(for: background) == scopeType)
+            let constructorPath = schedulerPath + [interner.intern("<init>")]
+            let ctor = try #require(symbols.lookup(fqName: constructorPath))
+            #expect(symbols.functionSignature(for: ctor)?.returnType == nominalTypes[0])
+
+            for (nominalPath, type, memberNames) in [
+                (mutexPath, nominalTypes[2], ["lock", "unlock"]),
+                (semaphorePath, nominalTypes[3], ["acquire", "release"]),
+            ] {
+                for name in memberNames {
+                    let members = symbols.lookupAll(fqName: nominalPath + [interner.intern(name)])
+                    #expect(members.count == (nominalPath == mutexPath ? 2 : 1))
+                    for member in members {
+                        let signature = try #require(symbols.functionSignature(for: member))
+                        #expect(signature.receiverType == type)
+                        #expect(signature.returnType == types.unitType)
+                        #expect(signature.isSuspend == (name == "lock" || name == "acquire"))
+                    }
+                }
+            }
+            phase.registerCoroutineTestStubs(context: &context)
+            phase.registerCoroutineSyncStubs(context: &context)
+            for (position, path) in [schedulerPath, owner, mutexPath, semaphorePath].enumerated() {
+                #expect(symbols.lookupAll(fqName: path) == [nominalIDs[position]])
+                #expect(symbols.propertyType(for: nominalIDs[position]) == nominalTypes[position])
+            }
+            #expect(symbols.lookupAll(fqName: constructorPath) == [ctor])
         }
     }
 }

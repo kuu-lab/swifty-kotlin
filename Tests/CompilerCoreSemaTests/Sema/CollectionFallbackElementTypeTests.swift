@@ -102,6 +102,42 @@ struct CollectionFallbackElementTypeTests {
     }
 
     @Test
+    func collectionFallbackDoesNotAdmitMapOnlyOrUnrelatedNames() {
+        let fixture = Fixture()
+        func admits(_ name: String, map: Bool, list: Bool = false, mutable: Bool = false) -> Bool {
+            fixture.driver.callChecker.isSupportedCollectionFallbackMember(
+                fixture.interner.intern(name),
+                isIterableReceiver: !map,
+                isNominalIterableReceiver: !map,
+                isListReceiver: list,
+                isSequenceReceiver: false,
+                isMapReceiver: map,
+                isSetReceiver: false,
+                isMutableCollectionReceiver: mutable,
+                isMutableListReceiver: mutable && list,
+                isMutableMapReceiver: mutable && map,
+                interner: fixture.interner
+            )
+        }
+        // The Map source declarations own these ordinary calls; the collection
+        // compatibility predicate should not introduce them as legacy members.
+        #expect(!admits("containsKey", map: true))
+        #expect(!admits("containsKey", map: true, mutable: true))
+        #expect(!admits("contains", map: true))
+        #expect(!admits("forEach", map: true))
+        #expect(!admits("requireNoNulls", map: true))
+        #expect(admits("contains", map: false, list: true))
+        #expect(admits("forEach", map: false, list: true))
+        #expect(admits("requireNoNulls", map: false, list: true))
+        #expect(admits("get", map: false, list: true))
+        #expect(!admits("get", map: true))
+        #expect(admits("sortBy", map: false, list: true, mutable: true))
+        #expect(!admits("sortBy", map: false, list: true))
+        #expect(!admits("unrelatedMember", map: true))
+        #expect(!admits("unrelatedMember", map: false, list: true))
+    }
+
+    @Test
     func mapEntryUsesBothProjectionsAndRequiresItsNominalSymbol() {
         let fixture = Fixture()
         let types = fixture.sema.types
@@ -114,6 +150,36 @@ struct CollectionFallbackElementTypeTests {
         ))))
         let malformed = fixture.nominal(["kotlin", "collections", "Map"], args: [.invariant(types.intType)])
         #expect(fixture.element(malformed) == types.intType)
+    }
+
+    @Test
+    func setClassificationDistinguishesCanonicalMutableAndForeignNames() throws {
+        let fixture = Fixture()
+        let names = KnownCompilerNames(interner: fixture.interner)
+        func classify(_ components: [String], fqName: [String]? = nil) throws -> (Bool, Bool) {
+            let id = fixture.symbol(components, fqName: fqName)
+            let symbol = try #require(fixture.sema.symbols.symbol(id))
+            return (names.isSetLikeSymbol(symbol), names.isMutableSetSymbol(symbol))
+        }
+
+        let readOnly = try classify(["kotlin", "collections", "Set"])
+        #expect(readOnly.0 && !readOnly.1)
+        let unqualifiedReadOnly = try classify(["Set"], fqName: [])
+        #expect(unqualifiedReadOnly.0 && !unqualifiedReadOnly.1)
+        for components in [["kotlin", "collections", "MutableSet"], ["kotlin", "collections", "HashSet"],
+                           ["kotlin", "collections", "LinkedHashSet"], ["java", "util", "TreeSet"],
+                           ["java", "util", "SortedSet"], ["java", "util", "NavigableSet"]] {
+            let result = try classify(components)
+            #expect(result.0 && result.1)
+        }
+        for name in ["MutableSet", "HashSet", "LinkedHashSet"] {
+            let result = try classify([name], fqName: [])
+            #expect(result.0 && result.1)
+        }
+        for name in ["Set", "MutableSet", "HashSet", "LinkedHashSet", "TreeSet"] {
+            let result = try classify(["shadow", name])
+            #expect(!result.0 && !result.1)
+        }
     }
 
     @Test

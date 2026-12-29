@@ -560,15 +560,15 @@ extension LeanParser {
             let word = result.packedBytes[index / 8]
             bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
         }
-        let propertyBytes = Array(bytes.prefix(propertyCount))
-        let helperBytes = Array(bytes.dropFirst(propertyCount))
+        let propertyBytes = bytes.prefix(propertyCount)
+        let helperBytes = bytes.dropFirst(propertyCount)
         guard helperBytes.count == helperCount else { return nil }
 
         // Transport validation only: the stable helper is constructed in Lean
         // as accessor prefix + property, with no owner symbol ID component.
-        let expectedPrefix = Array(access.prefix.utf8)
+        let expectedPrefix = access.prefix.utf8
         guard helperBytes.starts(with: expectedPrefix),
-              Array(helperBytes.dropFirst(expectedPrefix.count)) == propertyBytes
+              helperBytes.dropFirst(expectedPrefix.count).elementsEqual(propertyBytes)
         else { return nil }
 
         return .match(EnumConstructorPropertyPlaceholder(

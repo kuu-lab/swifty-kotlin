@@ -249,11 +249,7 @@ extension ControlFlowLowerer {
         // directly. The fused `__kk_map_iterator` intrinsics only yield the raw
         // key; they remain in use for `for ((k, v) in map)` destructuring, where
         // component2 lowers to `map[key]`.
-        let isMapElementIteration: Bool = {
-            guard let (_, mapSymbol) = resolveClassTypeSymbol(nonNullIterableType, sema: sema)
-            else { return false }
-            return KnownCompilerNames(interner: interner).isMapLikeSymbol(mapSymbol)
-        }()
+        let isMapElementIteration = isMapIterationType(nonNullIterableType, sema: sema, interner: interner)
         let defaultIteratorCallee: InternedString
         let defaultHasNextCallee: InternedString
         let defaultNextCallee: InternedString
@@ -511,7 +507,7 @@ extension ControlFlowLowerer {
                sema: sema,
                interner: interner
            ) {
-            firstID = driver.lowerExpr(
+            let rawFirstID = driver.lowerExpr(
                 lhs,
                 ast: ast,
                 sema: sema,
@@ -520,6 +516,26 @@ extension ControlFlowLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
+            // The loop copies the start into its induction slot only after
+            // evaluating the end. Preserve an earlier mutable Int local now.
+            if !sema.symbols.isRecordingOverloadReads,
+               driver.callLowerer.needsEvaluationOrderFreeze(lhs, ast: ast, sema: sema),
+               driver.callLowerer.expressionMayMutateState(rhs, ast: ast),
+               let symbol = sema.bindings.identifierSymbol(for: lhs),
+               driver.ctx.localValue(for: symbol) == rawFirstID,
+               driver.ctx.localDeclaredType(for: symbol) == intType,
+               sema.bindings.exprTypes[lhs] == intType,
+               sema.bindings.exprTypes[rhs] == intType,
+               arena.exprType(rawFirstID) == intType,
+               driver.ctx.callableValueInfo(for: rawFirstID) == nil,
+               arena.callableValueInfo(for: rawFirstID) == nil,
+               arena.platformNullAssertMessages[rawFirstID] == nil,
+               !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(rawFirstID)
+            {
+                firstID = driver.callLowerer.freezeEvaluationOrderOperand(rawFirstID, arena: arena, instructions: &instructions)
+            } else {
+                firstID = rawFirstID
+            }
             lastID = driver.lowerExpr(
                 rhs,
                 ast: ast,
@@ -1289,12 +1305,7 @@ extension ControlFlowLowerer {
         ) ?? sema.types.anyType
         let nonNullElementType = sema.types.makeNonNullable(elementType)
 
-        let isMapIteration: Bool = {
-            guard let (_, sym) = resolveClassTypeSymbol(iterableType, sema: sema),
-                  KnownCompilerNames(interner: interner).isMapLikeSymbol(sym)
-            else { return false }
-            return true
-        }()
+        let isMapIteration = isMapIterationType(iterableType, sema: sema, interner: interner)
 
         let previousValues = bindForDestructuringComponents(
             exprID: exprID, names: names, iterableExpr: iterableExpr, syntax: syntax,
@@ -1525,5 +1536,10 @@ extension ControlFlowLowerer {
         let local = arena.appendTemporary(type: declaredType)
         instructions.append(.copy(from: component, to: local))
         return local
+    }
+
+    private func isMapIterationType(_ type: TypeID, sema: SemaModule, interner: StringInterner) -> Bool {
+        guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else { return false }
+        return KnownCompilerNames(interner: interner).isMapLikeSymbol(symbol)
     }
 }

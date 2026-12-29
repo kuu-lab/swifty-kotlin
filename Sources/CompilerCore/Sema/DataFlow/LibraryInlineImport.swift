@@ -29,12 +29,41 @@ extension DataFlowSemaPhase {
         var bodyLines: [String] = []
         var inBody = false
 
+        // Check every explicit version field before interpreting any header
+        // metadata or body instruction. A headerless/v1 artifact must fail
+        // closed even if its parameter metadata would otherwise only warn.
+        let lines = content.split(whereSeparator: \.isNewline)
+        var hasCurrentVersion = false
+        for rawLine in lines {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line == "body:" { break }
+            guard line.hasPrefix("version=") else { continue }
+            let version = String(line.dropFirst("version=".count))
+            guard version == "2" else {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0037",
+                    "Unsupported inline KIR format version '\(version)' in '\(path)'; rebuild the library with a compatible compiler",
+                    range: nil
+                )
+                return nil
+            }
+            hasCurrentVersion = true
+        }
+        guard hasCurrentVersion else {
+            diagnostics.error(
+                "KSWIFTK-LIB-0037",
+                "Missing inline KIR format version in '\(path)'; rebuild the library with a compatible compiler",
+                range: nil
+            )
+            return nil
+        }
+
         // Bound the number of KIR parameters that can be requested by an
         // untrusted inline KIR artifact.  This prevents a tiny `params=<huge>`
         // line from driving a billion-iteration allocation loop.
         let maxAllowedParameterCount = ImportedLibraryLimits.maxCallableArity
 
-        for rawLine in content.split(whereSeparator: \.isNewline) {
+        for rawLine in lines {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.isEmpty {
                 continue
@@ -53,20 +82,6 @@ extension DataFlowSemaPhase {
             let key = String(line[..<separatorIndex])
             let value = String(line[line.index(after: separatorIndex)...])
             switch key {
-            case "version":
-                // Keep the historical headerless reader and both existing text
-                // schemas. A future physical ABI schema must never be decoded
-                // under the legacy implicit representation.
-                guard value == "1" || value == "2" else {
-                    // Not every inline function has a callable library body
-                    // (for example reified-only functions).
-                    diagnostics.error(
-                        "KSWIFTK-LIB-0037",
-                        "Unsupported inline KIR format version '\(value)' in '\(path)'; rebuild the library with a compatible compiler",
-                        range: nil
-                    )
-                    return nil
-                }
             case "nameB64":
                 if let decoded = decodeBase64String(value) {
                     functionName = interner.intern(decoded)
@@ -84,7 +99,16 @@ extension DataFlowSemaPhase {
                     }
                 }
             case "paramSymbols":
-                parsedParameterSymbols = parseInlineIntList(value).map(Int32.init)
+                let rawSymbols = parseInlineIntList(value)
+                parsedParameterSymbols = rawSymbols.compactMap { Int32(exactly: $0) }
+                guard parsedParameterSymbols.count == rawSymbols.count else {
+                    diagnostics.warning(
+                        "KSWIFTK-LIB-0023",
+                        "Parameter symbol outside signed 32-bit range in inline KIR artifact '\(path)'; the function will not be inlined",
+                        range: nil
+                    )
+                    return nil
+                }
                 guard parsedParameterSymbols.count <= maxAllowedParameterCount else {
                     diagnostics.error(
                         "KSWIFTK-LIB-0020",
@@ -255,6 +279,17 @@ extension DataFlowSemaPhase {
 
     private static func parseImportedExprID(_ raw: String?) -> KIRExprID? {
         raw.flatMap { Int32($0) }.map(KIRExprID.init(rawValue:))
+    }
+
+    private static func parseImportedArgumentIDs(_ raw: String?) -> [KIRExprID]? {
+        let values = parseInlineIntList(raw ?? "[]")
+        var arguments: [KIRExprID] = []
+        arguments.reserveCapacity(values.count)
+        for value in values {
+            guard let id = Int32(exactly: value) else { return nil }
+            arguments.append(KIRExprID(rawValue: id))
+        }
+        return arguments
     }
 
     private static func parseImportedLabelID(_ raw: String?) -> Int32? {
@@ -454,9 +489,7 @@ extension DataFlowSemaPhase {
             else {
                 return nil
             }
-            let args = parseInlineIntList(pairs["args"] ?? "[]").map { value in
-                KIRExprID(rawValue: Int32(truncatingIfNeeded: value))
-            }
+            guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
             let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
                 Int32(resultRaw).map(KIRExprID.init(rawValue:))
             } else {
@@ -516,9 +549,7 @@ extension DataFlowSemaPhase {
             else {
                 return nil
             }
-            let args = parseInlineIntList(pairs["args"] ?? "[]").map { value in
-                KIRExprID(rawValue: Int32(truncatingIfNeeded: value))
-            }
+            guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
             let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
                 Int32(resultRaw).map(KIRExprID.init(rawValue:))
             } else {

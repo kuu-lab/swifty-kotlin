@@ -122,10 +122,8 @@ struct LazySymbolScanTests {
         #expect(symbols.parentSymbolIfKnown(for: firstChild) == secondOwner)
     }
 
-    @Test(arguments: ["v2", "old-v2", "v3"])
-    func indexedImportsAndLoweringKeepUnusedShellsLazy(format: String) throws {
-        let oldInitializerIndex = format == "old-v2"
-        let compact = format == "v3"
+    @Test
+    func indexedImportsAndLoweringKeepUnusedShellsLazy() throws {
         let fm = FileManager.default
         let libDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
@@ -141,17 +139,10 @@ struct LazySymbolScanTests {
             MetadataRecord(kind: .class, mangledName: "_owner", fqName: "scan.Owner", arity: 0, isSuspend: false),
             MetadataRecord(kind: .object, mangledName: "_singleton", fqName: "scan.Singleton", arity: 0, isSuspend: false, objectInitializerLinkName: "scan_object_init"),
         ]
-        var metadata = MetadataEncoder().serializeIndexed(records)
-        if oldInitializerIndex {
-            let sections = metadata.components(separatedBy: "\nbody\n")
-            let oldIndex = sections[0]
-                .replacingOccurrences(of: " initIndex=1", with: "")
-                .replacingOccurrences(of: " objectInitLink=scan_object_init", with: "")
-            metadata = oldIndex + "\nbody\n" + sections[1]
-        }
-        try "{\"formatVersion\":\(compact ? 2 : 1),\"moduleName\":\"Scan\",\"metadata\":\"metadata.bin\"}".write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        let data = compact ? MetadataEncoder().serializeCompactIndexed(records) : Data(metadata.utf8)
-        try data.write(to: libDir.appendingPathComponent("metadata.bin"))
+        try #"{"formatVersion":2,"moduleName":"Scan","metadata":"metadata.bin"}"#.write(
+            to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8
+        )
+        try MetadataEncoder().serializeCompactIndexed(records).write(to: libDir.appendingPathComponent("metadata.bin"))
 
         try withTemporaryFile(contents: "fun main() {}") { path in
             let ctx = makeCompilationContext(inputs: [path], searchPaths: [libDir.path], includeStdlib: false)
@@ -184,12 +175,10 @@ struct LazySymbolScanTests {
             #expect(symbols.children(of: owner) == [member, property, ext, memberExtension, nested])
             #expect(symbols.externalLinkNameIfKnown(for: member) == "scan_member")
             #expect(symbols.functionSignatureIfKnown(for: member) == nil)
-            #expect(symbols.mayHaveImportedInitializers(for: owner) == oldInitializerIndex)
-            if compact {
-                #expect(!symbols.allSymbols().contains {
-                    $0.fqName == [ctx.interner.intern("scan"), ctx.interner.intern("Singleton")]
-                })
-            }
+            #expect(!symbols.mayHaveImportedInitializers(for: owner))
+            #expect(!symbols.allSymbols().contains {
+                $0.fqName == [ctx.interner.intern("scan"), ctx.interner.intern("Singleton")]
+            })
             _ = TypeCheckScopeBuilder().collectLibraryTopLevelSymbolsByPackage(sema: sema)
             #expect(work.importedBindings.allSatisfy { !$0.isMaterialized })
 
@@ -202,7 +191,7 @@ struct LazySymbolScanTests {
                 #expect(!binding.isMaterialized)
             }
             let ownerBinding = try #require(work.importedBindings.first { $0.symbol == owner })
-            #expect(ownerBinding.isMaterialized == oldInitializerIndex)
+            #expect(!ownerBinding.isMaterialized)
             let initializerCalls = module.arena.declarations.compactMap { $0.function }.flatMap(\.body).contains {
                 guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
                 return ctx.interner.resolve(callee) == "scan_object_init"
@@ -218,7 +207,7 @@ struct LazySymbolScanTests {
             arity: 0, isSuspend: false, objectInitializerLinkName: "object_init",
             companionInitializerLinkName: "companion_init", enumStaticInitLinkName: "enum_init"
         )
-        let indexed = try #require(IndexedMetadataFile(data: Data(MetadataEncoder().serializeIndexed([record]).utf8)))
+        let indexed = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed([record])))
         let entry = try #require(indexed.entries.first)
         #expect(entry.hasCompleteInitializerInfo)
         #expect(entry.record.objectInitializerLinkName == "object_init")
@@ -408,31 +397,40 @@ struct LazySymbolScanTests {
         let a = define("A", kind: .class)
         let b = define("B", kind: .class)
         let c = define("C", kind: .class)
+        let d = define("D", kind: .class)
+        let isolated = define("Isolated", kind: .class)
         // Visit the most-derived override first to exercise deferred snapshots.
         let cFunction = define("C.f", kind: .function, flags: [.overrideMember])
         let bFunction = define("B.f", kind: .function, flags: [.overrideMember])
+        let dFunction = define("D.f", kind: .function, flags: [.overrideMember])
+        let isolatedFunction = define("Isolated.f", kind: .function, flags: [.overrideMember])
         let aFunction = define("A.f", kind: .function, flags: [.synthetic, .importedLibrary])
         let unused = define("unused", kind: .function, flags: [.synthetic, .importedLibrary])
         symbols.setParentSymbol(a, for: aFunction)
         symbols.setParentSymbol(b, for: bFunction)
         symbols.setParentSymbol(c, for: cFunction)
+        symbols.setParentSymbol(d, for: dFunction)
+        symbols.setParentSymbol(isolated, for: isolatedFunction)
         symbols.setDirectSupertypes([a], for: b)
-        symbols.setDirectSupertypes([b], for: c)
-        for function in [bFunction, cFunction] {
+        symbols.setDirectSupertypes([a], for: d)
+        symbols.setDirectSupertypes([b, d], for: c)
+        for function in [bFunction, cFunction, dFunction, isolatedFunction] {
             symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType, valueParameterHasDefaultValues: [false]), for: function)
         }
         var loaded: [SymbolID] = []
-        symbols.setLazyImportedMetadataLoader(alreadyLoaded: [a, b, c, bFunction, cFunction]) { symbol in
+        symbols.setLazyImportedMetadataLoader(alreadyLoaded: [a, b, c, d, isolated, bFunction, cFunction, dFunction, isolatedFunction]) { symbol in
             loaded.append(symbol)
             if symbol == aFunction {
                 symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType, valueParameterHasDefaultValues: [true]), for: symbol)
             }
         }
         DataFlowSemaPhase().inheritDefaultArgumentValuesForOverrides(symbols: symbols, types: types)
-        for function in [bFunction, cFunction] {
+        for function in [bFunction, cFunction, dFunction] {
             #expect(symbols.functionSignatureIfKnown(for: function)?.valueParameterHasDefaultValues == [true])
             #expect(symbols.overrideDefaultsBaseSymbol(for: function) == aFunction)
         }
+        #expect(symbols.overrideDefaultsBaseSymbol(for: isolatedFunction) == nil)
+        #expect(symbols.functionSignatureIfKnown(for: isolatedFunction)?.valueParameterHasDefaultValues == [false])
         #expect(loaded == [aFunction])
         #expect(symbols.functionSignatureIfKnown(for: unused) == nil)
     }

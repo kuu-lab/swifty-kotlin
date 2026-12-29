@@ -8,9 +8,7 @@ trap 'rm -rf "$repo"' EXIT
 mkdir -p "$repo/Scripts" "$repo/bin" "$repo/jar/META-INF" "$repo/stdlib.kklib" "$repo/wasm.kklib/inline-kir"
 cp "$scripts/diff_kotlinc.sh" "$repo/Scripts/"
 printf '{}\n' > "$repo/stdlib.kklib/manifest.json"
-printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$repo/jar/META-INF/MANIFEST.MF"
-printf mock > "$repo/jar/HelloKt.class" # mocked Java only; entry must exist
-(cd "$repo/jar" && zip -q "$repo/mock.jar" META-INF/MANIFEST.MF HelloKt.class)
+source "$scripts/lib/test_diff_mock_jar.sh" "$repo"
 cp "$repo/mock.jar" "$repo/stdlib.jar"
 cat > "$repo/wasm.kklib/manifest.json" <<'JSON'
 {"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","kotlinLanguageVersion":"2.4.20","compilerVersion":"0.1.0","target":"wasm32-unknown-wasi","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir","stdlibManifestHash":"mock-source-hash","bundledMemberIndex":"bundled-members.bin","precomputedSyntheticStubs":true}
@@ -89,17 +87,11 @@ for lane in native jvm node wasmtime; do
     esac
     printf '%s\n// DIFF_EXPECT_EXIT: 1\nfun main() {}\n' "$marker" > "$repo/probe.kt"
     for stage in both reference candidate none; do
-        if [[ ${1:-} == old-witness && "$stage" != both ]]; then continue; fi
         export FAIL_SETUP="$stage"
         : > "$TRACE"
         rc=0
         run > "$repo/out" 2> "$repo/err" || rc=$?
-        if [[ ${1:-} == old-witness ]]; then
-            [[ "$rc" == 0 ]]
-            grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
-            [[ "$(cat "$TRACE")" == $'stock\ncandidate' ]]
-            echo "Old false PASS: $lane; neither runtime executed"
-        elif [[ "$stage" == none ]]; then
+        if [[ "$stage" == none ]]; then
             [[ "$rc" == 0 ]]
             grep -F 'Summary: total=1 failed=0 passed=1' "$repo/out"
             [[ "$(cat "$TRACE")" == $'stock\nreference-run\ncandidate\ncandidate-run' ]]

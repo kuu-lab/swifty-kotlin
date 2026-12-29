@@ -153,6 +153,27 @@ public class {{T}}Buffer private constructor(
         return result
     }
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is {{T}}Buffer) return false
+        val count = remaining()
+        if (count != other.remaining()) return false
+        for (index in 0..<count) {
+            if (get(currentPosition + index) != other.get(other.currentPosition + index)) return false
+        }
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = 1
+        var index = currentLimit - 1
+        while (index >= currentPosition) {
+            result = 31 * result + get(index).toInt()
+            index--
+        }
+        return result
+    }
+
     override fun toString(): String = "java.nio.Heap{{T}}Buffer[pos=" + currentPosition +
         " lim=" + currentLimit + " cap=" + extent + "]"
 

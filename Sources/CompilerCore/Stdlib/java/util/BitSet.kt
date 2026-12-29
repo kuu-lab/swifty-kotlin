@@ -103,5 +103,20 @@ public class BitSet private constructor(private val storage: kotlin.native.BitSe
 
     override fun hashCode(): Int = storage.hashCode()
 
-    override fun toString(): String = storage.toString()
+    override fun toString(): String {
+        val builder = StringBuilder()
+        var first = true
+        var index = storage.nextSetBit(0)
+        builder.append('{')
+        while (index >= 0) {
+            if (!first) {
+                builder.append(", ")
+            }
+            first = false
+            builder.append(index)
+            index = storage.nextSetBit(index + 1)
+        }
+        builder.append('}')
+        return builder.toString()
+    }
 }

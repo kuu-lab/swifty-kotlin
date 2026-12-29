@@ -2,6 +2,8 @@
 // DIFF_SKIP_NATIVE: Preserve class output and both official/self-hosted JVM runtimes.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
 private var collectionAccessorOutput = StringBuilder()
 
 private fun <T> observeAccessorLine(value: T) {
@@ -307,9 +309,39 @@ private fun caseImplicitReceiverSizeRoutes() {
     println(map.implicitShadowSizeProbe(99))
 }
 
+private fun caseArrayUtilitiesFacade() {
+    println(arrayOf<String?>("x", null).contentToString())
+    println((null as Array<String>?).contentToString())
+    println(byteArrayOf(-1, 1).contentToString())
+    println(shortArrayOf(-2, 2).contentToString())
+    println(intArrayOf(-3, 3).contentToString())
+    println(longArrayOf(-4L, 4L).contentToString())
+    println(floatArrayOf(-0.0f, Float.NaN).contentToString())
+    println(doubleArrayOf(-0.0, Double.NaN).contentToString())
+    println(booleanArrayOf(true, false).contentToString())
+    println(charArrayOf('a', 'z').contentToString())
+    println((null as IntArray?).contentToString())
+    val signed = intArrayOf(3, -1, 2)
+    signed.sort()
+    println(signed.contentToString())
+    println(signed.binarySearch(2))
+    println(signed.contentEquals(intArrayOf(-1, 2, 3)))
+    println(ubyteArrayOf(255u, 1u).contentToString())
+    println(ushortArrayOf(65535u, 2u).contentToString())
+    println(uintArrayOf(UInt.MAX_VALUE, 1u).contentToString())
+    println(ulongArrayOf(ULong.MAX_VALUE, 2uL).contentToString())
+    val unsigned = uintArrayOf(UInt.MAX_VALUE, 1u, 2u)
+    unsigned.sort()
+    println(unsigned.contentToString())
+    println(unsigned.binarySearch(2u))
+    println(unsigned.contentEquals(uintArrayOf(1u, 2u, UInt.MAX_VALUE)))
+}
+
 fun main() {
     println("[implicit_receiver_size_routes]")
     caseImplicitReceiverSizeRoutes()
+    println("[array_utilities_facade]")
+    caseArrayUtilitiesFacade()
     println("[PrecompiledSnapshotCollection]")
     casePrecompiledSnapshotCollection()
     println("[PrecompiledPrimitiveCollectionConversion]")

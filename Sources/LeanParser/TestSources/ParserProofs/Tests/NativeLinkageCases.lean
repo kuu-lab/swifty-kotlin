@@ -82,14 +82,16 @@ open ParserProofs.NativeSourceLocationPlan
 private def functionPosition : SourcePosition := ⟨1, 20⟩
 private def firstInstructionPosition : SourcePosition := ⟨2, 4⟩
 
+private def sourceLocationInput : Input := {
+  bodyCount := 1
+  sourceManagerAvailable := true
+  functionRange := some functionPosition
+  instructionRanges := #[some firstInstructionPosition]
+  debugFileIDs := Std.HashSet.ofList [1, 2]
+}
+
 example :
-    let input : Input := {
-      bodyCount := 1
-      sourceManagerAvailable := true
-      functionRange := some functionPosition
-      instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := Std.HashSet.ofList [1, 2]
-    }
+    let input : Input := sourceLocationInput
     let result := plan input
     result.functionPosition = .function ∧ result.functionFile = .function ∧
       result.instructions[0]!.debugPosition = .instruction ∧
@@ -99,13 +101,7 @@ example :
   native_decide
 
 example :
-    let input : Input := {
-      bodyCount := 2
-      sourceManagerAvailable := true
-      functionRange := some functionPosition
-      instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := Std.HashSet.ofList [1, 2]
-    }
+    let input : Input := { sourceLocationInput with bodyCount := 2 }
     let result := plan input
     result.instructions[0]!.debugPosition = .function ∧
       result.instructions[0]!.localVariablePosition = .function ∧
@@ -114,13 +110,7 @@ example :
   native_decide
 
 example :
-    let input : Input := {
-      bodyCount := 1
-      sourceManagerAvailable := false
-      functionRange := some functionPosition
-      instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := Std.HashSet.ofList [1, 2]
-    }
+    let input : Input := { sourceLocationInput with sourceManagerAvailable := false }
     let result := plan input
     result.functionPosition = .none ∧ result.functionFile = .defaultFile ∧
       result.instructions[0]!.debugPosition = .none ∧
@@ -130,13 +120,7 @@ example :
   native_decide
 
 example :
-    let input : Input := {
-      bodyCount := 1
-      sourceManagerAvailable := true
-      functionRange := some functionPosition
-      instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := Std.HashSet.ofList [2]
-    }
+    let input : Input := { sourceLocationInput with debugFileIDs := Std.HashSet.ofList [2] }
     let result := plan input
     result.functionFile = .defaultFile ∧
       result.instructions[0]!.localVariableFile = .instruction := by

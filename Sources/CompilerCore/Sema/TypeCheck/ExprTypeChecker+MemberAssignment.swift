@@ -189,10 +189,8 @@ extension ExprTypeChecker {
                     }
                 } else {
                     if let visibility = sema.symbols.propertySetterVisibility(for: writeSymbol) {
-                        let setter = SemanticSymbol(
-                            id: property.id, kind: property.kind, name: property.name, fqName: property.fqName,
-                            declSite: property.declSite, visibility: visibility, flags: property.flags
-                        )
+                        var setter = property
+                        setter.visibility = visibility
                         if !ctx.visibilityChecker.isAccessible(
                             setter, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol,
                             receiverClass: receiverClass, receiverIsExplicit: classNameOwnerNominal == nil
@@ -234,15 +232,7 @@ extension ExprTypeChecker {
             let errorsBeforeResolution = sema.diagnostics.errorCount
             var setter: SymbolID?
             if let ownerNominal = classNameOwnerNominal {
-                let sourceCompanionSymbol = sema.symbols.companionObjectSymbol(for: ownerNominal)
-                    ?? sema.symbols.actualSymbol(for: ownerNominal).flatMap {
-                        sema.symbols.companionObjectSymbol(for: $0)
-                    }
-                let companionObjectType: TypeID? = sourceCompanionSymbol.map {
-                    sema.symbols.propertyType(for: $0) ?? sema.types.make(.classType(ClassType(
-                        classSymbol: $0, args: [], nullability: .nonNull
-                    )))
-                }
+                let companionObjectType = sourceCompanionObjectType(for: ownerNominal, sema: sema)
                 if let companionObjectType,
                    companionObjectType != receiverType,
                    sema.diagnostics.errorCount == errorsBeforeResolution

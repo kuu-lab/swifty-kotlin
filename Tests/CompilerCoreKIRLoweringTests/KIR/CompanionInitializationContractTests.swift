@@ -69,7 +69,7 @@ struct CompanionConstructorInitializationTests {
             #expect(module.arena.exprType(value) == sema.types.intType)
             #expect(module.arena.expr(offsetExpr) == .intLiteral(Int64(offset)))
             #expect(module.arena.exprType(offsetExpr) == sema.types.intType)
-            #expect(offsetExpr.rawValue == value.rawValue + 1)
+            #expect(offsetExpr != value)
             #expect(constructor.instructionLocations[index] == constructor.instructionLocations[index + 1])
         }
         for prefix in ["plain", "companion"] {
@@ -126,7 +126,7 @@ struct CompanionConstructorInitializationTests {
             #expect(result == argument && module.arena.expr(result) == .intLiteral(bits))
             #expect(module.arena.exprType(result) == intType)
         }
-        #expect(allocation.arguments[1].rawValue == allocation.arguments[0].rawValue + 1)
+        #expect(allocation.arguments[1] != allocation.arguments[0])
 
         let getterName = context.interner.intern(EnumPropertyHelperNames.getterPrefix + "code")
         let getter = try #require(functions.first { $0.name == getterName })

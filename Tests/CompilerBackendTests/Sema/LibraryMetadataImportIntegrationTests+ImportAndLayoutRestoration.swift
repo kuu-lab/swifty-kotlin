@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 extension LibraryMetadataImportIntegrationTests {
@@ -288,12 +289,18 @@ extension LibraryMetadataImportIntegrationTests {
 
     @Test
     func testLibraryImportReportsMetadataInconsistencyDiagnostics() throws {
-        let metadata = """
-        symbols=2
-        class _ fq=ext.Box schema=v1 vtable=1 vtableSlots=ext.Box.get#0#0@1,ext.Box.missing#0#0@0
-        function _ fq=ext.Box.get schema=v1 arity=0 suspend=0 sig=broken
-        """
-        try withKklibFixture(moduleName: "ExtBroken", metadata: metadata) { libDirPath in
+        let records = [
+            MetadataRecord(
+                kind: .class, mangledName: "_", fqName: "ext.Box", declaredVtableSize: 1,
+                vtableSlots: "ext.Box.get#0#0@1,ext.Box.missing#0#0@0"
+            ),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "ext.Box.get", typeSignature: "broken"),
+        ]
+        let bodies = [
+            Data("class _ fq=ext.Box schema=v1 vtable=1 vtableSlots=ext.Box.get#0#0@1,ext.Box.missing#0#0@0".utf8),
+            Data("function _ fq=ext.Box.get schema=v1 arity=0 suspend=0 sig=broken".utf8),
+        ]
+        try withKklibFixture(moduleName: "ExtBroken", records: records, recordBodies: bodies) { libDirPath in
             try withTemporaryFile(contents: "fun main() = 0") { path in
                 let ctx = makeCompilationContext(
                     inputs: [path],
@@ -304,6 +311,13 @@ extension LibraryMetadataImportIntegrationTests {
                 )
                 try runToKIR(ctx)
 
+                // Compact metadata is lazy: explicitly consume the malformed
+                // nominal layout and callable signature rather than relying on eager import.
+                let sema = try #require(ctx.sema)
+                let box = try #require(ctx.symbol("ext.Box"))
+                let get = try #require(ctx.symbol("ext.Box.get"))
+                _ = sema.symbols.nominalLayout(for: box)
+                _ = sema.symbols.functionSignature(for: get)
                 assertHasDiagnostic("KSWIFTK-LIB-0003", in: ctx)
                 assertHasDiagnostic("KSWIFTK-LIB-0004", in: ctx)
                 assertHasDiagnostic("KSWIFTK-LIB-0005", in: ctx)

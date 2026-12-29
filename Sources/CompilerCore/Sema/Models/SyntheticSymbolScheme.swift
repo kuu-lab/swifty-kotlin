@@ -1,7 +1,7 @@
 public enum SyntheticSymbolScheme {
     /// Synthetic symbols derive a stable `SymbolID` from an existing symbol
-    /// (a property, function, or type-parameter). All kinds share a single
-    /// interleaved band so that distinct `(kind, original)` pairs never collide,
+    /// (a property, function, or type-parameter). The original nine kinds share
+    /// an interleaved band so distinct `(kind, original)` pairs never collide,
     /// regardless of how large the real symbol space grows:
     ///
     ///     rawValue = -(bandBase + kindCount * original + kindIndex)
@@ -35,6 +35,8 @@ public enum SyntheticSymbolScheme {
         case delegateLambdaParameter0 = 6
         case delegateLambdaParameter1 = 7
         case delegateLambdaParameter2 = 8
+        case reifiedKType = 9
+        case lambdaReceiver = 10
     }
 
     private static let delegateLambdaParameterKinds: [Kind] = [
@@ -53,23 +55,19 @@ public enum SyntheticSymbolScheme {
     private static func makeSymbolWithLean(kind: Kind, original: SymbolID) -> SymbolID? {
         let raw = original.rawValue
         let sign = raw >= 0 ? 0 : 1
-        let magnitude = raw >= 0 ? UInt64(raw) : Int64(raw).magnitude
-        guard let encodedMagnitude = LeanParser.syntheticSymbolEncode(
+        let magnitude = UInt64(raw.magnitude)
+        guard let encoded = LeanParser.syntheticSymbolEncode(
             kind: Int(kind.rawValue),
             originalSign: sign,
             magnitude: magnitude
         ) else { return nil }
-        return SymbolID(rawValue: -Int32(encodedMagnitude))
+        return SymbolID(rawValue: encoded)
     }
 
     private static func decode(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
-        decodeWithLean(symbol)
-    }
-
-    private static func decodeWithLean(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
         let raw = symbol.rawValue
         let sign = raw < 0 ? 1 : 0
-        let magnitude = raw < 0 ? Int64(raw).magnitude : UInt64(raw)
+        let magnitude = UInt64(raw.magnitude)
         guard let decoded = LeanParser.syntheticSymbolDecode(sign: sign, magnitude: magnitude),
               let kind = Kind(rawValue: Int32(decoded.kind))
         else { return nil }
@@ -104,11 +102,10 @@ public enum SyntheticSymbolScheme {
     /// allocation, while `typeOf<T>` reads it directly (KUU-4022). The sign bit
     /// keeps real and imported type parameters distinct.
     static func reifiedKTypeSymbol(for typeParameterSymbol: SymbolID) -> SymbolID {
-        let original = Int64(typeParameterSymbol.rawValue)
-        let magnitude = original.magnitude
-        precondition(magnitude < 100_000_000, "reified component symbol band exhausted")
-        let offset = Int64(magnitude) * 2 + (original < 0 ? 1 : 0)
-        return SymbolID(rawValue: Int32(-(600_000_000 + offset)))
+        guard let encoded = makeSymbolWithLean(kind: .reifiedKType, original: typeParameterSymbol) else {
+            preconditionFailure("reified component symbol band exhausted")
+        }
+        return encoded
     }
 
     static func receiverParameterSymbol(for functionSymbol: SymbolID) -> SymbolID {
@@ -120,12 +117,6 @@ public enum SyntheticSymbolScheme {
         return original
     }
 
-    /// Base of the band holding one symbol per receiver-bearing lambda literal.
-    /// It sits far below every other synthetic family (the lambda parameter /
-    /// capture bands around -1_000_000 / -2_000_000, the `.kklib` invoke band at
-    /// -42_000_000) and above the mirror band, so it can never alias them.
-    private static let lambdaReceiverBandBase: Int64 = 300_000_000
-
     /// Symbol naming the receiver of a lambda-with-receiver literal
     /// (`StringBuilder.() -> Unit`), keyed by the lambda expression. Sema binds
     /// the lambda's `this` / `this@callee` references to it and KIR registers
@@ -136,8 +127,7 @@ public enum SyntheticSymbolScheme {
     /// means "first lowered parameter" (the receiver only when the lambda takes
     /// an explicit receiver parameter).
     static func lambdaReceiverSymbol(for lambdaExprID: ExprID) -> SymbolID {
-        let raw = -(lambdaReceiverBandBase + Int64(lambdaExprID.rawValue))
-        return SymbolID(rawValue: Int32(clamping: raw))
+        makeSymbol(kind: .lambdaReceiver, original: SymbolID(rawValue: lambdaExprID.rawValue))
     }
 
     /// Symbol for the `index`-th synthetic parameter of a stdlib delegate
@@ -186,12 +176,7 @@ public enum SyntheticSymbolScheme {
     }
 
     static func isLikelySyntheticPropertyAccessor(_ symbol: SymbolID) -> Bool {
-        switch decode(symbol)?.kind {
-        case .getter, .setter:
-            true
-        default:
-            false
-        }
+        decodedPropertyAccessor(symbol) != nil
     }
 
     public static func isLikelySyntheticSetterAccessor(_ symbol: SymbolID) -> Bool {
