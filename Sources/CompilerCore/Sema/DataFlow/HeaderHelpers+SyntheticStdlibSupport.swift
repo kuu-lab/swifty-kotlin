@@ -103,9 +103,9 @@ extension DataFlowSemaPhase {
         // Kotlin defines these as nominal primitive members. Keep older
         // package-level conversion adapters for their existing callers.
         typealias PrimitiveConversion = (String, TypeID, String)
-        // Narrow signed floating conversions and Double.toFloat already
-        // have ordinary source-backed Native declarations and bootstrap
-        // package adapters. Do not shadow them with nominal synthetic rows.
+        // Narrow signed floating conversions already have ordinary
+        // source-backed Native declarations and bootstrap adapters (Double's
+        // narrowing bootstrap is nominal). Do not shadow them here.
         let conversions: [(String, TypeID, [PrimitiveConversion])] = [
             ("Byte", types.byteType, [("toByte", types.byteType, "kk_primitive_identity")]),
             ("Short", types.shortType, [("toShort", types.shortType, "kk_primitive_identity")]),
