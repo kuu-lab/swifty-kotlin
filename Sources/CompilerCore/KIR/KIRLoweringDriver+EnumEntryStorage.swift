@@ -3,6 +3,11 @@ enum EnumPropertyHelperNames {
     static let setterPrefix = "$enumPropertySetter$"
     static let ensureInitName = "$enumEnsureInit$"
 
+    static func isHelperName(_ name: InternedString, interner: StringInterner) -> Bool {
+        let text = interner.resolve(name)
+        return [getterPrefix, setterPrefix, ensureInitName].contains(where: text.hasPrefix)
+    }
+
     /// owner symbol rawValue is not stable across .kklib boundaries, so
     /// `EnumNameAccessLoweringPass` rewrites it to the ID-free helper.
     static func placeholder(
