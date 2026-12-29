@@ -423,7 +423,7 @@ extension JVMBackendTests {
             let kotlinc = try jvmTool("kotlinc", ["Fixture.kt", "-d", "fixture.jar"], root: root)
             try #require(kotlinc.exitCode == 0, "\(kotlinc.stderr)")
 
-            let consumerPath = root.appendingPathComponent("Consumer.kt").path
+            let consumerPath = "<kswiftk-jvm>/AuthoredConsumer.kt"
             let ctx = CompilationContext(
                 options: CompilerOptions(
                     moduleName: "LazyCoveredSupertypeTest",
@@ -440,8 +440,8 @@ extension JVMBackendTests {
             )
             // Covered Kotlin supertypes come from bundled sources; this
             // stand-in keeps `inject(into:)` off the stdlib resources.
-            _ = ctx.sourceManager.addFile(
-                path: "<kswiftk-jvm>/kotlin/coroutines/CoroutineContext.kt",
+            let coroutineContext = ctx.sourceManager.addFile(
+                path: "RenamedBundledCoroutineContext.kt",
                 contents: Data("""
                 package kotlin.coroutines
 
@@ -449,8 +449,9 @@ extension JVMBackendTests {
                     interface Element
                     interface Key<B : Element>
                 }
-                """.utf8)
+                """.utf8), origin: .residualStdlib
             )
+            ctx.jvmStdlibDeclarationFiles.insert(coroutineContext)
             _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data("""
             import fixture.PayloadKey
 
