@@ -52,6 +52,18 @@ extension JVMBackendTests {
                         package androidx.compose.runtime
                         val currentComposer: Composer get() = null!!
                         """)
+                    let collision = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path])
+                    let collidingSources = SourceManager()
+                    let contents = sourceManager.contents(of: file)
+                    let fake = collidingSources.addFile(path: sourceManager.path(of: file), contents: contents)
+                    JVMFrameworkClasspathExposureRules.finalizeSyntheticDeclarations(
+                        JVMPluginSyntheticDeclarationContext(classpath: collision, sourceManager: collidingSources)
+                    )
+                    #expect(collision.hasComposeRuntime)
+                    #expect(collision.pluginFile(for: ComposePlugin.currentComposerFileKey) == nil)
+                    #expect(collidingSources.origin(of: fake) == .user)
+                    #expect(collidingSources.jvmProvenance(of: fake) == nil)
+                    #expect(collidingSources.contents(of: fake) == contents)
                     let missingMethod = try JVMClasspathIndex.load([root.appendingPathComponent("classes").path])
                     missingMethod.classes["androidx/compose/runtime/ComposablesKt"]?.methods.removeAll()
                     let absent = SourceManager()

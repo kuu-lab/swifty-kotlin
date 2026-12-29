@@ -117,8 +117,8 @@ struct ProtectedAccessTests {
         let sourceManager = SourceManager()
         let interner = StringInterner()
         let stubFile = sourceManager.addFile(
-            path: "<kswiftk-jvm-import>/fixture/Base.kt",
-            contents: Data()
+            path: "RenamedImportedBase.kt",
+            contents: Data(), origin: .user, jvmProvenance: .importedClassfile
         )
         func define(_ name: String, kind: SymbolKind, visibility: Visibility, flags: SymbolFlags = []) -> SymbolID {
             let interned = interner.intern(name)

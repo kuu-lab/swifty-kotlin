@@ -86,7 +86,14 @@ extension JVMClasspathIndex {
 
     func injectComposeUIContracts(into sourceManager: SourceManager) {
         func inject(_ path: String, _ source: String, method: JVMForeignMethod, composable: JVMCompose.ImportedCall? = nil) {
-            let file = sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = sourceManager.addGeneratedJVMDeclaration(
+                path: path, contents: Data(source.utf8), provenance: .pluginGenerated
+            ) else {
+                if let existing = sourceManager.fileID(forPath: path) {
+                    composeStaticContracts.removeValue(forKey: existing)
+                }
+                return
+            }
             composeStaticContracts[file] = (method, composable)
         }
 

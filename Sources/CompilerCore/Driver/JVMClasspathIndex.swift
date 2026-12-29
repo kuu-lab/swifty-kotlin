@@ -30,7 +30,7 @@ final class JVMClasspathIndex {
         pluginFileState[key]
     }
 
-    func setPluginFile(_ file: FileID, for key: JVMPluginFileStateKey) {
+    func setPluginFile(_ file: FileID?, for key: JVMPluginFileStateKey) {
         pluginFileState[key] = file
     }
     var composeContentSymbols: Set<SymbolID> = []
@@ -1674,8 +1674,10 @@ final class JVMClasspathIndex {
             .flatMap(\.kotlinTopLevelProperties).first { isContextIsActive($0.source, $0.getter) }
         if let (_, getter) = contextIsActive {
             let source = "package kotlinx.coroutines\nval kotlin.coroutines.CoroutineContext.isActive: Boolean get() = null!!\n"
-            let file = ctx.sourceManager.addFile(path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
-                                                 contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
+                contents: Data(source.utf8), provenance: .importedProjection
+            ) else { throw JVMClassReader.Invalid() }
             kotlinFacadeGetters[file] = [getter]
             projectsCoroutineContextIsActive = true
         }
@@ -1817,7 +1819,9 @@ final class JVMClasspathIndex {
             }
             let path = "<kswiftk-jvm-import>/" + info.name + ".kt"
             guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassReader.Invalid() }
-            let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
+            guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
+                path: path, contents: Data(source.utf8), provenance: .importedClassfile
+            ) else { throw JVMClassReader.Invalid() }
             sourceClasses[file] = info
             declarationFiles.insert(file)
             if info.isKotlinFileFacade == true {
