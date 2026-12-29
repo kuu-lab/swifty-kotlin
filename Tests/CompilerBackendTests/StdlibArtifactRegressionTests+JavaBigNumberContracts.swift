@@ -7,7 +7,7 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test(arguments: [false, true])
     func testBigDecimalFullyQualifiedConstructorAcrossStdlibSurfaces(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try BigDecimalZeroArtifact.path.get() : nil
+        let artifactPath = useArtifact ? try BigNumberZeroArtifact.path.get() : nil
         let source = """
         fun main() {
             val integer = java.math.BigInteger("1")
@@ -36,7 +36,7 @@ extension StdlibArtifactRegressionTests {
         optLevelRawValue: Int
     ) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
-        let artifactPath = useArtifact ? try BigDecimalZeroArtifact.path.get() : nil
+        let artifactPath = useArtifact ? try BigNumberZeroArtifact.path.get() : nil
         let source = """
         import java.math.BigDecimal
 
@@ -73,7 +73,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testBigDecimalZeroRejectsReassignment(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try BigDecimalZeroArtifact.path.get() : nil
+        let artifactPath = useArtifact ? try BigNumberZeroArtifact.path.get() : nil
         let source = """
         import java.math.BigDecimal
         fun main() { BigDecimal.ZERO = BigDecimal.ONE }
@@ -310,7 +310,7 @@ private func bigDecimalZeroContext(
     )
 }
 
-private enum BigDecimalZeroArtifact {
+private enum BigNumberZeroArtifact {
     static let path: Result<String, Error> = Result {
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path
@@ -349,7 +349,7 @@ extension StdlibArtifactRegressionTests {
     @Test
     func testBigIntegerZeroAcrossStdlibSurfaces() throws {
         let optLevel = try #require(OptimizationLevel(rawValue: 0))
-        let artifactPath = try BigIntegerZeroArtifact.path.get()
+        let artifactPath = try BigNumberZeroArtifact.path.get()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for (fixture, expected) in [
@@ -383,7 +383,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testBigIntegerZeroRejectsReassignment() throws {
-        let artifactPath = try BigIntegerZeroArtifact.path.get()
+        let artifactPath = try BigNumberZeroArtifact.path.get()
         let source = """
         package consumer
         import java.math.BigInteger
@@ -424,15 +424,4 @@ private func bigIntegerZeroContext(
         sourceManager: SourceManager(), diagnostics: DiagnosticEngine(),
         interner: StringInterner()
     )
-}
-
-private enum BigIntegerZeroArtifact {
-    static let path: Result<String, Error> = Result {
-        let outputBase = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString).path
-        return try StdlibArtifactBuilder.build(
-            outputBase: outputBase,
-            target: TargetTriple.hostDefault()
-        )
-    }
 }
