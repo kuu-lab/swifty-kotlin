@@ -108,7 +108,6 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let cache = LibraryMetadataCache()
         #expect(cache.manifestCacheCount == 0, "Cache should start empty")
-        #expect(cache.metadataCacheCount == 0)
         let metadataPath = libDir.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("metadata.bin").path
         #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath) == nil)
         #expect(cache.signatureCacheCount == 0)
@@ -156,7 +155,7 @@ extension LibraryMetadataCacheBehaviorTests {
 
         // Verify cache was populated
         #expect(cache.manifestCacheCount == 1, "Should have cached 1 manifest")
-        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Should have cached the compact index")
+        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 2, "Should have cached the compact index")
         #expect(cache.signatureCacheCount > 0, "Should have cached signatures")
     }
 
@@ -272,7 +271,6 @@ extension LibraryMetadataCacheBehaviorTests {
         // The manifest should still be cached (with isValid=false)
         #expect(cache.manifestCacheCount == 1, "Invalid manifest should be cached too")
         // Metadata should NOT be cached (skipped due to invalid manifest)
-        #expect(cache.metadataCacheCount == 0, "Metadata should not be cached when manifest is invalid")
         let metadataPath = libDir.resolvingSymlinksInPath().standardizedFileURL.appendingPathComponent("metadata.bin").path
         #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath) == nil)
 
@@ -318,7 +316,7 @@ extension LibraryMetadataCacheBehaviorTests {
         try MetadataEncoder().serializeCompactIndexed([]).write(to: libDir.appendingPathComponent("metadata.bin"), options: .atomic)
 
         let cache = LibraryMetadataCache()
-        let info = DataFlowSemaPhase.LibraryManifestInfo(metadataPath: libDir.appendingPathComponent("metadata.bin").path, inlineKIRDir: nil, moduleName: "TestMod", isValid: true, formatVersion: 2)
+        let info = DataFlowSemaPhase.LibraryManifestInfo(metadataPath: libDir.appendingPathComponent("metadata.bin").path, inlineKIRDir: nil, moduleName: "TestMod", isValid: true)
         let target = TargetTriple.hostDefault()
         cache.cacheManifestInfo(info, libraryDir: libDir.path, target: target)
 
@@ -379,70 +377,6 @@ extension LibraryMetadataCacheBehaviorTests {
 
         let retrieved = cache.cachedManifestInfo(libraryDir: libDir.path, target: target)
         #expect(retrieved == nil, "Should miss cache after file modification changes mtime")
-    }
-
-    /// A4: Metadata cache hit — same interner, same path+mtime
-    @Test
-    func testMetadataCacheHitWithSameInterner() throws {
-        let fm = FileManager.default
-        let metadataPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
-        defer { try? fm.removeItem(atPath: metadataPath) }
-        try "symbols=0".write(toFile: metadataPath, atomically: true, encoding: .utf8)
-
-        let cache = LibraryMetadataCache()
-        let interner = StringInterner()
-        let record = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
-            kind: .function, mangledName: "", fqName: [interner.intern("test")],
-            arity: 0, isSuspend: false, isInline: false,
-            valueParameterIsVararg: [], valueParameterHasDefaultValues: [],
-            typeSignature: nil, defaultStubExternalLinkName: nil,
-            externalLinkName: nil, declaredFieldCount: nil, declaredInstanceSizeWords: nil,
-            declaredVtableSize: nil, declaredItableSize: nil, superFQName: nil,
-            fieldOffsets: [], vtableSlots: [], itableSlots: [], isDataClass: false,
-            isSealedClass: false, isValueClass: false,
-            isExpect: false, isActual: false,
-            valueClassUnderlyingTypeSig: nil, annotations: [], sealedSubclassFQNames: [],
-            propertyReceiverTypeSignature: nil, propertyGetterExternalLinkName: nil,
-            abiReturnTypeSignature: nil, propertyGetterAbiReturnTypeSignature: nil,
-            isMutable: false
-        )
-        cache.cacheMetadataRecords([record], metadataPath: metadataPath, interner: interner)
-
-        let retrieved = cache.cachedMetadataRecords(metadataPath: metadataPath, interner: interner)
-        #expect(retrieved != nil, "Should hit cache with same interner")
-        #expect(retrieved?.count == 1)
-    }
-
-    /// A5: Metadata cache miss — different interner
-    @Test
-    func testMetadataCacheMissWithDifferentInterner() throws {
-        let fm = FileManager.default
-        let metadataPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
-        defer { try? fm.removeItem(atPath: metadataPath) }
-        try "symbols=0".write(toFile: metadataPath, atomically: true, encoding: .utf8)
-
-        let cache = LibraryMetadataCache()
-        let interner1 = StringInterner()
-        let record = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
-            kind: .function, mangledName: "", fqName: [interner1.intern("test")],
-            arity: 0, isSuspend: false, isInline: false,
-            valueParameterIsVararg: [], valueParameterHasDefaultValues: [],
-            typeSignature: nil, defaultStubExternalLinkName: nil,
-            externalLinkName: nil, declaredFieldCount: nil, declaredInstanceSizeWords: nil,
-            declaredVtableSize: nil, declaredItableSize: nil, superFQName: nil,
-            fieldOffsets: [], vtableSlots: [], itableSlots: [], isDataClass: false,
-            isSealedClass: false, isValueClass: false,
-            isExpect: false, isActual: false,
-            valueClassUnderlyingTypeSig: nil, annotations: [], sealedSubclassFQNames: [],
-            propertyReceiverTypeSignature: nil, propertyGetterExternalLinkName: nil,
-            abiReturnTypeSignature: nil, propertyGetterAbiReturnTypeSignature: nil,
-            isMutable: false
-        )
-        cache.cacheMetadataRecords([record], metadataPath: metadataPath, interner: interner1)
-
-        let interner2 = StringInterner()
-        let retrieved = cache.cachedMetadataRecords(metadataPath: metadataPath, interner: interner2)
-        #expect(retrieved == nil, "Should miss cache with different interner instance")
     }
 
     /// A6: Signature cache hit — same TypeSystem + SymbolTable
@@ -523,58 +457,6 @@ extension LibraryMetadataCacheBehaviorTests {
         let intType2 = types2.make(.primitive(.int, .nonNull))
         cache.cacheSignature(intType2, for: "I", types: types2, symbols: symbols)
         #expect(cache.signatureCacheCount == 1, "Old entries should have been cleared")
-    }
-
-    /// A11: Metadata cache auto-clears on interner change
-    @Test
-    func testMetadataCacheAutoClearsOnInternerChange() throws {
-        let fm = FileManager.default
-        let metadataPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
-        defer { try? fm.removeItem(atPath: metadataPath) }
-        try "symbols=0".write(toFile: metadataPath, atomically: true, encoding: .utf8)
-
-        let cache = LibraryMetadataCache()
-        let interner1 = StringInterner()
-        let record = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
-            kind: .function, mangledName: "", fqName: [interner1.intern("test")],
-            arity: 0, isSuspend: false, isInline: false,
-            valueParameterIsVararg: [], valueParameterHasDefaultValues: [],
-            typeSignature: nil, defaultStubExternalLinkName: nil,
-            externalLinkName: nil, declaredFieldCount: nil, declaredInstanceSizeWords: nil,
-            declaredVtableSize: nil, declaredItableSize: nil, superFQName: nil,
-            fieldOffsets: [], vtableSlots: [], itableSlots: [], isDataClass: false,
-            isSealedClass: false, isValueClass: false,
-            isExpect: false, isActual: false,
-            valueClassUnderlyingTypeSig: nil, annotations: [], sealedSubclassFQNames: [],
-            propertyReceiverTypeSignature: nil, propertyGetterExternalLinkName: nil,
-            abiReturnTypeSignature: nil, propertyGetterAbiReturnTypeSignature: nil,
-            isMutable: false
-        )
-        cache.cacheMetadataRecords([record], metadataPath: metadataPath, interner: interner1)
-        #expect(cache.metadataCacheCount == 1)
-
-        // Switch to new interner — old entries should be cleared on next store
-        let interner2 = StringInterner()
-        let record2 = DataFlowSemaPhase.ImportedLibrarySymbolRecord(
-            kind: .property, mangledName: "", fqName: [interner2.intern("test2")],
-            arity: 0, isSuspend: false, isInline: false,
-            valueParameterIsVararg: [], valueParameterHasDefaultValues: [],
-            typeSignature: nil, defaultStubExternalLinkName: nil,
-            externalLinkName: nil, declaredFieldCount: nil, declaredInstanceSizeWords: nil,
-            declaredVtableSize: nil, declaredItableSize: nil, superFQName: nil,
-            fieldOffsets: [], vtableSlots: [], itableSlots: [], isDataClass: false,
-            isSealedClass: false, isValueClass: false,
-            isExpect: false, isActual: false,
-            valueClassUnderlyingTypeSig: nil, annotations: [], sealedSubclassFQNames: [],
-            propertyReceiverTypeSignature: nil, propertyGetterExternalLinkName: nil,
-            abiReturnTypeSignature: nil, propertyGetterAbiReturnTypeSignature: nil,
-            isMutable: false
-        )
-        let otherPath = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin").path
-        defer { try? fm.removeItem(atPath: otherPath) }
-        try "symbols=0".write(toFile: otherPath, atomically: true, encoding: .utf8)
-        cache.cacheMetadataRecords([record2], metadataPath: otherPath, interner: interner2)
-        #expect(cache.metadataCacheCount == 1, "Old interner entries should have been cleared")
     }
 
     // --- B. Integration tests (loadImportedLibrarySymbols with cache) ---

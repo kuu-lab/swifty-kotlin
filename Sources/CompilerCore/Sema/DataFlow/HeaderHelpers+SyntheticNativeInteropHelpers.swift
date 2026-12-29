@@ -96,6 +96,7 @@ extension DataFlowSemaPhase {
         packageSymbol: SymbolID?,
         parameterName: String,
         targetSymbol: SymbolID,
+        wrapArgument: (TypeID) -> TypeID = { $0 },
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
@@ -125,7 +126,7 @@ extension DataFlowSemaPhase {
         )))
         let underlyingType = types.make(.classType(ClassType(
             classSymbol: targetSymbol,
-            args: [.invariant(typeParameterType)],
+            args: [.invariant(wrapArgument(typeParameterType))],
             nullability: .nonNull
         )))
         symbols.setTypeAliasUnderlyingType(underlyingType, for: aliasSymbol)

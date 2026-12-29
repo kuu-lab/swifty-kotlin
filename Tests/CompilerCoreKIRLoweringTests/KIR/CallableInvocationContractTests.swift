@@ -524,5 +524,61 @@ extension CallableInvokeABILeanTests {
             exprID: bound, receiverExpr: childReceiver, memberName: fixture.interner.intern("probe"), sema: fixture.sema
         ) == childTarget)
     }
+
+    @Test
+    func callableReferenceOwnerSearchHandlesDiamondCycleAndWideFrontier() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let lowerer = fixture.driver.lambdaLowerer
+        func nominal(_ name: String) -> (SymbolID, TypeID) {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .interface, fqName: [name])
+            return (symbol, fixture.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull))))
+        }
+        func member(_ owner: String, _ name: String, receiver: TypeID) -> SymbolID {
+            let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: [owner, name])
+            fixture.symbols.setFunctionSignature(
+                FunctionSignature(receiverType: receiver, parameterTypes: [], returnType: fixture.types.unitType),
+                for: symbol
+            )
+            return symbol
+        }
+        func select(_ name: String, on type: TypeID) -> SymbolID? {
+            let receiver = appendTypedExpr(.nameRef(fixture.interner.intern("receiver"), makeRange()), type: type, fixture: fixture)
+            let reference = appendTypedExpr(
+                .callableRef(receiver: receiver, member: fixture.interner.intern(name), range: makeRange()),
+                type: nil, fixture: fixture
+            )
+            return lowerer.resolveCallableRefTargetSymbol(
+                exprID: reference, receiverExpr: receiver,
+                memberName: fixture.interner.intern(name), sema: fixture.sema
+            )
+        }
+
+        let (top, topType) = nominal("Top")
+        let (left, _) = nominal("Left")
+        let (right, rightType) = nominal("Right")
+        let (bottom, bottomType) = nominal("Bottom")
+        fixture.symbols.setDirectSupertypes([top], for: left)
+        fixture.symbols.setDirectSupertypes([top], for: right)
+        fixture.symbols.setDirectSupertypes([left, right], for: bottom)
+        let topTarget = member("Top", "diamond", receiver: topType)
+        _ = member("Right", "diamond", receiver: rightType)
+        #expect(select("diamond", on: bottomType) == topTarget)
+
+        let (first, firstType) = nominal("First")
+        let (second, secondType) = nominal("Second")
+        let (third, thirdType) = nominal("Third")
+        fixture.symbols.setDirectSupertypes([second], for: first)
+        fixture.symbols.setDirectSupertypes([first, third], for: second)
+        let thirdTarget = member("Third", "cycle", receiver: thirdType)
+        #expect(select("cycle", on: firstType) == thirdTarget)
+        #expect(select("cycle", on: secondType) == thirdTarget)
+
+        let (root, rootType) = nominal("Root")
+        let siblings = (0 ..< 500).map { nominal("Sibling\($0)") }
+        fixture.symbols.setDirectSupertypes(siblings.map(\.0), for: root)
+        let lastTarget = member("Sibling499", "wide", receiver: siblings[499].1)
+        #expect(select("wide", on: rootType) == lastTarget)
+        #expect(select("absent", on: rootType) == nil)
+    }
 }
 #endif

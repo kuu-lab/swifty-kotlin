@@ -1,3 +1,4 @@
+import RuntimeABI
 
 extension CallLowerer {
     /// The bundled `kotlin.text.String?.plus(Any?)` declaration is a source
@@ -1261,9 +1262,14 @@ extension CallLowerer {
             return true
         }
         if let property = sema.symbols.symbol(propertySymbol),
-           property.kind == .property, property.flags.contains(.importedLibrary),
+           property.kind == .property,
            let setter = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol),
-           let linkName = sema.symbols.externalLinkName(for: setter), !linkName.isEmpty
+           let linkName = sema.symbols.externalLinkName(for: setter), !linkName.isEmpty,
+           property.flags.contains(.importedLibrary)
+             || (sema.symbols.isSourceBackedSymbol(propertySymbol)
+                 && sema.symbols.propertyHasCustomGetter(for: propertySymbol)
+                 && RuntimeABISpec.byName[linkName] != nil
+                 && sema.symbols.externalLinkName(for: propertySymbol).map { RuntimeABISpec.byName[$0] != nil } == true)
         {
             return true
         }

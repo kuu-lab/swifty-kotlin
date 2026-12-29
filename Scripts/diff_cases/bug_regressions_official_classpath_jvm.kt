@@ -182,7 +182,21 @@ private fun caseAutoCloseableUse() {
     }
 }
 
+private class QualifiedConsoleReceiver {
+    fun println(value: String) { print("member:"); print(value); print("\n") }
+}
+private class QualifiedConsoleNamespace { val io = QualifiedConsoleReceiver() }
+private fun caseQualifiedPackageCalls() {
+    kotlin.io.println("qualified")
+    kotlin.io.print("abs:")
+    println(kotlin.math.abs(-3))
+    val kotlin = QualifiedConsoleNamespace()
+    kotlin.io.println("shadow")
+}
+
 fun main() {
+    println("[qualified_package_calls]")
+    caseQualifiedPackageCalls()
     println("[jvm_auto_closeable_use]")
     caseAutoCloseableUse()
     println("[java_closeable_inherits_auto_closeable]")

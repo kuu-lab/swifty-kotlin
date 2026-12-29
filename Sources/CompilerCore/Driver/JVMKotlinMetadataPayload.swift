@@ -146,7 +146,7 @@ struct JVMKotlinMetadataPayload {
         if !isFileFacade {
             for parameter in try declaration.messages(5) {
                 guard let id = parameter.int32(1), let name = try names.resolve(parameter.int32(2)),
-                      JVMProgramBuilder.isIdentifier(name) else { continue }
+                      JVMPortableIdentifier.accepts(name) else { continue }
                 ownerTypeParameters[id] = name
             }
         }
@@ -238,7 +238,7 @@ struct JVMKotlinMetadataPayload {
         var parameters: [Int32: String] = [:]
         for parameter in try declaration.messages(5) {
             guard let id = parameter.int32(1), let name = try names.resolve(parameter.int32(2)),
-                  JVMProgramBuilder.isIdentifier(name) else { continue }
+                  JVMPortableIdentifier.accepts(name) else { continue }
             parameters[id] = name
         }
         return parameters
@@ -249,7 +249,7 @@ struct JVMKotlinMetadataPayload {
         let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var result: [String: String] = [:]
         for parameter in try declaration.messages(5) {
-            guard let name = try names.resolve(parameter.int32(2)), JVMProgramBuilder.isIdentifier(name) else { continue }
+            guard let name = try names.resolve(parameter.int32(2)), JVMPortableIdentifier.accepts(name) else { continue }
             switch parameter.int32(4) {
             case 0: result[name] = "in "
             case 1: result[name] = "out "
@@ -359,7 +359,7 @@ struct JVMKotlinMetadataPayload {
         var types = try TypeTable(declaration.message(30))
         types.parameterNames = try Self.classTypeParameters(declaration, names: names)
         return try declaration.messages(10).compactMap { property in
-            guard let name = try names.resolve(property.int32(2)), JVMProgramBuilder.isIdentifier(name),
+            guard let name = try names.resolve(property.int32(2)), JVMPortableIdentifier.accepts(name),
                   let type = try types.resolve(property, inline: 3, indexed: 9),
                   let signature = try property.message(100)
             else { return nil }
@@ -421,7 +421,7 @@ struct JVMKotlinMetadataPayload {
         var types = try TypeTable(declaration.message(30))
         types.parameterNames = try Self.classTypeParameters(declaration, names: names)
         return try declaration.messages(10).compactMap { property in
-            guard let name = try names.resolve(property.int32(2)), JVMProgramBuilder.isIdentifier(name),
+            guard let name = try names.resolve(property.int32(2)), JVMPortableIdentifier.accepts(name),
                   let type = try types.resolve(property, inline: 3, indexed: 9) else { return nil }
             let signature = try property.message(100)
             guard try signature?.message(3) == nil else { return nil }
@@ -461,7 +461,7 @@ struct JVMKotlinMetadataPayload {
             }
             let eligibility = result.eligibility
             guard eligibility != .hidden,
-                  let name = try names.resolve(function.int32(2)), JVMProgramBuilder.isIdentifier(name) else { continue }
+                  let name = try names.resolve(function.int32(2)), JVMPortableIdentifier.accepts(name) else { continue }
             let signature = try function.message(100)
             let jvmName = try names.resolve(signature?.int32(1)) ?? name
             if let descriptor = try names.resolve(signature?.int32(2)) {
@@ -502,7 +502,7 @@ struct JVMKotlinMetadataPayload {
             guard !parameters.isEmpty else { continue }
             let labels = try parameters.compactMap { try names.resolve($0.int32(2)) }
             guard labels.count == parameters.count, Set(labels).count == labels.count,
-                  labels.allSatisfy(JVMProgramBuilder.isIdentifier) else { continue }
+                  labels.allSatisfy(JVMPortableIdentifier.accepts) else { continue }
             let rendered = try parameters.map { parameter -> String? in
                 let isVararg = parameter.has(4) || parameter.has(6)
                 return try types.resolve(parameter, inline: isVararg ? 4 : 3, indexed: isVararg ? 6 : 5).flatMap {
@@ -563,7 +563,7 @@ struct JVMKotlinMetadataPayload {
             let parameters = try zip(fields, plan.defaults).compactMap { parameter, hasDefaultValue
                 -> JVMKotlinFunction.Parameter? in
                 guard !parameter.has(4), !parameter.has(6),
-                      let name = try names.resolve(parameter.int32(2)), JVMProgramBuilder.isIdentifier(name),
+                      let name = try names.resolve(parameter.int32(2)), JVMPortableIdentifier.accepts(name),
                       let type = try types.resolve(parameter, inline: 3, indexed: 5),
                       let sourceType = try Self.sourceType(type, types: types, names: names) else { return nil }
                 return .init(name: name, sourceType: sourceType, isVararg: false, hasDefaultValue: hasDefaultValue)
@@ -586,7 +586,7 @@ struct JVMKotlinMetadataPayload {
             let fields = try constructor.messages(2)
             let parameters = try fields.compactMap { parameter -> JVMKotlinFunction.Parameter? in
                 guard !parameter.has(4), !parameter.has(6),
-                      let name = try names.resolve(parameter.int32(2)), JVMProgramBuilder.isIdentifier(name),
+                      let name = try names.resolve(parameter.int32(2)), JVMPortableIdentifier.accepts(name),
                       let type = try types.resolve(parameter, inline: 3, indexed: 5),
                       let sourceType = try Self.sourceType(type, types: types, names: names) else { return nil }
                 return .init(name: name, sourceType: sourceType, isVararg: false, hasDefaultValue: false)
@@ -603,7 +603,7 @@ struct JVMKotlinMetadataPayload {
         for property in try declaration.messages(4) {
             let flags = property.int32(11) ?? 6
             guard flags & (1 << 9) != 0, (flags >> 1) & 7 == 3,
-                  let name = try names.resolve(property.int32(2)), JVMProgramBuilder.isIdentifier(name),
+                  let name = try names.resolve(property.int32(2)), JVMPortableIdentifier.accepts(name),
                   let signature = try property.message(100), let field = try signature.message(1) else { continue }
             constants[try names.resolve(field.int32(1)) ?? name] = name
         }
@@ -621,7 +621,7 @@ struct JVMKotlinMetadataPayload {
             ) else { return nil }
             let receiver = try types.resolve(property, inline: 5, indexed: 10)
             let receiverType = try receiver.flatMap { try Self.sourceType($0, types: types, names: names) }
-            guard let name = try names.resolve(property.int32(2)), JVMProgramBuilder.isIdentifier(name),
+            guard let name = try names.resolve(property.int32(2)), JVMPortableIdentifier.accepts(name),
                   receiver == nil || receiverType != nil, receiverType?.contains("->") != true,
                   let result = try types.resolve(property, inline: 3, indexed: 9),
                   let resultType = try Self.sourceType(result, types: types, names: names),
@@ -641,7 +641,7 @@ struct JVMKotlinMetadataPayload {
     ) throws -> [JVMKotlinFunction.TypeParameter]? {
         let ids = try parameters.compactMap { parameter -> Int32? in
             guard parameter.bool(3) != true, let id = parameter.int32(1),
-                  let name = try names.resolve(parameter.int32(2)), JVMProgramBuilder.isIdentifier(name)
+                  let name = try names.resolve(parameter.int32(2)), JVMPortableIdentifier.accepts(name)
             else { return nil }
             types.parameterNames[id] = name
             return id
