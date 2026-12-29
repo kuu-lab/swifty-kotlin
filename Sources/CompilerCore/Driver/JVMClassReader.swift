@@ -593,6 +593,8 @@ struct JVMClassReader {
                 method.isProtected = access & 0x0004 != 0
                 method.isPackagePrivate = isPackagePrivate
                 method.isSynthetic = isKotlinMetadataSynthetic
+                method.isSubclassAccessibleConstructor = method.isConstructor
+                    && (access & 0x0007 == 0x0001 || access & 0x0007 == 0x0004) && access & 0x1000 == 0
                 method.isVarargs = access & 0x0080 != 0
                 method.genericResultParameter = Self.genericResultParameter(in: methodInfo.signature, method: method)
                 method.kotlinOwnerResultParameter = JVMFrameworkClasspathExposureRules.ownerResultParameter(
