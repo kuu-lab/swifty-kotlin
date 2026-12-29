@@ -2406,41 +2406,41 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func inlineTopLevelGetterOnlyPropertiesAreAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             public inline val Short.highByte: Byte get() = 0
             inline val answer: Int get() = 42
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlineTopLevelVarWithCustomAccessorsIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             var backing = 1
             private inline var value: Int
                 get() = backing + 10000
                 set(v) { backing = v + 100 }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlineMemberVarWithCustomAccessorsIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C {
                 private var backing = 0
                 private inline var value: Int
                     get() = backing
                     set(v) { backing = v }
             }
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlineExtensionVarWithCustomAccessorsIsAccepted() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             inline var Int.value: Int
                 get() = this + 1
                 set(v) {}
-            """, includeStdlib: true)
+            """)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
@@ -2454,9 +2454,9 @@ struct DeclarationPositionValidationTests {
     }
 
     @Test func inlineTopLevelPropertyWithInitializerIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             inline val answer: Int = 42
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
@@ -2526,36 +2526,36 @@ struct DeclarationPositionValidationTests {
     @Test func inlineMemberPropertyUsingFieldIsRejected() throws {
         // A resolved `field` reference inside an accessor materializes a
         // backing field, so `inline` remains inapplicable.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             class C { inline val x: Int get() = field }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlineVarWithFieldAccessorIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             var backing = 0
             inline var value: Int
                 get() = backing
                 set(v) { field = v }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlineGetterOnlyVarIsRejected() throws {
         // A `var` needs both accessors inlined; the implicit setter would
         // use the backing field.
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             var backing = 0
             inline var value: Int get() = backing
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
     @Test func inlineLocalVariableIsRejected() throws {
-        let ctx = try semaContext(from: """
+        let ctx = try semaContextWithoutStdlib(from: """
             fun f() { inline val x = 1 }
-            """, expecting: [.error(atLeast: true)], includeStdlib: true)
+            """, expecting: [.error(atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
 
