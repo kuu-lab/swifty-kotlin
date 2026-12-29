@@ -145,6 +145,16 @@ class CountingIterator(private val limit: Int) : Iterator<Int> {
     override fun next(): Int = index++
 }
 
+private class DoWhileInit {
+    var count = 0
+
+    init {
+        do { count++ } while (count < 3)
+        while (count < 5) { count++ }
+        println(count)
+    }
+}
+
 private fun caseEmptySemicolonLoopBodies() {
     val iterator = CountingIterator(5)
     for (x in iterator);
@@ -173,6 +183,32 @@ private fun caseEmptySemicolonLoopBodies() {
         while (bracedCount < 10) bracedCount++
     }
     println(bracedCount)
+
+    var nestedOuter = 0
+    var nestedInner = 0
+    do
+        do nestedInner++ while (nestedInner < 2)
+    while (++nestedOuter < 2)
+    while (nestedInner < 6) nestedInner++
+    println("$nestedOuter $nestedInner")
+
+    run {
+        do bracedCount++ while (bracedCount < 11)
+        while (bracedCount < 13)
+            bracedCount++
+        println(bracedCount)
+    }
+    when (bracedCount) {
+        13 -> {
+            do bracedCount++ while (bracedCount < 15);
+            // comment
+            /* block comment */
+
+            second@ while (bracedCount < 17) bracedCount++
+        }
+    }
+    println(bracedCount)
+    DoWhileInit()
 
     var whileCount = 0
     while (whileCount++ < 5);

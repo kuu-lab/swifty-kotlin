@@ -101,14 +101,24 @@ struct NewlineOperatorTests {
         let unrelatedBlock = lex("if (ready) { value = \"x\" }").tokens.dropLast()
         #expect(!BuildASTPhase.isContinuationBoundary(previousTail: unrelatedBlock, nextHead: next))
 
-        for source in ["do { value = \"x\" } while (ready)", "do while (ready)", "do value++ while (ready)"] {
+        for source in [
+            "do { value = \"x\" } while (ready)", "do while (ready)", "do value++ while (ready)",
+            "do do value++ while (ready) while (ready)", "do while (ready) value++ while (ready)",
+        ] {
             let completed = lex(source).tokens.dropLast()
             #expect(!BuildASTPhase.isContinuationBoundary(previousTail: completed, nextHead: next))
         }
-        for source in ["do while (ready) touch()", "do value++"] {
+        for source in [
+            "do value++", "do do value++ while (ready)", "do if (ready) while (ready) value++ else value++",
+            "do for (i in items) while (ready) value++",
+        ] {
             let pending = lex(source).tokens.dropLast()
             #expect(BuildASTPhase.isContinuationBoundary(previousTail: pending, nextHead: next))
         }
+
+        let header = lex("do value++ while (ready) while (ready)").tokens.dropLast()
+        let body = lex("value++").tokens.dropLast()
+        #expect(BuildASTPhase.isContinuationBoundary(previousTail: header, nextHead: body))
     }
 
     @Test(arguments: [

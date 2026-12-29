@@ -199,6 +199,11 @@ extension BuildASTPhase {
         var oracle: UInt64 = 0
         if KotlinParser.endsWithPendingInfixOperator(previousTail) { oracle |= 1 }
         if KotlinParser.endsWithControlFlowCondition(previousTail, diagnostics: diagnostics) { oracle |= 2 }
+        if previousTail.contains(where: { $0.kind == .keyword(.do) }) {
+            let structure = doWhileStructure(previousTail)
+            if structure.leadingDoClosed { oracle |= 16 }
+            if structure.endsWithLoopHeader { oracle |= 2 }
+        }
         if endsWithUnattachedAnnotation(previousTail) { oracle |= 4 }
         if let first = nextArray.first,
            previousTail.last?.kind == .symbol(.rParen),
@@ -211,7 +216,6 @@ extension BuildASTPhase {
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
-        if nextArray.first?.kind == .keyword(.while), doStatementHasItsCondition(previousTail) { oracle |= 16 }
         guard let decision = LeanParser.runScan(ContinuationBoundaryInput(
             previous: previous,
             nextFirst: nextArray.count > 0 ? encoded(nextArray[0].kind) : 0,
@@ -224,39 +228,64 @@ extension BuildASTPhase {
         return decision
     }
 
-    private static func doStatementHasItsCondition(_ tokens: some Collection<Token>) -> Bool {
+    private static func doWhileStructure(
+        _ tokens: some Collection<Token>
+    ) -> (leadingDoClosed: Bool, endsWithLoopHeader: Bool) {
         let kinds = tokens.map(\.kind)
         var start = 0
         while start + 1 < kinds.count, classifyContinuationToken(kinds[start]) == 11, kinds[start + 1] == .symbol(.at) {
             start += 2
         }
-        let body = start + 1
-        guard body < kinds.count, kinds[start] == .keyword(.do), kinds[body] != .keyword(.do) else { return false }
+        let startsWithDo = start < kinds.count && kinds[start] == .keyword(.do)
 
-        var depth = 0
-        var whileIndex: Int?
-        for index in body ..< kinds.count {
+        var openers: [Int] = []
+        var nestedLoopKeywords: Set<Int> = []
+        var nestedHeaderCloses: Set<Int> = []
+        var openDoCount = 0
+        var leadingDoClosed = false
+        for index in kinds.indices {
             switch kinds[index] {
             case .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace), .templateExprStart:
-                depth += 1
+                openers.append(index)
             case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace), .templateExprEnd:
-                depth -= 1
-                guard depth == 0 else { continue }
-                if kinds[body] == .symbol(.lBrace), kinds[index] == .symbol(.rBrace) {
-                    return index + 1 < kinds.count
+                guard let opener = openers.popLast(), openers.isEmpty, opener > 0,
+                      kinds[index] == .symbol(.rParen)
+                else { continue }
+                if kinds[opener - 1] == .keyword(.if) || kinds[opener - 1] == .keyword(.for)
+                    || nestedLoopKeywords.contains(opener - 1)
+                {
+                    nestedHeaderCloses.insert(index)
                 }
-                if whileIndex == body {
-                    if index + 1 == kinds.count { return true }
-                    whileIndex = nil
+            case .keyword(.do) where openers.isEmpty:
+                openDoCount += 1
+            case .keyword(.while) where openers.isEmpty:
+                let inStatementPosition = index > 0
+                    && (kinds[index - 1] == .keyword(.else) || kinds[index - 1] == .symbol(.at)
+                        || nestedHeaderCloses.contains(index - 1))
+                if openDoCount == 0 || inStatementPosition {
+                    nestedLoopKeywords.insert(index)
+                } else {
+                    openDoCount -= 1
+                    if openDoCount == 0, startsWithDo { leadingDoClosed = true }
                 }
-            case .keyword(.while) where depth == 0:
-                if index > body { return true }
-                whileIndex = index
             default:
                 break
             }
         }
-        return false
+
+        var endsWithLoopHeader = false
+        if kinds.last == .symbol(.rParen) {
+            var depth = 0
+            for index in kinds.indices.reversed() {
+                if kinds[index] == .symbol(.rParen) { depth += 1 }
+                if kinds[index] == .symbol(.lParen) { depth -= 1 }
+                if depth == 0 {
+                    endsWithLoopHeader = nestedLoopKeywords.contains(index - 1)
+                    break
+                }
+            }
+        }
+        return (leadingDoClosed, endsWithLoopHeader)
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {

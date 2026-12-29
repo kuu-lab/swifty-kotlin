@@ -462,6 +462,11 @@ struct EmptyDoWhileBodyTests {
         "do n++ while (n < 3)\n while (n < 5) { n++ }",
         "do\n n++\n while (n < 3)\n n++\n while (n < 5) { n++ }",
         "run {\n do { n++ } while (n < 3)\n n++\n while (n < 5) { n++ }\n }",
+        "run {\n do n++ while (n < 1)\n while (n < 3)\n n++\n }",
+        "run {\n do { n++ } while (n < 3)\n while (n < 5) n++\n }",
+        "when (n) { 0 -> { do n++ while (n < 3)\n while (n < 5) n++ } }",
+        "do { n++ } while (n < 3); while (n < 5) { n++ }",
+        "do { n++ } while (n < 3)\n // c\n /* b */\n\n second@ while (n < 5) { n++ }",
     ])
     func emptyDoWhileBodyKeepsTheFollowingLoop(body: String) throws {
         let (ast, _) = try buildASTModule(from: "fun demo() { var n = 0\n \(body) }", includeStdlib: false)
