@@ -1,0 +1,230 @@
+import Foundation
+@testable import Runtime
+import Testing
+
+// State: next byte index, single reads, range reads, last requested length,
+// closes, injected read failure, injected close failure, last array handle,
+// total bytes, short-read flag, injected available error, last offset.
+private let bufferedInputProbeRead: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let state = runtimeArrayBox(from: raw) else { return -1 }
+    state[1] += 1
+    thrown?.pointee = state[5]
+    if state[5] != 0 || state[0] >= state[8] { return -1 }
+    let value = 65 + state[0]
+    state[0] += 1
+    return value
+}
+private let bufferedInputProbeRange: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    raw, bytes, offset, count, thrown in
+    guard let state = runtimeArrayBox(from: raw), let target = runtimeArrayBox(from: bytes) else { return -1 }
+    state[2] += 1
+    state[3] = count
+    state[7] = bytes
+    state[11] = offset
+    thrown?.pointee = state[5]
+    if state[5] != 0 || state[0] >= state[8] { return -1 }
+    guard offset >= 0, count >= 0, offset <= target.count - count else { return -1 }
+    let length = min(state[9] == 0 ? count : min(1, count), state[8] - state[0])
+    for index in 0..<length { target[offset + index] = 65 + state[0] + index }
+    state[0] += length
+    return length
+}
+private let bufferedInputProbeAvailable: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let state = runtimeArrayBox(from: raw) else { return 0 }
+    thrown?.pointee = state[10]
+    return state[9] == 0 ? state[8] - state[0] : 0
+}
+private let bufferedInputProbeClose: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+    guard let state = runtimeArrayBox(from: raw) else { return 0 }
+    state[4] += 1
+    thrown?.pointee = state[6]
+    return 0
+}
+private let bufferedInputProbeDescription: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, thrown in
+    thrown?.pointee = 0
+    return runtimeMakeStringRaw("buffered-input-probe")
+}
+
+@Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
+struct RuntimeBufferedInputStreamContractTests {
+    private func source(count: Int = 4, short: Bool = false) throws -> (Int, RuntimeArrayBox) {
+        let raw = runtimeMakeArrayRaw([0, 0, 0, -1, 0, 0, 0, 0, count, short ? 1 : 0, 0, -1])
+        let state = try #require(runtimeArrayBox(from: raw))
+        let stream = __kk_kotlin_source_input_stream(
+            unsafeBitCast(bufferedInputProbeRead, to: Int.self), raw,
+            unsafeBitCast(bufferedInputProbeRange, to: Int.self), raw,
+            unsafeBitCast(bufferedInputProbeAvailable, to: Int.self), raw,
+            unsafeBitCast(bufferedInputProbeClose, to: Int.self), raw,
+            unsafeBitCast(bufferedInputProbeDescription, to: Int.self), raw
+        )
+        return (stream, state)
+    }
+
+    @Test func wrapperIsDistinctLazyAndUsesExistingInputSlots() throws {
+        let (source, state) = try source()
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        #expect(buffered != source)
+        #expect(runtimeObjectTypeID(rawValue: buffered)
+            == runtimeStableNominalTypeID(fqName: "java.io.BufferedInputStream"))
+        #expect(state[0] == 0 && state[1] == 0 && state[2] == 0)
+        #expect(__kk_input_stream_buffered(buffered, 0, &thrown) == buffered && thrown == 0)
+        #expect(__kk_input_stream_buffered_default(buffered, &thrown) == buffered && thrown == 0)
+
+        let readEntry = kk_vtable_lookup(buffered, RuntimeIoStreamVTableSlot.inputRead)
+        try #require(readEntry != 0)
+        let read = unsafeBitCast(readEntry, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
+        #expect(read(buffered, &thrown) == 65 && thrown == 0)
+        #expect(state[0] == 2 && state[1] == 0 && state[2] == 1 && state[3] == 2)
+        #expect(read(buffered, &thrown) == 66 && thrown == 0)
+        #expect(state[0] == 2 && state[2] == 1)
+        #expect(__kk_input_stream_available_throwing(buffered, &thrown) == 2 && thrown == 0)
+        #expect(__kk_input_stream_close_throwing(buffered, &thrown) == 0 && thrown == 0)
+        #expect(__kk_input_stream_close_throwing(buffered, &thrown) == 0 && thrown == 0)
+        #expect(state[4] == 1)
+        #expect(read(buffered, &thrown) == -1 && thrown != 0)
+    }
+
+    @Test func markResetAndSkipWithinBufferedBytesDoNotReissueCallbacks() throws {
+        let (source, state) = try source()
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        #expect(kk_unbox_bool(__kk_input_stream_mark_supported(buffered)) == 1)
+        _ = __kk_input_stream_reset(buffered, &thrown)
+        #expect(thrown != 0)
+        _ = __kk_input_stream_mark(buffered, 2)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 65 && thrown == 0)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 66 && thrown == 0)
+        #expect(state[0] == 2 && state[2] == 1)
+        _ = __kk_input_stream_reset(buffered, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 65 && thrown == 0)
+        #expect(state[0] == 2 && state[2] == 1)
+        #expect(__kk_input_stream_skip(buffered, 1, &thrown) == 1 && thrown == 0)
+        #expect(state[0] == 2 && state[2] == 1)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 67 && thrown == 0)
+        #expect(state[0] == 4 && state[2] == 2)
+    }
+
+    @Test func checkedFillAndClosePreserveExactThrownHandles() throws {
+        let (source, state) = try source()
+        var thrown = 0
+        #expect(__kk_input_stream_buffered(source, 0, &thrown) == 0 && thrown != 0)
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let readFailure = runtimeAllocateIOException(message: "original input read failure")
+        state[5] = readFailure
+        #expect(__kk_input_stream_read(buffered, &thrown) == -1 && thrown == readFailure)
+        #expect(state[0] == 0 && state[2] == 1)
+        state[5] = 0
+        #expect(__kk_input_stream_read(buffered, &thrown) == 65 && thrown == 0)
+        let closeFailure = runtimeAllocateIOException(message: "original input close failure")
+        state[6] = closeFailure
+        _ = __kk_input_stream_close_throwing(buffered, &thrown)
+        #expect(thrown == closeFailure && state[4] == 1)
+        _ = __kk_input_stream_close_throwing(buffered, &thrown)
+        #expect(thrown == 0 && state[4] == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func bypassPassesOriginalRangeAndPermitsShortReads(short: Bool) throws {
+        let (source, state) = try source(count: 6, short: short)
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let destination = runtimeMakeArrayRaw([0, 0, 0, 0, 0, 0])
+        let array = try #require(runtimeArrayBox(from: destination))
+        let copied = __kk_input_stream_read_range(buffered, destination, 1, 4, &thrown)
+        #expect(thrown == 0)
+        #expect(copied == (short ? 1 : 4))
+        #expect(state[7] == destination && state[11] == 1 && state[3] == 4)
+        #expect(state[2] == 1)
+        let expected: [Int] = short ? [0, 65, 0, 0, 0, 0] : [0, 65, 66, 67, 68, 0]
+        #expect(array.elements == expected)
+    }
+
+    @Test func markGrowthKeepsReplayUntilInvalidationAndRootsNewScratch() throws {
+        let (source, state) = try source(count: 6)
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let wrapper = try #require(runtimeBufferedInputStreamBox(from: buffered))
+        let pin = kk_pin_object(buffered)
+        defer { _ = kk_unpin_object(pin) }
+        _ = __kk_input_stream_mark(buffered, 4)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 65 && thrown == 0)
+        let initialScratch = state[7]
+        #expect(__kk_input_stream_read(buffered, &thrown) == 66 && thrown == 0)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 67 && thrown == 0)
+        let grownScratch = state[7]
+        #expect(grownScratch != initialScratch && state[11] == 2 && state[3] == 2)
+        #expect(wrapper.childRefs.contains(source) && wrapper.childRefs.contains(grownScratch))
+        kk_gc_collect()
+        let live = runtimeStorage.withGCLock {
+            $0.objectPointers.contains(UInt(bitPattern: source)) && $0.objectPointers.contains(UInt(bitPattern: grownScratch))
+        }
+        try #require(live)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 68 && thrown == 0)
+        #expect(state[2] == 2)
+        _ = __kk_input_stream_reset(buffered, &thrown)
+        #expect(thrown == 0)
+        for expected in 65...68 { #expect(__kk_input_stream_read(buffered, &thrown) == expected && thrown == 0) }
+        #expect(state[2] == 2)
+        #expect(__kk_input_stream_read(buffered, &thrown) == 69 && thrown == 0)
+        #expect(state[2] == 3 && state[3] == 4)
+        _ = __kk_input_stream_reset(buffered, &thrown)
+        #expect(thrown != 0)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Resetting to invalid mark")
+    }
+
+    @Test func availableErrorAndClosedPrecedenceRemainChecked() throws {
+        let (source, state) = try source()
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let failure = runtimeAllocateIOException(message: "original available failure")
+        state[10] = failure
+        _ = __kk_input_stream_available_throwing(buffered, &thrown)
+        #expect(thrown == failure)
+        state[10] = 0
+        _ = __kk_input_stream_close_throwing(buffered, &thrown)
+        #expect(thrown == 0)
+        let byte = runtimeMakeArrayRaw([0])
+        _ = __kk_input_stream_read_range(buffered, byte, -1, 1, &thrown)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Stream closed")
+        _ = __kk_input_stream_read_range(buffered, byte, 0, 0, &thrown)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Stream closed")
+        _ = __kk_input_stream_skip(buffered, 0, &thrown)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Stream closed")
+        _ = __kk_input_stream_available_throwing(buffered, &thrown)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Stream closed")
+    }
+
+    @Test func memoryAndSequenceKeepActualReadAllBytesAndAliasing() throws {
+        let backing = runtimeMakeArrayRaw([1, 2, 3])
+        let bytes = try #require(runtimeArrayBox(from: backing))
+        var thrown = 0
+        let memory = __kk_bytearrayinputstream_new(backing, &thrown)
+        let buffered = __kk_input_stream_buffered(memory, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        bytes[0] = 9
+        #expect(__kk_input_stream_read(buffered, &thrown) == 9 && thrown == 0)
+        bytes[1] = 8
+        // Once filled, BufferedInputStream keeps its own buffered byte.
+        #expect(__kk_input_stream_read(buffered, &thrown) == 2 && thrown == 0)
+        let tail = __kk_input_stream_readAllBytes(buffered, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeArrayBox(from: tail)?.elements == [3])
+        let other = __kk_bytearrayinputstream_new(runtimeMakeArrayRaw([4, 5]), &thrown)
+        let last = __kk_bytearrayinputstream_new(runtimeMakeArrayRaw([6, 7]), &thrown)
+        let sequence = __kk_sequence_input_stream_new(other, last)
+        let wrapped = __kk_input_stream_buffered(sequence, 2, &thrown)
+        try #require(wrapped != 0 && thrown == 0)
+        let data = __kk_input_stream_readAllBytes(wrapped, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeArrayBox(from: data)?.elements == [4, 5, 6, 7])
+    }
+
+}
