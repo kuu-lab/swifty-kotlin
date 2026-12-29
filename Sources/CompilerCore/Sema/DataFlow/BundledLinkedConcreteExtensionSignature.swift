@@ -113,17 +113,24 @@ extension BundledDeclarationIndex {
         parameterTypes: [TypeID] = [],
         resultType: TypeID,
         canThrow: Bool,
-        symbols: SymbolTable
+        symbols: SymbolTable,
+        sourceManager: SourceManager? = nil
     ) -> Bool {
-        if containsSourceLinkedConcreteExtension(signature) {
+        // Before header collection the conservative AST key is all we have.
+        // After headers, use actual resolved signatures (including aliases)
+        // and declaration authority instead of source spelling.
+        if sourceManager == nil && containsSourceLinkedConcreteExtension(signature) {
             return true
         }
         return symbols.lookupAll(fqName: signature.packageFQName + [signature.name]).contains { candidate in
-            guard symbols.symbol(candidate)?.kind == .function,
-                  symbols.isImportedStdlibSymbol(candidate),
+            guard let declaration = symbols.symbol(candidate), declaration.kind == .function,
+                  (symbols.isImportedStdlibSymbol(candidate) ||
+                      (!declaration.flags.contains(.importedLibrary) &&
+                          declaration.declSite.map {
+                              sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+                          } == true)),
                   symbols.externalLinkName(for: candidate) == signature.link,
                   let imported = symbols.functionSignature(for: candidate),
-                  let declaration = symbols.symbol(candidate),
                   declaration.flags.contains(.operatorFunction) == signature.isOperator,
                   !declaration.flags.contains(.inlineFunction) else {
                 return false
@@ -153,16 +160,18 @@ extension DataFlowSemaPhase {
         resultType: TypeID,
         bundledIndex: BundledDeclarationIndex,
         symbols: SymbolTable,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager? = nil
     ) {
         precondition(signature.parameters.count == parameterTypes.count)
-        guard !bundledIndex.containsSourceLinkedConcreteExtension(signature) else { return }
+        if sourceManager == nil && bundledIndex.containsSourceLinkedConcreteExtension(signature) { return }
         if symbols.deferWorkUntilImportedMemberMaterializes(
             at: signature.packageFQName + [signature.name],
             work: { [self] in
                 registerLinkedConcreteExtensionFallback(
                     signature, receiverType: receiverType, parameterTypes: parameterTypes, resultType: resultType,
-                    bundledIndex: bundledIndex, symbols: symbols, interner: interner
+                    bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                    sourceManager: sourceManager
                 )
             }
         ) {
@@ -170,7 +179,7 @@ extension DataFlowSemaPhase {
         }
         guard !bundledIndex.containsLinkedConcreteExtension(
             signature, receiverType: receiverType, parameterTypes: parameterTypes, resultType: resultType,
-            canThrow: false, symbols: symbols
+            canThrow: false, symbols: symbols, sourceManager: sourceManager
         ) else { return }
         registerSyntheticNativeTopLevelFunction(
             named: interner.resolve(signature.name),
@@ -181,6 +190,9 @@ extension DataFlowSemaPhase {
             },
             returnType: resultType, externalLinkName: signature.link,
             flags: signature.isOperator ? [.synthetic, .operatorFunction] : [.synthetic],
+            // Post-header ownership checks must not turn an ordinary source
+            // or project declaration into a runtime fallback.
+            reuseOnlyMatchingSyntheticFallback: sourceManager != nil,
             symbols: symbols, interner: interner
         )
     }

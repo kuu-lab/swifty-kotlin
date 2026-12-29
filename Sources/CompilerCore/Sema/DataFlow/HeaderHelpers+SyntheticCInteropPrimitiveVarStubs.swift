@@ -165,28 +165,28 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func registerCInteropUnsignedVarStubs(
-        cinteropPkg: [InternedString],
-        cValuesSymbol: SymbolID,
-        cPointerSymbol: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
+    /// Resolve the authored array signatures after type aliases and headers,
+    /// rather than requiring an equivalent Kotlin declaration to use the
+    /// exact fully qualified spelling of an early syntax key.
+    func registerMissingCInteropArrayCValuesFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
     ) {
-        // Bundled linked declarations own these complete array/result
-        // signatures. Keep bootstrap fallbacks only for missing declarations.
-        let index = BundledSyntheticStubRegistration.bundledIndex
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
         let cValuesOwner = cinteropPkg + [interner.intern("CValues")]
+        guard let cValuesSymbol = symbols.lookupNominal(fqName: cValuesOwner) else { return }
+        let byteNominal = BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("Byte")])
         let arrayConversions = [
-            ("UIntArray", "UIntVar", "kk_uIntArray_toCValues"),
-            ("ULongArray", "ULongVar", "kk_uLongArray_toCValues"),
-            ("UByteArray", "UByteVar", "kk_uByteArray_toCValues"),
+            ("ByteArray", "ByteVarOf", "kk_byteArray_toCValues", [byteNominal], [TypeArg.invariant(types.byteType)]),
+            ("UIntArray", "UIntVar", "kk_uIntArray_toCValues", [], []),
+            ("ULongArray", "ULongVar", "kk_uLongArray_toCValues", [], []),
+            ("UByteArray", "UByteVar", "kk_uByteArray_toCValues", [], []),
         ]
-        for (arrayName, elementName, link) in arrayConversions {
+        for (arrayName, elementName, link, nominalArguments, typeArguments) in arrayConversions {
             let elementFQName = cinteropPkg + [interner.intern(elementName)]
-            guard let elementSymbol = symbols.lookup(fqName: elementFQName) else { continue }
+            guard let elementSymbol = symbols.lookupNominal(fqName: elementFQName) else { continue }
             let elementType = types.make(.classType(ClassType(
-                classSymbol: elementSymbol, args: [], nullability: .nonNull
+                classSymbol: elementSymbol, args: typeArguments, nullability: .nonNull
             )))
             let receiverType = syntheticClassType(
                 packagePath: ["kotlin"], name: arrayName,
@@ -199,15 +199,25 @@ extension DataFlowSemaPhase {
                 packageFQName: cinteropPkg, name: interner.intern("toCValues"),
                 receiver: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern(arrayName)]),
                 result: BundledLinkedNominalType(
-                    cValuesOwner, arguments: [BundledLinkedNominalType(elementFQName)]
+                    cValuesOwner, arguments: [BundledLinkedNominalType(elementFQName, arguments: nominalArguments)]
                 ),
                 link: link
             )
             registerLinkedConcreteExtensionFallback(
                 signature, receiverType: receiverType, resultType: resultType,
-                bundledIndex: index, symbols: symbols, interner: interner
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                sourceManager: sourceManager
             )
         }
+    }
+
+    func registerCInteropWideStringStubs(
+        cinteropPkg: [InternedString],
+        cPointerSymbol: SymbolID,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
         // Explicit signatures distinguish concrete CPointer overloads even
         // before the imported metadata has materialized.
         let decoderIndex = BundledSyntheticStubRegistration.bundledIndex
