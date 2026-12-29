@@ -40,6 +40,18 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 return nil
             }
             if args.isEmpty {
+                // Typed List.sum() has actual zero-argument Iterable numeric
+                // declarations. Let ordinary scope/overload applicability
+                // select them (or a nearer lexical extension), rather than
+                // deriving the result and binding a source symbol separately.
+                // The stdlib-free bootstrap keeps its existing path.
+                if calleeName == knownNames.sum,
+                   receiverClassifier.isConcreteListLikeType(receiverType),
+                   hasSourceBackedZeroArgumentIterableAggregate()
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 // A known nonnumeric List element type cannot use the legacy
                 // numeric result assumption. In particular, once Deferred<T>
                 // preserves T, Any in a sum receiver is not evidence of Int.

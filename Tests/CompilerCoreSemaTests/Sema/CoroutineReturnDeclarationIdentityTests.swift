@@ -103,6 +103,7 @@ struct CoroutineReturnDeclarationIdentityTests {
         suspend fun longs(ds: List<Deferred<Long>>): Long = ds.map { it.await() }.sum()
         suspend fun floats(ds: List<Deferred<Float>>): Float = ds.map { it.await() }.sum()
         suspend fun doubles(ds: List<Deferred<Double>>): Double = ds.map { it.await() }.sum()
+        fun safeLongs(xs: List<Long>?): Long? = xs?.sum()
         """)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -112,7 +113,18 @@ struct CoroutineReturnDeclarationIdentityTests {
                   let type = sema.bindings.exprTypes[expr] else { return nil }
             return sema.types.renderType(type)
         }.sorted()
-        #expect(results == ["Double", "Float", "Int", "Long"])
+        #expect(results == ["Double", "Float", "Int", "Long", "Long?"])
+        // Int has a more-specific List declaration. Other widths must
+        // select their declared Iterable<T> overload, including safe access.
+        let receivers = sema.bindings.callBindings.compactMap { _, binding -> String? in
+            guard sema.symbols.symbol(binding.chosenCallee)?.fqName == names,
+                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+                  let receiverType = signature.receiverType,
+                  case let .classType(receiver) = sema.types.kind(of: receiverType),
+                  let owner = sema.symbols.symbol(receiver.classSymbol) else { return nil }
+            return ctx.interner.resolve(owner.name) + ":" + sema.types.renderType(signature.returnType)
+        }.sorted()
+        #expect(receivers == ["Iterable:Double", "Iterable:Float", "Iterable:Long", "Iterable:Long", "List:Int"])
     }
 
     @Test
@@ -144,6 +156,24 @@ struct CoroutineReturnDeclarationIdentityTests {
         #expect(lexical.count == 1)
         let selected = try #require(lexical.first)
         #expect(acceptedSema.bindings.callBindings.values.filter { $0.chosenCallee == selected }.count == 2)
+    }
+
+    @Test
+    func typedDeferredSumKeepsLexicalOverloadScope() throws {
+        let ctx = try deferredSumContext("""
+        import kotlinx.coroutines.Deferred
+        fun List<Int>.sum(): String = "int lexical"
+        fun Iterable<Long>.sum(): String = "long lexical"
+        suspend fun mappedInts(ds: List<Deferred<Int>>): String = ds.map { it.await() }.sum()
+        suspend fun mappedLongs(ds: List<Deferred<Long>>): String = ds.map { it.await() }.sum()
+        fun directInts(xs: List<Int>): String = xs.sum()
+        fun directLongs(xs: List<Long>): String = xs.sum()
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let lexical = Set(sema.symbols.lookupAll(fqName: [ctx.interner.intern("sum")]))
+        #expect(lexical.count == 2)
+        #expect(sema.bindings.callBindings.values.filter { lexical.contains($0.chosenCallee) }.count == 4)
     }
 
     @Test
