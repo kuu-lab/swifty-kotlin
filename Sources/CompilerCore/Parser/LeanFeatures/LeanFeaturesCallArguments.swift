@@ -107,12 +107,8 @@ extension LeanParser {
         case nullAssertedIndexed = 6
     }
 
-    private typealias CompoundAssignmentScan = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int
-    ) -> UInt64
-
-    private static let compoundAssignmentScanEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_compound_assignment", as: CompoundAssignmentScan.self
+    private static let compoundAssignmentScanEntry = CompoundAssignmentFFIBorrowedTokenScan(
+        resolve: resolveFeatureSymbol
     )
 
     private static let compoundAssignmentPlanEntry = CompoundAssignmentFFIScalar(resolve: resolveFeatureSymbol)
@@ -127,7 +123,7 @@ extension LeanParser {
         }
         let encoded = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
+                scan.call(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
             }
         }
         guard encoded != 0 else { return nil }

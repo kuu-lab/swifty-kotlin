@@ -1115,6 +1115,58 @@ def legacy_nat_array_scalar_export(function, inputs, outputs):
     return c, swift
 
 
+# This narrow ABI preserves the two shipped synchronous borrowed-token
+# transports. It does not materialize token arrays or pack them into words.
+# The legacy symbol names are not derived from the Lean namespace name.
+BORROWED_TOKEN_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.AnonymousFunctionStartFFI.contextParameterFunctionOffsetFrom": (
+        "AnonymousFunctionStartFFIBorrowedTokenScan",
+        "kswiftk_lean_parser_context_parameter_function_offset",
+        "kswiftk_lean_context_parameter_function_offset",
+    ),
+    "ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI": (
+        "CompoundAssignmentFFIBorrowedTokenScan",
+        "kswiftk_lean_parser_scan_compound_assignment",
+        "kswiftk_lean_compound_assignment_scan",
+    ),
+}
+
+
+def borrowed_token_scan(op):
+    function = op["function"]
+    if (set(op) != {"abi", "function", "parameters", "result"}
+            or op.get("parameters") != ["USize", "USize"] or op.get("result") != "IO UInt64"
+            or function not in BORROWED_TOKEN_SCAN_EXPORTS):
+        raise ValueError(f"unsupported borrowedTokenScan signature: {function}")
+    name, entry, compute = BORROWED_TOKEN_SCAN_EXPORTS[function]
+    c = [
+        "",
+        f"uint64_t {entry}(void *state, read_token_fn read_token, size_t count) {{",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) {",
+        "        return UINT64_MAX;",
+        "    }",
+        "    parser_callbacks callbacks = {.state = state, .read_token = read_token};",
+        "    return kswiftk_lean_bridge_unpack_uint64(",
+        f"        {compute}((size_t)&callbacks, count));",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
+        "    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ state: UnsafeMutableRawPointer, _ readToken: Reader, _ count: Int) -> UInt64 {",
+        "        entry(state, readToken, count)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 DISPATCH_SHARDS = 8
 
 
@@ -1141,7 +1193,11 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 def generate(operations, out):
     # File moves must preserve the generated binding order and ABI identifiers.
     operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
-    enums = collect_enums(operations)
+    # Validate borrowed operations before rendering any output and keep their
+    # machine-word context out of the record/enum wire schema.
+    borrowed = {op["signature"]["function"]: borrowed_token_scan(op["signature"])
+                for op in operations if op["signature"]["abi"] == "borrowedTokenScan"}
+    enums = collect_enums([op for op in operations if op["signature"]["abi"] != "borrowedTokenScan"])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -1161,6 +1217,11 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
+        if op["abi"] == "borrowedTokenScan":
+            c_borrowed, swift_borrowed = borrowed[function]
+            c_legacy_exports.extend(c_borrowed)
+            swift.extend(swift_borrowed)
+            continue
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
 

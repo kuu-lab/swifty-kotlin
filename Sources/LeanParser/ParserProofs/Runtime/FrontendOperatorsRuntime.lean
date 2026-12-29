@@ -267,6 +267,7 @@ private def encodeOperator : Operator → UInt64
   | .div => 4
   | .mod => 5
 
+-- @describe borrowedTokenScan ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI
 @[export kswiftk_lean_compound_assignment_scan]
 def scanFFI (context count : USize) : IO UInt64 :=
   let input := callbackInput context count
