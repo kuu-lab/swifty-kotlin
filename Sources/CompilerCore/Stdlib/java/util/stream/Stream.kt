@@ -203,8 +203,12 @@ public class Stream<T> private constructor(private val values: Sequence<T>) {
         public fun <T> ofNullable(value: T?): Stream<T> =
             if (value == null) empty() else of(value)
 
-        public fun <T> concat(first: Stream<T>, second: Stream<T>): Stream<T> =
-            Stream(first.consume() + second.consume())
+        public fun <T> concat(first: Stream<T>, second: Stream<T>): Stream<T> {
+            val parallel = first.parallelMode || second.parallelMode
+            val result = Stream(first.consume() + second.consume())
+            result.parallelMode = parallel
+            return result
+        }
 
         public fun <T> generate(supplier: Supplier<T>): Stream<T> =
             Stream(streamSequence {

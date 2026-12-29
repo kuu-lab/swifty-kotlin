@@ -106,6 +106,12 @@ private fun streamTerminalNpe(label: String, f: () -> Unit) {
     try { f(); println("$label: missed") }
     catch (e: NullPointerException) { println("$label: NPE") }
 }
+private fun caseStreamConcatParallelFlag() {
+    println(Stream.concat(Stream.of("a").parallel(), Stream.of("b")).isParallel())
+    println(Stream.concat(Stream.of("a"), Stream.of("b").parallel()).isParallel())
+    println(Stream.concat(Stream.of("a"), Stream.of("b")).isParallel())
+}
+
 private fun caseJavaStreamOptionalBounds() {
     val nullsFirst = Comparator<String?> { a, b ->
         if (a == null) { if (b == null) 0 else -1 }
@@ -418,6 +424,7 @@ private fun casePrimitiveStreamsAreSingleUse() {
 }
 
 fun main() {
+    caseStreamConcatParallelFlag()
     println("[iterate_seed_and_advance_order]")
     caseIterateSeedAndAdvanceOrder()
     println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
