@@ -35,7 +35,9 @@ struct RuntimeSourceInputStreamDefaultsTests {
         box[1] = -1
         box[4] = 3
         _ = kk_object_register_vtable_method(raw, RuntimeIoStreamVTableSlot.inputRead, unsafeBitCast(sourceInputRead, to: Int.self))
-        let inherited: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = __kk_input_stream_read_range
+        let inherited: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+            __kk_input_stream_read_range($0, $1, $2, $3, $4)
+        }
         _ = kk_object_register_vtable_method(raw, RuntimeIoStreamVTableSlot.inputReadRange,
             unsafeBitCast(overridesRange ? sourceInputRangeOverride : inherited, to: Int.self))
         return (raw, box)
