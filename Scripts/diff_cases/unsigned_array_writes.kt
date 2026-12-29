@@ -1,5 +1,7 @@
 @file:OptIn(ExperimentalUnsignedTypes::class)
 
+import kotlin.random.Random
+import kotlin.random.nextUBytes
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -45,6 +47,9 @@ fun probeUByte() {
     row("UByte sliceArray") { same(src.sliceArray(0..2)) }
     row("UByte reversedArray") { same(src.reversedArray().reversedArray()) }
     row("UByte sortedArray") { showUByte(src.sortedArray()) }
+    row("UByte value of a[i]++") { val a = ubyteArrayOf((127u).toUByte()); val x = a[0]++; val y = a[0]++; "$x $y ${x < y} ${x.toLong()} ${y.toLong()}" }
+    row("UByte value of ++a[i]") { val a = ubyteArrayOf((127u).toUByte()); val y = ++a[0]; "$y ${y.toLong()} ${y == a[0]}" }
+    row("UByte value after set") { val a = blank(); val v = w[0]; a.set(0, v); a[1] = v; "$v ${v.toLong()} ${v == a[0]} ${v == a[1]}" }
     row("UByte get") { "${w.get(0)} ${w.get(1)} ${w[1]}" }
     row("UByte search") { "${w.indexOf((128u).toUByte())} ${(128u).toUByte() in w} ${w.max()} ${w.min()} ${w.sum()}" }
     row("UByte lists") { "${w.toList()} ${w.sorted()} ${w.toList().maxOrNull()}" }
@@ -90,6 +95,9 @@ fun probeUShort() {
     row("UShort sliceArray") { same(src.sliceArray(0..2)) }
     row("UShort reversedArray") { same(src.reversedArray().reversedArray()) }
     row("UShort sortedArray") { showUShort(src.sortedArray()) }
+    row("UShort value of a[i]++") { val a = ushortArrayOf((32767u).toUShort()); val x = a[0]++; val y = a[0]++; "$x $y ${x < y} ${x.toLong()} ${y.toLong()}" }
+    row("UShort value of ++a[i]") { val a = ushortArrayOf((32767u).toUShort()); val y = ++a[0]; "$y ${y.toLong()} ${y == a[0]}" }
+    row("UShort value after set") { val a = blank(); val v = w[0]; a.set(0, v); a[1] = v; "$v ${v.toLong()} ${v == a[0]} ${v == a[1]}" }
     row("UShort get") { "${w.get(0)} ${w.get(1)} ${w[1]}" }
     row("UShort search") { "${w.indexOf((32768u).toUShort())} ${(32768u).toUShort() in w} ${w.max()} ${w.min()} ${w.sum()}" }
     row("UShort lists") { "${w.toList()} ${w.sorted()} ${w.toList().maxOrNull()}" }
@@ -135,6 +143,9 @@ fun probeUInt() {
     row("UInt sliceArray") { same(src.sliceArray(0..2)) }
     row("UInt reversedArray") { same(src.reversedArray().reversedArray()) }
     row("UInt sortedArray") { showUInt(src.sortedArray()) }
+    row("UInt value of a[i]++") { val a = uintArrayOf((2147483647u).toUInt()); val x = a[0]++; val y = a[0]++; "$x $y ${x < y} ${x.toLong()} ${y.toLong()}" }
+    row("UInt value of ++a[i]") { val a = uintArrayOf((2147483647u).toUInt()); val y = ++a[0]; "$y ${y.toLong()} ${y == a[0]}" }
+    row("UInt value after set") { val a = blank(); val v = w[0]; a.set(0, v); a[1] = v; "$v ${v.toLong()} ${v == a[0]} ${v == a[1]}" }
     row("UInt get") { "${w.get(0)} ${w.get(1)} ${w[1]}" }
     row("UInt search") { "${w.indexOf(2147483648u)} ${2147483648u in w} ${w.max()} ${w.min()} ${w.sum()}" }
     row("UInt lists") { "${w.toList()} ${w.sorted()} ${w.toList().maxOrNull()}" }
@@ -143,7 +154,20 @@ fun probeUInt() {
 }
 
 fun probeAdd() {
+    row("UInt plusAssign value") { val a = uintArrayOf(2147483647u); val d = 1u; a[0] += d; val x = a[0]; "$x ${x.toLong()} $d" }
     row("UInt plusAssign") { val a = uintArrayOf(2147483647u, 4294967295u); a[0] += 1u; a[1] += 2u; showUInt(a) }
+}
+
+@OptIn(ExperimentalUuidApi::class, ExperimentalStdlibApi::class)
+fun probeFilled() {
+    fun show(label: String, a: UByteArray, same: UByteArray) = row(label) { "${a.contentToString()} ${a.asByteArray().toList()} ${a.contentEquals(same)}" }
+    val expected = ubyteArrayOf((0xC3u).toUByte(), (0xBFu).toUByte())
+    show("encodeToByteArray view", "\u00ff".encodeToByteArray().asUByteArray(), expected)
+    show("hexToUByteArray", "c3bf".hexToUByteArray(), expected)
+    val id = Uuid.fromUByteArray(UByteArray(16) { (255 - it).toUByte() })
+    show("Uuid toUByteArray", id.toUByteArray(), UByteArray(16) { (255 - it).toUByte() })
+    row("Random nextUBytes") { val a = Random(7).nextUBytes(64); val s = a.asByteArray(); "${a.all { it.toInt() in 0..255 }} ${s.all { it.toInt() in -128..127 }} ${a.contentEquals(a.toList().toUByteArray())}" }
+    row("Random nextUBytes into") { val a = UByteArray(64); Random(7).nextUBytes(a); "${a.contentEquals(Random(7).nextUBytes(64))} ${a.asByteArray().all { it.toInt() in -128..127 }}" }
 }
 
 fun probeViews() {
@@ -171,5 +195,6 @@ fun main() {
     probeUInt()
     probeAdd()
     probeViews()
+    probeFilled()
     probeUuid()
 }
