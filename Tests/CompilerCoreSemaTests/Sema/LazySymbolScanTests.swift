@@ -44,7 +44,7 @@ struct LazySymbolScanTests {
         ]
         let indexed = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed(records)))
         func row(_ name: String) throws -> Int {
-            try #require(indexed.entries.firstIndex { $0.compactRecord?.fqName == name })
+            try #require(indexed.entries.firstIndex { $0.compactRecord.fqName == name })
         }
         let first = try row("scan.Owner.first")
         let second = try row("scan.Owner.second")

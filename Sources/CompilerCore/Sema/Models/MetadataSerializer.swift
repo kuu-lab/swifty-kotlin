@@ -269,46 +269,18 @@ public struct MetadataAnnotationRecord: Equatable, Codable {
     }
 }
 
-private final class LegacyMetadataIndexRecord {
-    let record: MetadataRecord
-    init(_ record: MetadataRecord) { self.record = record }
-}
-
 /// Offsets and lengths are UTF-8 bytes relative to the body section.
 struct MetadataIndexEntry {
     let offset: Int
     let length: Int
-    private let legacyRecord: LegacyMetadataIndexRecord?
-    let compactRecord: CompactMetadataIndexRecord?
-    var record: MetadataRecord { legacyRecord?.record ?? compactRecord!.record }
-    var fqName: String { compactRecord?.fqName ?? record.fqName }
-    var nominalTypeParametersSignature: String? {
-        if let compactRecord { return compactRecord.nominalTypeParametersSignature }
-        return record.nominalTypeParametersSignature
-    }
-
-    init(offset: Int, length: Int, record: MetadataRecord, hasCompleteInitializerInfo: Bool = false) {
-        self.offset = offset
-        self.length = length
-        legacyRecord = LegacyMetadataIndexRecord(record)
-        compactRecord = nil
-        self.hasCompleteInitializerInfo = hasCompleteInitializerInfo
-    }
-
-    init(offset: Int, length: Int, compactRecord: CompactMetadataIndexRecord) {
-        self.offset = offset
-        self.length = length
-        legacyRecord = nil
-        self.compactRecord = compactRecord
-        hasCompleteInitializerInfo = compactRecord.hasCompleteInitializerInfo
-    }
-
-    /// Older v2 indexes omit initializer links; absence is unknown there.
-    var hasCompleteInitializerInfo: Bool = false
+    let compactRecord: CompactMetadataIndexRecord
+    var record: MetadataRecord { compactRecord.record }
+    var fqName: String { compactRecord.fqName }
+    var nominalTypeParametersSignature: String? { compactRecord.nominalTypeParametersSignature }
+    var hasCompleteInitializerInfo: Bool { compactRecord.hasCompleteInitializerInfo }
 }
 
 final class IndexedMetadataFile {
-    let metadataVersion: Int
     let entries: [MetadataIndexEntry]
 
     private let data: Data
@@ -330,114 +302,19 @@ final class IndexedMetadataFile {
         }
     }()
     private lazy var entriesSortedByReceiverOwner = entries.indices.filter {
-        entries[$0].compactRecord?.receiverOwnerFQName?.isEmpty == false
+        entries[$0].compactRecord.receiverOwnerFQName?.isEmpty == false
     }.sorted {
-        let left = entries[$0].compactRecord!.receiverOwnerFQName!
-        let right = entries[$1].compactRecord!.receiverOwnerFQName!
+        let left = entries[$0].compactRecord.receiverOwnerFQName!
+        let right = entries[$1].compactRecord.receiverOwnerFQName!
         return left == right ? $0 < $1 : left < right
     }
 
     init?(data: Data) {
-        if data.starts(with: CompactMetadataIndex.magic) {
-            guard let parsed = CompactMetadataIndex.decode(data) else { return nil }
-            metadataVersion = 3
-            self.data = data
-            bodyStart = parsed.bodyStart
-            entries = parsed.entries
-            return
-        }
-        let parsed = data.withUnsafeBytes { rawBytes -> (entries: [MetadataIndexEntry], bodyStart: Int)? in
-            let bytes = rawBytes.bindMemory(to: UInt8.self)
-            var cursor = 0
-            func readLine() -> Range<Int>? {
-                guard cursor < bytes.count else { return nil }
-                var start = cursor
-                while cursor < bytes.count, bytes[cursor] != 0x0A { cursor += 1 }
-                var end = cursor
-                if cursor < bytes.count { cursor += 1 }
-                // Metadata uses ASCII separators, including CRLF on input.
-                func isWhitespace(_ byte: UInt8) -> Bool {
-                    byte == 0x20 || (0x09 ... 0x0D).contains(byte)
-                }
-                while start < end, isWhitespace(bytes[start]) { start += 1 }
-                while end > start, isWhitespace(bytes[end - 1]) { end -= 1 }
-                if start < end, bytes[start] >= 0x80 || bytes[end - 1] >= 0x80 {
-                    let line = String(decoding: UnsafeBufferPointer(rebasing: bytes[start ..< end]), as: UTF8.self)
-                    let nonWhitespace = CharacterSet.whitespacesAndNewlines.inverted
-                    if let first = line.rangeOfCharacter(from: nonWhitespace),
-                       let last = line.rangeOfCharacter(from: nonWhitespace, options: .backwards)
-                    {
-                        start += line[..<first.lowerBound].utf8.count
-                        end -= line[last.upperBound...].utf8.count
-                    } else {
-                        start = end
-                    }
-                }
-                return start ..< end
-            }
-            func string(_ range: Range<Int>) -> String {
-                String(decoding: UnsafeBufferPointer(rebasing: bytes[range]), as: UTF8.self)
-            }
-            func recordLineHasCompleteInitializerInfo(_ recordBytes: UnsafeBufferPointer<UInt8>) -> Bool {
-                var tokenStart = 0
-                for index in 0 ... recordBytes.count
-                where index == recordBytes.count || recordBytes[index] == 0x20 {
-                    if tokenStart < index,
-                       Self.stringMarkerMatches(tokenStart ..< index, bytes: recordBytes, marker: "initIndex=1")
-                    {
-                        return true
-                    }
-                    tokenStart = index + 1
-                }
-                return false
-            }
-            func headerLine() -> String? {
-                readLine().map { string($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            }
-            guard headerLine() == "kklib-metadata-v2",
-                  let recordsLine = headerLine(), recordsLine.hasPrefix("records="),
-                  let recordCount = Int(recordsLine.dropFirst("records=".count)), recordCount >= 0,
-                  headerLine() == "index"
-            else { return nil }
-
-            var entries: [MetadataIndexEntry] = []
-            entries.reserveCapacity(min(recordCount, bytes.count / 8, 65_536))
-            let decoder = MetadataDecoder()
-            while let range = readLine() {
-                if Self.stringMarkerMatches(range, bytes: bytes, marker: "body") {
-                    guard entries.count == recordCount else { return nil }
-                    return (entries, cursor)
-                }
-                if range.isEmpty, recordCount == 0 { continue }
-                var firstTab = range.lowerBound
-                while firstTab < range.upperBound, bytes[firstTab] != 0x09 { firstTab += 1 }
-                guard firstTab < range.upperBound else { return nil }
-                var secondTab = firstTab + 1
-                while secondTab < range.upperBound, bytes[secondTab] != 0x09 { secondTab += 1 }
-                guard secondTab < range.upperBound,
-                      let offset = Int(string(range.lowerBound ..< firstTab)), offset >= 0,
-                      let length = Int(string(firstTab + 1 ..< secondTab)), length > 0
-                else { return nil }
-                let recordBytes = UnsafeBufferPointer(rebasing: bytes[secondTab + 1 ..< range.upperBound])
-                guard let record = decoder.decodeIndexRecordLine(recordBytes) else { return nil }
-                entries.append(MetadataIndexEntry(
-                    offset: offset, length: length, record: record,
-                    hasCompleteInitializerInfo: recordLineHasCompleteInitializerInfo(recordBytes)
-                ))
-            }
-            return nil
-        }
-        guard let parsed else { return nil }
-        metadataVersion = 2
+        guard data.starts(with: CompactMetadataIndex.magic),
+              let parsed = CompactMetadataIndex.decode(data) else { return nil }
         self.data = data
-        self.bodyStart = parsed.bodyStart
-        self.entries = parsed.entries
-    }
-
-    private static func stringMarkerMatches(
-        _ range: Range<Int>, bytes: UnsafeBufferPointer<UInt8>, marker: StaticString
-    ) -> Bool {
-        marker.withUTF8Buffer { bytes[range].elementsEqual($0) }
+        bodyStart = parsed.bodyStart
+        entries = parsed.entries
     }
 
     private static func shortName(_ fqName: String) -> Substring {
@@ -518,7 +395,7 @@ final class IndexedMetadataFile {
 
     func receiverOwnerRange(matching ownerFQName: String) -> Range<Int> {
         equalRange(in: entriesSortedByReceiverOwner, key: ownerFQName) {
-            entries[$0].compactRecord!.receiverOwnerFQName!
+            entries[$0].compactRecord.receiverOwnerFQName!
         }
     }
 

@@ -155,7 +155,7 @@ extension LibraryMetadataCacheBehaviorTests {
 
         // Verify cache was populated
         #expect(cache.manifestCacheCount == 1, "Should have cached 1 manifest")
-        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Should have cached the compact index")
+        #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 2, "Should have cached the compact index")
         #expect(cache.signatureCacheCount > 0, "Should have cached signatures")
     }
 
