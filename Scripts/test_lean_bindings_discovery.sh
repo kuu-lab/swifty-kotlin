@@ -27,6 +27,7 @@ namespace ParserProofs.Runtime.Alpha
 -- @describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run
 -- @describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute
 -- @describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier
+-- @describe borrowedQueryScan ParserProofs.Runtime.AbstractActualMemberFlagsFFI.run ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query
 EOF
 printf '%s\n' '-- @describe word ParserProofs.Runtime.Zeta.run' > "$fixture/runtime/Zeta.lean"
 printf '%s\n' '-- @describe invalid' > "$fixture/runtime/TypedDispatch0.lean"
@@ -37,7 +38,7 @@ python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixtur
 printf '%s\n' ParserProofs.Runtime.Alpha ParserProofs.Runtime.Zeta > "$fixture/expected-modules"
 printf '%s\n' '#describe word ParserProofs.Runtime.Alpha.run' \
     '#describe scalar ParserProofs.Runtime.Other.explicit' '#describe borrowedTokenScan ParserProofs.Runtime.Borrowed.scan' \
-    '#describe borrowedTokenScan TypeArguments.FFI.startScan' '#describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run' '#describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute' '#describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier' '#describe word ParserProofs.Runtime.Zeta.run' > "$fixture/expected-describes"
+    '#describe borrowedTokenScan TypeArguments.FFI.startScan' '#describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run' '#describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute' '#describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier' '#describe borrowedQueryScan ParserProofs.Runtime.AbstractActualMemberFlagsFFI.run ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query' '#describe word ParserProofs.Runtime.Zeta.run' > "$fixture/expected-describes"
 cmp "$fixture/expected-modules" "$fixture/modules"
 cmp "$fixture/expected-describes" "$fixture/describes"
 reject() {
@@ -77,7 +78,7 @@ reject DuplicateAcrossFiles '-- @describe word ParserProofs.Runtime.Alpha.run'
 # Different ABI keys have separate operation identities; discovery does
 # not impose new type/ABI restrictions beyond its existing contract.
 printf '%s\n' '-- @describe scalar ParserProofs.Runtime.Alpha.run' > "$fixture/runtime/OtherABI.lean"
-python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count | grep -qx 9
+python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count | grep -qx 10
 rm "$fixture/runtime/OtherABI.lean"
 mkdir "$fixture/empty"
 if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/empty" --count > /dev/null 2>&1; then
