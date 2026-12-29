@@ -622,6 +622,51 @@ struct BundledDeclarationIndexTests {
         #expect(warnings.count == (shape == "bundled-wrapper" ? 0 : 1))
     }
 
+    @Test(arguments: ["bundled", "imported", "user", "nonnull-wrapper", "wrong-result", "nominal-collision"])
+    func genuineAnyMemberIsDistinctOnlyFromNullableBundledExtension(shape: String) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let sources = SourceManager()
+        let file = sources.addFile(path: "Nullable.kt", contents: Data(), origin: shape == "user" ? .user : .bundledStdlib)
+        let location = SourceLocation(file: file, offset: 0)
+        let site = SourceRange(start: location, end: location)
+        let kotlin = interner.intern("kotlin")
+        let any = interner.intern("Any")
+        let hash = interner.intern("hashCode")
+        let ownerName = [kotlin, any]
+        let owner = symbols.define(kind: .class, name: any, fqName: ownerName, declSite: nil, visibility: .public)
+        types.anyClassSymbol = owner
+        let member = symbols.define(
+            kind: .function, name: hash, fqName: ownerName + [hash], declSite: nil,
+            visibility: .public, flags: [.synthetic, .openType]
+        )
+        symbols.setParentSymbol(owner, for: member)
+        let signature = FunctionSignature(receiverType: types.anyType, parameterTypes: [], returnType: types.intType)
+        symbols.setFunctionSignature(signature, for: member)
+        let extensionSymbol = symbols.define(
+            kind: .function, name: hash, fqName: [kotlin, hash],
+            declSite: shape == "imported" ? nil : site, visibility: .public
+        )
+        if shape == "imported" { symbols.markImportedStdlibSymbol(extensionSymbol) }
+        symbols.setFunctionSignature(FunctionSignature(
+            receiverType: shape == "nonnull-wrapper" ? types.anyType : types.nullableAnyType,
+            parameterTypes: [], returnType: shape == "wrong-result" ? types.longType : types.intType
+        ), for: extensionSymbol)
+        if shape == "nominal-collision" {
+            let duplicate = symbols.define(
+                kind: .function, name: hash, fqName: ownerName + [hash], declSite: site, visibility: .public
+            )
+            symbols.setParentSymbol(owner, for: duplicate)
+            symbols.setFunctionSignature(signature, for: duplicate)
+        }
+        let diagnostics = DiagnosticEngine()
+        BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: ownerName, name: hash, arity: 0)])
+            .warnSyntheticOverlaps(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner, sourceManager: sources)
+        let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
+        #expect(warnings.count == (["bundled", "imported"].contains(shape) ? 0 : 1))
+    }
+
     @Test(arguments: ["bundled", "imported", "user", "same-parameter", "mixed-collision", "nominal-collision"])
     func compilerPrimitiveMemberAllowsDistinctOverloadInBundledSubpackage(shape: String) {
         let interner = StringInterner()
