@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import CompilerBackend
 @testable import CompilerTestSupport
 import Testing
 import Foundation
@@ -47,11 +48,11 @@ struct UserRangeInterfaceDispatchTests {
                 outputPath: library.path, emit: .library, target: defaultTargetTriple(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
-            let result = CompilerDriver().runForTesting(options: options)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
             try #require(result.exitCode == 0, "\(result.diagnostics)")
         }
-        #expect(FileManager.default.fileExists(atPath: library.appendingPathComponent("manifest.json").path))
-        #expect(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("manifest.json").path))
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
         try withTemporaryFile(contents: """
             package client
             import kotlin.ranges.OpenEndRange
