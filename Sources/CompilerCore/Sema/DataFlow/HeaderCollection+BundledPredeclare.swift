@@ -144,7 +144,12 @@ private func leanBundledPredeclareInput(
         }
         return LeanBundledPredeclareFileInput(
             packageFQName: file.packageFQName.map { interner.resolve($0) },
-            path: sourceManager.path(of: file.fileID),
+            // The legacy planner's filename selectors are only meaningful
+            // for authored bundled declarations. No path is authorized for
+            // users or imported/plugin projections. Keep the wider bundled
+            // flag for rows that select ordinary nominal names.
+            path: sourceManager.hasBundledDeclarationAuthority(for: file.fileID)
+                ? sourceManager.path(of: file.fileID) : "",
             isBundledStdlib: sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
             hasFileScope: fileScopes[file.fileID.rawValue] != nil,
             decls: decls
