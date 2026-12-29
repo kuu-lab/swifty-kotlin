@@ -60,8 +60,11 @@ final class MetadataDecoder {
         return records
     }
 
-    func decodeIndexRecordLine(_ bytes: UnsafeBufferPointer<UInt8>) -> MetadataRecord? {
-        guard let validated = String(bytes: bytes, encoding: .utf8) else { return nil }
+    func decodeIndexRecordLine(
+        _ bytes: UnsafeBufferPointer<UInt8>, validateBody: ((String) -> Bool)? = nil
+    ) -> MetadataRecord? {
+        guard let validated = String(bytes: bytes, encoding: .utf8),
+              validateBody?(validated) != false else { return nil }
         var cursor = 0
         var end = bytes.count
         func isWhitespace(_ byte: UInt8) -> Bool {
