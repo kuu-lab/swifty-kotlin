@@ -212,6 +212,43 @@ struct BundledPredeclarationTests {
     }
 
     @Test
+    func noStdlibArrayShellsRetainTheirOriginalOrderAndTypeParameter() throws {
+        let path = "bare-array-shells.kt"
+        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = context.sourceManager.addFile(path: path, contents: Data("fun probe() {}".utf8))
+        try runFrontend(context)
+        let ast = try #require(context.ast)
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let scopes = phase.buildFileScopes(ast: ast, symbols: symbols, interner: context.interner)
+        var predeclared: [DeclID: SymbolID] = [:]
+        phase.predeclareBundledEarlyHeaders(ast: ast, fileScopes: scopes, symbols: symbols, types: types,
+                                            sourceManager: context.sourceManager, diagnostics: context.diagnostics,
+                                            interner: context.interner, into: &predeclared)
+        #expect(predeclared.isEmpty)
+        let names = ["Array", "BooleanArray", "ByteArray", "CharArray", "DoubleArray", "FloatArray", "IntArray",
+                     "LongArray", "ShortArray", "UByteArray", "UShortArray", "UIntArray", "ULongArray"]
+        var ids: [SymbolID] = []
+        for name in names {
+            let id = try #require(symbols.lookup(fqName: ["kotlin", name].map(context.interner.intern)))
+            let info = try #require(symbols.symbol(id))
+            #expect(info.kind == .class && info.flags.contains(.synthetic))
+            let params = types.nominalTypeParameterSymbols(for: id)
+            if name == "Array" {
+                let parameter = try #require(params.first.flatMap(symbols.symbol))
+                #expect(params.count == 1 && context.interner.resolve(parameter.name) == "T")
+            } else {
+                #expect(params.isEmpty)
+            }
+            ids.append(id)
+        }
+        #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
+        #expect(Set(ids).count == names.count)
+    }
+
+    @Test
     func bundledHeaderCollectionPredeclaresSiblingWithoutInterningPartialFilenameCandidate() throws {
         let comparatorPath = "renamed-comparator.kt"
         let partialSetPath = "__bundled_kotlin/collections/Set.kt"
