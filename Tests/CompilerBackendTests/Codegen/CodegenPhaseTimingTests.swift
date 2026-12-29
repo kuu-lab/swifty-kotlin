@@ -223,7 +223,34 @@ struct CodegenPhaseTimingTests {
             return ctx
         }
         let library = try context(source: "package library\nclass Box<T>(val value: T)", name: "Library", emit: .library)
+        let producerSema = try #require(library.sema)
+        let producerKIR = try #require(library.kir)
+        let producerInline = Set(producerKIR.arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .function(function) = declaration, function.isInline else { return nil }
+            return function.symbol
+        })
+        let producerRecords = MetadataEncoder().buildRecords(
+            symbols: producerSema.symbols, types: producerSema.types, moduleName: "Library",
+            interner: library.interner, functionLinkNames: [:],
+            inlineFunctionSymbols: producerInline, runtimeReflectionOnly: true
+        )
         try CodegenPhase().run(library)
+        let libraryDir = directory.appendingPathComponent("Library.kklib")
+        let manifest = try #require(JSONSerialization.jsonObject(
+            with: Data(contentsOf: libraryDir.appendingPathComponent("manifest.json"))
+        ) as? [String: Any])
+        #expect(manifest["precomputedReflectionRecords"] as? Bool == true)
+        #expect(manifest["runtimeReflectionMetadataScope"] as? String == "public")
+        let bindings = try #require(LLVMCAPIBindings.loadUsable())
+        if bindings.arrayTypeFn != nil, bindings.constStringInContextFn != nil {
+            let paths = try #require(manifest["objects"] as? [String])
+            let producerBytes = RuntimeReflectionMetadataEmitter.serialize(producerRecords)
+            #expect(!producerBytes.isEmpty)
+            let embedded = try paths.contains { relative in
+                try Data(contentsOf: libraryDir.appendingPathComponent(relative)).range(of: producerBytes) != nil
+            }
+            #expect(embedded)
+        }
         let consumer = try context(
             source: "import library.Box\nfun keep(value: Box<Int>): Box<Int> = value",
             name: "Consumer", emit: .llvmIR, searchPaths: [directory.appendingPathComponent("Library.kklib").path]
@@ -241,10 +268,10 @@ struct CodegenPhaseTimingTests {
             let fqName = symbol.fqName.map { consumer.interner.resolve($0) }.joined(separator: ".")
             #expect(!projected.contains { $0.fqName == fqName })
         }
-        // With every imported body materialized, the projection keeps the
-        // whole imported surface field-for-field, byte-for-byte. Both paths
-        // must run on the same load state: materialization can register
-        // member symbols, so a pre-load export sees a smaller symbol table.
+        // Materialize bodies before comparing the two projection routes:
+        // materialization may register member symbols. The producer already
+        // embeds its own runtime reflection, so covered imports must not be
+        // emitted by the consumer a second time.
         for symbol in sema.symbols.allSymbols() where symbol.flags.contains(.importedLibrary) {
             sema.symbols.ensureLazyImportedMetadataLoaded(for: symbol.id)
         }
@@ -257,7 +284,29 @@ struct CodegenPhaseTimingTests {
             symbols: sema.symbols, types: sema.types, moduleName: "Consumer",
             interner: consumer.interner, functionLinkNames: [:], runtimeReflectionOnly: true
         )
-        #expect(RuntimeReflectionMetadataEmitter.serialize(full) == RuntimeReflectionMetadataEmitter.serialize(loadedProjected))
+        // This fixture has a single nominal and no overloaded declarations.
+        // Match the precise imported record kind and qualified declaration name.
+        struct RecordKey: Hashable {
+            let kind: SymbolKind
+            let fqName: String
+        }
+        func key(_ record: MetadataRecord) -> RecordKey {
+            RecordKey(kind: record.kind, fqName: record.fqName)
+        }
+        let covered = Set(sema.symbols.allSymbols().compactMap { symbol -> RecordKey? in
+            guard symbol.flags.contains(.importedLibrary),
+                  symbol.flags.contains(.precomputedRuntimeReflection) else { return nil }
+            return RecordKey(kind: symbol.kind, fqName: symbol.fqName.map(consumer.interner.resolve).joined(separator: "."))
+        })
+        let box = RecordKey(kind: .class, fqName: "library.Box")
+        #expect(covered.contains(box))
+        let precomputed = full.filter { covered.contains(key($0)) }
+        #expect(!precomputed.isEmpty)
+        #expect(Set(precomputed.map(key)).isSubset(of: Set(producerRecords.map(key))))
+        #expect(!loadedProjected.contains { covered.contains(key($0)) })
+        #expect(loadedProjected.contains { $0.fqName == "keep" })
+        let expected = full.filter { !covered.contains(key($0)) }
+        #expect(RuntimeReflectionMetadataEmitter.serialize(expected) == RuntimeReflectionMetadataEmitter.serialize(loadedProjected))
     }
 
     @Test
