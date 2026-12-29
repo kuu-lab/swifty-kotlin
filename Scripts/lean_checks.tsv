@@ -458,3 +458,4 @@ sema	^CompilerCoreSemaTests\.TypeVariableContainmentTests/(findsVariablesInProje
 sema	^CompilerCoreSemaTests\.UnsafeVarianceSymbolsTests/(recordsUnsafeVarianceSymbolsInFunctionSignature)
 sema	^CompilerCoreSemaTests\.VarianceCheckTests/(typeAliasVariance)
 sema	^CompilerCoreSemaTests\.WhenDataFlowExhaustivenessTests/testCoverageInputSelectionRespectsAliasesAndGuards
+sema	^CompilerCoreSemaTests\.(ScopedBundledStdlibFixtureTests|KTypeArgumentsSourceOwnershipTests)/
