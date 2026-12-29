@@ -60,13 +60,38 @@ struct CInteropCValuesAliasOwnershipTests {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("ArrayCValues.kklib")
+        var exportedLinks: Set<String> = []
         if mode.importsArtifact {
             let producer = makeCompilationContext(inputs: [], moduleName: "ArrayCValues", emit: .library,
                 outputPath: library.path, includeStdlib: false, stdlibOnly: true)
             try addFixtures(to: producer, mode: mode)
             try runToLowering(producer)
             try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            let producerSema = try #require(producer.sema)
+            let producerName = ["kotlinx", "cinterop", "toCValues"].map(producer.interner.intern)
+            for link in ["kk_byteArray_toCValues", "kk_uIntArray_toCValues", "kk_uLongArray_toCValues", "kk_uByteArray_toCValues"] {
+                let linked = producerSema.symbols.lookupAll(fqName: producerName).filter {
+                    producerSema.symbols.externalLinkName(for: $0) == link
+                }
+                let declaration = try #require(linked.count == 1 ? linked.first : nil)
+                let isBootstrap = !mode.authored || (mode.partial && link == "kk_uByteArray_toCValues")
+                #expect(producerSema.symbols.isSyntheticStubSymbol(declaration) == isBootstrap,
+                        "Actual producer ownership for \(mode) \(link)")
+            }
             try CodegenPhase().run(producer)
+            let manifest = try #require(JSONSerialization.jsonObject(
+                with: Data(contentsOf: library.appendingPathComponent("manifest.json"))
+            ) as? [String: Any])
+            let metadataPath = try #require(manifest["metadata"] as? String)
+            let records = MetadataDecoder().decode(try Data(contentsOf: library.appendingPathComponent(metadataPath)))
+            let arrayRecords = records.filter { $0.fqName == "kotlinx.cinterop.toCValues" }
+            let linkedRecords = arrayRecords.compactMap(\.externalLinkName)
+            #expect(linkedRecords.count == Set(linkedRecords).count)
+            exportedLinks = Set(linkedRecords)
+            let authoredLinks: Set<String> = !mode.authored ? [] : mode.partial
+                ? ["kk_byteArray_toCValues", "kk_uIntArray_toCValues", "kk_uLongArray_toCValues"]
+                : ["kk_byteArray_toCValues", "kk_uIntArray_toCValues", "kk_uLongArray_toCValues", "kk_uByteArray_toCValues"]
+            #expect(authoredLinks.isSubset(of: exportedLinks))
         }
         let path = "/virtual/array-cvalues-alias.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
@@ -108,6 +133,15 @@ struct CInteropCValuesAliasOwnershipTests {
             let resultType = sema.types.make(.classType(ClassType(classSymbol: cValues, args: [.invariant(elementType)], nullability: .nonNull)))
             let ordinaryExpected = mode.authored && !(mode.partial && name == "ubytes")
             let declaration = try #require(all.first { candidate in
+                if mode.importsArtifact {
+                    // The actual producer above proves whether this record
+                    // came from authored declarations or the bare bootstrap.
+                    // Imported linked stubs carry valid metadata, not a
+                    // consumer-local synthetic stub marker.
+                    return exportedLinks.contains(link)
+                        ? sema.symbols.isImportedStdlibSymbol(candidate)
+                        : sema.symbols.isSyntheticStubSymbol(candidate)
+                }
                 if ordinaryExpected {
                     return sema.symbols.isSourceBackedSymbol(candidate) && !sema.symbols.isSyntheticStubSymbol(candidate)
                 }
