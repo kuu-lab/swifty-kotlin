@@ -190,6 +190,9 @@ extension DataFlowSemaPhase {
             },
             returnType: resultType, externalLinkName: signature.link,
             flags: signature.isOperator ? [.synthetic, .operatorFunction] : [.synthetic],
+            // Post-header ownership checks must not turn an ordinary source
+            // or project declaration into a runtime fallback.
+            reuseOnlyMatchingSyntheticFallback: sourceManager != nil,
             symbols: symbols, interner: interner
         )
     }
