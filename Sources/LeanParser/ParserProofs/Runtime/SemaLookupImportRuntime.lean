@@ -346,14 +346,15 @@ namespace ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI
 open ImportedObjectDispatchReceivers
 
 @[extern "kswiftk_lean_imported_object_dispatch_read_word"]
-private opaque readWord (context index : USize) : UInt64
+opaque readWord (context index : USize) : UInt64
 
 @[extern "kswiftk_lean_imported_object_dispatch_query"]
-private opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
+opaque query (context : USize) (operation : UInt8) (first second : UInt64) : IO UInt64
 
 private def optional (word : UInt64) : Option UInt64 :=
   if word == 0 then none else some word
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.readWord ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.query
 @[export kswiftk_lean_imported_object_dispatch_resolve]
 def resolve (context : USize) (name : UInt64) (importCount candidateCount : USize) : IO UInt64 := do
   let mut imports := #[]
