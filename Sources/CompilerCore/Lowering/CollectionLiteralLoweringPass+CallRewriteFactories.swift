@@ -45,12 +45,7 @@ extension CollectionLiteralConstructionLoweringPass {
                     into: &loweredBody
                 )
                 storedArgument = boxedResult
-            } else if let sema = ctx.sema,
-                      // A spread arrives as one packed array, which is a handle.
-                      UnsignedArrayElement(
-                          arrayType: module.arena.exprType(argument), sema: sema, interner: ctx.interner
-                      ) == nil
-            {
+            } else if let sema = ctx.sema {
                 storedArgument = UnsignedElementStore.convert(
                     argument, arrayType: arrayType,
                     sema: sema, arena: module.arena, interner: ctx.interner, instructions: &loweredBody
