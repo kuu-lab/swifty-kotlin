@@ -9,11 +9,13 @@ class Source(private val backing: Map<String, Int>, private val shape: Int) : Ma
         get() = when (shape) {
             0 -> backing.entries
             1 -> backing.entries.map { Pair2(it.key, it.value) as Map.Entry<String, Int> }.toSet()
-            else -> object : AbstractSet<Map.Entry<String, Int>>() {
-                override val size: Int get() = backing.size
-                override fun iterator(): Iterator<Map.Entry<String, Int>> {
-                    if (backing.containsKey("boom")) throw IllegalStateException("entries failed")
-                    return backing.entries.iterator()
+            else -> {
+                object : AbstractSet<Map.Entry<String, Int>>() {
+                    override val size: Int get() = backing.size
+                    override fun iterator(): Iterator<Map.Entry<String, Int>> {
+                        if (backing.containsKey("boom")) throw IllegalStateException("entries failed")
+                        return backing.entries.iterator()
+                    }
                 }
             }
         }
@@ -49,8 +51,17 @@ fun copies(label: String, source: Map<String, Int>) {
     attempt("$label identityPutAll") { IdentityHashMap<String, Int>().also { it.putAll(source) }.size }
 }
 
+fun throwingCopies(source: Map<String, Int>) {
+    attempt("throwing HashMap") { HashMap(source) }
+    attempt("throwing LinkedHashMap") { LinkedHashMap(source) }
+    attempt("throwing TreeMap") { TreeMap(source) }
+    attempt("throwing toMap") { source.toMap() }
+    attempt("throwing treePutAll") { TreeMap<String, Int>().also { it.putAll(source) } }
+    attempt("throwing identityPutAll") { IdentityHashMap<String, Int>().also { it.putAll(source) }.size }
+}
+
 fun main() {
     val data = linkedMapOf("b" to 2, "a" to 1)
     for (shape in 0..2) copies("shape$shape", Source(data, shape))
-    copies("throwing", Source(mapOf("boom" to 1), 2))
+    throwingCopies(Source(mapOf("boom" to 1), 2))
 }
