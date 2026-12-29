@@ -242,13 +242,13 @@ struct CoroutineScopeSourceMigrationTests {
 
     @Test
     func receiverlessCoroutineIsActiveIsNotInvented() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
             import kotlinx.coroutines.*
             fun outside(): Boolean = isActive
             fun CoroutineScope.inside(): Boolean = isActive
             fun local(): Boolean { val isActive = true; return isActive }
-            """, includeStdlib: false, allowDefaultStdlibLibrary: false)
-        try? runSema(ctx)
+            """, expecting: [.error("KSWIFTK-SEMA-0022", containing: "isActive")],
+            includeStdlib: false, allowDefaultStdlibLibrary: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let path = try #require(ctx.options.inputs.first)
@@ -277,6 +277,7 @@ struct CoroutineScopeSourceMigrationTests {
         fun CoroutineScope.implicitEnsureActive() { ensureActive() }
         fun CoroutineScope.implicitIsActive(): Boolean = isActive
         fun CoroutineContext.implicitIsActive(): Boolean = isActive
+        fun outsideScopeIsActive(): Boolean = isActive
 
         suspend fun probe() {
             val job: CompletableJob = Job()
@@ -291,8 +292,8 @@ struct CoroutineScopeSourceMigrationTests {
             MainScope().cancel()
             println(GlobalScope.isActive)
         }
-        """, includeStdlib: true)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        """, expecting: [.error("KSWIFTK-SEMA-0022", containing: "isActive")], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.count == 1)
         let sema = try #require(ctx.sema)
         let package = ["kotlinx", "coroutines"].map(ctx.interner.intern)
         #expect(sema.symbols.lookupAll(fqName: ["kotlin", "coroutines", "CoroutineContext", "cancel"].map(ctx.interner.intern)).isEmpty)
@@ -346,8 +347,9 @@ struct CoroutineScopeSourceMigrationTests {
             guard case let .nameRef(name, _) = expression else { return false }
             return name == ctx.interner.intern("isActive")
         }
-        #expect(implicitReads.count == 2)
+        #expect(implicitReads.count == 3)
         #expect(Set(implicitReads.compactMap { sema.bindings.identifierSymbol(for: $0) }) == Set(activeProperties))
+        #expect(implicitReads.filter { sema.bindings.exprType(for: $0) == sema.types.errorType }.count == 1)
     }
 
     @Test
