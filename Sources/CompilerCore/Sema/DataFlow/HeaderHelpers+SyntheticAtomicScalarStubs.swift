@@ -3,17 +3,25 @@ extension DataFlowSemaPhase {
     /// Prefer the source's actual mutable getter/setter pair. Imported
     /// accessor metadata may still be lazy; inspect only this matching member
     /// after materialization, never a whole package or a name-only match.
-    private func registerAtomicValuePropertyUnlessOwned(
+    func registerRuntimeBackedValuePropertyUnlessOwned(
         ownerSymbol: SymbolID,
         valueType: TypeID,
         getterLinkName: String,
+        setterLinkName: String? = nil,
         symbols: SymbolTable,
         interner: StringInterner
     ) {
         guard let owner = symbols.symbol(ownerSymbol) else { return }
         let name = interner.intern("value")
         let index = BundledSyntheticStubRegistration.bundledIndex
-        if index.containsSourceComputedMutableMemberProperty(ownerFQName: owner.fqName, name: name) {
+        let linked = setterLinkName.map {
+            LinkedExternalPropertyAccessorLinks(getter: getterLinkName, setter: $0)
+        }
+        if let linked {
+            if index.containsSourceLinkedMutableMemberProperty(ownerFQName: owner.fqName, name: name, links: linked) {
+                return
+            }
+        } else if index.containsSourceComputedMutableMemberProperty(ownerFQName: owner.fqName, name: name) {
             return
         }
         let fqName = owner.fqName + [name]
@@ -24,15 +32,18 @@ extension DataFlowSemaPhase {
                 && property.flags.contains(.mutable)
                 && symbols.isImportedStdlibSymbol(id)
                 && !symbols.hasExtensionPropertyReceiver(id)
-                // A direct runtime link is an existing raw fallback, not
-                // a Kotlin accessor pair. Preserve its bootstrap route.
-                && (symbols.externalLinkNameIfKnown(for: id)?.isEmpty ?? true)
+                // A direct runtime link is an old raw fallback unless both
+                // explicit accessor links are present. Include potentially
+                // matching lazy imported records without forcing unrelated bodies.
+                && (symbols.externalLinkNameIfKnown(for: id).map {
+                    $0.isEmpty || linked?.getter == $0
+                } ?? true)
         }
         if !importedProperties.isEmpty,
            symbols.deferWorkUntilImportedMemberMaterializes(at: fqName, work: { [self] in
-               registerAtomicValuePropertyUnlessOwned(
+               registerRuntimeBackedValuePropertyUnlessOwned(
                    ownerSymbol: ownerSymbol, valueType: valueType, getterLinkName: getterLinkName,
-                   symbols: symbols, interner: interner
+                   setterLinkName: setterLinkName, symbols: symbols, interner: interner
                )
            }) {
             return
@@ -41,9 +52,14 @@ extension DataFlowSemaPhase {
             guard let getter = symbols.extensionPropertyGetterAccessor(for: id),
                   let setter = symbols.extensionPropertySetterAccessor(for: id)
             else { return false }
+            guard (symbols.propertySetterVisibility(for: id) ?? .public) == .public else { return false }
+            if let linked {
+                return symbols.externalLinkNameIfKnown(for: id) == linked.getter
+                    && symbols.externalLinkNameIfKnown(for: getter) == linked.getter
+                    && symbols.externalLinkNameIfKnown(for: setter) == linked.setter
+            }
             return symbols.externalLinkNameIfKnown(for: getter)?.isEmpty == false
                 && symbols.externalLinkNameIfKnown(for: setter)?.isEmpty == false
-                && (symbols.propertySetterVisibility(for: id) ?? .public) == .public
         }) {
             return
         }
@@ -99,7 +115,7 @@ extension DataFlowSemaPhase {
         )
 
         if includeValueProperty {
-            registerAtomicValuePropertyUnlessOwned(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: symbol,
                 valueType: valueType,
                 getterLinkName: "\(prefix)_load",
@@ -326,7 +342,7 @@ extension DataFlowSemaPhase {
         )
 
         if includeValueProperty {
-            registerAtomicValuePropertyUnlessOwned(
+            registerRuntimeBackedValuePropertyUnlessOwned(
                 ownerSymbol: atomicRefSymbol,
                 valueType: typeParamType,
                 getterLinkName: "\(externalLinkPrefix)_load",

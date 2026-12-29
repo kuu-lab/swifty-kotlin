@@ -165,6 +165,11 @@ export SHARD_FAILURES=143,0,0
 status=0
 run_shard --mode dynamic --continue-on-failure --list-filter '^Core\.' || status=$?
 [[ $status == 143 && $(wc -l < "$SHARD_CALLS") -eq 1 ]]
+export SHARD_FAILURES=139,0,137
+: > "$SHARD_CALLS"
+status=0
+run_shard --mode dynamic --continue-on-failure --list-filter '^Core\.' || status=$?
+[[ $status == 139 && $(wc -l < "$SHARD_CALLS") -eq 3 ]]
 unset SHARD_FAILURES
 
 # A failing producer must not turn a nonempty shard into a green no-op.

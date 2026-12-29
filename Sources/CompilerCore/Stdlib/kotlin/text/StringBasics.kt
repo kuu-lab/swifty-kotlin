@@ -25,7 +25,7 @@ private external fun String.__kkStringIntern(): String
 
 public operator fun String.get(index: Int): Char = __kkStringGet(index)
 
-public operator fun String.compareTo(other: String): Int = __kkStringCompareTo(other)
+public infix operator fun String.compareTo(other: String): Int = __kkStringCompareTo(other)
 
 public fun String.intern(): String = __kkStringIntern()
 

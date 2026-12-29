@@ -301,29 +301,6 @@ public func kk_sequence_min(_ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int
     }
 }
 
-@_cdecl("kk_sequence_flatten")
-public func kk_sequence_flatten(_ seqRaw: Int) -> Int {
-    var outerElements: [Int] = []
-    if let seq = runtimeSequenceBox(from: seqRaw) {
-        runtimeTraverseSequence(seq, outThrown: nil) { elem in
-            outerElements.append(elem)
-            return true
-        }
-    } else {
-        outerElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-    }
-    var result: [Int] = []
-    for subRaw in outerElements {
-        if let subList = runtimeListBox(from: subRaw) {
-            result.append(contentsOf: subList.elements)
-        } else if let subSeq = runtimeSequenceBox(from: subRaw) {
-            result.append(contentsOf: evaluateSequence(subSeq))
-        }
-    }
-    let newSeq = RuntimeSequenceBox(steps: [.source(elements: result)])
-    return registerRuntimeObject(newSeq)
-}
-
 // ABI CONTRACT:
 // - kk_sequence_plus(seqRaw, otherRaw): `otherRaw` MUST be a collection
 //   handle (sequence, list, or array).  The compiler wraps single-element
