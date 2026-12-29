@@ -253,6 +253,46 @@ struct CollectionBulkRangeArgumentConformanceTests {
     }
 
     @Test
+    func contextualBulkFactoryUsesOrdinaryParameterType() throws {
+        let ctx = try semaContext(from: """
+        fun <T> genericFactory(): Array<T> = null!!
+        fun MutableList<Int>.addAll(elements: Array<Int>): String = "add"
+        fun MutableList<Int>.containsAll(elements: Array<Int>): String = "contains"
+        fun MutableList<Int>.removeAll(elements: Array<Int>): String = "remove"
+        fun MutableList<Int>.retainAll(elements: Array<Int>): String = "retain"
+        fun add(xs: MutableList<Int>): String = xs.addAll(genericFactory())
+        fun contains(xs: MutableList<Int>): String = xs.containsAll(genericFactory())
+        fun remove(xs: MutableList<Int>): String = xs.removeAll(genericFactory())
+        fun retain(xs: MutableList<Int>): String = xs.retainAll(genericFactory())
+        fun named(xs: MutableList<Int>): String = xs.addAll(elements = genericFactory())
+        fun lexical(xs: MutableList<Int>): String {
+            fun MutableList<Int>.addAll(input: Array<Int>): String = "local"
+            return xs.addAll(input = genericFactory())
+        }
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = ["addAll", "containsAll", "removeAll", "retainAll"].flatMap {
+            memberCallExprIDs(named: $0, in: ast, interner: ctx.interner)
+        }
+        #expect(calls.count == 6)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+            guard case let .memberCall(_, _, _, arguments, _) = ast.arena.expr(call),
+                  let factory = arguments.first?.expr
+            else {
+                Issue.record("Expected nested factory argument")
+                continue
+            }
+            let factoryBinding = try #require(sema.bindings.callBinding(for: factory))
+            #expect(factoryBinding.substitutedTypeArguments == [sema.types.intType])
+        }
+    }
+
+    @Test
     func typedBulkAddSelectsDeclaredOverload() throws {
         let ctx = try semaContext(from: [
             """
