@@ -39,7 +39,7 @@ enum InlineErasedLambdaABI {
             let targetType = types.make(.primitive(primitive, .nonNull))
             let unboxed = module.arena.appendTemporary(type: targetType)
             emitNonThrowingCall(
-                callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
+                callee: ctx.boxingCallees(in: module.arena).requiredUnboxCallee(for: primitive),
                 arg: argument,
                 result: unboxed, into: &body
             )
@@ -83,7 +83,7 @@ enum InlineErasedLambdaABI {
             } else {
                 if primitiveByUnboxCallee == nil {
                     var table: [InternedString: PrimitiveType] = [:]
-                    let unboxTable = BoxingCalleeTable(interner: ctx.interner)
+                    let unboxTable = ctx.boxingCallees(in: module.arena)
                     let allPrimitives: [PrimitiveType] = [
                         .byte, .short, .uint, .ubyte, .ushort,
                         .long, .ulong, .boolean, .float, .double, .char, .int,
@@ -134,7 +134,7 @@ enum InlineErasedLambdaABI {
             }
             let boxedArg = module.arena.appendTemporary(type: types.anyType)
             emitNonThrowingCall(
-                callee: ABILoweringPass.primitiveBoxingCallee(for: primitive, interner: ctx.interner),
+                callee: ctx.boxingCallees(in: module.arena).requiredBoxCallee(for: primitive),
                 arg: loweredArguments[index],
                 result: boxedArg, into: &body
             )
@@ -158,7 +158,7 @@ enum InlineErasedLambdaABI {
         else {
             return nil
         }
-        return ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner)
+        return ctx.boxingCallees(in: module.arena).requiredUnboxCallee(for: primitive)
     }
 
     static func importedLambdaInvokeReturnType(
@@ -306,10 +306,7 @@ enum InlineErasedLambdaABI {
             {
                 let bound = module.arena.appendTemporary(type: parameterType)
                 emitNonThrowingCall(
-                    callee: ABILoweringPass.primitiveBoxingCallee(
-                        for: sentinelColliding,
-                        interner: ctx.interner
-                    ),
+                    callee: ctx.boxingCallees(in: module.arena).requiredBoxCallee(for: sentinelColliding),
                     arg: arguments[index],
                     result: bound, into: &body
                 )
@@ -325,6 +322,7 @@ enum InlineErasedLambdaABI {
             if isAlreadyUnboxedPrimitiveArgument(
                 arguments[index],
                 primitive: primitive,
+                module: module,
                 ctx: ctx,
                 body: body
             ) {
@@ -337,7 +335,7 @@ enum InlineErasedLambdaABI {
             }
             let unboxed = module.arena.appendTemporary(type: parameterType)
             emitNonThrowingCall(
-                callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
+                callee: ctx.boxingCallees(in: module.arena).requiredUnboxCallee(for: primitive),
                 arg: arguments[index],
                 result: unboxed, into: &body
             )
@@ -349,10 +347,11 @@ enum InlineErasedLambdaABI {
     private static func isAlreadyUnboxedPrimitiveArgument(
         _ argument: KIRExprID,
         primitive: PrimitiveType,
+        module: KIRModule,
         ctx: KIRContext,
         body: KIRLoweringEmitContext
     ) -> Bool {
-        let unboxTable = BoxingCalleeTable(interner: ctx.interner)
+        let unboxTable = ctx.boxingCallees(in: module.arena)
         var primitiveUnboxCallees: Set<InternedString> = []
         if let callee = unboxTable.unboxCallee(for: primitive) {
             primitiveUnboxCallees.insert(callee)
@@ -508,7 +507,7 @@ enum InlineErasedLambdaABI {
             case let .primitive(primitive, .nonNull):
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
                 emitNonThrowingCall(
-                    callee: ABILoweringPass.primitiveBoxingCallee(for: primitive, interner: ctx.interner),
+                    callee: ctx.boxingCallees(in: module.arena).requiredBoxCallee(for: primitive),
                     arg: arguments[index],
                     result: boxedResult, into: &body
                 )
@@ -580,7 +579,7 @@ enum InlineErasedLambdaABI {
         }
         let unboxed = module.arena.appendTemporary(type: resultType)
         emitNonThrowingCall(
-            callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
+            callee: ctx.boxingCallees(in: module.arena).requiredUnboxCallee(for: primitive),
             arg: returnedExpr,
             result: unboxed, into: &body
         )

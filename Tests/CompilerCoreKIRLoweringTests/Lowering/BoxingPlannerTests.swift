@@ -9,6 +9,84 @@ struct BoxingCalleeTableTests {
         .long, .ulong, .boolean, .float, .double, .char,
     ]
 
+    @Test(arguments: [0, 7], [false, true])
+    func loweringContextReusesOnlyLocalInternedBoxingCallees(offset: Int, parallel: Bool) throws {
+        let interner = StringInterner()
+        for i in 0..<offset { _ = interner.intern("unrelated_\(i)") }
+        let ctx = makeKIRContext(interner: interner)
+        let before = interner.snapshotValues()
+        let arena = KIRArena()
+        arena.isParallelTransformActive = parallel
+        let first = ctx.boxingCallees(in: arena)
+        let initial = interner.snapshotValues()
+        #expect(initial.starts(with: before))
+        #expect(initial.count > before.count)
+        let marker = interner.intern("after-boxing-table")
+        let after = interner.snapshotValues()
+        for _ in 0..<8 {
+            let reused = ctx.boxingCallees(in: arena)
+            let original = BoxingCalleeTable(interner: interner)
+            for primitive in primitives {
+                #expect(reused.requiredBoxCallee(for: primitive) == first.requiredBoxCallee(for: primitive))
+                #expect(reused.requiredUnboxCallee(for: primitive) == original.requiredUnboxCallee(for: primitive))
+                for nullability in [Nullability.nonNull, .nullable] {
+                    let kind = TypeKind.primitive(primitive, nullability)
+                    for staticPrimitive in [false, true] {
+                        #expect(reused.boxCallee(for: kind, requireNonNull: false, preferStaticPrimitive: staticPrimitive)
+                            == original.boxCallee(for: kind, requireNonNull: false, preferStaticPrimitive: staticPrimitive))
+                        #expect(reused.unboxCallee(for: kind, requireNonNull: false, preferStaticPrimitive: staticPrimitive)
+                            == original.unboxCallee(for: kind, requireNonNull: false, preferStaticPrimitive: staticPrimitive))
+                    }
+                }
+            }
+            #expect(interner.snapshotValues() == after)
+            #expect(interner.resolve(marker) == "after-boxing-table")
+        }
+        var lateCreations = 0
+        _ = interner.cachedBoxingCallees {
+            lateCreations += 1
+            return BoxingCalleeTable(interner: interner)
+        }
+        // The explicit parallel path still bypasses shared cache mutation.
+        #expect(lateCreations == (parallel ? 1 : 0))
+    }
+
+    @Test
+    func cachedBoxingCalleesFollowOnlyExactWorkerInternerSnapshots() throws {
+        let interner = StringInterner()
+        let earlyWorker = interner.makeWorkerInterner()
+        var parentCreations = 0
+        func parentTable() -> BoxingCalleeTable {
+            interner.cachedBoxingCallees {
+                parentCreations += 1
+                return BoxingCalleeTable(interner: interner)
+            }
+        }
+        let first = parentTable()
+        #expect(parentTable().requiredBoxCallee(for: .int) == first.requiredBoxCallee(for: .int))
+        #expect(parentCreations == 1)
+        let lateWorker = interner.makeWorkerInterner()
+        var lateCreations = 0
+        let shared = lateWorker.cachedBoxingCallees {
+            lateCreations += 1
+            return BoxingCalleeTable(interner: lateWorker)
+        }
+        #expect(lateCreations == 0)
+        #expect(lateWorker.snapshotValues() == interner.snapshotValues())
+        #expect(shared.requiredUnboxCallee(for: .double) == first.requiredUnboxCallee(for: .double))
+        _ = earlyWorker.intern("early-worker-only")
+        var earlyCreations = 0
+        let own = earlyWorker.cachedBoxingCallees {
+            earlyCreations += 1
+            return BoxingCalleeTable(interner: earlyWorker)
+        }
+        #expect(earlyCreations == 1)
+        #expect(own.requiredBoxCallee(for: .int) != first.requiredBoxCallee(for: .int))
+        #expect(earlyWorker.resolve(own.requiredBoxCallee(for: .int)) == interner.resolve(first.requiredBoxCallee(for: .int)))
+        #expect(interner.resolve(first.requiredBoxCallee(for: .int)) == "kk_box_int")
+        #expect(!interner.snapshotValues().contains("early-worker-only"))
+    }
+
     @Test
     func testPrimitiveNameLookupUsesRuntimeTable() throws {
         for primitive in primitives {

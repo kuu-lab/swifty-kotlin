@@ -5,17 +5,11 @@ final class ABILoweringPass: LoweringPass {
     static let producedStage: KIRStage = .abiLowered
 
     static func primitiveBoxingCallee(for primitive: PrimitiveType, interner: StringInterner) -> InternedString {
-        guard let callee = BoxingCalleeTable(interner: interner).boxCallee(for: primitive) else {
-            preconditionFailure("No boxing callee registered for \(primitive)")
-        }
-        return callee
+        BoxingCalleeTable(interner: interner).requiredBoxCallee(for: primitive)
     }
 
     static func primitiveUnboxingCallee(for primitive: PrimitiveType, interner: StringInterner) -> InternedString {
-        guard let callee = BoxingCalleeTable(interner: interner).unboxCallee(for: primitive) else {
-            preconditionFailure("No unboxing callee registered for \(primitive)")
-        }
-        return callee
+        BoxingCalleeTable(interner: interner).requiredUnboxCallee(for: primitive)
     }
 
     static func primitiveUnboxingCallee(for kind: TypeKind, interner: StringInterner) -> InternedString? {
@@ -24,7 +18,7 @@ final class ABILoweringPass: LoweringPass {
 
     func run(module: KIRModule, ctx: KIRContext) throws {
         let nonThrowingCalleeSet = nonThrowingCallees(interner: ctx.interner)
-        let boxingCalleeTable = BoxingCalleeTable(interner: ctx.interner)
+        let boxingCalleeTable = ctx.boxingCallees(in: module.arena)
         let intNarrowingCallee = ctx.interner.intern("kk_int_narrow")
         let listViewChecks = listViewCheckedArguments(interner: ctx.interner)
         let listViewCheckCallee = ctx.interner.intern("__kk_list_check_modification")
