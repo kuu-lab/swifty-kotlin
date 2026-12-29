@@ -200,23 +200,11 @@ extension CallTypeChecker {
             return nil
         }
         // OpenEndRange<T> is a declared interface, not an untyped range
-        // marker. Member/visible extension applicability must determine its
-        // contains call; a failed lookup cannot invent a Boolean result.
+        // marker. Member/visible extension applicability owns membership.
+        // The unbound floating marker above remains independent; nominal
+        // isEmpty uses its real member/extension or ordinary diagnostics.
         if isOpenEndRangeReceiver, calleeName == knownNames.contains {
             return nil
-        }
-        if isOpenEndRangeReceiver,
-           let openEndResult = tryRangeMembershipFallback(
-            calleeName: calleeName,
-            knownNames: knownNames,
-            args: args,
-            safeCall: safeCall,
-            ctx: ctx,
-            locals: &locals
-           )
-        {
-            sema.bindings.bindExprType(id, type: openEndResult)
-            return openEndResult
         }
         if calleeName == knownNames.step, !args.isEmpty || ctx.ast.arena.isExplicitCall(id) {
             // Only signed/Char range boxes have a declarationless member-call
@@ -353,7 +341,7 @@ extension CallTypeChecker {
         calleeName: InternedString,
         knownNames: KnownCompilerNames,
         args: [CallArgument],
-        containsParameterType: TypeID? = nil,
+        containsParameterType: TypeID,
         safeCall: Bool,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
@@ -362,12 +350,10 @@ extension CallTypeChecker {
         case knownNames.contains:
             guard let argument = args.first, args.count == 1 else { return nil }
             let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-            if let containsParameterType {
-                guard !argument.isSpread,
-                      argument.label == nil || argument.label == knownNames.value,
-                      ctx.sema.types.isSubtype(argumentType, containsParameterType)
-                else { return nil }
-            }
+            guard !argument.isSpread,
+                  argument.label == nil || argument.label == knownNames.value,
+                  ctx.sema.types.isSubtype(argumentType, containsParameterType)
+            else { return nil }
         case knownNames.isEmpty:
             guard args.isEmpty else { return nil }
         default:
