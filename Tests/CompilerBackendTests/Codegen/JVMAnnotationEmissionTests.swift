@@ -2,7 +2,7 @@
 @testable import CompilerCore
 import Testing
 
-struct JVMMetadataAnnotationClassIDTests {
+struct JVMAnnotationEmissionClassIDTests {
     @Test
     func classLiteralsPreserveNamesAndDimensions() throws {
         let cases = [
