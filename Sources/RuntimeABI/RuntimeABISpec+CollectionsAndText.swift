@@ -48,6 +48,7 @@ public extension RuntimeABISpec {
     + [
         collectionABI.nt("kk_list_is_empty", "listRaw"),
         collectionABI.nt("kk_list_iterator", "listRaw"),
+        collectionABI.th("__kk_list_iterator_checked", "listRaw outThrown"),
         collectionABI.nt("kk_list_iterator_hasNext", "iterRaw"),
         collectionABI.nt("__kk_mutable_list_listIterator", "listRaw"),
         collectionABI.nt("__kk_list_listIterator", "listRaw"),

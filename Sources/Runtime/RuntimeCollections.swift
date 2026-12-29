@@ -684,6 +684,15 @@ public func kk_list_iterator(_ listRaw: Int) -> Int {
     return raw
 }
 
+@_cdecl("__kk_list_iterator_checked")
+public func kk_list_iterator_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeCheckedCollectionIterator(
+        listRaw, outThrown: outThrown,
+        hasNativeBacking: { runtimeListBox(from: listRaw) != nil },
+        missingMessage: "List.iterator is unavailable"
+    )
+}
+
 @_cdecl("kk_list_iterator_at")
 public func kk_list_iterator_at(_ listRaw: Int, _ index: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
