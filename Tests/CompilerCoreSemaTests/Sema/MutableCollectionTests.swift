@@ -109,11 +109,29 @@ struct MutableMapMemberSourceContractTests {
 struct MutableListDispatchContractTests {
     @Test
     func sourceMembersKeepStableBridgeSlots() throws {
-        let ctx = try semaContext(from: "fun probe(list: MutableList<Int>) = list.listIterator()", includeStdlib: true)
+        let ctx = try semaContext(from: """
+        fun probe(list: MutableList<Int>) = list.listIterator()
+        fun <T> asIterable(list: MutableList<T>): MutableIterable<T> = list
+        fun <T> iterator(list: MutableList<T>): MutableIterator<T> = list.iterator()
+        fun <T> MutableIterable<T>.firstMutable(): T = iterator().next()
+        fun <T> inheritedExtension(list: MutableList<T>): T = list.firstMutable()
+        abstract class Derived<T> : AbstractMutableList<T>()
+        fun <T> inheritedGeneric(list: Derived<T>): MutableIterable<T> = list
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "collections", "MutableList"].map(ctx.interner.intern)
-        let owner = try #require(sema.symbols.lookup(fqName: fqName))
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        let collection = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "MutableCollection"].map(ctx.interner.intern)))
+        let list = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "List"].map(ctx.interner.intern)))
+        let iterable = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "MutableIterable"].map(ctx.interner.intern)))
+        #expect(Set(sema.symbols.directSupertypes(for: owner)) == [list, collection])
+        #expect(sema.symbols.directSupertypes(for: collection).contains(iterable))
+        let listOfInt = sema.types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(sema.types.intType)], nullability: .nonNull)))
+        let iterableOfInt = sema.types.make(.classType(ClassType(classSymbol: iterable, args: [.invariant(sema.types.intType)], nullability: .nonNull)))
+        let iterableOfString = sema.types.make(.classType(ClassType(classSymbol: iterable, args: [.invariant(sema.types.stringType)], nullability: .nonNull)))
+        #expect(sema.types.isSubtype(listOfInt, iterableOfInt))
+        #expect(!sema.types.isSubtype(listOfInt, iterableOfString))
         let layout = try #require(sema.symbols.nominalLayout(for: owner))
         let slots: [(String, Int)] = [
             ("subList", 2), ("set", 2), ("add", 1), ("add", 2),

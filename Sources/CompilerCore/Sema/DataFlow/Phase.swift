@@ -772,11 +772,10 @@ final class DataFlowSemaPhase: CompilerPhase {
                 interner: ctx.interner
             )
         }
-        // KSP-944: MutableList's source declaration owns its official
-        // List/MutableCollection edges, while the retained compiler shell
-        // still supplies the MutableIterable residual compatibility edge.
-        withSubPhaseTiming("patchSourceBackedMutableListSupertypes", timer: ctx.phaseTimer) {
-            patchSourceBackedMutableListSupertypes(
+        // Source MutableList inherits MutableIterable through MutableCollection.
+        // Retain the direct compatibility edge only for legacy imported metadata.
+        withSubPhaseTiming("patchImportedMutableListSupertypes", timer: ctx.phaseTimer) {
+            patchImportedMutableListSupertypes(
                 symbols: symbols,
                 types: types,
                 interner: ctx.interner
