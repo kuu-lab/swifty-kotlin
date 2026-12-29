@@ -8,23 +8,7 @@ extension WasmCodegenTests {
   @Test func kTypeParameterNamesAndBoundsUseTypedBoxes() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var declarations: [KIRDeclID] = []
-    func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
-      let result = arena.appendExpr(.unit)
-      body.append(
-        .call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
-      return result
-    }
-    func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-      declarations.append(
-        arena.appendDecl(
-          .function(
-            makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
-    }
-    func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
-    func param(_ n: Int) -> [KIRParameter] {
-      (0..<n).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
-    }
+    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     let names = ["is_runtime", "get_name"]
     for name in names {
       let callee = "__kk_ktypeparameter_" + name
@@ -39,36 +23,36 @@ extension WasmCodegenTests {
       !WasmRuntimeHelpers.isEmittedHelperName(
         "__kk_ktypeparameter_set_upper_bounds", argumentCount: 1))
     for (i, name) in names.enumerated() {
-      let p = param(1)
+      let p = fixture.param(1)
       let arg = arena.appendExpr(.symbolRef(p[0].symbol))
       var body: [KIRInstruction] = [.constValue(result: arg, value: .symbolRef(p[0].symbol))]
-      let res = call("__kk_ktypeparameter_" + name, [arg], &body)
+      let res = fixture.call("__kk_ktypeparameter_" + name, [arg], &body)
       body.append(.returnValue(res))
-      function(Int32(i + 1), "flag" + String(i), p, body)
+      fixture.function(Int32(i + 1), "flag" + String(i), p, body)
     }
     for (i, name) in ["create", "object", "setBounds"].enumerated() {
-      let p = param(name == "create" ? 4 : name == "setBounds" ? 2 : 1)
+      let p = fixture.param(name == "create" ? 4 : name == "setBounds" ? 2 : 1)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
       var body: [KIRInstruction] = zip(a, p).map {
         .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
       }
       let result: KIRExprID
       switch name {
-      case "create": result = call("__kk_ktypeparameter_create", a, &body)
-      case "setBounds": result = call("__kk_ktypeparameter_set_upper_bounds", a, &body)
-      default: result = call("kk_object_new", [int(7), a[0]], &body)
+      case "create": result = fixture.call("__kk_ktypeparameter_create", a, &body)
+      case "setBounds": result = fixture.call("__kk_ktypeparameter_set_upper_bounds", a, &body)
+      default: result = fixture.call("kk_object_new", [fixture.int(7), a[0]], &body)
       }
       body.append(.returnValue(result))
-      function(Int32(30 + i), name, p, body)
+      fixture.function(Int32(30 + i), name, p, body)
     }
     for (i, name) in ["T", "R", "X", "型"].enumerated() {
       let k = KIRExprKind.stringLiteral(interner.intern(name))
       let v = arena.appendExpr(k)
-      function(
+      fixture.function(
         Int32(50 + i), "name" + String(i), [], [.constValue(result: v, value: k), .returnValue(v)])
     }
     let module = KIRModule(
-      files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+      files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena)
     let emission = try WasmEmitter().emitModule(
       module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
       target: .wasmJS, diagnostics: nil)

@@ -8,23 +8,7 @@ extension WasmCodegenTests {
   @Test func kFunctionModifierFlagsUseSeparateReferenceMetadata() throws {
     let arena = KIRArena()
     let type = TypeSystem().anyType
-    var declarations: [KIRDeclID] = []
-    func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
-      let result = arena.appendExpr(.unit)
-      body.append(
-        .call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
-      return result
-    }
-    func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
-      declarations.append(
-        arena.appendDecl(
-          .function(
-            makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
-    }
-    func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
-    func param(_ n: Int) -> [KIRParameter] {
-      (0..<n).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
-    }
+    var fixture = WasmReflectionKIRFixture(arena: arena, type: type, interner: interner, buildWrapper: makeFunction)
     let names = ["suspend", "inline", "operator", "infix", "external"]
     for name in names {
       let callee = "__kk_kfunction_is_" + name
@@ -41,15 +25,15 @@ extension WasmCodegenTests {
     #expect(
       !WasmRuntimeHelpers.isEmittedHelperName("kk_callable_ref_tag_kproperty", argumentCount: 5))
     for (i, name) in names.enumerated() {
-      let p = param(1)
+      let p = fixture.param(1)
       let arg = arena.appendExpr(.symbolRef(p[0].symbol))
       var body: [KIRInstruction] = [.constValue(result: arg, value: .symbolRef(p[0].symbol))]
-      let res = call("__kk_kfunction_is_" + name, [arg], &body)
+      let res = fixture.call("__kk_kfunction_is_" + name, [arg], &body)
       body.append(.returnValue(res))
-      function(Int32(i + 1), "flag" + String(i), p, body)
+      fixture.function(Int32(i + 1), "flag" + String(i), p, body)
     }
     for (i, name) in ["create", "tag", "property", "unrelated", "object", "constructorRow"].enumerated() {
-      let p = param(name == "tag" ? 2 : 1)
+      let p = fixture.param(name == "tag" ? 2 : 1)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
       var body: [KIRInstruction] = zip(a, p).map {
         .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
@@ -57,27 +41,27 @@ extension WasmCodegenTests {
       let result: KIRExprID
       switch name {
       case "create":
-        result = call(
-          "__kk_kfunction_create", [int(0), int(0), int(0), a[0], int(0), int(0)], &body)
+        result = fixture.call(
+          "__kk_kfunction_create", [fixture.int(0), fixture.int(0), fixture.int(0), a[0], fixture.int(0), fixture.int(0)], &body)
       case "tag":
-        result = call("kk_callable_ref_tag_kfunction", [a[0], int(0), int(0), int(0), a[1]], &body)
+        result = fixture.call("kk_callable_ref_tag_kfunction", [a[0], fixture.int(0), fixture.int(0), fixture.int(0), a[1]], &body)
       case "property":
-        result = call("kk_callable_ref_tag_kproperty", [a[0], int(0), int(0), int(0)], &body)
+        result = fixture.call("kk_callable_ref_tag_kproperty", [a[0], fixture.int(0), fixture.int(0), fixture.int(0)], &body)
       case "unrelated":
-        result = call(
+        result = fixture.call(
           "__kk_kcallable_register",
-          [a[0], int(0), int(0), int(0), int(0), int(31), int(0), int(0), int(0)], &body)
+          [a[0], fixture.int(0), fixture.int(0), fixture.int(0), fixture.int(0), fixture.int(31), fixture.int(0), fixture.int(0), fixture.int(0)], &body)
       case "constructorRow":
-        let record = call("$__kk_wasm_token_record", a, &body)
-        _ = call("__kk_kconstructor_set_parameter_type", [record, int(31), int(456)], &body)
+        let record = fixture.call("$__kk_wasm_token_record", a, &body)
+        _ = fixture.call("__kk_kconstructor_set_parameter_type", [record, fixture.int(31), fixture.int(456)], &body)
         result = record
-      default: result = call("kk_object_new", [int(8), a[0]], &body)
+      default: result = fixture.call("kk_object_new", [fixture.int(8), a[0]], &body)
       }
       body.append(.returnValue(result))
-      function(Int32(30 + i), name, p, body)
+      fixture.function(Int32(30 + i), name, p, body)
     }
     let module = KIRModule(
-      files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+      files: [KIRFile(fileID: FileID(rawValue: 0), decls: fixture.declarations)], arena: arena)
     let emission = try WasmEmitter().emitModule(
       module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
       target: .wasmJS, diagnostics: nil)
