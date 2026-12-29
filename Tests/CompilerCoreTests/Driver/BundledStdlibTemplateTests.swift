@@ -507,6 +507,24 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testPrimitiveArraySumTemplateKeepsPathAndDeprecatedSuffixOrder() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let path = "__bundled_kotlin/collections/PrimitiveArraySum.kt"
+        #expect(sources.map(\.path).filter { $0.contains("PrimitiveArraySum") } == [path])
+        let source = try #require(sources.first { $0.path == path })
+        let text = String(decoding: source.contents, as: UTF8.self)
+        let types = ["Byte", "Short", "Int", "Long", "Float", "Double", "Boolean", "Char", "UByte", "UShort", "UInt", "ULong"]
+        let blockStarts = types.compactMap { text.range(of: "public inline fun \($0)Array.sumByDouble(selector: (\($0)) -> Double): Double")?.lowerBound }
+        #expect(blockStarts.count == types.count && blockStarts == blockStarts.sorted())
+        #expect(text.components(separatedBy: "Array.sumByDouble(").count - 1 == types.count)
+        let first = try #require(blockStarts.first)
+        let suffix = String(text[first...])
+        #expect(suffix.components(separatedBy: "@ExperimentalUnsignedTypes").count - 1 == 4)
+        #expect(text.contains("public fun IntArray.sum(): Int"))
+        #expect(text.contains("public inline fun ULongArray.sumBy(selector: (ULong) -> UInt): UInt"))
+    }
+
+    @Test
     func testBrokenTemplateEmits0102AndThrows() throws {
         try withStdlibResources(["kotlin/x/Foo.kt.tmpl": "//@ body\n"]) { root in
             let ctx = makeCompilationContext(inputs: [], includeStdlib: true)

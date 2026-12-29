@@ -1,3 +1,5 @@
+//@ file PrimitiveArraySum Byte Short Int Long Float Double Boolean Char UByte UShort UInt ULong
+//@ header
 package kotlin.collections
 
 import kotlin.experimental.ExperimentalTypeInference
@@ -312,133 +314,12 @@ public inline fun ULongArray.sumBy(selector: (ULong) -> UInt): UInt {
     return sum
 }
 
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun ByteArray.sumByDouble(selector: (Byte) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun ShortArray.sumByDouble(selector: (Short) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun IntArray.sumByDouble(selector: (Int) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun LongArray.sumByDouble(selector: (Long) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun FloatArray.sumByDouble(selector: (Float) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun DoubleArray.sumByDouble(selector: (Double) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun BooleanArray.sumByDouble(selector: (Boolean) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun CharArray.sumByDouble(selector: (Char) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
+//@ body
+//@ only UByte UShort UInt ULong
 @ExperimentalUnsignedTypes
+//@ end
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun UByteArray.sumByDouble(selector: (UByte) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@ExperimentalUnsignedTypes
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun UShortArray.sumByDouble(selector: (UShort) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@ExperimentalUnsignedTypes
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun UIntArray.sumByDouble(selector: (UInt) -> Double): Double {
-    var sum = 0.0
-    var i = 0
-    while (i < this.size) {
-        sum += selector(this[i])
-        i++
-    }
-    return sum
-}
-
-@ExperimentalUnsignedTypes
-@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public inline fun ULongArray.sumByDouble(selector: (ULong) -> Double): Double {
+public inline fun {{T}}Array.sumByDouble(selector: ({{T}}) -> Double): Double {
     var sum = 0.0
     var i = 0
     while (i < this.size) {
