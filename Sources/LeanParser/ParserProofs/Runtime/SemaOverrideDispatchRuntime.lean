@@ -298,6 +298,7 @@ def acceptsProbedArgument (tag : UInt8) (first second : UInt64) : Bool :=
     | 7 => .unsignedIntegerLiteral first.toNat (integerParameter second)
     | _ => .incompatible)
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
 @[export kswiftk_lean_function_callable_shape_accepts]
 def acceptsFromSwift (context : USize) (site : UInt8)
     (hasReceiver nonNull hasTypeArguments hasLabels hasSpread : Bool)

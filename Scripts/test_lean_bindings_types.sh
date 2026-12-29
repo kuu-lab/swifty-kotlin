@@ -784,6 +784,47 @@ except ValueError as error:
 else:
     raise AssertionError("accepted boxed constructor callback")
 
+shape_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift",
+                  "parameters": ["USize", "UInt8"] + ["Bool"] * 5 + ["UInt64"] * 3,
+                  "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches",
+                       "parameters": ["USize"], "result": "IO Bool"},
+                      {"function": "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument",
+                       "parameters": ["USize", "UInt64", "Bool"], "result": "IO Bool"}],
+                  "transform": {"function": "ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument",
+                                "parameters": ["UInt8", "UInt64", "UInt64"], "result": "Bool"}},
+}
+Generate.generate([shape_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t first = 0;" in dispatch and "uint64_t second = 0;" in dispatch
+assert "callbacks->query1(callbacks->state, input0, input1, &first, &second)" in dispatch
+assert "lean_io_result_mk_ok(lean_box(kswiftk_lean_function_callable_shape_argument_accepts(tag, first, second)))" in dispatch
+assert "uint8_t (*query1)(const void *, uint64_t, uint8_t, uint64_t *, uint64_t *)" in dispatch
+assert "UnsafeRawPointer, UInt64, UInt8, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>" in swift
+for field, value in [("result", "IO Bool"), ("parameters", ["UInt8", "UInt32", "UInt64"]),
+                     ("function", "OtherModule.transform")]:
+    bad = json.loads(json.dumps(shape_op))
+    bad["signature"]["transform"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan transform" in str(error)
+    else:
+        raise AssertionError("accepted incompatible transformed callback")
+bad = json.loads(json.dumps(shape_op))
+del bad["signature"]["transform"]
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan signature" in str(error)
+else:
+    raise AssertionError("accepted omitted transform")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1332,6 +1373,27 @@ def select (context : USize) (argumentCount candidateCount : UInt64) : UInt64 :=
     (readCompatibility context candidateCount argumentCount).toUInt64
   else 0
 end ParserProofs.Runtime.KlibExternalConstructorFFI
+
+namespace ParserProofs.Runtime.FunctionCallableArgumentShapeFFI
+@[extern "kswiftk_lean_function_callable_shape_dispatch_matches"]
+opaque dispatchMatches (context : USize) : IO Bool
+@[extern "kswiftk_lean_function_callable_shape_probe_argument"]
+opaque probeArgument (context : USize) (index : UInt64) (receiverIsExplicit : Bool) : IO Bool
+@[export kswiftk_lean_function_callable_shape_argument_accepts]
+def acceptsProbedArgument (tag : UInt8) (first second : UInt64) : Bool :=
+  (tag == 7 && first == 0xFFFFFFFFFFFFFFFF && second == 41) ||
+  (tag == 1 && first == 0 && second == 0)
+@[export kswiftk_lean_function_callable_shape_accepts]
+def acceptsFromSwift (context : USize) (site : UInt8)
+    (hasReceiver nonNull hasTypeArguments hasLabels hasSpread : Bool)
+    (parameterCount inferredCount argumentCount : UInt64) : IO UInt64 := do
+  if site == 255 then throw (IO.userError "fixture failure")
+  if !nonNull || hasTypeArguments || hasLabels || hasSpread || parameterCount != inferredCount then return 0
+  if !(← dispatchMatches context) then return 0
+  if argumentCount == 0 then return 1
+  return if ← probeArgument context argumentCount hasReceiver then 1 else 0
+end ParserProofs.Runtime.FunctionCallableArgumentShapeFFI
+
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1403,6 +1465,18 @@ for bad_fn in badBorrowedEventArg badBorrowedEventResult badBorrowedEventImplici
   fi
   grep -Fq "borrowedScalarEventScan requires (USize, USize) -> IO Unit" "$TMP_DIR/bad-event.log"
 done
+for transform in ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.BadCases.fEmpty; do
+  {
+    printf 'import Lean\nimport ParserProofs.Runtime.BorrowedTokenTests\nimport ParserProofs.BadCases\n'
+    awk '!/^import Lean$/' "$REPO_ROOT/Scripts/lean_bindings/Describe.lean"
+    printf '\n#describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument %s\n' "$transform"
+  } > "$TMP_DIR/BadDescribe.lean"
+  if (cd "$lean_proj" && lake env lean "$TMP_DIR/BadDescribe.lean") > "$TMP_DIR/bad-transform.log" 2>&1; then
+    echo "FAIL: Describe accepted invalid callback transform $transform" >&2
+    exit 1
+  fi
+  grep -Eq "borrowedMultiQueryScan (requires an audited transformed callback shape|transform must belong to the operation's imported module)" "$TMP_DIR/bad-transform.log"
+done
 echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback forms"
 
 # Run Describe.lean and Generate.py on all test modules.
@@ -1449,6 +1523,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedQueryScan ParserProofs.Runtime.ActualTypeAlias.member ParserProofs.Runtime.ActualTypeAlias.readFact
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibExternalConstructorFFI.select ParserProofs.Runtime.KlibExternalConstructorFFI.readArity ParserProofs.Runtime.KlibExternalConstructorFFI.readCompatibility
+#describe borrowedMultiQueryScan ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsFromSwift ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.dispatchMatches ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.acceptsProbedArgument
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1542,6 +1617,8 @@ extern lean_object *kswiftk_lean_actual_typealias_target(size_t, uint32_t, uint8
 extern lean_object *kswiftk_lean_actual_typealias_member(size_t, uint32_t, uint8_t, uint32_t, uint8_t);
 extern lean_object *kswiftk_lean_component_extension_compute(size_t, size_t);
 extern uint64_t kswiftk_lean_klib_external_constructor_select(size_t, uint64_t, uint64_t);
+extern uint8_t kswiftk_lean_function_callable_shape_argument_accepts(uint8_t, uint64_t, uint64_t);
+extern lean_object *kswiftk_lean_function_callable_shape_accepts(size_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint64_t, uint64_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2353,6 +2430,41 @@ withUnsafeMutablePointer(to: &constructorState) { state in
     state.pointee.trace.removeAll()
     precondition(constructorScan.call(17,19,state,constructorArity,constructorCompatibility) == 0)
     precondition(state.pointee.trace == [[0,19]])
+}
+let shapeScan = FunctionCallableShapeBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct ShapeState {
+    var dispatch: UInt8 = 1
+    var tag: UInt8 = 7
+    var trace: [[UInt64]] = []
+}
+var shapeState = ShapeState()
+let shapeDispatch: FunctionCallableShapeBorrowedMultiQueryScan.Query0 = { pointer in
+    let state = UnsafeMutableRawPointer(mutating: pointer).assumingMemoryBound(to: ShapeState.self)
+    state.pointee.trace.append([0])
+    return state.pointee.dispatch
+}
+let shapeProbe: FunctionCallableShapeBorrowedMultiQueryScan.Query1 = { pointer,index,explicit,first,second in
+    let state = UnsafeMutableRawPointer(mutating: pointer).assumingMemoryBound(to: ShapeState.self)
+    state.pointee.trace.append([1,index,UInt64(explicit)])
+    precondition(first.pointee == 0 && second.pointee == 0)
+    if state.pointee.tag == 7 { first.pointee = UInt64.max; second.pointee = 41 }
+    return state.pointee.tag
+}
+withUnsafeMutablePointer(to: &shapeState) { state in
+    failPreparation(1)
+    precondition(shapeScan.call(state,shapeDispatch,shapeProbe,0,1,1,0,0,0,UInt64.max,UInt64.max,UInt64.max) == UInt64.max)
+    precondition(state.pointee.trace.isEmpty)
+    failPreparation(0)
+    precondition(shapeScan.call(state,shapeDispatch,shapeProbe,255,1,1,0,0,0,1,1,1) == UInt64.max)
+    precondition(state.pointee.trace.isEmpty)
+    precondition(shapeScan.call(state,shapeDispatch,shapeProbe,0,1,1,0,0,0,UInt64.max,UInt64.max,UInt64.max) == 1)
+    precondition(state.pointee.trace == [[0],[1,UInt64.max,1]])
+    state.pointee = ShapeState(dispatch: 0)
+    precondition(shapeScan.call(state,shapeDispatch,shapeProbe,0,0,1,0,0,0,0,0,1) == 0)
+    precondition(state.pointee.trace == [[0]])
+    state.pointee = ShapeState(tag: 1)
+    precondition(shapeScan.call(state,shapeDispatch,shapeProbe,0,0,1,0,0,0,0,0,4) == 1)
+    precondition(state.pointee.trace == [[0],[1,4,0]])
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF
