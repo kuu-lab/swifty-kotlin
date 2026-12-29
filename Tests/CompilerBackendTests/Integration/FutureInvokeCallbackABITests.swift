@@ -92,7 +92,6 @@ struct FutureInvokeCallbackABITests {
             let built = try emitter.buildModule()
             defer {
                 bindings.disposeModule(built.module)
-                for context in built.partitionContexts { bindings.disposeContext(context) }
                 if built.ownsContext { bindings.disposeContext(built.context) }
             }
             var message: UnsafeMutablePointer<CChar>?
