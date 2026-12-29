@@ -1388,12 +1388,13 @@ extension CallLowerer {
             let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
                 ?? arena.exprType(loweredReceiverID)
             let isRuntimeRangeReceiver = receiverTypeForDispatch.map { receiverType in
-                MemberRuntimeDispatch.rangeReceiverKind(
+                suppressesVirtualDispatchForRuntimeRange(
                     receiverExpr: receiverExpr,
                     receiverType: receiverType,
+                    chosenCallee: chosen,
                     sema: sema,
                     interner: interner
-                ) != nil
+                )
             } ?? false
             let hasExternalLink = chosen.map { kirIsRuntimeBridgedCallee($0, sema: sema) } ?? false
             adaptBufferedReaderRuntimeCallback(

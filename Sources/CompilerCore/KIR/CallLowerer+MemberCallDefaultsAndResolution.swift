@@ -180,6 +180,44 @@ extension CallLowerer {
         )
     }
 
+    /// Range expression marks also describe interface-typed values. They
+    /// are not sufficient evidence for an opaque carrier when the selected
+    /// interface and member are actual user/project declarations.
+    func suppressesVirtualDispatchForRuntimeRange(
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: receiverExpr, receiverType: receiverType,
+            sema: sema, interner: interner
+        ) != nil else { return false }
+
+        let symbols = sema.symbols
+        guard let chosenCallee, let member = symbols.symbol(chosenCallee),
+              let ownerID = symbols.parentSymbol(for: chosenCallee),
+              let owner = symbols.symbol(ownerID), owner.kind == .interface,
+              case let .classType(receiver) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+              receiver.classSymbol == ownerID,
+              !member.flags.contains(.synthetic), !owner.flags.contains(.synthetic),
+              !kirIsRuntimeBridgedCallee(chosenCallee, sema: sema)
+        else { return true }
+
+        // Both the exact interface and its selected member must have actual
+        // user provenance. Imported stdlib and declarationless range boxes
+        // retain their existing ABI route.
+        if owner.flags.contains(.importedLibrary), member.flags.contains(.importedLibrary) {
+            return symbols.isImportedStdlibSymbol(ownerID) || symbols.isImportedStdlibSymbol(chosenCallee)
+        }
+        guard let ownerSite = owner.declSite, let memberSite = member.declSite,
+              let sourceManager = driver.ctx.sourceManager
+        else { return true }
+        return sourceManager.origin(of: symbols.sourceFileID(for: ownerID) ?? ownerSite.start.file) != .user
+            || sourceManager.origin(of: symbols.sourceFileID(for: chosenCallee) ?? memberSite.start.file) != .user
+    }
+
     func tryEmitVirtualDispatch(
         chosenCallee: SymbolID?,
         calleeName: InternedString,
@@ -197,12 +235,13 @@ extension CallLowerer {
             ?? arena.exprType(loweredReceiverID)
         let isRuntimeRangeReceiver: Bool = {
             guard let receiverExpr, let receiverTypeForDispatch else { return false }
-            return MemberRuntimeDispatch.rangeReceiverKind(
+            return suppressesVirtualDispatchForRuntimeRange(
                 receiverExpr: receiverExpr,
                 receiverType: receiverTypeForDispatch,
+                chosenCallee: chosenCallee,
                 sema: sema,
                 interner: interner
-            ) != nil
+            )
         }()
         let listIteratorInheritedDispatch = listIteratorInheritedDispatchCallee(
             selectedCallee: chosenCallee,
