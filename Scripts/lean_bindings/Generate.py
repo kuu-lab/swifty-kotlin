@@ -1728,6 +1728,17 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.NominalLayoutOrderFFI.compute": (
+        "NominalLayoutOrderBorrowedMultiQueryScan", "kswiftk_lean_parser_nominal_layout_order",
+        "kswiftk_lean_nominal_layout_compute", ["USize", "UInt64", "UInt64"], "IO Unit",
+        [
+            ("ParserProofs.Runtime.NominalLayoutOrderFFI.readRoot", "kswiftk_lean_nominal_layout_read_root", ["USize"], "UInt32"),
+            ("ParserProofs.Runtime.NominalLayoutOrderFFI.loadParents", "kswiftk_lean_nominal_layout_load_parents", ["UInt32"], "IO USize"),
+            ("ParserProofs.Runtime.NominalLayoutOrderFFI.readParent", "kswiftk_lean_nominal_layout_read_parent", ["USize"], "IO UInt32"),
+            ("ParserProofs.Runtime.NominalLayoutOrderFFI.emit", "kswiftk_lean_nominal_layout_emit", ["UInt8", "UInt32"], "IO Unit"),
+        ],
+        ["words", "arg0", "arg1", "arg2", "state", "query1", "query2", "query3"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": (
         "InlineMetadataDependenciesBorrowedMultiQueryScan", "kswiftk_lean_inline_metadata_dependencies",
         "kswiftk_lean_inline_metadata_dependencies_compute", ["USize"], "IO Unit",
@@ -1796,10 +1807,11 @@ MULTI_QUERY_BOOL_STATUS = {
 # not a host callback. The registry preserves the physical count ABI even
 # when Lean accepts UInt64 instead of USize.
 BORROWED_WORD_QUERY_INPUTS = {
-    "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>"),
-    "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>"),
-    "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?"),
-    "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?"),
+    "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
+    "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
+    "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
+    "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
+    "ParserProofs.Runtime.NominalLayoutOrderFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt32>", "UInt32"),
 }
 
 # A buffer may have fixed-width rows followed by a second counted region.
@@ -1808,13 +1820,22 @@ BORROWED_WORD_QUERY_ROW_TAILS = {
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": (3, "arg2"),
 }
 
-BORROWED_WORD_QUERY_HELPER = [
-    "typedef struct { const uint64_t *words; size_t count; bool valid; } kswiftk_borrowed_query_words;",
-    "static uint64_t kswiftk_borrowed_query_read_word(kswiftk_borrowed_query_words *words, uint64_t index) {",
-    "    if (index >= words->count) { words->valid = false; return 0; }",
-    "    return words->words[(size_t)index];",
-    "}",
-]
+def borrowed_word_query_names(word_type):
+    if word_type not in ("UInt32", "UInt64"):
+        raise ValueError(f"unsupported borrowed word type: {word_type}")
+    suffix = "_u32" if word_type == "UInt32" else ""
+    return QUERY_C_TYPES[word_type], "kswiftk_borrowed_query_words" + suffix, "kswiftk_borrowed_query_read_word" + suffix
+
+
+def borrowed_word_query_helper(word_type):
+    c_type, context, reader = borrowed_word_query_names(word_type)
+    return [
+        f"typedef struct {{ const {c_type} *words; size_t count; bool valid; }} {context};",
+        f"static {c_type} {reader}({context} *words, uint64_t index) {{",
+        "    if (index >= words->count) { words->valid = false; return 0; }",
+        "    return words->words[(size_t)index];",
+        "}",
+    ]
 
 
 def borrowed_multi_query_scan(op):
@@ -1851,14 +1872,15 @@ def borrowed_multi_query_scan(op):
     word_input = BORROWED_WORD_QUERY_INPUTS.get(function)
     extent_checks = []
     if word_input:
-        count_arg, count_type, swift_count, swift_pointer = word_input
-        c_decls["words"] = "const uint64_t *words"
+        count_arg, count_type, swift_count, swift_pointer, word_type = word_input
+        word_c_type, word_context, word_reader = borrowed_word_query_names(word_type)
+        c_decls["words"] = f"const {word_c_type} *words"
         swift_decls["words"] = f"_ words: {swift_pointer}"
         swift_types["words"] = swift_pointer
         c_decls[count_arg] = f"{count_type} {count_arg}"
         swift_decls[count_arg] = f"_ {count_arg}: {swift_count}"
         swift_types[count_arg] = swift_count
-        fields.append("kswiftk_borrowed_query_words words;")
+        fields.append(f"{word_context} words;")
         extent = count_arg
         if function in BORROWED_WORD_QUERY_ROW_TAILS:
             stride, tail = BORROWED_WORD_QUERY_ROW_TAILS[function]
@@ -1872,12 +1894,12 @@ def borrowed_multi_query_scan(op):
         initializers.append(f".words = {{words, {extent}, true}}")
     for i, (_, query, params, output) in enumerate(callbacks):
         if word_input and i == 0:
-            if len(params) != 1 or params[0] not in ("USize", "UInt64") or output != "UInt64":
+            if len(params) != 1 or params[0] not in ("USize", "UInt64") or output != word_type:
                 raise ValueError(f"unsupported borrowed word reader shape: {function}")
             adapters.extend([
-                f"uint64_t {query}(size_t context, {QUERY_C_TYPES[params[0]]} index) {{",
+                f"{word_c_type} {query}(size_t context, {QUERY_C_TYPES[params[0]]} index) {{",
                 f"    {context} *callbacks = ({context} *)context;",
-                "    return kswiftk_borrowed_query_read_word(&callbacks->words, index);",
+                f"    return {word_reader}(&callbacks->words, index);",
                 "}",
             ])
             continue
@@ -2198,8 +2220,10 @@ def generate(operations, out):
     shard_encode_enums = [{} for _ in range(DISPATCH_SHARDS)]
     shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
-    if any(function in BORROWED_WORD_QUERY_INPUTS for function in borrowed_multi_queries):
-        c_decls.extend(BORROWED_WORD_QUERY_HELPER)
+    word_types = {BORROWED_WORD_QUERY_INPUTS[function][-1] for function in borrowed_multi_queries
+                  if function in BORROWED_WORD_QUERY_INPUTS}
+    for word_type in sorted(word_types):
+        c_decls.extend(borrowed_word_query_helper(word_type))
     c_cases = []
     c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events else []
     if borrowed_scalar or borrowed_events:

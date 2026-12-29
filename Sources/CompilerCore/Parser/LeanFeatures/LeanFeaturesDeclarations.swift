@@ -837,15 +837,9 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let nominalLayoutOrderEntry = featureSymbol("kswiftk_lean_parser_nominal_layout_order", as: ComputeNominalLayoutOrder.self)
-
-    private typealias LoadNominalParents = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Int
-    private typealias ReadNominalParent = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
-    private typealias EmitNominalLayout = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32) -> Void
-    private typealias ComputeNominalLayoutOrder = @convention(c) (
-        UnsafePointer<UInt32>, Int, UInt64, UInt64, UnsafeMutableRawPointer,
-        LoadNominalParents, ReadNominalParent, EmitNominalLayout
-    ) -> Int32
+    private static let nominalLayoutOrderEntry = NominalLayoutOrderBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
+    )
 
     enum NominalLayoutIssue: UInt8 {
         case cycle = 1
@@ -879,7 +873,7 @@ extension LeanParser {
         let rootIDs = roots.map { UInt32(bitPattern: $0.rawValue) }
         let success = withExtendedLifetime(io) {
             rootIDs.withUnsafeBufferPointer { rootBuffer in
-                nominalLayoutOrder(
+                nominalLayoutOrder.call(
                     rootBuffer.baseAddress!, rootBuffer.count, UInt64(clamping: maxDepth),
                     UInt64(clamping: maxTypes), Unmanaged.passUnretained(io).toOpaque(),
                     { context, node in

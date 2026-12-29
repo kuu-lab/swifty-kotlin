@@ -1137,6 +1137,38 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong row-length representation")
 
+layout_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.NominalLayoutOrderFFI.compute",
+                  "parameters": ["USize", "USize", "UInt64", "UInt64"], "result": "IO Unit",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.NominalLayoutOrderFFI.readRoot",
+                       "parameters": ["USize", "USize"], "result": "UInt32"},
+                      {"function": "ParserProofs.Runtime.NominalLayoutOrderFFI.loadParents",
+                       "parameters": ["USize", "UInt32"], "result": "IO USize"},
+                      {"function": "ParserProofs.Runtime.NominalLayoutOrderFFI.readParent",
+                       "parameters": ["USize", "USize"], "result": "IO UInt32"},
+                      {"function": "ParserProofs.Runtime.NominalLayoutOrderFFI.emit",
+                       "parameters": ["USize", "UInt8", "UInt32"], "result": "IO Unit"}]},
+}
+Generate.generate([checked_list_op, sam_op, imported_op, inline_metadata_op, layout_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static uint64_t kswiftk_borrowed_query_read_word(") == 1
+assert dispatch.count("static uint32_t kswiftk_borrowed_query_read_word_u32(") == 1
+assert "const uint32_t *words; size_t count; bool valid;" in dispatch
+assert "const uint32_t *words, size_t arg0, uint64_t arg1, uint64_t arg2, void *state, size_t (*query1)(void *, uint32_t), uint32_t (*query2)(void *, size_t), void (*query3)(void *, uint8_t, uint32_t)" in dispatch
+assert "UnsafePointer<UInt32>, Int, UInt64, UInt64, UnsafeMutableRawPointer, Query1, Query2, Query3" in swift
+bad = json.loads(json.dumps(layout_op))
+bad["signature"]["callbacks"][0]["result"] = "UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted wrong borrowed root width")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1878,6 +1910,30 @@ def compute (context count : USize) : IO Unit := do
   emitSymbol context edge.toUInt32
 end ParserProofs.Runtime.InlineMetadataDependenciesFFI
 
+namespace ParserProofs.Runtime.NominalLayoutOrderFFI
+@[extern "kswiftk_lean_nominal_layout_read_root"]
+opaque readRoot (context index : USize) : UInt32
+@[extern "kswiftk_lean_nominal_layout_load_parents"]
+opaque loadParents (context : USize) (node : UInt32) : IO USize
+@[extern "kswiftk_lean_nominal_layout_read_parent"]
+opaque readParent (context index : USize) : IO UInt32
+@[extern "kswiftk_lean_nominal_layout_emit"]
+opaque emit (context : USize) (kind : UInt8) (node : UInt32) : IO Unit
+@[export kswiftk_lean_nominal_layout_compute]
+def compute (context count : USize) (maxDepth maxTypes : UInt64) : IO Unit := do
+  if count == 0 then return
+  let root := readRoot context 0
+  if root == 0xFFFFFFFF then
+    let invalid := readRoot context count
+    if invalid != 0 then emit context 0 invalid
+    return
+  let size ← loadParents context root
+  if size == 0 then throw (IO.userError "fixture failure")
+  let parent ← readParent context (size - 1)
+  emit context (maxDepth.toUInt8) (parent + maxTypes.toUInt32)
+end ParserProofs.Runtime.NominalLayoutOrderFFI
+
+
 
 
 
@@ -2030,6 +2086,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.EffectiveSAMFFI.compute ParserProofs.Runtime.EffectiveSAMFFI.readConcreteKey ParserProofs.Runtime.EffectiveSAMFFI.query
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.readWord ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.query
 #describe borrowedMultiQueryScan ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute ParserProofs.Runtime.InlineMetadataDependenciesFFI.readRoot ParserProofs.Runtime.InlineMetadataDependenciesFFI.loadRow ParserProofs.Runtime.InlineMetadataDependenciesFFI.readEdge ParserProofs.Runtime.InlineMetadataDependenciesFFI.emitSymbol
+#describe borrowedMultiQueryScan ParserProofs.Runtime.NominalLayoutOrderFFI.compute ParserProofs.Runtime.NominalLayoutOrderFFI.readRoot ParserProofs.Runtime.NominalLayoutOrderFFI.loadParents ParserProofs.Runtime.NominalLayoutOrderFFI.readParent ParserProofs.Runtime.NominalLayoutOrderFFI.emit
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -2136,6 +2193,7 @@ extern uint64_t kswiftk_lean_java_checked_list_compute(size_t, uint64_t);
 extern lean_object *kswiftk_lean_sam_compute(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_imported_object_dispatch_resolve(size_t, uint64_t, size_t, size_t);
 extern lean_object *kswiftk_lean_inline_metadata_dependencies_compute(size_t, size_t);
+extern lean_object *kswiftk_lean_nominal_layout_compute(size_t, size_t, uint64_t, uint64_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -3286,6 +3344,40 @@ withUnsafeMutablePointer(to:&inlineState) { state in
     [UInt64.max].withUnsafeBufferPointer { words in
         state.pointee.trace.removeAll()
         precondition(inlineScan.call(words.baseAddress!,1,state,inlineLoad,inlineEdge,inlineEmit) == 0)
+        precondition(state.pointee.trace.isEmpty)
+    }
+}
+let layoutScan = NominalLayoutOrderBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct LayoutState { var length: Int; var trace: [UInt64] = [] }
+let layoutLoad: NominalLayoutOrderBorrowedMultiQueryScan.Query1 = { pointer,node in
+    let state = pointer.assumingMemoryBound(to:LayoutState.self)
+    state.pointee.trace += [0,UInt64(node)]
+    return state.pointee.length
+}
+let layoutRead: NominalLayoutOrderBorrowedMultiQueryScan.Query2 = { pointer,index in
+    pointer.assumingMemoryBound(to:LayoutState.self).pointee.trace += [1,UInt64(bitPattern:Int64(index))]
+    return UInt32.max-1
+}
+let layoutEmit: NominalLayoutOrderBorrowedMultiQueryScan.Query3 = { pointer,kind,node in
+    pointer.assumingMemoryBound(to:LayoutState.self).pointee.trace += [2,UInt64(kind),UInt64(node)]
+}
+var layoutState = LayoutState(length:0)
+withUnsafeMutablePointer(to:&layoutState) { state in
+    [UInt32.max-1,17].withUnsafeBufferPointer { words in
+        failPreparation(1)
+        precondition(layoutScan.call(words.baseAddress!,2,1,0,state,layoutLoad,layoutRead,layoutEmit) == 0)
+        failPreparation(0)
+        precondition(layoutScan.call(words.baseAddress!,0,1,0,state,layoutLoad,layoutRead,layoutEmit) == 1)
+        precondition(state.pointee.trace.isEmpty)
+        precondition(layoutScan.call(words.baseAddress!,2,1,0,state,layoutLoad,layoutRead,layoutEmit) == 0)
+        precondition(state.pointee.trace == [0,UInt64(UInt32.max-1)])
+        state.pointee = LayoutState(length:-1)
+        precondition(layoutScan.call(words.baseAddress!,2,UInt64.max,UInt64.max,state,layoutLoad,layoutRead,layoutEmit) == 1)
+        precondition(state.pointee.trace == [0,UInt64(UInt32.max-1),1,UInt64.max-1,2,255,UInt64(UInt32.max-2)])
+    }
+    [UInt32.max].withUnsafeBufferPointer { words in
+        state.pointee.trace.removeAll()
+        precondition(layoutScan.call(words.baseAddress!,1,1,0,state,layoutLoad,layoutRead,layoutEmit) == 0)
         precondition(state.pointee.trace.isEmpty)
     }
 }
