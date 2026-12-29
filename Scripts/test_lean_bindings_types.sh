@@ -1288,6 +1288,41 @@ except ValueError as error:
 else:
     raise AssertionError("accepted incompatible product layout")
 
+maven_traversal_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.MavenDependencyTraversalFFI.compute",
+                  "parameters": ["USize", "USize", "USize"], "result": "IO Unit",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.MavenDependencyTraversalFFI.readExcluded",
+                       "parameters": ["USize", "USize"], "result": "UInt64"},
+                      {"function": "ParserProofs.Runtime.MavenDependencyTraversalFFI.readEdge",
+                       "parameters": ["USize", "USize"], "result": "IO (UInt64 × UInt64 × Bool)"},
+                      {"function": "ParserProofs.Runtime.MavenDependencyTraversalFFI.loadDescriptor",
+                       "parameters": ["USize", "UInt64"], "result": "IO (USize × USize)"},
+                      {"function": "ParserProofs.Runtime.MavenDependencyTraversalFFI.emitRequest",
+                       "parameters": ["USize", "UInt64", "Bool"], "result": "IO Unit"},
+                      {"function": "ParserProofs.Runtime.MavenDependencyTraversalFFI.finishModule",
+                       "parameters": ["USize", "UInt64"], "result": "IO Unit"}]},
+}
+Generate.generate([klib_public_op, maven_traversal_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static lean_object *kswiftk_borrowed_query_pair(") == 1
+assert "kswiftk_borrowed_query_pair(lean_box_uint64(leaf0), kswiftk_borrowed_query_pair(lean_box_uint64(leaf1), lean_box(leaf2)))" in dispatch
+assert "kswiftk_borrowed_query_pair(lean_box_usize(leaf0), lean_box_usize(leaf1))" in dispatch
+assert "size_t leaf1 = 0;" in dispatch
+assert "UnsafeMutableRawPointer, Int, UnsafePointer<UInt64>?, Int, Query1, Query2, Query3, Query4" in swift
+assert "UnsafeMutablePointer<UInt>) -> UInt" in swift
+bad = json.loads(json.dumps(maven_traversal_op))
+bad["signature"]["callbacks"][2]["result"] = "IO (UInt64 × UInt64 × Bool)"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted incompatible descriptor product")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -2126,6 +2161,33 @@ def run (context : USize) (index : UInt64) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.KlibPublicSignatureFFI
 
+namespace ParserProofs.Runtime.MavenDependencyTraversalFFI
+@[extern "kswiftk_lean_maven_traversal_read_excluded"]
+opaque readExcluded (context index : USize) : UInt64
+@[extern "kswiftk_lean_maven_traversal_read_edge"]
+opaque readEdge (context index : USize) : IO (UInt64 × UInt64 × Bool)
+@[extern "kswiftk_lean_maven_traversal_load_descriptor"]
+opaque loadDescriptor (context : USize) (moduleID : UInt64) : IO (USize × USize)
+@[extern "kswiftk_lean_maven_traversal_emit_request"]
+opaque emitRequest (context : USize) (version : UInt64) (strict : Bool) : IO Unit
+@[extern "kswiftk_lean_maven_traversal_finish_module"]
+opaque finishModule (context : USize) (moduleID : UInt64) : IO Unit
+@[export kswiftk_lean_maven_traversal_compute]
+def compute (context rootCount excludedCount : USize) : IO Unit := do
+  if excludedCount == 0 then return
+  let excluded := readExcluded context 0
+  if excluded == 0xFFFFFFFFFFFFFFFF then
+    let invalid := readExcluded context excludedCount
+    if invalid != 0 then finishModule context invalid
+    return
+  let (moduleID, version, strict) ← readEdge context rootCount
+  let (count, constraints) ← loadDescriptor context moduleID
+  if count == 0 then throw (IO.userError "fixture failure")
+  emitRequest context version strict
+  finishModule context constraints.toUInt64
+end ParserProofs.Runtime.MavenDependencyTraversalFFI
+
+
 
 
 
@@ -2288,6 +2350,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.LocalOperatorExtensionFFI.compute ParserProofs.Runtime.LocalOperatorExtensionFFI.query ParserProofs.Runtime.LocalOperatorExtensionFFI.writeWord
 #describe borrowedMultiQueryScan ParserProofs.Runtime.TestSuiteHooksFFI.compute ParserProofs.Runtime.TestSuiteHooksFFI.readFlags ParserProofs.Runtime.TestSuiteHooksFFI.nameLT ParserProofs.Runtime.TestSuiteHooksFFI.write
 #describe borrowedMultiQueryScan ParserProofs.Runtime.KlibPublicSignatureFFI.run ParserProofs.Runtime.KlibPublicSignatureFFI.readNode ParserProofs.Runtime.KlibPublicSignatureFFI.assembleNode
+#describe borrowedMultiQueryScan ParserProofs.Runtime.MavenDependencyTraversalFFI.compute ParserProofs.Runtime.MavenDependencyTraversalFFI.readExcluded ParserProofs.Runtime.MavenDependencyTraversalFFI.readEdge ParserProofs.Runtime.MavenDependencyTraversalFFI.loadDescriptor ParserProofs.Runtime.MavenDependencyTraversalFFI.emitRequest ParserProofs.Runtime.MavenDependencyTraversalFFI.finishModule
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -2399,6 +2462,7 @@ extern lean_object *kswiftk_lean_callable_reference_target_compute(size_t, size_
 extern lean_object *kswiftk_lean_local_operator_extension_compute(size_t, size_t, uint8_t, uint8_t);
 extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t, uint64_t);
+extern lean_object *kswiftk_lean_maven_traversal_compute(size_t, size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -3724,6 +3788,52 @@ withUnsafeMutablePointer(to:&klibPublicState) { state in
     state.pointee = KlibPublicState(tag:255,write:true)
     precondition(klibPublicScan.call(state,klibPublicRead,klibPublicAssemble,8) == UInt64.max)
     precondition(state.pointee.trace == [UInt64.max,8])
+}
+let mavenTraversalScan = MavenDependencyTraversalBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct MavenTraversalState { var count: UInt = 0; var trace: [UInt64] = [] }
+let mavenRead: MavenDependencyTraversalBorrowedMultiQueryScan.Query1 = { pointer,index,module,version in
+    precondition(module.pointee == 0 && version.pointee == 0)
+    pointer.assumingMemoryBound(to:MavenTraversalState.self).pointee.trace += [0,UInt64(bitPattern:Int64(index))]
+    module.pointee = UInt64.max-1
+    version.pointee = UInt64.max-2
+    return 1
+}
+let mavenLoad: MavenDependencyTraversalBorrowedMultiQueryScan.Query2 = { pointer,module,constraints in
+    let state = pointer.assumingMemoryBound(to:MavenTraversalState.self)
+    precondition(constraints.pointee == 0)
+    state.pointee.trace += [1,module]
+    if state.pointee.count != UInt.max { constraints.pointee = UInt.max-1 }
+    return state.pointee.count
+}
+let mavenEmit: MavenDependencyTraversalBorrowedMultiQueryScan.Query3 = { pointer,version,strict in
+    pointer.assumingMemoryBound(to:MavenTraversalState.self).pointee.trace += [2,version,UInt64(strict)]
+}
+let mavenFinish: MavenDependencyTraversalBorrowedMultiQueryScan.Query4 = { pointer,module in
+    pointer.assumingMemoryBound(to:MavenTraversalState.self).pointee.trace += [3,module]
+}
+var mavenState = MavenTraversalState()
+withUnsafeMutablePointer(to:&mavenState) { state in
+    precondition(mavenTraversalScan.call(state,0,nil,0,mavenRead,mavenLoad,mavenEmit,mavenFinish) == 1)
+    precondition(state.pointee.trace.isEmpty)
+    [UInt64.max-1].withUnsafeBufferPointer { words in
+        failPreparation(1)
+        precondition(mavenTraversalScan.call(state,-1,words.baseAddress,1,mavenRead,mavenLoad,mavenEmit,mavenFinish) == 0)
+        precondition(state.pointee.trace.isEmpty)
+        failPreparation(0)
+        precondition(mavenTraversalScan.call(state,-1,words.baseAddress,1,mavenRead,mavenLoad,mavenEmit,mavenFinish) == 0)
+        precondition(state.pointee.trace == [0,UInt64.max,1,UInt64.max-1])
+        state.pointee = MavenTraversalState(count:UInt.max-1)
+        precondition(mavenTraversalScan.call(state,-1,words.baseAddress,1,mavenRead,mavenLoad,mavenEmit,mavenFinish) == 1)
+        precondition(state.pointee.trace == [0,UInt64.max,1,UInt64.max-1,2,UInt64.max-2,1,3,UInt64.max-1])
+        state.pointee = MavenTraversalState(count:UInt.max)
+        precondition(mavenTraversalScan.call(state,-1,words.baseAddress,1,mavenRead,mavenLoad,mavenEmit,mavenFinish) == 1)
+        precondition(state.pointee.trace == [0,UInt64.max,1,UInt64.max-1,2,UInt64.max-2,1,3,0])
+    }
+    [UInt64.max].withUnsafeBufferPointer { words in
+        state.pointee.trace.removeAll()
+        precondition(mavenTraversalScan.call(state,1,words.baseAddress,1,mavenRead,mavenLoad,mavenEmit,mavenFinish) == 0)
+        precondition(state.pointee.trace.isEmpty)
+    }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")
 EOF

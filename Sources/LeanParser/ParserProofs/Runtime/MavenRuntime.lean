@@ -72,6 +72,7 @@ private def load (context : USize) (moduleID : UInt64)
   let dependencies ← readEdges context constraintCount.toNat (count.toNat - constraintCount.toNat)
   return some ⟨constraints, dependencies⟩
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.MavenDependencyTraversalFFI.compute ParserProofs.Runtime.MavenDependencyTraversalFFI.readExcluded ParserProofs.Runtime.MavenDependencyTraversalFFI.readEdge ParserProofs.Runtime.MavenDependencyTraversalFFI.loadDescriptor ParserProofs.Runtime.MavenDependencyTraversalFFI.emitRequest ParserProofs.Runtime.MavenDependencyTraversalFFI.finishModule
 @[export kswiftk_lean_maven_traversal_compute]
 def compute (context rootCount excludedCount : USize) : IO Unit := do
   let mut excluded : Std.HashSet UInt64 := {}

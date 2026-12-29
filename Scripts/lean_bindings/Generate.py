@@ -1493,6 +1493,8 @@ QUERY_RESULTS = {
 # out pointers (initialized by the bridge).
 QUERY_PRODUCT_RESULTS = {
     "IO (UInt8 × UInt64 × UInt64)": (("UInt8", "UInt64", "UInt64"), 0, (1, 2)),
+    "IO (UInt64 × UInt64 × Bool)": (("UInt64", "UInt64", "Bool"), 2, (0, 1)),
+    "IO (USize × USize)": (("USize", "USize"), 0, (1,)),
 }
 
 BORROWED_QUERY_PAIR_HELPER = [
@@ -1770,6 +1772,18 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.MavenDependencyTraversalFFI.compute": (
+        "MavenDependencyTraversalBorrowedMultiQueryScan", "kswiftk_lean_parser_maven_dependency_traversal",
+        "kswiftk_lean_maven_traversal_compute", ["USize", "USize"], "IO Unit",
+        [
+            ("ParserProofs.Runtime.MavenDependencyTraversalFFI.readExcluded", "kswiftk_lean_maven_traversal_read_excluded", ["USize"], "UInt64"),
+            ("ParserProofs.Runtime.MavenDependencyTraversalFFI.readEdge", "kswiftk_lean_maven_traversal_read_edge", ["USize"], "IO (UInt64 × UInt64 × Bool)"),
+            ("ParserProofs.Runtime.MavenDependencyTraversalFFI.loadDescriptor", "kswiftk_lean_maven_traversal_load_descriptor", ["UInt64"], "IO (USize × USize)"),
+            ("ParserProofs.Runtime.MavenDependencyTraversalFFI.emitRequest", "kswiftk_lean_maven_traversal_emit_request", ["UInt64", "Bool"], "IO Unit"),
+            ("ParserProofs.Runtime.MavenDependencyTraversalFFI.finishModule", "kswiftk_lean_maven_traversal_finish_module", ["UInt64"], "IO Unit"),
+        ],
+        ["state", "arg0", "words", "arg1", "query1", "query2", "query3", "query4"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.KlibPublicSignatureFFI.run": (
         "KlibPublicSignatureBorrowedMultiQueryScan", "kswiftk_lean_parser_klib_public_signature",
         "kswiftk_lean_klib_public_signature_resolve", ["UInt64"], "IO UInt64",
@@ -1891,6 +1905,7 @@ BORROWED_WORD_QUERY_INPUTS = {
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
     "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>", "UInt64"),
     "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
+    "ParserProofs.Runtime.MavenDependencyTraversalFFI.compute": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.NominalLayoutOrderFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt32>", "UInt32"),
     "ParserProofs.Runtime.CallableReferenceTargetFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt32>?", "UInt32"),
@@ -2491,7 +2506,7 @@ def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
+        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
