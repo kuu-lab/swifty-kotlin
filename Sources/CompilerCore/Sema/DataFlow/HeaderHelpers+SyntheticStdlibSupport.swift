@@ -897,6 +897,25 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    /// String's non-null plus is a language member on the compiler's
+    /// structural String type, not the nullable kotlin.text extension.
+    func registerSyntheticStringOperators(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let owner = types.stringClassSymbol,
+              let declaration = symbols.symbol(owner)
+        else { return }
+        registerSyntheticFunctionStub(
+            named: "plus", ownerFQName: declaration.fqName, parentSymbol: owner,
+            receiverType: types.stringType,
+            parameters: [("other", types.nullableAnyType, false, false)],
+            returnType: types.stringType, externalLinkName: "__kk_string_plus",
+            flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+            matchReturnType: true,
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     func registerBootstrapStringComparison(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
