@@ -101,7 +101,12 @@ struct JavaAtomicReferenceCoreSourceTests {
                     $0.fqName == ownerName + "." + contract.name
                         && ($0.externalLinkName ?? $0.mangledName) == contract.link
                 }
-                #expect(members.count == 1, "Missing or duplicate producer record: \(contract.name), mode \(mode)")
+                // This explicit old-representation fixture authors get as
+                // a package extension; the legacy producer consequently
+                // omits the synthetic nominal get row. Keep the existing
+                // core contract for every other row and fixture.
+                let expected = fixtureExtensions != nil && !mode.sourceOwned && contract.name == "get" ? 0 : 1
+                #expect(members.count == expected, "Missing or duplicate producer record: \(contract.name), mode \(mode)")
             }
             if fixtureExtensions != nil {
                 let aliases = records.filter { $0.fqName == "java.util.concurrent.atomic.get" && $0.kind == .function }
