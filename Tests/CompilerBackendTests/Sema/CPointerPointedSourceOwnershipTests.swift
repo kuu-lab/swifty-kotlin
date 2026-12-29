@@ -12,6 +12,17 @@ struct CPointerPointedSourceOwnershipTests {
         import kotlinx.cinterop.CPointed
         import kotlinx.cinterop.IntVar
         import kotlinx.cinterop.LongVar
+        import kotlinx.cinterop.UByteVar
+        import kotlinx.cinterop.CPointerVar
+        import kotlinx.cinterop.CPointerVarOf
+        typealias uint8_tVar = UByteVar
+        open class Stream {
+            open fun getBuffer(buffer: CPointer<CPointerVar<uint8_tVar>>?, length: CPointer<LongVar>?): Boolean = false
+        }
+        class Input : Stream() {
+            override fun getBuffer(buffer: CPointer<CPointerVar<uint8_tVar>>?, length: CPointer<LongVar>?): Boolean = true
+        }
+        fun nested(p: CPointer<CPointerVar<uint8_tVar>>): CPointerVarOf<CPointer<UByteVar>> = p.pointed
         fun typed(p: CPointer<IntVar>): IntVar = p.pointed
         fun <T : CPointed> generic(p: CPointer<T>): T = p.pointed
         fun safe(p: CPointer<IntVar>?): IntVar? = p?.pointed
@@ -35,6 +46,22 @@ struct CPointerPointedSourceOwnershipTests {
         if bundled { try addFixture(to: ctx) }
         try runToKIR(ctx)
         try verify(ctx, source: bundled, imported: false)
+    }
+
+    @Test(arguments: ["CPointer<Int>", "CPointerVar<Int>"])
+    func rejectsNonPointedSourceTypeArgument(type: String) throws {
+        let path = "/virtual/cpointer-invalid-pointed.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let source = """
+        @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+        import kotlinx.cinterop.CPointer
+        import kotlinx.cinterop.CPointerVar
+        fun invalid(p: \(type)) {}
+        """
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        try addFixture(to: ctx)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-BOUND" })
     }
 
     @Test
