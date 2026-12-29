@@ -1,27 +1,9 @@
 import Foundation
 
-struct JVMKotlinSuspendFunction {
-    struct Parameter {
-        let name: String?
-        let isNullable: Bool
-        let sourceType: String?
-    }
-
-    let name: String
-    let result: JVMValueType
-    let sourceResult: String?
-    let parameters: [Parameter]
-    let receiverIsNullable: Bool?
-    let typeParameters: [JVMKotlinFunction.TypeParameter]
-}
-
 struct JVMKotlinFunction {
     static let valueOperators: Set<String> = ["plus", "minus", "times", "div", "rem", "compareTo"]
 
-    struct TypeParameter {
-        let name: String
-        let bounds: [String]
-    }
+    typealias TypeParameter = JVMKotlinCallableTypeParameter
 
     struct Parameter {
         /// Root function-type facts from actual Kotlin metadata. Ordinary
@@ -83,15 +65,6 @@ struct JVMKotlinFunction {
             $0.callbackShape?.usesInlineContextABI == true && !$0.isCrossinline && !$0.isNoinline
         }
     }
-}
-
-struct JVMKotlinTopLevelProperty {
-    let name: String
-    var typeParameters: [JVMKotlinFunction.TypeParameter] = []
-    let receiver: String?
-    let result: String
-    let getterName: String
-    let getterDescriptor: String
 }
 
 struct JVMKotlinValueConstructor {
