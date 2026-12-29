@@ -763,7 +763,30 @@ extension JVMProgramBuilder {
         return decorated
     }
     func constructorDelegationMethod(_ symbol: SymbolID) -> JVMForeignMethod? {
-        methods[symbol] ?? context.jvmImports?.method(for: symbol) ?? builtinMethod(symbol)
+        if let method = methods[symbol] ?? context.jvmImports?.method(for: symbol) ?? builtinMethod(symbol) {
+            return method
+        }
+        // A source-free protected constructor may belong to a real
+        // classfile that the declaration catalog already covers. Ordinary
+        // constructor calls must not gain access through this delegation-only
+        // query. Match only the exact zero-argument physical declaration.
+        guard let declaration = sema.symbols.symbol(symbol),
+              declaration.kind == .constructor, declaration.declSite == nil,
+              declaration.flags.contains(.synthetic),
+              declaration.visibility == .public || declaration.visibility == .protected,
+              let signature = sema.symbols.functionSignature(for: symbol),
+              signature.parameterTypes.isEmpty,
+              let parent = sema.symbols.parentSymbol(for: symbol),
+              classes[parent] == nil,
+              let owner = try? className(parent),
+              let imports = context.jvmImports,
+              let info = imports.hierarchyClassInfo(owner), !info.isInterface
+        else { return nil }
+        let candidates = info.methods.filter {
+            $0.owner == owner && $0.isConstructor && $0.descriptor == "()V"
+                && !$0.isStatic && !$0.isSynthetic && !$0.isPackagePrivate && !$0.isHiddenByDeprecation
+        }
+        return candidates.count == 1 ? candidates[0] : nil
     }
     func emitConstructor(_ plan: JVMClassPlan, _ symbol: SymbolID, _ declaration: ConstructorDecl, primary: Bool) throws -> JVMFunction {
         let method = methods[symbol]!

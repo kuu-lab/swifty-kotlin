@@ -6,6 +6,44 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func coveredSuperclassConstructorUsesExactPhysicalDeclaration() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let (exitCode, diagnostics) = try compile(
+                "abstract class ConstructorParent : AbstractCollection<Int>()",
+                root: root, classpath: runtime.components(separatedBy: ":")
+            )
+            try #require(exitCode == 0, "\(diagnostics)")
+            let classes = root.appendingPathComponent("classes")
+            let inspected = try javap(["-c", "-p", "-classpath", classes.path, "ConstructorParent"])
+            #expect(inspected.exitCode == 0, "\(inspected.stderr)")
+            #expect(inspected.stdout.contains(#"kotlin/collections/AbstractCollection."<init>":()V"#))
+            let javaSource = root.appendingPathComponent("CtorJavaChild.java")
+            try """
+            import java.util.*;
+            public final class CtorJavaChild extends ConstructorParent {
+                public int getSize() { return 2; }
+                public Iterator<Integer> iterator() { return Arrays.asList(7, 8).iterator(); }
+                public static void main(String[] args) {
+                    CtorJavaChild child = new CtorJavaChild();
+                    System.out.println(child.size());
+                    System.out.println(child.iterator().next());
+                }
+            }
+            """.write(to: javaSource, atomically: true, encoding: .utf8)
+            let classpath = classes.path + ":" + runtime
+            let compiled = try javac(["-cp", classpath, "-d", classes.path, javaSource.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let executed = try java(["-Xverify:all", "-cp", classpath, "CtorJavaChild"])
+            #expect(executed.exitCode == 0, "\(executed.stderr)")
+            #expect(executed.stdout == "2\n7\n")
+            #expect(executed.stderr.isEmpty)
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
     func collectionMemberDispatchGaps() throws {
         let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath)
