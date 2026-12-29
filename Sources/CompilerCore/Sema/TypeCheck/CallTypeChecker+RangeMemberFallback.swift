@@ -251,7 +251,8 @@ extension CallTypeChecker {
         // An actual nominal declaration must supply the collection operation
         // through normal member/extension resolution. The range-box ABI is
         // only available to declarationless bootstrap range types.
-        if calleeName == knownNames.toList,
+        if (calleeName == knownNames.toList || calleeName == knownNames.mapMember
+            || calleeName == knownNames.fold),
            let receiverType,
            let owner = resolveClassTypeSymbol(receiverType, sema: sema),
            sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol) {
