@@ -1524,23 +1524,20 @@ extension AnnotationSemanticTests {
     func testExperimentalVersionOverloadingAnnotationAcceptsCompilerOptInFlag(
         bundled: Bool, passesOptInFlag: Bool
     ) throws {
-        let ctx = makeContextFromSource("""
-        import kotlin.ExperimentalVersionOverloading
+        let ctx = try semaContext(
+            from: """
+            import kotlin.ExperimentalVersionOverloading
 
-        @ExperimentalVersionOverloading
-        annotation class Versioned
+            @ExperimentalVersionOverloading
+            annotation class Versioned
 
-        @Versioned
-        fun api() {}
-        """, frontendFlags: passesOptInFlag ? ["opt-in=kotlin.ExperimentalVersionOverloading"] : [])
-        if bundled {
-            let marker = try #require(BundledStdlib.collectBundledStdlibSources().first {
-                $0.path == "__bundled_kotlin/ExperimentalVersionOverloading.kt"
-            })
-            _ = ctx.sourceManager.addFile(path: marker.path, contents: marker.contents, origin: .bundledStdlib)
-        }
-
-        try runSema(ctx)
+            @Versioned
+            fun api() {}
+            """,
+            expecting: passesOptInFlag ? [] : [.error("KSWIFTK-SEMA-OPT-IN")],
+            frontendFlags: passesOptInFlag ? ["opt-in=kotlin.ExperimentalVersionOverloading"] : [],
+            bundledStdlibFiles: bundled ? ["kotlin/ExperimentalVersionOverloading.kt"] : []
+        )
         let errors = ctx.diagnostics.diagnostics.filter(isError)
         #expect(errors.map(\.code) == (passesOptInFlag ? [] : ["KSWIFTK-SEMA-OPT-IN"]))
         let sema = try #require(ctx.sema)
@@ -1552,7 +1549,12 @@ extension AnnotationSemanticTests {
         #expect(decl.flags.contains(.synthetic) != bundled)
         let origin = decl.declSite.flatMap { ctx.sourceManager.origin(of: $0.start.file) }
         #expect(origin == (bundled ? .bundledStdlib : nil))
-        if !bundled {
+        #expect(ctx.sourceManager.fileCount == (bundled ? 2 : 1))
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        if bundled {
+            let file = try #require(sema.symbols.sourceFileID(for: marker))
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/ExperimentalVersionOverloading.kt")
+        } else {
             // The declaration-free bootstrap must retain the exact metadata;
             // source builds above continue to use the ordinary .kt declaration.
             let records = sema.symbols.annotations(for: marker)
