@@ -36,7 +36,12 @@ struct ListIteratorDeclarationTests {
                 inputs: [path], includeStdlib: includeStdlib, allowDefaultStdlibLibrary: false
             )
             try runToLowering(ctx)
-            try #require(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let details = errors.map { error in
+                let path = error.primaryRange.map { ctx.sourceManager.path(of: $0.start.file) } ?? "<unknown>"
+                return "\(path):\(error.primaryRange?.start.offset ?? 0): \(error.code) \(error.message)"
+            }.joined(separator: "\n")
+            try #require(errors.isEmpty, Comment(rawValue: details))
             let sema = try #require(ctx.sema)
             let symbols = sema.symbols.lookupAll(
                 fqName: ["kotlin", "collections", "List", "iterator"].map(ctx.interner.intern)
@@ -49,6 +54,7 @@ struct ListIteratorDeclarationTests {
                 let site = try #require(sema.symbols.symbol(symbol)?.declSite)
                 #expect(ctx.sourceManager.path(of: site.start.file) == "__bundled_kotlin/collections/List/List.kt")
                 #expect(sema.symbols.isSourceBackedSymbol(symbol))
+                #expect(sema.symbols.symbol(symbol)?.flags.contains(.abstractType) == true)
             } else {
                 #expect(sema.symbols.isSyntheticStubSymbol(symbol))
             }

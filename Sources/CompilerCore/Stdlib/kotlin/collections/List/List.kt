@@ -33,8 +33,10 @@ public interface List<out E> : Collection<E> {
     @KsSymbolName("kk_list_is_empty")
     public override fun isEmpty(): Boolean
 
+    // This remains an abstract Kotlin signature: the bridge dispatches to
+    // concrete implementations rather than supplying a competing default.
     @KsSymbolName("__kk_list_iterator_checked")
-    public override operator fun iterator(): Iterator<E>
+    public abstract override operator fun iterator(): Iterator<E>
 
     @KsSymbolName("__kk_list_listIterator")
     public fun listIterator(): ListIterator<E>
