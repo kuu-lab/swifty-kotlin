@@ -250,6 +250,57 @@ struct CInteropPointerPropertyTokenTests {
         })
     }
 
+    private static let referenceCalls = """
+        @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+        import kotlinx.cinterop.*
+        fun boundInt(slot: CPointerVarOf<CPointer<IntVar>>): CPointer<IntVar> = (slot::value).get()
+        fun boundByte(slot: CPointerVarOf<CPointer<ByteVar>>): CPointer<ByteVar> = (slot::value).get()
+        fun boundLong(slot: CPointerVarOf<CPointer<LongVar>>): CPointer<LongVar> = (slot::value).get()
+        """
+
+    @Test(arguments: [false, true])
+    func boundPointerPropertyReferenceUsesInstantiatedToken(imported: Bool) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("PointerToken.kklib")
+        if imported { try produceArtifact(at: library) }
+        let path = "/virtual/pointer-reference-calls.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, stdlibLibraryPath: imported ? library.path : nil)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(Self.referenceCalls.utf8))
+        if !imported { try addFixture(to: ctx) }
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let expected = try Set(["Int", "Byte", "Long"].map { name in
+            let symbol = try #require(ctx.symbol("bound" + name))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            guard case let .classType(result) = sema.types.kind(of: signature.returnType) else {
+                throw CompilerPipelineError.invalidInput("Expected pointer reference return type")
+            }
+            let pointee = try #require(result.args.first?.projectionComponents.type)
+            return RuntimeTypeCheckToken.encode(type: pointee, sema: sema, interner: ctx.interner)
+        })
+        var actual: Set<Int64> = []
+        var loadCount = 0
+        for function in findAllKIRFunctions(in: module) {
+            for instruction in function.body {
+                guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+                      ctx.interner.resolve(callee) == "kk_cvar_cpointer_load"
+                else { continue }
+                loadCount += 1
+                #expect(arguments.count == 2, "\(ctx.interner.resolve(function.name))")
+                #expect(!canThrow)
+                if arguments.count == 2, case let .intLiteral(token) = module.arena.expr(arguments[1]) {
+                    actual.insert(token)
+                }
+            }
+        }
+        #expect(loadCount == 3)
+        #expect(actual == expected)
+    }
+
     @Test(arguments: [false, true])
     func authoredGetterRejectsMissingConcretePointeeToken(erased: Bool) throws {
         let path = "/virtual/invalid-pointer-token.kt"
