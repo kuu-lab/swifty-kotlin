@@ -59,13 +59,9 @@ extension LeanParser {
         }
     }
 
-    private static let contextParameterFunctionOffsetEntry = featureSymbol(
-        "kswiftk_lean_parser_context_parameter_function_offset", as: ContextParameterFunctionOffset.self
+    private static let contextParameterFunctionOffsetEntry = AnonymousFunctionStartFFIBorrowedTokenScan(
+        resolve: resolveFeatureSymbol
     )
-
-    private typealias ContextParameterFunctionOffset = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int
-    ) -> UInt64
 
     static func contextParameterFunctionOffset(
         in tokens: ArraySlice<Token>, diagnostics: DiagnosticEngine?
@@ -76,7 +72,7 @@ extension LeanParser {
         }
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
+                scan.call(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
             }
         }
         if result == 0 { return nil }
