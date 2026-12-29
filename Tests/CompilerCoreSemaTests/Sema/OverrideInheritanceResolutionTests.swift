@@ -19,6 +19,8 @@ struct OverrideModifierInheritanceTests {
         _ = define("decoy", kind: .property, flags: [.overrideMember])
         let imported = define("imported", kind: .function, flags: [.importedLibrary])
         let last = define("last", kind: .function)
+        // Worker creation is allowed only before installing the module-owned loader.
+        let worker = symbols.makeSemaWorkerSymbols()
         var loaded: [SymbolID] = []
         var late: SymbolID?
         symbols.setLazyImportedMetadataLoader { id in
@@ -41,7 +43,6 @@ struct OverrideModifierInheritanceTests {
         #expect(reads.symbolVersions.isEmpty)
         #expect(loaded.isEmpty)
         #expect(symbols.symbolRecords(ofKind: .enumClass).isEmpty)
-        let worker = symbols.makeSemaWorkerSymbols()
         #expect(worker.symbolRecords(ofKind: .function).map(\.id) == snapshot.map(\.id))
         _ = symbols.functionSignature(for: imported)
         let lateID = try #require(late)
