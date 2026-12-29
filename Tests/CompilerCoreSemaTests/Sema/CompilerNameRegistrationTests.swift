@@ -26,7 +26,7 @@ struct BundledPredeclarationTests {
     }
 
     @Test
-    func bundledFilenamePredeclarationRequiresAuthoredSourceAuthority() throws {
+    func bundledNominalContractsRequireOrdinaryBundledSourceAuthority() throws {
         let inputs: [(String, String)] = [
             ("__bundled_java/nio/charset/Charset.kt", "package java.nio.charset\nclass Charset"),
             ("__bundled_kotlin/text/StringEncoding.kt", "package kotlin.text\ntypealias Charset = java.nio.charset.Charset\nobject Charsets"),
@@ -35,8 +35,8 @@ struct BundledPredeclarationTests {
             ("ordinary-name-row.kt", "package kotlin.random\nclass Random"),
         ]
         for (origin, provenance, authorized): (SourceOrigin, JVMSourceProvenance?, Bool) in [
-            (.bundledStdlib, nil, true), (.residualStdlib, nil, true),
-            (.residualStdlib, .jdkPlatform, true), (.residualStdlib, .jdkStreamPlatform, true),
+            (.bundledStdlib, nil, true), (.residualStdlib, nil, false),
+            (.residualStdlib, .jdkPlatform, false), (.residualStdlib, .jdkStreamPlatform, false),
             (.user, nil, false), (.residualStdlib, .importedClassfile, false),
             (.residualStdlib, .importedProjection, false), (.residualStdlib, .pluginGenerated, false),
         ] {
@@ -59,9 +59,9 @@ struct BundledPredeclarationTests {
             let scheduled = predeclared.values.sorted { $0.rawValue < $1.rawValue }.compactMap { id in
                 symbols.symbol(id)?.fqName.map(context.interner.resolve).joined(separator: ".")
             }
-            // The path rows retain their authored residual/JDK contract;
-            // the Set row now belongs only to ordinary bundled source injection.
-            let expected = (origin == .bundledStdlib ? ["kotlin.collections.Set"] : []) + [
+            // The separately swept JVM declarations do not acquire ordinary
+            // bundled-source ownership from matching nominal names or filenames.
+            let expected = ["kotlin.collections.Set",
                 "java.nio.charset.Charset", "kotlin.text.Charset",
                 "kotlin.text.Charsets", "java.util.Locale", "kotlin.random.Random",
             ]
@@ -76,23 +76,23 @@ struct BundledPredeclarationTests {
         let pkg = ["kotlin", "collections"]
         let rows = [LeanBundledPredeclareRowInput(packageFQName: pkg, kind: .classOrInterface,
                                                   ownerNominals: names, bundledStdlibOnly: true)]
-        func file(_ path: String, _ decls: [LeanBundledPredeclareDeclInput],
+        func file(_ decls: [LeanBundledPredeclareDeclInput],
                   bundled: Bool = true, source: Bool = true, scope: Bool = true,
                   package: [String] = ["kotlin", "collections"]) -> LeanBundledPredeclareFileInput {
-            .init(packageFQName: package, path: path, isBundledStdlib: bundled,
+            .init(packageFQName: package, isBundledStdlib: bundled,
                   isBundledSource: source, hasFileScope: scope, decls: decls)
         }
         let set = LeanBundledPredeclareDeclInput(kind: .interface, name: "Set")
         let linked = LeanBundledPredeclareDeclInput(kind: .class, name: "LinkedHashSet")
         let files = [
-            file("renamed.kt", [set, linked, set]),
-            file("Set.kt", [.init(kind: .object, name: "Set")]),
-            file("Set.kt", [set], bundled: false, source: false),
-            file("Set.kt", [set], source: false),
-            file("Set.kt", [set], scope: false),
-            file("Set.kt", [set], package: ["other"]),
-            file("Set.kt", [.init(kind: .interface, name: "Other")]),
-            file("another-renamed.kt", [set]),
+            file([set, linked, set]),
+            file([.init(kind: .object, name: "Set")]),
+            file([set], bundled: false, source: false),
+            file([set], source: false),
+            file([set], scope: false),
+            file([set], package: ["other"]),
+            file([.init(kind: .interface, name: "Other")]),
+            file([set]),
         ]
         let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
         #expect(plan[0].fileActions == [
@@ -138,9 +138,82 @@ struct BundledPredeclarationTests {
         #expect(names == ["Set", "MutableSet", "EarlySibling"])
     }
 
+    @Test(arguments: [false, true])
+    func bundledAuthoredContractsKeepGroupedAndCachedQueriesAndArrayShells(cached: Bool) throws {
+        let inputs = [
+            ("renamed-comparator.kt", "package kotlin\ninterface Comparator\nclass ComparatorSibling"),
+            ("renamed-array.kt", "package kotlin\nclass Array<T>\nclass BooleanArray\nclass ArraySibling"),
+            ("renamed-charset.kt", "package java.nio.charset\nclass Charset"),
+            ("renamed-alias.kt", "package kotlin.text\ntypealias Charset = java.nio.charset.Charset"),
+            ("renamed-charsets.kt", "package kotlin.text\nobject Charsets\nclass CharsetSibling"),
+            ("renamed-locale.kt", "package java.util\nclass Locale"),
+            ("renamed-time.kt", "package kotlin.time\nannotation class ExperimentalTime"),
+            ("__bundled_kotlin/ArrayIntrinsics.kt", "package kotlin\nfun Array() = 1\nclass WrongArraySibling"),
+            ("__bundled_java/nio/charset/Charset.kt", "package java.nio.charset\nobject Charset\nclass WrongCharsetSibling"),
+            ("__bundled_java/util/Locale.kt", "package wrong\nclass Locale\nclass WrongLocaleSibling"),
+        ]
+        let context = makeCompilationContext(inputs: inputs.map(\.0), includeStdlib: false)
+        for (path, source) in inputs {
+            _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .bundledStdlib)
+        }
+        try runFrontend(context)
+        let ast = try #require(context.ast)
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let scopes = phase.buildFileScopes(ast: ast, symbols: symbols, interner: context.interner)
+        var existing: [String: SymbolID] = [:]
+        if cached {
+            for (fq, kind): ([String], SymbolKind) in [
+                (["kotlin", "Comparator"], .interface),
+                (["kotlin", "Array"], .class),
+                (["java", "nio", "charset", "Charset"], .class),
+                (["java", "util", "Locale"], .class),
+            ] {
+                let path = fq.map(context.interner.intern)
+                let id = symbols.define(kind: kind, name: path.last!, fqName: path,
+                                        declSite: nil, visibility: .public, flags: [.synthetic])
+                existing[fq.joined(separator: ".")] = id
+            }
+        }
+        var predeclared: [DeclID: SymbolID] = [:]
+        phase.predeclareBundledEarlyHeaders(ast: ast, fileScopes: scopes, symbols: symbols, types: types,
+                                            sourceManager: context.sourceManager, diagnostics: context.diagnostics,
+                                            interner: context.interner, into: &predeclared)
+        let scheduled = predeclared.values.sorted { $0.rawValue < $1.rawValue }.compactMap { id in
+            symbols.symbol(id)?.fqName.map(context.interner.resolve).joined(separator: ".")
+        }
+        if cached {
+            #expect(scheduled == ["kotlin.time.ExperimentalTime"])
+            for (fq, id) in existing {
+                #expect(symbols.lookup(fqName: fq.split(separator: ".").map { context.interner.intern(String($0)) }) == id)
+            }
+        } else {
+            // Charset remains one grouped sweep, including its alias and
+            // object even if those declarations live in separate files.
+            #expect(scheduled == [
+                "kotlin.Comparator", "kotlin.ComparatorSibling", "kotlin.Array",
+                "kotlin.BooleanArray", "kotlin.ArraySibling", "java.nio.charset.Charset",
+                "kotlin.text.Charset", "kotlin.text.Charsets", "kotlin.text.CharsetSibling",
+                "java.util.Locale", "kotlin.time.ExperimentalTime",
+            ])
+        }
+        let array = try #require(symbols.lookup(fqName: ["kotlin", "Array"].map(context.interner.intern)))
+        let parameters = types.nominalTypeParameterSymbols(for: array)
+        #expect(parameters.count == 1)
+        let parameter = try #require(parameters.first.flatMap(symbols.symbol))
+        #expect(context.interner.resolve(parameter.name) == "T")
+        for name in ["BooleanArray", "ByteArray", "CharArray", "DoubleArray", "FloatArray", "IntArray",
+                     "LongArray", "ShortArray", "UByteArray", "UShortArray", "UIntArray", "ULongArray"] {
+            let shell = try #require(symbols.lookup(fqName: ["kotlin", name].map(context.interner.intern)))
+            #expect(types.nominalTypeParameterSymbols(for: shell).isEmpty)
+        }
+    }
+
     @Test
     func bundledHeaderCollectionPredeclaresSiblingWithoutInterningPartialFilenameCandidate() throws {
-        let comparatorPath = "__bundled_kotlin/Comparator.kt"
+        let comparatorPath = "renamed-comparator.kt"
         let partialSetPath = "__bundled_kotlin/collections/Set.kt"
         let consumerPath = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
