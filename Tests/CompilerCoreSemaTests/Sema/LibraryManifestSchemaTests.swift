@@ -5,17 +5,32 @@ import Testing
 
 @Suite
 struct LibraryManifestSchemaTests {
-    @Test(arguments: [1, 2])
-    func oldAndNewLibrariesImport(format: Int) throws {
+    @Test(arguments: ["2.3.10", "2.4.20"])
+    func currentLibrariesImport(languageVersion: String) throws {
         let result = try load([
-            "formatVersion": format,
+            "formatVersion": 2,
             "moduleName": "ManifestExample",
-            "kotlinLanguageVersion": format == 1 ? "2.3.10" : "2.4.20",
+            "kotlinLanguageVersion": languageVersion,
             "target": targetSpelling,
             "compilerVersion": "0.1.0",
         ])
         #expect(result.imported)
         #expect(result.diagnostics.isEmpty)
+    }
+
+    @Test
+    func legacyLibraryRequiresRebuild() throws {
+        // Even a valid compact payload cannot rescue an obsolete manifest.
+        let result = try load([
+            "formatVersion": 1,
+            "moduleName": "ManifestExample",
+            "kotlinLanguageVersion": "2.3.10",
+            "target": targetSpelling,
+            "compilerVersion": "0.1.0",
+        ])
+        #expect(!result.imported)
+        #expect(result.diagnostics.map(\.code) == ["KSWIFTK-LIB-0010"])
+        #expect(result.diagnostics.first?.message.contains("rebuild") == true)
     }
 
     @Test
@@ -79,7 +94,8 @@ struct LibraryManifestSchemaTests {
             "stdlibManifestHash": BundledStdlib.manifestHash(),
         ], stdlibProfile: .full, includeOwnershipIndex: false)
         #expect(!result.imported)
-        #expect(result.diagnostics.contains { $0.code == "KSWIFTK-LIB-0024" && $0.message.contains("rebuild") })
+        let code = format == 1 ? "KSWIFTK-LIB-0010" : "KSWIFTK-LIB-0024"
+        #expect(result.diagnostics.contains { $0.code == code && $0.message.contains("rebuild") })
     }
 
     @Test
@@ -157,11 +173,8 @@ struct LibraryManifestSchemaTests {
                 .write(to: library.appendingPathComponent("bundled-members.bin"))
         }
         try JSONSerialization.data(withJSONObject: fields).write(to: library.appendingPathComponent("manifest.json"))
-        let encoder = MetadataEncoder()
-        let metadata = (fields["formatVersion"] as? Int) == 2
-            ? encoder.serializeCompactIndexed(records)
-            : Data(encoder.serialize(records).utf8)
-        try metadata.write(to: library.appendingPathComponent("metadata.bin"))
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: library.appendingPathComponent("metadata.bin"))
 
         let source = library.appendingPathComponent("consumer.kt")
         try "fun main() {}".write(to: source, atomically: true, encoding: .utf8)

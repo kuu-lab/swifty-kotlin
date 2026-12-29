@@ -4,25 +4,52 @@ import Foundation
 /// Keep the concrete bundled implementation here until JVMFrontend is split
 /// into its own target; callers can inject the same ordered phase contract.
 package struct JVMPhaseProvider: Sendable {
-    let makePreparationPhase: @Sendable () -> CompilerPhase
+    package enum ClasspathCacheMode: Sendable {
+        case perDriver
+        case sharedTesting
+    }
+
+    let makePreparationPhase: @Sendable (Bool) -> CompilerPhase
     let makeValidationPhase: @Sendable () -> CompilerPhase
     let makeFrontendPhase: @Sendable () -> CompilerPhase
+    let enableClasspathCache: @Sendable (ClasspathCacheMode) -> Void
 
     package init(
         preparation: @escaping @Sendable () -> CompilerPhase,
         validation: @escaping @Sendable () -> CompilerPhase,
         frontend: @escaping @Sendable () -> CompilerPhase
     ) {
+        self.init(
+            preparation: { _ in preparation() },
+            validation: validation,
+            frontend: frontend,
+            enableClasspathCache: { _ in }
+        )
+    }
+
+    package init(
+        preparation: @escaping @Sendable (Bool) -> CompilerPhase,
+        validation: @escaping @Sendable () -> CompilerPhase,
+        frontend: @escaping @Sendable () -> CompilerPhase,
+        enableClasspathCache: @escaping @Sendable (ClasspathCacheMode) -> Void
+    ) {
         makePreparationPhase = preparation
         makeValidationPhase = validation
         makeFrontendPhase = frontend
+        self.enableClasspathCache = enableClasspathCache
     }
 
     static var bundled: Self {
-        Self(
-            preparation: { JVMPreparationPhase() },
+        // One lifecycle per installed provider/driver, with the existing
+        // process-shared cache selected only by test runs.
+        let archiveCacheSession = JVMClasspathArchiveCacheSession()
+        return Self(
+            preparation: { allowsCache in
+                JVMPreparationPhase(archiveCache: archiveCacheSession.cacheForRun(allowed: allowsCache))
+            },
             validation: { JVMSourceValidationPhase() },
-            frontend: { JVMFrontendPhase() }
+            frontend: { JVMFrontendPhase() },
+            enableClasspathCache: { archiveCacheSession.enable($0) }
         )
     }
 }
@@ -32,6 +59,12 @@ package struct JVMPhaseProvider: Sendable {
 final class JVMPreparationPhase: CompilerPhase {
     static let name = "JVMPreparation"
     static let consolePath = "<kswiftk-jvm>/console.kt"
+
+    let archiveCache: JVMClasspathArchiveCache?
+
+    init(archiveCache: JVMClasspathArchiveCache? = nil) {
+        self.archiveCache = archiveCache
+    }
 
     func run(_ ctx: CompilationContext) throws {
         let o = ctx.options
@@ -120,7 +153,7 @@ final class JVMPreparationPhase: CompilerPhase {
                 fallbackClassFiles: ctx.androidPreparation?.resources?.classFiles ?? [],
                 sourcePackages: source.packages, sourceClassNames: source.classes,
                 requiredLazyClassNames: (jdkClasspath?.requiredLazyClassNames ?? []).union(stdlibRequiredLazyClassNames),
-                archiveCache: ctx.jvmClasspathArchiveCache
+                archiveCache: archiveCache
             )
             ctx.jvmImports = imports
         } catch let error as AndroidSDKError {
