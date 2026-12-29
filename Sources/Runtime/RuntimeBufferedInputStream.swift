@@ -1,6 +1,6 @@
 import Foundation
 
-final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputStreamThrowableCarrier {
+final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox {
     private let lock = NSRecursiveLock()
     private var upstreamRaw: Int?
     private var scratchRaw: Int
@@ -9,7 +9,8 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
     private var end = 0
     private var markPosition: Int?
     private var markLimit = 0
-    private var pending = 0
+    private var closed = false
+    private var operationDepth = 0
 
     init(upstreamRaw: Int, scratchRaw: Int, scratch: RuntimeArrayBox) {
         self.upstreamRaw = upstreamRaw
@@ -19,17 +20,35 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
     }
 
     override var childRefs: [Int] {
-        [upstreamRaw, scratchRaw == 0 ? nil : scratchRaw, pending == 0 ? nil : pending].compactMap { $0 }
-    }
-
-    var pendingReadThrowable: Int {
-        defer { pending = 0 }
-        return pending
+        // The collector reads these fields under its GC lock. Never acquire
+        // the stream lock here: an upstream callback can be parked in GC.
+        [upstreamRaw, scratchRaw == 0 ? nil : scratchRaw].compactMap { $0 }
     }
 
     private func synchronized<T>(_ work: () throws -> T) rethrows -> T {
-        lock.lock()
-        defer { lock.unlock() }
+        while !lock.try() {
+            let blocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
+            if !blocking {
+                lock.lock()
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.001)
+            runtimeGCSafepoints.endBlocking()
+        }
+        operationDepth += 1
+        defer {
+            operationDepth -= 1
+            if operationDepth == 0 && closed {
+                // A reentrant close must keep the active callback's raw
+                // upstream and scratch handles traced until it has returned.
+                runtimeStorage.withGCLock { _ in
+                    upstreamRaw = nil
+                    scratchRaw = 0
+                }
+                scratch = nil
+            }
+            lock.unlock()
+        }
         return try work()
     }
 
@@ -41,7 +60,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
     }
 
     private func open() throws -> (Int, RuntimeArrayBox) {
-        guard let upstreamRaw, let scratch else {
+        guard !closed, let upstreamRaw, let scratch else {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "Stream closed"))
         }
         return (upstreamRaw, scratch)
@@ -70,7 +89,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
                     let pin = kk_pin_object(raw)
                     runtimeRegisterArrayType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.ByteArray"))
                     scratch = next
-                    scratchRaw = raw
+                    runtimeStorage.withGCLock { _ in scratchRaw = raw }
                     _ = kk_unpin_object(pin)
                 }
             }
@@ -98,14 +117,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
     }
 
-    private func recordingFailure(_ fallback: Int, _ work: () throws -> Int) -> Int {
-        var thrown = 0
-        let result = runtimeThrowingBridge(&thrown, defaultOnFailure: fallback, work)
-        pending = thrown
-        return result
-    }
-
-    override func readByte() -> Int { recordingFailure(-1, readCheckedByte) }
+    override func readByte() -> Int { (try? readCheckedByte()) ?? -1 }
 
     func readCheckedRange(_ raw: Int, offset: Int, count: Int) throws -> Int {
         try synchronized {
@@ -144,6 +156,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
                     copied += amount
                 }
                 if copied < count {
+                    _ = try open()
                     let downstreamAvailable = try checkedCall { __kk_input_stream_available_throwing(upstream, $0) }
                     if downstreamAvailable <= 0 { break }
                 }
@@ -160,7 +173,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
     }
 
-    override func available() -> Int { recordingFailure(0, availableChecked) }
+    override func available() -> Int { (try? availableChecked()) ?? 0 }
 
     func skipChecked(_ requested: Int) throws -> Int {
         try synchronized {
@@ -178,7 +191,7 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
         }
     }
 
-    override func skip(_ count: Int) -> Int { recordingFailure(-1) { try skipChecked(count) } }
+    override func skip(_ count: Int) -> Int { (try? skipChecked(count)) ?? -1 }
 
     func mark(readLimit: Int) {
         synchronized {
@@ -215,12 +228,8 @@ final class RuntimeBufferedInputStreamBox: RuntimeInputStreamBox, RuntimeInputSt
 
     func closeChecked() throws {
         try synchronized {
-            guard let upstreamRaw else { return }
-            let pin = kk_pin_object(upstreamRaw)
-            defer { _ = kk_unpin_object(pin) }
-            self.upstreamRaw = nil
-            scratch = nil
-            scratchRaw = 0
+            guard !closed, let upstreamRaw else { return }
+            closed = true
             position = 0
             end = 0
             markPosition = nil

@@ -27,6 +27,15 @@ private let bufferedInputProbeRange: @convention(c) (Int, Int, Int, Int, UnsafeM
     let length = min(state[9] == 0 ? count : min(1, count), state[8] - state[0])
     for index in 0..<length { target[offset + index] = 65 + state[0] + index }
     state[0] += length
+    if state[12] != 0 {
+        var closeFailure = 0
+        _ = __kk_input_stream_close_throwing(state[12], &closeFailure)
+        kk_gc_collect()
+        state[13] = runtimeStorage.withGCLock {
+            $0.objectPointers.contains(UInt(bitPattern: bytes)) ? 1 : 0
+        }
+        thrown?.pointee = closeFailure
+    }
     return length
 }
 private let bufferedInputProbeAvailable: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
@@ -45,10 +54,17 @@ private let bufferedInputProbeDescription: @convention(c) (Int, UnsafeMutablePoi
     return runtimeMakeStringRaw("buffered-input-probe")
 }
 
+private let bufferedInputConcurrentFailure: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    _, _, _, _, thrown in
+    kk_gc_collect()
+    thrown?.pointee = Thread.current.threadDictionary["bufferedInputExpectedFailure"] as? Int ?? 0
+    return -1
+}
+
 @Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
 struct RuntimeBufferedInputStreamContractTests {
     private func source(count: Int = 4, short: Bool = false) throws -> (Int, RuntimeArrayBox) {
-        let raw = runtimeMakeArrayRaw([0, 0, 0, -1, 0, 0, 0, 0, count, short ? 1 : 0, 0, -1])
+        let raw = runtimeMakeArrayRaw([0, 0, 0, -1, 0, 0, 0, 0, count, short ? 1 : 0, 0, -1, 0, 0])
         let state = try #require(runtimeArrayBox(from: raw))
         let stream = __kk_kotlin_source_input_stream(
             unsafeBitCast(bufferedInputProbeRead, to: Int.self), raw,
@@ -264,6 +280,60 @@ struct RuntimeBufferedInputStreamContractTests {
         #expect(thrown == 0)
         let expectedData: [Int] = [4, 5, 6, 7]
         #expect(runtimeArrayBox(from: data)?.elements == expectedData)
+    }
+
+    @Test(arguments: [1, 4], [false, true])
+    func reentrantCloseDuringReadKeepsCallbackRootsAndDoesNotReadAgain(count: Int, short: Bool) throws {
+        let (source, state) = try source(count: 6, short: short)
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let wrapper = try #require(runtimeBufferedInputStreamBox(from: buffered))
+        let wrapperPin = kk_pin_object(buffered)
+        defer { _ = kk_unpin_object(wrapperPin) }
+        state[12] = buffered
+        let bytes = runtimeMakeArrayRaw(Array(repeating: 0, count: count))
+        let array = try #require(runtimeArrayBox(from: bytes))
+        let bytesPin = kk_pin_object(bytes)
+        defer { _ = kk_unpin_object(bytesPin) }
+        let copied = __kk_input_stream_read_range(buffered, bytes, 0, count, &thrown)
+        if count == 4 && !short {
+            #expect(copied == 4 && thrown == 0)
+            #expect(array.elements == [65, 66, 67, 68])
+        } else {
+            #expect(copied == -1)
+            #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Stream closed")
+            #expect(array.elements == (count == 1 ? [0] : [65, 0, 0, 0]))
+        }
+        #expect(state[2] == 1 && state[4] == 1 && state[13] == 1)
+        #expect(wrapper.childRefs.isEmpty)
+    }
+
+    @Test func concurrentCheckedReadsDoNotExchangeThrowableHandlesOrBlockGC() throws {
+        let failures = (0..<8).map { runtimeAllocateIOException(message: "failure \($0)") }
+        let pins = failures.map(kk_pin_object)
+        defer { for pin in pins { _ = kk_unpin_object(pin) } }
+        let raw = runtimeMakeArrayRaw(Array(repeating: 0, count: 14))
+        let upstream = __kk_kotlin_source_input_stream(
+            unsafeBitCast(bufferedInputProbeRead, to: Int.self), raw,
+            unsafeBitCast(bufferedInputConcurrentFailure, to: Int.self), raw,
+            unsafeBitCast(bufferedInputProbeAvailable, to: Int.self), raw,
+            unsafeBitCast(bufferedInputProbeClose, to: Int.self), raw,
+            unsafeBitCast(bufferedInputProbeDescription, to: Int.self), raw
+        )
+        var thrown = 0
+        let buffered = __kk_input_stream_buffered(upstream, 2, &thrown)
+        try #require(buffered != 0 && thrown == 0)
+        let pin = kk_pin_object(buffered)
+        defer { _ = kk_unpin_object(pin) }
+        DispatchQueue.concurrentPerform(iterations: failures.count) { index in
+            __kk_gc_mutator_enter()
+            defer { __kk_gc_mutator_leave() }
+            Thread.current.threadDictionary["bufferedInputExpectedFailure"] = failures[index]
+            defer { Thread.current.threadDictionary.removeObject(forKey: "bufferedInputExpectedFailure") }
+            var error = 0
+            #expect(__kk_input_stream_read(buffered, &error) == -1 && error == failures[index])
+        }
     }
 
 }
