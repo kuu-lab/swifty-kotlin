@@ -99,6 +99,58 @@ struct ReflectionInitializerRegistrationTests {
         #expect(names.sorted() == ["describe", "getSize"])
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func testClassFirstSeenAsNullableOrGenericIsRegisteredUnderItsClassLiteralToken(
+        generic: Bool, reversed: Bool
+    ) throws {
+        let parameters = generic ? "<T>" : ""
+        let first = generic ? "Payload<Int>?" : "Payload?"
+        let second = generic ? "Payload<String>" : "Payload"
+        let files = [
+            """
+            package t
+            class First(val payload: \(first))
+            class Payload\(parameters)
+            """,
+            """
+            package t
+            class Second(val payload: \(second))
+            fun probe(): Any = Payload::class
+            """,
+        ]
+        let ctx = try loweringContext(
+            from: reversed ? Array(files.reversed()) : files, moduleName: "ReflectNullable", emit: .kirDump
+        )
+        #expect(!ctx.diagnostics.hasError)
+
+        let literalTokens = try classLiteralTokens(in: ctx, function: "probe")
+        #expect(literalTokens.count == 1)
+        let token = try #require(literalTokens.first)
+        let metadata = try reflectionInitializerCalls(in: ctx, callee: "__kk_kclass_register_metadata")
+        #expect(metadata.filter { $0.first == token }.count == 1)
+        let nullableToken = token | RuntimeTypeCheckToken.nullableFlag
+        #expect(!metadata.contains { $0.first == nullableToken })
+    }
+
+    private func classLiteralTokens(in ctx: CompilationContext, function name: String) throws -> [Int64] {
+        let module = try #require(ctx.kir)
+        var result: [Int64] = []
+        for declaration in module.arena.declarations {
+            guard case let .function(function) = declaration,
+                  ctx.interner.resolve(function.name) == name
+            else { continue }
+            for instruction in function.body {
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      ctx.interner.resolve(callee) == "__kk_kclass_create",
+                      let first = arguments.first,
+                      case let .intLiteral(token) = module.arena.expr(first)
+                else { continue }
+                result.append(token)
+            }
+        }
+        return result
+    }
+
     private func javaMethodRegistrations(in ctx: CompilationContext) throws -> [(token: Int64, name: String)] {
         let module = try #require(ctx.kir)
         var result: [(token: Int64, name: String)] = []
