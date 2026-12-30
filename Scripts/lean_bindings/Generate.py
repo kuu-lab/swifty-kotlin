@@ -1336,6 +1336,77 @@ def borrowed_scalar_scan(op):
     return c, swift
 
 
+# Event scans share the same borrowed byte/scalar transport, adding only a
+# caller-owned output context and bounded event callback. Existing ABI stays
+# synchronous: the Lean IO result is consumed exactly once in the C entry.
+BORROWED_SCALAR_EVENT_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.StringBodyScanFFI.compute": (
+        "StringBodyBorrowedScalarEventScan", "kswiftk_lean_parser_string_body_scan",
+        "kswiftk_lean_string_body_scan_compute", "kswiftk_lean_string_body_scan_byte_at",
+        "kswiftk_lean_string_body_scan_scalar_at", "kswiftk_lean_string_body_scan_write",
+    ),
+}
+
+
+def borrowed_scalar_event_scan(op):
+    function = op["function"]
+    if (function not in BORROWED_SCALAR_EVENT_SCAN_EXPORTS
+            or set(op) != {"abi", "function", "parameters", "result"}
+            or op.get("parameters") != ["USize", "USize"]
+            or op.get("result") != "IO Unit"):
+        raise ValueError(f"unsupported borrowedScalarEventScan signature: {function}")
+    name, entry, compute, byte_at, scalar_at, write = BORROWED_SCALAR_EVENT_SCAN_EXPORTS[function]
+    # The original context had bytes/count/classifier followed by output and
+    # emit. A first-member scalar input retains exactly that layout.
+    c = [
+        "",
+        "typedef void (*kswiftk_emit_scalar_event_fn)(void *, size_t, size_t, size_t);",
+        "typedef struct {",
+        "    kswiftk_borrowed_scalar_input input;",
+        "    void *output;",
+        "    kswiftk_emit_scalar_event_fn emit;",
+        "} kswiftk_scalar_event_input;",
+        f"uint8_t {byte_at}(size_t context, size_t index) {{",
+        "    const kswiftk_scalar_event_input *io = (const kswiftk_scalar_event_input *)context;",
+        "    return index < io->input.count ? io->input.bytes[index] : 0;",
+        "}",
+        f"uint32_t {scalar_at}(size_t context, size_t index) {{",
+        "    const kswiftk_scalar_event_input *io = (const kswiftk_scalar_event_input *)context;",
+        "    return kswiftk_borrowed_scalar_at(&io->input, index);",
+        "}",
+        f"lean_object *{write}(size_t context, size_t kind, size_t start, size_t end) {{",
+        "    const kswiftk_scalar_event_input *io = (const kswiftk_scalar_event_input *)context;",
+        "    io->emit(io->output, kind, start, end);",
+        "    return lean_io_result_mk_ok(lean_box(0));",
+        "}",
+        f"int32_t {entry}(const uint8_t *bytes, size_t count, kswiftk_classify_scalar_fn classify, void *output, kswiftk_emit_scalar_event_fn emit) {{",
+        "    if ((count != 0 && !bytes) || !emit || !kswiftk_lean_bridge_prepare_thread()) return 0;",
+        "    kswiftk_scalar_event_input io = {.input = {.bytes = bytes, .count = count, .classify = classify},",
+        "                                     .output = output, .emit = emit};",
+        f"    lean_object *result = {compute}((size_t)&io, count);",
+        "    bool success = lean_io_result_is_ok(result);",
+        "    lean_dec_ref(result);",
+        "    return success;",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    typealias Classifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt32",
+        "    typealias Emitter = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void",
+        "    private typealias Entry = @convention(c) (UnsafePointer<UInt8>?, Int, Classifier, UnsafeMutableRawPointer, Emitter) -> Int32",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ bytes: UnsafePointer<UInt8>?, _ count: Int, _ classify: Classifier, _ output: UnsafeMutableRawPointer, _ emit: Emitter) -> Int32 {",
+        "        entry(bytes, count, classify, output, emit)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 DISPATCH_SHARDS = 8
 
 
@@ -1368,8 +1439,10 @@ def generate(operations, out):
                 for op in operations if op["signature"]["abi"] == "borrowedTokenScan"}
     borrowed_scalar = {op["signature"]["function"]: borrowed_scalar_scan(op["signature"])
                        for op in operations if op["signature"]["abi"] == "borrowedScalarScan"}
-    enums = collect_enums([op for op in operations
-                           if op["signature"]["abi"] not in ("borrowedTokenScan", "borrowedScalarScan")])
+    borrowed_events = {op["signature"]["function"]: borrowed_scalar_event_scan(op["signature"])
+                       for op in operations if op["signature"]["abi"] == "borrowedScalarEventScan"}
+    enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
+                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan")])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -1378,7 +1451,7 @@ def generate(operations, out):
     shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
-    c_legacy_exports = borrowed_scalar_support() if borrowed_scalar else []
+    c_legacy_exports = borrowed_scalar_support() if borrowed_scalar or borrowed_events else []
     swift = render_swift_enums(enums)
     if any(function in BORROWED_TOKEN_START_SCAN_EXPORTS for function in borrowed):
         swift.extend(borrowed_token_start_handle())
@@ -1391,8 +1464,12 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
-        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan"):
-            c_borrowed, swift_borrowed = (borrowed if op["abi"] == "borrowedTokenScan" else borrowed_scalar)[function]
+        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan"):
+            c_borrowed, swift_borrowed = {
+                "borrowedTokenScan": borrowed,
+                "borrowedScalarScan": borrowed_scalar,
+                "borrowedScalarEventScan": borrowed_events,
+            }[op["abi"]][function]
             c_legacy_exports.extend(c_borrowed)
             swift.extend(swift_borrowed)
             continue

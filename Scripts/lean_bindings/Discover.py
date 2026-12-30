@@ -87,7 +87,7 @@ def discover(runtime_dir: Path):
             fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=2)
             abi = fields[0]
             fn = fields[1] if len(fields) > 1 else ""
-            if abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan") or len(fields) > 2:
+            if abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             if not fn:
                 if namespace not in lines:
