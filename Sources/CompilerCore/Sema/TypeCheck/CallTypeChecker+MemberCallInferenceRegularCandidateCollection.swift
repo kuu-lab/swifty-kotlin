@@ -692,6 +692,17 @@ extension CallTypeChecker {
                     ) else {
                         return false
                     }
+                    if memberName == "toString" {
+                        // This compatibility lane is only for bundled member
+                        // authority represented as an extension (e.g. Duration).
+                        // Ordinary user/project extensions must pass lexical
+                        // scope lookup after genuine member applicability.
+                        let hasBundledSource = symbol.declSite.map {
+                            driver.sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+                        } == true
+                        return !request.sema.symbols.isSyntheticStubSymbol(candidate)
+                            && (hasBundledSource || request.sema.symbols.isImportedStdlibSymbol(candidate))
+                    }
                     if memberName != "replace" {
                         return true
                     }
