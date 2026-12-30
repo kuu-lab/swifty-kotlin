@@ -382,8 +382,6 @@ extension CallTypeChecker {
         argTypes: [TypeID],
         isClassNameReceiver: Bool,
         classNameReceiverNominalSymbol: SymbolID?,
-        isFlowReceiver: Bool,
-        flowElementType: TypeID,
         invisibleCandidates: [SemanticSymbol],
         isSuperCall: Bool,
         locals: inout LocalBindings
@@ -452,7 +450,6 @@ extension CallTypeChecker {
             return boundType
         }
 
-        let knownNames = request.knownNames
         if let result = tryInferCallableMemberPropertyInvocation(
             request, memberLookupType: memberLookupType, argTypes: argTypes,
             isClassNameReceiver: isClassNameReceiver, locals: &locals
