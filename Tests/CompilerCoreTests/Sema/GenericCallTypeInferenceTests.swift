@@ -13,7 +13,7 @@ import TestStdlibCache
 struct ClassTypeParameterConstructorInferenceTests {
     @Test
     func classTypeVariableArgumentToAnyParameterUsesExpectedType() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> {
                 return P(key)
@@ -42,7 +42,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func multiParameterConstructorBindsAllClassParametersFromExpected() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class PersistentOrderedMap<K, V>(
             val firstKey: Any?,
             val lastKey: Any?,
@@ -59,7 +59,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func boundedClassTypeVariableArgumentToAnyParameterUsesExpectedType() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class Q<T : Any>(val a: Any?) {
             fun f(key: T): Q<T> {
                 return Q(key)
@@ -75,7 +75,7 @@ struct ClassTypeParameterConstructorInferenceTests {
         // KUU-4577: the expression-body form must propagate the declared
         // return type `P<T>` as the expected type of `P(key)`, exactly like
         // the block-body `return P(key)` form.
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> = P(key)
         }
@@ -102,7 +102,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func covariantConstructorParameterStillInfersFromExpected() throws {
-        let ctx = try makeTestContext("""
+        let ctx = try makeArtifactTestContext("""
         class CBox<out T>(val a: Any?) {
             fun f(key: @UnsafeVariance T): CBox<T> = CBox(key)
         }
@@ -113,7 +113,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func declaredLocalTypeExpectationBindsConstructorParameters() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class DBox<T>(val a: Any?) {
             fun f(key: T): DBox<T> {
                 val d: DBox<T> = DBox(key)
@@ -129,7 +129,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     @Test func unrelatedExpectedTypeLeavesConstructorParameterUnbound() throws {
         // Kotlin cannot infer T when the expected type does not mention the
         // constructor's class, so the call must still be rejected.
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         interface Holder
         class P<T>(val a: Any?) : Holder
         fun make(): Holder = P(1)
@@ -140,7 +140,7 @@ struct ClassTypeParameterConstructorInferenceTests {
     }
 
     @Test func explicitConstructorTypeArgumentStillWins() throws {
-        let ctx = try makeTestContext("""
+        let ctx = makeContextFromSource("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> = P<T>(key)
         }
@@ -150,9 +150,9 @@ struct ClassTypeParameterConstructorInferenceTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    /// Keep focused inference tests cheap; end-to-end diff cases own source
-    /// injection as well.
-    private func makeTestContext(_ source: String) throws -> CompilationContext {
+    /// The covariant case depends on the real imported UnsafeVariance annotation.
+    /// The other focused cases only use declarations in their own user source.
+    private func makeArtifactTestContext(_ source: String) throws -> CompilationContext {
         TestStdlibCache.shared.prepare()
         let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be available")
         let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
