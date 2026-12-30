@@ -171,4 +171,56 @@ struct RuntimeUnitBoxingTests {
         #expect(runtimeIsUnitBox(first))
     }
 }
+
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimePrimitiveTypeCheckIdentityTests {
+    @Test
+    func primitiveChecksRetainRawCompatibilityAndExactBoxIdentity() {
+        let rows: [(Int64, () -> Int, () -> Int)] = [
+            (RuntimeTypeTokenEncoding.byteBase, { kk_box_byte(-7) }, { registerRuntimeObject(RuntimeIntBox(-7, primitiveTypeBase: RuntimeTypeTokenEncoding.byteBase)) }),
+            (RuntimeTypeTokenEncoding.shortBase, { kk_box_short(-7) }, { registerRuntimeObject(RuntimeIntBox(-7, primitiveTypeBase: RuntimeTypeTokenEncoding.shortBase)) }),
+            (RuntimeTypeTokenEncoding.intBase, { kk_box_int(-7) }, { registerRuntimeObject(RuntimeIntBox(-7)) }),
+            (RuntimeTypeTokenEncoding.uintBase, { kk_box_uint(7) }, { registerRuntimeObject(RuntimeIntBox(7, anyFallbackTag: 9)) }),
+            (RuntimeTypeTokenEncoding.ubyteBase, { kk_box_ubyte(7) }, { registerRuntimeObject(RuntimeIntBox(7, anyFallbackTag: 10)) }),
+            (RuntimeTypeTokenEncoding.ushortBase, { kk_box_ushort(7) }, { registerRuntimeObject(RuntimeIntBox(7, anyFallbackTag: 11)) }),
+            (RuntimeTypeTokenEncoding.longBase, { kk_box_long_nonnull(Int.min) }, { registerRuntimeObject(RuntimeLongBox(Int.min)) }),
+            (RuntimeTypeTokenEncoding.ulongBase, { kk_box_ulong_nonnull(-1) }, { registerRuntimeObject(RuntimeULongBox(-1)) }),
+            (RuntimeTypeTokenEncoding.floatBase, { kk_box_float(0) }, { registerRuntimeObject(RuntimeFloatBox(0)) }),
+            (RuntimeTypeTokenEncoding.doubleBase, { kk_box_double_nonnull(Int.min) }, { registerRuntimeObject(RuntimeDoubleBox(-0.0)) }),
+            (RuntimeTypeTokenEncoding.charBase, { kk_box_char(65) }, { registerRuntimeObject(RuntimeCharBox(65)) }),
+            (RuntimeTypeTokenEncoding.booleanBase, { kk_box_bool(1) }, { registerRuntimeObject(RuntimeBoolBox(true)) }),
+        ]
+        let targets = rows.map { $0.0 }
+        let null = runtimeNullSentinelInt
+        let unrelated = registerRuntimeObject(RuntimeStringBox("unrelated"))
+        let enumBox = kk_enum_box_ordinal(1, 0, Int(runtimeStableNominalTypeID(fqName: "test.PrimitiveIdentityEntry")))
+        for (base, tagged, untagged) in rows {
+            for box in [tagged(), untagged()] {
+                #expect(runtimeIsRegisteredObjectPointer(UInt(bitPattern: box)))
+                for target in targets {
+                    let expected = base == target ? 1 : 0
+                    #expect(kk_op_is(box, Int(target)) == expected)
+                    #expect(kk_op_is(box, Int(target | RuntimeTypeTokenEncoding.nullableBit)) == expected)
+                }
+            }
+            // Tag a fresh non-cached box; its primitive carrier no longer
+            // determines its Kotlin identity.
+            let nominal = runtimeStableNominalTypeID(fqName: "test.PrimitiveIdentityWrapped\(base)")
+            let valueClass = kk_tag_value_class_box(untagged(), Int(nominal))
+            #expect(runtimeObjectTypeID(rawValue: valueClass) == nominal)
+            #expect(kk_op_is(valueClass, runtimeNominalTypeToken(nominal)) == 1)
+            for target in targets {
+                for box in [valueClass, unrelated, enumBox] {
+                    #expect(kk_op_is(box, Int(target)) == 0)
+                }
+            }
+            for raw in [0, 1, -7, 7] {
+                let expected = base == RuntimeTypeTokenEncoding.booleanBase && raw != 0 && raw != 1 ? 0 : 1
+                #expect(kk_op_is(raw, Int(base)) == expected)
+            }
+            #expect(kk_op_is(null, Int(base)) == 0)
+            #expect(kk_op_is(null, Int(base | RuntimeTypeTokenEncoding.nullableBit)) == 1)
+        }
+    }
+}
 #endif

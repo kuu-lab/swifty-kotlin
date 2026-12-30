@@ -35,6 +35,8 @@ sources. Use `--apply` only from a clean worktree after reviewing the plan, then
 review the affected imports and Lean bridge changes, and run targeted Lake
 builds and Lean source-layout checks. The tool reorganizes source modules; it
 is not a build prerequisite or a CI self-test.
+Lean warning-as-error policy comes from `Sources/LeanParser/lakefile.toml`.
+For ad hoc direct Lean checks instead of Lake builds, pass `-DwarningAsError=true`.
 
 ## Lean regression checks
 
@@ -73,6 +75,22 @@ ABI contract assertions and RuntimeTests are not targets of the check.
 ## swift_test.sh
 
 `Scripts/swift_test.sh` wraps `swift test` with parallel execution enabled by default.
+
+For local iteration on a single suite, opt in to focused source selection:
+
+```bash
+bash Scripts/swift_test.sh --focused --filter '^CompilerBackendTests\.WasmLEB128Tests/'
+bash Scripts/swift_test.sh --focused --filter '^CompilerBackendTests\.CInteropSizeOfSourceOwnershipTests/(sizeOfUsesOrdinaryReifiedDeclaration|sizeOfRejectsNonCVariable)'
+```
+
+Place `--focused` first and run from the repository root. It builds only the
+selected test sources and their conservative helper closure, with the normal
+production targets. Use an exact literal module and suite followed by `/`, with
+optional simple method-name prefixes. Ambiguous sources or unsupported filters
+fail rather than omitting tests. Do not combine it with `--skip-build`, listing,
+explicit test products, other package paths or PR CI source selection. Switching
+back to the full test bundle may recompile test sources; normal and PR CI
+invocations are unchanged.
 
 - Tune XCTest and Swift Testing workers (including Golden): `SWIFT_TEST_WORKERS=4 bash Scripts/swift_test.sh`
 - Tune build jobs: `SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
@@ -182,6 +200,13 @@ reuse the existing build products:
 ```bash
 bash Scripts/swift_test.sh --skip-build
 ```
+
+Normal test builds verify any existing Lean parser resource against the
+current source fingerprint before invoking SwiftPM. If a branch switch
+leaves a stale parser, run `bash Scripts/build_lean.sh` first. This check
+does not require a Lean build for resource-less Runtime-only testing.
+With `--skip-build`, use products built after verifying the Lean resources;
+CI performs that preflight before building the shared test products.
 
 ### macOS toolchain requirement (XCTest)
 

@@ -170,11 +170,27 @@ extension WasmRuntimeHelpers {
     /// slots at 0... (slot 0 = iface map, slot 1 = vtable, fields at 2+).
     static func emitObjectNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         code.localGet(1)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_throwable_name", 1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_class_prefix", 1)
         code.localTee(3)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
         code.elseBranch()
+        code.localGet(3)
+        code.i64Const(mapBackingClassPrefix)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitCheckedAllocationWordBytes(&code)
+        code.i64Const(mapBackingPrefixBytes)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.i64Const(mapBackingPrefixBytes)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(2)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: L.typeIDOffset, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: L.metaOffset, valueLocal: 0)
+        code.localGet(2)
+        code.op(WasmOpcode.return)
+        code.end()
         code.localGet(0)
         code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_throwable_new", 2)
@@ -898,6 +914,12 @@ extension WasmRuntimeHelpers {
         // Opaque floating range storage has fixed Kotlin interface edges.
         // The low-level probes, not fabricated itables, handle member calls.
         for (tags, interfaces) in [
+            ([L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+             ["kotlin.collections.List", "kotlin.collections.Collection", "kotlin.collections.Iterable"]),
+            ([L.arrayListTypeID],
+             ["kotlin.collections.ArrayList", "kotlin.collections.MutableList",
+              "kotlin.collections.MutableCollection", "kotlin.collections.MutableIterable",
+              "kotlin.collections.RandomAccess"]),
             ([L.closedDoubleRangeTypeID, L.closedFloatRangeTypeID],
              ["kotlin.ranges.ClosedFloatingPointRange", "kotlin.ranges.ClosedRange"]),
             ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],

@@ -5,7 +5,6 @@ import ParserProofs.ComposePlans
 import ParserProofs.Runtime.CompilerPluginsCoreRuntime
 import ParserProofs.Runtime.DescriptionTransport
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

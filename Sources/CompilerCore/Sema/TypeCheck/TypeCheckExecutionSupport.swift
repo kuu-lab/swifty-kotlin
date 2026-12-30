@@ -339,6 +339,7 @@ final class SemaBodyWorker: @unchecked Sendable {
         sema.implicitSignedToUnsignedIntegerConversionEnabled =
             parent.sema.implicitSignedToUnsignedIntegerConversionEnabled
         sema.enumIntrinsicAliasNamesByFile = parent.sema.enumIntrinsicAliasNamesByFile
+        sema.linkedPropertyCompatibilityReplacements = parent.sema.linkedPropertyCompatibilityReplacements
         let cache = parent.semaCacheContext == nil ? nil : SemaCacheContext()
         let resolver = OverloadResolver()
         resolver.cacheContext = cache

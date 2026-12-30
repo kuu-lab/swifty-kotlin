@@ -125,6 +125,7 @@ extension CallTypeChecker {
             safeCall: request.safeCall,
             receiverID: request.receiverID,
             args: request.args,
+            explicitTypeArgs: request.explicitTypeArgs,
             ctx: request.ctx,
             expectedType: request.expectedType,
             locals: &locals

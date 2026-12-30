@@ -12,13 +12,13 @@ struct CodegenBackendCollectionWindowedEdgeCasesTests {
         fun main() {
             val array = arrayOf(1, 2, 3)
             try {
-                array.chunked(0)
+                array.asList().chunked(0)
                 println("array-zero:missing")
             } catch (e: IllegalArgumentException) {
                 println("array-zero:ok")
             }
             try {
-                array.chunked(-2)
+                array.asList().chunked(-2)
                 println("array-negative:missing")
             } catch (e: IllegalArgumentException) {
                 println("array-negative:ok")

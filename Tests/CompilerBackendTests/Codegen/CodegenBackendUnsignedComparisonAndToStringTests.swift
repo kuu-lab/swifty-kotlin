@@ -54,7 +54,6 @@ struct CodegenBackendUnsignedComparisonAndToStringTests {
             NullableUnitHolder(value=kotlin.Unit)
             NullableUnitHolder(value=null)
             """ + "\n",
-            allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false
         )
     }

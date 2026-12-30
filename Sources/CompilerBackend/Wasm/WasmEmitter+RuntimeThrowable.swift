@@ -157,58 +157,7 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
     }
 
-    static func emitThrowableClassNameBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        let classes = throwableClasses(ctx: ctx)
-        func search(_ range: Range<Int>) {
-            guard range.count > 4 else {
-                for entry in classes[range] {
-                    code.localGet(0)
-                    code.i64Const(entry.classID)
-                    code.op(WasmOpcode.i64Eq)
-                    code.openIf()
-                    emitLiteralString(&code, ctx: ctx, entry.name)
-                    code.op(WasmOpcode.return)
-                    code.end()
-                }
-                return
-            }
-            let middle = range.lowerBound + range.count / 2
-            code.localGet(0)
-            code.i64Const(classes[middle].classID)
-            code.op(WasmOpcode.i64LtS)
-            code.openIf()
-            search(range.lowerBound ..< middle)
-            code.end()
-            search(middle ..< range.upperBound)
-        }
-        search(classes.indices)
-        code.i64Const(0)
-    }
-
-    private static func throwableClasses(ctx: WasmModuleContext) -> [(classID: Int64, name: String)] {
-        guard let symbols = ctx.symbols,
-              let throwable = symbols.lookup(fqName: ["kotlin", "Throwable"].map(ctx.interner.intern))
-        else { return [] }
-        var derives: [SymbolID: Bool] = [throwable: true]
-        func isThrowable(_ symbol: SymbolID) -> Bool {
-            if let known = derives[symbol] { return known }
-            derives[symbol] = false
-            let result = symbols.directSupertypes(for: symbol).contains(where: isThrowable)
-            derives[symbol] = result
-            return result
-        }
-        var names: [Int64: String] = [:]
-        for symbol in symbols.allSymbols()
-        where (symbol.kind == .class || symbol.kind == .object) && isThrowable(symbol.id) {
-            let components = symbol.fqName.map(ctx.interner.resolve)
-            names[stableNominalTypeID(components.joined(separator: "."))] = runtimeJVMExceptionFQName(
-                from: jvmBinaryName(of: symbol.id, components: components, symbols: symbols)
-            )
-        }
-        return names.sorted { $0.key < $1.key }.map { (classID: $0.key, name: $0.value) }
-    }
-
-    private static func jvmBinaryName(of symbol: SymbolID, components: [String], symbols: SymbolTable) -> String {
+    static func jvmBinaryName(of symbol: SymbolID, components: [String], symbols: SymbolTable) -> String {
         var classDepth = 1
         var parent = symbols.parentSymbol(for: symbol)
         while let current = parent,

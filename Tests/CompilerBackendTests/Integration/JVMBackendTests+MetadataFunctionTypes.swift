@@ -46,6 +46,42 @@ extension JVMBackendTests {
         return try JVMClassFile.emit(declaration, program: program, classIndex: .init(program))
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func importedFacadeMetadataUsesPhysicalNameAndDescriptor(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let provider = """
+                package dependency
+                @JvmName("wire") fun number(value: Int): String = "int:" + value
+                @JvmName("wire") fun text(value: String): String = "text:" + value
+                suspend fun wire(value: Boolean): String = value.toString()
+                fun ordinary(): String = "plain"
+                private fun hidden(): String = "hidden"
+                """
+            try provider.write(to: root.appendingPathComponent("Facade.kt"), atomically: true, encoding: .utf8)
+            let jar = root.appendingPathComponent("facade.jar")
+            _ = try jvmTool("kotlinc", ["Facade.kt", "-d", jar.path], root: root)
+            let index = try JVMClasspathIndex.load([jar.path], archiveJobs: 1)
+            let info = try #require(index.classes["dependency/FacadeKt"])
+            let wire = info.methods.filter { $0.name == "wire" }
+            #expect(wire.count == 3)
+            #expect(wire.first { $0.descriptor == "(I)Ljava/lang/String;" }?.kotlinFunction?.name == "number")
+            #expect(wire.first { $0.descriptor == "(Ljava/lang/String;)Ljava/lang/String;" }?.kotlinFunction?.name == "text")
+            let suspend = try #require(wire.first { $0.descriptor == "(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;" })
+            #expect(suspend.kotlinFunction?.name == "wire" && suspend.kotlinFunction?.isSuspend == true)
+            #expect(suspend.kotlinSuspendFunction != nil)
+            #expect(info.methods.first { $0.name == "ordinary" }?.kotlinFunction?.name == "ordinary")
+            #expect(!info.methods.contains { $0.name == "hidden" })
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", """
+                import dependency.number
+                import dependency.text
+                import dependency.ordinary
+                fun main() { println(number(2)); println(text("x")); println(ordinary()) }
+                """)], mode: mode,
+                classpath: [jar.path] + (try m11Runtime()).components(separatedBy: ":"),
+                expected: "int:2\ntext:x\nplain\n", expectEmptyStderr: true)
+        }
+    }
+
     @Test
     func emittedMetadataFunctionTypeLayout() throws {
         let bytes = try metadataFunctionTypeClassfile()

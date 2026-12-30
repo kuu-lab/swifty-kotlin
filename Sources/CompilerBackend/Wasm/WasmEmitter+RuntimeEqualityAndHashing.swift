@@ -472,6 +472,15 @@ extension WasmRuntimeHelpers {
         // missing key and a present-null value are distinguished via
         // `__kk_map_contains_key` exactly like the JVM's get+containsKey pair.
         do {
+            for (operand, typeLocal) in [(0, paL), (1, pbL)] {
+                emitForHashMapClassObject(&code, ctx: ctx, local: operand) { code in
+                    code.localGet(operand)
+                    emitHelperCall(&code, ctx: ctx, "__kk_hash_map_storage", 1)
+                    code.localSet(operand)
+                    emitLoadAt(&code, baseLocal: operand, byteOffset: L.typeIDOffset)
+                    code.localSet(typeLocal)
+                }
+            }
             for side in [paL, pbL] {
                 emitNominalMembership(&code, local: side, names: mapNominalNames)
             }

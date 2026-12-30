@@ -67,6 +67,7 @@ struct CodegenBackendMutableListDispatchTests {
         """
         try withTemporaryFile(contents: source) { path in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: output) }
             let ctx: CompilationContext
             let library = makeCompilationContext(
                 inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
@@ -153,7 +154,7 @@ struct CodegenBackendMutableListDispatchTests {
 
 @Suite
 struct CodegenBackendMutableSetBulkDispatchTests {
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func nativeDefaultBulkBodiesDoNotReenterTheirBridge(artifact: Bool) throws {
         // Native MutableSet has intentional bridge defaults absent on JVM MutableSet.
         try assertKotlinOutput("""

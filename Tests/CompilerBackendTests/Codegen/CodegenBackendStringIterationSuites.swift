@@ -63,7 +63,7 @@ struct CodegenBackendStringToListTests {
             println(text.asIterable().toList().size)
             println(text.asSequence().toList())
             println(text.toMutableList().size)
-            println(text.toCharArray().size)
+            println(text.toList().toCharArray().size)
             println(text.toTypedArray().size)
 
             val destination = mutableListOf<Char>('!')

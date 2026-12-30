@@ -48,7 +48,7 @@ struct CoroutineJobSourceOwnershipTests {
             phase.registerCoroutineContextHierarchy(context: &context)
             let job = try #require(context.jobSymbol)
             let jobType = try #require(context.jobType)
-            let rows: [(name: String, gateArity: Int, params: [TypeID], result: TypeID)] = [
+            let allRows: [(name: String, gateArity: Int, params: [TypeID], result: TypeID)] = [
                 ("start", 0, [], types.booleanType),
                 ("cancel", 0, [], types.unitType),
                 ("cancel", 1, [types.nullableAnyType], types.unitType),
@@ -57,6 +57,7 @@ struct CoroutineJobSourceOwnershipTests {
                 ("complete", 1, [types.anyType], types.booleanType),
                 ("completeExceptionally", 1, [types.nullableAnyType], types.booleanType),
             ]
+            let rows = allRows.filter { !hasSourceNominal || $0.name != "awaitCompletion" }
             var previousIDs: [SymbolID] = []
             for _ in 0 ..< 2 {
                 phase.registerCoroutineJobChannelStubs(context: &context)
@@ -64,7 +65,7 @@ struct CoroutineJobSourceOwnershipTests {
                 for name in ["start", "cancel", "join", "awaitCompletion", "complete", "completeExceptionally"] {
                     let nameID = interner.intern(name)
                     let expected = rows.filter {
-                        $0.name == name && !(hasSourceNominal && name == "complete") && !keys.contains(BundledMemberKey(
+                        $0.name == name && !(hasSourceNominal && (name == "complete" || name == "completeExceptionally")) && !keys.contains(BundledMemberKey(
                             ownerFQName: ownerPath, name: nameID, arity: $0.gateArity
                         ))
                     }
@@ -191,4 +192,116 @@ struct CoroutineJobSourceOwnershipTests {
         #expect(jobKind == .interface)
     }
 
+}
+
+@Suite
+struct JobAwaitCompletionOwnershipTests {
+    @Test
+    func legacyBareAwaitCompletionRetainsExistingRuntimeBridge() throws {
+        let ctx = makeContextFromSource("""
+        import kotlinx.coroutines.Job
+        suspend fun legacyAwait(job: Job) { job.awaitCompletion() }
+        """, includeStdlib: false)
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let path = ["kotlinx", "coroutines", "Job", "awaitCompletion"].map(ctx.interner.intern)
+        let rows = sema.symbols.lookupAll(fqName: path)
+        try #require(rows.count == 1)
+        let member = try #require(rows.first)
+        #expect(sema.symbols.isSyntheticStubSymbol(member))
+        #expect(sema.symbols.externalLinkName(for: member) == "kk_job_await_completion")
+        let kir = try #require(ctx.kir)
+        let calls = kir.arena.declarations.flatMap { declaration -> [KIRInstruction] in
+            guard case let .function(function) = declaration else { return [] }
+            return function.body
+        }.filter {
+            guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+            return ctx.interner.resolve(callee) == "kk_job_await_completion"
+        }
+        #expect(calls.count == 1)
+    }
+
+    @Test
+    func authoredAwaitCompletionIsHiddenWithoutMovingExistingSlots() throws {
+        let ctx = makeContextFromSource("""
+        import kotlinx.coroutines.*
+        suspend fun bad(job: Job) = job.awaitCompletion()
+        suspend fun badSafe(job: Job?) = job?.awaitCompletion()
+        suspend fun Job.badImplicit() = awaitCompletion()
+        suspend fun badSupport(job: JobSupport) = job.awaitCompletion()
+        suspend fun good(job: Job) = job.join()
+        suspend fun goodSupport(job: JobSupport) = job.join()
+        class Local { fun awaitCompletion(): Int = 42 }
+        fun ordinary(local: Local): Int = local.awaitCompletion()
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try runSema(ctx)
+        let errors = ctx.errorDiagnostics
+        let input = try #require(ctx.options.inputs.first)
+        let userErrors = errors.filter {
+            $0.primaryRange.map { ctx.sourceManager.path(of: $0.start.file) } == input
+        }
+        let errorLines = Set(userErrors.compactMap {
+            $0.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+        })
+        #expect(errorLines == [2, 3, 4, 5], "\(errors)")
+        #expect(errors.count == userErrors.count, "\(errors)")
+        let sema = try #require(ctx.sema)
+        let root = ["kotlinx", "coroutines"].map(ctx.interner.intern)
+        var expectedNames: Set<String> = []
+        for (ownerName, slots, awaitSlot, joinSlot) in [("Job", 13, 8, 7), ("JobSupport", 19, 9, 8)] {
+            let path = root + [ctx.interner.intern(ownerName)]
+            let owner = try #require(sema.symbols.lookupNominal(fqName: path))
+            let members = sema.symbols.lookupAll(fqName: path + [ctx.interner.intern("awaitCompletion")])
+            try #require(members.count == 1)
+            let member = try #require(members.first)
+            let join = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("join")]))
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(isHiddenByDeprecationOrVersionAnnotation(member, symbols: sema.symbols))
+            #expect(!isHiddenByDeprecationOrVersionAnnotation(join, symbols: sema.symbols))
+            #expect(sema.symbols.externalLinkName(for: member) == "kk_job_await_completion")
+            #expect(sema.symbols.externalLinkName(for: join) == "kk_job_join")
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.isSuspend && signature.parameterTypes.isEmpty && signature.returnType == sema.types.unitType)
+            let layout = try #require(sema.symbols.nominalLayout(for: owner))
+            // Slots from the previously published Native Job metadata.
+            #expect(layout.vtableSize == slots)
+            #expect(layout.vtableSlots[member] == awaitSlot)
+            #expect(layout.vtableSlots[join] == joinSlot)
+            expectedNames.insert("kotlinx.coroutines." + ownerName)
+        }
+        let ast = try #require(ctx.ast)
+        let calls = allExprIDs(in: ast, path: input, ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ["join", "awaitCompletion"].contains(ctx.interner.resolve(name))
+        }
+        let selected = calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        #expect(selected.filter { sema.symbols.externalLinkName(for: $0) == "kk_job_join" }.count == 2)
+        #expect(selected.contains { sema.symbols.symbol($0)?.fqName.map(ctx.interner.resolve) == ["Local", "awaitCompletion"] })
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: ctx.options.moduleName,
+            interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false,
+            includeSyntheticNominalAnchors: true, includePrecomputedStdlibSynthesis: true
+        ).filter { record in
+            expectedNames.contains(record.fqName)
+                || expectedNames.contains { record.fqName == $0 + ".awaitCompletion" }
+        }
+        let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
+        for owner in expectedNames {
+            let nominal = try #require(decoded.first { $0.fqName == owner })
+            let slot = owner.hasSuffix("JobSupport") ? 9 : 8
+            #expect(nominal.vtableSlots?.contains(owner + ".awaitCompletion#0#1#") == true)
+            #expect(nominal.vtableSlots?.split(separator: "|").contains {
+                $0.contains(owner + ".awaitCompletion#0#1#") && $0.hasSuffix("@\(slot)")
+            } == true)
+            let rows = decoded.filter { $0.fqName == owner + ".awaitCompletion" }
+            try #require(rows.count == 1)
+            let hidden = try #require(rows.first)
+            #expect(hidden.externalLinkName == "kk_job_await_completion")
+            #expect(hidden.annotations.contains {
+                $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains { $0.contains("HIDDEN") }
+            })
+        }
+    }
 }

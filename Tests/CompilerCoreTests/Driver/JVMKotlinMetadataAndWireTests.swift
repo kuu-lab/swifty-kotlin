@@ -322,6 +322,9 @@ struct JVMMetadataStringsTests {
         let decoded = try JVMKotlinClassMetadata.read(annotation(records, strings, classMessage))
         let metadata = try #require(decoded)
         #expect(metadata.functions.map(\.name) == expected)
+        #expect(metadata.functionIndicesByJVMName["kotlin/Nothing"] == [1, 2])
+        #expect(metadata.functionIndicesByJVMName["雪.😀"] == [0])
+        #expect(metadata.functionIndicesByJVMName["missing"] == nil)
         for function in metadata.functions {
             guard case .named(let name, _, false) = function.result else {
                 Issue.record("expected an indexed result type")

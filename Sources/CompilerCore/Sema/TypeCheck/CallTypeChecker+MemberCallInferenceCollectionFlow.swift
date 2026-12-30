@@ -322,7 +322,8 @@ extension CallTypeChecker {
         }
         if isCollectionHOF, hasApplicableScopedCollectionExtension(
             callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
-            safeCall: request.safeCall, ctx: request.ctx, locals: locals
+            safeCall: request.safeCall, ctx: request.ctx, locals: locals,
+            resolvedExplicitTypeArgs: request.explicitTypeArgs
         ) {
             return nil
         }

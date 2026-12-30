@@ -14,7 +14,7 @@ struct PrimaryConstructorTests {
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "PrimaryConstructor", inputs: [input], outputPath: output, emit: .executable,
             target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: false
         )))
         let execution = try CommandRunner.run(executable: output, arguments: [])
         #expect(execution.exitCode == 0, "\(execution.stderr)")
