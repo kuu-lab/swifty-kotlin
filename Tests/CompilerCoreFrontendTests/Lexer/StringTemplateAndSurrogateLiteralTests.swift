@@ -366,19 +366,9 @@ struct TemplateScanLeanTests {
     private let file = FileID(rawValue: 15)
     private let interner = StringInterner()
 
-    private func lex(_ source: String) -> (tokens: [Token], diagnostics: DiagnosticEngine) {
-        let diagnostics = DiagnosticEngine()
-        let tokens = KotlinLexer(file: file, source: Data(source.utf8), interner: interner, diagnostics: diagnostics).lexAll()
-        return (tokens, diagnostics)
-    }
-
-    private func range(_ start: Int, _ end: Int) -> SourceRange {
-        SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
-    }
-
     @Test
     func simpleTemplateExpression() throws {
-        let (tokens, diagnostics) = lex("\"a${x}b\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"a${x}b\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(tokens.contains { $0.kind == .templateExprStart })
         #expect(tokens.contains { $0.kind == .templateExprEnd })
@@ -387,12 +377,12 @@ struct TemplateScanLeanTests {
             Issue.record("missing templateExprEnd")
             return
         }
-        #expect(exprEnd.range == range(5, 6))
+        #expect(exprEnd.range == lexerFixtureRange(file, 5, 6))
     }
 
     @Test
     func braceInsideInnerStringDoesNotCloseTemplate() throws {
-        let (tokens, diagnostics) = lex("\"${ \"}\" }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ \"}\" }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         // The `}` inside the inner string is a string segment, not a brace token.
         #expect(tokens.contains { $0.kind == .stringSegment(interner.intern("}")) })
@@ -401,12 +391,12 @@ struct TemplateScanLeanTests {
             Issue.record("missing templateExprEnd")
             return
         }
-        #expect(exprEnd.range == range(8, 9))
+        #expect(exprEnd.range == lexerFixtureRange(file, 8, 9))
     }
 
     @Test
     func braceInsideCommentDoesNotCloseTemplate() throws {
-        let (tokens, diagnostics) = lex("\"${ /* } */ x }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ /* } */ x }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
         #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
@@ -414,12 +404,12 @@ struct TemplateScanLeanTests {
             Issue.record("missing templateExprEnd")
             return
         }
-        #expect(exprEnd.range == range(14, 15))
+        #expect(exprEnd.range == lexerFixtureRange(file, 14, 15))
     }
 
     @Test
     func braceInsideLineCommentDoesNotCloseTemplate() throws {
-        let (tokens, diagnostics) = lex("\"${ // }\n x }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ // }\n x }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
         #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
@@ -427,7 +417,7 @@ struct TemplateScanLeanTests {
 
     @Test
     func braceInsideBacktickedIdentifierDoesNotCloseTemplate() throws {
-        let (tokens, diagnostics) = lex("\"${ `}` }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ `}` }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
         #expect(tokens.contains { $0.kind == .backtickedIdentifier(interner.intern("}")) })
@@ -435,14 +425,14 @@ struct TemplateScanLeanTests {
 
     @Test
     func braceInsideCharLiteralDoesNotCloseTemplate() throws {
-        let (tokens, diagnostics) = lex("\"${ '}' }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ '}' }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
     }
 
     @Test
     func nestedTemplateExpressionScans() throws {
-        let (tokens, diagnostics) = lex("\"${ \"${x}\" }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ \"${x}\" }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(tokens.filter { $0.kind == .templateExprStart }.count == 2)
         #expect(tokens.filter { $0.kind == .templateExprEnd }.count == 2)
@@ -451,7 +441,7 @@ struct TemplateScanLeanTests {
 
     @Test
     func nestedBracesProduceBraceTokens() throws {
-        let (tokens, diagnostics) = lex("\"${ { } }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ { } }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(tokens.contains { $0.kind == .symbol(.lBrace) })
         #expect(tokens.contains { $0.kind == .symbol(.rBrace) })
@@ -459,26 +449,26 @@ struct TemplateScanLeanTests {
             Issue.record("missing lBrace")
             return
         }
-        #expect(lbrace.range == range(4, 5))
+        #expect(lbrace.range == lexerFixtureRange(file, 4, 5))
     }
 
     @Test
     func unterminatedTemplateExpressionDiagnostic() throws {
-        let (tokens, diagnostics) = lex("\"${ x")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ x")
         #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LEX-0002" })
     }
 
     @Test
     func rawStringInsideTemplate() throws {
-        let (tokens, diagnostics) = lex("\"${ \"\"\"}\"\"\" }\"")
+        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ \"\"\"}\"\"\" }\"")
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
     }
 
     @Test
     func unterminatedBlockCommentStopsAtEOF() throws {
-        let (_, diagnostics) = lex("\"${ /* ")
+        let (_, diagnostics) = lexInFixture(file, interner, "\"${ /* ")
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LEX-0002" })
     }
 }
