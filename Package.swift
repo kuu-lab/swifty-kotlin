@@ -32,7 +32,6 @@ let allTestTargets: [Target] = [
     .testTarget(
         name: "CompilerCoreTests",
         dependencies: ["CompilerCore", "CompilerJVMABI", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
-        path: "Tests/CompilerCoreTests",
         exclude: [
             "GoldenCases",
             "Klib/Fixtures",
@@ -42,44 +41,37 @@ let allTestTargets: [Target] = [
     ),
     .testTarget(
         name: "CompilerCoreFrontendTests",
-        dependencies: ["CompilerCore", "CompilerTestSupport", "RuntimeABI"],
-        path: "Tests/CompilerCoreFrontendTests"
+        dependencies: ["CompilerCore", "CompilerTestSupport", "RuntimeABI"]
     ),
     .testTarget(
         name: "CompilerCoreSemaTests",
         dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"],
-        path: "Tests/CompilerCoreSemaTests",
         exclude: [
             "Fixtures",
         ]
     ),
     .testTarget(
         name: "CompilerCoreKIRLoweringTests",
-        dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"],
-        path: "Tests/CompilerCoreKIRLoweringTests"
+        dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"]
     ),
     .testTarget(
         name: "CompilerBackendTests",
         dependencies: ["CompilerBackend", "CompilerCore", "CompilerTestSupport", "TestStdlibCache"],
-        path: "Tests/CompilerBackendTests",
         exclude: [
             "Fixtures",
         ]
     ),
     .testTarget(
         name: "RuntimeTests",
-        dependencies: ["Runtime", "RuntimeABI"],
-        path: "Tests/RuntimeTests"
+        dependencies: ["Runtime", "RuntimeABI"]
     ),
     .testTarget(
         name: "KSwiftKCLITests",
-        dependencies: ["KSwiftKCLI", "CompilerCore", "CompilerBackend"],
-        path: "Tests/KSwiftKCLITests"
+        dependencies: ["KSwiftKCLI", "CompilerCore", "CompilerBackend"]
     ),
     .testTarget(
         name: "LSPServerTests",
-        dependencies: ["LSPServer", "CompilerCore"],
-        path: "Tests/LSPServerTests"
+        dependencies: ["LSPServer", "CompilerCore"]
     ),
 ]
 
@@ -187,25 +179,11 @@ let package = Package(
         ),
         .target(
             name: "CompilerTestSupport",
-            dependencies: ["CompilerCore", "RuntimeABI"],
-            path: "Sources/CompilerTestSupport"
+            dependencies: ["CompilerCore", "RuntimeABI"]
         ),
         .target(
             name: "GoldenHarnessSupport",
-            dependencies: ["CompilerCore"],
-            path: "Sources/GoldenHarnessSupport",
-            sources: [
-                "GoldenHarnessAPI.swift",
-                "GoldenHarnessCaseDiscovery.swift",
-                "GoldenHarnessCaseSpec.swift",
-                "GoldenHarnessDump.swift",
-                "GoldenHarnessExecutionSupport.swift",
-                "GoldenHarnessExprFormat.swift",
-                "GoldenHarnessSemaFormat.swift",
-                "GoldenHarnessStableRenderContext.swift",
-                "GoldenHarnessSymbolOrigin.swift",
-                "GoldenHarnessTargetSection.swift",
-            ]
+            dependencies: ["CompilerCore"]
         ),
         .executableTarget(
             name: "KSwiftKCLI",
