@@ -153,7 +153,12 @@ extension CallTypeChecker {
         {
             true
         } else { false }
-        if hasContextualLambda {
+        let hasContextualReference = if request.ctx.builderInference == nil, request.args.count == 1,
+                                         case .callableRef = request.ast.arena.expr(request.args[0].expr)
+        {
+            true
+        } else { false }
+        if hasContextualLambda || hasContextualReference {
             let receiver = request.safeCall
                 ? request.sema.types.makeNonNullable(receiverType) : receiverType
             var candidates = request.ctx.scope.lookupMergingChain(request.calleeName)
@@ -162,8 +167,10 @@ extension CallTypeChecker {
             }
             if request.ctx.filterByVisibility(candidates).visible.contains(where: { candidate in
                 guard let symbol = request.sema.symbols.symbol(candidate),
-                      let site = symbol.declSite,
-                      driver.sourceManager?.origin(of: site.start.file) == .user,
+                      (symbol.declSite.map { driver.sourceManager?.origin(of: $0.start.file) == .user } == true
+                          || (hasContextualReference && symbol.flags.contains(.importedLibrary)
+                              && !request.sema.symbols.isImportedStdlibSymbol(candidate)
+                              && !request.sema.symbols.isSyntheticStubSymbol(candidate))),
                       !request.ctx.isCandidateBlockedByDslMarker(candidate),
                       !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: request.sema.symbols),
                       let declaredReceiver = request.sema.symbols.functionSignature(for: candidate)?.receiverType,
@@ -173,7 +180,7 @@ extension CallTypeChecker {
                 else { return false }
                 return extensionCandidateMatchesCallShape(
                     candidate, request: request, argumentTypes: [request.sema.types.anyType],
-                    receiverType: receiver
+                    receiverType: receiver, referenceLocals: hasContextualReference ? locals : nil
                 )
             }) {
                 return true
