@@ -405,17 +405,6 @@ extension JVMProgramBuilder {
                 }
             }
             if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
-                let timeAndRandomDecls = file.topLevelDecls.filter { id in
-                    guard case .classDecl = ast.arena.decl(id) else { return false }
-                    return catalogNominalMatches(id, fileID: file.fileID, names: [
-                        ["kotlin", "time", "Instant"], ["kotlin", "random", "Random"],
-                    ])
-                }
-                if !timeAndRandomDecls.isEmpty {
-                    try visit(timeAndRandomDecls)
-                }
-            }
-            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
                 for id in file.topLevelDecls {
                     guard case let .classDecl(declaration) = ast.arena.decl(id),
                           catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "Result"]])
@@ -459,17 +448,6 @@ extension JVMProgramBuilder {
             }
             if !collectionAndContextDecls.isEmpty {
                 try visit(collectionAndContextDecls)
-            }
-            if context.jvmStdlibDeclarationFiles.contains(file.fileID) {
-                // Inline Grouping helpers (e.g. foldTo) call sourceIterator/keyOf
-                // on kotlin.collections.Grouping, so bind its interface members.
-                let groupingDecls = file.topLevelDecls.filter { id in
-                    guard case .interfaceDecl = ast.arena.decl(id) else { return false }
-                    return catalogNominalMatches(id, fileID: file.fileID, names: [["kotlin", "collections", "Grouping"]])
-                }
-                if !groupingDecls.isEmpty {
-                    try visit(groupingDecls)
-                }
             }
             // The inline UTF-8 overloads share kotlin.String's function name
             // but belong to an explicit Kotlin facade, not Java constructors.

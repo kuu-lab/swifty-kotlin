@@ -269,6 +269,120 @@ struct JVMNominalReachabilityTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func facadeCatalogNominalMembersUseFileBindingNotNominalNamesOrPaths(renamed: Bool) throws {
+        let fixtures = [
+            (resource: "declarations/Instant.kt", facade: "kotlin/time/InstantKt",
+             source: "package kotlin.time\nclass Instant { fun toEpochMilliseconds(): Long = 0L }",
+             nominal: ["kotlin", "time", "Instant"], member: "toEpochMilliseconds", descriptor: "()J", isInterface: false),
+            (resource: "declarations/Random.kt", facade: "kotlin/random/RandomKt",
+             source: "package kotlin.random\nabstract class Random { abstract fun nextBits(bitCount: Int): Int }\nfun Random(seed: Int): Random = null!!",
+             nominal: ["kotlin", "random", "Random"], member: "nextBits", descriptor: "(I)I", isInterface: false),
+            (resource: "declarations/Grouping.kt", facade: "kotlin/collections/CollectionsKt",
+             source: "package kotlin.collections\ninterface Grouping<T, out K> { fun keyOf(element: T): K }",
+             nominal: ["kotlin", "collections", "Grouping"], member: "keyOf", descriptor: "(Ljava/lang/Object;)Ljava/lang/Object;", isInterface: true),
+        ]
+        // Decode the actual manifest with only these three virtual paths
+        // changed, then inspect the original authored declaration inventory.
+        let manifestURL = try JVMStdlibCatalog.resourceRoot().appendingPathComponent("jvm/manifest.json")
+        var manifest = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        var rows = try #require(manifest["declarations"] as? [[String: Any]])
+        if renamed {
+            for (index, fixture) in fixtures.enumerated() {
+                let row = try #require(rows.firstIndex { $0["path"] as? String == fixture.resource })
+                rows[row]["virtualPath"] = "RenamedNominal\(index).kt"
+            }
+        }
+        manifest["declarations"] = rows
+        let entries = try JVMStdlibCatalog.decodeManifest(JSONSerialization.data(withJSONObject: manifest)).declarations
+        let selected = try fixtures.map { fixture in try #require(entries.first { $0.path == fixture.resource }) }
+        let inventoryContext = CompilationContext(
+            options: CompilerOptions(moduleName: "CatalogNominalInventory", inputs: [],
+                outputPath: "/virtual/classes", emit: .jvmClass, target: .hostDefault(), includeStdlib: false),
+            sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try JVMStdlibCatalog.injectDeclarations(into: inventoryContext, selected: selected)
+        try LexPhase().run(inventoryContext)
+        try ParsePhase().run(inventoryContext)
+        try BuildASTPhase().run(inventoryContext)
+        try #require(!inventoryContext.diagnostics.hasError, "\(inventoryContext.diagnostics.diagnostics)")
+        let inventory = try #require(inventoryContext.ast)
+        for (entry, fixture) in zip(selected, fixtures) {
+            let file = try #require(inventory.files.first {
+                inventoryContext.sourceManager.path(of: $0.fileID) == entry.virtualPath
+            })
+            let nominals = file.topLevelDecls.compactMap { id -> InternedString? in
+                switch inventory.arena.decl(id) {
+                case let .classDecl(declaration): return declaration.name
+                case let .interfaceDecl(declaration): return declaration.name
+                case let .objectDecl(declaration): return declaration.name
+                default: return nil
+                }
+            }
+            #expect(nominals.map(inventoryContext.interner.resolve) == [fixture.nominal.last!])
+            #expect(inventoryContext.jvmTextLibraryBindings[file.fileID]?.legacyTextLibraryBinding == .nominalMembers)
+        }
+
+        let sources = SourceManager()
+        var catalogFiles: [FileID] = []
+        var bindings: [JVMTextLibrarySourceBinding] = []
+        var paths: [String] = []
+        for fixture in fixtures {
+            let entry = try #require(entries.first { $0.path == fixture.resource })
+            let binding = try #require(entry.textLibraryBinding)
+            #expect(binding.legacyTextLibraryBinding == .nominalMembers)
+            #expect(binding.runtimeFacade == fixture.facade)
+            let path = entry.virtualPath
+            paths.append(path)
+            catalogFiles.append(sources.addFile(path: path, contents: Data(fixture.source.utf8), origin: .residualStdlib))
+            bindings.append(binding)
+        }
+        let lookalikePath = renamed ? "<kswiftk-jvm>/grouping.kt" : "UserGrouping.kt"
+        let lookalike = sources.addFile(path: lookalikePath, contents: Data("""
+            package lookalike
+            class Instant { fun toEpochMilliseconds(): Long = 1L }
+            class Random { fun nextBits(bitCount: Int): Int = bitCount }
+            interface Grouping<T, out K> { fun keyOf(element: T): K }
+            """.utf8), origin: .user)
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "CatalogNominalMembers", inputs: paths + [lookalikePath],
+                outputPath: "/virtual/classes", emit: .jvmClass, target: .hostDefault(), includeStdlib: false),
+            sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        for (file, binding) in zip(catalogFiles, bindings) {
+            context.jvmStdlibDeclarationFiles.insert(file)
+            context.jvmTextLibraryBindings[file] = binding
+        }
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let builder = try JVMProgramBuilder(context: context)
+        try builder.prepareTextLibrary()
+        for fixture in fixtures {
+            let member = try #require(sema.symbols.lookup(fqName: (fixture.nominal + [fixture.member]).map(context.interner.intern)))
+            let method = try #require(builder.textLibraryMethods[member]?.method)
+            #expect(method.owner == fixture.nominal.joined(separator: "/"))
+            #expect(method.name == fixture.member)
+            #expect(method.descriptor == fixture.descriptor)
+            #expect(method.isInterface == fixture.isInterface)
+            #expect(!method.isStatic)
+            let user = try #require(sema.symbols.lookup(fqName: ["lookalike", fixture.nominal.last!, fixture.member].map(context.interner.intern)))
+            #expect(builder.textLibraryMethods[user] == nil)
+            #expect(sema.symbols.symbol(user)?.declSite?.start.file == lookalike)
+        }
+        let factory = try #require(sema.symbols.lookupAll(fqName: ["kotlin", "random", "Random"].map(context.interner.intern)).first {
+            sema.symbols.functionSignature(for: $0) != nil
+        })
+        let factoryMethod = try #require(builder.textLibraryMethods[factory]?.method)
+        #expect(factoryMethod.owner == "kotlin/random/RandomKt")
+        #expect(factoryMethod.name == "Random")
+        #expect(factoryMethod.descriptor == "(I)Lkotlin/random/Random;")
+        #expect(factoryMethod.isStatic)
+    }
+
     @Test
     func lazyCatalogRegistersFacadeFunctionsButNotGetValue() throws {
         let result = frontend("fun answer(): Int = 42")
