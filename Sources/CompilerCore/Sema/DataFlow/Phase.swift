@@ -209,7 +209,8 @@ final class DataFlowSemaPhase: CompilerPhase {
                     bundledIndex: bundledIndex,
                     nativeSourceIndex: ctx.options.emit.isJVM || ctx.options.target.isWasm ? .empty : sourceBundledIndex,
                     projectsCoroutineContextIsActive: ctx.jvmSemaImports?.projectsCoroutineContextIsActive == true,
-                    isJVMTarget: ctx.options.emit.isJVM
+                    isJVMTarget: ctx.options.emit.isJVM,
+                    isWasmTarget: ctx.options.target.isWasm
                 )
                 if !ctx.options.emit.isJVM, !ctx.options.includeStdlib, ctx.options.stdlibLibraryPath == nil,
                    !ctx.sourceManager.fileIDs().contains(where: {
@@ -225,8 +226,13 @@ final class DataFlowSemaPhase: CompilerPhase {
         // generated stdlib artifact supplies the rest of the synthetic surface.
         let kotlinPkg = [ctx.interner.intern("kotlin")]
         registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticStringOperators(symbols: symbols, types: types, interner: ctx.interner)
         registerSyntheticCharArithmetic(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticArithmeticOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerBootstrapDeprecatedNarrowCharConversions(
+            symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg,
+            sourceIndex: sourceBundledIndex
+        )
         registerSyntheticIntegralBitwiseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap
@@ -329,6 +335,10 @@ final class DataFlowSemaPhase: CompilerPhase {
                 .validate(type: underlying)
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
+        registerMissingCInteropArrayCValuesFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
         registerMissingCInteropNativeNullPointerFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )

@@ -1748,7 +1748,8 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty,
         nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
-        isJVMTarget: Bool = false
+        isJVMTarget: Bool = false,
+        isWasmTarget: Bool = false
     ) {
         let firstGeneratedSymbol = symbols.count
         defer {
@@ -1763,7 +1764,8 @@ extension DataFlowSemaPhase {
             bundledIndex: bundledIndex,
             nativeSourceIndex: nativeSourceIndex,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
-            isJVMTarget: isJVMTarget
+            isJVMTarget: isJVMTarget,
+            isWasmTarget: isWasmTarget
         )
 
         registerSyntheticDelegateRegistryStubs(
@@ -1933,8 +1935,8 @@ extension DataFlowSemaPhase {
             if !symbols.lookupAll(fqName: memberFQName).isEmpty { continue }
 
             var paramSymbols: [SymbolID] = []
-            for (i, paramType) in spec.params.enumerated() {
-                let pName = interner.intern("p\(i)")
+            for paramType in spec.params {
+                let pName = interner.intern("other")
                 let pSym = symbols.define(
                     kind: .valueParameter, name: pName,
                     fqName: memberFQName + [pName],

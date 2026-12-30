@@ -11,6 +11,78 @@ import RuntimeABI
 struct LoweringABIAndPropertyRegressionTests {}
 
 extension LoweringABIAndPropertyRegressionTests {
+    @Test(arguments: ["unique", "ambiguous", "late"])
+    func linkedListBridgeSnapshotIgnoresNonfunctionsAndLateConflicts(mode: String) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        defer { symbols.setLazyImportedMetadataLoader(nil) }
+        let link = "__kk_mutable_list_add_at"
+        let callee = interner.intern(link)
+        let signature = FunctionSignature(
+            parameterTypes: [types.anyType, types.intType, types.anyType], returnType: types.unitType
+        )
+        func declare(_ kind: SymbolKind, _ name: String) -> SymbolID {
+            let id = interner.intern(name)
+            let symbol = symbols.define(kind: kind, name: id, fqName: [id], declSite: nil,
+                                        visibility: .public, flags: [.importedLibrary])
+            symbols.setExternalLinkName(link, for: symbol)
+            return symbol
+        }
+        let first = declare(.function, "first")
+        let conflicting = FunctionSignature(
+            parameterTypes: [types.anyType, types.intType, types.doubleType], returnType: types.unitType
+        )
+        let decoy = declare(.property, "decoy")
+        symbols.setFunctionSignature(conflicting, for: decoy)
+        if mode == "ambiguous" {
+            let second = declare(.function, "second")
+            symbols.setFunctionSignature(conflicting, for: second)
+        }
+        if mode == "late" {
+            symbols.setLazyImportedMetadataLoader { symbol in
+                if symbol == first {
+                    symbols.setFunctionSignature(signature, for: first)
+                    let late = declare(.function, "late")
+                    symbols.setFunctionSignature(conflicting, for: late)
+                }
+            }
+        } else {
+            symbols.setFunctionSignature(signature, for: first)
+        }
+        let before = symbols.symbols(ofKind: .function)
+        #expect(before == symbols.allSymbols().filter { $0.kind == .function }.map(\.id))
+        let arena = KIRArena()
+        let receiver = arena.appendTemporary(type: types.anyType)
+        let index = arena.appendTemporary(type: types.intType)
+        let element = arena.appendTemporary(type: types.doubleType)
+        let functionName = interner.intern("caller")
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 100), name: functionName,
+            params: [], returnType: types.unitType, body: [
+                .call(callee: callee, arguments: [receiver, index, element], result: nil, canThrow: true),
+                .returnUnit,
+            ], isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        try ABILoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let body = try findKIRFunctionBody(named: "caller", in: module, interner: interner)
+        let call = try #require(loweringCalls(in: body).first { $0.callee == callee })
+        try #require(call.arguments.count == 3)
+        #expect(call.arguments[0] == receiver)
+        #expect(call.arguments[1] == index)
+        if mode == "ambiguous" {
+            #expect(call.arguments[2] == element)
+        } else {
+            #expect(call.arguments[2] != element)
+            #expect(arena.exprType(call.arguments[2]) == types.anyType)
+        }
+        if mode == "late" {
+            #expect(symbols.symbols(ofKind: .function).count == before.count + 1)
+        }
+    }
+
     @Test
     func testListViewChecksMatchLegacyIndicesForEveryRuntimeABI() {
         let interner = StringInterner()

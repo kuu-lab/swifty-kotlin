@@ -180,5 +180,5 @@ expr e@55:13 name(values) type=kotlin.collections.Set<Int> ref=setOwner.$3.value
 expr e@55:13#1 memberCall recv=e@55:13 callee=minOrNull args=[] type=Int? call=kotlin.collections.minOrNull[kind=fun;recv=kotlin.collections.Set<T0>;params=;ret=T0?;gen=1;bounds=[kotlin.Comparable<T0>]] targs=[Int]
 expr e@55:5 call callee=e@55:5#1 args=[_:e@55:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]
 expr e@59:13 name(values) type=kotlin.sequences.Sequence<Int> ref=sequenceOwner.$2.values[kind=vparam;origin=fixture]
-expr e@59:13#1 memberCall recv=e@59:13 callee=minOrNull args=[] type=Int? call=kotlin.collections.minOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=;ret=T0?;gen=1;bounds=[kotlin.Comparable<T0>]] targs=[Int]
+expr e@59:13#1 memberCall recv=e@59:13 callee=minOrNull args=[] type=Int? call=kotlin.sequences.minOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=;ret=T0?;gen=1;bounds=[kotlin.Comparable<T0>]] targs=[Int]
 expr e@59:5 call callee=e@59:5#1 args=[_:e@59:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]

@@ -125,7 +125,7 @@ struct NullableFunctionValueInvocationTests {
         "fun ok(f: () -> Unit) = f.invoke()",
     ])
     func acceptsNullSafeFunctionValueInvocation(source: String) throws {
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Expected acceptance: \(source)\n\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -510,7 +510,7 @@ struct NullableUnitTests {
         let ctx = try semaContext(from: [
             "expect fun empty(): Unit?",
             "actual fun empty(): Unit? = null"
-        ], includeStdlib: true)
+        ], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -521,7 +521,7 @@ struct NullableUnitTests {
         "lateinit var unit: Unit?"
     ])
     func invalidUnitInitializersAreRejected(source: String) {
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try? runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }

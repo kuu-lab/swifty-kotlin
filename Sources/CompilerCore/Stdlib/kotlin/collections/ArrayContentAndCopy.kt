@@ -6,6 +6,7 @@ import kotlin.internal.__arrayContentDeepEquals
 import kotlin.internal.__arrayContentDeepHashCode
 import kotlin.internal.__arrayContentDeepToString
 import kotlin.internal.__valuesEqual
+import kotlin.internal.__objectValuesEqual
 import kotlin.text.StringBuilder
 import kotlin.internal.KsSymbolName
 
@@ -22,7 +23,7 @@ public infix fun <T> Array<out T>?.contentEquals(other: Array<out T>?): Boolean 
     if (size != other.size) return false
     var i = 0
     while (i < size) {
-        if (!__valuesEqual(this[i], other[i])) return false
+        if (!__objectValuesEqual(this[i], other[i])) return false
         i++
     }
     return true

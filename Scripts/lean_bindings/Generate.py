@@ -1271,6 +1271,71 @@ def borrowed_token_scan(op):
     return c, swift
 
 
+# Explicit borrowed Unicode scalar transport. Preserve the existing public
+# entry/callback names, context layout and thread/failure convention.
+BORROWED_SCALAR_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.TemplateIdentifierScan.run": (
+        "TemplateIdentifierBorrowedScalarScan", "kswiftk_lean_parser_template_identifier",
+        "kswiftk_lean_template_identifier_run", "kswiftk_lean_template_scalar_at",
+    ),
+}
+
+
+def borrowed_scalar_support():
+    return [
+        "",
+        "typedef uint32_t (*kswiftk_classify_scalar_fn)(const uint8_t *, size_t);",
+        "typedef struct {",
+        "    const uint8_t *bytes;",
+        "    size_t count;",
+        "    kswiftk_classify_scalar_fn classify;",
+        "} kswiftk_borrowed_scalar_input;",
+        "static uint32_t kswiftk_borrowed_scalar_at(const kswiftk_borrowed_scalar_input *input, size_t index) {",
+        "    if (index >= input->count) return 0;",
+        "    uint8_t byte = input->bytes[index];",
+        "    if (byte < 0x80) return byte;",
+        "    return input->classify ? input->classify(input->bytes + index, input->count - index) : 0;",
+        "}",
+    ]
+
+
+def borrowed_scalar_scan(op):
+    function = op["function"]
+    if (function not in BORROWED_SCALAR_SCAN_EXPORTS
+            or set(op) != {"abi", "function", "parameters", "result"}
+            or op.get("parameters") != ["USize", "USize", "UInt8"]
+            or op.get("result") != "USize"):
+        raise ValueError(f"unsupported borrowedScalarScan signature: {function}")
+    name, entry, compute, callback = BORROWED_SCALAR_SCAN_EXPORTS[function]
+    c = [
+        "",
+        f"uint32_t {callback}(size_t context, size_t index) {{",
+        "    return kswiftk_borrowed_scalar_at((const kswiftk_borrowed_scalar_input *)context, index);",
+        "}",
+        f"size_t {entry}(const uint8_t *bytes, size_t count, uint8_t mode, kswiftk_classify_scalar_fn classify) {{",
+        "    if (count == 0) return 0;",
+        "    if (!bytes || !kswiftk_lean_bridge_prepare_thread()) return SIZE_MAX;",
+        "    kswiftk_borrowed_scalar_input input = {.bytes = bytes, .count = count, .classify = classify};",
+        f"    return {compute}((size_t)&input, count, mode);",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    typealias Classifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt32",
+        "    private typealias Entry = @convention(c) (UnsafePointer<UInt8>, Int, UInt8, Classifier) -> UInt",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ bytes: UnsafePointer<UInt8>, _ count: Int, _ mode: UInt8, _ classify: Classifier) -> UInt {",
+        "        entry(bytes, count, mode, classify)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 DISPATCH_SHARDS = 8
 
 
@@ -1301,7 +1366,10 @@ def generate(operations, out):
     # machine-word context out of the record/enum wire schema.
     borrowed = {op["signature"]["function"]: borrowed_token_scan(op["signature"])
                 for op in operations if op["signature"]["abi"] == "borrowedTokenScan"}
-    enums = collect_enums([op for op in operations if op["signature"]["abi"] != "borrowedTokenScan"])
+    borrowed_scalar = {op["signature"]["function"]: borrowed_scalar_scan(op["signature"])
+                       for op in operations if op["signature"]["abi"] == "borrowedScalarScan"}
+    enums = collect_enums([op for op in operations
+                           if op["signature"]["abi"] not in ("borrowedTokenScan", "borrowedScalarScan")])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -1310,7 +1378,7 @@ def generate(operations, out):
     shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
-    c_legacy_exports = []
+    c_legacy_exports = borrowed_scalar_support() if borrowed_scalar else []
     swift = render_swift_enums(enums)
     if any(function in BORROWED_TOKEN_START_SCAN_EXPORTS for function in borrowed):
         swift.extend(borrowed_token_start_handle())
@@ -1323,8 +1391,8 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
-        if op["abi"] == "borrowedTokenScan":
-            c_borrowed, swift_borrowed = borrowed[function]
+        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan"):
+            c_borrowed, swift_borrowed = (borrowed if op["abi"] == "borrowedTokenScan" else borrowed_scalar)[function]
             c_legacy_exports.extend(c_borrowed)
             swift.extend(swift_borrowed)
             continue

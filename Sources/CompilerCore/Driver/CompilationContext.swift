@@ -43,12 +43,12 @@ public final class CompilationContext: @unchecked Sendable {
     var jvmJDKPlatformDeclarationFiles: Set<FileID> = []
     /// Actual authored catalog FileID for each explicitly linked JDK nominal.
     var jvmCatalogJDKNominalFiles: [String: FileID] = [:]
-    package var androidResourceLink: AndroidResourceLink?
-    package var androidBuildInputs: AndroidBuildInputs?
+    package var androidPreparation: AndroidPreparationAttachment?
     /// `R` classes to dex: the app's (unless a classpath entry provides
     /// them) plus every library package's.
     package var androidResourceClassFiles: [(String, Data)] {
-        (jvmImports?.fallbackClassFiles ?? []) + (androidResourceLink?.libraryClassFiles ?? [])
+        let appFallback = jvmImports?.fallbackClassFiles ?? []
+        return androidPreparation?.dexResourceClassFiles(appFallback: appFallback) ?? appFallback
     }
 
     /// Classfile entry names (`a/b/C.class`) of the classpath stubs injected

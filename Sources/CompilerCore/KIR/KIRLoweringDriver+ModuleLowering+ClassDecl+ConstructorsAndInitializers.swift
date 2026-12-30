@@ -1276,7 +1276,6 @@ extension KIRLoweringDriver {
         let typeTokenExpr = emitConstant(.intLiteral(encodedToken), type: intType, arena: arena, into: &body)
 
         let simpleNameInterned = interner.intern(interner.resolve(ownerName))
-        let simpleNameExpr = emitConstant(.stringLiteral(simpleNameInterned), type: intType, arena: arena, into: &body)
 
         // The interned KClass box is shared with `T::class` literals and
         // `KType.classifier` results, so its name hint must be the qualified

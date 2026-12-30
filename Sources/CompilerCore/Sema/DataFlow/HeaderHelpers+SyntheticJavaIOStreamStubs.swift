@@ -71,6 +71,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner,
         isJVMTarget: Bool,
+        isWasmTarget: Bool,
         bundledIndex: BundledDeclarationIndex
     ) {
         let javaIOPkg = ensureJavaIOPackage(symbols: symbols, interner: interner)
@@ -171,76 +172,81 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
-            fqName: [interner.intern("kotlin"), interner.intern("io")],
-            symbols: symbols
-        )
-        let deprecatedCreateTempDirAnnotations = [
-            MetadataAnnotationRecord(
-                annotationFQName: "kotlin.Deprecated",
-                arguments: [
-                    "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
-                    "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
-                    "level = DeprecationLevel.ERROR",
-                ]
-            ),
-        ]
-        let deprecatedCreateTempFileAnnotations = [
-            MetadataAnnotationRecord(
-                annotationFQName: "kotlin.Deprecated",
-                arguments: [
-                    "message = \"Avoid creating temporary files in the default temp location with this function due to too wide permissions on the newly created file. Use kotlin.io.path.createTempFile instead or resort to java.io.File.createTempFile.\"",
-                    "replaceWith = ReplaceWith(\"kotlin.io.path.createTempFile(prefix, suffix)\")",
-                    "level = DeprecationLevel.ERROR",
-                ]
-            ),
-        ]
-        func registerTempOverloads(
-            named name: String, annotations: [MetadataAnnotationRecord], links: [String]
-        ) {
-            for (arity, link) in links.enumerated() {
-                var parameters: [(name: String, type: TypeID)] = []
-                if arity >= 1 {
-                    parameters.append((name: "prefix", type: types.stringType))
+        // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
+        // Keep the existing JVM/Wasm compatibility declarations until their
+        // target-specific source ownership is available.
+        if isJVMTarget || isWasmTarget {
+            let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
+                fqName: [interner.intern("kotlin"), interner.intern("io")],
+                symbols: symbols
+            )
+            let deprecatedCreateTempDirAnnotations = [
+                MetadataAnnotationRecord(
+                    annotationFQName: "kotlin.Deprecated",
+                    arguments: [
+                        "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
+                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
+                        "level = DeprecationLevel.ERROR",
+                    ]
+                ),
+            ]
+            let deprecatedCreateTempFileAnnotations = [
+                MetadataAnnotationRecord(
+                    annotationFQName: "kotlin.Deprecated",
+                    arguments: [
+                        "message = \"Avoid creating temporary files in the default temp location with this function due to too wide permissions on the newly created file. Use kotlin.io.path.createTempFile instead or resort to java.io.File.createTempFile.\"",
+                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempFile(prefix, suffix)\")",
+                        "level = DeprecationLevel.ERROR",
+                    ]
+                ),
+            ]
+            func registerTempOverloads(
+                named name: String, annotations: [MetadataAnnotationRecord], links: [String]
+            ) {
+                for (arity, link) in links.enumerated() {
+                    var parameters: [(name: String, type: TypeID)] = []
+                    if arity >= 1 {
+                        parameters.append((name: "prefix", type: types.stringType))
+                    }
+                    if arity >= 2 {
+                        parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
+                    }
+                    if arity >= 3 {
+                        parameters.append((name: "directory", type: types.makeNullable(fileType)))
+                    }
+                    registerSyntheticTopLevelFunction(
+                        named: name,
+                        packageFQName: createTempKotlinIOPkg,
+                        parameters: parameters,
+                        returnType: fileType,
+                        externalLinkName: link,
+                        annotations: annotations,
+                        symbols: symbols,
+                        interner: interner
+                    )
                 }
-                if arity >= 2 {
-                    parameters.append((name: "suffix", type: types.makeNullable(types.stringType)))
-                }
-                if arity >= 3 {
-                    parameters.append((name: "directory", type: types.makeNullable(fileType)))
-                }
-                registerSyntheticTopLevelFunction(
-                    named: name,
-                    packageFQName: createTempKotlinIOPkg,
-                    parameters: parameters,
-                    returnType: fileType,
-                    externalLinkName: link,
-                    annotations: annotations,
-                    symbols: symbols,
-                    interner: interner
-                )
             }
+            registerTempOverloads(
+                named: "createTempDir",
+                annotations: deprecatedCreateTempDirAnnotations,
+                links: [
+                    "__kk_io_createTempDir_default",
+                    "__kk_io_createTempDir_prefix",
+                    "__kk_io_createTempDir_prefix_suffix",
+                    "__kk_io_createTempDir",
+                ]
+            )
+            registerTempOverloads(
+                named: "createTempFile",
+                annotations: deprecatedCreateTempFileAnnotations,
+                links: [
+                    "__kk_io_createTempFile_default",
+                    "__kk_io_createTempFile_prefix",
+                    "__kk_io_createTempFile_prefix_suffix",
+                    "__kk_io_createTempFile",
+                ]
+            )
         }
-        registerTempOverloads(
-            named: "createTempDir",
-            annotations: deprecatedCreateTempDirAnnotations,
-            links: [
-                "__kk_io_createTempDir_default",
-                "__kk_io_createTempDir_prefix",
-                "__kk_io_createTempDir_prefix_suffix",
-                "__kk_io_createTempDir",
-            ]
-        )
-        registerTempOverloads(
-            named: "createTempFile",
-            annotations: deprecatedCreateTempFileAnnotations,
-            links: [
-                "__kk_io_createTempFile_default",
-                "__kk_io_createTempFile_prefix",
-                "__kk_io_createTempFile_prefix_suffix",
-                "__kk_io_createTempFile",
-            ]
-        )
 
         let nullableStringType = types.makeNullable(types.stringType)
         let intType = types.intType
@@ -507,10 +513,11 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let javaLangPkgSymbol = symbols.lookup(fqName: javaLangPkg)
-        let (classLoaderSymbol, classLoaderType) = declareClass(
-            named: "ClassLoader", in: javaLangPkg, parent: javaLangPkgSymbol
-        )
+        // Native owns ClassLoader in source and JVM imports the JDK class.
+        // Wasm still needs the declarations for common Class/Thread analysis.
+        let wasmClassLoader = isWasmTarget
+            ? declareClass(named: "ClassLoader", in: javaLangPkg, parent: symbols.lookup(fqName: javaLangPkg))
+            : nil
         let inputStreamSymbol = ensureClassSymbol(
             named: "InputStream",
             in: javaIOPkg,
@@ -519,12 +526,6 @@ extension DataFlowSemaPhase {
         )
         let byteArrayInputStreamSymbol = ensureClassSymbol(
             named: "ByteArrayInputStream",
-            in: javaIOPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let sequenceInputStreamSymbol = ensureClassSymbol(
-            named: "SequenceInputStream",
             in: javaIOPkg,
             symbols: symbols,
             interner: interner
@@ -538,7 +539,6 @@ extension DataFlowSemaPhase {
         if let javaIOPkgSymbol {
             symbols.setParentSymbol(javaIOPkgSymbol, for: inputStreamSymbol)
             symbols.setParentSymbol(javaIOPkgSymbol, for: byteArrayInputStreamSymbol)
-            symbols.setParentSymbol(javaIOPkgSymbol, for: sequenceInputStreamSymbol)
             symbols.setParentSymbol(javaIOPkgSymbol, for: outputStreamSymbol)
         }
         let inputStreamType = types.make(.classType(ClassType(
@@ -547,15 +547,11 @@ extension DataFlowSemaPhase {
         let byteArrayInputStreamType = types.make(.classType(ClassType(
             classSymbol: byteArrayInputStreamSymbol, args: [], nullability: .nonNull
         )))
-        let sequenceInputStreamType = types.make(.classType(ClassType(
-            classSymbol: sequenceInputStreamSymbol, args: [], nullability: .nonNull
-        )))
         let outputStreamType = types.make(.classType(ClassType(
             classSymbol: outputStreamSymbol, args: [], nullability: .nonNull
         )))
         symbols.setPropertyType(inputStreamType, for: inputStreamSymbol)
         symbols.setPropertyType(byteArrayInputStreamType, for: byteArrayInputStreamSymbol)
-        symbols.setPropertyType(sequenceInputStreamType, for: sequenceInputStreamSymbol)
         symbols.setPropertyType(outputStreamType, for: outputStreamSymbol)
 
         symbols.insertFlags([.abstractType, .openType], for: inputStreamSymbol)
@@ -566,39 +562,9 @@ extension DataFlowSemaPhase {
         types.setNominalDirectSupertypes([streamCloseableSymbol], for: inputStreamSymbol)
         symbols.setDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
         types.setNominalDirectSupertypes([streamCloseableSymbol], for: outputStreamSymbol)
-        symbols.setDirectSupertypes([inputStreamSymbol], for: sequenceInputStreamSymbol)
-        types.setNominalDirectSupertypes([inputStreamSymbol], for: sequenceInputStreamSymbol)
         symbols.setDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         types.setNominalDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         let nullableInputStreamType = types.makeNullable(inputStreamType)
-
-        // The Native source declaration owns these members when predeclared.
-        // Keep the synthetic versions in source-free bootstrap compilations.
-        let needsSequenceInputStreamFallback = !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
-            fqName: javaIOPkg + [interner.intern("SequenceInputStream")]
-        )
-        if needsSequenceInputStreamFallback {
-            registerSyntheticConstructor(
-                ownerSymbol: sequenceInputStreamSymbol,
-                ownerType: sequenceInputStreamType,
-                parameters: [("first", inputStreamType), ("second", inputStreamType)],
-                externalLinkName: "__kk_sequence_input_stream_new",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
-        if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
-            let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
-            registerSyntheticConstructor(
-                ownerSymbol: byteArrayInputStreamSymbol,
-                ownerType: byteArrayInputStreamType,
-                parameters: [("buffer", arrayType)],
-                externalLinkName: "__kk_bytearrayinputstream_new",
-                symbols: symbols,
-                interner: interner
-            )
-        }
 
         if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
             let owner = ensureClassSymbol(named: "ByteArrayOutputStream", in: javaIOPkg,
@@ -681,10 +647,14 @@ extension DataFlowSemaPhase {
                 ownerSymbol: inputStreamSymbol, ownerType: inputStreamType,
                 parameters: [("buffer", byteArrayType), ("offset", intType), ("length", intType)],
                 returnType: intType, symbols: symbols, interner: interner)
-            registerSyntheticConstructor(
-                ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
-                parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearray_inputStream",
-                symbols: symbols, interner: interner)
+            // Native owns this constructor in its library. Wasm still needs its
+            // implemented ABI until source callable metadata is supported.
+            if isWasmTarget {
+                registerSyntheticConstructor(
+                    ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
+                    parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearrayinputstream_new",
+                    symbols: symbols, interner: interner)
+            }
         }
 
         if !isJVMTarget {
@@ -755,14 +725,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if needsSequenceInputStreamFallback {
-            let sequenceInputStreamMembers = fileMemberRows(of: sequenceInputStreamSymbol, type: sequenceInputStreamType, symbols: symbols, interner: interner)
-            sequenceInputStreamMembers.fn("read", "__kk_sequence_input_stream_read", ret: intType)
-            sequenceInputStreamMembers.fn("available", "__kk_sequence_input_stream_available_throwing", ret: intType)
-
-            sequenceInputStreamMembers.fn("close", "__kk_sequence_input_stream_close_throwing", ret: types.unitType)
-        }
-
         let outputStreamMembers = fileMemberRows(of: outputStreamSymbol, type: outputStreamType, symbols: symbols, interner: interner)
         outputStreamMembers.fn("write", "__kk_output_stream_write_byte", [("value", intType)], ret: types.unitType)
         outputStreamMembers.fn("write", "__kk_output_stream_write_bytes", [("buffer", listOfIntType)], ret: types.unitType)
@@ -802,22 +764,24 @@ extension DataFlowSemaPhase {
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered", ret: outputStreamType)
         outputStreamMembers.fn("buffered", "__kk_output_stream_buffered_sized", [("bufferSize", intType)], ret: outputStreamType)
 
-        if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
-            let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
-            classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
-            classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
-        }
+        if let (classLoaderSymbol, classLoaderType) = wasmClassLoader {
+            if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
+                let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
+                classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
+                classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
+            }
 
-        if !bundledIndex.contains(owner: javaLangPkg, name: interner.intern("getSystemClassLoader"), arity: 0) {
-            registerTopLevelResourceFunction(
-                packageFQName: javaLangPkg,
-                name: "getSystemClassLoader",
-                parameters: [],
-                returnType: classLoaderType,
-                externalLinkName: "__kk_classloader_getSystemClassLoader",
-                symbols: symbols,
-                interner: interner
-            )
+            if !bundledIndex.contains(owner: javaLangPkg, name: interner.intern("getSystemClassLoader"), arity: 0) {
+                registerTopLevelResourceFunction(
+                    packageFQName: javaLangPkg,
+                    name: "getSystemClassLoader",
+                    parameters: [],
+                    returnType: classLoaderType,
+                    externalLinkName: "__kk_classloader_getSystemClassLoader",
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
         }
 
         let kotlinTextPkgFQName = ensurePackage(

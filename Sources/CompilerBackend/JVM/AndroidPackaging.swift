@@ -10,7 +10,7 @@ enum AndroidPackaging {
         hasMain: Bool,
         module: (String, Data)?,
         classes: [(String, Data)],
-        inputs: AndroidBuildInputs?,
+        inputs: (any AndroidPreparedInputs)?,
         phaseTimer: PhaseTimer?
     ) throws {
         let work = try AndroidBuildTool.makeWorkDirectory()
@@ -47,8 +47,8 @@ enum AndroidPackaging {
         hasMain: Bool,
         module: (String, Data)?,
         classes: [(String, Data)],
-        linkedResources: AndroidResourceLink?,
-        inputs: AndroidBuildInputs?,
+        linkedResources: (any AndroidPreparedResources)?,
+        inputs: (any AndroidPreparedInputs)?,
         phaseTimer: PhaseTimer?
     ) throws {
         let toolchain = try linkedResources?.toolchain ?? resolveToolchain(options: options)
@@ -105,7 +105,7 @@ enum AndroidPackaging {
             )
         }
         let nativeLibraries = try stageNativeLibraries(
-            from: inputs?.libraries?.libraries.compactMap(\.nativeLibraries) ?? [], into: staging
+            from: inputs?.nativeLibraryDirectories ?? [], into: staging
         )
         if !nativeLibraries.isEmpty {
             try AndroidBuildTool.run(
@@ -268,8 +268,13 @@ enum AndroidPackaging {
 
         for jni in roots {
             guard !isSymlink(jni) else { throw unsafe(jni) }
-            let root = jni.resolvingSymlinksInPath().standardizedFileURL
-            guard let files = fileManager.enumerator(at: root, includingPropertiesForKeys: Array(keys)) else { continue }
+            // Foundation may shorten the canonical /private/var ancestor to
+            // /var while its directory enumerator returns /private/var. Use
+            // the actual POSIX canonical root, without URL standardization,
+            // so raw enumerator paths and component checks use one identity.
+            guard let root = CompilerFileSystem.canonicalExistingURL(jni),
+                  let files = fileManager.enumerator(at: root, includingPropertiesForKeys: Array(keys))
+            else { continue }
             for case let file as URL in files {
                 let values = try file.resourceValues(forKeys: keys)
                 guard values.isSymbolicLink == false else {
@@ -278,8 +283,9 @@ enum AndroidPackaging {
                 }
                 guard file.pathExtension == "so" else { continue }
                 guard values.isRegularFile == true else { throw unsafe(file) }
-                let resolved = file.resolvingSymlinksInPath().standardizedFileURL
-                guard contains(root, resolved), contains(root, file) else { throw unsafe(file) }
+                guard let resolved = CompilerFileSystem.canonicalExistingURL(file),
+                      contains(root, resolved), contains(root, file)
+                else { throw unsafe(file) }
                 let components = Array(file.pathComponents.dropFirst(root.pathComponents.count))
                 guard !components.isEmpty,
                       !components.contains("."), !components.contains(".."),

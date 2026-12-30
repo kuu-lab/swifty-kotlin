@@ -93,15 +93,15 @@ struct KIRLoweringEmitContext: RandomAccessCollection, MutableCollection, RangeR
             instructionLocations[instructions.count - 1] = currentSourceRange
             instructionLocations.removeLast(instructionLocations.count - instructions.count)
         } else {
-            instructionLocations.append(
-                contentsOf: repeatElement(
-                    nil,
-                    count: instructions.count - 1 - instructionLocations.count
-                )
-            )
+            let missingLocations = instructions.count - 1 - instructionLocations.count
+            if missingLocations > 0 {
+                instructionLocations.append(contentsOf: repeatElement(nil, count: missingLocations))
+            }
             instructionLocations.append(currentSourceRange)
         }
-        noteReplacedLabels(removedMax: nil, insertedMax: insertedMaxLabelID)
+        if let insertedMaxLabelID {
+            noteReplacedLabels(removedMax: nil, insertedMax: insertedMaxLabelID)
+        }
     }
 
     private mutating func noteReplacedLabels(removedMax: Int32?, insertedMax: Int32?) {

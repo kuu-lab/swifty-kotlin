@@ -42,6 +42,98 @@ extension JVMBackendTests {
     }
 
     @Test
+    func jvmInlineArgumentPlanDistinguishesVarargsFromDefaultsAndDuplicates() throws {
+        func parameter(vararg: Bool = false, hasDefault: Bool = false) -> LeanParser.JVMInlineArgumentParameterFacts {
+            .init(isNoinline: false, isCrossinline: false, typeIsTypeParam: false,
+                  hasDefault: hasDefault, defaultIsLambdaLiteral: false, isVararg: vararg)
+        }
+        func argument(_ index: Int) -> LeanParser.JVMInlineArgumentFacts {
+            .init(mappedParameter: index, expressionKind: .other, isShadowed: false, hasForwardBinding: false)
+        }
+        let ordinary = parameter()
+        let rest = parameter(vararg: true)
+        let defaultedRest = parameter(vararg: true, hasDefault: true)
+        #expect(LeanParser.jvmInlineArgumentPlan(parameters: [ordinary], arguments: []) == .invalid(.missingDefaultExpression))
+        #expect(LeanParser.jvmInlineArgumentPlan(parameters: [ordinary], arguments: [argument(0), argument(0)]) == .invalid(.duplicateArgumentMapping))
+        let empty = try #require(LeanParser.jvmInlineArgumentPlan(parameters: [rest], arguments: []))
+        guard case let .valid(emptyPlan) = empty else { Issue.record("Omitted vararg must produce a valid plan"); return }
+        #expect(emptyPlan.explicit.isEmpty)
+        #expect(emptyPlan.defaults == [.init(parameterIndex: 0, action: .emptyVararg)])
+        let defaulted = try #require(LeanParser.jvmInlineArgumentPlan(parameters: [defaultedRest], arguments: []))
+        guard case let .valid(defaultedPlan) = defaulted else { Issue.record("Omitted defaulted vararg must produce a valid plan"); return }
+        #expect(defaultedPlan.defaults == [.init(parameterIndex: 0, action: .ordinaryValue)])
+        let packed = try #require(LeanParser.jvmInlineArgumentPlan(
+            parameters: [parameter(hasDefault: true), rest],
+            arguments: [argument(1), argument(1), argument(0)]
+        ))
+        guard case let .valid(packedPlan) = packed else { Issue.record("Repeated vararg mapping must be valid"); return }
+        #expect(packedPlan.explicit.map(\.sourceIndex) == [0, 1, 2])
+        #expect(packedPlan.explicit.map(\.parameterIndex) == [1, 1, 0])
+        #expect(packedPlan.explicit.map(\.action) == [.varargValue, .varargValue, .ordinaryValue])
+        #expect(packedPlan.defaults.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func jvmInlineVarargsPackBeforeSpreadForwardingAndDefaults(asJar: Bool) throws {
+        try withWorkspace { root in
+            let source = """
+            import kotlin.io.path.Path
+            import kotlin.io.path.exists
+            import java.nio.file.LinkOption
+
+            fun mark(value: Int): Int {
+                println("arg" + value)
+                return value
+            }
+            inline fun pack(vararg xs: Int, tail: Int = mark(9)): Int {
+                println(xs.size)
+                return if (xs.size > 0) xs[0] + tail else tail
+            }
+            inline fun defaulted(vararg xs: Int = intArrayOf(mark(8))): Int = xs[0]
+            inline fun sizeDefault(vararg xs: String, count: Int = xs.size): Int = count
+            inline fun <reified T> typeCount(vararg xs: T): Int = xs.size
+            fun join(vararg values: String): String = values[0] + ":" + values[1]
+            inline fun forward(vararg values: String): String = join(*values)
+            fun mutate(values: Array<String>): String {
+                values[0] = "new"
+                return "marker"
+            }
+            fun main() {
+                val path = Path(".")
+                println(path.exists())
+                println(path.exists(LinkOption.NOFOLLOW_LINKS))
+                println(path.exists(*arrayOf(LinkOption.NOFOLLOW_LINKS)))
+                println(pack())
+                println(pack(mark(1), mark(2), tail = mark(3)))
+                println(pack(*intArrayOf(4, 5), tail = 6))
+                println(defaulted())
+                println(defaulted(7))
+                println(defaulted(xs = intArrayOf(10)))
+                println(sizeDefault("a", "b"))
+                println(typeCount<Int>(1, 2))
+                println(typeCount<String>())
+                val values = arrayOf("old")
+                println(forward(*values, mutate(values)))
+            }
+            """
+            let runtime = try m11Runtime()
+            let mode: EmitMode = asJar ? .jvmJar : .jvmClass
+            let compiled = try compile(source, root: root, mode: mode, classpath: runtime.components(separatedBy: ":"))
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+            let artifact = root.appendingPathComponent(asJar ? "hello.jar" : "classes").path
+            let generated = try java(["-Xverify:all", "-cp", artifact + ":" + runtime, "HelloKt"])
+            try #require(generated.exitCode == 0, "\(generated.stderr)")
+            let oracle = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
+            try #require(oracle.exitCode == 0, "\(oracle.stderr)")
+            let reference = try java(["-Xverify:all", "-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
+            try #require(reference.exitCode == 0, "\(reference.stderr)")
+            #expect(reference.stdout == "true\ntrue\ntrue\narg9\n0\n9\narg1\narg2\narg3\n2\n4\n2\n10\narg8\n8\n7\n10\n2\n2\n0\nold:marker\n")
+            #expect(generated.stdout == reference.stdout)
+            #expect(generated.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func jvmInlineArgumentPlanPreservesFunctionBuilderIROrderAndValueKinds() throws {
         let path = "/virtual/JVMInlineArgumentPlanIR.kt"
         let source = """

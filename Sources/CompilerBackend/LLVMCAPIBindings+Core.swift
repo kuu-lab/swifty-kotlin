@@ -27,14 +27,36 @@ extension LLVMCAPIBindings {
 
     /// Destructively merges `source` into `destination` (LLVMLinkModules2).
     /// `source` is consumed unconditionally — on success AND on failure — and
-    /// must not be used or disposed afterwards. Modules built in different
-    /// LLVM contexts are supported — values are remapped into the destination
-    /// context.
+    /// must not be used or disposed afterwards. Both modules must belong to
+    /// the same LLVM context; LLVM does not remap foreign function contexts.
     func linkModules(destination: LLVMModuleRef?, source: LLVMModuleRef?) -> Bool {
         guard let linkModules2Fn else {
             return false
         }
         return linkModules2Fn(destination, source) == 0
+    }
+
+    var supportsBitcodeContextRemapping: Bool {
+        writeBitcodeToMemoryBufferFn != nil && parseBitcodeInContext2Fn != nil && disposeMemoryBufferFn != nil
+    }
+
+    /// Caller owns the returned buffer; the source module remains owned by
+    /// its caller. Eager parsing borrows the buffer and returns an independent
+    /// module in the requested context (unlike lazy bitcode module loading).
+    func serializeModuleBitcode(_ module: LLVMModuleRef) -> LLVMMemoryBufferRef? {
+        writeBitcodeToMemoryBufferFn?(module)
+    }
+
+    func parseModuleBitcode(_ buffer: LLVMMemoryBufferRef, in context: LLVMContextRef) -> LLVMModuleRef? {
+        var parsed: LLVMModuleRef?
+        guard let parseBitcodeInContext2Fn,
+              parseBitcodeInContext2Fn(context, buffer, &parsed) == 0
+        else { return nil }
+        return parsed
+    }
+
+    func disposeBitcodeBuffer(_ buffer: LLVMMemoryBufferRef) {
+        disposeMemoryBufferFn?(buffer)
     }
 
     func writeBitcode(_ module: LLVMModuleRef?, to path: String) -> String? {

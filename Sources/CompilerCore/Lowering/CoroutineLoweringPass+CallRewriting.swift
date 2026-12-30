@@ -344,15 +344,6 @@ extension CoroutineLoweringPass {
                 continue
             }
 
-            if let isLazyInstructions = rewriteCoroutineStartIsLazyCall(
-                call: call,
-                symbolByExprRaw: symbolByExprRaw,
-                using: rewrite
-            ) {
-                loweredBody.append(contentsOf: isLazyInstructions)
-                continue
-            }
-
             if let builderInstruction = rewriteCoroutineBuilderBuildCall(
                 call: call,
                 symbolByExprRaw: symbolByExprRaw,

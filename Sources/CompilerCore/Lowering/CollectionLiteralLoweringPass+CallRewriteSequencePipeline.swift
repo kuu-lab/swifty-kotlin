@@ -363,20 +363,26 @@ extension CollectionLiteralConstructionLoweringPass {
             lookup: lookup,
             state: &state
         )
-        let argument: LeanSequencePlusMinusRewritePlanner.Argument
-        // A resolved `Sequence<T>.plus(element: T)` appends one value,
-        // even when T itself is a collection. Its declared (unsubstituted)
-        // parameter shape takes precedence over runtime argument tracking.
-        if case .plus = operation,
+        let callsSourceDeclaration = isSourceBacked(symbol: symbol, ctx: ctx)
+        var declaresElementOperand = false
+        if callsSourceDeclaration,
            let symbol, let sema = ctx.sema,
-           sema.symbols.isSourceBackedSymbol(symbol),
-           sema.symbols.symbol(symbol)?.fqName == [ctx.interner.intern("kotlin"), ctx.interner.intern("sequences"), lookup.plusMemberName],
+           sema.symbols.symbol(symbol)?.fqName.dropLast()
+               .elementsEqual([ctx.interner.intern("kotlin"), ctx.interner.intern("sequences")]) == true,
            let signature = sema.symbols.functionSignature(for: symbol),
            signature.parameterTypes.count == 1,
            case .typeParam = sema.types.kind(of: signature.parameterTypes[0]) {
+            declaresElementOperand = true
+        }
+        let argument: LeanSequencePlusMinusRewritePlanner.Argument
+        if declaresElementOperand {
             argument = .element
         } else if state.sequenceExprIDs.contains(argumentID.rawValue)
             || state.sequenceTypeExprIDs.contains(argumentID.rawValue) {
+            if callsSourceDeclaration,
+               state.sequenceRuntimeRepresentation(of: argumentID) != .runtimeBox {
+                return false
+            }
             argument = .sequence
         } else if state.listExprIDs.contains(argumentID.rawValue) {
             argument = .list
@@ -386,6 +392,8 @@ extension CollectionLiteralConstructionLoweringPass {
             argument = .set
         } else if state.mapExprIDs.contains(argumentID.rawValue) {
             argument = .map
+        } else if callsSourceDeclaration {
+            return false
         } else {
             argument = .element
         }

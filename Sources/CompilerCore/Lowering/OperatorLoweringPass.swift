@@ -156,6 +156,36 @@ final class OperatorLoweringPass: LoweringPass {
         return BoxingCalleeTable.unboxCalleeName(for: primitiveType).map { interner.intern($0) }
     }
 
+    private func isErasedEqualityReceiver(
+        _ lhs: KIRExprID, arena: KIRArena, types: TypeSystem?
+    ) -> Bool {
+        guard let types, let lhsType = arena.exprType(lhs) else { return false }
+        switch types.kind(of: types.makeNonNullable(lhsType)) {
+        case .any, .typeParam: return true
+        default: return false
+        }
+    }
+
+    /// Try/catch routing runs before this lowering pass and only sees explicit
+    /// calls. Materialize erased equality there using the same operand
+    /// representation rules, rather than deferring a potentially throwing
+    /// binary instruction until its local exception handler is gone.
+    func emitErasedEqualityBeforeExceptionRouting(
+        op: KIRBinaryOp, lhs: KIRExprID, rhs: KIRExprID, result: KIRExprID,
+        arena: KIRArena, interner: StringInterner, types: TypeSystem, symbols: SymbolTable,
+        instructions: inout [KIRInstruction]
+    ) -> Bool {
+        guard op == .equal || op == .notEqual,
+              isErasedEqualityReceiver(lhs, arena: arena, types: types) else { return false }
+        var emitted = KIRLoweringEmitContext()
+        lowerBinaryInstruction(
+            op: op, lhs: lhs, rhs: rhs, result: result,
+            arena: arena, interner: interner, types: types, symbols: symbols, newBody: &emitted
+        )
+        instructions.append(contentsOf: emitted.instructions)
+        return true
+    }
+
     private func lowerBinaryInstruction(
         op: KIRBinaryOp,
         lhs: KIRExprID,
@@ -349,6 +379,25 @@ final class OperatorLoweringPass: LoweringPass {
         let useUnsignedRank0 = isUnsigned && rank == 0
         let divModCmpPrefix = useUnsignedRank0 ? "u" : prefix
         let divModOp = useUnsignedRank0 ? "rem" : "mod"
+        // Erased receivers can dispatch to arbitrary Kotlin equals bodies.
+        // Leave primitive/reference representation and null-literal guards
+        // above intact, but give this dynamic comparison a real error channel.
+        let erasedReceiverCanThrow = needsStructuralEquality
+            && isErasedEqualityReceiver(lhs, arena: arena, types: types)
+        if erasedReceiverCanThrow {
+            let equality = op == .equal ? result : arena.appendTemporary(type: types?.booleanType)
+            newBody.append(.call(
+                callee: interner.intern("__kk_structural_eq_throwing"),
+                arguments: [effectiveLhs, effectiveRhs], result: equality, canThrow: true
+            ))
+            if op == .notEqual {
+                newBody.append(.call(
+                    callee: interner.intern("kk_op_not"),
+                    arguments: [equality], result: result, canThrow: false
+                ))
+            }
+            return
+        }
         let callee: InternedString = switch op {
         case .add: interner.intern("kk_op_\(prefix)add")
         case .subtract: interner.intern("kk_op_\(prefix)sub")

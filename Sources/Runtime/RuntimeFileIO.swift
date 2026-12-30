@@ -943,11 +943,11 @@ public func __kk_writer_buffered_default(_ writerRaw: Int, _ outThrown: UnsafeMu
 @_cdecl("__kk_writer_buffered")
 public func __kk_writer_buffered(_ writerRaw: Int, _ bufferSizeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard bufferSizeRaw > 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "bufferSize must be positive"))
-        }
         if runtimeBufferedWriterBox(from: writerRaw) != nil {
             return writerRaw
+        }
+        guard bufferSizeRaw > 0 else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "bufferSize must be positive"))
         }
         guard let writer = runtimeStringWriterBox(from: writerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_writer_buffered received invalid Writer handle")
@@ -1023,6 +1023,7 @@ private func runtimeStringByteInputStream(_ source: String) -> Int {
 @_cdecl("__kk_input_stream_read")
 public func __kk_input_stream_read(_ streamRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
+        if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) { return try buffered.readCheckedByte() }
         if let callback = runtimeKotlinInputStream(from: streamRaw) { return callback.read(outThrown) }
         if let sequence = runtimeSequenceInputStreamBox(from: streamRaw) { return sequence.readByte(outThrown) }
         guard let stream = runtimeInputStreamBox(from: streamRaw) else {
@@ -1044,6 +1045,7 @@ func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
 @_cdecl("__kk_input_stream_skip")
 public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
+        if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) { return try buffered.skipChecked(countRaw) }
         if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil {
             var skipped = 0
             while skipped < max(0, countRaw) {
@@ -1086,7 +1088,7 @@ private func runtimeMakeIoReadByteArray(_ elements: [Int]) -> Int {
 @_cdecl("__kk_input_stream_readAllBytes")
 public func __kk_input_stream_readAllBytes(_ streamRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        if runtimeKotlinInputStream(from: streamRaw) != nil {
+        if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeBufferedInputStreamBox(from: streamRaw) != nil {
             let array = RuntimeArrayBox(length: 8192)
             let raw = registerRuntimeObject(array)
             // The scratch buffer crosses into the Kotlin `(ByteArray, Int, Int)`
@@ -1126,6 +1128,10 @@ public func __kk_input_stream_readAllBytes(_ streamRaw: Int, _ outThrown: Unsafe
 
 @_cdecl("__kk_input_stream_mark")
 public func __kk_input_stream_mark(_ streamRaw: Int, _ readLimitRaw: Int) -> Int {
+    if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) {
+        buffered.mark(readLimit: readLimitRaw)
+        return 0
+    }
     if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil { return 0 }
     guard let stream = runtimeInputStreamBox(from: streamRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_mark received invalid InputStream handle")
@@ -1137,6 +1143,10 @@ public func __kk_input_stream_mark(_ streamRaw: Int, _ readLimitRaw: Int) -> Int
 @_cdecl("__kk_input_stream_reset")
 public func __kk_input_stream_reset(_ streamRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
+        if let buffered = runtimeBufferedInputStreamBox(from: streamRaw) {
+            try buffered.resetChecked()
+            return 0
+        }
         if runtimeKotlinInputStream(from: streamRaw) != nil || runtimeSequenceInputStreamBox(from: streamRaw) != nil {
             throw RuntimeThrownHandle(runtimeAllocateIOException(message: "mark/reset not supported"))
         }
@@ -1214,27 +1224,32 @@ public func __kk_input_stream_copyTo(
 
 @_cdecl("__kk_input_stream_buffered_default")
 public func __kk_input_stream_buffered_default(_ streamRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard runtimeInputStreamBox(from: streamRaw) != nil || runtimeKotlinInputStream(from: streamRaw) != nil else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_buffered_default received invalid InputStream handle")
-        }
-        return streamRaw
-    }
+    __kk_input_stream_buffered(streamRaw, 8192, outThrown)
 }
 
 @_cdecl("__kk_input_stream_buffered")
 public func __kk_input_stream_buffered(_ streamRaw: Int, _ bufferSizeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard runtimeInputStreamBox(from: streamRaw) != nil || runtimeKotlinInputStream(from: streamRaw) != nil else {
+        if runtimeBufferedInputStreamBox(from: streamRaw) != nil { return streamRaw }
+        guard runtimeInputStreamBox(from: streamRaw) != nil || runtimeKotlinInputStream(from: streamRaw) != nil
+            || runtimeSequenceInputStreamBox(from: streamRaw) != nil else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_buffered received invalid InputStream handle")
         }
-        if bufferSizeRaw <= 0 {
+        guard bufferSizeRaw > 0 else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Buffer size <= 0"))
         }
-        return streamRaw
+        guard bufferSizeRaw < Int(Int32.max) else {
+            throw RuntimeThrownHandle(kk_out_of_memory_error_new())
+        }
+        let buffer = RuntimeArrayBox(length: bufferSizeRaw)
+        let raw = registerRuntimeObject(buffer)
+        let pin = kk_pin_object(raw)
+        defer { _ = kk_unpin_object(pin) }
+        runtimeRegisterArrayType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.ByteArray"))
+        return runtimeRegisterIoStream(RuntimeBufferedInputStreamBox(upstreamRaw: streamRaw, scratchRaw: raw,
+            scratch: buffer), fqName: "java.io.BufferedInputStream", input: true)
     }
 }
-
 
 private func runtimeSequenceInputStreamBox(from raw: Int) -> RuntimeSequenceInputStreamBox? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }

@@ -441,6 +441,16 @@ extension CallTypeChecker {
         ) else {
             return false
         }
+        // A nullable-capable T is a subtype of a nullable declared
+        // receiver even when it has no explicit upper-bound declaration.
+        // Stripping the declaration's nullability would change that proof
+        // into T <: Any, incorrectly discarding the lexical extension.
+        if case .typeParam = sema.types.kind(of: callSiteReceiver),
+           sema.types.canHoldNull(callSiteReceiver),
+           sema.types.isSubtype(callSiteReceiver, declaredReceiver)
+        {
+            return true
+        }
         let actual = sema.types.makeNonNullable(callSiteReceiver)
         let declared = sema.types.makeNonNullable(declaredReceiver)
         if sema.types.isSubtype(actual, declared) {

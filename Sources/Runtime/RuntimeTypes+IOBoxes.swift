@@ -216,7 +216,9 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     private func readCheckedByte(_ input: any RuntimeReaderInputStream) throws -> Int {
         var thrown = 0
         let byte: Int
-        if let callback = input as? RuntimeKotlinInputStreamBox {
+        if let buffered = input as? RuntimeBufferedInputStreamBox {
+            return try buffered.readCheckedByte()
+        } else if let callback = input as? RuntimeKotlinInputStreamBox {
             byte = callback.read(&thrown)
         } else if let sequence = input as? RuntimeSequenceInputStreamBox {
             byte = sequence.readByte(&thrown)
@@ -863,7 +865,9 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
         }
         while true {
             if pendingByteCount == 0 {
-                refill()
+                // Match the Kotlin readText bulk-read request size without
+                // changing ordinary read/ready/readLine staging behavior.
+                refill(bufferSize: 8192)
             }
             guard pendingByteCount > 0 else { break }
             units.append(contentsOf: pendingUnits[readOffset...])
@@ -944,9 +948,9 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
         return count
     }
 
-    private func refill() {
+    private func refill(bufferSize: Int = 4096) {
         guard pendingByteCount == 0, !reachedEOF, !closed, thrown == 0 else { return }
-        let buffer = RuntimeArrayBox(length: 4096)
+        let buffer = RuntimeArrayBox(length: bufferSize)
         let bufferRaw = registerRuntimeObject(buffer)
         runtimeRegisterArrayType(
             rawValue: bufferRaw,

@@ -10,13 +10,37 @@ extension DataFlowSemaPhase {
 
         if let kotlinPackageSymbol = symbols.lookup(fqName: kotlinPkg) {
             let coercions = coercionRows(packageFQName: kotlinPkg, packageSymbol: kotlinPackageSymbol, symbols: symbols, interner: interner, types: types)
+            // Native sources already own these actual Kotlin conversions.
+            // Source-absent targets and bare mode use the compiler primitive
+            // member, never a second package-level extension adapter.
+            let narrowAndUnsignedMembers: [(String, TypeID, String, TypeID, String)] = [
+                ("Int", types.intType, "toByte", types.byteType, "kk_int_to_byte"),
+                ("Int", types.intType, "toShort", types.shortType, "kk_int_to_short"),
+                ("Int", types.intType, "toUByte", types.ubyteType, "kk_int_to_ubyte"),
+                ("Int", types.intType, "toUShort", types.ushortType, "kk_int_to_ushort"),
+                ("Int", types.intType, "toUInt", types.uintType, "kk_int_to_uint"),
+                ("Int", types.intType, "toULong", types.ulongType, "kk_int_to_ulong"),
+                ("Long", types.longType, "toByte", types.byteType, "kk_long_to_byte"),
+                ("Long", types.longType, "toShort", types.shortType, "kk_long_to_short"),
+                ("Long", types.longType, "toUByte", types.ubyteType, "kk_long_to_ubyte"),
+                ("Long", types.longType, "toUShort", types.ushortType, "kk_long_to_ushort"),
+                ("Long", types.longType, "toUInt", types.uintType, "kk_long_to_uint"),
+                ("Long", types.longType, "toULong", types.ulongType, "kk_long_to_ulong"),
+            ]
+            for (ownerName, receiver, name, result, link) in narrowAndUnsignedMembers {
+                let owner = kotlinPkg + [interner.intern(ownerName)]
+                guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(name), arity: 0) else {
+                    continue
+                }
+                registerSyntheticFunctionStub(
+                    named: name, ownerFQName: owner,
+                    parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
+                    receiverType: receiver, parameters: [], returnType: result,
+                    externalLinkName: link, flags: [.synthetic, .compilerDefinedMember],
+                    matchReturnType: true, types: types, symbols: symbols, interner: interner
+                )
+            }
             let intOwner = kotlinPkg + [interner.intern("Int")]
-            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toByte"), arity: 0) {
-                coercions.fn("toByte", "kk_int_to_byte", on: types.intType, ret: types.byteType)
-            }
-            if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toShort"), arity: 0) {
-                coercions.fn("toShort", "kk_int_to_short", on: types.intType, ret: types.shortType)
-            }
             coercions.fn("toInt", "kk_primitive_identity", on: types.intType, ret: types.intType)
             if !nativeSourceIndex.contains(owner: intOwner, name: interner.intern("toLong"), arity: 0) {
                 coercions.fn("toLong", "kk_int_to_long", on: types.intType, ret: types.longType)
@@ -27,38 +51,7 @@ extension DataFlowSemaPhase {
             ) {
                 coercions.fn("toFloat", "kk_int_to_float", on: types.intType, ret: types.floatType)
             }
-
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Int")],
-                name: interner.intern("toUByte"), arity: 0
-            ) {
-                coercions.fn("toUByte", "kk_int_to_ubyte", on: types.intType, ret: types.ubyteType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Int")],
-                name: interner.intern("toUShort"), arity: 0
-            ) {
-                coercions.fn("toUShort", "kk_int_to_ushort", on: types.intType, ret: types.ushortType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Int")],
-                name: interner.intern("toUInt"), arity: 0
-            ) {
-                coercions.fn("toUInt", "kk_int_to_uint", on: types.intType, ret: types.uintType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Int")],
-                name: interner.intern("toULong"), arity: 0
-            ) {
-                coercions.fn("toULong", "kk_int_to_ulong", on: types.intType, ret: types.ulongType)
-            }
             let longOwner = kotlinPkg + [interner.intern("Long")]
-            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toByte"), arity: 0) {
-                coercions.fn("toByte", "kk_long_to_byte", on: types.longType, ret: types.byteType)
-            }
-            if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toShort"), arity: 0) {
-                coercions.fn("toShort", "kk_long_to_short", on: types.longType, ret: types.shortType)
-            }
             if !nativeSourceIndex.contains(owner: longOwner, name: interner.intern("toInt"), arity: 0) {
                 coercions.fn("toInt", "kk_long_to_int", on: types.longType, ret: types.intType)
             }
@@ -73,30 +66,6 @@ extension DataFlowSemaPhase {
                 name: interner.intern("toDouble"), arity: 0
             ) {
                 coercions.fn("toDouble", "kk_long_to_double", on: types.longType, ret: types.doubleType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toUByte"), arity: 0
-            ) {
-                coercions.fn("toUByte", "kk_long_to_ubyte", on: types.longType, ret: types.ubyteType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toUShort"), arity: 0
-            ) {
-                coercions.fn("toUShort", "kk_long_to_ushort", on: types.longType, ret: types.ushortType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toUInt"), arity: 0
-            ) {
-                coercions.fn("toUInt", "kk_long_to_uint", on: types.longType, ret: types.uintType)
-            }
-            if !nativeSourceIndex.contains(
-                owner: kotlinPkg + [interner.intern("Long")],
-                name: interner.intern("toULong"), arity: 0
-            ) {
-                coercions.fn("toULong", "kk_long_to_ulong", on: types.longType, ret: types.ulongType)
             }
 
             if !nativeSourceIndex.contains(
@@ -158,29 +127,29 @@ extension DataFlowSemaPhase {
                 ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
             ]
             let ulongOwner = kotlinPkg + [interner.intern("ULong")]
-            let ubyteOwner = kotlinPkg + [interner.intern("UByte")]
-            let ushortOwner = kotlinPkg + [interner.intern("UShort")]
-            let uintOwner = kotlinPkg + [interner.intern("UInt")]
+            let unsignedOwnerNames = [
+                types.ubyteType: "UByte", types.ushortType: "UShort",
+                types.uintType: "UInt", types.ulongType: "ULong",
+            ]
             for stub in unsignedConversionStubs {
-                if stub.receiver == types.ulongType,
-                   nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
-                }
-                if stub.receiver == types.ubyteType,
-                   nativeSourceIndex.contains(owner: ubyteOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
-                }
-                if stub.receiver == types.ushortType,
-                   nativeSourceIndex.contains(owner: ushortOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
-                }
-                if stub.receiver == types.uintType,
-                   nativeSourceIndex.contains(owner: uintOwner, name: interner.intern(stub.name), arity: 0)
-                {
-                    continue
+                if let ownerName = unsignedOwnerNames[stub.receiver] {
+                    let owner = kotlinPkg + [interner.intern(ownerName)]
+                    guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
+                        continue
+                    }
+                    // Native's exact linked declarations own these conversions.
+                    // Source-absent narrow unsigned types use their genuine
+                    // primitive member instead of a package extension.
+                    if stub.receiver == types.ubyteType || stub.receiver == types.ushortType {
+                        registerSyntheticFunctionStub(
+                            named: stub.name, ownerFQName: owner,
+                            parentSymbol: ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner),
+                            receiverType: stub.receiver, parameters: [], returnType: stub.result,
+                            externalLinkName: stub.link, flags: [.synthetic, .compilerDefinedMember],
+                            matchReturnType: true, types: types, symbols: symbols, interner: interner
+                        )
+                        continue
+                    }
                 }
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
             }

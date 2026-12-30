@@ -26,17 +26,19 @@ extension DataFlowSemaPhase {
         var parsedParameterCount = max(0, signatureParameterCount)
         var parsedParameterSymbols: [Int32] = []
         var isSuspend = false
-        var bodyLines: [String] = []
-        var inBody = false
 
         // Check every explicit version field before interpreting any header
         // metadata or body instruction. A headerless/v1 artifact must fail
         // closed even if its parameter metadata would otherwise only warn.
         let lines = content.split(whereSeparator: \.isNewline)
         var hasCurrentVersion = false
-        for rawLine in lines {
+        var headerEnd = lines.endIndex
+        for (index, rawLine) in lines.enumerated() {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line == "body:" { break }
+            if line == "body:" {
+                headerEnd = index
+                break
+            }
             guard line.hasPrefix("version=") else { continue }
             let version = String(line.dropFirst("version=".count))
             guard version == "2" else {
@@ -63,17 +65,9 @@ extension DataFlowSemaPhase {
         // line from driving a billion-iteration allocation loop.
         let maxAllowedParameterCount = ImportedLibraryLimits.maxCallableArity
 
-        for rawLine in lines {
+        for rawLine in lines[..<headerEnd] {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.isEmpty {
-                continue
-            }
-            if inBody {
-                bodyLines.append(line)
-                continue
-            }
-            if line == "body:" {
-                inBody = true
                 continue
             }
             guard let separatorIndex = line.firstIndex(of: "=") else {
@@ -163,11 +157,16 @@ extension DataFlowSemaPhase {
             }
         }
 
+        // Reuse the original line slices, trimming one body line at a time.
+        // Do not make a second owned String array (or reserve instruction
+        // capacity based on untrusted whitespace-only lines).
+        let bodyStart = headerEnd < lines.endIndex ? headerEnd + 1 : headerEnd
         var body: [KIRInstruction] = []
-        body.reserveCapacity(bodyLines.count)
         var importLabelCounter: Int32 = 900_000
         var importExprCounter: Int32 = 900_000
-        for line in bodyLines {
+        for rawLine in lines[bodyStart...] {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { continue }
             guard let instructions = parseImportedInlineInstructions(
                 line: line,
                 parameterSymbolMapping: parameterSymbolMapping,
@@ -187,12 +186,11 @@ extension DataFlowSemaPhase {
                 )
                 return nil
             }
-            body.append(contentsOf: instructions)
+            body.append(contentsOf: instructions.lazy.map(shiftImportedInlineExprIDs))
         }
         if body.isEmpty {
             body = [.returnUnit]
         }
-        body = body.map(shiftImportedInlineExprIDs)
 
         return KIRFunction(
             symbol: importedSymbol,

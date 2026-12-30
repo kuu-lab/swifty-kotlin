@@ -7,6 +7,42 @@ import Testing
 @Suite
 struct NativeFunctionDemandDeclarationTests {
     @Test
+    func externalLinkIndexUsesOnlyFunctionSnapshotsAndKeepsAmbiguity() throws {
+        let bindings = try #require(LLVMCAPIBindings.loadUsable())
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        func declare(_ kind: SymbolKind, _ name: String, link: String) -> SymbolID {
+            let id = interner.intern(name)
+            let symbol = symbols.define(kind: kind, name: id, fqName: [id],
+                                        declSite: nil, visibility: .public)
+            symbols.setExternalLinkName(link, for: symbol)
+            return symbol
+        }
+        _ = declare(.property, "ignoredProperty", link: "unique")
+        let unique = declare(.function, "uniqueFunction", link: "unique")
+        for index in 0..<128 {
+            _ = declare(.class, "Decoy\(index)", link: "unique")
+        }
+        _ = declare(.function, "firstAmbiguous", link: "ambiguous")
+        _ = declare(.function, "secondAmbiguous", link: "ambiguous")
+        _ = declare(.function, "empty", link: "")
+        _ = declare(.function, "thirdAmbiguous", link: "ambiguous")
+        let expected = symbols.allSymbols().filter { $0.kind == .function }.map(\.id)
+        #expect(symbols.symbols(ofKind: .function) == expected)
+        #expect(expected.count == 5)
+        #expect(symbols.allSymbols().count == 134)
+        var lazyLoads: [SymbolID] = []
+        symbols.setLazyImportedMetadataLoader { lazyLoads.append($0) }
+        let emitter = NativeEmitter(
+            target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
+            module: KIRModule(files: [], arena: KIRArena()), interner: interner,
+            moduleName: "ExternalLinkIndex", symbols: symbols
+        )
+        #expect(emitter.externalFunctionSymbolsByLinkName == ["unique": unique])
+        #expect(lazyLoads.isEmpty)
+    }
+
+    @Test
     func partitionDeclaresOwnedFunctionsAndReferencedTargetsOnly() throws {
         let bindings = try #require(LLVMCAPIBindings.loadUsable())
         let interner = StringInterner()

@@ -174,6 +174,14 @@ private fun caseBigIntegerDivisionTrialProducts() {
     catch (e: ArithmeticException) { println(e.message) }
 }
 
+private fun printClampFailure(block: () -> Unit) {
+    try {
+        block()
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
 private fun caseMathExternalBridge() {
     println(Math.clamp(-0.0f, 0.0f, 1.0f).toRawBits())
     println(Math.clamp(0.0f, -1.0f, -0.0f).toRawBits())
@@ -195,6 +203,16 @@ private fun caseMathExternalBridge() {
     } catch (e: IllegalArgumentException) {
         println(e.message)
     }
+    printClampFailure { Math.clamp(0.0f, 2.5f, 1.5f) }
+    printClampFailure { Math.clamp(0.0f, 1.0E10f, 1.0E-5f) }
+    printClampFailure { Math.clamp(0.0f, 0.0f, -0.0f) }
+    printClampFailure { Math.clamp(0.0f, Float.NaN, 1.0f) }
+    printClampFailure { Math.clamp(0.0f, 1.0f, Float.NaN) }
+    printClampFailure { Math.clamp(0.0, 2.5, 1.5) }
+    printClampFailure { Math.clamp(0.0, 1.0E10, 1.0E-5) }
+    printClampFailure { Math.clamp(0.0, 0.0, -0.0) }
+    printClampFailure { Math.clamp(0.0, Double.NaN, 1.0) }
+    printClampFailure { Math.clamp(0.0, 1.0, Double.NaN) }
     println(Math.scalb(1.5, 3) == 12.0)
     println(Math.scalb(1.5f, 3) == 12.0f)
     println(Math.scalb(-0.0, 40).toRawBits() == (-0.0).toRawBits())

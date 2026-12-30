@@ -195,7 +195,7 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if requiresDeclaredReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+        if requiresDeclaredReductionValue(id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
             return nil
         }
         // List.reduce must keep normal overload applicability and the distinct
@@ -416,11 +416,13 @@ extension CallTypeChecker {
             callID: id, named: calleeName, args: args, receiverType: receiverType,
             safeCall: safeCall, ctx: ctx, locals: locals,
             includesBundledDeclarations: isReceiverOnlyNarrowingFallback
-                || calleeName == knownNames.windowed,
+                || calleeName == knownNames.windowed
+                || calleeName == knownNames.addAll,
             allowsTypedFunctionArguments: calleeName == knownNames.windowed
         ) {
             // The applicable declaration must go through ordinary resolution;
-            // do not let a receiver-only runtime fallback bind ahead of it.
+            // in particular, the declared addAll Array/Sequence/Iterable
+            // overloads own their receiver and value parameter constraints.
             return nil
         }
 
@@ -518,11 +520,6 @@ extension CallTypeChecker {
                 return sema.types.errorType
             }
         }
-        if memberName == "addAll", args.count == 1 {
-            var argumentCtx = ctx
-            argumentCtx.callArgumentExprBeingInferred = args[0].expr
-            _ = driver.inferExpr(args[0].expr, ctx: argumentCtx, locals: &locals)
-        }
 
         if isCollectionReturningMember(
             calleeName,
@@ -542,6 +539,16 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         ) {
+            let declaredBulkMapping: [Int: Int]?
+            if calleeName == knownNames.addAll {
+                guard let signature = sema.symbols.functionSignature(for: fallbackCallee),
+                      let range = ctx.ast.arena.exprRange(id),
+                      let mapping = parameterMappingForCallArguments(args, in: signature, callRange: range, ctx: ctx)
+                else { return nil }
+                declaredBulkMapping = mapping
+            } else {
+                declaredBulkMapping = nil
+            }
             if let invalidFallbackType = validateCollectionFallbackCallee(
                 fallbackCallee,
                 exprID: id,
@@ -552,7 +559,7 @@ extension CallTypeChecker {
             ) {
                 return invalidFallbackType
             }
-            let parameterMapping = buildCollectionFallbackParameterMapping(
+            let parameterMapping = declaredBulkMapping ?? buildCollectionFallbackParameterMapping(
                 args: args,
                 fallbackCallee: fallbackCallee,
                 sema: sema
