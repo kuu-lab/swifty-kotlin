@@ -251,7 +251,7 @@ struct WhenCallableReferenceInvocationTests {
             "42" -> ::parse
             else -> ::other
         })(value)
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -328,7 +328,7 @@ struct WhenCallableReferenceInvocationTests {
         """,
     ])
     func stillRejectsInvalidControls(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError, "Expected an error for: \(source)")
     }
 }
