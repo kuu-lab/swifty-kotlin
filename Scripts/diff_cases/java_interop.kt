@@ -950,6 +950,18 @@ private fun caseLineNumberReaderRepeatedReset() {
     reader.close()
     try { reader.reset(); println("reset accepted") }
     catch (e: java.io.IOException) { println("closed reset") }
+
+    for (size in intArrayOf(Int.MIN_VALUE, -1, 0, 1, 2)) {
+        val source = java.io.StringReader("abc")
+        try {
+            val sized = java.io.LineNumberReader(source, size)
+            println("$size accepted ${sized.read()}")
+            sized.close()
+        } catch (e: IllegalArgumentException) {
+            println("$size ${e.message} ${source.read()}")
+            source.close()
+        }
+    }
 }
 
 class TrackingReader : Reader() {

@@ -10,7 +10,9 @@ public class LineNumberReader(private val `in`: Reader) : Reader() {
     private var pendingChars: Int = 0
     private var closed: Boolean = false
 
-    public constructor(`in`: Reader, size: Int) : this(`in`)
+    public constructor(`in`: Reader, size: Int) : this(`in`) {
+        if (size <= 0) throw IllegalArgumentException("Buffer size <= 0")
+    }
 
     public fun read(): Int {
         checkOpen()
