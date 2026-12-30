@@ -2509,7 +2509,7 @@ final class JVMClasspathIndex {
         "java/io/OutputStream", "java/io/ByteArrayInputStream",
         "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
         "java/io/BufferedReader", "java/io/BufferedWriter",
-        "java/io/Reader", "java/io/SequenceInputStream", "java/io/Writer",
+        "java/io/Reader", "java/io/Writer",
         // java.lang compatibility anchors.
         // ClassLoader is now imported from JDK metadata.
         // java.util anchor from the String/Char stub registrations.
