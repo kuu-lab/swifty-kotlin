@@ -555,7 +555,7 @@ extension CallTypeChecker {
     }
 }
 
-/// Argument shape of the supported declarationless List window/chunk bridges.
+/// Argument shape of the supported declarationless window/chunk bridges.
 /// Mapping uses the same Lean scan as a real declaration; this is not a
 /// synthetic symbol or overload candidate. Both phases consume this shape.
 struct BootstrapListWindowChunkArguments {
@@ -586,9 +586,28 @@ struct BootstrapListWindowChunkArguments {
         shape: Shape, args: [CallArgument], callRange: SourceRange, ast: ASTModule,
         sema: SemaModule, interner: StringInterner
     ) -> Self? {
-        guard isDeclarationless(sema: sema, interner: interner),
-              !args.contains(where: \.isSpread)
-        else { return nil }
+        guard isDeclarationless(sema: sema, interner: interner) else { return nil }
+        return resolveShape(
+            shape: shape, args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: true
+        )
+    }
+
+    static func resolveScalar(
+        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> Self? {
+        resolveShape(
+            shape: .windowed, args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: false
+        )
+    }
+
+    private static func resolveShape(
+        shape: Shape, args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner, allowsTransform: Bool
+    ) -> Self? {
+        guard !args.contains(where: \.isSpread) else { return nil }
         let labels = shape == .windowed ? ["size", "step", "partialWindows", "transform"] : ["size", "transform"]
         let names: [InternedString?] = labels.map(interner.intern)
         let callArgs = args.map {
@@ -612,6 +631,6 @@ struct BootstrapListWindowChunkArguments {
             return Self(shape: shape, argumentByParameter: Dictionary(uniqueKeysWithValues:
                 mappings.parameterMapping.map { ($0.value, $0.key) }))
         }
-        return mapping(transform: true) ?? mapping(transform: false)
+        return (allowsTransform ? mapping(transform: true) : nil) ?? mapping(transform: false)
     }
 }

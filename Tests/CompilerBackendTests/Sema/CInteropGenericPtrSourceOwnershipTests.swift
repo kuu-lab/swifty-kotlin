@@ -1,0 +1,286 @@
+@testable import CompilerBackend
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+@Suite
+struct CInteropGenericPtrSourceOwnershipTests {
+    private func addFixture(
+        to ctx: CompilationContext, authored: Bool,
+        replacement: ((String) -> String)? = nil, origin: SourceOrigin = .bundledStdlib
+    ) throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let annotation = try #require(sources.first { $0.path.hasSuffix("/internal/Annotations.kt") })
+        _ = ctx.sourceManager.addFile(path: annotation.path, contents: annotation.contents, origin: .bundledStdlib)
+        if authored {
+            let source = try #require(sources.first { $0.path.hasSuffix("/cinterop/VariablePointer.kt") })
+            let contents = replacement.map { Data($0(String(decoding: source.contents, as: UTF8.self)).utf8) }
+                ?? source.contents
+            _ = ctx.sourceManager.addFile(path: source.path, contents: contents, origin: origin)
+        }
+    }
+
+    private func usage(scope: String) -> String {
+        let spelling = scope == "alias" ? "typedPtr" : "ptr"
+        let importLine = switch scope {
+        case "explicit": "import kotlinx.cinterop.ptr"
+        case "wildcard": "import kotlinx.cinterop.*"
+        case "alias": "import kotlinx.cinterop.ptr as typedPtr"
+        default: ""
+        }
+        let concrete = """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.CVariable
+            import kotlinx.cinterop.CStructVar
+            import kotlinx.cinterop.CEnumVar
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.IntVar
+            \(importLine)
+            fun base(v: CVariable): CPointer<CVariable> = v.\(spelling)
+            fun struct(v: CStructVar): CPointer<CStructVar> = v.\(spelling)
+            fun enumValue(v: CEnumVar): CPointer<CEnumVar> = v.\(spelling)
+            fun int(v: IntVar): CPointer<IntVar> = v.\(spelling)
+            fun reference(): (IntVar) -> CPointer<IntVar> = IntVar::\(spelling)
+            """
+        if scope == "none" {
+            return concrete + "\n" + """
+                fun safe(v: IntVar?): CPointer<IntVar>? = v?.ptr
+                fun IntVar.implicit(): CPointer<IntVar> = ptr
+                """
+        }
+        return concrete + "\n" + """
+            class StructChild : CStructVar()
+            class EnumChild : CEnumVar()
+            fun <T : CVariable> generic(v: T): CPointer<T> = v.\(spelling)
+            fun <T : CStructVar> structGeneric(v: T): CPointer<T> = v.\(spelling)
+            fun structChild(v: StructChild): CPointer<StructChild> = v.\(spelling)
+            fun enumChild(v: EnumChild): CPointer<EnumChild> = v.\(spelling)
+            fun <T : CVariable> safe(v: T?): CPointer<T>? = v?.\(spelling)
+            fun <T : CVariable> T.implicit(): CPointer<T> = \(spelling)
+            """
+    }
+
+    private func producer(
+        at artifact: URL, authored: Bool, sourceNominal: Bool = false
+    ) throws -> [MetadataRecord] {
+        let ctx = makeCompilationContext(
+            inputs: [], moduleName: "PtrOwnership", emit: .library, outputPath: artifact.path,
+            includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false
+        )
+        try addFixture(to: ctx, authored: authored)
+        if sourceNominal { addRealNominalFixture(to: ctx) }
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try CodegenPhase().run(ctx)
+        let manifest = try #require(JSONSerialization.jsonObject(
+            with: Data(contentsOf: artifact.appendingPathComponent("manifest.json"))
+        ) as? [String: Any])
+        let metadataPath = try #require(manifest["metadata"] as? String)
+        return MetadataDecoder().decode(try Data(contentsOf: artifact.appendingPathComponent(metadataPath)))
+    }
+
+    private func chosen(
+        _ expression: ExprID, in sema: SemaModule
+    ) -> SymbolID? {
+        guard let selected = sema.bindings.identifierSymbol(for: expression)
+            ?? sema.bindings.extensionPropertyGetterCalls[expression]?.chosenCallee
+            ?? sema.bindings.callBinding(for: expression)?.chosenCallee
+            ?? sema.bindings.callableReferenceBinding(for: expression)?.chosenCallee
+        else { return nil }
+        if sema.symbols.symbol(selected)?.kind == .property { return selected }
+        return sema.symbols.accessorOwnerProperty(for: selected) ?? sema.symbols.parentSymbol(for: selected)
+    }
+
+    @Test(arguments: [false, true], ["explicit", "wildcard", "alias", "none"])
+    func actualSourceAndFreshArtifactRespectLexicalPropertyOwnership(imported: Bool, scope: String) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("CurrentPtr.kklib")
+        if imported {
+            let records = try producer(at: artifact, authored: true)
+            let property = try #require(records.first { $0.fqName == "kotlinx.cinterop.ptr" && $0.kind == .property })
+            #expect(property.externalLinkName == "kk_cvar_ptr")
+            let binder = try #require(property.propertyReceiverTypeSignature)
+            #expect(property.typeSignature == "Lkotlinx.cinterop.CPointer<\(binder)>;")
+            #expect(property.typeParameterUpperBoundsSignatures == [["Lkotlinx.cinterop.CVariable;"]])
+            #expect(property.annotations.contains { $0.annotationFQName == "kotlin.internal.KsSymbolName" })
+            for (owner, offset) in [("CVariable", 3), ("CStructVar", 4), ("CEnumVar", 4)] {
+                let nominal = try #require(records.first { $0.fqName == "kotlinx.cinterop." + owner && $0.kind == .class })
+                let compatibility = try #require(records.first {
+                    $0.fqName == "kotlinx.cinterop." + owner + ".ptr" && $0.kind == .property
+                })
+                #expect(nominal.fieldOffsets?.contains(owner + ".ptr@" + String(offset)) == true)
+                #expect(compatibility.externalLinkName == "kk_cvar_ptr")
+                #expect(compatibility.annotations.isEmpty)
+            }
+        }
+        let path = "/virtual/scoped-ptr.kt"
+        let controlPath = "/virtual/ordinary-member-control.kt"
+        let ctx = makeCompilationContext(inputs: [path, controlPath], emit: .llvmIR,
+            outputPath: directory.appendingPathComponent("consumer.ll").path, includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { try addFixture(to: ctx, authored: true) }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(usage(scope: scope).utf8))
+        _ = ctx.sourceManager.addFile(path: controlPath, contents: Data("""
+            package controls
+            class Box { val ptr: Int = 7 }
+            val <T : Any> T.ptr: String get() = "extension"
+            fun real(v: Box): Int = v.ptr
+            fun reference(): (Box) -> Int = Box::ptr
+            """.utf8))
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ordinary = try #require(ctx.symbol("kotlinx.cinterop.ptr"))
+        let boxMember = try #require(ctx.symbol("controls.Box.ptr"))
+        for owner in ["CVariable", "CStructVar", "CEnumVar", "IntVar"] {
+            let legacy = try #require(ctx.symbol("kotlinx.cinterop." + owner + ".ptr"))
+            #expect(sema.linkedPropertyCompatibilityReplacements[legacy] == ordinary)
+        }
+        let spelling = scope == "alias" ? "typedPtr" : "ptr"
+        var count = 0
+        var controlCount = 0
+        for index in ast.arena.exprs.indices {
+            let expression = ExprID(rawValue: Int32(index))
+            let name: InternedString
+            switch ast.arena.expr(expression) {
+            case let .memberCall(_, member, _, _, _), let .safeMemberCall(_, member, _, _, _):
+                name = member
+            case let .nameRef(member, _), let .callableRef(_, member, _):
+                name = member
+            default: continue
+            }
+            guard let range = ast.arena.exprRange(expression) else { continue }
+            let filePath = ctx.sourceManager.path(of: range.start.file)
+            if filePath == controlPath, ctx.interner.resolve(name) == "ptr" {
+                #expect(chosen(expression, in: sema) == boxMember)
+                controlCount += 1
+            } else if filePath == path, ctx.interner.resolve(name) == spelling {
+                let property = try #require(chosen(expression, in: sema))
+                if scope == "none" {
+                    #expect(sema.linkedPropertyCompatibilityReplacements[property] == ordinary)
+                } else {
+                    #expect(property == ordinary)
+                }
+                count += 1
+            }
+        }
+        #expect(controlCount == 2)
+        #expect(count == (scope == "none" ? 7 : 11))
+        try LoweringPhase().run(ctx)
+        try CodegenPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let llvm = try String(contentsOfFile: try #require(ctx.generatedLLVMIRPath), encoding: .utf8)
+        #expect(llvm.split(separator: "\n").contains { $0.contains("call") && $0.contains("@kk_cvar_ptr(") })
+    }
+
+    @Test(arguments: [false, true])
+    func bareAndLegacyArtifactRetainConcretePointerCompatibility(imported: Bool) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("LegacyPtr.kklib")
+        if imported {
+            let records = try producer(at: artifact, authored: false)
+            #expect(!records.contains { $0.fqName == "kotlinx.cinterop.ptr" && $0.kind == .property })
+        }
+        let path = "/virtual/legacy-ptr.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(usage(scope: "none").utf8))
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        #expect(sema.linkedPropertyCompatibilityReplacements.isEmpty)
+        let kir = try #require(ctx.kir)
+        for name in ["base", "struct", "enumValue", "int"] {
+            let function = try #require(findAllKIRFunctions(in: kir).first { ctx.interner.resolve($0.name) == name })
+            #expect(function.body.contains {
+                guard case let .call(_, callee, args, _, _, _, _, _) = $0 else { return false }
+                return ctx.interner.resolve(callee) == "kk_cvar_ptr" && args.count == 1
+            })
+        }
+    }
+
+    private func addRealNominalFixture(to ctx: CompilationContext) {
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlinx/cinterop/OrdinaryNominalPtrControl.kt", contents: Data("""
+            @file:OptIn(ExperimentalForeignApi::class)
+            package kotlinx.cinterop
+            import kotlin.internal.KsSymbolName
+            public abstract class CVariable : CPointed() {
+                @KsSymbolName("kk_cvar_ptr")
+                public external val ptr: CPointer<CVariable>
+            }
+            """.utf8), origin: .bundledStdlib)
+    }
+
+    @Test(arguments: [false, true])
+    func authoredSameLinkNominalMemberKeepsOrdinaryPrecedence(imported: Bool) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("RealMember.kklib")
+        if imported {
+            let records = try producer(at: artifact, authored: true, sourceNominal: true)
+            let record = try #require(records.first { $0.fqName == "kotlinx.cinterop.CVariable.ptr" && $0.kind == .property })
+            #expect(record.annotations.contains { $0.annotationFQName == "kotlin.internal.KsSymbolName" })
+        }
+        let path = "/virtual/real-nominal-ptr.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported {
+            try addFixture(to: ctx, authored: true)
+            addRealNominalFixture(to: ctx)
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.CVariable
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.ptr
+            fun base(v: CVariable): CPointer<CVariable> = v.ptr
+            """.utf8))
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("kotlinx.cinterop.CVariable.ptr"))
+        #expect(sema.linkedPropertyCompatibilityReplacements[property] == nil)
+        let ast = try #require(ctx.ast)
+        let use = try #require(memberCallExprIDs(named: "ptr", in: ast, interner: ctx.interner).first)
+        #expect(chosen(use, in: sema) == property)
+    }
+
+    @Test(arguments: ["wrongBound", "wrongLink", "user"])
+    func ineligibleReplacementDoesNotRetireConcreteLegacyMember(mode: String) throws {
+        let path = "/virtual/wrong-ptr-contract.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try addFixture(to: ctx, authored: true, replacement: { source in
+            switch mode {
+            case "wrongBound": source.replacingOccurrences(of: "T : CVariable", with: "T : CStructVar")
+            case "wrongLink": source.replacingOccurrences(of: "kk_cvar_ptr", with: "kk_cvar_raw_ptr")
+            default: source
+            }
+        }, origin: mode == "user" ? .user : .bundledStdlib)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.CVariable
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.ptr
+            fun concrete(v: CVariable): CPointer<CVariable> = v.ptr
+            """.utf8))
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        #expect(sema.linkedPropertyCompatibilityReplacements.isEmpty)
+        if mode == "user" {
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0007" })
+            return
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let call = try #require(memberCallExprIDs(named: "ptr", in: ast, interner: ctx.interner).first)
+        let legacy = try #require(ctx.symbol("kotlinx.cinterop.CVariable.ptr"))
+        #expect(chosen(call, in: sema) == legacy)
+    }
+}

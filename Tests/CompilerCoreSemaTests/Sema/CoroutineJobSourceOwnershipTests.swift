@@ -64,7 +64,7 @@ struct CoroutineJobSourceOwnershipTests {
                 for name in ["start", "cancel", "join", "awaitCompletion", "complete", "completeExceptionally"] {
                     let nameID = interner.intern(name)
                     let expected = rows.filter {
-                        $0.name == name && !(hasSourceNominal && name == "complete") && !keys.contains(BundledMemberKey(
+                        $0.name == name && !(hasSourceNominal && (name == "complete" || name == "completeExceptionally")) && !keys.contains(BundledMemberKey(
                             ownerFQName: ownerPath, name: nameID, arity: $0.gateArity
                         ))
                     }

@@ -52,6 +52,8 @@ public interface Job : CoroutineContext.Element {
     @KsSymbolName("kk_job_await_completion")
     public suspend fun awaitCompletion()
 
+    // Keep the historical binary interface slot, not a source-callable member.
+    @Deprecated("Binary compatibility bridge; use CompletableJob or CompletableDeferred", level = DeprecationLevel.HIDDEN)
     @KsSymbolName("kk_job_complete_exceptionally")
     public fun completeExceptionally(exception: Any?): Boolean
 

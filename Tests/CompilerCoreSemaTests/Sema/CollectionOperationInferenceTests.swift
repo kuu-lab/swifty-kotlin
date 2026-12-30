@@ -463,6 +463,32 @@ struct BootstrapListChunkedArgumentTests {
     }
 
     @Test
+    func visibleContextualExtensionsOwnOnlyMatchingChunkedShapes() throws {
+        let ctx = try semaContext(from: """
+            fun Iterable<Int>.chunked(other: Int, transform: (List<Int>) -> String): String = transform(null!!)
+            fun Iterable<Int>.chunked(size: Int, extra: Int, transform: (List<Int>) -> String): String = "extra"
+            fun Iterable<Int>.chunked(size: String, transform: (List<Int>) -> String): String = "text"
+            fun declared(xs: List<Int>): String = xs.chunked(other = 2) { "own" }
+            fun declaredSafe(xs: List<Int>?): String? = xs?.chunked(other = 2) { "own" }
+            fun bare(xs: List<Int>): List<String> = xs.chunked(size = 2) { "raw" }
+            fun bareSafe(xs: List<Int>?): List<String>? = xs?.chunked(size = 2) { "raw" }
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ids = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            switch ast.arena.exprs[index] {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "chunked" ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }
+        #expect(ids.count == 4)
+        let selected = ids.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        #expect(selected.count == 2)
+        #expect(selected.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
+    }
+
+    @Test
     func invalidChunkedOperandsDoNotBecomeRuntimeArguments() throws {
         _ = try semaContext(from: """
         fun domain(xs:List<Int>, op:(String)->String) = xs.chunked(2,op)

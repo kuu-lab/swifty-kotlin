@@ -4,9 +4,10 @@ import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.__jvmClassIsPrimitive
 import kotlin.jvm.internal.__jvmClassName
 import kotlin.jvm.internal.normalizedClass
+@Suppress("UPPER_BOUND_VIOLATED", "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR")
 @get:kotlin.jvm.JvmName("getJavaClass")
-public val <T : Any> kotlin.reflect.KClass<T>.java: java.lang.Class<T>
-    get() = (this as ClassReference<T>).jClass
+public val <T> kotlin.reflect.KClass<T>.java: java.lang.Class<T>
+    get() = (this as ClassReference<*>).jClass as java.lang.Class<T>
 
 /** Returns the Kotlin class of an annotation's actual declaration type. */
 public val <T : Annotation> T.annotationClass: kotlin.reflect.KClass<out T>

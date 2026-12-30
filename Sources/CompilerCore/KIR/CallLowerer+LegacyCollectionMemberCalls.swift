@@ -18,6 +18,27 @@ extension CallLowerer {
         )
     }
 
+    func unboundBootstrapRangeWindowedPlan(
+        exprID: ExprID, receiverExpr: ExprID, calleeName: InternedString,
+        chosenCallee: SymbolID?, args: [CallArgument], ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> BootstrapListWindowChunkArguments? {
+        let name = interner.resolve(calleeName)
+        guard name == "windowed", chosenCallee == nil,
+              let receiverType = sema.bindings.exprType(for: receiverExpr),
+              let kind = MemberRuntimeDispatch.rangeReceiverKind(
+                  receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
+              ),
+              requireLeanResult(LeanParser.rangeMemberEligibility(
+                  receiver: kind, member: name, arity: args.count
+              )).resultFallback,
+              let range = ast.arena.exprRange(exprID)
+        else { return nil }
+        return BootstrapListWindowChunkArguments.resolveScalar(
+            args: args, callRange: range, ast: ast, sema: sema, interner: interner
+        )
+    }
+
     func lowerLegacyListWindowChunkCall(
         receiverExpr: ExprID,
         calleeNameStr: String,

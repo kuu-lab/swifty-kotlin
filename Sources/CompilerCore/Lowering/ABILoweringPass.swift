@@ -690,7 +690,7 @@ final class ABILoweringPass: LoweringPass {
                     .map { ctx.interner.intern($0) } ?? effectiveCallee
                 let checkedIndices = listViewChecks[runtimeLink]
                     ?? (effectiveCallSymbol.map { listViewMembers.contains($0) } == true ? [0] : nil)
-                if let checkedIndices {
+                if let checkedIndices, !checkedIndices.isEmpty {
                     appendListViewChecks(
                         arguments: arguments,
                         checkedIndices: checkedIndices,
@@ -1300,6 +1300,22 @@ final class ABILoweringPass: LoweringPass {
             return updated
         }
         module.arena.transformFunctions(transformFunction)
+        if let sema = ctx.sema, !module.arena.enumOrdinalNameHelperDemands.isEmpty {
+            let appended = DataEnumSealedSynthesisPass().appendLateEnumOrdinalNameHelpers(
+                module: module, sema: sema, interner: ctx.interner
+            )
+            if !appended.isEmpty {
+                for function in appended {
+                    if let signature = sema.symbols.functionSignature(for: function.symbol) {
+                        signatureByName[function.name] = signature
+                    }
+                }
+                let appendedSymbols = Set(appended.map(\.symbol))
+                module.arena.transformFunctions { function in
+                    appendedSymbols.contains(function.symbol) ? transformFunction(function) : function
+                }
+            }
+        }
         module.recordLowering(Self.name)
     }
 

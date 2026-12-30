@@ -74,6 +74,22 @@ ABI contract assertions and RuntimeTests are not targets of the check.
 
 `Scripts/swift_test.sh` wraps `swift test` with parallel execution enabled by default.
 
+For local iteration on a single suite, opt in to focused source selection:
+
+```bash
+bash Scripts/swift_test.sh --focused --filter '^CompilerBackendTests\.WasmLEB128Tests/'
+bash Scripts/swift_test.sh --focused --filter '^CompilerBackendTests\.CInteropSizeOfSourceOwnershipTests/(sizeOfUsesOrdinaryReifiedDeclaration|sizeOfRejectsNonCVariable)'
+```
+
+Place `--focused` first and run from the repository root. It builds only the
+selected test sources and their conservative helper closure, with the normal
+production targets. Use an exact literal module and suite followed by `/`, with
+optional simple method-name prefixes. Ambiguous sources or unsupported filters
+fail rather than omitting tests. Do not combine it with `--skip-build`, listing,
+explicit test products, other package paths or PR CI source selection. Switching
+back to the full test bundle may recompile test sources; normal and PR CI
+invocations are unchanged.
+
 - Tune XCTest and Swift Testing workers (including Golden): `SWIFT_TEST_WORKERS=4 bash Scripts/swift_test.sh`
 - Tune build jobs: `SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
 - Cap WMO frontend threads separately from build jobs (explicit native SwiftPM only):
