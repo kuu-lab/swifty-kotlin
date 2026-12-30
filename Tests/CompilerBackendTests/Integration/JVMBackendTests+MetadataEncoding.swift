@@ -411,5 +411,66 @@ extension JVMBackendTests {
             }
         }
     }
+
+    @Test(arguments: [false, true], [0, 4, 5, 8])
+    func metadataAccessorLookupRetainsFirstExactPhysicalSignature(nominal: Bool, paddingCount: Int) throws {
+        let owner = "fixture/AccessorOwner"
+        func foreign(_ name: String, parameters: [JVMValueType] = [], result: JVMValueType) -> JVMForeignMethod {
+            JVMForeignMethod(owner: owner, name: name,
+                descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + result.descriptor,
+                parameters: parameters, result: result, isStatic: !nominal, isInterface: false, isAbstract: false)
+        }
+        func method(_ target: JVMForeignMethod, access: UInt16, parameterNames: [String] = []) -> JVMFunction {
+            var function = JVMFunction(reference: JVMFunctionReference(name: target.name, parameters: target.parameters, result: target.result),
+                isPrivate: false, locals: [], parameterCount: target.parameters.count, instructions: [],
+                parameterNames: parameterNames, isInternal: false)
+            function.access = access
+            // The property lookup considers all physical functions, including
+            // metadata-hidden bridges; function metadata itself stays omitted.
+            function.isMetadataHidden = true
+            return function
+        }
+        let getter = foreign("getValue", result: .int)
+        let alternateGetter = foreign("getValue", result: .string)
+        let setter = foreign("setValue", parameters: [.int], result: .unit)
+        let missingGetter = foreign("getMissing", result: .int)
+        let missingSetter = foreign("setMissing", parameters: [.int], result: .unit)
+        let unrelated = foreign("getOther", result: .int)
+        let properties = [
+            JVMProperty(name: "value", type: .int, getter: getter, setter: setter, modifiers: []),
+            JVMProperty(name: "alternate", type: .string, getter: alternateGetter, modifiers: []),
+            JVMProperty(name: "missing", type: .int, getter: missingGetter, setter: missingSetter, modifiers: []),
+        ]
+        let first = method(getter, access: 0x0011)
+        let later = method(getter, access: 0x0001)
+        let otherDescriptor = method(alternateGetter, access: 0x0011)
+        let set = method(setter, access: 0x0011, parameterNames: ["value"])
+        let decoy = method(unrelated, access: 0x0011)
+        let padding = (0 ..< paddingCount).map {
+            method(foreign("ignored" + String($0), result: .int), access: 0x0011)
+        }
+
+        func encode(_ functions: [JVMFunction]) throws -> Data {
+            var program = JVMProgram(internalClassName: owner, sourceFileName: "Accessor.kt",
+                functions: functions, hasMain: false, moduleName: "AccessorLookup")
+            program.properties = properties
+            let declaration = nominal ? JVMClass(name: owner, superclass: "java/lang/Object", interfaces: [],
+                access: 0x0031, functions: functions, properties: properties) : nil
+            let pool = JVMConstantPool()
+            let annotation = try JVMMetadata.annotation(program, type: declaration, pool: pool)
+            var encodedPool = JVMBytes()
+            pool.write(to: &encodedPool)
+            return encodedPool.data + annotation
+        }
+
+        // Synthetic duplicate physical signatures are deliberate here: this
+        // exercises the metadata writer in isolation, not classfile validation.
+        // Padding crosses the direct/indexed threshold without affecting
+        // metadata: all padding methods are metadata-hidden.
+        let expected = try encode(padding + [otherDescriptor, first, set])
+        #expect(try encode(padding + [decoy, otherDescriptor, first, later, set]) == expected)
+        #expect(try encode(padding + [decoy, otherDescriptor, later, first, set]) != expected)
+    }
+
 }
 #endif

@@ -56,8 +56,93 @@ private func makeCustomBulkCollection(
     return (raw, box)
 }
 
+private let matchingEntrySourceKey: KKFunctionEntryPoint1 = { raw, thrown in
+    guard let box = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return runtimeNullSentinelInt }
+    box.elements[2] = box.elements[2] * 10 + 1
+    thrown?.pointee = 0
+    return box.elements[0]
+}
+
+private let matchingEntrySourceValue: KKFunctionEntryPoint1 = { raw, thrown in
+    guard let box = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return runtimeNullSentinelInt }
+    box.elements[2] = box.elements[2] * 10 + 2
+    thrown?.pointee = 0
+    return box.elements[1]
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCustomCollectionMutationTests {
+    @Test(arguments: [false, true])
+    func entrySetMatchingPreservesStructuralAndIdentityGetterOrder(identity: Bool) throws {
+        let key = registerRuntimeObject(RuntimeStringBox("key"))
+        let keyRoot = RuntimeGCRootedValue(key)
+        let equalKey = registerRuntimeObject(RuntimeStringBox("key"))
+        let equalKeyRoot = RuntimeGCRootedValue(equalKey)
+        let value = registerRuntimeObject(RuntimeStringBox("value"))
+        let valueRoot = RuntimeGCRootedValue(value)
+        let equalValue = registerRuntimeObject(RuntimeStringBox("value"))
+        let equalValueRoot = RuntimeGCRootedValue(equalValue)
+        let mapRaw: Int
+        if identity {
+            mapRaw = kk_object_new(0, Int(runtimeStableNominalTypeID(fqName: "java.util.IdentityHashMap")))
+            _ = kk_identity_hash_map_init(mapRaw)
+        } else {
+            mapRaw = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
+        }
+        let mapRoot = RuntimeGCRootedValue(mapRaw)
+        let map = try #require(runtimeMapBox(from: mapRaw))
+        let entriesRaw = kk_map_entries(mapRaw)
+        let entriesRoot = RuntimeGCRootedValue(entriesRaw)
+        let entries = try #require(runtimeSetBox(from: entriesRaw))
+        let typeID = runtimeStableNominalTypeID(fqName: "test.MatchingSourceEntry")
+        let interfaceID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map.Entry")
+        let source = kk_object_new(3, Int(typeID))
+        let sourceRoot = RuntimeGCRootedValue(source)
+        defer { withExtendedLifetime([keyRoot, equalKeyRoot, valueRoot, equalValueRoot, mapRoot, entriesRoot, sourceRoot]) {} }
+        let box = try #require(resolveRuntimeHandle(source, as: RuntimeObjectBox.self))
+        _ = kk_type_register_iface(Int(typeID), Int(interfaceID))
+        _ = kk_object_register_itable_iface(source, Int(interfaceID), 0)
+        _ = kk_object_register_itable_method(source, 0, 0, unsafeBitCast(matchingEntrySourceKey, to: Int.self))
+        _ = kk_object_register_itable_method(source, 0, 1, unsafeBitCast(matchingEntrySourceValue, to: Int.self))
+
+        for (candidateKey, candidateValue, expected) in [
+            (key, 42, false), (equalKey, equalValue, !identity), (key, value, true),
+        ] {
+            _ = map.put(key: key, value: value)
+            _ = kk_array_set(source, 0, candidateKey, nil)
+            _ = kk_array_set(source, 1, candidateValue, nil)
+            box.elements[2] = 0
+            #expect(entries.contains(rawValue: source) == expected)
+            #expect(box.elements[2] == 12)
+            box.elements[2] = 0
+            #expect(entries.remove(rawValue: source) == expected)
+            #expect(box.elements[2] == 12)
+            #expect(map.count == (expected ? 0 : 1))
+        }
+
+        _ = map.put(key: key, value: value)
+        let detached = runtimeMapEntryNew(key: equalKey, value: equalValue)
+        #expect(entries.contains(rawValue: detached) == !identity)
+        #expect(entries.remove(rawValue: detached) == !identity)
+        #expect(map.count == (identity ? 1 : 0))
+        _ = map.remove(key: key)
+        _ = map.put(key: runtimeNullSentinelInt, value: runtimeNullSentinelInt)
+        let nullEntry = runtimeMapEntryNew(key: runtimeNullSentinelInt, value: runtimeNullSentinelInt)
+        #expect(entries.contains(rawValue: nullEntry))
+        #expect(entries.remove(rawValue: nullEntry))
+        #expect(map.isEmpty)
+
+        _ = map.put(key: key, value: value)
+        map.freeze()
+        box.elements[2] = 0
+        #expect(entries.contains(rawValue: source))
+        #expect(box.elements[2] == 12)
+        box.elements[2] = 0
+        #expect(!entries.remove(rawValue: source))
+        #expect(box.elements[2] == 0)
+        #expect(map.count == 1)
+    }
+
     @Test
     func listsReadSourceIteratorForInsertionAndContainsForFiltering() throws {
         let list = registerRuntimeObject(RuntimeListBox(elements: [1, 3]))

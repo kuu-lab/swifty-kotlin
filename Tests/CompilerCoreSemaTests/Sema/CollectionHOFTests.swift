@@ -509,7 +509,7 @@ struct DestinationHOFRequiredLambdaTests {
                 if args.count == 2 {
                     #expect(errors.contains { error in
                         ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                            && error.primaryRange.map { range.contains($0.start.offset) } == true
+                            && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                     })
                 } else {
                     let binding = try #require(sema.bindings.callBinding(for: call))
@@ -536,11 +536,11 @@ struct DestinationHOFRequiredLambdaTests {
                 case "badList", "badSet", "badSequence":
                     #expect(errors.contains { error in
                         ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                            && error.primaryRange.map { range.contains($0.start.offset) } == true
+                            && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                     })
                 case "lexicalList":
                     #expect(!errors.contains { error in
-                        error.primaryRange.map { range.contains($0.start.offset) } == true
+                        error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                     })
                     let binding = try #require(sema.bindings.callBinding(for: call))
                     let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
@@ -549,7 +549,7 @@ struct DestinationHOFRequiredLambdaTests {
                     #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
                 case "realArray":
                     #expect(!errors.contains { error in
-                        error.primaryRange.map { range.contains($0.start.offset) } == true
+                        error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                     })
                     let binding = try #require(sema.bindings.callBinding(for: call))
                     let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))

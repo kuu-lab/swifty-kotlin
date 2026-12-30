@@ -23,6 +23,8 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
 
             fun whole(bytes: ByteArray): ByteArrayInputStream = bytes.stream()
             fun ranged(bytes: ByteArray): ByteArrayInputStream = bytes.stream(offset = 1, length = 2)
+            // The checked link, not a raw/unthrowing view, must handle this.
+            fun invalidRange(bytes: ByteArray): ByteArrayInputStream = bytes.stream(length = 99, offset = 1)
             """.utf8))
     }
 
@@ -50,6 +52,7 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
         for (name, link, parameters) in [
             ("whole", defaultLink, [TypeID]()),
             ("ranged", rangeLink, [sema.types.intType, sema.types.intType]),
+            ("invalidRange", rangeLink, [sema.types.intType, sema.types.intType]),
         ] {
             let matches = rows.filter { $0.1.parameterTypes == parameters }
             try #require(matches.count == 1)
@@ -58,9 +61,11 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
             #expect(signature.returnType == result)
             #expect(signature.valueParameterHasDefaultValues == Array(repeating: false, count: parameters.count))
             #expect(signature.valueParameterIsVararg == Array(repeating: false, count: parameters.count))
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }
+                .map(ctx.interner.resolve) == (parameters.isEmpty ? [] : ["offset", "length"]))
             if importedLinks.contains(link) {
                 #expect(sema.symbols.isImportedStdlibSymbol(declaration))
-            } else if source && name == "whole" {
+            } else if source {
                 let origin = sema.symbols.symbol(declaration)?.declSite.map { ctx.sourceManager.path(of: $0.start.file) }
                 #expect(origin == sourcePath && !sema.symbols.isSyntheticStubSymbol(declaration))
             } else {
@@ -76,7 +81,9 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
 
         try LoweringPhase().run(ctx)
         let module = try #require(ctx.kir)
-        for (name, link, arity) in [("whole", defaultLink, 1), ("ranged", rangeLink, 3)] {
+        for (name, link, arity) in [
+            ("whole", defaultLink, 1), ("ranged", rangeLink, 3), ("invalidRange", rangeLink, 3),
+        ] {
             let function = try #require(module.arena.declarations.compactMap { entry -> KIRFunction? in
                 guard case let .function(function) = entry, ctx.interner.resolve(function.name) == name else { return nil }
                 return function
@@ -85,7 +92,20 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
                 guard case let .call(_, callee, args, _, canThrow, thrown, _, _) = $0 else { return false }
                 return ctx.interner.resolve(callee) == link && args.count == arity && canThrow && thrown != nil
             }
-            #expect(checked.count == 1)
+            try #require(checked.count == 1)
+            if arity == 3, case let .call(_, _, arguments, _, _, _, _, _) = checked[0] {
+                func integerArgument(_ id: KIRExprID) -> Int64? {
+                    if case let .intLiteral(value) = module.arena.expr(id) { return value }
+                    for instruction in function.body {
+                        if case let .constValue(result, .intLiteral(value)) = instruction, result == id {
+                            return value
+                        }
+                    }
+                    return nil
+                }
+                #expect(integerArgument(arguments[1]) == 1)
+                #expect(integerArgument(arguments[2]) == (name == "invalidRange" ? 99 : 2))
+            }
         }
     }
 
@@ -106,16 +126,31 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func actualCurrentAndLegacyArtifactPreserveBothFactorySignatures(authored: Bool) throws {
+    @Test(arguments: [0, 1, 2])
+    func actualCurrentAndLegacyArtifactPreserveBothFactorySignatures(authoredOverloadCount: Int) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let artifact = directory.appendingPathComponent("ByteArrayInputFactory.kklib")
         let producer = makeCompilationContext(inputs: [], moduleName: "ByteArrayInputFactory",
             emit: .library, outputPath: artifact.path, includeStdlib: false, stdlibOnly: true)
-        if authored {
+        let authoredLinks: Set<String> = switch authoredOverloadCount {
+        case 0: []
+        case 1: [defaultLink]
+        default: [defaultLink, rangeLink]
+        }
+        if authoredOverloadCount > 0 {
             let file = try catalog(profile: .minimal)
-            _ = producer.sourceManager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
+            let contents: Data
+            if authoredOverloadCount == 1 {
+                // The exact original no-argument-only source prefix is the
+                // transitional artifact shape from the previous migration.
+                let source = String(decoding: file.contents, as: UTF8.self)
+                let boundary = try #require(source.range(of: "\n// Native retains the existing checked range contract"))
+                contents = Data(source[..<boundary.lowerBound].utf8)
+            } else {
+                contents = file.contents
+            }
+            _ = producer.sourceManager.addFile(path: file.path, contents: contents, origin: .bundledStdlib)
         } else {
             _ = producer.sourceManager.addFile(path: "__bundled_native/ByteArrayInputLegacy.kt",
                 contents: Data("package kotlin.io\npublic fun byteArrayLegacyMarker(): Int = 1".utf8), origin: .bundledStdlib)
@@ -125,8 +160,9 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
         let sema = try #require(producer.sema)
         let rows = try factories(in: producer)
         try #require(rows.count == 2)
-        for (symbol, signature) in rows {
-            #expect(sema.symbols.isSyntheticStubSymbol(symbol) == (!authored || !signature.parameterTypes.isEmpty))
+        for (symbol, _) in rows {
+            let link = try #require(sema.symbols.externalLinkName(for: symbol))
+            #expect(sema.symbols.isSyntheticStubSymbol(symbol) == !authoredLinks.contains(link))
         }
         try CodegenPhase().run(producer)
         let manifest = try #require(JSONSerialization.jsonObject(with:
@@ -136,7 +172,7 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
         let links = records.filter { $0.fqName == "kotlin.io.inputStream" && $0.receiverOwnerFQName == "kotlin.ByteArray" }
             .compactMap(\.externalLinkName)
         #expect(links.count == Set(links).count)
-        if authored { #expect(links.contains(defaultLink)) }
+        #expect(authoredLinks.isSubset(of: Set(links)))
         let path = "/virtual/bytearray-artifact-consumer.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, stdlibLibraryPath: artifact.path)
         addConsumer(to: ctx, path: path)

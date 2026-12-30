@@ -155,6 +155,59 @@ struct NativeSourceLocationPlannerTests {
         #expect(!ir.contains("!DISubprogram(name: \"excludedLocation\""))
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func reachableLabelAfterRethrowPreservesStackTraceLocation(distinctLabel: Bool, debug: Bool) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let sourceManager = SourceManager()
+        let file = sourceManager.addFile(
+            path: "/tmp/LabelLocation.kt", contents: Data("first\nsecond\nthird\n".utf8)
+        )
+        let first = sourceRange(file: file, offset: 0)
+        let second = sourceRange(file: file, offset: 6)
+        let label = distinctLabel ? sourceRange(file: file, offset: 13) : second
+        let parameter = SymbolID(rawValue: 9101)
+        let condition = arena.appendExpr(.symbolRef(parameter), type: types.intType)
+        let zero = arena.appendExpr(.intLiteral(0), type: types.intType)
+        let thrown = arena.appendExpr(.intLiteral(7), type: types.anyType)
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 9100), name: interner.intern("labelLocation"),
+            params: [KIRParameter(symbol: parameter, type: types.intType)], returnType: types.unitType,
+            body: [
+                .jumpIfEqual(lhs: condition, rhs: zero, target: 1),
+                .rethrow(value: thrown),
+                .label(1),
+                .returnUnit,
+            ], isSuspend: false, isInline: false,
+            sourceRange: first, instructionLocations: [first, second, label, label]
+        )
+        let module = KIRModule(
+            files: [KIRFile(fileID: file, decls: [arena.appendDecl(.function(function))])], arena: arena
+        )
+        let backend = try LLVMBackend(
+            target: CompilerTestSupport.defaultTargetTriple(),
+            optLevel: .O2, debugInfo: debug, diagnostics: DiagnosticEngine()
+        )
+        let irPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + "_label_location.ll").path
+        defer { try? FileManager.default.removeItem(atPath: irPath) }
+
+        // O2 verifies the input module before optimizing, including all
+        // instructions in the terminated predecessor.
+        try backend.emitLLVMIR(
+            module: module, outputIRPath: irPath, interner: interner, typeSystem: types,
+            sourceManager: sourceManager
+        )
+        let ir = try String(contentsOfFile: irPath, encoding: .utf8)
+        let location = try runtimeABICallee("runtime_stack_trace_set_location")
+        let locationCalls = ir.split(separator: "\n").filter {
+            $0.contains("call ") && $0.contains("@\(location)(")
+        }
+        #expect(locationCalls.contains { $0.contains(", i64 2)") })
+        #expect(locationCalls.contains { $0.contains(", i64 3)") } == distinctLabel)
+    }
+
     @Test
     func runtimeStackTraceUsesPerInstructionFilesAcrossSourceFiles() throws {
         let helperSource = """
