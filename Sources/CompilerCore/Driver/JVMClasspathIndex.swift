@@ -3655,9 +3655,13 @@ final class JVMClasspathIndex {
         if info.isKotlinFileFacade == nil, method.kotlinFunction == nil {
             sema.symbols.markJVMJavaMethod(symbol.id)
         }
-        // Keep the authored Kotlin types on the declaration of this JVM
-        // stdlib base so imported methods can satisfy Kotlin List members.
-        if !JVMStdlibCatalog.preservesAuthoredMemberSignature(
+        // Physical Java binding and the authored Kotlin source signature are
+        // independent. A trusted profile row may explicitly retain its
+        // signature to satisfy its Kotlin supertype contract.
+        let preservesJDKSignature = method.preservesAuthoredSignature
+            && ctx.sourceManager.jvmProvenance(of: site.start.file) == .jdkPlatform
+            && sourceClass?.name == method.owner && info.name == method.owner
+        if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
             let returnType = method.isConstructor ? signature.returnType : platformType(signature.returnType, array: array, types: sema.types, includingArrayElements: info.isKotlinFileFacade == nil)
