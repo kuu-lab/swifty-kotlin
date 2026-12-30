@@ -6,6 +6,33 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func dexClasspathPartitionPreservesOrderedFilesAndDirectories() throws {
+        try withWorkspace { root in
+            let fm = FileManager.default
+            let platform = root.appendingPathComponent("android.jar")
+            let first = root.appendingPathComponent("first.jar")
+            let second = root.appendingPathComponent("second.jar")
+            let directory = root.appendingPathComponent("classes")
+            for file in [platform, first, second] { try Data().write(to: file) }
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            let linkedFile = root.appendingPathComponent("file-link.jar")
+            let linkedDirectory = root.appendingPathComponent("directory-link")
+            let dangling = root.appendingPathComponent("dangling.jar")
+            let missing = root.appendingPathComponent("missing.jar")
+            try fm.createSymbolicLink(at: linkedFile, withDestinationURL: first)
+            try fm.createSymbolicLink(at: linkedDirectory, withDestinationURL: directory)
+            try fm.createSymbolicLink(at: dangling, withDestinationURL: missing)
+            let entries = [directory.path, first.path, platform.path,
+                           directory.path + "/../second.jar", missing.path,
+                           linkedFile.path, linkedDirectory.path, dangling.path,
+                           first.path, directory.path]
+            let partition = AndroidPackaging.dexInputPartition(entries, androidJarPath: directory.path + "/../android.jar")
+            #expect(partition.programInputs == [first, second, linkedFile, first].map { $0.standardizedFileURL.path })
+            #expect(partition.classpathEntries == [directory, linkedDirectory, directory].map { $0.standardizedFileURL.path })
+        }
+    }
+
+    @Test
     func nativeLibraryStagingRejectsSymlinksAndEscapes() throws {
         try withWorkspace { root in
             let fm = FileManager.default
