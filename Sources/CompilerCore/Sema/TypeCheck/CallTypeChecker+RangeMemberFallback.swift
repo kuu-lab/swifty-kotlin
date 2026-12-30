@@ -328,8 +328,11 @@ extension CallTypeChecker {
         // would require unsigned comparison helpers in the runtime.
         // Only CharRange needs separate helpers (__kk_char_range_*) due to box/unbox.
 
-        if isEndpointProperty
-        {
+        if args.isEmpty, !ctx.ast.arena.isExplicitCall(id) {
+            // Only actual property syntax may use the declarationless result
+            // route without invocation. Ordinary property lookup remains
+            // available for every other name.
+            guard isEndpointProperty else { return nil }
             if let propertyResult = driver.helpers.lookupMemberProperty(
                 named: calleeName,
                 receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
