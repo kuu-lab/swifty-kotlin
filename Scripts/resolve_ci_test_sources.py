@@ -323,10 +323,6 @@ def suite_matcher(test_filter: str):
     return pattern.fullmatch if remainder.startswith("/") else pattern.match
 
 
-def matches_suite(test_filter: str, suite: str) -> bool:
-    return suite_matcher(test_filter)(suite) is not None
-
-
 class SourceScanCache:
     """Bounded, opt-in cache for an in-process series of snapshot checks.
 
@@ -361,14 +357,6 @@ def method_pattern(test_filter: str) -> re.Pattern[str] | None:
         return None
     compiled = re.compile(pattern)
     return compiled if SAFE_METHOD_PREFIX.fullmatch(pattern) else None
-
-
-def matches_method(test_filter: str, suite: str, method: str) -> bool:
-    """Match a discovered method name without narrowing uncertain signatures."""
-    if not matches_suite(test_filter, suite):
-        return False
-    pattern = method_pattern(test_filter)
-    return pattern is None or pattern.match(method) is not None
 
 
 FOCUSED_FILTER = re.compile(r"\^([A-Za-z_][A-Za-z0-9_]*)\\\.([A-Za-z_][A-Za-z0-9_]*)/(.*)")
