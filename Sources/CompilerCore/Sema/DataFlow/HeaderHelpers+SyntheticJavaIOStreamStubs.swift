@@ -173,8 +173,9 @@ extension DataFlowSemaPhase {
         }
 
         // Native owns the deprecated overloads in TempDirectory/TempFile.kt.
-        // Keep the JVM compatibility declarations. Neither Wasm stdlib target
-        // exposes these Java file APIs or implements their runtime bridges.
+        // Keep the remaining JVM directory compatibility declarations; the
+        // file overload is now owned by the JVM Files.kt facade. Neither Wasm
+        // stdlib target exposes these Java file APIs or implements their runtime bridges.
         if isJVMTarget {
             let createTempKotlinIOPkg = ensureSyntheticPackageHierarchy(
                 fqName: [interner.intern("kotlin"), interner.intern("io")],
@@ -186,16 +187,6 @@ extension DataFlowSemaPhase {
                     arguments: [
                         "message = \"Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.\"",
                         "replaceWith = ReplaceWith(\"kotlin.io.path.createTempDirectory(prefix)\")",
-                        "level = DeprecationLevel.ERROR",
-                    ]
-                ),
-            ]
-            let deprecatedCreateTempFileAnnotations = [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.Deprecated",
-                    arguments: [
-                        "message = \"Avoid creating temporary files in the default temp location with this function due to too wide permissions on the newly created file. Use kotlin.io.path.createTempFile instead or resort to java.io.File.createTempFile.\"",
-                        "replaceWith = ReplaceWith(\"kotlin.io.path.createTempFile(prefix, suffix)\")",
                         "level = DeprecationLevel.ERROR",
                     ]
                 ),
@@ -234,16 +225,6 @@ extension DataFlowSemaPhase {
                     "__kk_io_createTempDir_prefix",
                     "__kk_io_createTempDir_prefix_suffix",
                     "__kk_io_createTempDir",
-                ]
-            )
-            registerTempOverloads(
-                named: "createTempFile",
-                annotations: deprecatedCreateTempFileAnnotations,
-                links: [
-                    "__kk_io_createTempFile_default",
-                    "__kk_io_createTempFile_prefix",
-                    "__kk_io_createTempFile_prefix_suffix",
-                    "__kk_io_createTempFile",
                 ]
             )
         }
@@ -786,27 +767,39 @@ extension DataFlowSemaPhase {
             }
         }
 
-        let kotlinTextPkgFQName = ensurePackage(
-            path: ["kotlin", "text"],
-            symbols: symbols,
-            interner: interner
-        )
-        let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
-        let (_, outputStreamCharsetType) = declareClass(
-            named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
-        )
+        // The legacy Charset shell is only needed to type the legacy
+        // bufferedWriter extension. Do not create it when the existing
+        // source/artifact ownership gate already suppresses that extension.
+        let skipLegacyBufferedWriter = BundledSyntheticStubRegistration.types.map {
+            BundledSyntheticStubRegistration.shouldSkipRegistration(
+                declaredOwnerFQName: kotlinIOPkg, receiverType: outputStreamType,
+                name: interner.intern("bufferedWriter"), arity: 1,
+                symbols: symbols, types: $0, interner: interner
+            )
+        } ?? false
+        if !skipLegacyBufferedWriter {
+            let kotlinTextPkgFQName = ensurePackage(
+                path: ["kotlin", "text"],
+                symbols: symbols,
+                interner: interner
+            )
+            let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
+            let (_, outputStreamCharsetType) = declareClass(
+                named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
+            )
 
-        registerKotlinIOExtensionFunction(
-            named: "bufferedWriter",
-            packageFQName: kotlinIOPkg,
-            receiverType: outputStreamType,
-            parameters: [("charset", outputStreamCharsetType)],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_output_stream_bufferedWriter",
-            valueParameterHasDefaultValues: [true],
-            symbols: symbols,
-            interner: interner
-        )
+            registerKotlinIOExtensionFunction(
+                named: "bufferedWriter",
+                packageFQName: kotlinIOPkg,
+                receiverType: outputStreamType,
+                parameters: [("charset", outputStreamCharsetType)],
+                returnType: bufferedWriterType,
+                externalLinkName: "__kk_output_stream_bufferedWriter",
+                valueParameterHasDefaultValues: [true],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         registerKotlinIOExtensionFunction(
             named: "readText",

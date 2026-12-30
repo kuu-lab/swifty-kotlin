@@ -3,6 +3,18 @@ import Foundation
 @testable import Runtime
 import Testing
 
+/// Fixture replacement for the removed `kk_path_outputStream` (CLEANUP-STUB-115).
+private func openOutputStream(_ path: String) -> Int {
+    if !FileManager.default.fileExists(atPath: path) {
+        _ = FileManager.default.createFile(atPath: path, contents: Data())
+    }
+    guard let fileHandle = try? FileHandle(forWritingTo: URL(fileURLWithPath: path)) else {
+        return 0
+    }
+    fileHandle.truncateFile(atOffset: 0)
+    return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
+}
+
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeStreamTests {
     // NOTE (CLEANUP-STUB-107): This suite used to also cover
@@ -82,17 +94,6 @@ struct RuntimeStreamTests {
         #expect(thrown == 0)
 
         #expect(try Data(contentsOf: fileURL) == Data([104, 105, 106, 128, 255]))
-    }
-
-    private func openOutputStream(_ path: String) -> Int {
-        if !FileManager.default.fileExists(atPath: path) {
-            _ = FileManager.default.createFile(atPath: path, contents: Data())
-        }
-        guard let fileHandle = try? FileHandle(forWritingTo: URL(fileURLWithPath: path)) else {
-            return 0
-        }
-        fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
     }
 }
 private let readerRefillProbe: @convention(c) (
@@ -480,17 +481,5 @@ struct RuntimeBufferedWriterTests {
         fileHandle.truncateFile(atOffset: 0)
         let stream = RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle))
         return registerRuntimeObject(RuntimeBufferedWriterBox(stream: stream, charsetTag: .utf8, bufferSize: bufferSize))
-    }
-
-    /// Fixture replacement for the removed `kk_path_outputStream` (CLEANUP-STUB-115).
-    private func openOutputStream(_ path: String) -> Int {
-        if !FileManager.default.fileExists(atPath: path) {
-            _ = FileManager.default.createFile(atPath: path, contents: Data())
-        }
-        guard let fileHandle = try? FileHandle(forWritingTo: URL(fileURLWithPath: path)) else {
-            return 0
-        }
-        fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
     }
 }

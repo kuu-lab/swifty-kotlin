@@ -290,7 +290,7 @@ extension CodegenRuntimeSupport {
     }
 
     private static func runtimeObjectSearchRootEvidence(in searchRoot: URL) -> LeanRuntimeObjectSearchRootEvidence {
-        let directObjects = collectObjectPaths(in: searchRoot)
+        let directObjects = collectNamedObjectPaths(in: searchRoot).map(\.path)
         if !directObjects.isEmpty {
             return LeanRuntimeObjectSearchRootEvidence(
                 directObjects: directObjects,
@@ -349,21 +349,6 @@ extension CodegenRuntimeSupport {
             secondaryBuildObjects: secondaryBuildObjects,
             flatObjects: flatObjects
         )
-    }
-
-    private static func collectObjectPaths(in directory: URL) -> [String] {
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-
-        return entries
-            .filter { $0.lastPathComponent.hasSuffix(".o") }
-            .map(\.path)
-            .sorted()
     }
 
     private static func collectObjectPathsRecursively(in directory: URL) -> [String] {
@@ -870,9 +855,9 @@ extension CodegenRuntimeSupport {
 
     private static func runtimeSourceListing(
         packageRoot: URL
-    ) -> [(module: String, modulePrefix: String, files: [URL]?)] {
+    ) -> [(module: String, files: [(url: URL, fullPath: String, relativePath: String)]?)] {
         let sourcesURL = packageRoot.appendingPathComponent("Sources", isDirectory: true)
-        var listing: [(module: String, modulePrefix: String, files: [URL]?)] = []
+        var listing: [(module: String, files: [(url: URL, fullPath: String, relativePath: String)]?)] = []
         let modules: [(String, Set<String>)] = [
             ("Runtime", ["swift"]),
             ("RuntimeABI", ["swift"]),
@@ -887,13 +872,20 @@ extension CodegenRuntimeSupport {
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles]
             ) else {
-                listing.append((module, modulePrefix, nil))
+                listing.append((module, nil))
                 continue
             }
             let files = (enumerator.allObjects as? [URL] ?? [])
                 .filter { extensions.contains($0.pathExtension) }
                 .sorted { $0.path < $1.path }
-            listing.append((module, modulePrefix, files))
+                .map { fileURL in
+                    let fullPath = fileURL.standardizedFileURL.path
+                    let relativePath = fullPath.hasPrefix(modulePrefix)
+                        ? String(fullPath.dropFirst(modulePrefix.count))
+                        : fileURL.lastPathComponent
+                    return (url: fileURL, fullPath: fullPath, relativePath: relativePath)
+                }
+            listing.append((module, files))
         }
         return listing
     }
@@ -913,21 +905,17 @@ extension CodegenRuntimeSupport {
         // Preserve the historical decoded UTF-8 stream and delimiter bytes,
         // without keeping a second aggregate copy of the entire runtime source.
         var hasher = StableFNV1a64.Hasher()
-        for (module, modulePrefix, files) in runtimeSourceListing(packageRoot: packageRoot) {
+        for (module, files) in runtimeSourceListing(packageRoot: packageRoot) {
             guard let files else {
                 hasher.update(bytes: "\(module)-sources-missing\u{1}".utf8)
                 continue
             }
-            for fileURL in files {
-                let fullPath = fileURL.standardizedFileURL.path
-                let relativePath = fullPath.hasPrefix(modulePrefix)
-                    ? String(fullPath.dropFirst(modulePrefix.count))
-                    : fileURL.lastPathComponent
+            for file in files {
                 hasher.update(bytes: module.utf8)
                 hasher.update(bytes: "/".utf8)
-                hasher.update(bytes: relativePath.utf8)
+                hasher.update(bytes: file.relativePath.utf8)
                 hasher.update(bytes: "\u{0}".utf8)
-                if let data = try? Data(contentsOf: fileURL) {
+                if let data = try? Data(contentsOf: file.url) {
                     // Decode each file separately exactly as before, including
                     // replacement characters for malformed UTF-8.
                     hasher.update(bytes: String(decoding: data, as: UTF8.self).utf8)
@@ -942,21 +930,17 @@ extension CodegenRuntimeSupport {
 
     private static func runtimeSourcesSignature(packageRoot: URL) -> String {
         var hasher = StableFNV1a64.Hasher()
-        for (module, modulePrefix, files) in runtimeSourceListing(packageRoot: packageRoot) {
+        for (module, files) in runtimeSourceListing(packageRoot: packageRoot) {
             hasher.update(bytes: module.utf8)
             guard let files else {
                 hasher.update(bytes: "missing".utf8)
                 continue
             }
-            for fileURL in files {
-                let fullPath = fileURL.standardizedFileURL.path
-                let relativePath = fullPath.hasPrefix(modulePrefix)
-                    ? String(fullPath.dropFirst(modulePrefix.count))
-                    : fileURL.lastPathComponent
+            for file in files {
                 var info = stat()
-                let record = fullPath.withCString { stat($0, &info) == 0 }
-                    ? "\(relativePath)\u{0}\(info.st_size)\u{0}\(fileMtimeNanos(info))\u{0}\(info.st_ino)"
-                    : "\(relativePath)\u{0}unreadable"
+                let record = file.fullPath.withCString { stat($0, &info) == 0 }
+                    ? "\(file.relativePath)\u{0}\(info.st_size)\u{0}\(fileMtimeNanos(info))\u{0}\(info.st_ino)"
+                    : "\(file.relativePath)\u{0}unreadable"
                 hasher.update(bytes: record.utf8)
             }
         }

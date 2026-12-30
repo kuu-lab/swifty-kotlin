@@ -820,13 +820,14 @@ final class JVMClasspathIndex {
 
     /// Java `ConcurrentMap` is Kotlin's mutable-map surface; its JDK classes
     /// still come from classfiles, but their stubs must satisfy `MutableMap`.
-    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap }
+    private enum JavaHierarchyTarget: Equatable { case concurrentMap, collectionOrMap, exact(String) }
 
     private static func reachesJavaHierarchy(_ name: String, in classes: [String: JVMClassInfo], target: JavaHierarchyTarget) -> Bool {
         var visited: Set<String> = []
         var pending = [name]
         while let current = pending.popLast() {
-            // Collection/Map names count even without loaded class info.
+            // Exact targets and Collection/Map names count even without loaded class info.
+            if case let .exact(name) = target, current == name { return true }
             if target == .collectionOrMap, current == "java/util/Collection" || current == "java/util/Map" { return true }
             guard visited.insert(current).inserted, let info = classes[current] else { continue }
             // ConcurrentMap requires loaded info or a declared interface edge.
@@ -840,6 +841,10 @@ final class JVMClasspathIndex {
 
     func isJavaConcurrentMapClass(_ name: String) -> Bool {
         Self.reachesJavaHierarchy(name, in: classes, target: .concurrentMap)
+    }
+
+    func inheritsJavaType(_ name: String, _ target: String) -> Bool {
+        Self.reachesJavaHierarchy(name, in: classes, target: .exact(target))
     }
 
     static func javaGetterPropertyName(_ method: String) -> String? {
@@ -2645,25 +2650,16 @@ final class JVMClasspathIndex {
                 if includeCallables, let facades = facadesByCallable[prefix] { matched.formUnion(facades) }
             }
         }
-        func identifierMatches(_ filePackage: String?, identifiers: Set<String>, packages: Set<String>, includeCallables: Bool) {
+        func identifierMatches(_ filePackage: String?, identifiers: Set<String>, packages: Set<String>) {
             var lookupPackages = packages
             if let filePackage { lookupPackages.insert(filePackage) }
             for package in lookupPackages {
                 for entry in lazyTopLevelByPackage[package] ?? [] where identifiers.contains(entry.short) {
                     matched.insert(entry.name)
                 }
-                if includeCallables {
-                    for entry in lazyCallablesByPackage[package] ?? [] where identifiers.contains(entry.short) {
-                        matched.insert(entry.name)
-                    }
-                }
-            }
-            if let filePackage {
-                for entry in lazyTopLevelFunctionsByPackage[filePackage] ?? [] where identifiers.contains(entry.member) {
+                for entry in lazyCallablesByPackage[package] ?? [] where identifiers.contains(entry.short) {
                     matched.insert(entry.name)
                 }
-            }
-            for package in packages {
                 for entry in lazyTopLevelFunctionsByPackage[package] ?? [] where identifiers.contains(entry.member) {
                     matched.insert(entry.name)
                 }
@@ -2718,7 +2714,7 @@ final class JVMClasspathIndex {
                     matched.insert(entry.name)
                 }
             }
-            identifierMatches(filePackage, identifiers: identifiers, packages: starPackages, includeCallables: true)
+            identifierMatches(filePackage, identifiers: identifiers, packages: starPackages)
         }
 
         // Map every matched name (inner classes included) to its top-level
@@ -3733,30 +3729,6 @@ final class JVMClasspathIndex {
 }
 
 private extension JVMForeignMethod {
-    func withOwner(_ owner: String) -> JVMForeignMethod {
-        var method = JVMForeignMethod(
-            owner: owner, name: name, descriptor: descriptor, parameters: parameters, result: result,
-            isStatic: isStatic, isInterface: isInterface, isAbstract: isAbstract,
-            isFinal: isFinal, isSpecial: isSpecial, isVarargs: isVarargs, isSuspend: isSuspend,
-            isProtected: isProtected
-        )
-        method.isPackagePrivate = isPackagePrivate
-        method.isSynthetic = isSynthetic
-        method.annotations = annotations
-        method.annotationDefault = annotationDefault
-        method.parameterAnnotations = parameterAnnotations
-        method.kotlinSuspendFunction = kotlinSuspendFunction
-        method.genericResultParameter = genericResultParameter
-        method.genericSignature = genericSignature
-        method.kotlinOwnerResultParameter = kotlinOwnerResultParameter
-        method.kotlinConstructorParameterNames = kotlinConstructorParameterNames
-        method.kotlinConstructorParameterSourceTypes = kotlinConstructorParameterSourceTypes
-        method.kotlinCollisionSourceName = kotlinCollisionSourceName
-        method.kotlinFunction = kotlinFunction
-        method.reifiedBody = reifiedBody
-        return method
-    }
-
     var sourceResult: JVMValueType { kotlinSuspendFunction?.result ?? result }
     var sourceParameters: [JVMValueType] {
         kotlinSuspendFunction == nil ? parameters : Array(parameters.dropLast())

@@ -53,9 +53,7 @@ public func kk_object_register_itable_iface(
     }
     let objectKey = UInt(bitPattern: objectPtr)
     runtimeStorage.withMetadataLock { state in
-        var slots = state.objectInterfaceSlots[objectKey] ?? [:]
-        slots[Int64(ifaceTypeId)] = ifaceSlot
-        state.objectInterfaceSlots[objectKey] = slots
+        state.objectInterfaceSlots[objectKey, default: [:]][Int64(ifaceTypeId)] = ifaceSlot
     }
     return 0
 }
@@ -77,9 +75,7 @@ public func kk_object_register_itable_method(
     let objectKey = UInt(bitPattern: objectPtr)
     let dispatchKey = (UInt64(UInt32(ifaceSlot)) << 32) | UInt64(UInt32(methodSlot))
     runtimeStorage.withMetadataLock { state in
-        var methods = state.objectItableMethods[objectKey] ?? [:]
-        methods[dispatchKey] = functionRaw
-        state.objectItableMethods[objectKey] = methods
+        state.objectItableMethods[objectKey, default: [:]][dispatchKey] = functionRaw
     }
     return 0
 }
@@ -98,9 +94,7 @@ public func kk_object_register_vtable_method(
     }
     let objectKey = UInt(bitPattern: objectPtr)
     runtimeStorage.withMetadataLock { state in
-        var methods = state.objectVtableMethods[objectKey] ?? [:]
-        methods[methodSlot] = functionRaw
-        state.objectVtableMethods[objectKey] = methods
+        state.objectVtableMethods[objectKey, default: [:]][methodSlot] = functionRaw
     }
     return 0
 }

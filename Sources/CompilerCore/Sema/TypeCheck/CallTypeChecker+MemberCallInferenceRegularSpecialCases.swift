@@ -379,6 +379,7 @@ extension CallTypeChecker {
         if !isSuperCall,
            localExtensionMatchesCallShape,
            let local = locals[request.calleeName],
+           (allCandidates.isEmpty || allCandidates.contains(local.symbol)),
            !request.ast.arena.isInfixCall(request.id) || request.sema.symbols.symbol(local.symbol)?.flags.contains(.infixFunction) == true,
            let receiver = request.sema.symbols.functionSignature(for: local.symbol)?.receiverType,
            extensionSyntheticFallbackReceiverMatches(

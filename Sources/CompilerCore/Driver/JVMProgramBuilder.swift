@@ -519,9 +519,15 @@ final class JVMProgramBuilder {
         if let main = facades.firstIndex(where: \.hasMain), main != 0 { facades.swapAt(0, main) }
         facadeName = facades[0].internalClassName
         var emittedClasses = try emitClasses()
+        // Preserve the first matching plan even for names that will later
+        // fail the generated-class collision check.
+        let sourceSymbolsByClassName = Dictionary(
+            classes.values.lazy.map { ($0.name, $0.symbol) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for i in emittedClasses.indices {
             emittedClasses[i] = addingSyntheticMethods(emittedClasses[i])
-            if let plan = classes.values.first(where: { $0.name == emittedClasses[i].name }), let site = sema.symbols.symbol(plan.symbol)?.declSite {
+            if let symbol = sourceSymbolsByClassName[emittedClasses[i].name], let site = sema.symbols.symbol(symbol)?.declSite {
                 emittedClasses[i].sourceFileName = URL(fileURLWithPath: context.sourceManager.path(of: site.start.file)).lastPathComponent
             }
         }
@@ -608,6 +614,7 @@ final class JVMFunctionBuilder {
     var backingProperty: JVMProperty?
     var beforeDelegation = false
     var initializingObject = false
+    var staticInitializerOwner: String?
     var context: CompilationContext { program.context }
     var arena: ASTArena { program.ast.arena }
     var locals: [JVMValue] = []
