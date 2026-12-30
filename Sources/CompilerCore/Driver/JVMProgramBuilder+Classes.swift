@@ -239,7 +239,7 @@ extension JVMProgramBuilder {
             }
         }
         try prepareLocalNominalCaptures()
-        try prepareSerialization()
+        try generatedDeclarations.prepare()
         for plan in classes.values.sorted(by: { $0.name < $1.name }) {
             let numberSubclass = isKotlinNumberSubclass(plan.symbol)
             guard plan.name.split(whereSeparator: { $0 == "/" || $0 == "$" }).allSatisfy({ component in
@@ -625,7 +625,7 @@ extension JVMProgramBuilder {
             let parents = ([plan.superclass] + plan.interfaces).map { parentSignatures[$0] ?? "L" + $0 + ";" }
             result.genericSignature = (result.typeParameters.isEmpty ? "" : "<" + result.typeParameters.map(\.signature).joined() + ">") + parents.joined()
             results.append(result)
-            if let serializer = try serializerClass(for: plan) { results.append(serializer) }
+            results += try generatedDeclarations.additionalClasses(for: plan)
             if let defaultImpls { results.append(defaultImpls) }
         }
         return results
