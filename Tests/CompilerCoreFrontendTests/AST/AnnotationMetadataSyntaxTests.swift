@@ -290,8 +290,8 @@ struct AnnotationStringMetadataTests {
         }
     }
 
-    @Test
-    func markerFreeLibraryArgumentsAreMigratedBeforeSemanticImport() throws {
+    @Test(arguments: [false, true])
+    func annotationArgumentFormatRequiresCanonicalMarker(current: Bool) throws {
         let legacy = [
             #"""abc"""#, #""""#, #"$$""abc"$$""#, #"$$"$$""#,
             #"""""A\nB"""""#, #"$$""""A\nB"$$""""#, #"$$"""$$""""#,
@@ -303,23 +303,25 @@ struct AnnotationStringMetadataTests {
             #"message="key=value""#, #""key=value""#, "constantName", "'x'",
         ]
         let record = MetadataRecord(kind: .class, mangledName: "Legacy", fqName: "fixture.Legacy", annotations: [
-            MetadataAnnotationRecord(annotationFQName: "fixture.Marker", arguments: legacy, useSiteTarget: "get"),
+            MetadataAnnotationRecord(annotationFQName: "fixture.Marker", arguments: current ? canonical : legacy, useSiteTarget: "get"),
+            MetadataAnnotationRecord(annotationFQName: "fixture.NoArguments", arguments: []),
         ])
         let encoder = MetadataEncoder()
-        let legacyBody = encoder.serialize([record]).replacingOccurrences(of: "|literalFormat:canonical", with: "")
-        let bodyLine = try #require(legacyBody.split(whereSeparator: \.isNewline).last)
-        let indexedBody = "kklib-metadata-v2\nrecords=1\nindex\n0\t\(bodyLine.utf8.count + 1)\tclass Legacy fq=fixture.Legacy schema=v1\nbody\n\(bodyLine)\n"
-        let expected = [MetadataAnnotationRecord(
-            annotationFQName: "fixture.Marker", arguments: canonical, useSiteTarget: "get"
-        )]
-        // Direct legacy parser coverage is intentional. The library fixture below
-        // instead exercises the current compact index with the original record bytes.
-        let decoded = try #require(MetadataDecoder().decode(legacyBody).first)
-        #expect(decoded.annotations == expected)
-        #expect(MetadataDecoder().decode(indexedBody).isEmpty)
-        #expect(MetadataDecoder().decode(Data(indexedBody.utf8)).isEmpty)
-        #expect(IndexedMetadataFile(data: Data(indexedBody.utf8)) == nil)
-
+        let body = current
+            ? encoder.serialize([record])
+            : encoder.serialize([record]).replacingOccurrences(of: "|literalFormat:canonical", with: "")
+        let bodyLine = try #require(body.split(whereSeparator: \.isNewline).last)
+        let expected = record.annotations
+        let decoded = MetadataDecoder().decode(body)
+        if current {
+            #expect(decoded.first?.annotations == expected)
+        } else {
+            #expect(decoded.isEmpty, "Reject the record instead of dropping or rewriting annotation arguments")
+            let indexedBody = "kklib-metadata-v2\nrecords=1\nindex\n0\t\(bodyLine.utf8.count + 1)\tclass Legacy fq=fixture.Legacy schema=v1\nbody\n\(bodyLine)\n"
+            #expect(MetadataDecoder().decode(indexedBody).isEmpty)
+            #expect(MetadataDecoder().decode(Data(indexedBody.utf8)).isEmpty)
+            #expect(IndexedMetadataFile(data: Data(indexedBody.utf8)) == nil)
+        }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -331,10 +333,17 @@ struct AnnotationStringMetadataTests {
         try withTemporaryFile(contents: "fun main() {}") { path in
             let consumer = makeCompilationContext(inputs: [path], searchPaths: [directory.path], includeStdlib: false)
             try runSema(consumer)
-            try #require(!consumer.diagnostics.hasError)
             let sema = try #require(consumer.sema)
             let symbol = try #require(consumer.symbol("fixture.Legacy"))
-            #expect(sema.symbols.annotations(for: symbol) == expected)
+            let annotations = sema.symbols.annotations(for: symbol)
+            if current {
+                try #require(!consumer.diagnostics.hasError)
+                #expect(annotations == expected)
+            } else {
+                #expect(consumer.diagnostics.diagnostics.contains {
+                    $0.code == "KSWIFTK-LIB-0024" && $0.message.contains("rebuild the library")
+                })
+            }
         }
     }
 

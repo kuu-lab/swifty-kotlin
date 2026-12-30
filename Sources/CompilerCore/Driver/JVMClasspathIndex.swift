@@ -237,7 +237,7 @@ final class JVMClasspathIndex {
     static func forEachClassFile(inDirectory directory: URL, _ body: (URL, String) throws -> Void) throws {
         let base = directory.resolvingSymlinksInPath()
         guard let enumerator = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isRegularFileKey]) else {
-            throw JVMClassReader.Invalid()
+            throw JVMClassfileFormatError()
         }
         let files = enumerator.compactMap { entry -> (file: URL, path: String)? in
             guard let file = entry as? URL, file.pathExtension == "class" else { return nil }
@@ -1655,7 +1655,7 @@ final class JVMClasspathIndex {
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm-import>/coroutine-context-is-active.kt",
                 contents: Data(source.utf8), provenance: .importedProjection
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             kotlinFacadeGetters[file] = [getter]
             projectsCoroutineContextIsActive = true
         }
@@ -1668,7 +1668,7 @@ final class JVMClasspathIndex {
             let projection = JVMFrameworkClasspathExposureRules.nominalProjection(info, in: self)
             if isLazy, projection?.isOpaqueInterface != true, neededLazy?.contains(info.name) != true { continue }
             let parts = info.name.split(separator: "/").map(String.init)
-            guard let short = parts.last else { throw JVMClassReader.Invalid() }
+            guard let short = parts.last else { throw JVMClassfileFormatError() }
             let package = parts.dropLast().map { "`\($0)`" }.joined(separator: ".")
             var source = package.isEmpty ? "" : "package \(package)\n"
             let own = info.methods.filter(isExposed)
@@ -1779,10 +1779,10 @@ final class JVMClasspathIndex {
                 }
             }
             let path = "<kswiftk-jvm-import>/" + info.name + ".kt"
-            guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassReader.Invalid() }
+            guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassfileFormatError() }
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: path, contents: Data(source.utf8), provenance: .importedClassfile
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             sourceClasses[file] = info
             declarationFiles.insert(file)
             if info.isKotlinFileFacade == true {
@@ -3667,7 +3667,7 @@ final class JVMClasspathIndex {
             guard let wrapper = wrappers[p.kotlinName] else { throw JVMFrontendError(message: "Unsupported boxed JVM primitive.") }
             return .reference("java/lang/" + wrapper, nullable: true, platform: n == .platformType)
         case let .classType(type):
-            guard let symbol = sema.symbols.symbol(type.classSymbol) else { throw JVMClassReader.Invalid() }
+            guard let symbol = sema.symbols.symbol(type.classSymbol) else { throw JVMClassfileFormatError() }
             let name = Self.binaryName(symbol.id, sema: sema, ctx: ctx)
             // Sema keeps `Any()` typed as the nominal kotlin.Any disguise
             // symbol rather than `.any`; it is still java.lang.Object here.

@@ -1,27 +1,9 @@
 import Foundation
 
-struct JVMKotlinSuspendFunction {
-    struct Parameter {
-        let name: String?
-        let isNullable: Bool
-        let sourceType: String?
-    }
-
-    let name: String
-    let result: JVMValueType
-    let sourceResult: String?
-    let parameters: [Parameter]
-    let receiverIsNullable: Bool?
-    let typeParameters: [JVMKotlinFunction.TypeParameter]
-}
-
 struct JVMKotlinFunction {
     static let valueOperators: Set<String> = ["plus", "minus", "times", "div", "rem", "compareTo"]
 
-    struct TypeParameter {
-        let name: String
-        let bounds: [String]
-    }
+    typealias TypeParameter = JVMKotlinCallableTypeParameter
 
     struct Parameter {
         /// Root function-type facts from actual Kotlin metadata. Ordinary
@@ -93,15 +75,6 @@ struct JVMKotlinFunction {
     }
 }
 
-struct JVMKotlinTopLevelProperty {
-    let name: String
-    var typeParameters: [JVMKotlinFunction.TypeParameter] = []
-    let receiver: String?
-    let result: String
-    let getterName: String
-    let getterDescriptor: String
-}
-
 struct JVMKotlinValueConstructor {
     let descriptor: String
     let parameters: [JVMKotlinFunction.Parameter]
@@ -140,7 +113,7 @@ struct JVMKotlinMetadataPayload {
         guard kind != 4, let isFileFacade, let major = version.first, (1...2).contains(major) else { return nil }
         let bytes = try decodedData(limit: byteLimit)
         var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassReader.Invalid() }
+        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
         let declaration = try ProtoFields(bytes[cursor.position...])
         let classTypes = try TypeTable(declaration.message(30))
@@ -334,7 +307,7 @@ struct JVMKotlinMetadataPayload {
                 parameters: parameters, receiverIsNullable: receiver?.nullable,
                 typeParameters: typeParameters
             )
-            guard result.updateValue(info, forKey: jvmName + descriptor) == nil else { throw JVMClassReader.Invalid() }
+            guard result.updateValue(info, forKey: jvmName + descriptor) == nil else { throw JVMClassfileFormatError() }
         }
         return result
     }
@@ -343,7 +316,7 @@ struct JVMKotlinMetadataPayload {
         guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
         let bytes = try decodedData(limit: byteLimit)
         var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassReader.Invalid() }
+        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
         let declaration = try ProtoFields(bytes[cursor.position...])
         var result = Set<String>()
@@ -441,7 +414,7 @@ struct JVMKotlinMetadataPayload {
     private func declarationData(byteLimit: Int) throws -> (ProtoFields, JVMMetadataNames) {
         let bytes = try decodedData(limit: byteLimit)
         var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassReader.Invalid() }
+        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
         return (try ProtoFields(bytes[cursor.position...]), names)
     }
@@ -1047,7 +1020,7 @@ struct JVMKotlinMetadataPayload {
         for annotation in try type.messages(100) where try names.resolve(annotation.int32(1)) == "kotlin/ContextFunctionTypeParams" {
             guard let argument = try annotation.message(2), let value = try argument.message(2),
                   let zigzag = value.varint(2), zigzag % 2 == 0, let count = Int(exactly: zigzag >> 1) else {
-                throw JVMClassReader.Invalid()
+                throw JVMClassfileFormatError()
             }
             return count
         }
@@ -1076,7 +1049,7 @@ struct JVMKotlinMetadataPayload {
         } else {
             try LeanParser.decodeKotlinMetadata(data1, limit: limit)
         }
-        guard let bytes else { throw JVMClassReader.Invalid() }
+        guard let bytes else { throw JVMClassfileFormatError() }
         return bytes
     }
 }
@@ -1090,7 +1063,7 @@ private struct JVMMetadataNames {
         var records: [ProtoFields] = []
         for record in try table.messages(1) {
             let count = Int(record.int32(1) ?? 1)
-            guard count > 0, count <= strings.count - records.count else { throw JVMClassReader.Invalid() }
+            guard count > 0, count <= strings.count - records.count else { throw JVMClassfileFormatError() }
             records.append(contentsOf: repeatElement(record, count: count))
         }
         self.records = records

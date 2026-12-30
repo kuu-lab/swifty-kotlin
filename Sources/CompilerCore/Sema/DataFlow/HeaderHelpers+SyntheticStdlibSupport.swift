@@ -94,6 +94,65 @@ extension DataFlowSemaPhase {
         }
     }
 
+    // Numbers.kt owns these deprecated declarations whenever its source or
+    // compiled stdlib metadata is present. Bare compilation still has the
+    // Kotlin primitive members, including their source availability contract.
+    func registerBootstrapDeprecatedNarrowCharConversions(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString],
+        sourceIndex: BundledDeclarationIndex
+    ) {
+        let name = interner.intern("toChar")
+        let annotations = [
+            MetadataAnnotationRecord(
+                annotationFQName: "kotlin.Deprecated",
+                arguments: [
+                    "\"Direct conversion to Char is deprecated. Use toInt().toChar() or Char constructor instead.\"",
+                    "ReplaceWith(\"this.toInt().toChar()\")",
+                ]
+            ),
+            MetadataAnnotationRecord(
+                annotationFQName: "kotlin.DeprecatedSinceKotlin",
+                arguments: ["warningSince = \"1.5\"", "errorSince = \"2.3\""]
+            ),
+        ]
+        for (ownerName, receiver) in [("Byte", types.byteType), ("Short", types.shortType)] {
+            let ownerFQName = kotlinPkg + [interner.intern(ownerName)]
+            guard !sourceIndex.containsSourceTopLevelFunctionExtension(
+                ownerFQName: ownerFQName, name: name, arity: 0
+            ) else { continue }
+            // An imported source extension keeps its authored body and metadata.
+            // A package member with an unrelated receiver/shape is not authority.
+            let hasImportedDeclaration = symbols.lookupAll(fqName: kotlinPkg + [name]).contains { candidate in
+                guard symbols.isImportedStdlibSymbol(candidate),
+                      !symbols.isSyntheticStubSymbol(candidate),
+                      let signature = symbols.functionSignature(for: candidate)
+                else { return false }
+                return signature.receiverType == receiver
+                    && signature.parameterTypes.isEmpty && signature.returnType == types.charType
+            }
+            guard !hasImportedDeclaration else { continue }
+            let owner = ensureClassSymbol(named: ownerName, in: kotlinPkg, symbols: symbols, interner: interner)
+            registerSyntheticFunctionStub(
+                named: "toChar",
+                ownerFQName: ownerFQName,
+                parentSymbol: owner,
+                receiverType: receiver,
+                parameters: [],
+                returnType: types.charType,
+                externalLinkName: "kk_int_to_char",
+                annotations: annotations,
+                flags: [.synthetic, .compilerDefinedMember],
+                matchReturnType: true,
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+    }
+
     func registerSyntheticArithmeticOperators(
         symbols: SymbolTable,
         types: TypeSystem,
