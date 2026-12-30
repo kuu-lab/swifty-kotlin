@@ -182,7 +182,6 @@ extension CallTypeChecker {
         isMutableCollectionReceiver: Bool,
         isMutableListReceiver: Bool,
         isMutableSetReceiver: Bool = false,
-        isMutableMapReceiver: Bool,
         isBridgeableAddAllArgument: Bool = false,
         interner: StringInterner
     ) -> Bool {
@@ -260,7 +259,6 @@ extension CallTypeChecker {
         isSequenceReceiver: Bool,
         isListReceiver: Bool,
         isMutableCollectionReceiver: Bool,
-        isMutableMapReceiver: Bool,
         isMutableSetReceiver: Bool = false,
         isMutableListReceiver: Bool,
         isBridgeableAddAllArgument: Bool = false,

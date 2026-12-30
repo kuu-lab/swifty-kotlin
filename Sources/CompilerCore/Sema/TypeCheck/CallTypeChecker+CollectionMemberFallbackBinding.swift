@@ -409,7 +409,6 @@ extension CallTypeChecker {
         let isMutableCollectionReceiverFlag = receiverClassification.isMutableCollectionReceiver
         let isMutableListReceiver = receiverClassification.isMutableListReceiver
         let isMutableSetReceiver = receiverClassification.isMutableSetReceiver
-        let isMutableMapReceiver = receiverClassification.isMutableMapReceiver
         let isListReceiver = receiverClassification.isListReceiver
         // A zero-argument catalog entry describes the bootstrap lowering, not an
         // unconstrained overload. Leave declared overloads (including reports
@@ -524,7 +523,6 @@ extension CallTypeChecker {
             isMutableCollectionReceiver: isMutableCollectionReceiverFlag,
             isMutableListReceiver: isMutableListReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
-            isMutableMapReceiver: isMutableMapReceiver,
             isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
         ) && isValidCollectionFallbackArity(
@@ -535,7 +533,6 @@ extension CallTypeChecker {
             isSequenceReceiver: isSequenceReceiver,
             isListReceiver: isListReceiver,
             isMutableCollectionReceiver: isMutableCollectionReceiverFlag,
-            isMutableMapReceiver: isMutableMapReceiver,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableListReceiver: isMutableListReceiver,
             isBridgeableAddAllArgument: isBridgeableAddAllArgument,
@@ -614,13 +611,6 @@ extension CallTypeChecker {
             return nil
         }
 
-        // The Map key/value fallback validator's three member names are declined
-        // by the supported-member guard above. Preserve its prior known-name
-        // initialization at this point for any surviving Map-like receiver.
-        if isMapReceiver {
-            _ = KnownCompilerNames(interner: ctx.interner)
-        }
-
         // KUU-4435: shuffled(random:) binds synthetically below without
         // consulting its real `Random` parameter signature; decline arguments
         // that provably cannot conform so regular overload resolution
@@ -648,7 +638,6 @@ extension CallTypeChecker {
             receiverElementType: receiverElementType,
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetReceiver,
-            isMutableMapReceiver: isMutableMapReceiver,
             args: args,
             ctx: ctx,
             interner: interner,
