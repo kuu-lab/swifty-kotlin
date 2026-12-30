@@ -439,7 +439,7 @@ private func sourceObjectField(_ raw: Int, _ index: Int) -> Int {
     return tryCast(pointer, to: RuntimeObjectBox.self)!.elements[index]
 }
 
-private let sourceMapEntries: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+private let sourceMapPropertyValue: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     thrown?.pointee = 0
     return sourceObjectField(raw, 0)
 }
@@ -454,7 +454,7 @@ private let sourceEntryValue: @convention(c) (Int, UnsafeMutablePointer<Int>?) -
     return sourceObjectField(raw, 1)
 }
 
-private let throwingMapEntries: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+private let throwingMapPropertyValue: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     thrown?.pointee = sourceObjectField(raw, 0)
     return 0
 }
@@ -466,14 +466,62 @@ private let throwingEntryValue: @convention(c) (Int, UnsafeMutablePointer<Int>?)
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeMutableMapSourceInputTests {
-    private func sourceMap(entries: Int, throwing: Bool = false) -> Int {
-        let raw = sourceObject([entries])
+    private func sourceMap(propertyValue: Int, methodSlot: Int = RuntimeCollectionInterfaceSlots.Map.entries, throwing: Bool = false) -> Int {
+        let raw = sourceObject([propertyValue])
         let type = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map")
         _ = kk_object_register_itable_iface(raw, Int(type), 0)
         _ = kk_object_register_itable_method(
-            raw, 0, runtimeMapEntriesGetterSlot, unsafeBitCast(throwing ? throwingMapEntries : sourceMapEntries, to: Int.self)
+            raw, 0, methodSlot, unsafeBitCast(throwing ? throwingMapPropertyValue : sourceMapPropertyValue, to: Int.self)
         )
         return raw
+    }
+
+    @Test
+    func checkedKeysPreserveLiveViewAndPreferCustomGetterEvenWithBacking() throws {
+        let backing = registerRuntimeObject(RuntimeMapBox(keys: [7, 8], values: [19, 20]))
+        var thrown = 99
+        let keys = kk_map_keys_checked(backing, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_set_size(keys) == kk_set_size(kk_map_keys(backing)))
+        #expect(kk_mutable_set_remove(keys, 7, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_map_get(backing, 7) == runtimeNullSentinelInt)
+        _ = kk_mutable_map_put(backing, 9, 21, &thrown)
+        #expect(thrown == 0 && kk_set_contains(keys, 9) == 1)
+
+        let orderedMap = RuntimeMapBox(keys: [9, 7], values: [1, 2])
+        orderedMap.enableSorted(comparatorRaw: 0)
+        let ordered = registerRuntimeObject(orderedMap)
+        let orderedKeys = kk_map_keys_checked(ordered, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeObjectTypeID(rawValue: orderedKeys) == navigableSetRuntimeTypeID)
+        #expect(runtimeObjectTypeID(rawValue: orderedKeys) == runtimeObjectTypeID(rawValue: kk_map_keys(ordered)))
+        #expect(kk_set_size(orderedKeys) == 2)
+
+        let customKeys = registerRuntimeObject(RuntimeSetBox(elements: [42]))
+        let source = sourceMap(propertyValue: customKeys, methodSlot: RuntimeCollectionInterfaceSlots.Map.keys)
+        #expect(kk_map_keys(source) == customKeys)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: source)!, to: RuntimeObjectBox.self))
+        box.backingMapBox = RuntimeMapBox(keys: [7], values: [19])
+        thrown = 99
+        #expect(kk_map_keys_checked(source, &thrown) == customKeys)
+        #expect(thrown == 0)
+        #expect(kk_set_contains(kk_map_keys(source), 7) == 1)
+    }
+
+    @Test
+    func checkedKeysForwardOriginalSourceGetterExceptionEvenWithBacking() throws {
+        let exception = runtimeAllocateException(message: "keys")
+        let source = sourceMap(propertyValue: exception, methodSlot: RuntimeCollectionInterfaceSlots.Map.keys, throwing: true)
+        for hasBacking in [false, true] {
+            if hasBacking {
+                let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: source)!, to: RuntimeObjectBox.self))
+                box.backingMapBox = RuntimeMapBox(keys: [7], values: [19])
+            }
+            var thrown = 99
+            #expect(kk_map_keys_checked(source, &thrown) == 0)
+            #expect(thrown == exception)
+        }
     }
 
     @Test
@@ -484,7 +532,7 @@ struct RuntimeMutableMapSourceInputTests {
         _ = kk_object_register_itable_method(entry, 0, 0, unsafeBitCast(sourceEntryKey, to: Int.self))
         _ = kk_object_register_itable_method(entry, 0, 1, unsafeBitCast(sourceEntryValue, to: Int.self))
         let entries = registerRuntimeObject(RuntimeSetBox(elements: [entry]))
-        let source = sourceMap(entries: entries)
+        let source = sourceMap(propertyValue: entries)
         let target = registerRuntimeObject(RuntimeMapBox(keys: [7], values: [1]))
         var thrown = 0
         #expect(kk_mutable_map_putAll(target, source, &thrown) == 0)
@@ -497,7 +545,7 @@ struct RuntimeMutableMapSourceInputTests {
     @Test
     func putAllPropagatesCustomMapGetterException() throws {
         let exception = kk_object_new(0, 0)
-        let source = sourceMap(entries: exception, throwing: true)
+        let source = sourceMap(propertyValue: exception, throwing: true)
         let target = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
         var thrown = 0
         #expect(kk_mutable_map_putAll(target, source, &thrown) == 0)
@@ -508,7 +556,7 @@ struct RuntimeMutableMapSourceInputTests {
     @Test
     func putAllCopiesCustomMapWithRuntimeEntries() throws {
         let backing = registerRuntimeObject(RuntimeMapBox(keys: [1, 3], values: [4, runtimeNullSentinelInt]))
-        let source = sourceMap(entries: kk_map_entries(backing))
+        let source = sourceMap(propertyValue: kk_map_entries(backing))
         let target = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
         var thrown = 0
         _ = kk_mutable_map_putAll(target, source, &thrown)
@@ -526,7 +574,7 @@ struct RuntimeMutableMapSourceInputTests {
         _ = kk_object_register_itable_iface(entry, Int(type), 0)
         _ = kk_object_register_itable_method(entry, 0, 0, unsafeBitCast(sourceEntryKey, to: Int.self))
         _ = kk_object_register_itable_method(entry, 0, 1, unsafeBitCast(throwingEntryValue, to: Int.self))
-        let source = sourceMap(entries: registerRuntimeObject(RuntimeSetBox(elements: [entry])))
+        let source = sourceMap(propertyValue: registerRuntimeObject(RuntimeSetBox(elements: [entry])))
         let target = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
         var thrown = 0
         _ = kk_mutable_map_putAll(target, source, &thrown)

@@ -20,213 +20,73 @@ extension DataFlowSemaPhase {
 
     struct ImportedLibrarySymbolRecord {
         let kind: SymbolKind
-        let visibility: Visibility
-        let constructorVisibilityInherited: Bool
-        let callableBodyOrigin: KotlinCallableBodyOrigin
-        let mangledName: String
-        let fqName: [InternedString]
-        let arity: Int
-        let isSuspend: Bool
-        let isInline: Bool
-        let isOperator: Bool
-        let isInfix: Bool
-        let isOverride: Bool
-        let isMemberExtension: Bool
-        let hasStableParameterNames: Bool
-        let receiverOwnerFQName: [InternedString]?
-        let valueParameterIsVararg: [Bool]
-        let valueParameterUnsafeVarianceTypeParameterIndices: [[Int]]
-        let valueParameterAllowsNonLocalReturn: [Bool]
-        let valueParameterHasDefaultValues: [Bool]
-        let valueParameterCallsInPlaceKinds: [InvocationKind?]
-        let contractImplicationEffects: [ContractImplicationEffect]
-        let canThrow: Bool
-        let valueParameterNames: [String]
-        let reifiedTypeParameterIndices: Set<Int>
-        let typeSignature: String?
-        let typeParameterUpperBoundsSignatures: [[String]]
-        let callableTypeParameterSignatures: [String]
-        let inputOnlyTypeParameterIndices: Set<Int>
-        let defaultStubExternalLinkName: String?
-        let externalLinkName: String?
-        let declaredFieldCount: Int?
-        let declaredInstanceSizeWords: Int?
-        let declaredVtableSize: Int?
-        let declaredItableSize: Int?
-        let superFQName: [InternedString]?
-        let superFQNames: [[InternedString]]?
-        let companionObjectFQName: [InternedString]?
-        let fieldOffsets: [ImportedFieldOffsetEntry]
-        let vtableSlots: [ImportedVTableSlotEntry]
-        let itableSlots: [ImportedITableSlotEntry]
-        let objectInitializerLinkName: String?
-        let companionInitializerLinkName: String?
-        let objectLazyInitializerLinkName: String?
-        let enumStaticInitLinkName: String?
-        let isDataClass: Bool
-        let isOpenClass: Bool
-        let isInnerClass: Bool
-        let modality: MetadataModality
-        let isSealedClass: Bool
-        let isFunInterface: Bool
-        let isValueClass: Bool
-        let isExpect: Bool
-        let isActual: Bool
-        let valueClassUnderlyingTypeSig: String?
-        let annotations: [MetadataAnnotationRecord]
-        let sealedSubclassFQNames: [[InternedString]]
-        let propertyReceiverTypeSignature: String?
-        let propertyGetterExternalLinkName: String?
-        let propertySetterExternalLinkName: String?
-        let propertySetterVisibility: Visibility?
-        let abiReturnTypeSignature: String?
-        let propertyGetterAbiReturnTypeSignature: String?
-        let isMutable: Bool
-        let nominalTypeParametersSignature: String?
-        let ownerNominalTypeParametersSignature: String?
-        let nominalSupertypeSignatures: [String]
-        let constValueLiteral: String?
-        let nominalTypeParameters: String?
-
-        init(
-            kind: SymbolKind,
-            visibility: Visibility = .public,
-            constructorVisibilityInherited: Bool = false,
-            callableBodyOrigin: KotlinCallableBodyOrigin = .unknown,
-            mangledName: String = "",
-            fqName: [InternedString] = [],
-            arity: Int = 0,
-            isSuspend: Bool = false,
-            isInline: Bool = false,
-            isOperator: Bool = false,
-            isInfix: Bool = false,
-            isOverride: Bool = false,
-            isMemberExtension: Bool = false,
-            hasStableParameterNames: Bool = true,
-            receiverOwnerFQName: [InternedString]? = nil,
-            valueParameterIsVararg: [Bool] = [],
-            valueParameterUnsafeVarianceTypeParameterIndices: [[Int]] = [],
-            valueParameterAllowsNonLocalReturn: [Bool] = [],
-            valueParameterHasDefaultValues: [Bool] = [],
-            valueParameterCallsInPlaceKinds: [InvocationKind?] = [],
-            contractImplicationEffects: [ContractImplicationEffect] = [],
-            canThrow: Bool = false,
-            valueParameterNames: [String] = [],
-            reifiedTypeParameterIndices: Set<Int> = [],
-            typeSignature: String? = nil,
-            typeParameterUpperBoundsSignatures: [[String]] = [],
-            callableTypeParameterSignatures: [String] = [],
-            inputOnlyTypeParameterIndices: Set<Int> = [],
-            defaultStubExternalLinkName: String? = nil,
-            externalLinkName: String? = nil,
-            declaredFieldCount: Int? = nil,
-            declaredInstanceSizeWords: Int? = nil,
-            declaredVtableSize: Int? = nil,
-            declaredItableSize: Int? = nil,
-            superFQName: [InternedString]? = nil,
-            superFQNames: [[InternedString]]? = nil,
-            companionObjectFQName: [InternedString]? = nil,
-            fieldOffsets: [ImportedFieldOffsetEntry] = [],
-            vtableSlots: [ImportedVTableSlotEntry] = [],
-            itableSlots: [ImportedITableSlotEntry] = [],
-            objectInitializerLinkName: String? = nil,
-            companionInitializerLinkName: String? = nil,
-            objectLazyInitializerLinkName: String? = nil,
-            enumStaticInitLinkName: String? = nil,
-            isDataClass: Bool = false,
-            isOpenClass: Bool = false,
-            isInnerClass: Bool = false,
-            modality: MetadataModality = .final,
-            isSealedClass: Bool = false,
-            isFunInterface: Bool = false,
-            isValueClass: Bool = false,
-            isExpect: Bool = false,
-            isActual: Bool = false,
-            valueClassUnderlyingTypeSig: String? = nil,
-            annotations: [MetadataAnnotationRecord] = [],
-            sealedSubclassFQNames: [[InternedString]] = [],
-            propertyReceiverTypeSignature: String? = nil,
-            propertyGetterExternalLinkName: String? = nil,
-            propertySetterExternalLinkName: String? = nil,
-            propertySetterVisibility: Visibility? = nil,
-            abiReturnTypeSignature: String? = nil,
-            propertyGetterAbiReturnTypeSignature: String? = nil,
-            isMutable: Bool = false,
-            nominalTypeParametersSignature: String? = nil,
-            ownerNominalTypeParametersSignature: String? = nil,
-            nominalSupertypeSignatures: [String] = [],
-            constValueLiteral: String? = nil,
-            nominalTypeParameters: String? = nil
-        ) {
-            self.kind = kind
-            self.visibility = visibility
-            self.constructorVisibilityInherited = constructorVisibilityInherited
-            self.callableBodyOrigin = callableBodyOrigin
-            self.mangledName = mangledName
-            self.fqName = fqName
-            self.arity = arity
-            self.isSuspend = isSuspend
-            self.isInline = isInline
-            self.isOperator = isOperator
-            self.isInfix = isInfix
-            self.isOverride = isOverride
-            self.isMemberExtension = isMemberExtension
-            self.hasStableParameterNames = hasStableParameterNames
-            self.receiverOwnerFQName = receiverOwnerFQName
-            self.valueParameterIsVararg = valueParameterIsVararg
-            self.valueParameterUnsafeVarianceTypeParameterIndices = valueParameterUnsafeVarianceTypeParameterIndices
-            self.valueParameterAllowsNonLocalReturn = valueParameterAllowsNonLocalReturn
-            self.valueParameterHasDefaultValues = valueParameterHasDefaultValues
-            self.valueParameterCallsInPlaceKinds = valueParameterCallsInPlaceKinds
-            self.contractImplicationEffects = contractImplicationEffects
-            self.canThrow = canThrow
-            self.valueParameterNames = valueParameterNames
-            self.reifiedTypeParameterIndices = reifiedTypeParameterIndices
-            self.typeSignature = typeSignature
-            self.typeParameterUpperBoundsSignatures = typeParameterUpperBoundsSignatures
-            self.callableTypeParameterSignatures = callableTypeParameterSignatures
-            self.inputOnlyTypeParameterIndices = inputOnlyTypeParameterIndices
-            self.defaultStubExternalLinkName = defaultStubExternalLinkName
-            self.externalLinkName = externalLinkName
-            self.declaredFieldCount = declaredFieldCount
-            self.declaredInstanceSizeWords = declaredInstanceSizeWords
-        self.declaredVtableSize = declaredVtableSize
-        self.declaredItableSize = declaredItableSize
-        self.superFQName = superFQName
-        self.superFQNames = superFQNames
-            self.companionObjectFQName = companionObjectFQName
-            self.fieldOffsets = fieldOffsets
-            self.vtableSlots = vtableSlots
-            self.itableSlots = itableSlots
-        self.objectInitializerLinkName = objectInitializerLinkName
-        self.companionInitializerLinkName = companionInitializerLinkName
-        self.objectLazyInitializerLinkName = objectLazyInitializerLinkName
-        self.enumStaticInitLinkName = enumStaticInitLinkName
-        self.isDataClass = isDataClass
-        self.isOpenClass = isOpenClass
-        self.isInnerClass = isInnerClass
-        self.modality = modality
-        self.isSealedClass = isSealedClass
-        self.isFunInterface = isFunInterface
-            self.isValueClass = isValueClass
-            self.isExpect = isExpect
-            self.isActual = isActual
-            self.valueClassUnderlyingTypeSig = valueClassUnderlyingTypeSig
-            self.annotations = annotations
-            self.sealedSubclassFQNames = sealedSubclassFQNames
-            self.propertyReceiverTypeSignature = propertyReceiverTypeSignature
-            self.propertyGetterExternalLinkName = propertyGetterExternalLinkName
-            self.propertySetterExternalLinkName = propertySetterExternalLinkName
-            self.propertySetterVisibility = propertySetterVisibility
-            self.abiReturnTypeSignature = abiReturnTypeSignature
-            self.propertyGetterAbiReturnTypeSignature = propertyGetterAbiReturnTypeSignature
-            self.isMutable = isMutable
-        self.nominalTypeParametersSignature = nominalTypeParametersSignature
-        self.ownerNominalTypeParametersSignature = ownerNominalTypeParametersSignature
-            self.nominalSupertypeSignatures = nominalSupertypeSignatures
-            self.constValueLiteral = constValueLiteral
-            self.nominalTypeParameters = nominalTypeParameters
-        }
+        private(set) var visibility: Visibility = .public
+        private(set) var constructorVisibilityInherited: Bool = false
+        private(set) var callableBodyOrigin: KotlinCallableBodyOrigin = .unknown
+        private(set) var mangledName: String = ""
+        private(set) var fqName: [InternedString] = []
+        private(set) var arity: Int = 0
+        private(set) var isSuspend: Bool = false
+        private(set) var isInline: Bool = false
+        private(set) var isOperator: Bool = false
+        private(set) var isInfix: Bool = false
+        private(set) var isOverride: Bool = false
+        private(set) var isMemberExtension: Bool = false
+        private(set) var hasStableParameterNames: Bool = true
+        private(set) var receiverOwnerFQName: [InternedString]? = nil
+        private(set) var valueParameterIsVararg: [Bool] = []
+        private(set) var valueParameterUnsafeVarianceTypeParameterIndices: [[Int]] = []
+        private(set) var valueParameterAllowsNonLocalReturn: [Bool] = []
+        private(set) var valueParameterHasDefaultValues: [Bool] = []
+        private(set) var valueParameterCallsInPlaceKinds: [InvocationKind?] = []
+        private(set) var contractImplicationEffects: [ContractImplicationEffect] = []
+        private(set) var canThrow: Bool = false
+        private(set) var valueParameterNames: [String] = []
+        private(set) var reifiedTypeParameterIndices: Set<Int> = []
+        private(set) var typeSignature: String? = nil
+        private(set) var typeParameterUpperBoundsSignatures: [[String]] = []
+        private(set) var callableTypeParameterSignatures: [String] = []
+        private(set) var inputOnlyTypeParameterIndices: Set<Int> = []
+        private(set) var defaultStubExternalLinkName: String? = nil
+        private(set) var externalLinkName: String? = nil
+        private(set) var declaredFieldCount: Int? = nil
+        private(set) var declaredInstanceSizeWords: Int? = nil
+        private(set) var declaredVtableSize: Int? = nil
+        private(set) var declaredItableSize: Int? = nil
+        private(set) var superFQName: [InternedString]? = nil
+        private(set) var superFQNames: [[InternedString]]? = nil
+        private(set) var companionObjectFQName: [InternedString]? = nil
+        private(set) var fieldOffsets: [ImportedFieldOffsetEntry] = []
+        private(set) var vtableSlots: [ImportedVTableSlotEntry] = []
+        private(set) var itableSlots: [ImportedITableSlotEntry] = []
+        private(set) var objectInitializerLinkName: String? = nil
+        private(set) var companionInitializerLinkName: String? = nil
+        private(set) var objectLazyInitializerLinkName: String? = nil
+        private(set) var enumStaticInitLinkName: String? = nil
+        private(set) var isDataClass: Bool = false
+        private(set) var isOpenClass: Bool = false
+        private(set) var isInnerClass: Bool = false
+        private(set) var modality: MetadataModality = .final
+        private(set) var isSealedClass: Bool = false
+        private(set) var isFunInterface: Bool = false
+        private(set) var isValueClass: Bool = false
+        private(set) var isExpect: Bool = false
+        private(set) var isActual: Bool = false
+        private(set) var valueClassUnderlyingTypeSig: String? = nil
+        private(set) var annotations: [MetadataAnnotationRecord] = []
+        private(set) var sealedSubclassFQNames: [[InternedString]] = []
+        private(set) var propertyReceiverTypeSignature: String? = nil
+        private(set) var propertyGetterExternalLinkName: String? = nil
+        private(set) var propertySetterExternalLinkName: String? = nil
+        private(set) var propertySetterVisibility: Visibility? = nil
+        private(set) var abiReturnTypeSignature: String? = nil
+        private(set) var propertyGetterAbiReturnTypeSignature: String? = nil
+        private(set) var isMutable: Bool = false
+        private(set) var nominalTypeParametersSignature: String? = nil
+        private(set) var ownerNominalTypeParametersSignature: String? = nil
+        private(set) var nominalSupertypeSignatures: [String] = []
+        private(set) var constValueLiteral: String? = nil
+        private(set) var nominalTypeParameters: String? = nil
     }
 
     final class ImportedLibraryBinding {

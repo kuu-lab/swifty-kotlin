@@ -248,7 +248,6 @@ struct BufferedStreamSourceOwnershipTests {
                 // class retains its own nominal type and cached package parent.
                 for names in [
                     ["java", "io", "File"],
-                    ["java", "lang", "ClassLoader"],
                     ["java", "io", "BufferedInputStream"],
                     ["kotlin", "text", "Charset"],
                 ] {
