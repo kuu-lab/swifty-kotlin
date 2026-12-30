@@ -73,6 +73,18 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let some moduleIdx := env.getModuleIdxFor? name
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  if abi.getId == `borrowedScalarScan then
+    -- Synchronous borrowed byte scan, with the byte classifier supplied by
+    -- the generated C transport. No materialized ByteArray or IO result.
+    let .forallE _ (.const context []) (.forallE _ (.const count []) (.forallE _ (.const mode []) (.const result []) .default) .default) .default :=
+      (← getConstInfo name).type
+      | throwError "borrowedScalarScan requires (USize, USize, UInt8) -> USize"
+    unless context == ``USize && count == ``USize && mode == ``UInt8 && result == ``USize do
+      throwError "borrowedScalarScan requires (USize, USize, UInt8) -> USize"
+    let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+      ("parameters", toJson (["USize", "USize", "UInt8"] : List String)), ("result", toJson "USize")]
+    IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+    return
   if abi.getId == `borrowedTokenScan then
     -- Only explicit, bounded machine-width inputs are admissible. The
     -- generator independently matches each operation to its shipped shape.
