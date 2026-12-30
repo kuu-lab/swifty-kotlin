@@ -109,11 +109,29 @@ struct MutableMapMemberSourceContractTests {
 struct MutableListDispatchContractTests {
     @Test
     func sourceMembersKeepStableBridgeSlots() throws {
-        let ctx = try semaContext(from: "fun probe(list: MutableList<Int>) = list.listIterator()", includeStdlib: true)
-        #expect(!ctx.diagnostics.hasError)
+        let ctx = try semaContext(from: """
+        fun probe(list: MutableList<Int>) = list.listIterator()
+        fun <T> asIterable(list: MutableList<T>): MutableIterable<T> = list
+        fun <T> iterator(list: MutableList<T>): MutableIterator<T> = list.iterator()
+        fun <T> MutableIterable<T>.firstMutable(): T = iterator().next()
+        fun <T> inheritedExtension(list: MutableList<T>): T = list.firstMutable()
+        abstract class Derived<T> : AbstractMutableList<T>()
+        fun <T> inheritedGeneric(list: Derived<T>): MutableIterable<T> = list
+        """, frontendFlags: ["jobs=2"], includeStdlib: true)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.errorDiagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "collections", "MutableList"].map(ctx.interner.intern)
-        let owner = try #require(sema.symbols.lookup(fqName: fqName))
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        let collection = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "MutableCollection"].map(ctx.interner.intern)))
+        let list = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "List"].map(ctx.interner.intern)))
+        let iterable = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "collections", "MutableIterable"].map(ctx.interner.intern)))
+        #expect(Set(sema.symbols.directSupertypes(for: owner)) == [list, collection])
+        #expect(sema.symbols.directSupertypes(for: collection).contains(iterable))
+        let listOfInt = sema.types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(sema.types.intType)], nullability: .nonNull)))
+        let iterableOfInt = sema.types.make(.classType(ClassType(classSymbol: iterable, args: [.invariant(sema.types.intType)], nullability: .nonNull)))
+        let iterableOfString = sema.types.make(.classType(ClassType(classSymbol: iterable, args: [.invariant(sema.types.stringType)], nullability: .nonNull)))
+        #expect(sema.types.isSubtype(listOfInt, iterableOfInt))
+        #expect(!sema.types.isSubtype(listOfInt, iterableOfString))
         let layout = try #require(sema.symbols.nominalLayout(for: owner))
         let slots: [(String, Int)] = [
             ("subList", 2), ("set", 2), ("add", 1), ("add", 2),
@@ -129,6 +147,89 @@ struct MutableListDispatchContractTests {
             #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
             #expect(layout.vtableSlots[member] == slot, "\(name)/\(arity) must use slot \(slot)")
         }
+        try assertImportedCollectionGraph(ctx: ctx, sema: sema)
+    }
+
+    private func assertImportedCollectionGraph(ctx: CompilationContext, sema: SemaModule) throws {
+        let ownerNames = Set(["Iterable", "MutableIterable", "Collection", "MutableCollection", "List", "MutableList", "Iterator", "MutableIterator", "ListIterator", "MutableListIterator"].map { "kotlin.collections.\($0)" })
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: "CollectionGraph",
+            interner: ctx.interner, functionLinkNames: [:], includeNonPublic: true,
+            includeSynthetic: false, includeSyntheticNominalAnchors: true,
+            includePrecomputedStdlibSynthesis: true
+        ).filter { record in
+            ownerNames.contains(record.fqName)
+                || (record.fqName.hasSuffix(".iterator") && ownerNames.contains(String(record.fqName.dropLast(".iterator".count))))
+        }
+        let metadata = encoder.serializeCompactIndexed(records)
+        let decoded = MetadataDecoder().decode(metadata)
+        let mutableListRecord = try #require(decoded.first { $0.fqName == "kotlin.collections.MutableList" })
+        try #require(mutableListRecord.nominalSupertypeSignatures.count == 2)
+        #expect(mutableListRecord.nominalSupertypeSignatures[0].hasPrefix("Lkotlin.collections.List<"))
+        #expect(mutableListRecord.nominalSupertypeSignatures[1].hasPrefix("Lkotlin.collections.MutableCollection<"))
+
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: directory) }
+        let target = ctx.options.target
+        let manifest = """
+        {"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"CollectionGraph","kotlinLanguageVersion":"2.4.20","target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
+        """
+        try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try metadata.write(to: directory.appendingPathComponent("metadata.bin"))
+        let input = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
+        let importedContext = makeCompilationContext(inputs: [input], searchPaths: [directory.path], includeStdlib: false)
+        let metadataOnly = makeSemaModule()
+        metadataOnly.types.symbolTable = metadataOnly.symbols
+        let phase = DataFlowSemaPhase()
+        let importedWork = phase.loadImportedLibrarySymbols(
+            options: importedContext.options, symbols: metadataOnly.symbols, types: metadataOnly.types,
+            diagnostics: metadataOnly.ctx.diagnostics, interner: metadataOnly.interner,
+            importedInlineFunctions: metadataOnly.ctx.importedInlineFunctions
+        )
+        phase.applyImportedLibraryDeferredWork(importedWork, symbols: metadataOnly.symbols, types: metadataOnly.types,
+            diagnostics: metadataOnly.ctx.diagnostics, interner: metadataOnly.interner, bundledIndex: .empty)
+        func metadataSymbol(_ name: String) throws -> SymbolID {
+            try #require(metadataOnly.symbols.lookupNominal(fqName: ["kotlin", "collections", name].map(metadataOnly.interner.intern)))
+        }
+        let metadataList = try metadataSymbol("List")
+        let metadataCollection = try metadataSymbol("MutableCollection")
+        let metadataOwner = try metadataSymbol("MutableList")
+        phase.patchImportedMutableListSupertypes(symbols: metadataOnly.symbols, types: metadataOnly.types, interner: metadataOnly.interner)
+        #expect(metadataOnly.symbols.directSupertypes(for: metadataOwner) == [metadataList, metadataCollection])
+        #expect(!metadataOnly.ctx.diagnostics.hasError)
+
+        _ = importedContext.sourceManager.addFile(path: input, contents: Data("""
+        fun <T> asIterable(list: MutableList<T>): MutableIterable<T> = list
+        fun <T> iterator(list: MutableList<T>): MutableIterator<T> = list.iterator()
+        """.utf8))
+        try runSema(importedContext)
+        try #require(!importedContext.diagnostics.hasError, "\(importedContext.errorDiagnostics)")
+        let imported = try #require(importedContext.sema)
+        func importedSymbol(_ name: String) throws -> SymbolID {
+            try #require(imported.symbols.lookupNominal(fqName: ["kotlin", "collections", name].map(importedContext.interner.intern)))
+        }
+        let list = try importedSymbol("List")
+        let collection = try importedSymbol("MutableCollection")
+        let iterable = try importedSymbol("MutableIterable")
+        let owner = try importedSymbol("MutableList")
+        let parameter = try #require(imported.types.nominalTypeParameterSymbols(for: owner).first)
+        let parameterType = imported.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        #expect(imported.symbols.symbol(owner)?.flags.contains(.importedLibrary) == true)
+        #expect(Set(imported.symbols.directSupertypes(for: owner)) == [list, collection])
+        for supertype in [list, collection] {
+            #expect(imported.types.nominalSupertypeTypeArgs(for: owner, supertype: supertype) == [.invariant(parameterType)])
+        }
+        #expect(imported.symbols.directSupertypes(for: collection).contains(iterable))
+        let listType = imported.types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(imported.types.intType)], nullability: .nonNull)))
+        let iterableType = imported.types.make(.classType(ClassType(classSymbol: iterable, args: [.invariant(imported.types.intType)], nullability: .nonNull)))
+        #expect(imported.types.isSubtype(listType, iterableType))
+        let ast = try #require(importedContext.ast)
+        let iteratorCall = try #require(memberCallExprIDs(named: "iterator", in: ast, interner: importedContext.interner).first)
+        let binding = try #require(imported.bindings.callBinding(for: iteratorCall))
+        #expect(imported.symbols.parentSymbol(for: binding.chosenCallee) == iterable)
     }
 
     @Test

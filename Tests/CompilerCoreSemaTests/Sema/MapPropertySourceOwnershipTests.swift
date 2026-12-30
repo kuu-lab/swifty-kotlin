@@ -75,19 +75,23 @@ struct MapEntriesSourceOwnershipTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func nominalEntriesUsesDeclaredCheckedRuntimeRoute(withSourceLink: Bool) throws {
+    @Test(arguments: [false, true], ["entries", "keys"])
+    func nominalMapPropertyUsesDeclaredCheckedRuntimeRoute(withSourceLink: Bool, propertyName: String) throws {
+        let readOnlyType = propertyName == "entries" ? "Set<Map.Entry<String, Int>>" : "Set<String>"
+        let mutableType = propertyName == "entries" ? "MutableSet<MutableMap.MutableEntry<String, Int>>" : "MutableSet<String>"
+        let legacyLink = "__kk_map_\(propertyName)"
+        let sourceLink = legacyLink + "_checked"
         let source = """
-        fun readMapEntries(map: Map<String, Int>): Set<Map.Entry<String, Int>> = map.entries
-        fun readSafeMapEntries(map: Map<String, Int>?): Set<Map.Entry<String, Int>>? = map?.entries
-        fun Map<String, Int>.readImplicitMapEntries(): Set<Map.Entry<String, Int>> = entries
-        fun readMutableMapEntries(map: MutableMap<String, Int>): MutableSet<MutableMap.MutableEntry<String, Int>> = map.entries
-        fun readSafeMutableMapEntries(map: MutableMap<String, Int>?): MutableSet<MutableMap.MutableEntry<String, Int>>? = map?.entries
-        fun MutableMap<String, Int>.readImplicitMutableMapEntries(): MutableSet<MutableMap.MutableEntry<String, Int>> = entries
-        class UserEntries(val entries: Int)
-        fun readUserEntries(user: UserEntries): Int = user.entries
-        fun readMapEntriesReference(map: Map<String, Int>): Set<Map.Entry<String, Int>> {
-            val getter: () -> Set<Map.Entry<String, Int>> = map::entries
+        fun readMapProperty(map: Map<String, Int>): \(readOnlyType) = map.\(propertyName)
+        fun readSafeMapProperty(map: Map<String, Int>?): \(readOnlyType)? = map?.\(propertyName)
+        fun Map<String, Int>.readImplicitMapProperty(): \(readOnlyType) = \(propertyName)
+        fun readMutableMapProperty(map: MutableMap<String, Int>): \(mutableType) = map.\(propertyName)
+        fun readSafeMutableMapProperty(map: MutableMap<String, Int>?): \(mutableType)? = map?.\(propertyName)
+        fun MutableMap<String, Int>.readImplicitMutableMapProperty(): \(mutableType) = \(propertyName)
+        class UserProperty(val \(propertyName): Int)
+        fun readUserProperty(user: UserProperty): Int = user.\(propertyName)
+        fun readMapPropertyReference(map: Map<String, Int>): \(readOnlyType) {
+            val getter: () -> \(readOnlyType) = map::\(propertyName)
             return getter()
         }
         """
@@ -113,7 +117,7 @@ struct MapEntriesSourceOwnershipTests {
                 let contents: Data
                 if (name == sourcePath || name == mutableSourcePath), !withSourceLink {
                     let original = String(decoding: source.contents, as: UTF8.self)
-                    let old = original.replacingOccurrences(of: "@KsSymbolName(\"__kk_map_entries_checked\")", with: "")
+                    let old = original.replacingOccurrences(of: "@KsSymbolName(\"\(sourceLink)\")", with: "")
                     #expect(original != old)
                     contents = Data(old.utf8)
                 } else {
@@ -149,11 +153,13 @@ struct MapEntriesSourceOwnershipTests {
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
             let sema = try #require(ctx.sema)
             let owner = ["kotlin", "collections", "Map"].map(ctx.interner.intern)
-            let name = ctx.interner.intern("entries")
+            let name = ctx.interner.intern(propertyName)
             let ast = try #require(ctx.ast)
             let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
-            #expect(index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
-            #expect(!index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_keys"))
+            #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: sourceLink) == withSourceLink)
+            #expect(!index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: legacyLink))
+            let otherLink = propertyName == "entries" ? "__kk_map_keys" : "__kk_map_entries"
+            #expect(!index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: otherLink))
             let properties = sema.symbols.lookupAll(fqName: owner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }
@@ -161,10 +167,10 @@ struct MapEntriesSourceOwnershipTests {
             let property = try #require(properties.first)
             let symbol = try #require(sema.symbols.symbol(property))
             #expect(symbol.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == sourcePath)
-            let link = withSourceLink ? "__kk_map_entries_checked" : "__kk_map_entries"
+            let link = withSourceLink ? sourceLink : legacyLink
             #expect(sema.symbols.externalLinkName(for: property) == link)
             let mutableOwner = ["kotlin", "collections", "MutableMap"].map(ctx.interner.intern)
-            #expect(index.containsSourceLinkedInterfaceProperty(owner: mutableOwner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
+            #expect(index.containsSourceLinkedMemberProperty(owner: mutableOwner, name: name, link: sourceLink) == withSourceLink)
             let mutableProperties = sema.symbols.lookupAll(fqName: mutableOwner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }
@@ -179,8 +185,8 @@ struct MapEntriesSourceOwnershipTests {
             }
             // Keep legacy direct/safe reads compatible. A fresh source-linked
             // declaration also selects the checked getter on a bare read.
-            let readers = ["readMapEntries", "readSafeMapEntries", "readMutableMapEntries", "readSafeMutableMapEntries"]
-                + (withSourceLink ? ["readImplicitMapEntries", "readImplicitMutableMapEntries"] : [])
+            let readers = ["readMapProperty", "readSafeMapProperty", "readMutableMapProperty", "readSafeMutableMapProperty"]
+                + (withSourceLink ? ["readImplicitMapProperty", "readImplicitMutableMapProperty"] : [])
             for readerName in readers {
                 let reader = try #require(functions.first { ctx.interner.resolve($0.name) == readerName })
                 #expect(reader.body.contains { inst in
@@ -198,7 +204,7 @@ struct MapEntriesSourceOwnershipTests {
                     return canThrow && sema.symbols.functionSignature(for: symbol)?.canThrow == true
                 })
             }
-            let userReader = try #require(functions.first { ctx.interner.resolve($0.name) == "readUserEntries" })
+            let userReader = try #require(functions.first { ctx.interner.resolve($0.name) == "readUserProperty" })
             #expect(!userReader.body.contains { inst in
                 guard case let .call(_, callee, _, _, _, _, _, _) = inst else { return false }
                 return ctx.interner.resolve(callee) == link
@@ -255,8 +261,8 @@ struct MapSizeSourceOwnershipTests {
             let name = ctx.interner.intern("size")
             let ast = try #require(ctx.ast)
             let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
-            #expect(index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_size_checked") == withSourceLink)
-            #expect(!index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_keys"))
+            #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: "__kk_map_size_checked") == withSourceLink)
+            #expect(!index.containsSourceLinkedMemberProperty(owner: owner, name: name, link: "__kk_map_keys"))
             let properties = sema.symbols.lookupAll(fqName: owner + [name]).filter {
                 sema.symbols.symbol($0)?.kind == .property
             }

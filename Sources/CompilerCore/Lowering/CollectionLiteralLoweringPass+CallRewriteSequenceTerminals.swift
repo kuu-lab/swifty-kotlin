@@ -116,15 +116,6 @@ extension CollectionLiteralConstructionLoweringPass {
         }
     }
 
-    if callee == lookup.flattenName, arguments.count == 1 {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkSequenceFlattenName, arguments: [receiverID], result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
-
     let terminalOperation: UInt8
     if callee == lookup.toListName {
         terminalOperation = 1

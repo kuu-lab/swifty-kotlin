@@ -91,6 +91,50 @@ struct JVMNominalReachabilityTests {
     }
 
     @Test
+    func functionScopedInvisibleSuppressionBindsCatalogMember() throws {
+        let sources = SourceManager()
+        let declaration = sources.addFile(
+            path: "CatalogSafeContinuation.kt",
+            contents: Data("""
+                package kotlin.coroutines
+                internal class SafeContinuation<in T> {
+                    internal fun getOrThrow(): Any? = null
+                }
+                """.utf8), origin: .residualStdlib
+        )
+        let user = sources.addFile(path: "User.kt", contents: Data("""
+            import kotlin.coroutines.*
+
+            @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+            fun probe(safe: SafeContinuation<Int>): Any? = safe.getOrThrow()
+            """.utf8), origin: .user)
+        let options = CompilerOptions(
+            moduleName: "ScopedInvisibleMember", inputs: [sources.path(of: declaration), sources.path(of: user)],
+            outputPath: "/virtual/classes", emit: .jvmClass,
+            target: .hostDefault(), includeStdlib: false
+        )
+        let context = CompilationContext(options: options, sourceManager: sources,
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        context.jvmStdlibDeclarationFiles.insert(declaration)
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try BuildASTPhase().run(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let member = try #require(sema.symbols.lookup(fqName:
+            ["kotlin", "coroutines", "SafeContinuation", "getOrThrow"].map(context.interner.intern)))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == member })
+        let builder = try JVMProgramBuilder(context: context)
+        try builder.prepareTextLibrary()
+        let method = try #require(builder.textLibraryMethods[member]?.method)
+        #expect(method.owner == "kotlin/coroutines/SafeContinuation")
+        #expect(method.name == "getOrThrow")
+        #expect(method.descriptor == "()Ljava/lang/Object;")
+        #expect(!method.isStatic)
+    }
+
+    @Test
     func renamedDurationAndRangeDeclarationsKeepTheirJvmBindings() throws {
         let sources = SourceManager()
         let duration = sources.addFile(
@@ -391,6 +435,38 @@ struct JVMNominalReachabilityTests {
             return result.context.sourceManager.path(of: file)
                 == "<kswiftk-jvm>/sequence-grouping-by-common.kt"
         })
+    }
+
+    @Test
+    func catalogExtensionsUsePropertyGetterJvmName() throws {
+        let result = frontend("fun answer(): Int = 42")
+        let context = result.context
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let builder = try JVMProgramBuilder(context: context)
+        try builder.prepareTextLibrary()
+        let expected = [
+            "java": ("getJavaClass", "(Lkotlin/reflect/KClass;)Ljava/lang/Class;"),
+            "kotlin": ("getKotlinClass", "(Ljava/lang/Class;)Lkotlin/reflect/KClass;"),
+            "javaObjectType": ("getJavaObjectType", "(Lkotlin/reflect/KClass;)Ljava/lang/Class;"),
+        ]
+        var found: Set<String> = []
+        for file in ast.files where context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .propertyDecl(property) = ast.arena.decl(id),
+                      let symbol = sema.bindings.declSymbol(for: id),
+                      let entry = builder.textLibraryProperties[symbol],
+                      entry.owner == "kotlin/jvm/JvmClassMappingKt"
+                else { continue }
+                let name = context.interner.resolve(property.name)
+                guard let contract = expected[name] else { continue }
+                #expect(entry.name == contract.0)
+                #expect(entry.descriptor == contract.1)
+                #expect(entry.isStatic)
+                found.insert(name)
+            }
+        }
+        #expect(found == Set(expected.keys))
     }
 }
 #endif

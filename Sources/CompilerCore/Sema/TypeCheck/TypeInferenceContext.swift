@@ -827,12 +827,33 @@ struct TypeInferenceContext: CustomStringConvertible {
                 return false
             }
             return sema.symbols.lookupAll(fqName: symbol.fqName).contains { other in
+                // A genuinely distinct linked fallback is not a source
+                // twin in either direction. In particular, a locally
+                // registered fallback must not hide a narrower imported
+                // ordinary declaration just because its erased shape agrees.
+                if (isSyntheticStandIn && areDistinctLinkedGenericExtensionOverloads(
+                    fallback: id, ordinary: other, symbols: sema.symbols, types: sema.types,
+                    sourceManager: visibilityChecker.sourceManager
+                )) || areDistinctLinkedGenericExtensionOverloads(
+                    fallback: other, ordinary: id, symbols: sema.symbols, types: sema.types,
+                    sourceManager: visibilityChecker.sourceManager
+                ) {
+                    return false
+                }
                 guard other != id,
                       let otherSymbol = cachedSymbol(other),
                       isSourceShadower(otherSymbol),
                       otherSymbol.kind == symbol.kind,
                       let otherSignature = sema.symbols.functionSignature(for: other)
                 else {
+                    return false
+                }
+                if isSyntheticStandIn,
+                   sema.symbols.externalLinkName(for: id)?.isEmpty == false,
+                   signature.typeParameterSymbols.isEmpty, otherSignature.typeParameterSymbols.isEmpty,
+                   let receiver = signature.receiverType, let otherReceiver = otherSignature.receiverType,
+                   sema.types.areDistinctConcreteInvariantExtensionReceivers(receiver, otherReceiver)
+                {
                     return false
                 }
                 return hasSameSourceErasedSignature(signature, otherSignature)

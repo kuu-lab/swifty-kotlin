@@ -23,7 +23,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         return pairs.compactMap { key, offset in
-            let fqName = key.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(key)
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -42,27 +42,23 @@ extension DataFlowSemaPhase {
         metadataPath: String,
         ownerFQName: [InternedString],
         interner: StringInterner
-    ) -> [ImportedVTableSlotEntry] {
-        // v2-prefixed tokens use `|` as the separator because the
-        // type-signature component may contain commas; legacy tokens are
-        // comma-separated and contain at most `fqName#arity#isSuspend`.
-        let tokenBody: String
-        let separator: Character
-        if token.hasPrefix("v2:") {
-            tokenBody = String(token.dropFirst(3))
-            separator = "|"
-        } else {
-            tokenBody = token
-            separator = ","
+    ) -> [ImportedVTableSlotEntry]? {
+        guard token.hasPrefix("v2:") else {
+            reportObsoleteVTableSlotEncoding(diagnostics: diagnostics, metadataPath: metadataPath)
+            return nil
         }
         let pairs = parseImportedKeySlotPairs(
-            token: tokenBody,
+            token: String(token.dropFirst(3)),
             diagnostics: diagnostics,
             metadataPath: metadataPath,
             ownerFQName: ownerFQName,
             interner: interner,
-            separator: separator
+            separator: "|"
         )
+        guard !pairs.contains(where: { $0.0.hasPrefix("property:") }) else {
+            reportObsoleteVTableSlotEncoding(diagnostics: diagnostics, metadataPath: metadataPath)
+            return nil
+        }
         return pairs.compactMap { key, slot in
             let propertyAccessorKind: PropertyAccessorKind?
             let normalizedKey: String
@@ -77,7 +73,7 @@ extension DataFlowSemaPhase {
                 normalizedKey = key
             }
             if let propertyAccessorKind {
-                let fqName = normalizedKey.split(separator: ".").map { interner.intern(String($0)) }
+                let fqName = interner.internQualifiedName(normalizedKey)
                 guard !fqName.isEmpty else {
                     diagnostics.warning(
                         "KSWIFTK-LIB-0003",
@@ -106,14 +102,7 @@ extension DataFlowSemaPhase {
                 )
                 return nil
             }
-            // `property:` was emitted by the initial BUG-227 serializer before
-            // the metadata format gained an explicit accessor discriminator.
-            // Continue accepting it as a getter for already-built libraries.
-            let isLegacyProperty = components[0].hasPrefix("property:")
-            let rawFQName = isLegacyProperty
-                ? String(components[0].dropFirst("property:".count))
-                : components[0]
-            let fqName = rawFQName.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = components[0].split(separator: ".").map { interner.intern(String($0)) }
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -135,9 +124,17 @@ extension DataFlowSemaPhase {
                 isSuspend: isSuspend,
                 slot: slot,
                 typeSignature: typeSignature,
-                propertyAccessorKind: isLegacyProperty ? .getter : nil
+                propertyAccessorKind: nil
             )
         }
+    }
+
+    func reportObsoleteVTableSlotEncoding(diagnostics: DiagnosticEngine, metadataPath: String) {
+        diagnostics.error(
+            "KSWIFTK-LIB-0024",
+            "Obsolete vtable slot encoding in metadata at \(metadataPath); rebuild the library with a compatible compiler.",
+            range: nil
+        )
     }
 
     func parseImportedITableSlots(
@@ -155,7 +152,7 @@ extension DataFlowSemaPhase {
             interner: interner
         )
         return pairs.compactMap { key, slot in
-            let fqName = key.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(key)
             guard !fqName.isEmpty else {
                 diagnostics.warning(
                     "KSWIFTK-LIB-0003",
@@ -264,7 +261,7 @@ extension DataFlowSemaPhase {
                     types: types,
                     interner: interner
                 ) else {
-                    let fq = entry.fqName.map { interner.resolve($0) }.joined(separator: ".")
+                    let fq = renderFQName(entry.fqName, interner: interner)
                     diagnostics.warning(
                         "KSWIFTK-LIB-0004",
                         "Unknown metadata property accessor vtable symbol in \(metadataPath): \(fq)",
@@ -289,7 +286,7 @@ extension DataFlowSemaPhase {
                 interner: interner,
                 indexedBindingsBySymbol: indexedBindingsBySymbol
             ) else {
-                let fq = entry.fqName.map { interner.resolve($0) }.joined(separator: ".")
+                let fq = renderFQName(entry.fqName, interner: interner)
                 diagnostics.warning(
                     "KSWIFTK-LIB-0004",
                     "Unknown metadata vtable symbol in \(metadataPath): \(fq) (arity=\(entry.arity), isSuspend=\(entry.isSuspend))",

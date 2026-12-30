@@ -33,7 +33,7 @@ public class Regex {
     }
 
     @KsSymbolName("__kk_regex_find_flat")
-    private external fun find(input: String): MatchResult?
+    private external fun findFrom(input: String, startIndex: Int): MatchResult?
 
     // Keep the CharSequence API as explicit arity overloads. The String bridge
     // above and a defaulted source-backed parameter can otherwise be exposed as
@@ -45,11 +45,7 @@ public class Regex {
         require(startIndex >= 0 && startIndex <= source.length) {
             "Start index out of bounds: $startIndex"
         }
-        var match = find(source)
-        while (match != null && match.range.first < startIndex) {
-            match = match.next()
-        }
-        return match
+        return findFrom(source, startIndex)
     }
 
     public fun findAll(input: CharSequence): Sequence<MatchResult> = findAll(input, 0)

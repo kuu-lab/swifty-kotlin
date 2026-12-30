@@ -127,6 +127,15 @@ final class RuntimeListBox {
         storage = .mapValuesViewOf(mapRaw)
     }
 
+    func directValues(from fromIndex: Int, to toIndex: Int) -> [RuntimeValue]? {
+        guard case .direct(let direct) = storage,
+              fromIndex >= 0, fromIndex <= toIndex, toIndex <= direct.values.count
+        else {
+            return nil
+        }
+        return Array(direct.values[fromIndex..<toIndex])
+    }
+
     var values: [RuntimeValue] {
         get {
             switch storage {
@@ -377,6 +386,18 @@ final class RuntimeListBox {
             }
         } else {
             withMutableValues { $0.removeAll(where: predicate) }
+        }
+    }
+
+    func removeValues(mask: [Bool]) {
+        if isMapValuesView {
+            for index in mask.indices.reversed() where mask[index] {
+                _ = removeMapBackedValue(at: index)
+            }
+        } else {
+            withMutableValues { values in
+                values = values.indices.filter { !mask[$0] }.map { values[$0] }
+            }
         }
     }
 

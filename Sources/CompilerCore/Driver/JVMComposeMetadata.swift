@@ -48,7 +48,7 @@ extension JVMFunctionBuilder {
         guard let getter = context.jvmImports?.compositionLocalGetter,
               let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee,
               let property = sema.symbols.symbol(sema.symbols.propertySymbol(forAccessor: selected) ?? selected),
-              property.kind == .property, context.interner.resolve(property.name) == "current",
+              property.kind == .property, context.interner.resolve(property.name) == ComposePlugin.compositionLocalSourceName,
               let parent = sema.symbols.parentSymbol(for: property.id),
               try program.className(parent) == getter.owner else { return nil }
         guard let composer = activeComposer else { throw fail("JVM CompositionLocal.current requires an active Composer.", id) }

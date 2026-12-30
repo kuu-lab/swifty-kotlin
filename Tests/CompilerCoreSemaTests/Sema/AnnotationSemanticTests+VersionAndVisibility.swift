@@ -1381,12 +1381,23 @@ extension AnnotationSemanticTests {
         typealias Action = @ExtensionFunctionType Function2<String, Int, Unit>
         """
 
-        let ctx = runSemaCollectingDiagnostics(source)
+        let ctx = try semaContext(
+            from: source, bundledStdlibFiles: ["kotlin/ExtensionFunctionType.kt"]
+        )
         #expect(ctx.diagnostics.diagnostics.isEmpty, "Expected extension function type source to compile cleanly, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let file = try #require(ast.files.first)
+        let marker = try #require(ctx.symbol("kotlin.ExtensionFunctionType"))
+        let markerSymbol = try #require(sema.symbols.symbol(marker))
+        let markerFile = try #require(sema.symbols.sourceFileID(for: marker))
+        #expect(markerSymbol.kind == .annotationClass)
+        #expect(!markerSymbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: markerFile) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: markerFile) == "__bundled_kotlin/ExtensionFunctionType.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        let file = try #require(ast.files.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
 
         let interfaceDeclID = try #require(
             file.topLevelDecls.first(where: {
@@ -1438,13 +1449,14 @@ extension AnnotationSemanticTests {
         #expect(optInDiagnostics.allSatisfy { $0.message.contains("ExperimentalUnsignedTypes") })
     }
 
-    @Test func testExperimentalStdlibApiStillRequiresOptIn() {
-        let ctx = runSemaCollectingDiagnostics(
+    @Test func testExperimentalStdlibApiStillRequiresOptIn() throws {
+        let ctx = try scopedExperimentalStdlibApiContext(
             """
             @ExperimentalStdlibApi
             fun experimentalApi(): String = "ff"
             fun caller(): String = experimentalApi()
-            """
+            """,
+            expecting: [.error("KSWIFTK-SEMA-OPT-IN")]
         )
         let optInDiagnostics = diagnostics(withCode: "KSWIFTK-SEMA-OPT-IN", in: ctx)
         #expect(optInDiagnostics.count == 1)
@@ -1473,20 +1485,45 @@ extension AnnotationSemanticTests {
         #expect(errors.count == 2, "Expected both unresolved references: \(errors)")
     }
 
-    @Test func testCompilerOptInFlagAllowsExperimentalStdlibApiUsage() {
+    @Test func testCompilerOptInFlagAllowsExperimentalStdlibApiUsage() throws {
         let source = """
         @ExperimentalStdlibApi
         fun experimentalApi(): String = "ff"
         fun hex(): String = experimentalApi()
         """
 
-        let ctx = runSemaCollectingDiagnostics(
+        let ctx = try scopedExperimentalStdlibApiContext(
             source,
             frontendFlags: ["opt-in=kotlin.ExperimentalStdlibApi"]
         )
         let diagnostics = diagnostics(withCode: "KSWIFTK-SEMA-OPT-IN", in: ctx)
 
         #expect(diagnostics.isEmpty, "Expected compiler -opt-in flag to suppress stdlib opt-in diagnostics, got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    private func scopedExperimentalStdlibApiContext(
+        _ source: String,
+        frontendFlags: [String] = [],
+        expecting: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
+        let markers = ["ExperimentalStdlibApi", "RequiresOptIn", "SinceKotlin"]
+        let ctx = try semaContext(
+            from: source, expecting: expecting, frontendFlags: frontendFlags,
+            bundledStdlibFiles: markers.map { "kotlin/\($0).kt" }
+        )
+        let sema = try #require(ctx.sema)
+        for marker in markers {
+            let id = try #require(ctx.symbol("kotlin.\(marker)"))
+            let symbol = try #require(sema.symbols.symbol(id))
+            let file = try #require(sema.symbols.sourceFileID(for: id))
+            #expect(symbol.kind == .annotationClass)
+            #expect(!symbol.flags.contains(.synthetic))
+            #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/\(marker).kt")
+        }
+        #expect(ctx.sourceManager.fileCount == markers.count + 1)
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        return ctx
     }
 
     @Test func testApiVersionAnnotationsRestrictCalls() {
@@ -1524,23 +1561,20 @@ extension AnnotationSemanticTests {
     func testExperimentalVersionOverloadingAnnotationAcceptsCompilerOptInFlag(
         bundled: Bool, passesOptInFlag: Bool
     ) throws {
-        let ctx = makeContextFromSource("""
-        import kotlin.ExperimentalVersionOverloading
+        let ctx = try semaContext(
+            from: """
+            import kotlin.ExperimentalVersionOverloading
 
-        @ExperimentalVersionOverloading
-        annotation class Versioned
+            @ExperimentalVersionOverloading
+            annotation class Versioned
 
-        @Versioned
-        fun api() {}
-        """, frontendFlags: passesOptInFlag ? ["opt-in=kotlin.ExperimentalVersionOverloading"] : [])
-        if bundled {
-            let marker = try #require(BundledStdlib.collectBundledStdlibSources().first {
-                $0.path == "__bundled_kotlin/ExperimentalVersionOverloading.kt"
-            })
-            _ = ctx.sourceManager.addFile(path: marker.path, contents: marker.contents, origin: .bundledStdlib)
-        }
-
-        try runSema(ctx)
+            @Versioned
+            fun api() {}
+            """,
+            expecting: passesOptInFlag ? [] : [.error("KSWIFTK-SEMA-OPT-IN")],
+            frontendFlags: passesOptInFlag ? ["opt-in=kotlin.ExperimentalVersionOverloading"] : [],
+            bundledStdlibFiles: bundled ? ["kotlin/ExperimentalVersionOverloading.kt"] : []
+        )
         let errors = ctx.diagnostics.diagnostics.filter(isError)
         #expect(errors.map(\.code) == (passesOptInFlag ? [] : ["KSWIFTK-SEMA-OPT-IN"]))
         let sema = try #require(ctx.sema)
@@ -1552,7 +1586,12 @@ extension AnnotationSemanticTests {
         #expect(decl.flags.contains(.synthetic) != bundled)
         let origin = decl.declSite.flatMap { ctx.sourceManager.origin(of: $0.start.file) }
         #expect(origin == (bundled ? .bundledStdlib : nil))
-        if !bundled {
+        #expect(ctx.sourceManager.fileCount == (bundled ? 2 : 1))
+        #expect(ctx.stdlibSemaSnapshot == nil)
+        if bundled {
+            let file = try #require(sema.symbols.sourceFileID(for: marker))
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/ExperimentalVersionOverloading.kt")
+        } else {
             // The declaration-free bootstrap must retain the exact metadata;
             // source builds above continue to use the ordinary .kt declaration.
             let records = sema.symbols.annotations(for: marker)

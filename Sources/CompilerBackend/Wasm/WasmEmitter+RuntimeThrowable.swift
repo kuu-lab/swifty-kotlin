@@ -163,7 +163,7 @@ extension WasmRuntimeHelpers {
         for name: String,
         argumentCount: Int,
         context ctx: WasmModuleContext
-    ) -> [UInt8]? {
+    ) -> WasmFunctionBody? {
         guard let kind = throwableHelperKind(for: name) else { return nil }
         var code = WasmCode()
         var extraLocals = 1

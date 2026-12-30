@@ -182,6 +182,21 @@ extension CallTypeChecker {
         // resolution or diagnostics, not a synthesized bootstrap result.
         if earlySource?.candidates.isEmpty == false || foundSourceDeclaration { return nil }
 
+        // A closed floating range marker has a source-level nominal view.
+        // If that declaration exists, ordinary member/extension lookup owns
+        // both successful binding and missing/invalid-member diagnostics.
+        // Keep the unbound scalar bootstrap only for the source-free view.
+        if sema.bindings.isFloatingPointRangeExpr(receiverID),
+           !sema.bindings.isOpenFloatingPointRangeExpr(receiverID),
+           let lookupType = floatingPointRangeArgumentType(
+               receiverID, ast: ctx.ast, sema: sema, interner: interner
+           ),
+           let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+           sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+        {
+            return nil
+        }
+
         if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
@@ -237,6 +252,19 @@ extension CallTypeChecker {
             return nil
         }
         if calleeName == knownNames.step, !args.isEmpty || ctx.ast.arena.isExplicitCall(id) {
+            // A nominal source-backed receiver owns step applicability and
+            // diagnostics, including the range literal's normalized view.
+            // The declarationless bridge exists only for bare range boxes.
+            if let receiverType,
+               let lookupType = sourceLevelRangeMemberLookupType(
+                   receiverExpr: receiverID, receiverType: receiverType,
+                   sema: sema, interner: interner, allowSyntacticRangeExpression: true
+               ),
+               let owner = resolveClassTypeSymbol(lookupType, sema: sema),
+               sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+            {
+                return nil
+            }
             // Only signed/Char range boxes have a declarationless member-call
             // bridge. Other receivers must resolve an actual step declaration.
             return bindBootstrapRangeStep(
@@ -304,14 +332,23 @@ extension CallTypeChecker {
         // would require unsigned comparison helpers in the runtime.
         // Only CharRange needs separate helpers (__kk_char_range_*) due to box/unbox.
 
-        if isEndpointProperty,
-           let propertyResult = driver.helpers.lookupMemberProperty(
-               named: calleeName,
-               receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
-               sema: sema
-           )
+        if isEndpointProperty
         {
-            sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
+            if let propertyResult = driver.helpers.lookupMemberProperty(
+                named: calleeName,
+                receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
+                sema: sema
+            ) {
+                sema.bindings.bindIdentifier(id, symbol: propertyResult.symbol)
+            } else if let receiverType,
+                      let owner = resolveClassTypeSymbol(receiverType, sema: sema),
+                      sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol)
+            {
+                // A nominal source/artifact receiver has declared members.
+                // Do not synthesize an endpoint that its declaration lacks.
+                // Untyped bootstrap range expressions still use the fallback.
+                return nil
+            }
         }
 
         var mappedElementType: TypeID?

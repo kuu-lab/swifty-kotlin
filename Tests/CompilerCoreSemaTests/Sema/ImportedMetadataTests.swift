@@ -63,7 +63,7 @@ struct ImportedInnerClassMetadataTests {
 
     private func writeMetadata(_ data: Data, directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try #"{"formatVersion":2,"moduleName":"InnerProducer","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"InnerProducer","metadata":"metadata.bin"}"#
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try data.write(to: directory.appendingPathComponent("metadata.bin"))
     }

@@ -92,6 +92,7 @@ final class ABILoweringPass: LoweringPass {
             ctx.interner.intern("kk_op_ne"),
             ctx.interner.intern("kk_structural_eq"),
             ctx.interner.intern("kk_structural_ne"),
+            ctx.interner.intern("__kk_structural_eq_throwing"),
             // The sentinel-safe nullable comparison likewise receives its
             // operands raw: a value-class peer (e.g. `v2 == v1` where `v2`
             // is `V?` for a Double-backed `V`) must arrive tagged so the

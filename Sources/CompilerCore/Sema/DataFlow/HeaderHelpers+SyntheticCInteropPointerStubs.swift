@@ -17,15 +17,27 @@ extension DataFlowSemaPhase {
         let existing = symbols.lookupAll(fqName: getFQName)
         for (indexType, suffix) in [(types.intType, []), (types.longType, [interner.intern("$longIndex")])] {
             if existing.contains(where: { symbol in
+                // Matching the erased receiver/result shape is insufficient:
+                // a narrower CVariable overload cannot supply the general
+                // CPointed contract. Retain it as its own ordinary candidate.
                 guard symbols.externalLinkName(for: symbol) == "kk_cpointer_get",
+                      let declaration = symbols.symbol(symbol),
+                      declaration.flags.contains(.operatorFunction),
                       let signature = symbols.functionSignature(for: symbol),
                       signature.parameterTypes == [indexType],
                       signature.typeParameterSymbols.count == 1,
+                      signature.typeParameterUpperBoundsList == [[pointedType]],
+                      signature.contextReceiverTypes.isEmpty,
+                      signature.contextParameterTypes.isEmpty,
+                      !signature.isSuspend, !signature.canThrow,
                       let receiver = signature.receiverType,
                       case let .classType(receiverClass) = types.kind(of: receiver),
                       receiverClass.classSymbol == pointer,
+                      receiverClass.nullability == .nonNull,
                       receiverClass.args == [.invariant(signature.returnType)],
-                      case let .typeParam(result) = types.kind(of: signature.returnType)
+                      case let .typeParam(result) = types.kind(of: signature.returnType),
+                      result.nullability == .nonNull,
+                      result.capture == nil
                 else { return false }
                 return result.symbol == signature.typeParameterSymbols[0]
             }) {
@@ -200,14 +212,26 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        registerAtomicReadOnlyProperty(
-            ownerSymbol: cPointerSymbol,
-            propertyName: "pointed",
-            valueType: cPointerElementType,
-            getterLinkName: "kk_cpointer_pointed",
-            symbols: symbols,
-            interner: interner
-        )
+        let pointedOwner = cinteropPkg + [interner.intern("CPointer")]
+        let pointedName = interner.intern("pointed")
+        let pointedLink = "kk_cpointer_pointed"
+        if !BundledSyntheticStubRegistration.bundledIndex.containsSourceLinkedMemberProperty(
+            owner: pointedOwner, name: pointedName, link: pointedLink
+        ), !symbols.lookupAll(fqName: pointedOwner + [pointedName]).contains(where: { property in
+            guard let declaration = symbols.symbol(property),
+                  declaration.kind == .property, declaration.visibility == .public,
+                  !declaration.flags.contains(.mutable), symbols.isImportedStdlibSymbol(property),
+                  symbols.parentSymbol(for: property) == cPointerSymbol,
+                  symbols.externalLinkName(for: property) == pointedLink
+            else { return false }
+            return symbols.propertyType(for: property) == cPointerElementType
+        }) {
+            registerAtomicReadOnlyProperty(
+                ownerSymbol: cPointerSymbol, propertyName: "pointed",
+                valueType: cPointerElementType, getterLinkName: pointedLink,
+                symbols: symbols, interner: interner
+            )
+        }
         let reinterpretRName = interner.intern("R")
         let reinterpretFunctionFQName = cinteropPkg + [interner.intern("CPointer"), interner.intern("reinterpret")]
         let reinterpretRSymbol: SymbolID = if let existing = symbols.lookup(fqName: reinterpretFunctionFQName + [reinterpretRName]) {
@@ -247,35 +271,35 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        // ByteVar is a typealias for ByteVarOf<Byte>, so the concrete nominal
-        // must be used here — a ClassType built on the alias symbol cannot
-        // satisfy bound checks or member lookups.
-        let toKString = interner.intern("toKString")
-        let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
-        let bundled = BundledSyntheticStubRegistration.bundledIndex
-        if !bundled.contains(ownerFQName: pointerOwner, name: toKString, arity: 0),
-           !bundled.contains(ownerFQName: cinteropPkg, name: toKString, arity: 0) {
-            let byteVarTypeForToKString = types.make(.classType(ClassType(
-                classSymbol: byteVarOfSymbol,
-                args: [.invariant(types.byteType)],
-                nullability: .nonNull
-            )))
-            let toKStringByteVarReceiverType = types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.invariant(byteVarTypeForToKString)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKString",
+        // Match the authored alias spelling in the source index and the
+        // expanded ByteVarOf<Byte> receiver in imported metadata.
+        let byteVarType = types.make(.classType(ClassType(
+            classSymbol: byteVarOfSymbol,
+            args: [.invariant(types.byteType)],
+            nullability: .nonNull
+        )))
+        let receiverType = types.make(.classType(ClassType(
+            classSymbol: cPointerSymbol,
+            args: [.invariant(byteVarType)],
+            nullability: .nonNull
+        )))
+        registerLinkedConcreteExtensionFallback(
+            BundledLinkedConcreteExtensionSignature(
                 packageFQName: cinteropPkg,
-                receiverType: toKStringByteVarReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKString",
-                symbols: symbols,
-                interner: interner
-            )
-        }
+                name: interner.intern("toKString"),
+                receiver: BundledLinkedNominalType(
+                    cinteropPkg + [interner.intern("CPointer")],
+                    arguments: [BundledLinkedNominalType(cinteropPkg + [interner.intern("ByteVar")])]
+                ),
+                result: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("String")]),
+                link: "kk_cpointer_toKString"
+            ),
+            receiverType: receiverType,
+            resultType: types.stringType,
+            bundledIndex: BundledSyntheticStubRegistration.bundledIndex,
+            symbols: symbols,
+            interner: interner
+        )
         return cPointerStarType
     }
 

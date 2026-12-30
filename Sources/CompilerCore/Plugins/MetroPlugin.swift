@@ -82,6 +82,8 @@ struct MetroPlugin: CompilerPlugin {
     static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "dev.zacsweers.metro", declaration: "graph-intrinsics")
     var id: String { Self.syntheticFileKey.pluginID }
 
+    var jvmClasspathRuntimeProbe: JVMClasspathRuntimeProbe? { Self.runtimeProbe }
+
     static let runtimeProbe = JVMClasspathRuntimeProbe(
         capability: .metro,
         classifiers: [

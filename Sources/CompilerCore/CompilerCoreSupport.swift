@@ -1,10 +1,25 @@
 import Foundation
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 public enum CompilerBuildInfo {
     public static let version = "0.1.0"
 }
 
 package enum CompilerFileSystem {
+    /// POSIX canonical path of an existing object, without Foundation's
+    /// standardized URL rewriting. Useful when comparing filesystem enumerator
+    /// paths against the actual canonical ancestor (e.g. macOS /private/var).
+    package static func canonicalExistingURL(_ url: URL) -> URL? {
+        guard let path = url.path.withCString({ realpath($0, nil) }) else { return nil }
+        defer { free(path) }
+        return URL(fileURLWithPath: String(cString: path), isDirectory: url.hasDirectoryPath)
+    }
+
     package static func containedURL(relativePath: String, under rootURL: URL) -> URL? {
         guard !relativePath.isEmpty else { return nil }
         let candidate = rootURL.appendingPathComponent(relativePath)

@@ -159,6 +159,20 @@ private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
     println(n.lexicalAction(if (n == 10) { n = 20; 15 } else 0))
     println(n)
     println(n.lexicalAction(1))
+
+    val reduce: Sequence<Int>.((Int, Int) -> Int) -> String = { operation ->
+        "lexical:" + operation(5, 7)
+    }
+    val sum: Sequence<Int>.() -> String = { "zero" }
+    val map: List<Int>.((Int) -> Int) -> String = { transform ->
+        "map:" + transform(8)
+    }
+    val values = sequenceOf(1, 2, 3)
+    println(values.reduce { a, b -> a + b })
+    println(values.sum())
+    val absent: Sequence<Int>? = null
+    println((absent?.reduce { a, b -> a + b }).toString())
+    println(listOf(1).map { item -> item + 1 })
 }
 
 private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }
@@ -965,6 +979,27 @@ private fun caseStoredPrimitiveLambdaCheckcast() {
 
     val narrow: (Byte) -> Int = { it.toInt() + 1 }
     println(narrow(7))
+    println(narrow(-128))
+    val short: (Short) -> Int = { it.toInt() + 1 }
+    println(short(7))
+    println(short(-32768))
+    val ubyte: (UByte) -> Int = { it.toInt() + 1 }
+    println(ubyte(7u))
+    println(ubyte(255u))
+    val ushort: (UShort) -> Int = { it.toInt() + 1 }
+    println(ushort(7u))
+    println(ushort(65535u))
+    val uint: (UInt) -> UInt = { it + 1u }
+    println(uint(7u))
+    println(uint(8u))
+    println(uint(4294967295u))
+
+    @Suppress("UNCHECKED_CAST")
+    val wrongNarrow = narrow as (Any) -> Int
+    try { println(wrongNarrow("wrong")) } catch (e: ClassCastException) { println("narrow cast") }
+    var mutable: (Int) -> Int = { it + 1 }
+    mutable = { it + 2 }
+    println(mutable(4))
     val nullable: (Int?) -> String = { it?.toString() ?: "null" }
     println(nullable(null) + "," + nullable(4))
     val floating: (Double) -> Double = { it + 1.0 }

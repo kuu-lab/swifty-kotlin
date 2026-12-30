@@ -16,6 +16,12 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         guard args.count == 1,
               calleeName == knownNames.compareTo,
+              let chosen = sema.bindings.callBindings[exprID]?.chosenCallee,
+              let comparable = sema.types.comparableInterfaceSymbol,
+              sema.symbols.parentSymbol(for: chosen) == comparable,
+              sema.symbols.externalLinkName(for: chosen) == "__kk_comparable_compareTo",
+              let signature = sema.symbols.functionSignature(for: chosen),
+              signature.parameterTypes.count == 1, signature.returnType == sema.types.intType,
               let receiverType = sema.bindings.exprTypes[receiverExpr],
               let receiverKind = primitiveCompareABIKind(for: receiverType, sema: sema),
               receiverKind != .char,
@@ -23,7 +29,7 @@ extension CallLowerer {
         else {
             return nil
         }
-        let argumentKind = primitiveCompareABIKind(for: argType, sema: sema)
+        guard let argumentKind = primitiveCompareABIKind(for: argType, sema: sema) else { return nil }
         func isSignedNumeric(_ type: TypeID) -> Bool {
             switch sema.types.kind(of: sema.types.makeNonNullable(type)) {
             case .primitive(.byte, _), .primitive(.short, _), .primitive(.int, _),
@@ -34,12 +40,24 @@ extension CallLowerer {
             }
         }
         let isNumericComparison = isSignedNumeric(receiverType) && isSignedNumeric(argType)
-        guard argumentKind == receiverKind || isNumericComparison else {
-            return nil
-        }
+        let unsignedReceiver = sema.types.isUnsigned(receiverType)
+        let unsignedArgument = sema.types.isUnsigned(argType)
+        let isUnsignedComparison = unsignedReceiver && unsignedArgument
+        guard isNumericComparison || isUnsignedComparison
+            || (!unsignedReceiver && !unsignedArgument && argumentKind == receiverKind)
+        else { return nil }
 
         let kind: PrimitiveCompareABIKind
-        if isNumericComparison {
+        if isUnsignedComparison {
+            if receiverKind == .ulong || argumentKind == .ulong {
+                kind = .ulong
+            } else if receiverKind == .uint || argumentKind == .uint {
+                kind = .uint
+            } else {
+                // UByte/UShort fit into a non-negative signed word.
+                kind = .int
+            }
+        } else if isNumericComparison {
             if receiverKind == .double || argumentKind == .double {
                 kind = .double
             } else if receiverKind == .float || argumentKind == .float {
@@ -102,6 +120,36 @@ extension CallLowerer {
                 isFloatingPoint: argumentKind == .float || argumentKind == .double, toDouble: kind == .double,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
+        }
+        if isUnsignedComparison {
+            // Narrow unsigned storage, including signed-array reinterpretation
+            // views, may carry sign-extended bits. Normalize to its declared
+            // width before the existing unsigned word comparator; ULong
+            // already occupies the full word. This is a representation
+            // conversion, not another member-resolution decision.
+            func unsignedWord(_ value: KIRExprID, type: TypeID) -> KIRExprID {
+                let primitive = sema.types.makeNonNullable(type)
+                let raw = materializePrimitiveValue(
+                    value, toType: primitive, sema: sema, arena: arena, instructions: &instructions
+                ) ?? value
+                let mask: Int64
+                switch sema.types.kind(of: primitive) {
+                case .primitive(.ubyte, .nonNull): mask = 0xFF
+                case .primitive(.ushort, .nonNull): mask = 0xFFFF
+                case .primitive(.uint, .nonNull): mask = 0xFFFF_FFFF
+                default: return raw
+                }
+                let maskID = arena.appendExpr(.intLiteral(mask), type: primitive)
+                instructions.append(.constValue(result: maskID, value: .intLiteral(mask)))
+                let normalized = arena.appendTemporary(type: primitive)
+                instructions.append(.call(
+                    callee: interner.intern("kk_bitwise_and"),
+                    arguments: [raw, maskID], result: normalized, canThrow: false
+                ))
+                return normalized
+            }
+            lhsID = unsignedWord(lhsID, type: nonNullReceiverType)
+            rhsID = unsignedWord(rhsID, type: argType)
         }
         let kindLiteral = Int64(kind.rawValue)
         let kindExpr = arena.appendExpr(.intLiteral(kindLiteral), type: sema.types.intType)

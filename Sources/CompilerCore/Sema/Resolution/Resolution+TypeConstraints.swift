@@ -91,13 +91,13 @@ enum CallArgumentMappingResult {
 }
 
 extension OverloadResolver {
-    private func contextNameWord(_ name: InternedString?) -> UInt64 {
+    private static func contextNameWord(_ name: InternedString?) -> UInt64 {
         guard let name, name != .invalid else { return 0 }
         return UInt64(UInt32(bitPattern: name.rawValue)) + 1
     }
 
     private func contextParameterNameWords(signature: FunctionSignature, symbols: SymbolTable) -> [UInt64] {
-        signature.contextParameterSymbols.map { contextNameWord(symbols.name(of: $0)) }
+        signature.contextParameterSymbols.map { Self.contextNameWord(symbols.name(of: $0)) }
     }
 
     /// Drives the Lean argument-mapping scan: pre-resolves label→parameter
@@ -119,11 +119,33 @@ extension OverloadResolver {
             if case .functionType = typeSystem.kind(of: type) { return true }
             return false
         }
+        return Self.mapArgumentShape(
+            names: names, hasDefaults: hasDefaults, isVararg: isVararg,
+            isCallableParameter: { callableLike(signature.parameterTypes[$0]) },
+            callArgs: callArgs,
+            contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
+            isCallableArgument: { index in isCallableArgument?(index) ?? callableLike(callArgs[index].type) }
+        )
+    }
+
+    /// The ordinary argument-mapping scan also supports the small bootstrap
+    /// contracts that have no nominal declaration to put in a symbol table.
+    static func mapArgumentShape(
+        names: [InternedString?],
+        hasDefaults: [Bool],
+        isVararg: [Bool],
+        isCallableParameter: (Int) -> Bool,
+        callArgs: [CallArg],
+        contextNames: [UInt64] = [],
+        isCallableArgument: (Int) -> Bool
+    ) -> CallArgumentMappingResult {
+        let paramCount = names.count
+        precondition(hasDefaults.count == paramCount && isVararg.count == paramCount)
         var input: [UInt64] = []
         for flag in isVararg { input.append(flag ? 1 : 0) }
         for flag in hasDefaults { input.append(flag ? 1 : 0) }
         for index in 0 ..< paramCount {
-            input.append(callableLike(signature.parameterTypes[index]) ? 1 : 0)
+            input.append(isCallableParameter(index) ? 1 : 0)
         }
         for (argIndex, arg) in callArgs.enumerated() {
             var flags: UInt64 = 0
@@ -138,7 +160,7 @@ extension OverloadResolver {
             if arg.isTrailingLambda == true { flags |= 4 }
             if arg.isTrailingLambda != nil { flags |= 8 }
             if arg.bindsToLastParameter { flags |= 16 }
-            let callable = isCallableArgument?(argIndex) ?? callableLike(arg.type)
+            let callable = isCallableArgument(argIndex)
             if callable { flags |= 32 }
             input.append(flags)
             input.append(valueRes)
@@ -147,7 +169,7 @@ extension OverloadResolver {
         let outcome = requireLeanResult(LeanParser.argumentMapping(
             parameterCount: paramCount,
             argumentCount: callArgs.count,
-            contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
+            contextNames: contextNames,
             body: input
         ))
         switch outcome.status {
@@ -208,7 +230,7 @@ extension OverloadResolver {
             argumentCount: argumentLabels.count,
             contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
             contextOnly: true,
-            body: argumentLabels.flatMap { [$0 == nil ? 0 : 1, 0, contextNameWord($0)] }
+            body: argumentLabels.flatMap { [$0 == nil ? 0 : 1, 0, Self.contextNameWord($0)] }
         ))
         return outcome.status == 2 ? outcome.contextArgumentsByIndex : nil
     }
@@ -1040,9 +1062,9 @@ extension OverloadResolver {
         let projectedSubArg = involvesStar
             ? subArg
             : applyDeclarationVariance(subArg, declarationVariance: declarationVariance)
-        let projectedSuperArg = involvesStar
-            ? superArg
-            : applyDeclarationVariance(superArg, declarationVariance: declarationVariance)
+        // A star on the source side retains its projection, but the target
+        // still has its declared variance (notably a contravariant target).
+        let projectedSuperArg = applyDeclarationVariance(superArg, declarationVariance: declarationVariance)
 
         func forward(_ sub: TypeID, _ sup: TypeID, extraDepth: Int = 0) -> [VariableConstraint] {
             decomposeSubtypeConstraintImpl(
@@ -1086,9 +1108,9 @@ extension OverloadResolver {
                 ?? starProjectionUpperBound(for: superInner, typeSystem: typeSystem)
             return forward(starUpperBound, superInner) + reversed(superInner, starUpperBound)
 
-        case let (.out(_), .in(superInner)):
-            // `Context<out X>` <: `Context<in T>` requires `T <: CAP` where the
-            // `out` projection captures with lower bound `Nothing` — only
+        case let (.out(_), .in(superInner)), let (.star, .in(superInner)):
+            // `Context<out X>` or `Context<*>` <: `Context<in T>` requires
+            // `T <: CAP` where the projection has lower bound `Nothing` — only
             // `Nothing` itself satisfies that containment, so an inferred `T`
             // collapses to `Nothing` (JVM then throws
             // `KotlinNothingValueException` on the value edge, KUU-3792).

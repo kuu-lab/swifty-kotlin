@@ -29,6 +29,7 @@ func withKklibFixture(
     let manifest = """
     {
       "formatVersion": 2,
+      "sourceVarargStorageABI": "array-v1",
       "moduleName": "\(moduleName)",
       "metadata": "metadata.bin"
     }
