@@ -580,21 +580,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias MavenTraversalReadEdge = @convention(c) (
-        UnsafeMutableRawPointer, Int, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>
-    ) -> UInt8
-    private typealias MavenTraversalLoadDescriptor = @convention(c) (
-        UnsafeMutableRawPointer, UInt64, UnsafeMutablePointer<UInt>
-    ) -> UInt
-    private typealias MavenTraversalEmitRequest = @convention(c) (UnsafeMutableRawPointer, UInt64, UInt8) -> Void
-    private typealias MavenTraversalFinishModule = @convention(c) (UnsafeMutableRawPointer, UInt64) -> Void
-    private typealias MavenTraversalEntry = @convention(c) (
-        UnsafeMutableRawPointer, Int, UnsafePointer<UInt64>?, Int,
-        MavenTraversalReadEdge, MavenTraversalLoadDescriptor, MavenTraversalEmitRequest, MavenTraversalFinishModule
-    ) -> Int32
-
-    private static let mavenTraversalEntry = featureSymbol(
-        "kswiftk_lean_parser_maven_dependency_traversal", as: MavenTraversalEntry.self
+    private static let mavenTraversalEntry = MavenDependencyTraversalBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     typealias MavenTraversalDescriptor = (
@@ -657,7 +644,7 @@ extension LeanParser {
             let excludedIDs = excluded.map(state.moduleID)
             state.edges = state.encode(roots.map { .init(module: $0.module, version: $0.version, strict: false) })
             let status = excludedIDs.withUnsafeBufferPointer { buffer in
-                entry(
+                entry.call(
                     Unmanaged.passUnretained(state).toOpaque(), roots.count, buffer.baseAddress, buffer.count,
                     { context, index, module, version in
                         let edge = MavenTraversalIO.from(context).edges[index]

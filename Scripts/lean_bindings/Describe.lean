@@ -90,10 +90,17 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     return (parameters, "IO " ++ value.toString)
   | .app (.const io _) (.app (.app (.const prod _) (.const first []))
         (.app (.app (.const nested _) (.const second [])) (.const third []))) =>
-    unless io == ``IO && prod == ``Prod && nested == ``Prod &&
-        first == ``UInt8 && second == ``UInt64 && third == ``UInt64 do
+    unless io == ``IO && prod == ``Prod && nested == ``Prod do
       throwError "borrowed scan requires an audited product result"
-    return (parameters, "IO (UInt8 × UInt64 × UInt64)")
+    if first == ``UInt8 && second == ``UInt64 && third == ``UInt64 then
+      return (parameters, "IO (UInt8 × UInt64 × UInt64)")
+    if first == ``UInt64 && second == ``UInt64 && third == ``Bool then
+      return (parameters, "IO (UInt64 × UInt64 × Bool)")
+    throwError "borrowed scan requires an audited product result"
+  | .app (.const io _) (.app (.app (.const prod _) (.const first [])) (.const second [])) =>
+    unless io == ``IO && prod == ``Prod && first == ``USize && second == ``USize do
+      throwError "borrowed scan requires an audited product result"
+    return (parameters, "IO (USize × USize)")
   | _ => throwError "borrowed scan requires a bounded machine-width result"
 
 elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftTermElabM do
@@ -185,7 +192,11 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
             (["USize", "UInt64"], "IO Unit")] ||
           parameters == ["USize", "UInt64"] && result == "IO UInt64" &&
           shapes == #[(["USize", "UInt64", "UInt64"], "IO (UInt8 × UInt64 × UInt64)"),
-            (["USize", "UInt64"], "IO Bool")] do
+            (["USize", "UInt64"], "IO Bool")] ||
+          parameters == ["USize", "USize", "USize"] && result == "IO Unit" &&
+          shapes == #[(["USize", "USize"], "UInt64"), (["USize", "USize"], "IO (UInt64 × UInt64 × Bool)"),
+            (["USize", "UInt64"], "IO (USize × USize)"), (["USize", "UInt64", "Bool"], "IO Unit"),
+            (["USize", "UInt64"], "IO Unit")] do
         throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
       pure []
     | some transform =>
@@ -224,6 +235,9 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
 
 elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident third:ident fourth:ident : command => liftTermElabM do
   describeBorrowedMultiQueries fn #[first, second, third, fourth] none
+
+elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident third:ident fourth:ident fifth:ident : command => liftTermElabM do
+  describeBorrowedMultiQueries fn #[first, second, third, fourth, fifth] none
 
 private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
