@@ -212,6 +212,82 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func inheritedCollectionCallsUseOrdinaryMappedInterfaceDispatch() throws {
+        let source = """
+        open class ReadOnly(private val values: List<Int>) : AbstractCollection<Int>() {
+            override val size: Int get() = values.size
+            override fun iterator(): Iterator<Int> = values.iterator()
+        }
+        class OverrideReadOnly(values: List<Int>) : ReadOnly(values) {
+            override fun containsAll(elements: Collection<Int>): Boolean = false
+            override fun contains(element: Int): Boolean = element == 42
+            override fun isEmpty(): Boolean = true
+        }
+        class Unrelated {
+            fun containsAll(value: String): Boolean = value == "native"
+        }
+        fun through(value: ReadOnly) {
+            println(value.containsAll(emptyList<Int>()))
+            println(value.containsAll(listOf(1, 3)))
+            println(value.containsAll(listOf(4)))
+            println(value.contains(2))
+            println(value.contains(42))
+            println(value.isEmpty())
+        }
+        fun nullable(value: ReadOnly?) {
+            println(value?.containsAll(listOf(1)))
+        }
+        fun main() {
+            through(ReadOnly(listOf(1, 2, 3)))
+            through(OverrideReadOnly(listOf(1, 2, 3)))
+            println(ReadOnly(emptyList<Int>()).isEmpty())
+            nullable(ReadOnly(listOf(1)))
+            nullable(null)
+            println(Unrelated().containsAll("native"))
+        }
+        """
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let (exitCode, diagnostics) = try compile(
+                source, root: root, classpath: runtime.components(separatedBy: ":")
+            )
+            try #require(exitCode == 0, "\(diagnostics)")
+            let classes = root.appendingPathComponent("classes")
+            let classpath = classes.path + ":" + runtime
+            let inspected = try javap(["-p", "-c", "-classpath", classes.path, "HelloKt"])
+            #expect(inspected.exitCode == 0, "\(inspected.stderr)")
+            for contract in ["containsAll:(Ljava/util/Collection;)Z", "contains:(Ljava/lang/Object;)Z", "isEmpty:()Z"] {
+                #expect(inspected.stdout.contains("InterfaceMethod java/util/Collection." + contract))
+            }
+            let executed = try java(["-Xverify:all", "-cp", classpath, "HelloKt"])
+            #expect(executed.exitCode == 0, "\(executed.stderr)")
+            #expect(executed.stdout == "true\ntrue\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nnull\ntrue\n")
+            #expect(executed.stderr.isEmpty)
+            let javaSource = root.appendingPathComponent("RawConsumer.java")
+            try """
+            import java.util.*;
+            public class RawConsumer {
+                @SuppressWarnings({"rawtypes", "unchecked"})
+                public static void main(String[] arguments) {
+                    Collection collection = new ReadOnly(Arrays.asList(1, 2, 3));
+                    System.out.println(collection.containsAll(Arrays.asList(1, 3)));
+                    System.out.println(collection.contains(2));
+                    System.out.println(collection.isEmpty());
+                }
+            }
+            """.write(to: javaSource, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", classpath, "-d", classes.path, javaSource.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let raw = try java(["-Xverify:all", "-cp", classpath, "RawConsumer"])
+            #expect(raw.exitCode == 0, "\(raw.stderr)")
+            #expect(raw.stdout == "true\ntrue\nfalse\n")
+            #expect(raw.stderr.isEmpty)
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
     func kuu4286LowPriorityCtorShimCompilesAndRuns() throws {
         let source = """
         import kotlin.internal.LowPriorityInOverloadResolution

@@ -919,11 +919,11 @@ struct LibraryMetadataImportIntegrationTests {
     func testSemaSynthesizesNominalLayoutsAndLibraryMetadataContainsLayoutFields() throws {
         let source = """
         package layoutdemo
-        class Base
-        class Derived: Base
+        open class Base
+        class Derived: Base()
         """
 
-        let semaCtx = try kirContext(from: source, moduleName: "LayoutSema", emit: .kirDump, includeStdlib: true)
+        let semaCtx = try kirContext(from: source, moduleName: "LayoutSema", emit: .kirDump, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
         let sema = try #require(semaCtx.sema)
         let base = try #require(sema.symbols.lookupAll(fqName: ["layoutdemo", "Base"].map(semaCtx.interner.intern))
@@ -941,7 +941,7 @@ struct LibraryMetadataImportIntegrationTests {
         #expect((baseLayout?.instanceSizeWords ?? 0) >= 2)
         #expect(derivedLayout?.superClass == base.id)
 
-        try withCompiledLibrary(source: source, moduleName: "LayoutLib") { libraryPath in
+        try withCompiledLibrary(source: source, moduleName: "LayoutLib", includeStdlib: false, allowDefaultStdlibLibrary: false) { libraryPath in
             let metadataText = try Data(contentsOf: URL(fileURLWithPath: libraryPath + "/metadata.bin"))
             let records = MetadataDecoder().decode(metadataText)
             let derivedRecord = try #require(records.first { $0.fqName == "layoutdemo.Derived" })
@@ -1300,13 +1300,15 @@ struct LibraryMetadataImportIntegrationTests {
         typealias Handler = context(A, B) C.() -> D
         val handler: Handler? = null
         """
-        try withCompiledLibrary(source: source, moduleName: "MetaExportContext") { libraryPath in
+        try withCompiledLibrary(source: source, moduleName: "MetaExportContext", includeStdlib: false, allowDefaultStdlibLibrary: false) { libraryPath in
             let metadataText = try Data(contentsOf: URL(fileURLWithPath: libraryPath + "/metadata.bin"))
             let records = MetadataDecoder().decode(metadataText)
             let handlerTypeAlias = try #require(records.first { $0.fqName == "metaexport.Handler" })
             let handlerProperty = try #require(records.first { $0.fqName == "metaexport.handler" })
             #expect(handlerTypeAlias.kind == .typeAlias)
-            #expect(handlerProperty.typeSignature == "Q<Lmetaexport.Handler;>")
+            let structuralSignature = "F0<C2<Lmetaexport.A;,Lmetaexport.B;>,RLmetaexport.C;,Lmetaexport.D;>"
+            #expect(handlerTypeAlias.typeSignature == structuralSignature)
+            #expect(handlerProperty.typeSignature == "Q<\(structuralSignature)>")
 
             let appSource = """
             import metaexport.handler
@@ -1318,9 +1320,11 @@ struct LibraryMetadataImportIntegrationTests {
                     moduleName: "MetaExportContextImport",
                     emit: .kirDump,
                     searchPaths: [libraryPath],
-                    includeStdlib: true
+                    includeStdlib: false,
+                    allowDefaultStdlibLibrary: false
                 )
                 try runSema(importCtx)
+                #expect(!importCtx.diagnostics.hasError, "\(importCtx.diagnostics.diagnostics)")
 
                 let sema = try #require(importCtx.sema)
                 let handlerProperty = try #require(sema.symbols.lookupAll(fqName: ["metaexport", "handler"].map(importCtx.interner.intern))
@@ -1328,17 +1332,32 @@ struct LibraryMetadataImportIntegrationTests {
                     .first(where: { symbol in
                         symbol.kind == .property && symbol.flags.contains(.synthetic)
                     }))
+                #expect(handlerProperty.flags.contains(.importedLibrary))
                 let propertyType = try #require(sema.symbols.propertyType(for: handlerProperty.id))
+                #expect(sema.types.nullability(of: propertyType) == .nullable)
                 let nonNullPropertyType = sema.types.makeNonNullable(propertyType)
-                switch sema.types.kind(of: nonNullPropertyType) {
-                case .any(.nonNull):
-                    #expect(sema.types.renderType(nonNullPropertyType).contains("Any"))
-                case let .functionType(functionType):
-                    #expect(functionType.contextReceivers.count == 2)
-                    #expect(functionType.receiver != nil)
-                default:
-                    Issue.record("Expected imported handler to be Any or a context-receiver function type, got \(sema.types.renderType(nonNullPropertyType))")
+                guard case let .functionType(functionType) = sema.types.kind(of: nonNullPropertyType) else {
+                    Issue.record("Expected imported handler context-receiver function type, got \(sema.types.renderType(nonNullPropertyType))")
+                    return
                 }
+
+                func nominalName(_ type: TypeID) throws -> String {
+                    guard case let .classType(nominal) = sema.types.kind(of: type) else {
+                        Issue.record("Expected concrete nominal type, got \(sema.types.renderType(type))")
+                        throw CompilerPipelineError.invalidInput("Expected concrete nominal type")
+                    }
+                    #expect(sema.types.nullability(of: type) == .nonNull)
+                    let symbol = try #require(sema.symbols.symbol(nominal.classSymbol))
+                    return symbol.fqName.map(importCtx.interner.resolve).joined(separator: ".")
+                }
+                let contexts = try functionType.contextReceivers.map(nominalName)
+                let receiver = try nominalName(#require(functionType.receiver))
+                let result = try nominalName(functionType.returnType)
+                #expect(contexts == ["metaexport.A", "metaexport.B"])
+                #expect(receiver == "metaexport.C")
+                #expect(functionType.params.isEmpty)
+                #expect(result == "metaexport.D")
+                #expect(!functionType.isSuspend)
             }
         }
     }

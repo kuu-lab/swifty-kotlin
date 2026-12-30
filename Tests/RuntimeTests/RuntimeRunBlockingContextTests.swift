@@ -430,6 +430,31 @@ struct RuntimeCoroutineContextKeyTypeTests {
             #expect(kk_op_is(key, nominalTypeToken(for: "kotlin.coroutines.ContinuationInterceptor")) == 0)
         }
     }
+
+    @Test
+    func exceptionHandlerKeyPreservesNominalType() {
+        let handlerKey = kk_exception_handler_key()
+        let interceptorKey = kk_continuation_interceptor_key()
+        let dispatcherKey = kk_coroutine_dispatcher_key()
+        let keyToken = nominalTypeToken(for: "kotlin.coroutines.CoroutineContext.Key")
+        let handlerToken = nominalTypeToken(for: "kotlinx.coroutines.CoroutineExceptionHandler.Key")
+        let elementToken = nominalTypeToken(for: "kotlin.coroutines.CoroutineContext.Element")
+        let dispatcherToken = nominalTypeToken(for: "kotlinx.coroutines.CoroutineDispatcher.Key")
+        let interceptorToken = nominalTypeToken(for: "kotlin.coroutines.ContinuationInterceptor.Key")
+
+        #expect(kk_exception_handler_key() == handlerKey)
+        #expect(handlerKey != interceptorKey)
+        #expect(handlerKey != dispatcherKey)
+        #expect(kk_op_is(handlerKey, keyToken) == 1)
+        #expect(kk_op_is(handlerKey, handlerToken) == 1)
+        #expect(kk_op_safe_cast(handlerKey, keyToken) == handlerKey)
+        #expect(kk_op_safe_cast(handlerKey, handlerToken) == handlerKey)
+        #expect(kk_op_is(handlerKey, elementToken) == 0)
+        #expect(kk_op_is(handlerKey, dispatcherToken) == 0)
+        #expect(kk_op_is(handlerKey, interceptorToken) == 0)
+        #expect(kk_op_is(interceptorKey, handlerToken) == 0)
+        #expect(kk_op_is(dispatcherKey, handlerToken) == 0)
+    }
 }
 
 @Suite(.runtimeIsolation(.all))

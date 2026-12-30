@@ -33,6 +33,20 @@ extension JVMBackendTests {
     }
 
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func directGenericNullablePayloadCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Box<T>(val value: T) { fun get(): T = value }
+                fun main() {
+                    val f = Box<String?>::get
+                    println(f(Box<String?>(null)))
+                    println(f(Box<String?>("x")))
+                }
+                """, expected: "null\nx\n", mode: mode, root: root, useOfficialClasspath: true)
+        }
+    }
+
     @Test
     func m11JavaAndKotlinConsumersUseMetadataAndValueABI() throws {
         try withWorkspace { root in
@@ -148,6 +162,21 @@ extension JVMBackendTests {
             let bytecode = try jvmTool("javap", ["-v", "-cp", jar, "attrs.Box"], root: root).stdout
             #expect(bytecode.contains("RuntimeInvisibleAnnotations"))
             #expect(!bytecode.contains("attrs.Source"))
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func directOuterNullableGenericCallableReference(mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runM11("""
+                class Box<T>(val value: T)
+                fun Box<String>?.read(): String = this?.value ?: "none"
+                fun main() {
+                    val get = Box<String>?::read
+                    println(get(Box("x")))
+                    println(get(null))
+                }
+                """, expected: "x\nnone\n", mode: mode, root: root, useOfficialClasspath: true)
         }
     }
 

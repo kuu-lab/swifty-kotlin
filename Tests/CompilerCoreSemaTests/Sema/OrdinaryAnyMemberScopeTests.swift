@@ -98,6 +98,40 @@ struct OrdinaryAnyMemberScopeTests {
     }
 
     @Test
+    func nullableAnyUsesActualSourceExtensionsAndGenuineMembers() throws {
+        let ctx = makeContextFromSource("""
+        fun nullable(value: Any?, text: String?) {
+            val a: String = value.toString()
+            val b: Int = value.hashCode()
+            val c: String = text.toString()
+            val d: Int = text.hashCode()
+            val e: Int? = value?.hashCode()
+        }
+        fun <T> generic(value: T) {
+            val a: String = value.toString()
+            val b: Int = value.hashCode()
+        }
+        fun <T : Any> bounded(value: T): Int = value.hashCode()
+        """, includeStdlib: false)
+        let source = try #require(BundledStdlib.collectBundledStdlibSources().first {
+            $0.path == "__bundled_kotlin/NullableAny.kt"
+        })
+        _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+        let sema = try #require(ctx.sema)
+        let actual = Set(["toString", "hashCode"].flatMap {
+            sema.symbols.lookupAll(fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern($0)])
+        })
+        #expect(actual.count == 2)
+        let selected = sema.bindings.callBindings.values.map(\.chosenCallee)
+        #expect(selected.filter { actual.contains($0) }.count == 6)
+        let any = try #require(sema.types.anyClassSymbol)
+        #expect(selected.filter { sema.symbols.parentSymbol(for: $0) == any }.count == 4)
+    }
+
+    @Test
     func unconstrainedTypeParameterDoesNotGainNonNullEquals() throws {
         let ctx = try semaContext(from: """
         fun <T> probe(value: T): Boolean = value.equals(null)

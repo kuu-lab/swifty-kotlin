@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, "Scripts")
 from check_lean import LeanCheck, parse_manifest, select_checks, verify_discovered_filters
 from resolve_ci_test_sources import (
-    ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, SourceScanCache, matches_method, matches_suite,
+    ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, SourceScanCache, suite_matcher,
     method_pattern, package_targets, requires_runtime_abi_parity, resolve,
     runtime_abi_parity_for_comparison, scan, swift_tokens,
 )
@@ -89,7 +89,8 @@ for target in targets:
     # Validate every lexical suite/method association, not merely that each
     # whole filter matches at least one discovered name. A method-alternation
     # filter could otherwise hide one missing extension.
-    module_checks = [check for check in checks if check.module == target["name"]]
+    module_checks = [(check.test_filter, suite_matcher(check.test_filter), method_pattern(check.test_filter))
+                     for check in checks if check.module == target["name"]]
     selected_paths = set(sources)
     for path in directory.rglob("*.swift"):
         if (not path.is_file() or any(path == directory / exclude or directory / exclude in path.parents
@@ -97,15 +98,14 @@ for target in targets:
             continue
         source = scan(path.read_text(encoding="utf-8"))
         relative = path.relative_to(directory).as_posix()
-        for check in module_checks:
+        for test_filter, match_suite, pattern in module_checks:
             for suite in source.suites:
-                if not matches_suite(check.test_filter, suite):
+                if match_suite(suite) is None:
                     continue
-                pattern = method_pattern(check.test_filter)
                 info = source.extensions.get(suite)
                 if (pattern is None or suite in source.primary_suites or info is None or info.required
                     or not source.methods_complete or any(pattern.match(method) for method in info.methods)):
-                    assert relative in selected_paths, (check.test_filter, relative)
+                    assert relative in selected_paths, (test_filter, relative)
 
 env = os.environ.copy()
 env[ENV_KEY] = json.dumps({**selection, "RuntimeTests": []})
@@ -173,9 +173,9 @@ for hashes, quote in (("", '"'), ("", '"""'), ("#", '"'), ("##", '"""'), ("##", 
         assert list(swift_tokens(source)) == expected, (hashes, quote, slash_count)
         assert source.copied == 0, (hashes, quote, slash_count, source.copied)
 
-assert matches_suite(r"^ExampleTests\.V[^/]+Tests/", "VersionTests")
-assert not matches_suite(r"^ExampleTests\.V[^/]+Tests/", "OtherTests")
-assert matches_suite(r"^ExampleTests\.(VersionTests|OtherTests)/", "OtherTests")
+assert suite_matcher(r"^ExampleTests\.V[^/]+Tests/")("VersionTests") is not None
+assert suite_matcher(r"^ExampleTests\.V[^/]+Tests/")("OtherTests") is None
+assert suite_matcher(r"^ExampleTests\.(VersionTests|OtherTests)/")("OtherTests") is not None
 with TemporaryDirectory() as temp:
     root = Path(temp)
     files = {
@@ -336,18 +336,23 @@ for tokens, expected in (
 
 # A method filter keeps the primary suite and only matching extensions, while
 # retaining test-free or referenced helper extensions and conservative fallbacks.
-assert matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "moreCases")
-assert not matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "other")
-assert matches_method(r"^ExampleTests\.FooTests/test.*", "FooTests", "testExample")
-assert matches_method(r"^ExampleTests\.(FooTests|BarTests)/", "BarTests", "anyMethod")
 with TemporaryDirectory() as temp:
     root = Path(temp)
     path = root / "Tests/ExampleTests"
     path.mkdir(parents=True)
     files = {
-        "Primary.swift": "struct FooTests { @Test func works() { helperInMixedExtension() } }",
+        "Primary.swift": "@Suite(.runtimeIsolation(.gcOnly)) struct FooTests { @Test func works() { helperInMixedExtension() } }",
+        # A constrained extension in a mixed test file is referenced through
+        # its factory, not through the owner named in the extension.
+        "TraitSupport.swift": """enum ResetScope { case gcOnly }
+            struct Isolation: SuiteTrait {}
+            extension SuiteTrait where Self == Isolation {
+                static func runtimeIsolation(_ scope: ResetScope) -> Isolation { Isolation() }
+            }
+            struct TraitTests { @Test func unrelated() {} }""",
         "More.swift": "extension FooTests { @Test(arguments: [1, 2]) func moreCases(_ n: Int) {} }",
         "Other.swift": 'extension FooTests { @Test("moreCases") func other() {} }',
+        "Wildcard.swift": "extension FooTests { @Test func testExample() {} }",
         "Helpers.swift": "extension FooTests { func support() {} }",
         "Mixed.swift": "extension FooTests { @Test func ignored() {} func helperInMixedExtension() { _ = sharedValue } }",
         "Dependency.swift": "let sharedValue = 1\nstruct Unrelated { @Test func other() {} }",
@@ -364,12 +369,13 @@ with TemporaryDirectory() as temp:
     # Because works() invokes the named helper in a mixed extension, that file
     # and its unrelated sharedValue provider are pulled in by the closure.
     expected = {"Primary.swift", "Helpers.swift", "Mixed.swift", "Dependency.swift",
-                "MixedTestFree.swift", "Conformance.swift", "Unfamiliar.swift"}
+                "MixedTestFree.swift", "Conformance.swift", "Unfamiliar.swift", "TraitSupport.swift"}
     assert selection_for(r"^ExampleTests\.FooTests/works") == expected
     assert selection_for(r"^ExampleTests\.FooTests/(works|more)") == expected | {"More.swift"}
+    assert selection_for(r"^ExampleTests\.FooTests/test.*") == expected | {"Wildcard.swift"}
     assert selection_for(r"^ExampleTests\.FooTests/works", r"^ExampleTests\.FooTests/more.*") == expected | {"More.swift"}
     # Signature-dependent regexes and unknown methods remain conservative.
-    whole_suite = expected | {"More.swift", "Other.swift"}
+    whole_suite = expected | {"More.swift", "Other.swift", "Wildcard.swift"}
     assert selection_for(r"^ExampleTests\.FooTests/works\(\)$") == whole_suite
     assert selection_for(r"^ExampleTests\.FooTests/missing") == whole_suite
     assert selection_for(r"^ExampleTests\.(FooTests|BarTests)/") == whole_suite

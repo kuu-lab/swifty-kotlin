@@ -250,7 +250,7 @@ extension CallTypeChecker {
         // A source-backed callable receiver, however, must supply the actual
         // ordinary declaration: a range-box marker cannot invent a result.
         let isEndpointProperty = args.isEmpty && !ctx.ast.arena.isExplicitCall(id)
-            && [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
+            && [knownNames.step, knownNames.start, knownNames.endInclusive,
                 knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName)
         if !isEndpointProperty, let receiverType {
             let lookupType = sourceLevelRangeMemberLookupType(
@@ -287,7 +287,7 @@ extension CallTypeChecker {
         // These endpoint names describe properties. A real same-named
         // extension function can still be selected by ordinary resolution.
         if ctx.ast.arena.isExplicitCall(id),
-           [knownNames.start, knownNames.end, knownNames.endInclusive, knownNames.endExclusive].contains(calleeName)
+           [knownNames.start, knownNames.endInclusive, knownNames.endExclusive].contains(calleeName)
         {
             return nil
         }
@@ -296,7 +296,7 @@ extension CallTypeChecker {
         // callback belongs to an ordinary Iterable overload, not this ABI.
         if calleeName == knownNames.windowed {
             guard let callRange = ctx.ast.arena.exprRange(id),
-                  let plan = BootstrapWindowedArguments.resolveScalar(
+                  let plan = BootstrapListWindowChunkArguments.resolveScalar(
                       args: args, callRange: callRange, ast: ctx.ast, sema: sema, interner: interner
                   )
             else { return nil }
@@ -328,8 +328,11 @@ extension CallTypeChecker {
         // would require unsigned comparison helpers in the runtime.
         // Only CharRange needs separate helpers (__kk_char_range_*) due to box/unbox.
 
-        if isEndpointProperty
-        {
+        if args.isEmpty, !ctx.ast.arena.isExplicitCall(id) {
+            // Only actual property syntax may use the declarationless result
+            // route without invocation. Ordinary property lookup remains
+            // available for every other name.
+            guard isEndpointProperty else { return nil }
             if let propertyResult = driver.helpers.lookupMemberProperty(
                 named: calleeName,
                 receiverType: sema.types.makeNonNullable(receiverType ?? sema.types.anyType),
@@ -347,16 +350,30 @@ extension CallTypeChecker {
             }
         }
 
-        // The retained map bridge has one non-vararg transform parameter.
-        // Ordinary source overloads were considered above. A label or spread
-        // must satisfy the ordinary argument shape before contextual callback
-        // inference can make a bootstrap result available.
-        if calleeName == knownNames.mapMember,
-           let argument = args.first, argument.label != nil || argument.isSpread
+        let callbackExpectation = rangeMemberLambdaExpectation(
+            calleeName: calleeName,
+            knownNames: knownNames,
+            argCount: args.count,
+            sema: sema,
+            rangeKind: rangeKind
+        )
+        // The existing one-callback bootstrap contract uses the
+        // declaration's transform or Boolean predicate parameter name.
+        // Ordinary source overloads were considered above.
+        let callbackLabel: InternedString? = if calleeName == knownNames.mapMember {
+            knownNames.transform
+        } else if let callbackExpectation, args.count == 1, callbackExpectation.argumentIndex == 0,
+                  case let .functionType(expectedFunction) = sema.types.kind(of: callbackExpectation.expectedType),
+                  expectedFunction.returnType == sema.types.booleanType
         {
+            interner.intern("predicate")
+        } else {
+            nil
+        }
+        if let callbackLabel, let argument = args.first, argument.label != nil || argument.isSpread {
             guard let callRange = ctx.ast.arena.exprRange(id),
                   case .success = OverloadResolver.mapArgumentShape(
-                      names: [knownNames.transform], hasDefaults: [false], isVararg: [false],
+                      names: [callbackLabel], hasDefaults: [false], isVararg: [false],
                       isCallableParameter: { _ in true },
                       callArgs: [CallArg.source(
                           argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
@@ -368,13 +385,8 @@ extension CallTypeChecker {
         }
 
         var mappedElementType: TypeID?
-        if let expectation = rangeMemberLambdaExpectation(
-            calleeName: calleeName,
-            knownNames: knownNames,
-            argCount: args.count,
-            sema: sema,
-            rangeKind: rangeKind
-        ),
+        var fixedFoldAccumulatorType: TypeID?
+        if let expectation = callbackExpectation,
             args.indices.contains(expectation.argumentIndex)
         {
             let isFold = calleeName == knownNames.fold || calleeName == knownNames.foldIndexed
@@ -410,6 +422,32 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
+            // Left reduction may widen its accumulator, but the operation
+            // must accept both the initial element and its own result there.
+            // Use the ordinary callable witness for each required input;
+            // do not synthesize a generic result for the retained bridge.
+            if expectation.argumentIndex == 0,
+               case let .functionType(expectedReduction) = sema.types.kind(of: expectation.expectedType),
+               expectedReduction.params.count >= 2,
+               expectedReduction.params.suffix(2).allSatisfy({ $0 == expectedReduction.returnType }),
+               inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType
+            {
+                let inputShape = sema.types.make(.functionType(FunctionType(
+                    params: expectedReduction.params, returnType: sema.types.nullableAnyType
+                )))
+                guard let witness = sema.types.functionTypeWitness(
+                    from: inferredTransformType, compatibleWith: inputShape
+                ), case let .functionType(operation) = sema.types.kind(of: witness)
+                else { return nil }
+                var repeatedInputs = expectedReduction.params
+                repeatedInputs[repeatedInputs.count - 2] = operation.returnType
+                let repeatedShape = sema.types.make(.functionType(FunctionType(
+                    params: repeatedInputs, returnType: sema.types.nullableAnyType
+                )))
+                guard sema.types.functionTypeWitness(from: witness, compatibleWith: repeatedShape) != nil
+                else { return nil }
+            }
             // A retained fold callback still needs a real non-null callable
             // with the runtime's input count. Leave accumulator inference to
             // declared overloads; this only rejects invalid bootstrap shapes.
@@ -424,8 +462,63 @@ extension CallTypeChecker {
                       case let .functionType(expected) = sema.types.kind(of: expectation.expectedType),
                       operation.inputCount == expected.inputCount
                 else { return nil }
+
+                // A concrete ordinary function value can pin the accumulator
+                // type from both sides of (R, T) -> R. Leave contextual
+                // lambdas/references, widening and deferred inference to
+                // actual generic declarations. The bare path only recognizes
+                // this fixed witness when its existing runtime route is real.
+                if !safeCall, callbackIndex == 1,
+                   ctx.ast.arena.expr(lambdaArgExpr)?.isLambdaOrCallableRef != true,
+                   operation.receiver == nil, operation.contextReceivers.isEmpty,
+                   operation.params.count == expected.params.count,
+                   operation.params.count >= 2,
+                   MemberRuntimeDispatch.rangeRuntimeLinkName(for: MemberDispatchKey(
+                       receiverKind: rangeKind, memberName: interner.resolve(calleeName), arity: args.count
+                   )) != nil
+                {
+                    let accumulatorIndex = operation.params.count - 2
+                    let accumulator = operation.returnType
+                    if operation.params[accumulatorIndex] == accumulator,
+                       !sema.types.typeContainsAnyTypeParam(accumulator),
+                       !typeContainsErrorType(accumulator, sema: sema)
+                    {
+                        let initialExpr = args[0].expr
+                        let initial = sema.bindings.exprType(for: initialExpr)
+                            ?? driver.inferExpr(initialExpr, ctx: ctx, locals: &locals)
+                        var expectedParams = expected.params
+                        expectedParams[accumulatorIndex] = accumulator
+                        let fixedOperation = sema.types.make(.functionType(FunctionType(
+                            params: expectedParams, returnType: accumulator
+                        )))
+                        if !typeContainsErrorType(initial, sema: sema),
+                           sema.types.isSubtype(initial, accumulator),
+                           sema.types.functionTypeWitness(
+                               from: inferredTransformType, compatibleWith: fixedOperation
+                           ) != nil
+                        {
+                            fixedFoldAccumulatorType = accumulator
+                        }
+                    }
+                }
             }
-            if calleeName == knownNames.mapMember {
+            // A retained Unit callback accepts contextual lambda/reference
+            // coercion, but an already-typed value needs an ordinary function
+            // witness. Keep JVM's separate platform callback contract and
+            // defer nullable/error/bottom values to their existing routes.
+            if case let .functionType(expected) = sema.types.kind(of: expectation.expectedType),
+               expected.returnType == sema.types.unitType,
+               driver.compilationContext?.options.emit.isJVM != true,
+               ctx.ast.arena.expr(lambdaArgExpr)?.isLambdaOrCallableRef != true,
+               inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType,
+               sema.types.nullability(of: inferredTransformType) != .nullable,
+               sema.types.functionTypeWitness(from: inferredTransformType, compatibleWith: expectation.expectedType) == nil
+            {
+                return nil
+            }
+            if calleeName == knownNames.mapMember || calleeName == knownNames.mapIndexed
+                || calleeName == knownNames.mapNotNull {
                 // The existing function witness checks input applicability
                 // and preserves the actual result for every expression form.
                 // Do not send an incompatible callable into the range ABI.
@@ -442,6 +535,18 @@ extension CallTypeChecker {
                 } else {
                     mappedElementType = function.returnType
                 }
+            }
+            if case let .functionType(expectedFunction) = sema.types.kind(of: expectation.expectedType),
+               expectedFunction.returnType == sema.types.booleanType,
+               inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType,
+               sema.types.functionTypeWitness(
+                   from: inferredTransformType, compatibleWith: expectation.expectedType
+               ) == nil
+            {
+                // Preserve the ordinary predicate parameter/return contract for
+                // callable values; bottom never returns and errors already diagnose.
+                return nil
             }
         }
 
@@ -461,7 +566,7 @@ extension CallTypeChecker {
             }
         }
 
-        let resultType = rangeMemberResultType(
+        let resultType = fixedFoldAccumulatorType ?? rangeMemberResultType(
             calleeName: calleeName,
             knownNames: knownNames,
             sema: sema,
@@ -1030,7 +1135,7 @@ extension CallTypeChecker {
     ) -> TypeID {
         let elementType = rangeMemberElementType(sema: sema, rangeKind: rangeKind)
         switch calleeName {
-        case knownNames.first, knownNames.last, knownNames.start, knownNames.end,
+        case knownNames.first, knownNames.last, knownNames.start,
              knownNames.endInclusive, knownNames.endExclusive, knownNames.sum,
              knownNames.reduce, knownNames.reduceIndexed:
             return elementType
@@ -1051,10 +1156,13 @@ extension CallTypeChecker {
         case knownNames.toList, knownNames.filter, knownNames.filterIndexed, knownNames.filterNot,
              knownNames.take, knownNames.drop, knownNames.sorted:
             return rangeMemberListType(elementType: elementType, sema: sema, interner: interner)
-        case knownNames.mapMember:
+        case knownNames.mapMember, knownNames.mapIndexed:
             return rangeMemberListType(elementType: mappedElementType ?? sema.types.anyType, sema: sema, interner: interner)
-        case knownNames.mapIndexed, knownNames.mapNotNull:
-            return rangeMemberListType(elementType: sema.types.anyType, sema: sema, interner: interner)
+        case knownNames.mapNotNull:
+            return rangeMemberListType(
+                elementType: sema.types.makeNonNullable(mappedElementType ?? sema.types.anyType),
+                sema: sema, interner: interner
+            )
         case knownNames.fold, knownNames.foldIndexed:
             return sema.types.anyType
         case knownNames.chunked, knownNames.windowed:
@@ -1068,7 +1176,7 @@ extension CallTypeChecker {
                 receiverType: receiverType,
                 elementType: elementType,
                 sema: sema,
-                interner: interner,
+                knownNames: knownNames,
                 rangeKind: rangeKind
             )
         default:
@@ -1090,32 +1198,23 @@ extension CallTypeChecker {
         receiverType: TypeID?,
         elementType: TypeID,
         sema: SemaModule,
-        interner: StringInterner,
+        knownNames: KnownCompilerNames,
         rangeKind: MemberDispatchReceiverKind
     ) -> TypeID {
-        let progressionName: String
+        let progressionName: InternedString
         if rangeKind.isLongRangeLike {
-            progressionName = "LongProgression"
+            progressionName = knownNames.longProgression
         } else if rangeKind.isUIntRangeLike {
-            progressionName = "UIntProgression"
+            progressionName = knownNames.uintProgression
         } else if rangeKind.isULongRangeLike {
-            progressionName = "ULongProgression"
+            progressionName = knownNames.ulongProgression
         } else if elementType == sema.types.charType {
-            progressionName = "CharProgression"
+            progressionName = knownNames.charProgression
         } else {
-            progressionName = "IntProgression"
+            progressionName = knownNames.intProgression
         }
-        let progressionFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("ranges"),
-            interner.intern(progressionName),
-        ]
-        if let progressionSymbol = sema.symbols.lookup(fqName: progressionFQName) {
-            return sema.types.make(.classType(ClassType(
-                classSymbol: progressionSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
+        if let progression = canonicalRangeClassType(named: progressionName, knownNames: knownNames, sema: sema) {
+            return progression
         }
 
         if let receiverType,
@@ -1137,14 +1236,8 @@ extension CallTypeChecker {
             return sema.types.intType
         }
 
-        guard let intRangeSymbol = sema.symbols.lookupByShortName(interner.intern("IntRange")).first else {
-            return sema.types.intType
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: intRangeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        return canonicalRangeClassType(named: knownNames.intRange, knownNames: knownNames, sema: sema)
+            ?? sema.types.intType
     }
 
     private func rangeMemberLambdaExpectation(
@@ -1173,7 +1266,7 @@ extension CallTypeChecker {
             expectation = (0, [elementType], sema.types.booleanType)
         case knownNames.mapIndexed:
             guard argCount == 1 else { return nil }
-            expectation = (0, [sema.types.intType, elementType], sema.types.anyType)
+            expectation = (0, [sema.types.intType, elementType], sema.types.nullableAnyType)
         case knownNames.filterIndexed:
             guard argCount == 1 else { return nil }
             expectation = (0, [sema.types.intType, elementType], sema.types.booleanType)
@@ -1232,7 +1325,7 @@ extension CallTypeChecker {
 
         let result = rangeMemberRangeType(
             receiverType: receiverType, elementType: elementType,
-            sema: sema, interner: ctx.interner, rangeKind: receiverKind
+            sema: sema, knownNames: knownNames, rangeKind: receiverKind
         )
         sema.bindings.markRangeExpr(id)
         if receiverKind.isCharRangeLike { sema.bindings.markCharRangeExpr(id) }

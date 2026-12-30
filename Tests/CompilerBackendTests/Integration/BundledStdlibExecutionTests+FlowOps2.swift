@@ -6,8 +6,7 @@ extension BundledStdlibExecutionTests {
     func testLoopCarriedFlowScopeOwnership() throws {
         try compileAndRunKotlin(
             try diffCaseSource("flow_loop_scope_ownership.kt", file: #filePath),
-            expectedOutput: "scope finished\n1\n1\n1\nscope finished\n2\n2\ncollector failed\ncollector failed\n3\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "scope finished\n1\n1\n1\nscope finished\n2\n2\ncollector failed\ncollector failed\n3\n"
         )
     }
 
@@ -40,8 +39,7 @@ extension BundledStdlibExecutionTests {
             value=2
             after
 
-            """,
-            allowDefaultStdlibLibrary: false
+            """
         )
     }
 

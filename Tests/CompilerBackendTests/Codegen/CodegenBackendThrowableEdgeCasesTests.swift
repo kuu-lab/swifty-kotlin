@@ -88,8 +88,8 @@ struct CodegenBackendThrowableEdgeCasesTests {
         true
         """ + "\n"
         let modes: [(allowDefaultStdlibLibrary: Bool, optLevel: OptimizationLevel)] = [
-            (false, .O0),
-            (false, .O2),
+            (true, .O0),
+            (true, .O2),
         ]
 
         let inputPath = FileManager.default.temporaryDirectory

@@ -90,6 +90,63 @@ extension JVMBackendTests {
     }
 
     @Test
+    func interleavedMultifileFacadesKeepMainAndDistinctOwners() throws {
+        try withWorkspace { root in
+            let sources = [
+                ("FirstA.kt", """
+                @file:JvmName("FacadeA")
+                @file:JvmMultifileClass
+                package wave
+                fun firstA(): String = "a"
+                """),
+                ("Standalone.kt", """
+                @file:JvmName("Distinct")
+                package wave
+                fun middle(): String = "-"
+                """),
+                ("FirstB.kt", """
+                @file:JvmName("FacadeB")
+                @file:JvmMultifileClass
+                package wave
+                fun firstB(): String = "b"
+                """),
+                ("SecondA.kt", """
+                @file:JvmName("FacadeA")
+                @file:JvmMultifileClass
+                package wave
+                fun secondA(): String = "A"
+                fun main() { println(firstA() + middle() + firstB() + secondA() + secondB()) }
+                """),
+                ("SecondB.kt", """
+                @file:JvmName("FacadeB")
+                @file:JvmMultifileClass
+                package wave
+                fun secondB(): String = "B"
+                """),
+            ]
+            let output = try m22Build(root: root, sources: sources, name: "interleaved.jar")
+            try #require(output.1 == 0, "\(output.2.map(\.message))")
+            let runtime = try m11Runtime()
+            let actual = try java(["-Xverify:all", "-cp", output.0.path + ":" + runtime, "wave.FacadeA"])
+            #expect(actual.stdout == "a-bAB\n")
+            #expect(actual.stderr.isEmpty)
+            _ = try jvmTool("kotlinc", sources.map(\.0) + ["-d", "reference.jar"], root: root)
+            let official = try java(["-Xverify:all", "-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "wave.FacadeA"])
+            #expect(official.stdout == actual.stdout)
+            #expect(official.stderr.isEmpty)
+            let a = try jvmTool("javap", ["-verbose", "-cp", output.0.path, "wave.FacadeA"], root: root)
+            #expect(a.stdout.contains("firstA()"))
+            #expect(a.stdout.contains("secondA()"))
+            #expect(a.stdout.contains("SourceFile: \"SecondA.kt\""))
+            let b = try jvmTool("javap", ["-cp", output.0.path, "wave.FacadeB"], root: root)
+            #expect(b.stdout.contains("firstB()"))
+            #expect(b.stdout.contains("secondB()"))
+            let distinct = try jvmTool("javap", ["-cp", output.0.path, "wave.Distinct"], root: root)
+            #expect(distinct.stdout.contains("middle()"))
+        }
+    }
+
+    @Test
     func jvmNameWithoutMultifileClassKeepsItsFacade() throws {
         try withWorkspace { root in
             let output = try m22Build(

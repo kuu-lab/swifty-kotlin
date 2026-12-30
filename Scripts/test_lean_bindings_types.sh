@@ -522,6 +522,30 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrongly boxed query result")
 
+lateinit_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.LateinitIsInitializedFFI.compute",
+                  "parameters": ["USize", "UInt8", "UInt64", "UInt64", "USize"], "result": "IO UInt8",
+                  "callback": {"function": "ParserProofs.Runtime.LateinitIsInitializedFFI.readFact",
+                               "parameters": ["USize", "UInt8", "UInt64"], "result": "IO UInt64"}},
+}
+Generate.generate([borrowed_query_op, abstract_query_op, lateinit_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "int32_t kswiftk_lean_parser_lateinit_is_initialized(const void *state, uint8_t flag0, uint64_t flag1, uint64_t flag2, size_t flag3, uint64_t (*query)(const void *, uint8_t, uint64_t))" in dispatch
+assert "lean_io_result_mk_ok(lean_box_uint64(callbacks->query(callbacks->state, input0, input1)))" in dispatch
+assert dispatch.count("lean_dec_ref(result);") == 1
+assert "struct LateinitBorrowedQueryScan: Sendable" in swift
+bad = json.loads(json.dumps(lateinit_query_op))
+bad["signature"]["parameters"] = ["USize", "UInt8", "UInt64", "USize", "UInt64"]
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedQueryScan signature" in str(error)
+else:
+    raise AssertionError("accepted reordered query inputs")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -918,6 +942,18 @@ def run (context : USize) (a b c d : UInt8) : IO Unit := do
   if result == 0 then throw (IO.userError "fixture failure")
   let _ ← query context 8 result (result + 1)
 end ParserProofs.Runtime.AbstractActualMemberFlagsFFI
+
+namespace ParserProofs.Runtime.LateinitIsInitializedFFI
+@[extern "kswiftk_lean_lateinit_is_initialized_query"]
+opaque readFact (context : USize) (kind : UInt8) (id : UInt64) : IO UInt64
+@[export kswiftk_lean_lateinit_is_initialized_compute]
+def compute (context : USize) (literal : UInt8) (file scope : UInt64) (count : USize) : IO UInt8 := do
+  if literal == 0 then return 0
+  let answer ← readFact context 0 file
+  if answer == 0 then throw (IO.userError "fixture failure")
+  let other ← readFact context 5 scope
+  return (answer + other + count.toUInt64).toUInt8
+end ParserProofs.Runtime.LateinitIsInitializedFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1023,6 +1059,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute
 #describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier
 #describe borrowedQueryScan ParserProofs.Runtime.AbstractActualMemberFlagsFFI.run ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query
+#describe borrowedQueryScan ParserProofs.Runtime.LateinitIsInitializedFFI.compute ParserProofs.Runtime.LateinitIsInitializedFFI.readFact
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1104,6 +1141,7 @@ extern size_t kswiftk_lean_template_identifier_run(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_string_body_scan_compute(size_t, size_t);
 extern lean_object *kswiftk_lean_nominal_invoke_select_tier(size_t);
 extern lean_object *kswiftk_lean_inherit_abstract_actual_member_flags(size_t, uint8_t, uint8_t, uint8_t, uint8_t);
+extern lean_object *kswiftk_lean_lateinit_is_initialized_compute(size_t, uint8_t, uint64_t, uint64_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1611,6 +1649,32 @@ withUnsafeMutablePointer(to: &abstractState) { state in
         state.pointee = AbstractQueryState(count: 0)
         precondition(abstractQueryScan.call(pointer, abstractCallback, 1, 1, 1, 1) == 0)
         precondition(state.pointee.visited == [[1, 0, 0]])
+    }
+}
+let lateinitQueryScan = LateinitBorrowedQueryScan(resolve: LeanParser.resolve)!
+struct LateinitQueryState {
+    var answer: UInt64
+    var visited: [[UInt64]] = []
+}
+var lateinitState = LateinitQueryState(answer: UInt64.max)
+let lateinitCallback: LateinitBorrowedQueryScan.Query = { pointer, kind, id in
+    let state = UnsafeMutableRawPointer(mutating: pointer).assumingMemoryBound(to: LateinitQueryState.self)
+    state.pointee.visited.append([UInt64(kind), id])
+    return kind == 0 ? state.pointee.answer : 2
+}
+withUnsafeMutablePointer(to: &lateinitState) { state in
+    failPreparation(1)
+    precondition(lateinitQueryScan.call(state, 1, UInt64.max, UInt64.max - 1, 4, lateinitCallback) == -1)
+    precondition(state.pointee.visited.isEmpty)
+    failPreparation(0)
+    precondition(lateinitQueryScan.call(state, 0, UInt64.max, UInt64.max - 1, 4, lateinitCallback) == 0)
+    precondition(state.pointee.visited.isEmpty)
+    precondition(lateinitQueryScan.call(state, 1, UInt64.max, UInt64.max - 1, 4, lateinitCallback) == 5)
+    precondition(state.pointee.visited == [[0, UInt64.max], [5, UInt64.max - 1]])
+    for _ in 0..<128 {
+        state.pointee = LateinitQueryState(answer: 0)
+        precondition(lateinitQueryScan.call(state, 1, 17, 19, 4, lateinitCallback) == -1)
+        precondition(state.pointee.visited == [[0, 17]])
     }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")

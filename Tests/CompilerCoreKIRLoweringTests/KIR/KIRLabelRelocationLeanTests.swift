@@ -160,13 +160,18 @@ struct KIRLabelRelocationLeanTests {
         try #require(body.count == 5)
         #expect(body.maxLabelID == 19)
         #expect(body.instructionLocations == [nil, range, range, range, range])
-        for (index, operand, result) in [(1, value, boxed), (3, boxed, unboxed)] {
+        for (index, operand, result, expectedCallee) in [
+            (1, value, boxed, "kk_value_class_box"),
+            (3, boxed, unboxed, "kk_value_class_unbox")
+        ] {
             guard case let .constValue(token, .intLiteral(bits)) = body[index],
-                  case let .call(_, _, arguments, callResult, canThrow, thrownResult, _, _) = body[index + 1]
+                  case let .call(symbol, callee, arguments, callResult, canThrow, thrownResult, isSuper, qualifiedSuper) = body[index + 1]
             else {
                 Issue.record("expected adjacent nominal token and call")
                 continue
             }
+            #expect(fixture.interner.resolve(callee) == expectedCallee)
+            #expect(symbol == nil && !isSuper && qualifiedSuper == nil)
             #expect(bits == classID)
             #expect(fixture.kirArena.expr(token) == .intLiteral(classID))
             #expect(fixture.kirArena.exprType(token) == fixture.types.intType)

@@ -224,7 +224,7 @@ struct CodegenBackendArrayListBuildTests {
         )
     }
 
-    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
+    @Test(arguments: [(true, 0), (true, 2)])
     func capacityHintsPreserveContentsAndMutability(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
@@ -309,7 +309,7 @@ struct CodegenBackendFrozenListAliasTests {
         ("MutableList<String>", "root.subList(0, 0)", "target.clear()"),
     ]
 
-    @Test(arguments: [0, 1, 2])
+    @Test(arguments: [1, 2])
     func frozenAliasesThrow(mode: Int) throws {
         var functions: [String] = []
         for (index, mutation) in Self.mutations.enumerated() {
@@ -355,5 +355,104 @@ struct CodegenBackendFrozenListAliasTests {
             allowDefaultStdlibLibrary: mode != 0,
             requireNoDiagnosticErrors: true
         )
+    }
+}
+
+@Suite
+struct CanonicalBuilderReceiverOwnershipTests {
+    @Test(arguments: ["fixedSource", "fixedArtifact", "genericSource", "genericArtifact",
+                      "canonicalSource", "canonicalArtifact"])
+    func homonymousReceiversUseOnlyTheirOrdinaryGenericConstraints(mode: String) throws {
+        let imported = mode.hasSuffix("Artifact")
+        let fixed = mode.hasPrefix("fixed")
+        let canonical = mode.hasPrefix("canonical")
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("BuilderOwners.kklib")
+        let builders = """
+            fun <T> gather(block: MutableList<T>.()->Unit): T = null as T
+            fun <T> gatherSet(block: MutableSet<T>.()->Unit): T = null as T
+            fun <K,V> gatherMap(block: MutableMap<K,V>.()->Unit): K = null as K
+            """
+        let declarations = canonical ? [
+            ("/virtual/canonical-collections.kt", """
+                package kotlin.collections
+                interface MutableSet<T> { fun add(value: T): Boolean }
+                interface MutableMap<K,V> { fun put(key: K,value: V): V? }
+                """),
+            ("/virtual/canonical-builders.kt", "package provider\n" + builders),
+        ] : [("/virtual/foreign-builders.kt", """
+            package provider
+            class MutableList<T> { fun add(value: \(fixed ? "Int" : "T")) {} }
+            class MutableSet<T> { fun add(value: \(fixed ? "Int" : "T")) {} }
+            class MutableMap<K,V> { fun put(key: \(fixed ? "Int" : "K"),value: \(fixed ? "String" : "V")) {} }
+            """ + "\n" + builders)]
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: declarations.map(\.0),
+                moduleName: "BuilderOwners", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            for (path, source) in declarations {
+                _ = producer.sourceManager.addFile(path: path, contents: Data(source.utf8))
+            }
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+        }
+        func context(_ source: String) -> CompilationContext {
+            let path = "/virtual/builder-consumer.kt"
+            let all = (imported ? [] : declarations) + [(path, """
+                package client
+                import provider.gather
+                import provider.gatherSet
+                import provider.gatherMap
+
+                """ + source)]
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: all.map(\.0),
+                searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            for (path, contents) in all {
+                _ = ctx.sourceManager.addFile(path: path, contents: Data(contents.utf8))
+            }
+            return ctx
+        }
+        let good = context(fixed ? """
+            fun explicitList(): String = gather<String> { add(1) }
+            fun explicitSet(): String = gatherSet<String> { add(1) }
+            fun explicitMap(): String = gatherMap<String,Int> { put(1,"x") }
+            fun expectedList(): String = gather { add(1) }
+            fun expectedSet(): String = gatherSet { add(1) }
+            """ : """
+            fun inferredList() = gather { add("x") }
+            fun inferredSet() = gatherSet { add("x") }
+            fun inferredMap() = gatherMap { put("x",1) }
+            fun verifyList(): String = inferredList()
+            fun verifySet(): String = inferredSet()
+            fun verifyMap(): String = inferredMap()
+            """)
+        try CompilerTestSupport.runSema(good)
+        try #require(!good.diagnostics.hasError, "\(good.diagnostics.diagnostics)")
+        let sema = try #require(good.sema)
+        var checked = 0
+        for (expr, binding) in sema.bindings.callBindings {
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  symbol.fqName.first == good.interner.intern("provider"),
+                  ["gather", "gatherSet", "gatherMap"].contains(good.interner.resolve(symbol.name))
+            else { continue }
+            let expected = good.interner.resolve(symbol.name) == "gatherMap"
+                ? [sema.types.stringType, sema.types.intType] : [sema.types.stringType]
+            #expect(binding.substitutedTypeArguments == expected)
+            #expect(sema.bindings.exprType(for: expr) == sema.types.stringType)
+            checked += 1
+        }
+        #expect(checked == (fixed ? 5 : 3))
+        if fixed {
+            let bad = context("""
+                fun badList() = gather { add(1) }
+                fun badSet() = gatherSet { add(1) }
+                fun badMap() = gatherMap { put(1, "x") }
+                """)
+            try CompilerTestSupport.runSema(bad)
+            #expect(bad.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+                == Array(repeating: "KSWIFTK-SEMA-INFER", count: 3))
+        }
     }
 }

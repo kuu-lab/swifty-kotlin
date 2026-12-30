@@ -352,6 +352,9 @@ extension JVMFunctionBuilder {
             return try localFunctionReference(id, symbol: symbol, receiver: receiver, plan: local)
         }
         let unbound = program.sema.bindings.isUnboundCallableRef(id)
+        if let reference = try resultMemberReference(id, symbol: symbol, receiver: receiver, unbound: unbound) {
+            return reference
+        }
         if let property = propertyBinding(id) {
             let extensionProperty = property.kotlinReceiver != nil
             let bound = extensionProperty

@@ -412,19 +412,24 @@ extension ExprTypeChecker {
            case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
            let local = locals[receiverName],
            let symbol = sema.symbols.symbol(local.symbol),
-           (symbol.kind == .class || symbol.kind == .interface || symbol.kind == .enumClass)
+           (symbol.kind == .class || symbol.kind == .interface || symbol.kind == .enumClass || symbol.kind == .typeAlias)
         {
-            unboundClassType = local.type
+            unboundClassType = symbol.kind == .typeAlias ? zeroParameterAliasReceiverType(symbol, ctx: ctx) : local.type
         } else if let receiver,
            case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
            locals[receiverName] == nil
         {
             let allCandidateIDs = ctx.cachedScopeLookup(receiverName)
             for candidateID in allCandidateIDs {
-                guard let sym = ctx.cachedSymbol(candidateID),
-                      sym.kind == .class || sym.kind == .interface
-                      || sym.kind == .enumClass
-                else { continue }
+                guard let sym = ctx.cachedSymbol(candidateID) else { continue }
+                if sym.kind == .typeAlias,
+                   ctx.filterByVisibility([candidateID], usageRange: range).visible.contains(candidateID),
+                   let expanded = zeroParameterAliasReceiverType(sym, ctx: ctx)
+                {
+                    unboundClassType = expanded
+                    break
+                }
+                guard sym.kind == .class || sym.kind == .interface || sym.kind == .enumClass else { continue }
                 // Primitive class names are represented by dedicated primitive
                 // TypeIDs at expression sites. Keep that representation here so
                 // member lookup also probes package-level extensions such as
@@ -592,7 +597,7 @@ extension ExprTypeChecker {
                 let memberProperty = driver.helpers.lookupMemberProperty(
                     named: member,
                     receiverType: nonNullImplicitReceiver,
-                    sema: sema
+                    sema: sema, lexicalContext: ctx
                 ).flatMap { property in
                     sema.symbols.extensionPropertyReceiverType(for: property.symbol) == nil
                         ? property
@@ -772,7 +777,7 @@ extension ExprTypeChecker {
             let memberProperty = driver.helpers.lookupMemberProperty(
                 named: member,
                 receiverType: nonNullReceiver,
-                sema: sema
+                sema: sema, lexicalContext: ctx
             ) ?? {
                 guard let receiver,
                       case .thisRef = ast.arena.expr(receiver),
@@ -1139,22 +1144,18 @@ extension ExprTypeChecker {
                         guard let propertyType = sema.symbols.propertyType(for: propertySymbol) else {
                             continue
                         }
-                        if unboundClassType != nil {
-                            guard let resolution = resolveExtensionPropertyReferenceType(
-                                propertySymbol,
-                                receiverType: effectiveReceiverType,
-                                fallbackPropertyType: propertyType,
-                                sema: sema,
-                                interner: interner
-                            ) else {
-                                continue
-                            }
-                            extensionPropertyReference = (
-                                propertySymbol, resolution.valueType, resolution.specialization
-                            )
-                        } else {
-                            extensionPropertyReference = (propertySymbol, propertyType, nil)
+                        guard let resolution = resolveExtensionPropertyReferenceType(
+                            propertySymbol,
+                            receiverType: effectiveReceiverType,
+                            fallbackPropertyType: propertyType,
+                            sema: sema,
+                            interner: interner
+                        ) else {
+                            continue
                         }
+                        extensionPropertyReference = (
+                            propertySymbol, resolution.valueType, resolution.specialization
+                        )
                         break
                     }
                     if let extensionPropertyReference {
@@ -2459,6 +2460,24 @@ extension ExprTypeChecker {
         return fallbackType
     }
 
+    // An alias with no written type parameters can already name a fully
+    // specialized class type. Use its resolved type, rather than inferring
+    // the alias spelling as a value (which would lose its type arguments).
+    private func zeroParameterAliasReceiverType(_ symbol: SemanticSymbol, ctx: TypeInferenceContext) -> TypeID? {
+        let sema = ctx.sema
+        guard symbol.kind == .typeAlias,
+              sema.symbols.typeAliasTypeParameters(for: symbol.id).isEmpty,
+              let expanded = driver.helpers.expandTypeAlias(
+                  symbol.id, typeArgs: [], sema: sema, visited: [], depth: 0
+              ),
+              case let .classType(classType) = sema.types.kind(of: expanded),
+              classType.nullability == .nonNull,
+              let target = ctx.cachedSymbol(classType.classSymbol),
+              target.kind == .class || target.kind == .interface || target.kind == .enumClass
+        else { return nil }
+        return expanded
+    }
+
     private func primitiveCallableRefReceiverName(
         _ receiver: ExprID,
         ctx: TypeInferenceContext,
@@ -2469,9 +2488,14 @@ extension ExprTypeChecker {
         if case let .nameRef(name, _) = ast.arena.expr(receiver) {
             guard locals[name] == nil else { return nil }
             for candidateID in ctx.cachedScopeLookup(name) {
-                guard let sym = ctx.cachedSymbol(candidateID),
-                      sym.kind == .class || sym.kind == .interface || sym.kind == .enumClass
-                else { continue }
+                guard let sym = ctx.cachedSymbol(candidateID) else { continue }
+                if sym.kind == .typeAlias,
+                   ctx.filterByVisibility([candidateID]).visible.contains(candidateID),
+                   zeroParameterAliasReceiverType(sym, ctx: ctx) != nil
+                {
+                    return nil
+                }
+                guard sym.kind == .class || sym.kind == .interface || sym.kind == .enumClass else { continue }
                 if sym.fqName != [interner.intern("kotlin"), sym.name] {
                     return nil
                 }

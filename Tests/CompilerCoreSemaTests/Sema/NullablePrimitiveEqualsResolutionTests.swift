@@ -83,8 +83,25 @@ struct NullablePrimitiveEqualsResolutionTests {
             }
         }
         #expect(calls.count == 2)
+        let any = try #require(sema.types.anyClassSymbol)
         for call in calls {
-            #expect(sema.bindings.callBinding(for: call) == nil)
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.parentSymbol(for: chosen) == any)
+            #expect(sema.symbols.symbol(chosen)?.name == ctx.interner.intern("equals"))
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected the selected Any member receiver")
+                continue
+            }
+            #expect(owner.classSymbol == any && owner.nullability == .nonNull)
+            #expect(signature.parameterTypes == [sema.types.nullableAnyType])
+            #expect(signature.returnType == sema.types.booleanType)
+            if case .safeMemberCall = ast.arena.expr(call) {
+                #expect(sema.bindings.exprType(for: call) == sema.types.makeNullable(sema.types.booleanType))
+            } else {
+                #expect(sema.bindings.exprType(for: call) == sema.types.booleanType)
+            }
         }
     }
 }

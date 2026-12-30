@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -193,5 +194,145 @@ struct TestSchedulerConstructorSourceOwnershipTests {
         let sema = try #require(ctx.sema)
         let ctor = ["kotlinx", "coroutines", "test", "TestCoroutineScheduler", "<init>"].map(ctx.interner.intern)
         #expect(sema.symbols.lookupAll(fqName: ctor).isEmpty)
+    }
+}
+
+@Suite
+struct TestScopeSchedulerSourceOwnershipTests {
+    @Test
+    func exactSchedulerSourceOwnershipRetainsOnlyTheMissingLegacyProperty() throws {
+        let ctx = makeContextFromSource("fun noop() {}", includeStdlib: false)
+        let actual = try #require(BundledStdlib.collectBundledStdlibSources().first { $0.path == testScopeSourcePath })
+        _ = ctx.sourceManager.addFile(path: actual.path, contents: actual.contents, origin: .bundledStdlib)
+        try runFrontend(ctx)
+        let ast = try #require(ctx.ast)
+        let interner = ctx.interner
+        let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: interner)
+        let owner = ["kotlinx", "coroutines", "test", "TestScope"].map(interner.intern)
+        let clock = interner.intern("currentTime")
+        let scheduler = interner.intern("testScheduler")
+        #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: scheduler, link: "kk_test_scope_scheduler"))
+        let clockKey = BundledMemberKey(ownerFQName: owner, name: clock, arity: 0)
+        let encoded = PrecomputedBundledMemberIndex.encode(keys: [clockKey], interner: interner)
+        let imported = try #require(PrecomputedBundledMemberIndex(data: encoded, interner: interner))
+        let importedIndex = BundledDeclarationIndex(importedMemberIndex: imported)
+
+        for (index, expectsBareScheduler) in [(index, false), (importedIndex, true)] {
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let phase = DataFlowSemaPhase()
+            let package = ["kotlinx", "coroutines"].map(interner.intern)
+            _ = phase.ensureSyntheticCoroutinePackage(package, symbols: symbols, interner: interner)
+            let scope = phase.ensureClassSymbol(named: "CoroutineScope", in: package, symbols: symbols, interner: interner)
+            let scopeType = types.make(.classType(ClassType(classSymbol: scope, args: [], nullability: .nonNull)))
+            var context = SyntheticCoroutineRegistryContext(
+                symbols: symbols, types: types, interner: interner,
+                bundledIndex: index, projectsCoroutineContextIsActive: false
+            )
+            context.coroutinesPkg = package
+            context.coroutineScopeSymbol = scope
+            context.coroutineScopeType = scopeType
+            phase.registerCoroutineTestStubs(context: &context)
+            let rows = symbols.lookupAll(fqName: owner + [scheduler])
+            #expect(rows.count == (expectsBareScheduler ? 1 : 0))
+            if expectsBareScheduler {
+                let row = try #require(rows.first)
+                let nominal = try #require(symbols.lookupNominal(fqName: owner))
+                let schedulerNominal = try #require(symbols.lookupNominal(fqName: ["kotlinx", "coroutines", "test", "TestCoroutineScheduler"].map(interner.intern)))
+                #expect(symbols.parentSymbol(for: row) == nominal)
+                #expect(symbols.propertyType(for: row) == symbols.propertyType(for: schedulerNominal))
+                #expect(symbols.externalLinkName(for: row) == "kk_test_scope_scheduler")
+            }
+            #expect(symbols.lookupAll(fqName: owner + [clock]).isEmpty)
+            #expect(symbols.lookupAll(fqName: owner + [interner.intern("backgroundScope")]).count == 1)
+        }
+    }
+
+    @Test(arguments: [false, true], [TargetTriple.hostDefault(), .wasmWASI])
+    func schedulerReadKeepsOpaqueABI(authored: Bool, target: TargetTriple) throws {
+        let catalog = authored ? [
+            "kotlinx/coroutines/Annotations.kt",
+            "kotlin/internal/Annotations.kt",
+        ] : []
+        let source = """
+            import kotlinx.coroutines.test.TestScope
+            import kotlinx.coroutines.test.TestCoroutineScheduler
+            import kotlinx.coroutines.CoroutineScope
+
+            fun direct(scope: TestScope): TestCoroutineScheduler = scope.testScheduler
+            fun safe(scope: TestScope?): TestCoroutineScheduler? = scope?.testScheduler
+            fun TestScope.implicitScheduler(): TestCoroutineScheduler = testScheduler
+            fun base(scope: TestScope): CoroutineScope = scope
+            fun background(scope: TestScope): CoroutineScope = scope.backgroundScope
+            """
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
+        let ctx = if authored {
+            try makeCompilationContext(inputs: [path], bundledStdlibFiles: catalog, target: target)
+        } else {
+            makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false, target: target)
+        }
+        if authored {
+            // Isolate the real opaque interface declaration without requiring
+            // the scheduler implementation's Throwable/collection closure.
+            // The preceding imports and declaration are bytes of the actual
+            // target catalog file, not a fabricated TestScope fixture.
+            let actual = try #require(BundledStdlib.collectBundledStdlibSources(forWasmTarget: target.isWasm).first {
+                $0.path == "__bundled_kotlinx/coroutines/test/TestScope.kt"
+            })
+            let completeSource = String(decoding: actual.contents, as: UTF8.self)
+            let factory = try #require(completeSource.range(of: #"@KsSymbolName("kk_test_scope_new_with_context")"#))
+            _ = ctx.sourceManager.addFile(
+                path: actual.path, contents: Data(completeSource[..<factory.lowerBound].utf8),
+                origin: .bundledStdlib
+            )
+        }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let interner = ctx.interner
+        let owner = ["kotlinx", "coroutines", "test", "TestScope"].map(interner.intern)
+        let nominals = sema.symbols.lookupAll(fqName: owner).filter {
+            let kind = sema.symbols.symbol($0)?.kind
+            return kind == .interface || kind == .class
+        }
+        try #require(nominals.count == 1)
+        let scope = try #require(nominals.first)
+        #expect(sema.symbols.symbol(scope)?.kind == (authored ? .interface : .class))
+        #expect(sema.symbols.isSyntheticStubSymbol(scope) != authored)
+        let schedulerRows = sema.symbols.lookupAll(fqName: owner + [interner.intern("testScheduler")])
+        try #require(schedulerRows.count == 1)
+        let scheduler = try #require(schedulerRows.first)
+        #expect(sema.symbols.isSyntheticStubSymbol(scheduler) != authored)
+        #expect(sema.symbols.parentSymbol(for: scheduler) == scope)
+        #expect(sema.symbols.externalLinkName(for: scheduler) == "kk_test_scope_scheduler")
+        let background = try #require(sema.symbols.lookup(fqName: owner + [interner.intern("backgroundScope")]))
+        #expect(sema.symbols.isSyntheticStubSymbol(background))
+        #expect(sema.symbols.externalLinkName(for: background) == "__kk_identity")
+        let base = try #require(sema.symbols.lookupNominal(fqName: ["kotlinx", "coroutines", "CoroutineScope"].map(interner.intern)))
+        #expect(sema.symbols.directSupertypes(for: scope) == [base])
+        #expect(sema.types.directNominalSupertypes(for: scope) == [base])
+
+        let functions = kir.arena.declarations.compactMap { declaration -> KIRFunction? in
+            guard case let .function(function) = declaration else { return nil }
+            return function
+        }
+        for name in ["direct", "safe", "implicitScheduler"] {
+            let function = try #require(functions.first { interner.resolve($0.name) == name })
+            var calls = 0
+            for instruction in function.body {
+                if case let .call(_, callee, arguments, result, canThrow, thrown, _, _) = instruction,
+                   interner.resolve(callee) == "kk_test_scope_scheduler" {
+                    #expect(arguments.count == 1)
+                    #expect(result != nil && !canThrow && thrown == nil)
+                    calls += 1
+                }
+                if case let .virtualCall(_, callee, _, _, _, _, _, _) = instruction {
+                    #expect(!interner.resolve(callee).contains("testScheduler"))
+                }
+            }
+            #expect(calls == 1, "\(name)")
+        }
     }
 }

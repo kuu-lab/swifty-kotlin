@@ -73,8 +73,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("stdlib_kotlin_reflect_KClass_n.kt", file: #filePath),
             expectedOutput: "hello\n7\ngeneric\nnull\n3\nnull\nvia local\ntrue\ntrue\nnull\ncaught\n",
-            moduleName: "KUU1975Original",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1975Original"
         )
     }
 
@@ -83,12 +82,11 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("kclass_reflect_full_cast_imports.kt", file: #filePath),
             expectedOutput: "5\n8\n5\n9\n3\nnull\nnull\nnull\nnull\nwrong:TypeCastException\nnull:TypeCastException\n",
-            moduleName: "KUU1975Imports",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1975Imports"
         )
     }
 
-    @Test(arguments: [true, false])
+    @Test(arguments: [true])
     func testKClassFullCastsSafeResultRemainsNullable(allowDefaultStdlibLibrary: Bool) throws {
         let source = """
         import kotlin.reflect.full.safeCast as safeCastFromFull

@@ -454,30 +454,31 @@ struct BundledDeclarationIndexTests {
         try checkSyntheticAlias(expectedWarningCount: 0)
     }
 
-    @Test
-    func generatedGenericPairCopyAndBundledExtensionCoexist() throws {
+    @Test(arguments: ["Pair", "Duo"])
+    func generatedGenericDataClassCopyAndBundledExtensionCoexist(owner: String) throws {
         let path = "/tmp/bundled-pair-\(UUID().uuidString).kt"
         let user = "/tmp/use-bundled-pair-\(UUID().uuidString).kt"
         let ctx = makeCompilationContext(inputs: [path, user], includeStdlib: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
         package kotlin
-        data class Pair<out A, out B>(val first: A, val second: B)
-        fun <Y, X> Pair<X, Y>.copy(first: X = this.first, second: Y = this.second): Pair<X, Y> =
-            Pair(first, second)
+        data class \(owner)<out A, out B>(val first: A, val second: B)
+        fun <Y, X> \(owner)<X, Y>.copy(first: X = this.first, second: Y = this.second): \(owner)<X, Y> =
+            \(owner)(first, second)
         """.utf8), origin: .bundledStdlib)
         _ = ctx.sourceManager.addFile(path: user, contents: Data("""
         import kotlin.copy as copyExtension
-        fun nominal(p: Pair<Int, String>): Pair<Int, String> = p.copy(2, "two")
-        fun topLevel(p: Pair<Int, String>): Pair<Int, String> = p.copyExtension(3, "three")
+        fun nominal(p: \(owner)<Int, String>): \(owner)<Int, String> = p.copy(2, "two")
+        fun topLevel(p: \(owner)<Int, String>): \(owner)<Int, String> = p.copyExtension(3, "three")
         """.utf8))
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
-        let nominal = try #require(ctx.symbol("kotlin.Pair.copy"))
+        let nominal = try #require(ctx.symbol("kotlin.\(owner).copy"))
         let extensionSymbol = try #require(ctx.symbol("kotlin.copy"))
         let nominalSignature = try #require(sema.symbols.functionSignature(for: nominal))
         let extensionSignature = try #require(sema.symbols.functionSignature(for: extensionSymbol))
         #expect(sema.symbols.symbol(nominal)?.flags.contains(.synthetic) == true)
+        #expect(sema.symbols.isGeneratedDataClassCopy(nominal))
         #expect(nominalSignature.classTypeParameterCount == 2)
         #expect(extensionSignature.classTypeParameterCount == 0)
         #expect(Set(nominalSignature.typeParameterSymbols).isDisjoint(with: extensionSignature.typeParameterSymbols))
@@ -492,10 +493,12 @@ struct BundledDeclarationIndexTests {
         }
     }
 
-    @Test(arguments: ["equivalent", "wrong-shape", "user-extension", "non-data-owner"])
-    func syntheticPairCopyOnlySuppressesItsBundledEquivalent(shape: String) {
+    @Test(arguments: ["equivalent", "other-owner", "three-binders", "non-generic", "same-bound", "imported-extension",
+                      "wrong-shape", "wrong-default", "wrong-bound", "user-extension", "user-owner",
+                      "non-data-owner", "unmarked", "imported-stub", "member-extension", "competing-nominal", "distinct-extension"])
+    func generatedDataClassCopyOnlySuppressesItsBundledEquivalent(shape: String) {
         let sourceManager = SourceManager()
-        let classFile = sourceManager.addFile(path: "__bundled/Tuples.kt", contents: Data(), origin: .bundledStdlib)
+        let classFile = sourceManager.addFile(path: "__bundled/Tuples.kt", contents: Data(), origin: shape == "user-owner" ? .user : .bundledStdlib)
         let extensionFile = sourceManager.addFile(
             path: "PairCopy.kt",
             contents: Data(),
@@ -510,10 +513,11 @@ struct BundledDeclarationIndexTests {
         let symbols = SymbolTable()
         let types = TypeSystem()
         types.symbolTable = symbols
-        let pairFQName = intern(["kotlin", "Pair"], interner)
+        let pairName = shape == "other-owner" ? "Duo" : "Pair"
+        let pairFQName = intern(["kotlin", pairName], interner)
         let pairSymbol = symbols.define(
             kind: .class,
-            name: interner.intern("Pair"),
+            name: interner.intern(pairName),
             fqName: pairFQName,
             declSite: site(classFile),
             visibility: .public,
@@ -528,28 +532,49 @@ struct BundledDeclarationIndexTests {
                 declSite: site(file), visibility: .private
             )
         }
-        let classBinders = ["A", "B"].map { binder($0, owner: pairFQName, file: classFile) }
-        let extensionBinders = ["Left", "Right"].map { binder($0, owner: extensionFQName, file: extensionFile) }
+        let binderCount = shape == "three-binders" ? 3 : (shape == "non-generic" ? 0 : 2)
+        let classBinders = (0..<binderCount).map { binder("T\($0)", owner: pairFQName, file: classFile) }
+        let extensionBinders = (0..<binderCount).map { binder("U\($0)", owner: extensionFQName, file: extensionFile) }
+        if shape == "same-bound" {
+            symbols.setTypeParameterUpperBounds([types.anyType], for: classBinders[0])
+        }
+        if shape == "same-bound" || shape == "wrong-bound" {
+            let bound = types.anyType
+            symbols.setTypeParameterUpperBounds([bound], for: extensionBinders[0])
+        }
         func parameterTypes(_ binders: [SymbolID]) -> [TypeID] {
             binders.map { types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))) }
         }
         func receiver(_ parameters: [TypeID]) -> TypeID {
             types.make(.classType(ClassType(classSymbol: pairSymbol, args: parameters.map(TypeArg.invariant))))
         }
-        let memberParameters = parameterTypes(classBinders)
-        let extensionParameters = parameterTypes(extensionBinders)
-        let memberReceiver = receiver(memberParameters)
-        let extensionReceiver = receiver(extensionParameters)
+        let memberParameters = classBinders.isEmpty ? [types.intType] : parameterTypes(classBinders)
+        let extensionParameters = extensionBinders.isEmpty ? [types.intType] : parameterTypes(extensionBinders)
+        let memberReceiver = receiver(parameterTypes(classBinders))
+        let extensionReceiver = receiver(parameterTypes(extensionBinders))
+        let defaults = Array(repeating: true, count: memberParameters.count)
+        let importedExtension = shape == "imported-extension" || shape == "imported-stub"
         let sourceExtension = symbols.define(
             kind: .function, name: copyName, fqName: extensionFQName,
-            declSite: site(extensionFile), visibility: .public
+            declSite: importedExtension ? nil : site(extensionFile), visibility: .public,
+            flags: importedExtension ? [.synthetic, .importedLibrary]
+                : (shape == "member-extension" ? [.memberExtension] : [])
         )
+        // Source header collection uses this receiver edge even for a
+        // top-level extension; it is not the lexical declaration owner.
+        symbols.setParentSymbol(pairSymbol, for: sourceExtension)
+        if importedExtension {
+            symbols.markImportedStdlibSymbol(sourceExtension)
+            if shape == "imported-extension" {
+                symbols.setExternalLinkName("compiled_copy", for: sourceExtension)
+            }
+        }
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: extensionReceiver,
                 parameterTypes: shape == "wrong-shape" ? Array(extensionParameters.reversed()) : extensionParameters,
                 returnType: extensionReceiver,
-                valueParameterHasDefaultValues: [true, true],
+                valueParameterHasDefaultValues: shape == "wrong-default" ? Array(repeating: false, count: memberParameters.count) : defaults,
                 // Binder declaration order is not receiver argument order.
                 typeParameterSymbols: Array(extensionBinders.reversed())
             ),
@@ -561,17 +586,41 @@ struct BundledDeclarationIndexTests {
             declSite: site(classFile), visibility: .public, flags: [.synthetic]
         )
         symbols.setParentSymbol(pairSymbol, for: syntheticMember)
+        if shape != "unmarked" { symbols.recordGeneratedDataClassCopy(syntheticMember) }
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: memberReceiver, parameterTypes: memberParameters, returnType: memberReceiver,
-                valueParameterHasDefaultValues: [true, true],
+                valueParameterHasDefaultValues: defaults,
                 typeParameterSymbols: classBinders, classTypeParameterCount: classBinders.count
             ),
             for: syntheticMember
         )
 
+        if shape == "competing-nominal" {
+            let other = symbols.define(
+                kind: .function, name: copyName, fqName: pairFQName + [copyName],
+                declSite: site(classFile), visibility: .public
+            )
+            symbols.setParentSymbol(pairSymbol, for: other)
+            symbols.setFunctionSignature(
+                FunctionSignature(receiverType: memberReceiver, parameterTypes: memberParameters, returnType: memberReceiver),
+                for: other
+            )
+        }
+        if shape == "distinct-extension" {
+            let other = symbols.define(
+                kind: .function, name: copyName, fqName: extensionFQName,
+                declSite: site(extensionFile), visibility: .public
+            )
+            symbols.setFunctionSignature(
+                FunctionSignature(receiverType: extensionReceiver, parameterTypes: Array(extensionParameters.reversed()),
+                                  returnType: extensionReceiver, valueParameterHasDefaultValues: defaults,
+                                  typeParameterSymbols: extensionBinders),
+                for: other
+            )
+        }
         let bundledIndex = BundledDeclarationIndex(keys: [
-            BundledMemberKey(ownerFQName: pairFQName, name: copyName, arity: 2),
+            BundledMemberKey(ownerFQName: pairFQName, name: copyName, arity: memberParameters.count),
         ])
         let diagnostics = DiagnosticEngine()
         bundledIndex.warnSyntheticOverlaps(
@@ -579,7 +628,7 @@ struct BundledDeclarationIndexTests {
             interner: interner, sourceManager: sourceManager
         )
         let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
-        #expect(warnings.count == (shape == "equivalent" ? 0 : 1))
+        #expect(warnings.count == (["equivalent", "other-owner", "three-binders", "non-generic", "same-bound", "imported-extension", "distinct-extension"].contains(shape) ? 0 : 1))
     }
 
     @Test(arguments: ["bundled-wrapper", "user-wrapper", "wrong-width", "nominal-collision", "compatibility-stub"])
@@ -620,6 +669,51 @@ struct BundledDeclarationIndexTests {
             .warnSyntheticOverlaps(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner, sourceManager: sources)
         let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
         #expect(warnings.count == (shape == "bundled-wrapper" ? 0 : 1))
+    }
+
+    @Test(arguments: ["bundled", "imported", "user", "nonnull-wrapper", "wrong-result", "nominal-collision"])
+    func genuineAnyMemberIsDistinctOnlyFromNullableBundledExtension(shape: String) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let sources = SourceManager()
+        let file = sources.addFile(path: "Nullable.kt", contents: Data(), origin: shape == "user" ? .user : .bundledStdlib)
+        let location = SourceLocation(file: file, offset: 0)
+        let site = SourceRange(start: location, end: location)
+        let kotlin = interner.intern("kotlin")
+        let any = interner.intern("Any")
+        let hash = interner.intern("hashCode")
+        let ownerName = [kotlin, any]
+        let owner = symbols.define(kind: .class, name: any, fqName: ownerName, declSite: nil, visibility: .public)
+        types.anyClassSymbol = owner
+        let member = symbols.define(
+            kind: .function, name: hash, fqName: ownerName + [hash], declSite: nil,
+            visibility: .public, flags: [.synthetic, .openType]
+        )
+        symbols.setParentSymbol(owner, for: member)
+        let signature = FunctionSignature(receiverType: types.anyType, parameterTypes: [], returnType: types.intType)
+        symbols.setFunctionSignature(signature, for: member)
+        let extensionSymbol = symbols.define(
+            kind: .function, name: hash, fqName: [kotlin, hash],
+            declSite: shape == "imported" ? nil : site, visibility: .public
+        )
+        if shape == "imported" { symbols.markImportedStdlibSymbol(extensionSymbol) }
+        symbols.setFunctionSignature(FunctionSignature(
+            receiverType: shape == "nonnull-wrapper" ? types.anyType : types.nullableAnyType,
+            parameterTypes: [], returnType: shape == "wrong-result" ? types.longType : types.intType
+        ), for: extensionSymbol)
+        if shape == "nominal-collision" {
+            let duplicate = symbols.define(
+                kind: .function, name: hash, fqName: ownerName + [hash], declSite: site, visibility: .public
+            )
+            symbols.setParentSymbol(owner, for: duplicate)
+            symbols.setFunctionSignature(signature, for: duplicate)
+        }
+        let diagnostics = DiagnosticEngine()
+        BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: ownerName, name: hash, arity: 0)])
+            .warnSyntheticOverlaps(symbols: symbols, types: types, diagnostics: diagnostics, interner: interner, sourceManager: sources)
+        let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
+        #expect(warnings.count == (["bundled", "imported"].contains(shape) ? 0 : 1))
     }
 
     @Test(arguments: ["bundled", "imported", "user", "same-parameter", "mixed-collision", "nominal-collision"])

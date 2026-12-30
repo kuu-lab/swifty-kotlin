@@ -68,7 +68,7 @@ public struct JVMMethodParameter {
 }
 
 public struct JVMForeignMethod: Sendable {
-    public let owner: String
+    public private(set) var owner: String
     public let name: String
     public let descriptor: String
     public let parameters: [JVMValueType]
@@ -102,6 +102,12 @@ public struct JVMForeignMethod: Sendable {
     /// directly and needs a per-call-site clone with the markers resolved.
     public var reifiedBody: JVMReifiedBody?
     public var isConstructor: Bool { name == "<init>" }
+
+    package func withOwner(_ owner: String) -> JVMForeignMethod {
+        var method = self
+        method.owner = owner
+        return method
+    }
 
     package init(
         owner: String, name: String, descriptor: String, parameters: [JVMValueType], result: JVMValueType,

@@ -5,6 +5,7 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
+        jvmImports: (any JVMSemaClasspathAttachment)? = nil,
         isWasmTarget: Bool = false
     ) {
         var context = SyntheticCoroutineRegistryContext(
@@ -12,7 +13,8 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner,
             bundledIndex: bundledIndex,
-            projectsCoroutineContextIsActive: projectsCoroutineContextIsActive
+            projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
+            jvmImports: jvmImports
         )
         registerCoroutinePackageTree(context: &context)
         registerRestrictsSuspensionResidual(context: &context)
@@ -25,7 +27,7 @@ extension DataFlowSemaPhase {
         registerCancellationExceptionConstructors(context: &context)
         registerCoroutineLauncherStubs(context: &context)
         registerCoroutineContextHierarchy(context: &context)
-        registerCoroutineContextElements(context: &context)
+        registerCoroutineContextElements(context: &context, isWasmTarget: isWasmTarget)
         registerCoroutineBuilderStubs(context: &context)
         registerCoroutineIntrinsicFunctions(context: &context)
         registerCoroutineContextPlusOperators(context: &context)
@@ -37,7 +39,6 @@ extension DataFlowSemaPhase {
         if isWasmTarget {
             registerCoroutineSyncStubs(context: &context)
         }
-        registerCoroutineCancellationExtension(context: &context)
     }
 
 }
@@ -49,6 +50,7 @@ struct SyntheticCoroutineRegistryContext {
     let interner: StringInterner
     let bundledIndex: BundledDeclarationIndex
     let projectsCoroutineContextIsActive: Bool
+    var jvmImports: (any JVMSemaClasspathAttachment)? = nil
 
     var kotlinPkg: [InternedString] = []
     var kotlinCoroutinesPkg: [InternedString] = []

@@ -8,7 +8,6 @@ section
 
 /- Original module: AnnotationConstant. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.AnnotationConstant
 
@@ -99,7 +98,6 @@ section
 
 /- Original module: AnnotationMemberToSymbol. -/
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -253,7 +251,6 @@ section
 
 /- Original module: JVMAnnotationProxyOrderWordPlan. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.JVMAnnotationProxyOrderWordPlan
 

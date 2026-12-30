@@ -386,12 +386,11 @@ package struct BundledDeclarationIndex: Sendable {
             ) else {
                 continue
             }
-            if Self.isSyntheticPairCopyOverlapWithSourceBackedExtension(
+            if Self.isGeneratedDataClassCopyWithBundledExtension(
                 symbol,
                 key: key,
                 symbols: symbols,
                 types: types,
-                interner: interner,
                 sourceManager: sourceManager
             ) {
                 continue
@@ -427,7 +426,7 @@ package struct BundledDeclarationIndex: Sendable {
             {
                 continue
             }
-            if Self.isCompilerDefinedPrimitiveMemberWithBundledExtension(
+            if Self.isCompilerDefinedNominalMemberWithBundledExtension(
                 symbol,
                 key: key,
                 symbols: symbols,
@@ -458,10 +457,10 @@ package struct BundledDeclarationIndex: Sendable {
         }
     }
 
-    /// A primitive's actual compiler-defined member and a bundled package
-    /// extension are distinct declarations. The member index intentionally
-    /// folds both to the receiver owner, so check their real owners here.
-    private static func isCompilerDefinedPrimitiveMemberWithBundledExtension(
+    /// Actual compiler-defined members and bundled package extensions are
+    /// distinct declarations. The coarse member index folds both to the
+    /// receiver owner, so check their real owners and signatures here.
+    private static func isCompilerDefinedNominalMemberWithBundledExtension(
         _ symbol: SemanticSymbol,
         key: BundledMemberKey,
         symbols: SymbolTable,
@@ -469,26 +468,32 @@ package struct BundledDeclarationIndex: Sendable {
         interner: StringInterner,
         sourceManager: SourceManager?
     ) -> Bool {
-        guard symbol.kind == .function, symbol.flags.contains(.compilerDefinedMember),
+        guard symbol.kind == .function,
               let ownerID = symbols.parentSymbol(for: symbol.id),
               let owner = symbols.symbol(ownerID), owner.kind == .class,
               let member = symbols.functionSignature(for: symbol.id),
               let receiver = member.receiverType,
               types.nullability(of: receiver) == .nonNull,
-              owner.fqName == receiverOwnerFQName(for: receiver, symbols: symbols, types: types, interner: interner),
               key.ownerFQName == owner.fqName,
+              symbol.fqName == owner.fqName + [symbol.name],
               member.typeParameterSymbols.isEmpty,
               !member.isSuspend,
               member.contextReceiverTypes.isEmpty,
               member.contextParameterTypes.isEmpty
         else { return false }
 
-        switch types.kind(of: receiver) {
+        let isPrimitiveMember: Bool = switch types.kind(of: receiver) {
         case .primitive, .stringStruct:
-            break
+            symbol.flags.contains(.compilerDefinedMember)
+                && owner.fqName == receiverOwnerFQName(
+                    for: receiver, symbols: symbols, types: types, interner: interner
+                )
         default:
-            return false
+            false
         }
+        let isAnyMember = ownerID == types.anyClassSymbol
+            && types.isSubtype(types.anyType, receiver)
+        guard isPrimitiveMember || isAnyMember else { return false }
 
         func isBundledFunction(_ id: SymbolID) -> Bool {
             guard id != symbol.id, let candidate = symbols.symbol(id), candidate.kind == .function,
@@ -498,13 +503,16 @@ package struct BundledDeclarationIndex: Sendable {
                 || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false)
         }
 
-        // Never hide a true collision under the primitive's own member FQN.
+        // Never hide a true collision under the nominal member's own FQN.
         guard !symbols.lookupAll(fqName: symbol.fqName).contains(where: isBundledFunction) else { return false }
         let extensionFQName = Array(owner.fqName.dropLast()) + [key.name]
+        // Any's genuine non-null member must coexist with a nullable
+        // package extension. The latter cannot replace the former.
+        let extensionReceiver = isAnyMember ? types.nullableAnyType : receiver
         if symbols.lookupAll(fqName: extensionFQName).contains(where: { candidateID in
             guard isBundledFunction(candidateID),
                   let candidate = symbols.functionSignature(for: candidateID),
-                  candidate.receiverType == receiver,
+                  candidate.receiverType == extensionReceiver,
                   candidate.typeParameterSymbols.isEmpty,
                   !candidate.isSuspend,
                   candidate.contextReceiverTypes.isEmpty,
@@ -517,6 +525,8 @@ package struct BundledDeclarationIndex: Sendable {
         }) {
             return true
         }
+
+        guard isPrimitiveMember else { return false }
 
         // A declared package extension with different parameter types also
         // occupies this coarse arity key without replacing the nominal
@@ -592,45 +602,76 @@ package struct BundledDeclarationIndex: Sendable {
         return owner.kind == .enumClass && owner.flags.contains(.importedLibrary)
     }
 
-    private static func isSyntheticPairCopyOverlapWithSourceBackedExtension(
+    /// The coarse receiver/name/arity index folds an authored data-class
+    /// copy member and a package extension together. Their JVM ABI owners
+    /// are distinct; only the actual header-generated member can claim this
+    /// exception, and only for an alpha-equivalent bundled extension.
+    private static func isGeneratedDataClassCopyWithBundledExtension(
         _ symbol: SemanticSymbol,
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner,
         sourceManager: SourceManager?
     ) -> Bool {
-        let pairFQName = [interner.intern("kotlin"), interner.intern("Pair")]
-        let copyName = interner.intern("copy")
-        guard symbol.kind == .function,
-              key.ownerFQName == pairFQName, key.name == copyName, key.arity == 2,
+        guard symbol.kind == .function, symbols.isGeneratedDataClassCopy(symbol.id),
               let ownerID = symbols.parentSymbol(for: symbol.id),
-              let owner = symbols.symbol(ownerID), owner.fqName == pairFQName,
+              let owner = symbols.symbol(ownerID), owner.fqName == key.ownerFQName,
               owner.flags.contains(.dataType),
+              let ownerFile = symbols.sourceFileID(for: ownerID) ?? owner.declSite?.start.file,
+              ownerFile == symbol.declSite?.start.file,
+              sourceManager?.hasBundledDeclarationAuthority(for: ownerFile) == true,
               let member = symbols.functionSignature(for: symbol.id),
-              member.classTypeParameterCount == 2,
               let memberReceiver = member.receiverType,
-              let memberBinders = pairCopyReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
+              let memberBinders = invariantReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
               memberBinders == member.typeParameterSymbols,
-              member.valueParameterHasDefaultValues == [true, true],
-              !member.valueParameterIsVararg.contains(true)
+              member.classTypeParameterCount == memberBinders.count,
+              member.parameterTypes.count == key.arity,
+              member.valueParameterHasDefaultValues == Array(repeating: true, count: key.arity),
+              !member.valueParameterIsVararg.contains(true),
+              !member.isSuspend, member.contextReceiverTypes.isEmpty, member.contextParameterTypes.isEmpty
         else { return false }
 
-        // JVM stdlib needs both the generated data-class member (Pair.copy)
-        // and the bundled top-level extension (PairKt.copy). Their type
-        // parameter IDs differ: align them using the receiver's argument order.
-        let extensionFQName = [pairFQName[0], copyName]
-        return symbols.lookupAll(fqName: extensionFQName).contains { candidateID in
+        if let parent = symbols.parentSymbol(for: ownerID), symbols.symbol(parent)?.kind != .package {
+            return false
+        }
+        guard !symbols.lookupAll(fqName: symbol.fqName).contains(where: { candidateID in
+            candidateID != symbol.id && symbols.symbol(candidateID)?.kind == .function
+                && !symbols.isSyntheticStubSymbol(candidateID)
+        }) else { return false }
+
+        let extensionFQName = Array(owner.fqName.dropLast()) + [symbol.name]
+        let candidates = symbols.lookupAll(fqName: extensionFQName).compactMap { candidateID -> FunctionSignature? in
             guard let candidate = symbols.symbol(candidateID), candidate.kind == .function,
+                  candidate.flags.intersection([.memberExtension, .localFunction]).isEmpty,
                   !symbols.isSyntheticStubSymbol(candidateID),
                   symbols.isImportedStdlibSymbol(candidateID)
-                      || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false),
-                  let extensionSignature = symbols.functionSignature(for: candidateID),
-                  extensionSignature.classTypeParameterCount == 0,
+                      || (symbols.sourceFileID(for: candidateID) ?? candidate.declSite?.start.file)
+                        .map({ sourceManager?.hasBundledDeclarationAuthority(for: $0) == true }) == true,
+                  let signature = symbols.functionSignature(for: candidateID),
+                  signature.parameterTypes.count == key.arity,
+                  let receiver = signature.receiverType,
+                  case let .classType(receiverClass) = types.kind(of: types.makeNonNullable(receiver)),
+                  symbols.symbol(receiverClass.classSymbol)?.fqName == owner.fqName
+            else { return nil }
+            // Header collection attaches top-level extensions to their
+            // receiver nominal for lookup. The lexical FQName and explicit
+            // member/local flags, not that parent edge, identify the package
+            // declaration.
+            return signature
+        }
+        guard !candidates.isEmpty else { return false }
+        let memberBounds = memberBinders.map { binder in
+            let bounds = symbols.typeParameterUpperBounds(for: binder)
+            return bounds.isEmpty ? [types.nullableAnyType] : bounds
+        }
+        return candidates.contains { extensionSignature in
+            guard extensionSignature.classTypeParameterCount == 0,
                   let receiver = extensionSignature.receiverType,
-                  let binders = pairCopyReceiverBinders(receiver, ownerID: ownerID, types: types),
+                  let binders = invariantReceiverBinders(receiver, ownerID: ownerID, types: types),
+                  binders.count == memberBinders.count,
                   Set(binders) == Set(extensionSignature.typeParameterSymbols),
-                  extensionSignature.typeParameterSymbols.count == 2,
+                  extensionSignature.typeParameterSymbols.count == binders.count,
+                  extensionSignature.reifiedTypeParameterIndices.isEmpty,
                   extensionSignature.valueParameterHasDefaultValues == member.valueParameterHasDefaultValues,
                   !extensionSignature.valueParameterIsVararg.contains(true),
                   extensionSignature.isSuspend == member.isSuspend,
@@ -641,19 +682,27 @@ package struct BundledDeclarationIndex: Sendable {
             func align(_ type: TypeID) -> TypeID {
                 alphaAlignedMethodType(type, sourceParameters: binders, targetParameters: memberBinders, types: types)
             }
-            return align(receiver) == memberReceiver
-                && extensionSignature.parameterTypes.map(align) == member.parameterTypes
-                && align(extensionSignature.returnType) == member.returnType
+            guard align(receiver) == memberReceiver,
+                  extensionSignature.parameterTypes.map(align) == member.parameterTypes,
+                  align(extensionSignature.returnType) == member.returnType
+            else { return false }
+            let bounds = methodTypeParameterBounds(extensionSignature, types: types)
+            let alignedBounds = binders.compactMap { binder -> [TypeID]? in
+                guard let index = extensionSignature.typeParameterSymbols.firstIndex(of: binder),
+                      bounds.indices.contains(index) else { return nil }
+                return bounds[index].map(align)
+            }
+            return methodUpperBoundSetsMatch(alignedBounds, memberBounds, types: types)
         }
     }
 
-    private static func pairCopyReceiverBinders(
+    private static func invariantReceiverBinders(
         _ receiver: TypeID,
         ownerID: SymbolID,
         types: TypeSystem
     ) -> [SymbolID]? {
         guard case let .classType(owner) = types.kind(of: receiver),
-              owner.classSymbol == ownerID, owner.args.count == 2
+              owner.classSymbol == ownerID
         else { return nil }
 
         var binders: [SymbolID] = []
@@ -663,7 +712,7 @@ package struct BundledDeclarationIndex: Sendable {
             else { return nil }
             binders.append(binder.symbol)
         }
-        return binders[0] == binders[1] ? nil : binders
+        return Set(binders).count == binders.count ? binders : nil
     }
 
     private static func isSyntheticPropertyAccessor(

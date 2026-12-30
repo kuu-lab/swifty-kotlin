@@ -426,6 +426,13 @@ private func runtimeMutableSetFilter(
         if runtimeThrowIfReadOnlySet(set, outThrown) {
             return 0
         }
+        // Preserve the legacy ABI's missing-collection no-op. A real source
+        // Collection still reaches its checked callback path below.
+        guard collectionRaw != 0 else { return 0 }
+        // Sorted views compute count by invoking the user comparator for
+        // every visible element. Use the backing root's structural version
+        // for their fail-fast checks, including mutations during the snapshot.
+        let sortedModCount = set.sorted ? set.modCount : nil
         let originalCount = set.count
         if removeMatches, !set.sorted, runtimeCollectionValues(from: collectionRaw) == nil,
            let argumentSize = runtimeSourceCollectionSize(collectionRaw, outThrown: outThrown),
@@ -441,11 +448,11 @@ private func runtimeMutableSetFilter(
         guard outThrown?.pointee ?? 0 == 0 else { return 0 }
         var thrown = 0
         let values = set.values
-        let modCount = set.modCount
+        let modCount = sortedModCount ?? set.modCount
         let mask = runtimeRejectionMask(
             by: collectionRaw, count: values.count, retain: !removeMatches, thrown: &thrown,
             valueAt: { values[$0] },
-            isModified: { set.count != originalCount || set.modCount != modCount }
+            isModified: { (!set.sorted && set.count != originalCount) || set.modCount != modCount }
         )
         if let mask, mask.contains(true) {
             set.removeElements(values, mask: mask)
@@ -615,10 +622,8 @@ public func kk_mutable_map_put(
     _ value: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        runtimeMutableMapPut(mapRaw: mapRaw, key: key, value: value,
-                             countAsAccess: true, outThrown: outThrown)
-    }
+    runtimeMutableMapPut(mapRaw: mapRaw, key: key, value: value,
+                         countAsAccess: true, outThrown: outThrown)
 }
 
 /// Shared put body. `MutableEntry.setValue` passes `countAsAccess: false`:
@@ -716,9 +721,8 @@ public func kk_mutable_map_putAll(
         for key in otherKeys where !map.acceptsInsertion(rawKey: key.legacyRawValue) {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Key outside range view"))
         }
-        for (idx, key) in otherKeys.enumerated() {
-            guard idx < otherValues.count else { break }
-            _ = map.put(key: key, value: otherValues[idx])
+        for (key, value) in zip(otherKeys, otherValues) {
+            _ = map.put(key: key, value: value)
         }
         return 0
     }
@@ -1052,6 +1056,22 @@ public func kk_map_values(_ mapRaw: Int) -> Int {
         return runtimeSourceMapValues(mapRaw)
             ?? registerRuntimeObject(RuntimeListBox(elements: []))
     }
+    return runtimeMapValuesView(mapRaw, map: map)
+}
+
+@_cdecl("__kk_map_values_checked")
+public func kk_map_values_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    if let sourceValues = runtimeSourceMapValues(mapRaw, outThrown: outThrown) {
+        return sourceValues
+    }
+    guard let map = runtimeMapBox(from: mapRaw) else {
+        return registerRuntimeObject(RuntimeListBox(elements: []))
+    }
+    return runtimeMapValuesView(mapRaw, map: map)
+}
+
+private func runtimeMapValuesView(_ mapRaw: Int, map: RuntimeMapBox) -> Int {
     if map.count == 1,
        runtimeObjectTypeID(rawValue: mapRaw) == mapRuntimeTypeID,
        map.isEffectivelyReadOnly,

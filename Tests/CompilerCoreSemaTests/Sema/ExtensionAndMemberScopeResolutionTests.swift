@@ -515,3 +515,106 @@ extension PrimitiveOuterReceiverScopeTests {
         #expect(sema.bindings.implicitReceiverOuterReceiver(for: call) == SyntheticSymbolScheme.receiverParameterSymbol(for: function))
     }
 }
+
+@Suite
+struct ImplicitMemberWithLexicalFunctionTests {
+    @Test
+    func incompatibleExtensionDoesNotBecomeAFunctionValue() throws {
+        let ctx = try kirContext(from: """
+        class Key
+        fun List<Int>.get(key: Key): String = "extension"
+        fun List<Int>.implicitGet(): Int = get(0)
+        """)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let listGet = try #require(sema.symbols.lookup(fqName: ["kotlin", "collections", "List", "get"].map(ctx.interner.intern)))
+        let selected = sema.bindings.callBindings
+        #expect(selected.values.contains { $0.chosenCallee == listGet })
+        let listCall = try #require(selected.first { $0.value.chosenCallee == listGet }?.key)
+        #expect(sema.bindings.exprType(for: listCall) == sema.types.intType)
+        #expect(sema.bindings.implicitReceiverMemberNames[listCall] == ctx.interner.intern("get"))
+        #expect(ast.arena.expr(listCall) != nil)
+        let function = try #require(ctx.kir?.arena.declarations.compactMap { declaration -> KIRFunction? in
+            guard case let .function(value) = declaration else { return nil }
+            return value
+        }.first { ctx.interner.resolve($0.name) == "implicitGet" })
+        let selectedLink = try #require(sema.symbols.externalLinkName(for: listGet))
+        #expect(function.body.filter {
+            if case let .call(_, name, args, _, _, _, _, _) = $0 {
+                return ctx.interner.resolve(name) == selectedLink && args.count == 2
+            }
+            return false
+        }.count == 1)
+    }
+
+    @Test
+    func applicableExtensionAndOrdinaryUserMemberRemainSelectable() throws {
+        let ctx = try kirContext(from: """
+        class Key
+        fun List<Int>.get(key: Key): String = "extension"
+        fun List<Int>.implicitExtension(): String = get(Key())
+        class UserBox<T>(val item: T) { fun get(index: Int): T = item }
+        fun UserBox<String>.get(key: Key): Int = 1
+        fun UserBox<String>.implicitUserGet(): String = get(0)
+        """)
+        let sema = try #require(ctx.sema)
+        let userGet = try #require(sema.symbols.lookup(fqName: ["UserBox", "get"].map(ctx.interner.intern)))
+        let listExtension = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("get")]).first {
+            sema.symbols.functionSignature(for: $0)?.returnType == sema.types.stringType
+        })
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == userGet })
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == listExtension })
+    }
+
+    @Test
+    func callableValueAndCallablePropertyStillOwnTheirCalls() throws {
+        let ctx = try semaContext(from: """
+        class Key
+        class User(val get: (Int) -> Int)
+        fun User.get(key: Key): String = "extension"
+        fun User.memberValue(): Int = get(0)
+        fun User.localValue(): String {
+            val get: (Int) -> String = { "local" }
+            return get(0)
+        }
+        class Token(val value: Int)
+        fun Token(key: Key): String = "factory"
+        fun ctor(): Token = Token(5)
+        fun factory(): String = Token(Key())
+        val route: (Int) -> String = { "value" }
+        fun route(key: Key): Int = 1
+        fun mixedValue(): String = route(0)
+        """)
+        #expect(!ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func bareFunctionReferenceStillRequiresInvocation() throws {
+        let ctx = try semaContext(from: """
+        fun ordinary(): Int = 1
+        fun bad(): Any = ordinary
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0309", atLeast: true)])
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0309" })
+    }
+
+    @Test(arguments: [
+        """
+        class Key
+        fun List<Int>.get(key: Key): String = "extension"
+        fun List<Int>.bad(): Int = get("not an index")
+        """,
+        """
+        class Key
+        fun List<Int>.get(key: Key): String = "extension"
+        fun List<Int>?.bad(): Int = get(0)
+        """,
+        """
+        fun ordinary(value: Int): Int = value
+        fun bad(): Int = ordinary("not an Int")
+        """
+    ])
+    func invalidCallsAndBareFunctionValuesStayInvalid(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
+    }
+}

@@ -438,6 +438,7 @@ def queryCode : Query → UInt8
   | .declaringFile => 4
   | .parent => 5
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.LateinitIsInitializedFFI.compute ParserProofs.Runtime.LateinitIsInitializedFFI.readFact
 @[export kswiftk_lean_lateinit_is_initialized_compute]
 def compute (context : USize) (literal : UInt8) (file scope : UInt64)
     (count : USize) : IO UInt8 := do
