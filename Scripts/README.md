@@ -183,6 +183,13 @@ reuse the existing build products:
 bash Scripts/swift_test.sh --skip-build
 ```
 
+Normal test builds verify any existing Lean parser resource against the
+current source fingerprint before invoking SwiftPM. If a branch switch
+leaves a stale parser, run `bash Scripts/build_lean.sh` first. This check
+does not require a Lean build for resource-less Runtime-only testing.
+With `--skip-build`, use products built after verifying the Lean resources;
+CI performs that preflight before building the shared test products.
+
 ### macOS toolchain requirement (XCTest)
 
 Testing requires a toolchain that ships XCTest: full Xcode on macOS, or any
