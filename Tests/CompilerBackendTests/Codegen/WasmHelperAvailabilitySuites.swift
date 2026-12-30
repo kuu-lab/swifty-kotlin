@@ -53,6 +53,11 @@ struct WasmCheckedMapPropertyABITests {
         try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_iterator_checked")
     }
 
+    @Test
+    func checkedListSizeProducesRealHelperWithNormalReceiverABI() throws {
+        try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_size_checked")
+    }
+
 }
 
 @Suite

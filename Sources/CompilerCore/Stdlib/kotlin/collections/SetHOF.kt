@@ -212,8 +212,6 @@ public operator fun <T> Set<T>.plus(element: T): Set<T> {
 }
 
 public operator fun <T> Set<T>.plus(elements: Iterable<T>): Set<T> {
-    if (elements is Collection<*> && elements.isEmpty()) return toSet()
-
     val result = mutableSetOf<T>()
     for (item in this) {
         result.add(item)

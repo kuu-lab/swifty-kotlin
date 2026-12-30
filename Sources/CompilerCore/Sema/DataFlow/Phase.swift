@@ -103,6 +103,15 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         sema.resolveDemandedImportedInlineBodies =
             importDeferredWork.lazyLoaderState?.resolveDemandedInlineBodies
+        if !capturesImportedStdlibSnapshot {
+            sema.finishImportedSourceVTableCompatibility = { [weak symbols, weak types, diagnostics = ctx.diagnostics, interner = ctx.interner] in
+                guard let symbols, let types else { return }
+                self.finishImportedSourceVTableCompatibility(
+                    importDeferredWork, symbols: symbols, types: types,
+                    diagnostics: diagnostics, interner: interner
+                )
+            }
+        }
         if capturesImportedStdlibSnapshot {
             symbols.materializeAllIndexedLibraryState()
             // The snapshot serialises descriptors only; pending bindings are
@@ -319,7 +328,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerBuiltinArraySizeProperties(symbols: symbols, types: types, interner: ctx.interner)
         registerArrayReadIntrinsics(symbols: symbols, types: types, interner: ctx.interner)
         registerMissingCInteropPointerFallbacks(
-            symbols: symbols, types: types, interner: ctx.interner
+            symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         registerMissingCInteropFreeFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
@@ -336,6 +345,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
         registerMissingCInteropArrayCValuesFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner,
+            bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+        )
+        registerMissingWriterBufferedFallbacks(
             symbols: symbols, types: types, interner: ctx.interner,
             bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
         )
@@ -377,6 +390,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("runValidationPasses", timer: ctx.phaseTimer) {
             runValidationPasses(ast: ast, symbols: symbols, bindings: bindings, types: types, ctx: ctx, sema: sema)
         }
+        sema.finishImportedSourceVTableCompatibility?()
+        sema.finishImportedSourceVTableCompatibility = nil
         if ctx.options.emit.isJVM {
             registerJvmSerializableSupertypes(
                 symbols: symbols,
@@ -969,7 +984,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("synthesizeNominalLayouts", timer: ctx.phaseTimer) {
             synthesizeNominalLayouts(
                 symbols: symbols, types: types,
-                interner: ctx.interner, diagnostics: ctx.diagnostics
+                interner: ctx.interner, diagnostics: ctx.diagnostics,
+                bundledSourceFileIDs: Set(ctx.sourceManager.fileIDs().filter {
+                    ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+                }.map(\.rawValue))
             )
         }
         withSubPhaseTiming("attachCompilerMetadataAnnotations", timer: ctx.phaseTimer) {

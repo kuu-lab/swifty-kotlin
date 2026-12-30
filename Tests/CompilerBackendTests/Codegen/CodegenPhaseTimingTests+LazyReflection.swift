@@ -5,6 +5,35 @@ import Foundation
 import Testing
 
 extension CodegenPhaseTimingTests {
+    @Test(arguments: [false, true])
+    func metadataRecordProjectionRetainsSortedOverloadsAndCount(runtimeReflectionOnly: Bool) {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        func define(_ path: [String], arity: Int, flags: SymbolFlags = []) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            let symbol = symbols.define(kind: .function, name: fqName.last!, fqName: fqName,
+                                        declSite: nil, visibility: .public, flags: flags)
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: Array(repeating: types.intType, count: arity), returnType: types.intType
+            ), for: symbol)
+            return symbol
+        }
+        _ = define(["z"], arity: 0)
+        _ = define(["a", "nested"], arity: 1)
+        let first = define(["a"], arity: 2)
+        let second = define(["a"], arity: 3)
+        _ = define(["excluded"], arity: 4, flags: [.synthetic])
+        #expect(first != second)
+        let records = MetadataEncoder().buildRecords(
+            symbols: symbols, types: types, moduleName: "Projection",
+            interner: interner, functionLinkNames: [:], includeSynthetic: false,
+            runtimeReflectionOnly: runtimeReflectionOnly
+        )
+        #expect(records.map(\.fqName) == ["a", "a", "z", "a.nested"])
+        #expect(records.map(\.arity) == [2, 3, 0, 1])
+    }
+
     @Test
     func reflectionProjectionOmitsRecordsAlreadyEmbeddedByImportedArtifacts() {
         let symbols = SymbolTable()

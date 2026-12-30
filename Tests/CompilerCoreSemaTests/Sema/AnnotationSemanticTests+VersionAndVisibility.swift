@@ -766,17 +766,19 @@ extension AnnotationSemanticTests {
             let sema = try #require(ctx.sema)
             let interner = ctx.interner
 
-            #expect(sema.symbols.lookup(fqName: [interner.intern("kotlin"), interner.intern("Metadata")]) != nil)
+            // Native keeps compiler-generated metadata records without a nominal
+            // kotlin.Metadata; that actual declaration belongs to the JVM stdlib.
+            #expect(sema.symbols.lookupNominal(fqName: [interner.intern("kotlin"), interner.intern("Metadata")]) == nil)
 
             let sample26 = interner.intern("sample26")
             for name in ["Plain", "Face", "Singleton", "Color", "Marker"] {
                 let symbol = try #require(sema.symbols.lookup(fqName: [sample26, interner.intern(name)]))
                 let annotations = sema.symbols.annotations(for: symbol)
-                let v34 = annotations.contains(where: { $0.annotationFQName == KnownCompilerAnnotation.metadata.qualifiedName })
-                #expect(
-                    v34,
+                let record = try #require(
+                    annotations.first(where: { $0.annotationFQName == KnownCompilerAnnotation.metadata.qualifiedName }),
                     "Expected \(name) to receive compiler metadata annotation, got: \(annotations)"
                 )
+                #expect(record.factorySymbol == nil)
             }
         }
         do {
@@ -1095,8 +1097,12 @@ extension AnnotationSemanticTests {
         let symbol = try #require(sema.symbols.symbol(symbolID))
 
         #expect(symbol.visibility == .public)
-        #expect(symbol.flags.contains(.synthetic))
+        #expect(!symbol.flags.contains(.synthetic))
         #expect(symbol.kind == .annotationClass)
+        #expect(sema.symbols.lookupAll(fqName: introducedAtFQName) == [symbolID])
+        let sourceFile = try #require(sema.symbols.sourceFileID(for: symbolID))
+        #expect(ctx.sourceManager.origin(of: sourceFile) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: sourceFile) == "__bundled_kotlin/IntroducedAt.kt")
 
         let annotations = sema.symbols.annotations(for: symbolID)
         let v7 = annotations.contains {
@@ -1611,6 +1617,54 @@ extension AnnotationSemanticTests {
         }
     }
 
+
+    @Test(arguments: [
+        "fun use(): Any = Mode.LATER",
+        "fun use(): Any = Host.Nested.LATER",
+        "fun use(): Any = sample.Mode.LATER",
+        "typealias Alias = Mode; fun use(): Any = Alias.LATER",
+        "import sample.Mode.LATER\nfun use(): Any = LATER",
+        "fun use(): Any = ClassLevel.NOW",
+    ])
+    func qualifiedEnumFieldRequiresOnlyItsActualDeclaredOptIn(_ use: String) throws {
+        let declarations = """
+        package sample
+        @RequiresOptIn(message = "Experimental mode entry")
+        @Retention(AnnotationRetention.BINARY)
+        annotation class ExperimentalMode
+        enum class Mode { NOW, @ExperimentalMode LATER }
+        class Host { enum class Nested { NOW, @ExperimentalMode LATER } }
+        @ExperimentalMode enum class ClassLevel { NOW }
+        """
+        let ctx = try semaContext(
+            from: [declarations, "package sample\n" + use],
+            expecting: [.error("KSWIFTK-SEMA-OPT-IN", containing: "Experimental mode entry")]
+        )
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }.count == 1)
+    }
+
+    @Test func qualifiedEnumFieldRetainsDeclaredWarningSeverity() throws {
+        let ctx = try semaContext(from: """
+        @RequiresOptIn(message = "Future mode entry", level = RequiresOptIn.Level.WARNING)
+        @Retention(AnnotationRetention.BINARY)
+        annotation class FutureMode
+        enum class Mode { NOW, @FutureMode LATER }
+        fun use(): Mode = Mode.LATER
+        """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", containing: "Future mode entry")])
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }.count == 1)
+    }
+
+    @Test func qualifiedEnumFieldKeepsOrdinaryOptInAndUnmarkedReads() throws {
+        _ = try semaContext(from: """
+        @RequiresOptIn(message = "Experimental mode entry")
+        @Retention(AnnotationRetention.BINARY)
+        annotation class ExperimentalMode
+        enum class Mode { NOW, @ExperimentalMode LATER }
+        @OptIn(ExperimentalMode::class)
+        fun allowed(): Mode = Mode.LATER
+        fun plain(): Mode = Mode.NOW
+        """)
+    }
 
     @Test func testExperimentalContextParametersMarkerAcceptsCompilerOptInFlag() {
         let source = """

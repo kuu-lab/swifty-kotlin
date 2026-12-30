@@ -7,7 +7,7 @@ extension JVMFunctionBuilder {
         let reifiedName = semantic.flatMap { program.reifiedUse($0) }
         let collection = semantic.flatMap { mutableCollectionKind($0) }
         let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionSelection(kind: $0) }
-        let referenceTargetName = JVMClasspathIndex.boxed(type).referenceName
+        let referenceTargetName = type.boxedCarrier.referenceName
         let selection = LeanParser.jvmCastSelection(JVMCastSelectionInput(
             safe: safe,
             hasSemanticTarget: semantic != nil,
@@ -112,7 +112,7 @@ extension JVMFunctionBuilder {
         var selection = LeanParser.jvmInstanceCheckSelection(input)
         var referenceTargetName: String?
         if selection.route == .needReferenceFacts {
-            let type = JVMClasspathIndex.boxed(try program.type(actual))
+            let type = (try program.type(actual)).boxedCarrier
             referenceTargetName = type.referenceName
             input = JVMInstanceCheckSelectionInput(
                 runtimeTokenAvailable: input.runtimeTokenAvailable,
