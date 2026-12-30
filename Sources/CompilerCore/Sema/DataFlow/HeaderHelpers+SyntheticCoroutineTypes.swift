@@ -433,21 +433,6 @@ extension DataFlowSemaPhase {
                 }
             }
         }
-        // Only the declaration-free enum markers need the legacy folding
-        // ABI. A source-backed enum value must use its ordinary getter.
-        if !context.bundledIndex.contains(
-            ownerFQName: coroutineStartFQName, name: interner.intern("isLazy"), arity: 0
-        ) {
-            registerSyntheticObjectProperty(
-                ownerSymbol: coroutineStartSymbol,
-                ownerType: coroutineStartType,
-                name: "isLazy",
-                propertyType: types.booleanType,
-                externalLinkName: "kk_coroutine_start_is_lazy",
-                symbols: symbols,
-                interner: interner
-            )
-        }
         let channelType = types.make(.classType(ClassType(
             classSymbol: channelSymbol,
             args: [.invariant(channelElementType)],

@@ -409,6 +409,36 @@ assert dispatch.count("kswiftk_lean_bridge_unpack_uint64(") == 10
 assert dispatch.count("parser_callbacks callbacks = {.state = state, .read_token = read_token};") == 11
 assert "malloc(" not in dispatch and "memcpy(" not in dispatch and "kswiftk_typed_op_" not in dispatch
 
+# Borrowed Unicode scalar transport is neither owned ByteArray nor token ABI.
+borrowed_scalar_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedScalarScan", "function": "ParserProofs.Runtime.TemplateIdentifierScan.run",
+                  "parameters": ["USize", "USize", "UInt8"], "result": "USize"},
+}
+Generate.generate([borrowed_scalar_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "size_t kswiftk_lean_parser_template_identifier(const uint8_t *bytes, size_t count, uint8_t mode, kswiftk_classify_scalar_fn classify)" in dispatch
+assert "if (count == 0) return 0;" in dispatch
+assert "kswiftk_lean_template_identifier_run((size_t)&input, count, mode)" in dispatch
+assert "input->classify(input->bytes + index, input->count - index)" in dispatch
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch and "lean_object" not in dispatch
+assert "struct TemplateIdentifierBorrowedScalarScan: Sendable" in swift
+assert 'resolve("kswiftk_lean_parser_template_identifier")' in swift
+assert "LeanScanRequest" not in swift and "Array<" not in swift
+for key, value in (("parameters", ["USize", "USize", "UInt64"]),
+                   ("parameters", ["USize", "USize"]), ("result", "UInt64"),
+                   ("result", "IO UInt64"), ("function", "ParserProofs.Runtime.Unknown.scan"),
+                   ("input", {"fields": []})):
+    bad = json.loads(json.dumps(borrowed_scalar_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedScalarScan signature" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid borrowed scalar shape: {key}={value}")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -683,6 +713,10 @@ def badBorrowedStartArity (_ _ _ _ _ : USize) : IO UInt64 := pure 0
 def badBorrowedFlagOrder (_ _ : USize) (_ : UInt8) (_ : USize) (_ : UInt8) : IO UInt64 := pure 0
 def badBorrowedPureFlags (_ _ _ : USize) (_ _ : UInt8) : UInt64 := 0
 def badBorrowedTooMany (_ _ _ _ _ _ _ : USize) : IO UInt64 := pure 0
+def badBorrowedScalarMode (_ _ _ : USize) : USize := 0
+def badBorrowedScalarResult (_ _ : USize) (_ : UInt8) : UInt64 := 0
+def badBorrowedScalarImplicit (_ _ : USize) {_mode : UInt8} : USize := 0
+
 
 end ParserProofs.BadCases
 EOF
@@ -745,6 +779,17 @@ def scan (ctx count start : USize) : UInt64 :=
   if start >= count then 0
   else (ParserProofs.Runtime.BorrowedTokenTests.read ctx start).toUInt64
 end ParserProofs.Runtime.LocalNominalHeaderFFI
+
+namespace ParserProofs.Runtime.TemplateIdentifierScan
+@[extern "kswiftk_lean_template_scalar_at"]
+opaque scalarAt (ctx index : USize) : UInt32
+@[export kswiftk_lean_template_identifier_run]
+def run (ctx count : USize) (mode : UInt8) : USize :=
+  if count == 0 then 0
+  else if mode == 0 then
+    (scalarAt ctx 0).toUSize + (scalarAt ctx 1).toUSize * 256
+  else (scalarAt ctx count).toUSize + (scalarAt ctx 1).toUSize
+end ParserProofs.Runtime.TemplateIdentifierScan
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -792,6 +837,18 @@ for bad_fn in badBorrowedArg badBorrowedResult badBorrowedPure badBorrowedArity 
   fi
   grep -Fq "borrowedTokenScan requires (USize, USize) -> IO UInt64" "$TMP_DIR/bad-borrowed.log"
 done
+for bad_fn in badBorrowedScalarMode badBorrowedScalarResult badBorrowedScalarImplicit; do
+  {
+    printf 'import Lean\nimport ParserProofs.BadCases\n'
+    awk '!/^import Lean$/' "$REPO_ROOT/Scripts/lean_bindings/Describe.lean"
+    printf '\n#describe borrowedScalarScan ParserProofs.BadCases.%s\n' "$bad_fn"
+  } > "$TMP_DIR/BadDescribe.lean"
+  if (cd "$lean_proj" && lake env lean "$TMP_DIR/BadDescribe.lean") > "$TMP_DIR/bad-scalar.log" 2>&1; then
+    echo "FAIL: Describe accepted invalid borrowed scalar scan $bad_fn" >&2
+    exit 1
+  fi
+  grep -Fq "borrowedScalarScan requires (USize, USize, UInt8) -> USize" "$TMP_DIR/bad-scalar.log"
+done
 echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback forms"
 
 # Run Describe.lean and Generate.py on all test modules.
@@ -822,6 +879,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedTokenScan TypeArguments.FFI.braceBodyFFI
 #describe borrowedTokenScan TypeArguments.FFI.supertypeHeaderScanFFI
 #describe borrowedTokenScan ParserProofs.Runtime.LocalNominalHeaderFFI.scan
+#describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -899,6 +957,7 @@ extern lean_object *kswiftk_lean_balanced_delimiter(size_t, size_t, size_t, uint
 extern lean_object *kswiftk_lean_brace_body(size_t, size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_supertype_header(size_t, size_t, size_t, size_t, uint8_t, uint8_t);
 extern uint64_t kswiftk_lean_local_nominal_header(size_t, size_t, size_t);
+extern size_t kswiftk_lean_template_identifier_run(size_t, size_t, uint8_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1292,7 +1351,32 @@ withUnsafeMutablePointer(to: &extraState) { state in
     precondition(nominalScan.call(raw, startReader, 1_000_000, 1_000_000) == 0)
     precondition(state.pointee.reads == 4)
 }
-print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token execution tests")
+let scalarScan = TemplateIdentifierBorrowedScalarScan(resolve: LeanParser.resolve)!
+precondition(TemplateIdentifierBorrowedScalarScan(resolve: { _ in nil }) == nil)
+nonisolated(unsafe) var scalarCallbackCount = 0
+nonisolated(unsafe) var scalarExpectedPointer: UnsafePointer<UInt8>?
+let scalarClassifier: TemplateIdentifierBorrowedScalarScan.Classifier = { bytes, count in
+    precondition(bytes == scalarExpectedPointer && count == 2 && bytes.pointee == 0xC3)
+    scalarCallbackCount += 1
+    return 17
+}
+let scalarBytes: [UInt8] = [65, 0xC3, 0xA9]
+scalarBytes.withUnsafeBufferPointer { bytes in
+    let start = bytes.baseAddress!
+    scalarExpectedPointer = start.advanced(by: 1)
+    failPreparation(1)
+    precondition(scalarScan.call(start, 0, 0, scalarClassifier) == 0)
+    precondition(scalarScan.call(start, bytes.count, 0, scalarClassifier) == UInt.max)
+    precondition(scalarCallbackCount == 0)
+    failPreparation(0)
+    precondition(scalarScan.call(start, bytes.count, 0, scalarClassifier) == 65 + 17 * 256)
+    precondition(scalarScan.call(start, bytes.count, 1, scalarClassifier) == 17)
+    precondition(scalarCallbackCount == 2)
+    precondition(scalarScan.call(start, 1, 0, scalarClassifier) == 65)
+    precondition(scalarCallbackCount == 2)
+}
+scalarExpectedPointer = nil
+print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token and scalar execution tests")
 EOF
 
 swiftc -swift-version 6 -package-name KSwiftK \
