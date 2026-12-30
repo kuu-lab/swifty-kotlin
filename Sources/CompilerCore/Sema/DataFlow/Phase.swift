@@ -236,6 +236,10 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticCharArithmetic(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticArithmeticOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerBootstrapDeprecatedNarrowCharConversions(
+            symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg,
+            sourceIndex: sourceBundledIndex
+        )
         registerSyntheticIntegralBitwiseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap

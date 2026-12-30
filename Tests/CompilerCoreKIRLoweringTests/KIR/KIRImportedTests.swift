@@ -468,7 +468,7 @@ struct ImportedMemberSetterRoutingTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let manifest = """
-        {"formatVersion":2,"moduleName":"SetterFixture","metadata":"metadata.bin"}
+        {"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"SetterFixture","metadata":"metadata.bin"}
         """
         let records = [
             MetadataRecord(

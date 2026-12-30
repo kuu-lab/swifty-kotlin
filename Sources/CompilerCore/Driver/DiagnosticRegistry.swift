@@ -463,6 +463,12 @@ enum DiagnosticRegistry {
             summary: "Reserved external declaration used outside bundled stdlib."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Invalid bundled flexible type-parameter annotation."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-EXTERNAL-ACCESSOR",
             pass: "SEMA",
             defaultSeverity: .error,

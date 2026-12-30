@@ -2072,6 +2072,11 @@ extension DataFlowSemaPhase {
                 supertype.args.map { types.substitutingTypeParameterSymbols($0, mapping: mapping) }
             } ?? supertype.args
             types.setNominalSupertypeTypeArgs(args, for: binding.symbol, supertype: supertype.classSymbol)
+            if !binding.isKlib, !binding.isStdlibArtifact,
+               symbols.supertypeTypeArgs(for: binding.symbol, supertype: supertype.classSymbol).isEmpty
+            {
+                symbols.setSupertypeTypeArgs(args, for: binding.symbol, supertype: supertype.classSymbol)
+            }
         }
 
         if binding.record.kind == .enumClass,

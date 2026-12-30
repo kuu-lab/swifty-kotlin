@@ -1578,7 +1578,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: currentPackageFQName,
                 imports: imports,
                 diagnostics: diagnostics,
-                usageRange: declSite
+                usageRange: declSite,
+                allowsBundledPlatformType: true
             ) ?? fallbackType
             paramTypes.append(resolvedType)
             paramSymbols.append(paramSymbol)

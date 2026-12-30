@@ -21,7 +21,16 @@ extension DataFlowSemaPhase {
         } else {
             validateBody = nil
         }
-        guard let record = indexedFile.record(for: entry, validateBody: validateBody) else { return nil }
+        guard let record = indexedFile.record(
+            for: entry, validateBody: validateBody,
+            onUnsupportedAnnotationLiterals: {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Obsolete annotation argument literal format in '\(entry.fqName)' at \(path); rebuild the library with this compiler",
+                    range: nil
+                )
+            }
+        ) else { return nil }
         // The shell controls which raw layout validation is needed. A body
         // with a different kind cannot safely reuse that shell.
         guard record.kind == entry.compactRecord.kind else {
@@ -105,16 +114,18 @@ extension DataFlowSemaPhase {
         } else {
             []
         }
-        let vtableSlots: [ImportedVTableSlotEntry] = if let vtableSlotsStr = metadataRecord.vtableSlots {
-            parseImportedVTableSlots(
+        let vtableSlots: [ImportedVTableSlotEntry]
+        if let vtableSlotsStr = metadataRecord.vtableSlots {
+            guard let slots = parseImportedVTableSlots(
                 token: vtableSlotsStr,
                 diagnostics: diagnostics,
                 metadataPath: path,
                 ownerFQName: fqName,
                 interner: interner
-            )
+            ) else { return nil }
+            vtableSlots = slots
         } else {
-            []
+            vtableSlots = []
         }
         let itableSlots: [ImportedITableSlotEntry] = if let itableSlotsStr = metadataRecord.itableSlots {
             parseImportedITableSlots(
@@ -228,6 +239,10 @@ extension DataFlowSemaPhase {
                 default: continue
                 }
                 let value = part[part.index(after: equalsIndex)...]
+                if valueKind == .vtableSlots, !value.hasPrefix("v2:") {
+                    reportObsoleteVTableSlotEncoding(diagnostics: diagnostics, metadataPath: metadataPath)
+                    return false
+                }
                 guard requireLeanResult(LeanParser.validateImportedNominalLayoutValue(
                     value, kind: valueKind, maximum: maximumImportedNominalLayoutValue
                 )) else {

@@ -54,7 +54,7 @@ struct JVMClassSignatureLeanTests {
     ])
     func rejectsMalformedClassfiles(signature: String) throws {
         var reader = JVMClassReader(bytes: try classFile(signature: signature))
-        #expect(throws: JVMClassReader.Invalid.self) { try reader.read() }
+        #expect(throws: JVMClassfileFormatError.self) { try reader.read() }
     }
 
     @Test
@@ -63,7 +63,7 @@ struct JVMClassSignatureLeanTests {
             "Lpkg/Super<+" + String(repeating: "[", count: dimensions) + "I>;"
         }
         #expect(try JVMClassReader.classSignature(signature(62)).supertypes.count == 1)
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             try JVMClassReader.classSignature(signature(63))
         }
     }
@@ -147,6 +147,32 @@ struct JVMClassSignatureLeanTests {
         #expect(platform.isNullable)
         #expect(CompilerCore.JVMValueType.unit.width == 0)
         #expect(CompilerCore.JVMValueType.unit.withBoxedUnit == .reference("kotlin/Unit", nullable: false))
+    }
+
+    @Test func sharedSuspendAndTopLevelPropertyCarriersPreserveCoreTypeIdentity() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunction.TypeParameter.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinCallableTypeParameter.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinSuspendFunction.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinSuspendFunction.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinTopLevelProperty.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinTopLevelProperty.self))
+        let generic: CompilerCore.JVMKotlinFunction.TypeParameter = CompilerJVMABI.JVMKotlinCallableTypeParameter(
+            name: "T", bounds: ["kotlin.Any", "fixture.Marker"])
+        let suspend: CompilerCore.JVMKotlinSuspendFunction = CompilerJVMABI.JVMKotlinSuspendFunction(
+            name: "probe", result: .reference("java/lang/Object", nullable: true), sourceResult: "T?",
+            parameters: [.init(name: "value", isNullable: true, sourceType: "T?"),
+                         .init(name: nil, isNullable: false, sourceType: nil)],
+            receiverIsNullable: true, typeParameters: [generic])
+        #expect(suspend.name == "probe" && suspend.result.descriptor == "Ljava/lang/Object;" && suspend.result.isNullable)
+        #expect(suspend.sourceResult == "T?" && suspend.receiverIsNullable == true)
+        #expect(suspend.parameters[0].name == "value" && suspend.parameters[0].isNullable && suspend.parameters[0].sourceType == "T?")
+        #expect(suspend.parameters[1].name == nil && !suspend.parameters[1].isNullable && suspend.parameters[1].sourceType == nil)
+        #expect(suspend.typeParameters[0].name == "T" && suspend.typeParameters[0].bounds == ["kotlin.Any", "fixture.Marker"])
+        var property: CompilerCore.JVMKotlinTopLevelProperty = CompilerJVMABI.JVMKotlinTopLevelProperty(
+            name: "first", receiver: "fixture.Box<T>", result: "T?",
+            getterName: "readFirst", getterDescriptor: "(Lfixture/Box;)Ljava/lang/Object;")
+        #expect(property.typeParameters.isEmpty)
+        property.typeParameters = [generic]
+        #expect(property.typeParameters[0].name == "T" && property.name == "first")
+        #expect(property.receiver == "fixture.Box<T>" && property.result == "T?")
+        #expect(property.getterName == "readFirst" && property.getterDescriptor == "(Lfixture/Box;)Ljava/lang/Object;")
     }
 
     private let wrapper = JVMValueType.reference("Box", nullable: false)
@@ -352,7 +378,7 @@ struct JVMAnnotationValueParityTests {
         for value in [ref(66, constant), ref(90, constant), ref(115, 0), ref(99, constant)] {
             var invalid = fixture
             invalid.addDefault(name: "invalid", value: value)
-            #expect(throws: JVMClassReader.Invalid.self) { try invalid.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try invalid.read() }
         }
     }
 
@@ -378,7 +404,7 @@ struct JVMAnnotationValueParityTests {
                 if depth == maxDepth {
                     #expect(try copy.read().methods.first?.annotationDefault != nil)
                 } else {
-                    #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+                    #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
                 }
             }
         }
@@ -401,12 +427,12 @@ struct JVMAnnotationValueParityTests {
         for length in nested.indices {
             var copy = fixture
             copy.addDefault(value: Array(nested.prefix(length)))
-            #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
         }
         for value in [[UInt8(255)], array([[255]]), nested + [0]] {
             var copy = fixture
             copy.addDefault(value: value)
-            #expect(throws: JVMClassReader.Invalid.self) { try copy.read() }
+            #expect(throws: JVMClassfileFormatError.self) { try copy.read() }
         }
         for value in [nested, Array(nested.dropLast()), array([[255]]), ref(115, 0)] {
             var copy = fixture

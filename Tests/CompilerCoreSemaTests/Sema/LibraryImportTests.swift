@@ -20,6 +20,7 @@ struct LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "SigMemo",
           "metadata": "metadata.bin"
         }
@@ -103,6 +104,7 @@ struct LibraryMetadataCacheBehaviorTests {
             let manifest = """
             {
               "formatVersion": 2,
+              "sourceVarargStorageABI": "array-v1",
               "moduleName": "BenchLib\(libIndex)",
               "metadata": "metadata.bin"
             }
