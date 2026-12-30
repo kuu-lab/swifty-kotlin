@@ -26,7 +26,6 @@ on:
       - 'Scripts/test_resolve_ci_test_sources.sh'
       - 'Scripts/swift_test.sh'
       - 'Tests/RuntimeTests/ABIMismatch*.swift'
-      - 'Tests/RuntimeTests/RuntimeStringHOFTests.swift'
       - 'Tests/RuntimeTests/RuntimeTestValueHelpers.swift'
       - 'Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift'
       - 'Scripts/lib/common.sh'
