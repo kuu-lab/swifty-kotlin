@@ -4,6 +4,32 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func dataCopyUsesPrimaryPropertyOrderDespiteBodyProperties(mode: EmitMode) throws {
+        let indices = 0..<48
+        let properties = indices.map { "val p\($0): Int = \($0)" }.joined(separator: ", ")
+        let updates = (0..<16).map { "w = w.copy(p\($0) = \(100 + $0))" }.joined(separator: "\n")
+        try withWorkspace { root in
+            try assertJVMOutputInWorkspace("""
+                data class Wide(\(properties)) { val extra = 999 }
+                data class Tiny(val a: Int, val b: String) { val extra = 999 }
+                fun main() {
+                    val original = Wide()
+                    var w = original
+                    \(updates)
+                    println(w.p0 + w.p15 + w.p32 + w.p47)
+                    println(w.component32())
+                    println(w == original)
+                    println(w.copy() == w)
+                    println(w.toString().startsWith("Wide(p0=100, p1=101"))
+                    println(w.extra)
+                    println(Tiny(1, "s").copy(a=2))
+                }
+                """, root: root, expected: "294\n31\nfalse\ntrue\ntrue\n999\nTiny(a=2, b=s)\n",
+                mode: mode, classpath: try m11Runtime().components(separatedBy: ":"))
+        }
+    }
+
     @Test(arguments: [31, 32, 33, 34])
     func dataCopyDefaultUsesWideValuesAcrossMaskWords(propertyCount: Int) throws {
         try withWorkspace { root in

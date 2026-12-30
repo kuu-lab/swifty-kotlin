@@ -171,6 +171,16 @@ func runSema(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
     try withTestPhase("TestSema.sema", timing: timing) { try SemaPhase().run(ctx) }
 }
 
+func semaDiagnosticsFromTemporarySource(_ source: String) throws -> [Diagnostic] {
+    var diagnostics: [Diagnostic] = []
+    try withTemporaryFile(contents: source) { path in
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        try runSema(ctx)
+        diagnostics = ctx.diagnostics.diagnostics
+    }
+    return diagnostics
+}
+
 func runToKIR(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
     try runSema(ctx, timing: timing)
     try withTestPhase("TestSema.buildKIR", timing: timing) { try BuildKIRPhase().run(ctx) }

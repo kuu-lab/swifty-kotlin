@@ -34,7 +34,7 @@ struct NullAssertionExpectedTypeTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
-        let callExpr = try call(named: "f", path: ctx.inputPath(), in: ctx)
+        let callExpr = try requireUniqueDirectCall(named: "f", path: ctx.inputPath(), in: ctx)
         let binding = try #require(sema.bindings.callBinding(for: callExpr))
         #expect(binding.substitutedTypeArguments == [sema.types.makeNullable(sema.types.intType)])
     }
@@ -187,17 +187,6 @@ struct NullAssertionExpectedTypeTests {
         }
     }
 
-    private func call(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {
-        let ast = try #require(ctx.ast)
-        let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-            guard case let .call(callee, _, _, _) = expr,
-                  case let .nameRef(calleeName, _) = ast.arena.expr(callee)
-            else { return false }
-            return ctx.interner.resolve(calleeName) == name
-        }
-        #expect(calls.count == 1)
-        return try #require(calls.first)
-    }
 }
 
 @Suite

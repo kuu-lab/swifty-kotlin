@@ -50,12 +50,17 @@ struct SignedFloatingConversionSourceTests {
             ]
             for (owner, name, receiver, result, linkName) in cases {
                 let identity = receiver == result
-                let nominal = identity || (!bundled && owner == "Double" && name == "toFloat")
+                let nominal = identity || !bundled
                 let fqName = (nominal ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
                 }
+                let oppositeFQName = (nominal ? ["kotlin", name] : ["kotlin", owner, name]).map(context.interner.intern)
+                #expect(!sema.symbols.lookupAll(fqName: oppositeFQName).contains { candidate in
+                    guard let other = sema.symbols.functionSignature(for: candidate) else { return false }
+                    return other.receiverType == receiver && other.returnType == result && other.parameterTypes.isEmpty
+                }, "\(owner).\(name) must not have a second owner")
                 #expect(overloads.count == 1, "\(owner).\(name)")
                 let id = try #require(overloads.first)
                 let symbol = try #require(sema.symbols.symbol(id))
@@ -76,6 +81,84 @@ struct SignedFloatingConversionSourceTests {
 }
 
 extension SignedFloatingConversionSourceTests {
+    @Test
+    func remainingSignedConversionsUseOrdinaryNestedReceiversAndReferences() throws {
+        let ctx = try kirContext(from: """
+            class Empty
+            class Other
+            fun Other.toLong(): Long = 9L
+            fun Other.toFloat(): Float = 9.0f
+            fun Other.toInt(): Int = 9
+            fun Other.toDouble(): Double = 9.0
+            fun Int.nestedLong(): Empty.() -> Long = { toLong() }
+            fun Int.nestedFloat(): Empty.() -> Float = { toFloat() }
+            fun Long.nestedInt(): Empty.() -> Int = { toInt() }
+            fun Long.nestedFloat(): Empty.() -> Float = { toFloat() }
+            fun Long.nestedDouble(): Empty.() -> Double = { toDouble() }
+            fun refIntLong(): (Int) -> Long = Int::toLong
+            fun refIntFloat(): (Int) -> Float = Int::toFloat
+            fun refLongInt(): (Long) -> Int = Long::toInt
+            fun refLongFloat(): (Long) -> Float = Long::toFloat
+            fun refLongDouble(): (Long) -> Double = Long::toDouble
+            """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let expected: Set<String> = ["kk_int_to_long", "kk_int_to_float", "kk_long_to_int", "kk_long_to_float", "kk_long_to_double"]
+        var calls = Set<String>()
+        var references = Set<String>()
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx) else { continue }
+            let callee: SymbolID
+            let reference: Bool
+            switch expr {
+            case .call:
+                guard let binding = sema.bindings.callBinding(for: id), let link = sema.symbols.externalLinkName(for: binding.chosenCallee), expected.contains(link) else { continue }
+                callee = binding.chosenCallee
+                reference = false
+            case .callableRef:
+                callee = try #require(sema.bindings.callableReferenceBinding(for: id)?.chosenCallee ?? sema.bindings.identifierSymbol(for: id))
+                reference = true
+            default: continue
+            }
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            let link = try #require(sema.symbols.externalLinkName(for: callee))
+            #expect(expected.contains(link))
+            #expect(symbol.flags.contains(.compilerDefinedMember))
+            #expect(symbol.fqName.count == 3 && symbol.fqName.first.map(ctx.interner.resolve) == "kotlin")
+            #expect(signature.parameterTypes.isEmpty && !signature.canThrow)
+            if reference { references.insert(link) } else { calls.insert(link) }
+        }
+        #expect(calls == expected)
+        #expect(references == expected)
+        let kir = try #require(ctx.kir)
+        func assertConversionCalls(raw: Bool) {
+            var counts: [String: [Int]] = [:]
+            for function in findAllKIRFunctions(in: kir) {
+                let name = ctx.interner.resolve(function.name)
+                for instruction in function.body {
+                    guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction else { continue }
+                    let link = ctx.interner.resolve(callee)
+                    guard expected.contains(link) else { continue }
+                    let route: Int
+                    if name.hasPrefix("kk_lambda_") { route = 0 }
+                    else if name.hasPrefix("kk_function_value_adapter_") { route = 1 }
+                    else if name.hasPrefix("kk_reflect_invoke_") { route = 2 }
+                    else { Issue.record("Unexpected conversion route: \(name)"); continue }
+                    #expect(arguments.count == 1 && canThrow == (raw && route != 0))
+                    counts[link, default: [0, 0, 0]][route] += 1
+                }
+            }
+            #expect(Set(counts.keys) == expected)
+            #expect(counts.values.allSatisfy { $0 == [1, 1, 1] })
+        }
+        assertConversionCalls(raw: true)
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        assertConversionCalls(raw: false)
+    }
+
     @Test
     func bareDoubleNarrowingHasOrdinaryOwnerInNestedReceiverScope() throws {
         let ctx = try semaContext(from: """

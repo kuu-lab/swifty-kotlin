@@ -218,6 +218,15 @@ extension ExprTypeChecker {
            let primitive = driver.builtinTypeNamesCache.primitiveType(for: symbol.name) {
             return ctx.sema.types.make(.primitive(primitive, .nonNull))
         }
+        if let symbol = ctx.cachedSymbol(symbolID),
+           let builtin = driver.builtinTypeNamesCache.resolveBuiltinType(
+               for: symbol, symbols: ctx.sema.symbols,
+               sourceManager: ctx.visibilityChecker.sourceManager,
+               interner: ctx.interner, nullability: .nonNull, types: ctx.sema.types
+           ),
+           case .stringStruct = ctx.sema.types.kind(of: builtin) {
+            return builtin
+        }
         return ctx.sema.types.make(.classType(ClassType(classSymbol: symbolID)))
     }
 

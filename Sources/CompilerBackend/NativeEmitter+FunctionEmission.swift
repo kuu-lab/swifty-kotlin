@@ -356,23 +356,29 @@ extension NativeEmitter.FunctionEmissionContext {
             // Only a label can start a new reachable insertion block; emitting any
             // other instruction here would place LLVM instructions after the
             // current block's terminator.
-            if bindings.hasTerminator(currentBlock) {
+            let entryTerminated = bindings.hasTerminator(currentBlock)
+            if entryTerminated {
                 guard case .label = instruction else {
                     continue
                 }
             }
 
             let instructionPlan = sourceLocationPlan.instructions[instructionIndex]
+            var deferredLabelLocation: NativeStackTraceLocationCache.Location?
             if let instructionRange = sourceRange(
                 for: instructionPlan.runtimeStackTracePosition,
                 instructionIndex: instructionIndex
             ), let location = stackTraceLocationCache?.lookup(instructionRange.start)
             {
-                emitRuntimeStackTraceLocation(
-                    fileName: location.fileName,
-                    line: location.line,
-                    suffix: "\(instructionIndex)"
-                )
+                if entryTerminated {
+                    deferredLabelLocation = location
+                } else {
+                    emitRuntimeStackTraceLocation(
+                        fileName: location.fileName,
+                        line: location.line,
+                        suffix: "\(instructionIndex)"
+                    )
+                }
             }
 
             if let diContext,
@@ -413,6 +419,17 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
                 currentBlock = destination
                 bindings.positionBuilder(builder, at: destination)
+                // A label following a terminator has no insertion point in
+                // its preceding block. Emit its location in the destination.
+                if let location = deferredLabelLocation,
+                   !bindings.hasTerminator(currentBlock)
+                {
+                    emitRuntimeStackTraceLocation(
+                        fileName: location.fileName,
+                        line: location.line,
+                        suffix: "\(instructionIndex)"
+                    )
+                }
                 if instructionIndex < liveness.deadOnLabelEntry.count {
                     clearDeadGCRoots(liveness.deadOnLabelEntry[instructionIndex])
                 }

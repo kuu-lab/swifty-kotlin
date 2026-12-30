@@ -116,6 +116,86 @@ struct MemberCallBindingKlibIntegrationTests {
 }
 
 @Suite
+struct OrdinaryContextualLambdaReceiverAuthorityTests {
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)])
+    func expectedResultDoesNotReplaceOrdinaryReceiverlessLambda(imported: Bool, reversed: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("OrdinaryLambda.kklib")
+        let overloads = [
+            "fun gather(block:()->Unit):String = \"ordinary\"",
+            "fun <T> gather(block:Bag<T>.()->Unit):T = null as T",
+        ]
+        let declarations = """
+            package provider
+            class Bag<T> { fun add(t:T) {} }
+            fun <T> genericOnly(block:Bag<T>.()->Unit):T = null as T
+            fun <T> plainGeneric(block:()->T):T = block()
+            """ + "\n" + (reversed ? Array(overloads.reversed()) : overloads).joined(separator: "\n")
+        let providerPath = "/virtual/lambda-provider.kt"
+        let consumerPath = "/virtual/lambda-consumer.kt"
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [providerPath],
+                moduleName: "OrdinaryLambda", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data(declarations.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+        }
+        func context(_ source: String) -> CompilationContext {
+            let ctx = CompilerTestSupport.makeCompilationContext(
+                inputs: imported ? [consumerPath] : [providerPath, consumerPath],
+                searchPaths: imported ? [library.path] : [], includeStdlib: false,
+                allowDefaultStdlibLibrary: false)
+            if !imported {
+                _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(declarations.utf8))
+            }
+            _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
+            return ctx
+        }
+        let good = context("""
+            package client
+            import provider.*
+            fun ordinary() = gather {}
+            fun verify():String = ordinary()
+            fun expected():String = gather {}
+            fun explicit() = gather<Int> { add(1) }
+            fun verifyExplicit():Int = explicit()
+            fun typed():String { val f:()->Unit = {}; return gather(f) }
+            fun receiverOnly():String = genericOnly { add("x") }
+            fun plain():String = plainGeneric { "x" }
+            """)
+        try CompilerTestSupport.runSema(good)
+        try #require(!good.diagnostics.hasError, "\(good.diagnostics.diagnostics)")
+        let sema = try #require(good.sema)
+        let actual = sema.bindings.callBindings.filter { _, binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName == ["provider", "gather"].map(good.interner.intern)
+        }
+        #expect(actual.count == 4)
+        let generic = actual.filter { _, binding in
+            sema.symbols.functionSignature(for: binding.chosenCallee)?.typeParameterSymbols.isEmpty == false
+        }
+        #expect(generic.count == 1)
+        #expect(generic.values.allSatisfy { $0.substitutedTypeArguments == [sema.types.intType] })
+        for (expr, binding) in actual where !generic.keys.contains(expr) {
+            #expect(sema.bindings.exprType(for: expr) == sema.types.stringType)
+            #expect(binding.substitutedTypeArguments.isEmpty)
+        }
+        let bad = context("""
+            package client
+            import provider.gather
+            fun badExpected():Int = gather {}
+            fun badMutation() = gather { add(1) }
+            """)
+        try CompilerTestSupport.runSema(bad)
+        #expect(bad.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code).sorted()
+            == ["KSWIFTK-SEMA-0023", "KSWIFTK-SEMA-0469"])
+    }
+}
+
+@Suite
 struct ImplicitNumericExtensionImportTierTests {
     @Test(arguments: [false, true])
     func explicitlyImportedClosedInputsOutrankSameReceiverPackageExtensions(imported: Bool) throws {
