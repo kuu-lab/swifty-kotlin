@@ -401,6 +401,21 @@ struct FloatingPointRangeCollectionTests {
 
 @Suite
 struct IntRangeDotStepTests {
+    @Test func rangeMarkerCannotInventMissingSourceStepDeclarations() throws {
+        let ctx = try semaContext(from: """
+        package kotlin.ranges
+        class IntRange
+        class LongRange
+        class CharRange
+        fun signedInt(): Any? = (1..3).step(1)
+        fun signedLong(): Any? = (1L..3L).step(1L)
+        fun character(): Any? = ('a'..'c').step(1)
+        """, expecting: [.error(count: 3, atLeast: true)], includeStdlib: false)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == 3)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
     @Test func dotStepInfersProgressionType() throws {
         let ctx = try semaContext(from: """
         fun probe(range: IntRange) {

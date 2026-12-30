@@ -1,5 +1,13 @@
 
 final class KIRLoweringContext {
+    // Source loading has completed before KIR; use the authoritative file
+    // provenance rather than reconstructing ownership from symbol spelling.
+    let sourceManager: SourceManager?
+
+    init(sourceManager: SourceManager? = nil) {
+        self.sourceManager = sourceManager
+    }
+
     struct ExceptionHandler {
         let exceptionSlot: KIRExprID
         let exceptionTypeSlot: KIRExprID
@@ -167,6 +175,12 @@ final class KIRLoweringContext {
         finallyBlockStack = snapshot.finallyBlockStack
         exceptionHandlerStack = snapshot.exceptionHandlerStack
         nextLoopLabel = snapshot.nextLoopLabel
+    }
+
+    func restoreScopeKeepingLabels(_ snapshot: ScopeSnapshot) {
+        let usedLabels = nextLoopLabel
+        restoreScope(snapshot)
+        nextLoopLabel = max(nextLoopLabel, usedLabels)
     }
 
     func withNewScope<T>(_ body: () throws -> T) rethrows -> T {

@@ -22,8 +22,7 @@ public final class CompilationContext: @unchecked Sendable {
     public internal(set) var kir: KIRModule?
     public internal(set) var jvmProgram: JVMProgram?
     var stdlibSemaSnapshot: StdlibSemaSnapshot?
-    var jvmImports: JVMClasspathIndex?
-    var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
+    var jvmImports: (any JVMClasspathAttachment)?
     /// Injected JVM declarations eligible for the legacy text operation planner.
     package var jvmTextOperationFallbackFiles: Set<FileID> = []
     var jvmStdlibDeclarationFiles: Set<FileID> = []
@@ -42,6 +41,8 @@ public final class CompilationContext: @unchecked Sendable {
     /// Synthetic JDK platform declarations registered before classpath import.
     /// Kept separate from catalog ownership and ordinary imported stubs.
     var jvmJDKPlatformDeclarationFiles: Set<FileID> = []
+    /// Actual authored catalog FileID for each explicitly linked JDK nominal.
+    var jvmCatalogJDKNominalFiles: [String: FileID] = [:]
     package var androidPreparation: AndroidPreparationAttachment?
     /// Generated app and library R classes selected by the JVM classpath.
     /// Both compilation and packaging use that single precedence decision.
@@ -56,12 +57,14 @@ public final class CompilationContext: @unchecked Sendable {
     public var jvmImportedClassFileNames: Set<String> {
         Set(jvmImports?.classes.keys.map { $0 + ".class" } ?? [])
     }
+    var jvmSemaImports: (any JVMSemaClasspathAttachment)? { jvmImports }
+
     /// Bundled JVM and eager JDK declarations need early nominal headers,
     /// as do the real classfile-backed coroutine imports. Keep the caller's
     /// AST file order unchanged; no source path supplies this authority.
     func needsEarlyJVMNominalHeaders(for file: FileID) -> Bool {
         jvmStdlibDeclarationFiles.contains(file) || jvmJDKPlatformDeclarationFiles.contains(file)
-            || jvmImports?.sourceClasses[file]?.name.hasPrefix("kotlinx/coroutines/") == true
+            || jvmSemaImports?.needsEarlyNominalHeader(file: file) == true
     }
 
     public internal(set) var generatedObjectPath: String?

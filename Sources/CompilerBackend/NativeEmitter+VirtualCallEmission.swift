@@ -1,4 +1,5 @@
 import CompilerCore
+import RuntimeABI
 
 private func virtualCallOwnerProperty(for accessor: SymbolID, symbols: SymbolTable?) -> SymbolID? {
     symbols?.propertySymbol(forAccessor: accessor) ?? symbols?.accessorOwnerProperty(for: accessor)
@@ -130,7 +131,7 @@ extension NativeEmitter.FunctionEmissionContext {
             guard let selected = NativeVTableRootABIPlanner.selectionIndex(slot: slot, candidates: candidates),
                   candidates.indices.contains(selected)
             else {
-                return symbol
+                return nil
             }
             return candidates[selected].symbol
         }()
@@ -145,9 +146,25 @@ extension NativeEmitter.FunctionEmissionContext {
             }
             return stringAggregateBridge.isStringAggregateType(symbols?.propertyType(for: property))
         }()
+        // Registration adapts source implementations to a linked runtime
+        // root's ABI. A checked raw-handle String slot must not be invoked
+        // as a flat String result merely because its source type is String.
+        let runtimeRootUsesCheckedWordABI = vtableABISymbol
+            .flatMap { root -> RuntimeABIFunctionSpec? in
+                guard let signature = symbols?.functionSignature(for: root),
+                      stringAggregateBridge.isStringAggregateType(signature.returnType)
+                else { return nil }
+                return symbols?.runtimeDispatchRootSpec(for: root)
+            }
+            .map { spec in
+                spec.isThrowing && spec.returnType == .intptr
+                    && spec.parameters.count == argumentValues.count + 1
+                    && spec.parameters.last?.isThrownResult == true
+                    && spec.parameters.dropLast().allSatisfy { $0.type == .intptr }
+            } == true
         let declaredFunctionAggregateResult: Bool? = signatureSymbol
             .flatMap { symbols?.functionSignature(for: $0) }
-            .map { stringAggregateBridge.isStringAggregateType($0.returnType) }
+            .map { stringAggregateBridge.isStringAggregateType($0.returnType) && !runtimeRootUsesCheckedWordABI }
         let callSiteResultIsAggregate = stringAggregateBridge.isStringAggregateType(
             result.flatMap { module.arena.exprType($0) }
         )
@@ -373,6 +390,7 @@ extension NativeEmitter.FunctionEmissionContext {
         let shouldAppendThrownChannel = usesThrownChannel
             || isThrowableMessageVirtualGetter
             || isAnyToStringRawABISlot
+            || runtimeRootUsesCheckedWordABI
             || isInternalCall
             || sourceExternalCallSignature != nil
             || virtualSourceCallSignature != nil

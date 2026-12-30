@@ -22,9 +22,33 @@ extension JVMBackendTests {
             try Data([4]).write(to: abi.appendingPathComponent("readme.txt"))
 
             let staging = root.appendingPathComponent("stage")
-            let entries = try AndroidPackaging.stageNativeLibraries(from: [jni, jni], into: staging)
+            // A legitimate alias of an ancestor is not a symlink of the
+            // library root or its entries. Also exercise both spellings
+            // returned by Foundation/POSIX for the macOS temporary ancestor.
+            let ancestorAlias = root.appendingPathComponent("ancestor-alias")
+            try fm.createSymbolicLink(at: ancestorAlias, withDestinationURL: root)
+            let aliasedRoot = ancestorAlias.appendingPathComponent("jni")
+            let canonical = try #require(CompilerFileSystem.canonicalExistingURL(jni))
+            let standardized = jni.resolvingSymlinksInPath().standardizedFileURL
+            let entries = try AndroidPackaging.stageNativeLibraries(
+                from: [jni, aliasedRoot, canonical, standardized], into: staging
+            )
             #expect(entries == ["lib/arm64-v8a/libfoo.so"])
             #expect(try Data(contentsOf: staging.appendingPathComponent("lib/arm64-v8a/libfoo.so")) == Data([1, 2, 3]))
+
+            // Even a symlink whose target is within the root is an entry
+            // symlink, not a harmless spelling of an ancestor.
+            let inside = abi.appendingPathComponent("libinside.so")
+            try fm.createSymbolicLink(at: inside, withDestinationURL: regular)
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [aliasedRoot], into: root.appendingPathComponent("rejected-inside"))
+            }
+            try fm.removeItem(at: inside)
+            try fm.createSymbolicLink(at: inside, withDestinationURL: abi.appendingPathComponent("missing.so"))
+            #expect(throws: AndroidPackagingError.self) {
+                try AndroidPackaging.stageNativeLibraries(from: [jni], into: root.appendingPathComponent("rejected-dangling-entry"))
+            }
+            try fm.removeItem(at: inside)
 
             // A sibling shares the root-name prefix but is not a descendant.
             let link = abi.appendingPathComponent("escape.so")

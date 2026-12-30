@@ -5,91 +5,50 @@ enum ImportedLibraryLimits {
 }
 
 extension DataFlowSemaPhase {
-    func parseLibraryMetadata(
+    /// Decode a demanded current-index body without scanning unrelated records.
+    /// Raw layout tokens must be validated before their numeric conversion can
+    /// discard malformed values.
+    func decodeImportedLibraryRecord(
+        _ entry: MetadataIndexEntry,
+        in indexedFile: IndexedMetadataFile,
         path: String,
         diagnostics: DiagnosticEngine,
         interner: StringInterner
-    ) -> [ImportedLibrarySymbolRecord]? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else {
-            diagnostics.warning(
-                "KSWIFTK-LIB-0001",
-                "Unable to read library metadata: \(path)",
+    ) -> ImportedLibrarySymbolRecord? {
+        let validateBody: ((String) -> Bool)?
+        if isNominalLayoutTargetSymbol(entry.compactRecord.kind) {
+            validateBody = { self.validateImportedNominalLayoutValues(in: $0, diagnostics: diagnostics, metadataPath: path) }
+        } else {
+            validateBody = nil
+        }
+        guard let record = indexedFile.record(
+            for: entry, validateBody: validateBody,
+            onUnsupportedBodyFormat: { format in
+                let description = switch format {
+                case .schema: "Missing or unsupported project record schema"
+                case .annotationLiterals: "Obsolete annotation argument literal format"
+                }
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "\(description) in '\(entry.fqName)' at \(path); rebuild the library with this compiler",
+                    range: nil
+                )
+            }
+        ) else { return nil }
+        // The shell controls which raw layout validation is needed. A body
+        // with a different kind cannot safely reuse that shell.
+        guard record.kind == entry.compactRecord.kind else {
+            diagnostics.error(
+                "KSWIFTK-LIB-0024",
+                "Compact metadata body kind \(record.kind) does not match index kind \(entry.compactRecord.kind) for '\(entry.fqName)' at \(path)",
                 range: nil
             )
             return nil
         }
-
-        if data.starts(with: CompactMetadataIndex.magic) {
-            guard let file = IndexedMetadataFile(data: data) else {
-                diagnostics.error("KSWIFTK-LIB-0024", "Malformed compact metadata index at \(path)", range: nil)
-                return nil
-            }
-            var signatures: [String: String] = [:]
-            for entry in file.entries {
-                guard let signature = entry.nominalTypeParametersSignature else { continue }
-                guard signatures.updateValue(signature, forKey: entry.fqName) == nil else {
-                    diagnostics.error("KSWIFTK-LIB-0024", "Duplicate nominal type metadata at \(path)", range: nil)
-                    return nil
-                }
-            }
-            return file.entries.compactMap { entry in
-                guard let record = file.record(for: entry) else { return nil }
-                return makeImportedLibraryRecord(
-                    record, path: path, diagnostics: diagnostics, interner: interner,
-                    nominalTypeParametersSignature: { file.nominalTypeParametersSignature(forFQName: $0) }
-                )
-            }
-        }
-        guard let content = String(data: data, encoding: .utf8) else {
-            diagnostics.warning("KSWIFTK-LIB-0001", "Unable to read library metadata: \(path)", range: nil)
-            return nil
-        }
-
-        guard validateImportedNominalLayoutValues(
-            in: content,
-            diagnostics: diagnostics,
-            metadataPath: path
-        ) else {
-            return nil
-        }
-
-        let decoder = MetadataDecoder()
-        let metadataRecords = decoder.decode(content)
-        var nominalTypeParametersByFQName: [String: String] = [:]
-        for record in metadataRecords {
-            guard let signature = record.nominalTypeParametersSignature else {
-                continue
-            }
-            guard nominalTypeParametersByFQName[record.fqName] == nil else {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0024",
-                    "Duplicate nominal type metadata for '\(record.fqName)' in library metadata at \(path)",
-                    range: nil
-                )
-                return nil
-            }
-            nominalTypeParametersByFQName[record.fqName] = signature
-        }
-
-        return metadataRecords.compactMap { metadataRecord in
-            if metadataRecord.kind == .function || metadataRecord.kind == .constructor {
-                guard (0 ... ImportedLibraryLimits.maxCallableArity).contains(metadataRecord.arity) else {
-                    diagnostics.error(
-                        "KSWIFTK-LIB-0024",
-                        "Callable arity \(metadataRecord.arity) in '\(path)' is outside the supported range 0...\(ImportedLibraryLimits.maxCallableArity)",
-                        range: nil
-                    )
-                    return nil
-                }
-            }
-            return makeImportedLibraryRecord(
-                metadataRecord,
-                path: path,
-                diagnostics: diagnostics,
-                interner: interner,
-                nominalTypeParametersSignature: { nominalTypeParametersByFQName[$0] }
-            )
-        }
+        return makeImportedLibraryRecord(
+            record, path: path, diagnostics: diagnostics, interner: interner,
+            nominalTypeParametersSignature: { indexedFile.nominalTypeParametersSignature(forFQName: $0) }
+        )
     }
 
     func makeImportedLibraryRecord(
@@ -99,6 +58,26 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         nominalTypeParametersSignature: (String) -> String?
     ) -> ImportedLibrarySymbolRecord? {
+        if metadataRecord.kind == .function || metadataRecord.kind == .constructor {
+            guard (0 ... ImportedLibraryLimits.maxCallableArity).contains(metadataRecord.arity) else {
+                diagnostics.error(
+                    "KSWIFTK-LIB-0024",
+                    "Callable arity \(metadataRecord.arity) in '\(path)' is outside the supported range 0...\(ImportedLibraryLimits.maxCallableArity)",
+                    range: nil
+                )
+                return nil
+            }
+        }
+        if metadataRecord.nominalTypeParametersSignature != nil,
+           !isNominalLayoutTargetSymbol(metadataRecord.kind)
+        {
+            diagnostics.error(
+                "KSWIFTK-LIB-0024",
+                "Non-nominal declaration '\(metadataRecord.fqName)' has nominal type metadata at \(path)",
+                range: nil
+            )
+            return nil
+        }
         let fqName = metadataRecord.fqName
             .split(separator: ".")
             .map { interner.intern(String($0)) }
@@ -116,16 +95,16 @@ extension DataFlowSemaPhase {
             let names = value.split(separator: ",")
             guard !names.isEmpty else { return nil }
             let parsed = names.map { name in
-                name.split(separator: ".").map { interner.intern(String($0)) }
+                interner.internQualifiedName(String(name))
             }
             return parsed.contains(where: { $0.isEmpty }) ? nil : parsed
         }
         let companionObjectFQName: [InternedString]? = metadataRecord.companionObjectFQName.flatMap { value in
-            let parsed = value.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(value)
             return parsed.isEmpty ? nil : parsed
         }
         let receiverOwnerFQName: [InternedString]? = metadataRecord.receiverOwnerFQName.flatMap { value in
-            let parsed = value.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(value)
             return parsed.isEmpty ? nil : parsed
         }
         let fieldOffsets: [ImportedFieldOffsetEntry] = if let fieldOffsetsStr = metadataRecord.fieldOffsets {
@@ -139,16 +118,18 @@ extension DataFlowSemaPhase {
         } else {
             []
         }
-        let vtableSlots: [ImportedVTableSlotEntry] = if let vtableSlotsStr = metadataRecord.vtableSlots {
-            parseImportedVTableSlots(
+        let vtableSlots: [ImportedVTableSlotEntry]
+        if let vtableSlotsStr = metadataRecord.vtableSlots {
+            guard let slots = parseImportedVTableSlots(
                 token: vtableSlotsStr,
                 diagnostics: diagnostics,
                 metadataPath: path,
                 ownerFQName: fqName,
                 interner: interner
-            )
+            ) else { return nil }
+            vtableSlots = slots
         } else {
-            []
+            vtableSlots = []
         }
         let itableSlots: [ImportedITableSlotEntry] = if let itableSlotsStr = metadataRecord.itableSlots {
             parseImportedITableSlots(
@@ -162,7 +143,7 @@ extension DataFlowSemaPhase {
             []
         }
         let sealedSubclassFQNames: [[InternedString]] = metadataRecord.sealedSubclassFQNames.compactMap { fqStr in
-            let parsed = fqStr.split(separator: ".").map { interner.intern(String($0)) }
+            let parsed = interner.internQualifiedName(fqStr)
             return parsed.isEmpty ? nil : parsed
         }
 
@@ -262,6 +243,10 @@ extension DataFlowSemaPhase {
                 default: continue
                 }
                 let value = part[part.index(after: equalsIndex)...]
+                if valueKind == .vtableSlots, !value.hasPrefix("v2:") {
+                    reportObsoleteVTableSlotEncoding(diagnostics: diagnostics, metadataPath: metadataPath)
+                    return false
+                }
                 guard requireLeanResult(LeanParser.validateImportedNominalLayoutValue(
                     value, kind: valueKind, maximum: maximumImportedNominalLayoutValue
                 )) else {
@@ -828,31 +813,6 @@ extension DataFlowSemaPhase {
         return decoded
     }
 
-    func importedValueClassUnderlyingType(
-        signature: String,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        diagnostics: DiagnosticEngine,
-        interner: StringInterner,
-        metadataPath: String,
-        ownerFQName: [InternedString],
-        allowPlaceholders: Bool = false
-    ) -> TypeID? {
-        guard let decoded = decodeImportedTypeSignature(
-            token: signature,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            diagnostics: diagnostics,
-            metadataPath: metadataPath,
-            ownerFQName: ownerFQName,
-            allowPlaceholders: allowPlaceholders
-        ) else {
-            return nil
-        }
-        return decoded
-    }
-
     package func decodeImportedTypeSignature(
         token: String,
         symbols: SymbolTable,
@@ -1095,7 +1055,7 @@ extension DataFlowSemaPhase {
                 return types.stringType
             }
 
-            let fqName = name.split(separator: ".").map { interner.intern(String($0)) }
+            let fqName = interner.internQualifiedName(name)
             guard !fqName.isEmpty else {
                 return nil
             }
@@ -1283,40 +1243,16 @@ extension DataFlowSemaPhase {
 
         private func makeNullable(_ type: TypeID) -> TypeID {
             switch types.kind(of: type) {
-            case .any:
+            case .error, .intersection:
+                // Keep the metadata grammar's existing fallback, not the
+                // general type system's intersection/error nullability operation.
                 types.nullableAnyType
-            case let .primitive(primitive, _):
-                types.make(.primitive(primitive, .nullable))
-            case .unit, .nullableUnit, .platformUnit, .stringStruct:
-                types.makeNullable(type)
-            case let .classType(classType):
-                types.make(.classType(ClassType(
-                    classSymbol: classType.classSymbol,
-                    args: classType.args,
-                    enclosingTypeArgs: classType.enclosingTypeArgs,
-                    nullability: .nullable
-                )))
             case let .typeParam(typeParam):
+                // Imported signature IDs describe declared parameters, not
+                // captured types. Preserve the parser's un-captured form.
                 types.make(.typeParam(TypeParamType(symbol: typeParam.symbol, nullability: .nullable)))
-            case let .functionType(functionType):
-                types.make(.functionType(FunctionType(
-                    contextReceivers: functionType.contextReceivers,
-                    receiver: functionType.receiver,
-                    params: functionType.params,
-                    returnType: functionType.returnType,
-                    isSuspend: functionType.isSuspend,
-                    isCallableReference: functionType.isCallableReference,
-                    nullability: .nullable
-                )))
-            case let .kClassType(kClassType):
-                types.make(.kClassType(KClassType(
-                    argument: kClassType.argument,
-                    nullability: .nullable
-                )))
-            case .nothing:
-                types.nullableNothingType
             default:
-                types.nullableAnyType
+                types.makeNullable(type)
             }
         }
 

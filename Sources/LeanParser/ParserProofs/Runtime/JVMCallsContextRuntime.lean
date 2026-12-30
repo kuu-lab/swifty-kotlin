@@ -208,6 +208,7 @@ private def parameterAt (values : Array UInt64) (index : Nat) : ParserProofs.JVM
     typeIsTypeParam := bit flags 2
     hasDefault := bit flags 3
     defaultIsLambdaLiteral := bit flags 4
+    isVararg := bit flags 5
   }
 
 private def expressionKind (value : Nat) : ParserProofs.JVMInlineArgumentPlan.ExpressionKind :=
@@ -229,10 +230,12 @@ private def explicitActionCode : ParserProofs.JVMInlineArgumentPlan.ExplicitActi
   | .inlineLiteral => 1
   | .forwardedInlineLambda => 2
   | .ordinaryValue => 3
+  | .varargValue => 4
 
 private def defaultActionCode : ParserProofs.JVMInlineArgumentPlan.DefaultAction → UInt64
   | .inlineLiteral => 1
   | .ordinaryValue => 2
+  | .emptyVararg => 3
 
 private def errorCode : ParserProofs.JVMInlineArgumentPlan.PlanError → UInt64
   | .invalidArgumentMapping => 1

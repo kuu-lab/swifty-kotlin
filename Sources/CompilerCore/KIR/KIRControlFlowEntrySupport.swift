@@ -49,7 +49,7 @@ private final class LoweringWork: @unchecked Sendable {
         for symbol in sema.symbols.allSymbols() where symbol.flags.contains(.arrayReadIntrinsic) {
             sema.symbols.setExternalLinkName("kk_array_get", for: symbol.id)
         }
-        let loweringCtx = KIRLoweringContext()
+        let loweringCtx = KIRLoweringContext(sourceManager: ctx.sourceManager)
         let driver = KIRLoweringDriver(ctx: loweringCtx)
         return driver.lowerModule(ast: ast, sema: sema, compilationCtx: ctx)
     }

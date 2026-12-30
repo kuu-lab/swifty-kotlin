@@ -10,7 +10,7 @@ extension CallTypeChecker {
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: driver.interner)
         let receiver = sema.types.makeNonNullable(receiverType)
-        let isUnsignedReceiver = receiver == sema.types.uintType || receiver == sema.types.ulongType
+        let isUnsignedReceiver = sema.types.isUnsigned(receiver)
         guard calleeName == knownNames.compareTo,
               receiver == sema.types.byteType || receiver == sema.types.shortType || isUnsignedReceiver,
               sema.symbols.parentSymbol(for: candidate) == sema.types.comparableInterfaceSymbol
@@ -54,6 +54,27 @@ extension CallTypeChecker {
         }
     }
 
+    /// Retained Char.plus(String) and flooring operators each have one
+    /// required, non-vararg parameter named other. Use the ordinary mapper when
+    /// labels/spread syntax need checking, without creating a fake symbol.
+    private func retainedOtherArgumentMaps(
+        _ request: MemberCallInferenceRequest, argumentType: TypeID
+    ) -> Bool {
+        guard request.args.count == 1, let argument = request.args.first else { return false }
+        if argument.label == nil, !argument.isSpread { return true }
+        let callArg = CallArg.source(
+            argument, type: argumentType, callRange: request.range, ast: request.ctx.ast
+        )
+        return switch OverloadResolver.mapArgumentShape(
+            names: [request.interner.intern("other")], hasDefaults: [false],
+            isVararg: [false], isCallableParameter: { _ in false },
+            callArgs: [callArg], isCallableArgument: { _ in false }
+        ) {
+        case .success: true
+        default: false
+        }
+    }
+
     func tryInferRegularMemberCallPrimitiveSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -62,10 +83,7 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         enforceInfixEligibility: Bool = true
     ) -> TypeID? {
-        if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id),
-           (request.calleeName != request.knownNames.compareTo
-                || !isLegacyUnsignedCompareToInfixReceiver(lookupReceiverType, types: request.sema.types))
-        {
+        if enforceInfixEligibility, request.ctx.ast.arena.isInfixCall(request.id) {
             return nil
         }
         if request.args.count == 1 {
@@ -136,6 +154,7 @@ extension CallTypeChecker {
                        names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                    ).isEmpty
                 {
+                    guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                     let resultType = request.sema.types.stringType
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
@@ -159,6 +178,7 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
+                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -183,6 +203,7 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
+                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType
@@ -195,9 +216,9 @@ extension CallTypeChecker {
                     }
                 } else if isFloating(receiverForCheck), isFloating(rawRhsType) {
                     receiverForCheck == doubleType || rawRhsType == doubleType ? doubleType : floatType
-                } else if isSignedInteger(receiverForCheck), isSignedInteger(rawRhsType) {
-                    rawRhsType == longType ? longType : intType
-                } else if isUnsignedInteger(receiverForCheck), isUnsignedInteger(rawRhsType) {
+                } else if (isSignedInteger(receiverForCheck) && isSignedInteger(rawRhsType))
+                    || (isUnsignedInteger(receiverForCheck) && isUnsignedInteger(rawRhsType)) {
+                    // The integral remainder has the divisor's declared width.
                     rawRhsType
                 } else {
                     nil
@@ -210,57 +231,6 @@ extension CallTypeChecker {
             default:
                 break
             }
-        }
-
-        let anyFallbackReceiverType = request.safeCall
-            ? request.sema.types.makeNonNullable(lookupReceiverType)
-            : lookupReceiverType
-        let allowsAnyFallback: Bool = switch request.sema.types.kind(of: anyFallbackReceiverType) {
-        case .stringStruct:
-            false
-        case .primitive:
-            true
-        case .typeParam:
-            true
-        case .nothing(.nonNull):
-            request.safeCall
-        default:
-            anyFallbackReceiverType == request.sema.types.anyType || anyFallbackReceiverType == request.sema.types.nullableAnyType
-        }
-
-        // Direct nullable calls may select a visible nullable extension.
-        // Keep non-null member and safe-call compatibility, but let the
-        // ordinary extension resolver handle nullable direct applicability.
-        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback,
-           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
-        {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.intType) : request.sema.types.intType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
-
-        // A direct call on a nullable receiver may select a visible
-        // nullable extension. Let regular candidate filtering decide before
-        // applying the ordinary nullable-Any fallback.
-        if request.calleeName == request.knownNames.toString, request.args.isEmpty, allowsAnyFallback,
-           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
-        {
-            let stringType = request.sema.types.stringType
-            let finalType = request.safeCall ? request.sema.types.makeNullable(stringType) : stringType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
-
-        if request.calleeName == request.knownNames.equals, request.args.count == 1, allowsAnyFallback {
-            // A direct nullable receiver cannot invoke Any.equals, but it
-            // can select a lexical nullable extension with the same name.
-            // Let ordinary candidate resolution decide before diagnosing.
-            if !request.safeCall, request.sema.types.nullability(of: lookupReceiverType) == .nullable {
-                return nil
-            }
-            let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.booleanType) : request.sema.types.booleanType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
         }
 
         if request.args.isEmpty {
@@ -278,17 +248,38 @@ extension CallTypeChecker {
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
             let (targetType, matches): (TypeID, Bool) = switch request.calleeName {
-            case request.knownNames.toInt: (intType, receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == longType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toInt: (intType, receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == longType)
             case request.knownNames.toUInt: (uintType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case request.knownNames.toLong: (longType, receiverForCheck == intType || receiverForCheck == uintType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == ulongType || receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toLong: (longType, receiverForCheck == intType || receiverForCheck == uintType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == ulongType)
             case request.knownNames.toULong: (ulongType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == uintType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toFloat: (floatType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toDouble: (doubleType, receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toByte: (byteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == shortType)
-            case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType || receiverForCheck == byteType)
+            case request.knownNames.toShort: (shortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == ushortType)
             case request.knownNames.toUByte: (request.sema.types.ubyteType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ushortType || receiverForCheck == byteType || receiverForCheck == shortType)
             case request.knownNames.toUShort: (request.sema.types.ushortType, receiverForCheck == intType || receiverForCheck == longType || receiverForCheck == uintType || receiverForCheck == ulongType || receiverForCheck == ubyteType || receiverForCheck == byteType || receiverForCheck == shortType)
-            case request.knownNames.toChar: (request.sema.types.charType, receiverForCheck == byteType || receiverForCheck == shortType)
+            case request.knownNames.toChar: {
+                // Bare primitive declarations now own their deprecation and ABI.
+                // Keep the authored source-extension route until its ordinary
+                // member priority is represented without a synthetic duplicate.
+                let narrow = receiverForCheck == byteType || receiverForCheck == shortType
+                let ownsDeclaration = narrow && driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName, receiverType: receiverForCheck,
+                    sema: request.sema, interner: request.interner
+                ).contains { candidate in
+                    guard request.sema.symbols.symbol(candidate)?.flags.contains(.compilerDefinedMember) == true,
+                          request.sema.symbols.externalLinkName(for: candidate) == "kk_int_to_char",
+                          let signature = request.sema.symbols.functionSignature(for: candidate),
+                          signature.receiverType == receiverForCheck,
+                          signature.parameterTypes.isEmpty,
+                          signature.returnType == request.sema.types.charType
+                    else { return false }
+                    let annotations = request.sema.symbols.annotations(for: candidate)
+                    return annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) }
+                        && annotations.contains { KnownCompilerAnnotation.deprecatedSinceKotlin.matches($0.annotationFQName) }
+                }
+                return (request.sema.types.charType, narrow && !ownsDeclaration)
+            }()
             default: (request.sema.types.errorType, false)
             }
             if matches {

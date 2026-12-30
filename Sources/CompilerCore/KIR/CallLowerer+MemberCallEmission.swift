@@ -688,6 +688,19 @@ extension CallLowerer {
         ) {
             return
         }
+        if !isSuperCall, finalArguments.count == 1,
+           finalArguments.first == receiver.loweredID, sourceArgExprs.isEmpty,
+           let receiverType = receiver.type(in: sema),
+           shouldUseCheckedCharSequenceToString(
+               chosenCallee, receiverType: receiverType, sema: sema, interner: interner
+           ) {
+            let converted = emitAnyToStringWithNullGuard(
+                valueID: receiver.loweredID, valueType: receiverType, sema: sema,
+                arena: arena, interner: interner, instructions: &instructions
+            )
+            instructions.append(.copy(from: converted, to: result))
+            return
+        }
         if !isSuperCall, finalArguments.first == receiver.loweredID,
            emitAnyMemberCall(
                chosenCallee: chosenCallee,
@@ -1402,11 +1415,15 @@ extension CallLowerer {
             : nil
         let canThrow = usesSingleCallbackRuntime
             || throwingCallees.contains(loweredCalleeText) || thrownResult != nil
+        let unsignedElement = loweredCalleeText == "kk_array_get"
+            ? UnsignedArrayElement(arrayType: arena.exprType(receiver.loweredID), sema: sema, interner: interner)
+            : nil
+        let callTarget = unsignedElement == nil ? result : arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
             symbol: callSymbol,
             callee: loweredCallee,
             arguments: callArguments,
-            result: result,
+            result: callTarget,
             canThrow: canThrow,
             thrownResult: thrownResult,
             isSuperCall: isSuperCall,
@@ -1416,6 +1433,12 @@ extension CallLowerer {
            shouldRethrowThrownChannelResult(calleeName: loweredCallee, interner: interner)
         {
             driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
+        }
+        if let unsignedElement {
+            UnsignedElementRead.narrow(
+                callTarget, as: unsignedElement, into: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
     }
 
@@ -1593,16 +1616,16 @@ extension CallLowerer {
                 )
                 instructions.append(.copy(from: value, to: result))
             } else if nonNullReceiver == sema.types.anyType {
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_member_to_string"),
-                    arguments: [receiver.loweredID], result: result, canThrow: false
-                ))
+                emitRethrowingToStringCall(
+                    "__kk_any_member_to_string_throwing", arguments: [receiver.loweredID], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             } else {
                 let tag = makeTag(receiverType, into: &instructions)
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_to_string"),
-                    arguments: [receiver.loweredID, tag], result: result, canThrow: false
-                ))
+                emitRethrowingToStringCall(
+                    "__kk_any_to_string_throwing", arguments: [receiver.loweredID, tag], result: result,
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             }
         case ("kk_any_member_hashCode", 1, 0):
             let value = boxSentinelProneValueForAnyDispatch(

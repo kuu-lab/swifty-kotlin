@@ -124,7 +124,7 @@ struct ImportedBooleanConstValidationTests {
         let artifact = directory.appendingPathComponent("boolean.kklib")
         try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
         try """
-        {"formatVersion":2,"moduleName":"BooleanMetadata","metadata":"metadata.bin"}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"BooleanMetadata","metadata":"metadata.bin"}
         """.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let record = MetadataRecord(
             kind: .property, fqName: "booleanproducer.ENABLED", typeSignature: "Z",
@@ -203,7 +203,7 @@ struct ImportedConstProducerContractTests {
         let artifact = base.appendingPathComponent("producer.kklib")
         try fm.createDirectory(at: artifact, withIntermediateDirectories: true)
         try """
-        {"formatVersion":2,"moduleName":"ConstProducer","metadata":"metadata.bin"}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"ConstProducer","metadata":"metadata.bin"}
         """.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let metadata = encoder.serializeCompactIndexed(records)
         try metadata.write(to: artifact.appendingPathComponent("metadata.bin"), options: .atomic)

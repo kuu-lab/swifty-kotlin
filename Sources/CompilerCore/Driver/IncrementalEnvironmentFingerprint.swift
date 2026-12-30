@@ -151,26 +151,29 @@ package enum IncrementalEnvironmentFingerprint {
             .sorted()
     }
 
-    /// Content hash of the library manifest plus stat signatures of the
-    /// object files it lists. The manifest hash alone would miss object
-    /// bytes replaced under an unchanged manifest; signatures alone would
-    /// miss manifest-only changes.
+    /// The manifest and its selected metadata describe semantic bindings,
+    /// while the object signatures describe link inputs. Metadata-only
+    /// changes must invalidate the cached frontend and output.
     private static func kklibFingerprint(_ kklibPath: String) -> String? {
         let root = URL(fileURLWithPath: kklibPath).resolvingSymlinksInPath().standardizedFileURL
-        let manifestURL = root.appendingPathComponent("manifest.json")
         var parts: [String] = []
-        if let data = try? Data(contentsOf: manifestURL) {
+        if let manifestURL = CompilerFileSystem.containedURL(relativePath: "manifest.json", under: root),
+           CompilerFileSystem.isRegularFile(at: manifestURL),
+           let data = try? Data(contentsOf: manifestURL) {
             parts.append("manifest=\(FileFingerprint.sha256Hex(data))")
-            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let objects = object["objects"] as? [String]
-            {
-                for entry in objects.sorted() {
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let metadata = (object["metadata"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "metadata.bin"
+                parts.append("metadata=\(metadataDigest(relativePath: metadata, root: root) ?? "unreadable:\(UUID())")")
+                for entry in (object["objects"] as? [String] ?? []).sorted() {
                     let objectPath = root.appendingPathComponent(entry).standardizedFileURL.path
                     parts.append("obj:\(entry)=\(signature(of: objectPath) ?? "missing")")
                 }
+            } else {
+                parts.append("metadata=unreadable:\(UUID())")
             }
         } else {
             parts.append("manifest=missing")
+            parts.append("metadata=unreadable:\(UUID())")
         }
         let objectsDir = root.appendingPathComponent("objects").path
         if let entries = try? FileManager.default.contentsOfDirectory(atPath: objectsDir) {
@@ -179,6 +182,35 @@ package enum IncrementalEnvironmentFingerprint {
             }
         }
         return parts.joined(separator: "\u{1}")
+    }
+
+    /// Follow the manifest reader's canonical containment policy. Open
+    /// the resolved in-library path relative to its directory descriptor
+    /// and hash only a regular file, without retaining the metadata bytes.
+    private static func metadataDigest(relativePath: String, root: URL) -> String? {
+        guard !relativePath.utf8.contains(0),
+              let resolved = CompilerFileSystem.containedURL(relativePath: relativePath, under: root)
+        else { return nil }
+        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        let components = resolved.path.dropFirst(prefix.count).split(separator: "/")
+        guard let filename = components.last else { return nil }
+        let rootFD = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard rootFD >= 0 else { return nil }
+        defer { close(rootFD) }
+        var currentFD = rootFD
+        defer { if currentFD != rootFD { close(currentFD) } }
+        for component in components.dropLast() {
+            let next = openat(currentFD, String(component), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard next >= 0 else { return nil }
+            if currentFD != rootFD { close(currentFD) }
+            currentFD = next
+        }
+        let fd = openat(currentFD, String(filename), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+        return FileFingerprint.sha256Hex(fileDescriptor: fd)
     }
 
     private static func resolvedLibraryFiles(name: String, libraryPaths: [String]) -> [String] {

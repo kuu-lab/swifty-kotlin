@@ -8,8 +8,12 @@ extension CollectionLiteralLoweringSupport {
         interner: StringInterner,
         state: inout CollectionRewriteState
     ) {
+        // The body is unchanged during both static seeds and the intervening
+        // literal/copy scan. Keep their original phase order, but collect the
+        // referenced IDs once. The no-Sema path still needs no ID inventory.
+        let referencedExprIDs = sema == nil ? [] : collectReferencedExprIDs(function: function)
         seedCollectionExprIDsFromStaticTypes(
-            function: function,
+            referencedExprIDs: referencedExprIDs,
             lookup: lookup,
             arena: arena,
             sema: sema,
@@ -42,7 +46,7 @@ extension CollectionLiteralLoweringSupport {
 
         if let sema {
             seedULongValuedExprIDsFromStaticTypes(
-                function: function,
+                referencedExprIDs: referencedExprIDs,
                 arena: arena,
                 sema: sema,
                 ulongValuedExprIDs: &ulongValuedExprIDs
@@ -492,7 +496,7 @@ extension CollectionLiteralLoweringSupport {
     }
 
     private func seedCollectionExprIDsFromStaticTypes(
-        function: KIRFunction,
+        referencedExprIDs: Set<Int32>,
         lookup: CollectionLiteralLookupTables,
         arena: KIRArena,
         sema: SemaModule?,
@@ -501,8 +505,6 @@ extension CollectionLiteralLoweringSupport {
         guard let sema else { return }
         let types = sema.types
         let symbols = sema.symbols
-
-        let referencedExprIDs = collectReferencedExprIDs(function: function)
 
         for rawID in referencedExprIDs {
             let exprID = KIRExprID(rawValue: rawID)
@@ -523,13 +525,11 @@ extension CollectionLiteralLoweringSupport {
     }
 
     private func seedULongValuedExprIDsFromStaticTypes(
-        function: KIRFunction,
+        referencedExprIDs: Set<Int32>,
         arena: KIRArena,
         sema: SemaModule,
         ulongValuedExprIDs: inout Set<Int32>
     ) {
-        let referencedExprIDs = collectReferencedExprIDs(function: function)
-
         for rawID in referencedExprIDs {
             let exprID = KIRExprID(rawValue: rawID)
             guard let typeID = arena.exprType(exprID),

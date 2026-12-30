@@ -4,6 +4,7 @@ final class JVMProgramBuilder {
     let context: CompilationContext
     let ast: ASTModule
     let sema: SemaModule
+    lazy var generatedDeclarations = JVMGeneratedDeclarations(program: self)
     var classes: [SymbolID: JVMClassPlan] = [:]
     var methodTablesVersion = 0
     var methods: [SymbolID: JVMForeignMethod] = [:] { didSet { methodTablesVersion &+= 1 } }
@@ -201,13 +202,6 @@ final class JVMProgramBuilder {
         }
         return nil
     }
-    static func isIdentifier(_ value: String) -> Bool {
-        let bytes = value.utf8
-        func start(_ b: UInt8) -> Bool { (65...90).contains(b) || (97...122).contains(b) || b == 95 }
-        guard let first = bytes.first, start(first) else { return false }
-        return bytes.dropFirst().allSatisfy { start($0) || (48...57).contains($0) }
-    }
-
     static func isJvmClassIdentifier(_ value: String) -> Bool {
         let scalars = value.unicodeScalars
         guard let first = scalars.first,
@@ -247,7 +241,7 @@ final class JVMProgramBuilder {
               let data = ("[" + raw + "]").data(using: .utf8),
               let names = try? JSONSerialization.jsonObject(with: data) as? [String],
               names.count == 1, !names[0].isEmpty,
-              names[0].components(separatedBy: ".").allSatisfy(isIdentifier)
+              names[0].components(separatedBy: ".").allSatisfy(JVMPortableIdentifier.accepts)
         else { throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmPackageName requires one qualified ASCII package name.") }
         return names[0]
     }
@@ -259,7 +253,7 @@ final class JVMProgramBuilder {
         let filename = URL(fileURLWithPath: context.sourceManager.path(of: file.fileID)).lastPathComponent
         let stem = (filename as NSString).deletingPathExtension
         let package = file.packageFQName.map(context.interner.resolve)
-        guard isIdentifier(stem), package.allSatisfy(isIdentifier) else {
+        guard JVMPortableIdentifier.accepts(stem), package.allSatisfy(JVMPortableIdentifier.accepts) else {
             throw JVMFrontendError(message: "JVM M6 requires ASCII identifiers for the source filename and package.")
         }
         var facade = String(stem.prefix(1)).uppercased() + stem.dropFirst() + "Kt"
@@ -291,7 +285,7 @@ final class JVMProgramBuilder {
             guard annotation.useSiteTarget == "file", annotation.arguments.count == 1,
                   let raw = annotation.arguments.first?.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespacesAndNewlines),
                   let data = ("[" + raw + "]").data(using: .utf8), let names = try? JSONSerialization.jsonObject(with: data) as? [String],
-                  names.count == 1, isIdentifier(names[0]) else {
+                  names.count == 1, JVMPortableIdentifier.accepts(names[0]) else {
                 throw JVMFrontendError(message: "JVM @file:kotlin.jvm.JvmName requires one constant ASCII identifier.")
             }
             facade = names[0]
@@ -316,7 +310,7 @@ final class JVMProgramBuilder {
         let jvmPackage = try fileJvmPackageOverride(for: file, context: context)?.components(separatedBy: ".") ?? package
         if context.options.stdlibOnly, let expected = context.jvmStdlibProducerFacades[file.fileID] {
             let components = expected.components(separatedBy: "/")
-            guard let expectedName = components.last, components.allSatisfy(isIdentifier),
+            guard let expectedName = components.last, components.allSatisfy(JVMPortableIdentifier.accepts),
                   Array(components.dropLast()) == jvmPackage else {
                 throw JVMFrontendError(message: "Invalid JVM stdlib producer facade " + expected + " for " + filename)
             }
@@ -448,7 +442,7 @@ final class JVMProgramBuilder {
             guard mains.isEmpty || hasMain else {
                 throw JVMFrontendError(message: "JVM entry point must be fun main(): Unit or fun main(args: Array<String>): Unit.")
             }
-            guard Self.isIdentifier(context.options.moduleName) else { throw JVMFrontendError(message: "JVM module name requires an ASCII identifier.") }
+            guard JVMPortableIdentifier.accepts(context.options.moduleName) else { throw JVMFrontendError(message: "JVM module name requires an ASCII identifier.") }
             var functions: [JVMFunction] = []
             for (declaration, reference, symbol) in declarations {
                 let builder = JVMFunctionBuilder(program: self, declaration: declaration, reference: reference)
@@ -568,6 +562,21 @@ final class JVMProgramBuilder {
 }
 
 final class JVMFunctionBuilder {
+    /// Only the injected consumer declaration contract can use direct console
+    /// instructions. Producer implementations and user overloads use the
+    /// already resolved ordinary source/foreign-call paths.
+    static func catalogConsoleNewline(for symbol: SemanticSymbol, in context: CompilationContext) -> Bool? {
+        guard symbol.kind == .function, let file = symbol.declSite?.start.file,
+              context.jvmStdlibDeclarationFiles.contains(file),
+              context.jvmConsumerEmittedStdlibFiles.contains(file),
+              symbol.fqName.count == 3,
+              symbol.fqName[0] == context.interner.intern("kotlin"),
+              symbol.fqName[1] == context.interner.intern("io") else { return nil }
+        if symbol.fqName[2] == context.interner.intern("print") { return false }
+        if symbol.fqName[2] == context.interner.intern("println") { return true }
+        return nil
+    }
+
     struct Local { let value: JVMValue; let mutable: Bool; var cell: JVMValue? = nil; var functionType: FunctionType? = nil; var symbol: SymbolID? = nil; var delegateSymbol: SymbolID? = nil; var lateName: String? = nil; var deferredInitialization = false; var numericBoxingOrigin: JVMValue? = nil }
     struct LoopFrame {
         let label: InternedString?
@@ -664,8 +673,8 @@ final class JVMFunctionBuilder {
     func jump(_ label: Int) { instructions.append(.jump(label)); terminated = true }
     func lookup(_ name: InternedString) throws -> Local {
         for scope in scopes.reversed() { if let local = scope[name] { return local } }
-        if program.hasUnsupportedSerializableClass(named: name) {
-            throw fail("The JVM backend does not generate a serializer for @Serializable class \(context.interner.resolve(name)); it supports non-generic classes whose serializable properties are all primary constructor properties of Boolean, Byte, Short, Char, Int, Long, Float, Double or String (nullable allowed) with literal defaults.")
+        if let message = program.generatedDeclarations.unsupportedLocalDiagnostic(named: name) {
+            throw fail(message)
         }
         throw fail("JVM local variable is not in scope: \(context.interner.resolve(name)).")
     }
@@ -1107,7 +1116,16 @@ final class JVMFunctionBuilder {
             guard (op == .not && source.type == .boolean) || (op != .not && source.type.isNumeric) else { throw fail("Unsupported JVM unary operand.", id) }
             let type = try program.expressionType(id), operand = try convert(source, to: type)
             let result = try value(type); instructions.append(.unary(op, operand, result)); return result
-        case let .call(callee, _, args, _):
+        case let .call(callee, _, args, _),
+             let .memberCall(callee, _, _, args, _)
+                 where program.sema.bindings.isFQNTopLevelCallExpr(id)
+                 && program.sema.bindings.callBinding(for: id).flatMap({
+                     program.sema.symbols.symbol($0.chosenCallee)
+                 })?.kind == .function:
+            // Sema has already resolved a package-qualified top-level
+            // function. Its qualifier is a namespace, not a runtime value.
+            let runtimeCallee: ExprID?
+            if case .call = expr { runtimeCallee = callee } else { runtimeCallee = nil }
             if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
                isStdlibLazyGetValue(symbol) || isImplicitLazyGetValue(symbol, id: id, argumentCount: args.count) {
                 guard let receiver = implicitExtensionReceiver(id) else { throw fail("Missing implicit JVM Lazy receiver.", id) }
@@ -1128,8 +1146,9 @@ final class JVMFunctionBuilder {
             if let result = try implicitEnumValues(id, args: args) { return result.value }
             if let value = try nominalCall(id, receiver: nil, name: nil, args: args) { return value.value }
             let invokeReceiver: ExprID?
-            if let binding = program.sema.bindings.callBinding(for: id), context.interner.resolve(program.sema.symbols.symbol(binding.chosenCallee)?.name ?? context.interner.intern("")) == "invoke", program.sema.bindings.identifierSymbol(for: callee).flatMap({ program.sema.symbols.symbol($0) })?.kind != .function {
-                invokeReceiver = callee
+            if let runtimeCallee,
+               let binding = program.sema.bindings.callBinding(for: id), context.interner.resolve(program.sema.symbols.symbol(binding.chosenCallee)?.name ?? context.interner.intern("")) == "invoke", program.sema.bindings.identifierSymbol(for: runtimeCallee).flatMap({ program.sema.symbols.symbol($0) })?.kind != .function {
+                invokeReceiver = runtimeCallee
             } else { invokeReceiver = nil }
             if let binding = program.sema.bindings.callBinding(for: id),
                let intrinsic = try stdlibBitIntrinsic(binding.chosenCallee, args: args), intrinsic.takesArgument {
@@ -1138,8 +1157,10 @@ final class JVMFunctionBuilder {
             if let result = try inlineCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try textLibraryCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try sourceCall(args, receiver: invokeReceiver, id: id) { return result.value }
-            if invokeReceiver == nil, let result = try implicitTextCall(callee, args: args, id: id) { return result.value }
-            if let function = try functionValueCall(callee, args: args, id: id) { return function.value }
+            if let runtimeCallee {
+                if invokeReceiver == nil, let result = try implicitTextCall(runtimeCallee, args: args, id: id) { return result.value }
+                if let function = try functionValueCall(runtimeCallee, args: args, id: id) { return function.value }
+            }
             guard args.allSatisfy({ !$0.isSpread }),
                   let binding = program.sema.bindings.callBinding(for: id) else { throw fail("Unsupported JVM call.", id) }
             if let result = try implicitExtensionCall(binding.chosenCallee, args: args, id: id) { return result.value }
@@ -1156,13 +1177,11 @@ final class JVMFunctionBuilder {
                 instructions.append(.call(function, values, result)); return try result.map { try convert($0, to: program.expressionType(id)) }
             }
             guard let symbol = program.sema.symbols.symbol(binding.chosenCallee),
-                  let site = symbol.declSite,
-                  context.sourceManager.path(of: site.start.file) == JVMPreparationPhase.consolePath else { throw fail("JVM M6 can call only source functions and print/println.", id) }
-            let name = context.interner.resolve(symbol.name)
-            guard ["print", "println"].contains(name), args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
+                  let newline = Self.catalogConsoleNewline(for: symbol, in: context) else { throw fail("JVM M6 can call only source functions and print/println.", id) }
+            guard args.count <= 1 else { throw fail("Unsupported JVM console call.", id) }
             // Print the logical Kotlin value, not the erased JVM carrier.
             let argument = try args.first.map { try logicalTextValue(requireValue($0.expr), expression: $0.expr) }
-            instructions.append(.print(argument, newline: name == "println")); return nil
+            instructions.append(.print(argument, newline: newline)); return nil
         case let .memberAssign(receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }
             let object = try property.getter.isStatic && property.getter.parameters.isEmpty

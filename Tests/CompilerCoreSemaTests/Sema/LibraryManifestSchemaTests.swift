@@ -5,17 +5,32 @@ import Testing
 
 @Suite
 struct LibraryManifestSchemaTests {
-    @Test(arguments: [1, 2])
-    func oldAndNewLibrariesImport(format: Int) throws {
+    @Test(arguments: ["2.3.10", "2.4.20"])
+    func currentLibrariesImport(languageVersion: String) throws {
         let result = try load([
-            "formatVersion": format,
+            "formatVersion": 2,
             "moduleName": "ManifestExample",
-            "kotlinLanguageVersion": format == 1 ? "2.3.10" : "2.4.20",
+            "kotlinLanguageVersion": languageVersion,
             "target": targetSpelling,
             "compilerVersion": "0.1.0",
         ])
         #expect(result.imported)
         #expect(result.diagnostics.isEmpty)
+    }
+
+    @Test
+    func legacyLibraryRequiresRebuild() throws {
+        // Even a valid compact payload cannot rescue an obsolete manifest.
+        let result = try load([
+            "formatVersion": 1,
+            "moduleName": "ManifestExample",
+            "kotlinLanguageVersion": "2.3.10",
+            "target": targetSpelling,
+            "compilerVersion": "0.1.0",
+        ])
+        #expect(!result.imported)
+        #expect(result.diagnostics.map(\.code) == ["KSWIFTK-LIB-0010"])
+        #expect(result.diagnostics.first?.message.contains("rebuild") == true)
     }
 
     @Test
@@ -79,7 +94,8 @@ struct LibraryManifestSchemaTests {
             "stdlibManifestHash": BundledStdlib.manifestHash(),
         ], stdlibProfile: .full, includeOwnershipIndex: false)
         #expect(!result.imported)
-        #expect(result.diagnostics.contains { $0.code == "KSWIFTK-LIB-0024" && $0.message.contains("rebuild") })
+        let code = format == 1 ? "KSWIFTK-LIB-0010" : "KSWIFTK-LIB-0024"
+        #expect(result.diagnostics.contains { $0.code == code && $0.message.contains("rebuild") })
     }
 
     @Test
@@ -143,6 +159,7 @@ struct LibraryManifestSchemaTests {
         defer { try? fm.removeItem(at: library) }
 
         var fields = schemaFields
+        if fields["formatVersion"] as? Int == 2 { fields["sourceVarargStorageABI"] = "array-v1" }
         fields["metadata"] = "metadata.bin"
         fields["inlineKIRDir"] = "inline-kir"
         fields["objects"] = ["library.o"]
@@ -157,11 +174,8 @@ struct LibraryManifestSchemaTests {
                 .write(to: library.appendingPathComponent("bundled-members.bin"))
         }
         try JSONSerialization.data(withJSONObject: fields).write(to: library.appendingPathComponent("manifest.json"))
-        let encoder = MetadataEncoder()
-        let metadata = (fields["formatVersion"] as? Int) == 2
-            ? encoder.serializeCompactIndexed(records)
-            : Data(encoder.serialize(records).utf8)
-        try metadata.write(to: library.appendingPathComponent("metadata.bin"))
+        try MetadataEncoder().serializeCompactIndexed(records)
+            .write(to: library.appendingPathComponent("metadata.bin"))
 
         let source = library.appendingPathComponent("consumer.kt")
         try "fun main() {}".write(to: source, atomically: true, encoding: .utf8)
@@ -195,62 +209,167 @@ struct LibraryManifestSchemaTests {
 #if canImport(Testing)
 @Suite
 struct LibraryMetadataLayoutValidationTests {
+    private func layoutFixture(_ records: [MetadataRecord], bodies: [Data]) throws -> IndexedMetadataFile {
+        try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexedFixture(records, recordBodies: bodies)))
+    }
+
     @Test(arguments: [
         "fields=-1",
         "fields=1000001",
         "fields=9223372036854775808",
+        "fields=not-a-number",
         "layoutWords=-1",
+        "layoutWords=invalid",
         "vtable=1000001",
         "itable=-1",
         "fieldOffsets=fixture.C.field@-1",
         "fieldOffsets=fixture.C.field@1000001",
-        "vtableSlots=fixture.C.call#0#0@9223372036854775808",
+        "vtableSlots=v2:fixture.C.call#0#0@9223372036854775808",
+        "vtableSlots=v2:fixture.C.call#0#0@bad",
         "itableSlots=fixture.I@-1",
         "vtableSlots=v2:fixture.C.first@-1|fixture.C.second@2",
         "vtableSlots=v2:fixture.C.first#F2<I,I>@1|fixture.C.second@1000001",
-        "vtableSlots=fixture.C.first@1,fixture.C.second@",
+        "vtableSlots=v2:fixture.C.first@1|fixture.C.second@",
         "fieldOffsets=fixture.C.field@1@1000001",
-    ])
-    func rejectsOutOfRangeLayoutMetadata(layoutValue: String) throws {
-        try withTemporaryFile(contents: "class _ fq=fixture.C schema=v1 \(layoutValue)\n") { path in
-            let diagnostics = DiagnosticEngine()
-            let records = DataFlowSemaPhase().parseLibraryMetadata(
-                path: path,
-                diagnostics: diagnostics,
-                interner: StringInterner()
-            )
-
-            #expect(records == nil)
-            let diagnostic = try #require(diagnostics.diagnostics.first)
-            #expect(diagnostics.diagnostics.count == 1)
-            #expect(diagnostic.severity == .warning)
-            #expect(diagnostic.code == "KSWIFTK-LIB-0003")
-            #expect(diagnostic.message.hasSuffix("\(layoutValue) (expected 0...1000000)"))
+    ], [false, true])
+    func rejectsOutOfRangeLayoutMetadata(layoutValue: String, predecoded: Bool) throws {
+        let path = "fixture.kklib/metadata.bin"
+        let file = try layoutFixture(
+            [MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C")],
+            bodies: [Data("class _ fq=fixture.C schema=v1 \(layoutValue)\n".utf8)]
+        )
+        let entry = try #require(file.entries.first)
+        if predecoded {
+            // An unvalidated decoder read must never bypass layout validation.
+            try #require(file.record(for: entry) != nil)
         }
+        let diagnostics = DiagnosticEngine()
+        let record = DataFlowSemaPhase().decodeImportedLibraryRecord(
+            entry, in: file, path: path, diagnostics: diagnostics, interner: StringInterner()
+        )
+        #expect(record == nil)
+        let diagnostic = try #require(diagnostics.diagnostics.first)
+        #expect(diagnostics.diagnostics.count == 1)
+        #expect(diagnostic.severity == .warning)
+        #expect(diagnostic.code == "KSWIFTK-LIB-0003")
+        #expect(diagnostic.message.hasSuffix("\(layoutValue) (expected 0...1000000)"))
+    }
+
+    @Test(arguments: ["", " schema=v2", " schema=v1"])
+    func demandedProjectBodyRequiresCurrentSchema(marker: String) throws {
+        let shell = MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.Schema")
+        let body = "function _ fq=fixture.Schema\(marker) arity=0"
+        let file = try layoutFixture([shell], bodies: [Data(body.utf8)])
+        let entry = try #require(file.entries.first)
+        let diagnostics = DiagnosticEngine()
+        let record = DataFlowSemaPhase().decodeImportedLibraryRecord(
+            entry, in: file, path: "fixture.kklib/metadata.bin", diagnostics: diagnostics, interner: StringInterner()
+        )
+        let current = marker == " schema=v1"
+        #expect((record != nil) == current)
+        #expect(diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-LIB-0024" && $0.message.contains("rebuild the library")
+        } == !current)
     }
 
     @Test func rejectsOnlyTheFirstInvalidLayoutField() throws {
+        let path = "fixture.kklib/metadata.bin"
         let metadata = """
-        function _ fq=fixture.skipped fields=-1
-        class _ fq=fixture.C vtableSlots=v2:key@bad@1|second@2 fields=-1 vtable=1000001
+        function _ fq=fixture.skipped schema=v1 fields=-1
+        class _ fq=fixture.C schema=v1 vtableSlots=v2:key@bad@1|second@2 fields=-1 vtable=1000001
         """
-        try withTemporaryFile(contents: metadata) { path in
-            let diagnostics = DiagnosticEngine()
-            let records = DataFlowSemaPhase().parseLibraryMetadata(
-                path: path,
-                diagnostics: diagnostics,
-                interner: StringInterner()
-            )
-
-            #expect(records == nil)
-            #expect(diagnostics.diagnostics.map(\.message) == [
-                "Invalid nominal layout value in metadata at \(path): fields=-1 (expected 0...1000000)",
-            ])
-        }
+        let file = try layoutFixture([
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.skipped"),
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C"),
+        ], bodies: metadata.split(separator: "\n").map { Data($0.utf8) })
+        let diagnostics = DiagnosticEngine()
+        let phase = DataFlowSemaPhase()
+        let interner = StringInterner()
+        let skipped = try #require(file.entries.first { $0.fqName == "fixture.skipped" })
+        try #require(phase.decodeImportedLibraryRecord(
+            skipped, in: file, path: path, diagnostics: diagnostics, interner: interner
+        ) != nil)
+        #expect(diagnostics.diagnostics.isEmpty)
+        let nominal = try #require(file.entries.first { $0.fqName == "fixture.C" })
+        #expect(phase.decodeImportedLibraryRecord(
+            nominal, in: file, path: path, diagnostics: diagnostics, interner: interner
+        ) == nil)
+        #expect(diagnostics.diagnostics.map(\.message) == [
+            "Invalid nominal layout value in metadata at \(path): fields=-1 (expected 0...1000000)",
+        ])
     }
 
-    @Test(arguments: ["legacy", "v2"])
-    func restoresVtableSlotsFromKklibSearchPath(format: String) throws {
+    @Test func malformedLayoutBodyIsValidatedOnlyOnDemand() throws {
+        let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: library) }
+        let target = defaultTargetTriple()
+        try """
+        {
+          "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "DemandLayout", "metadata": "metadata.bin",
+          "kotlinLanguageVersion": "2.4.20", "target": "\(target.arch)-\(target.vendor)-\(target.os)"
+        }
+        """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C"),
+            MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.Unused"),
+            MetadataRecord(kind: .function, mangledName: "_", fqName: "fixture.Forged"),
+        ]
+        let bodies = [
+            Data("class _ fq=fixture.C schema=v1 fields=3 layoutWords=not-a-number".utf8),
+            Data("class _ fq=fixture.Unused schema=v1 fields=also-invalid".utf8),
+            // A non-nominal shell cannot bypass validation by supplying a nominal body.
+            Data("class _ fq=fixture.Forged schema=v1 fields=invalid".utf8),
+        ]
+        try MetadataEncoder().serializeCompactIndexedFixture(records, recordBodies: bodies)
+            .write(to: library.appendingPathComponent("metadata.bin"))
+        let ctx = makeCompilationContext(inputs: [], searchPaths: [library.path], includeStdlib: false)
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let diagnostics = DiagnosticEngine()
+        let work = DataFlowSemaPhase().loadImportedLibrarySymbols(
+            options: ctx.options, symbols: symbols, types: types,
+            diagnostics: diagnostics, interner: ctx.interner,
+            importedInlineFunctions: ImportedInlineFunctionStore()
+        )
+        let symbol = try #require(symbols.lookup(fqName: ["fixture", "C"].map(ctx.interner.intern)))
+        let binding = try #require(work.importedBindings.first { $0.symbol == symbol })
+        #expect(!binding.isMaterialized)
+        #expect(diagnostics.diagnostics.isEmpty)
+        symbols.ensureLazyImportedMetadataLoaded(for: symbol)
+        #expect(binding.isMaterialized)
+        // A malformed body may leave a registration shell, but no layout
+        // fields from that body may be installed.
+        #expect(binding.record.declaredFieldCount == nil)
+        #expect(binding.record.declaredInstanceSizeWords == nil)
+        #expect(diagnostics.diagnostics.count == 1)
+        let warning = try #require(diagnostics.diagnostics.first)
+        #expect(warning.code == "KSWIFTK-LIB-0003")
+        #expect(warning.severity == .warning)
+        #expect(warning.message.hasSuffix("layoutWords=not-a-number (expected 0...1000000)"))
+        symbols.ensureLazyImportedMetadataLoaded(for: symbol)
+        #expect(diagnostics.diagnostics.count == 1)
+        let forged = try #require(symbols.lookup(fqName: ["fixture", "Forged"].map(ctx.interner.intern)))
+        let forgedBinding = try #require(work.importedBindings.first { $0.symbol == forged })
+        #expect(!forgedBinding.isMaterialized)
+        #expect(diagnostics.diagnostics.count == 1)
+        _ = symbols.functionSignature(for: forged)
+        #expect(forgedBinding.isMaterialized)
+        #expect(forgedBinding.record.kind == .function)
+        #expect(forgedBinding.record.declaredFieldCount == nil)
+        #expect(diagnostics.diagnostics.count == 2)
+        let mismatch = try #require(diagnostics.diagnostics.last)
+        #expect(mismatch.code == "KSWIFTK-LIB-0024")
+        #expect(mismatch.severity == .error)
+        #expect(mismatch.message.contains("does not match index kind"))
+        #expect(mismatch.message.contains("fixture.Forged"))
+        #expect(work.importedBindings.allSatisfy {
+            $0.record.fqName != ["fixture", "Unused"].map(ctx.interner.intern) || !$0.isMaterialized
+        })
+    }
+
+    @Test
+    func restoresVtableSlotsFromKklibSearchPath() throws {
         let libDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
@@ -259,6 +378,7 @@ struct LibraryMetadataLayoutValidationTests {
         try """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LayoutFixture",
           "metadata": "metadata.bin",
           "kotlinLanguageVersion": "2.4.20",
@@ -266,9 +386,7 @@ struct LibraryMetadataLayoutValidationTests {
         }
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
-        let slots = format == "legacy"
-            ? "fixture.C.first#0#0@0,fixture.C.second#0#0@1"
-            : "v2:fixture.C.first#0#0@0|fixture.C.second#0#0@1"
+        let slots = "v2:fixture.C.first#0#0@0|fixture.C.second#0#0@1"
         let records = [
             MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C",
                            declaredVtableSize: 2, vtableSlots: slots),
@@ -294,26 +412,53 @@ struct LibraryMetadataLayoutValidationTests {
         }
     }
 
+    @Test(arguments: [
+        "fixture.C.first#0#0@0,fixture.C.second#0#0@1",
+        "v2:property:fixture.C.value#0#0#I@0",
+    ], [false, true])
+    func obsoleteVtableSlotEncodingRequiresRebuild(slots: String, predecoded: Bool) throws {
+        let path = "fixture.kklib/metadata.bin"
+        let file = try layoutFixture(
+            [MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.C")],
+            bodies: [Data("class _ fq=fixture.C schema=v1 vtable=2 vtableSlots=\(slots)".utf8)]
+        )
+        let entry = try #require(file.entries.first)
+        if predecoded { try #require(file.record(for: entry) != nil) }
+        let diagnostics = DiagnosticEngine()
+        #expect(DataFlowSemaPhase().decodeImportedLibraryRecord(
+            entry, in: file, path: path, diagnostics: diagnostics, interner: StringInterner()
+        ) == nil)
+        #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LIB-0024"])
+        let diagnostic = try #require(diagnostics.diagnostics.first)
+        #expect(diagnostic.severity == .error)
+        #expect(diagnostic.message.contains("rebuild"))
+    }
+
     @Test func acceptsMaximumLayoutValuesForEmptyAndPopulatedLayouts() throws {
         let metadata = """
         class _ fq=fixture.Empty schema=v1 fields=1000000 layoutWords=1000000 vtable=1000000 itable=1000000
-        class _ fq=fixture.Populated schema=v1 fields=1 fieldOffsets=fixture.Populated.field@1000000 vtableSlots=fixture.Populated.call#0#0@1000000 itableSlots=fixture.IFace@1000000
+        class _ fq=fixture.Populated schema=v1 fields=1 fieldOffsets=fixture.Populated.field@1000000 vtableSlots=v2:fixture.Populated.call#0#0@1000000 itableSlots=fixture.IFace@1000000
         """
         let interner = StringInterner()
-        try withTemporaryFile(contents: metadata) { path in
+        let path = "fixture.kklib/metadata.bin"
+        do {
+            let file = try layoutFixture([
+                MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.Empty"),
+                MetadataRecord(kind: .class, mangledName: "_", fqName: "fixture.Populated"),
+            ], bodies: metadata.split(separator: "\n").map { Data($0.utf8) })
             let diagnostics = DiagnosticEngine()
-            let records = DataFlowSemaPhase().parseLibraryMetadata(
-                path: path,
-                diagnostics: diagnostics,
-                interner: interner
-            )
+            let records = file.entries.compactMap { entry in
+                DataFlowSemaPhase().decodeImportedLibraryRecord(
+                    entry, in: file, path: path, diagnostics: diagnostics, interner: interner
+                )
+            }
 
-            #expect(records?.count == 2)
+            #expect(records.count == 2)
             #expect(diagnostics.diagnostics.isEmpty)
-            #expect(records?.first?.fieldOffsets.isEmpty == true)
-            #expect(records?.last?.fieldOffsets.first?.offset == 1_000_000)
-            #expect(records?.last?.vtableSlots.first?.slot == 1_000_000)
-            #expect(records?.last?.itableSlots.first?.slot == 1_000_000)
+            #expect(records.first?.fieldOffsets.isEmpty == true)
+            #expect(records.last?.fieldOffsets.first?.offset == 1_000_000)
+            #expect(records.last?.vtableSlots.first?.slot == 1_000_000)
+            #expect(records.last?.itableSlots.first?.slot == 1_000_000)
 
             let fixtureName = interner.intern("fixture")
             let emptyName = interner.intern("Empty")
@@ -364,7 +509,7 @@ struct LibraryMetadataLayoutValidationTests {
                 visibility: .public
             )
 
-            let emptyRecord = try #require(records?.first)
+            let emptyRecord = try #require(records.first)
             symbols.setNominalLayoutHint(
                 NominalLayoutHint(
                     declaredFieldCount: emptyRecord.declaredFieldCount,
@@ -374,7 +519,7 @@ struct LibraryMetadataLayoutValidationTests {
                 ),
                 for: emptyClass
             )
-            let populatedRecord = try #require(records?.last)
+            let populatedRecord = try #require(records.last)
             DataFlowSemaPhase().applyImportedNominalLayout(
                 record: populatedRecord,
                 symbol: populatedClass,

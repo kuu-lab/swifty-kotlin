@@ -1,5 +1,53 @@
 extension CallLowerer {
 
+    func retainedFloatingModTypes(
+        receiverExpr: ExprID,
+        argumentExpr: ExprID,
+        sema: SemaModule
+    ) -> (receiver: TypeID, argument: TypeID, result: TypeID)? {
+        let floatType = sema.types.make(.primitive(.float, .nonNull))
+        let doubleType = sema.types.make(.primitive(.double, .nonNull))
+        let receiver = sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType)
+        let argument = sema.types.makeNonNullable(sema.bindings.exprTypes[argumentExpr] ?? sema.types.anyType)
+        guard receiver == floatType || receiver == doubleType,
+              argument == floatType || argument == doubleType else { return nil }
+        let result = receiver == doubleType || argument == doubleType ? doubleType : floatType
+        return (receiver, argument, result)
+    }
+
+    func emitRetainedFloatingMod(
+        receiver: KIRExprID,
+        argument: KIRExprID,
+        result: KIRExprID,
+        types: (receiver: TypeID, argument: TypeID, result: TypeID),
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        let floatType = sema.types.floatType
+        let doubleType = sema.types.doubleType
+        func widened(_ value: KIRExprID, from type: TypeID, emit: inout [KIRInstruction]) -> KIRExprID {
+            guard types.result == doubleType, type == floatType else { return value }
+            let converted = arena.appendTemporary(type: doubleType)
+            emitNonThrowingCall(
+                callee: interner.intern("__kk_float_to_double_bits"),
+                arg: value,
+                result: converted,
+                into: &emit
+            )
+            return converted
+        }
+        let lhs = widened(receiver, from: types.receiver, emit: &instructions)
+        let rhs = widened(argument, from: types.argument, emit: &instructions)
+        instructions.append(.call(
+            callee: interner.intern(types.result == doubleType ? "kk_op_dfloor_mod" : "kk_op_ffloor_mod"),
+            arguments: [lhs, rhs],
+            result: result,
+            canThrow: false
+        ))
+    }
+
     func lowerLegacyPrimitiveMemberOperatorCall(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -24,43 +72,14 @@ extension CallLowerer {
         )
 
         if !selectsUserNumericExtension, args.count == 1,
-           calleeNameStr == "mod"
+           calleeNameStr == "mod",
+           let types = retainedFloatingModTypes(receiverExpr: receiverExpr, argumentExpr: args[0].expr, sema: sema)
         {
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            let rhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            let nonNullRhsType = sema.types.makeNonNullable(rhsType)
-            let isFloatingReceiver = nonNullReceiverType == floatType || nonNullReceiverType == doubleType
-            let isFloatingRhs = nonNullRhsType == floatType || nonNullRhsType == doubleType
-            if isFloatingReceiver, isFloatingRhs {
-                let resultType = nonNullReceiverType == doubleType || nonNullRhsType == doubleType ? doubleType : floatType
-                var lhs = loweredReceiverID
-                var rhs = loweredArgIDs[0]
-                if resultType == doubleType {
-                    func widened(_ value: KIRExprID, from type: TypeID, emit: inout [KIRInstruction]) -> KIRExprID {
-                        guard type == floatType else { return value }
-                        let converted = arena.appendExpr(.temporary(Int32(arena.expressions.count)), type: doubleType)
-                        emitNonThrowingCall(
-                            callee: interner.intern("__kk_float_to_double_bits"),
-                            arg: value,
-                            result: converted,
-                            into: &emit
-                        )
-                        return converted
-                    }
-                    lhs = widened(lhs, from: nonNullReceiverType, emit: &instructions)
-                    rhs = widened(rhs, from: nonNullRhsType, emit: &instructions)
-                }
-                instructions.append(.call(
-                    callee: interner.intern(resultType == doubleType ? "kk_op_dfloor_mod" : "kk_op_ffloor_mod"),
-                    arguments: [lhs, rhs],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
+            emitRetainedFloatingMod(
+                receiver: loweredReceiverID, argument: loweredArgIDs[0], result: result,
+                types: types, sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
+            return result
         }
 
         let isSourceArithmeticExtension = isLegacyArithmeticMemberName(calleeNameStr)
@@ -69,19 +88,12 @@ extension CallLowerer {
                     && sema.symbols.functionSignature(for: $0)?.receiverType != nil
             } == true
         if !isSourceArithmeticExtension,
-           calleeNameStr == "plus", args.count == 1,
-           sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType) == sema.types.charType,
-           sema.bindings.exprTypes[args[0].expr] == sema.types.stringType
+           isLegacyCharStringPlusCall(calleeNameStr, receiverExpr: receiverExpr, args: args, sema: sema)
         {
-            let receiverString = emitAnyToStringWithNullGuard(
-                valueID: loweredReceiverID, valueType: sema.types.charType,
+            emitLegacyCharStringPlus(
+                receiver: loweredReceiverID, argument: loweredArgIDs[0], result: result,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
-            instructions.append(.call(
-                callee: interner.intern("__kk_string_concat_flat"),
-                arguments: [receiverString, loweredArgIDs[0]], result: result,
-                canThrow: false
-            ))
             return result
         }
 
@@ -100,7 +112,7 @@ extension CallLowerer {
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            let primitiveCallee = integralMemberOperatorCallee(
+            let primitiveCallee = retainedIntegralFlooringCallee(
                 calleeNameStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
                 types: sema.types, interner: interner
             )
@@ -110,6 +122,37 @@ extension CallLowerer {
             }
         }
         return nil
+    }
+
+    func isLegacyCharStringPlusCall(
+        _ calleeName: String,
+        receiverExpr: ExprID,
+        args: [CallArgument],
+        sema: SemaModule
+    ) -> Bool {
+        calleeName == "plus" && args.count == 1
+            && sema.types.makeNonNullable(sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType) == sema.types.charType
+            && sema.bindings.exprTypes[args[0].expr] == sema.types.stringType
+    }
+
+    func emitLegacyCharStringPlus(
+        receiver: KIRExprID,
+        argument: KIRExprID,
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        let receiverString = emitAnyToStringWithNullGuard(
+            valueID: receiver, valueType: sema.types.charType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        instructions.append(.call(
+            callee: interner.intern("__kk_string_concat_flat"),
+            arguments: [receiverString, argument], result: result,
+            canThrow: false
+        ))
     }
 
     func lowerPrimitiveMemberConversionCall(

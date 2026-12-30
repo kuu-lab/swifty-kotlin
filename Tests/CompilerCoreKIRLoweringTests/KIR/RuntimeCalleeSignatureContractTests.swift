@@ -7,6 +7,58 @@ import Testing
 struct RuntimeFactorySignatureTests {
 
     @Test
+    func finalRuntimeFactoryNominalRequiresEveryOwnConstructorToBeAFactory() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let lowerer = fixture.driver.callLowerer
+        let symbols = fixture.symbols
+        func owner(_ name: String, flags: SymbolFlags = []) -> SymbolID {
+            defineSemanticSymbol(in: fixture, kind: .class, fqName: ["probe", name], flags: flags)
+        }
+        @discardableResult
+        func constructor(_ owner: SymbolID, link: String?, parameters: [TypeID] = []) -> SymbolID {
+            let ownerInfo = symbols.symbol(owner)!
+            let ctor = symbols.define(kind: .constructor, name: fixture.interner.intern("<init>"),
+                fqName: ownerInfo.fqName + [fixture.interner.intern("<init>")], declSite: nil, visibility: .public, flags: [])
+            symbols.setParentSymbol(owner, for: ctor)
+            symbols.setFunctionSignature(FunctionSignature(
+                receiverType: nil, parameterTypes: parameters,
+                returnType: fixture.types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+            ), for: ctor)
+            if let link { symbols.setExternalLinkName(link, for: ctor) }
+            return ctor
+        }
+        func classified(_ id: SymbolID) -> Bool {
+            CallLowerer.isFinalRuntimeFactoryHandleNominal(id, sema: fixture.sema, interner: fixture.interner)
+        }
+
+        let unrelated = owner("UnrelatedFactory", flags: [.opaqueRuntimeHandle])
+        // A deliberately marked arbitrary-name RuntimeABI factory proves that
+        // this is not an arena name exception.
+        constructor(unrelated, link: "kk_arena_new")
+        #expect(classified(unrelated))
+        constructor(unrelated, link: nil, parameters: [fixture.types.intType])
+        #expect(!classified(unrelated))
+
+        // Unmarked final factories may register nominal dispatch (ArrayDeque).
+        let nominalFactory = owner("NominalFactory")
+        let nominalCtor = constructor(nominalFactory, link: "__kk_arraydeque_new")
+        #expect(lowerer.isRuntimeFactoryConstructor(nominalCtor, sema: fixture.sema))
+        #expect(!classified(nominalFactory))
+
+        let open = owner("OpenFactory", flags: [.opaqueRuntimeHandle, .openType])
+        constructor(open, link: "kk_arena_new")
+        #expect(!classified(open))
+        let ordinary = owner("Ordinary")
+        constructor(ordinary, link: nil)
+        #expect(!classified(ordinary))
+        let unknown = owner("Unknown", flags: [.opaqueRuntimeHandle])
+        #expect(!classified(unknown))
+        let invalidABI = owner("InvalidABI", flags: [.opaqueRuntimeHandle])
+        constructor(invalidABI, link: "kk_arena_new", parameters: [fixture.types.intType])
+        #expect(!classified(invalidABI))
+    }
+
+    @Test
     func lowererPreservesConstructorAndObjectReceiverPolicies() {
         let fixture = makeKIRDirectLoweringFixture()
         let lowerer = fixture.driver.callLowerer

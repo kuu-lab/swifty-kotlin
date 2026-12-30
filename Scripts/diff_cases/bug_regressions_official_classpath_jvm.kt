@@ -4,6 +4,8 @@
 
 import kotlin.text.Charsets
 import java.math.BigDecimal
+import java.io.SequenceInputStream
+import java.io.StringBufferInputStream
 import kotlin.text.toBigDecimal as parseDecimal
 
 fun String.toBigDecimal(): BigDecimal = BigDecimal("7")
@@ -34,6 +36,19 @@ private fun <T> observeTypeCastException(value: T) {
     val text = value.toString()
     rowsTypeCastException.add(text)
     println(text)
+}
+
+private fun caseClassLoaderFromJDK() {
+    val loader = java.lang.ClassLoader.getSystemClassLoader()
+    val url: java.net.URL? = loader.getResource("java/lang/Object.class")
+    println(url != null)
+    println(url?.getProtocol())
+    val stream = loader.getResourceAsStream("java/lang/Object.class")
+    println(stream != null)
+    if (stream != null) {
+        println(stream.read())
+        stream.close()
+    }
 }
 
 private fun caseTypeCastException() {
@@ -165,7 +180,32 @@ private fun caseAutoCloseableUse() {
     }
 }
 
+@Suppress("DEPRECATION")
+private fun caseSequenceInputStreamFromJDK() {
+    val chained = SequenceInputStream(StringBufferInputStream("a"), StringBufferInputStream("b"))
+    println(chained.read())
+    println(chained.read())
+    println(chained.read())
+    chained.close()
+}
+
+private class QualifiedConsoleReceiver {
+    fun println(value: String) { print("member:"); print(value); print("\n") }
+}
+private class QualifiedConsoleNamespace { val io = QualifiedConsoleReceiver() }
+private fun caseQualifiedPackageCalls() {
+    kotlin.io.println("qualified")
+    kotlin.io.print("abs:")
+    println(kotlin.math.abs(-3))
+    val kotlin = QualifiedConsoleNamespace()
+    kotlin.io.println("shadow")
+}
+
 fun main() {
+    println("[qualified_package_calls]")
+    caseQualifiedPackageCalls()
+    println("[sequence_input_stream_from_jdk]")
+    caseSequenceInputStreamFromJDK()
     println("[jvm_auto_closeable_use]")
     caseAutoCloseableUse()
     println("[java_closeable_inherits_auto_closeable]")
@@ -185,4 +225,6 @@ fun main() {
     caseIncDecCallableReferencesUseRuntimeFacades()
     println("[char_inc_dec_operators_use_bundled_stdlib]")
     caseCharIncDecOperatorsUseBundledStdlib()
+    println("[class_loader_from_jdk]")
+    caseClassLoaderFromJDK()
 }

@@ -170,6 +170,30 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func testCheckedErasedStructuralEqualityPreservesOriginalOverrideFailure() {
+        let exception = kk_illegal_state_exception_new()
+        let receiver = kk_object_new(1, 0x51_29)
+        let other = kk_object_new(0, 0x51_29)
+        _ = kk_array_set(receiver, 0, exception, nil)
+        _ = kk_object_register_equals_override(
+            receiver, unsafeBitCast(runtimeObjectsThrowingEqualityOverride, to: Int.self)
+        )
+        var thrown = 123
+        #expect(__kk_structural_eq_throwing(receiver, other, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(receiver, receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(receiver, runtimeNullSentinelInt, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(__kk_structural_eq_throwing(runtimeNullSentinelInt, receiver, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_structural_eq_throwing(runtimeNullSentinelInt, runtimeNullSentinelInt, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(__kk_structural_eq_throwing(7, 7, &thrown) == kk_structural_eq(7, 7))
+        #expect(thrown == 0)
+    }
+
+    @Test
     func testContentDeepEqualsPropagatesNestedElementOverride() {
         let exception = kk_illegal_state_exception_new()
         let receiver = kk_object_new(1, 0x51_27)
@@ -667,6 +691,25 @@ struct RuntimeAnyEqualityTests {
         let collisionSecond = runtimeMapEntryNew(key: registerRuntimeObject(RuntimeStringBox("BB")), value: 8)
         #expect(kk_any_hashCode(collisionFirst, 0) == kk_any_hashCode(collisionSecond, 0))
         #expect(RuntimeElementKey(value: collisionFirst).hashValue != RuntimeElementKey(value: collisionSecond).hashValue)
+    }
+
+    @Test
+    func checkedErasedStringPreservesRuntimeThrowableRenderingAndOverridePrecedence() {
+        let raw = runtimeAllocateThrowable(message: "checked throwable")
+        let direct = extractString(from: kk_any_member_to_string(raw))
+        var thrown = 123
+        #expect(extractString(from: __kk_any_to_string_throwing(raw, 1, &thrown)) == direct)
+        #expect(thrown == 0)
+        #expect(direct?.contains("checked throwable") == true)
+
+        let override: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, thrown in
+            thrown?.pointee = 0
+            return runtimeMakeStringRaw("registered override")
+        }
+        _ = kk_object_register_any_to_string(raw, unsafeBitCast(override, to: Int.self))
+        #expect(extractString(from: __kk_any_to_string_throwing(raw, 1, &thrown)) == "registered override")
+        #expect(thrown == 0)
+        #expect(extractString(from: kk_any_member_to_string(raw)) == direct)
     }
 
     @Test

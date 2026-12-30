@@ -63,7 +63,25 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> TypeID? {
         let sema = ctx.sema
-        let expectation = callableReferenceExpectedType(
+        // The generated trailing callable reference is not the source of
+        // an annotated anonymous function's input types. Contextualizing it
+        // from a sibling literal first can erase a rigid caller type parameter.
+        let annotatedAnonymousExpectation: TypeID? =
+            annotatedAnonymousFunctionParameterTypeRefs(args[index].expr, ctx: ctx) == nil ? nil :
+            lambdaLiteralExpectedType(
+                at: index,
+                args: args,
+                callRange: callRange,
+                candidates: expectedCandidates,
+                explicitTypeArgs: explicitTypeArgs,
+                receiverType: receiverType,
+                contextualCallResultType: callResultType,
+                inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                resolver: resolver,
+                sema: sema,
+                ctx: ctx
+            ).type
+        let expectation = annotatedAnonymousExpectation ?? callableReferenceExpectedType(
             at: index,
             argumentLabel: argumentLabel,
             args: args,
@@ -913,6 +931,7 @@ extension CallTypeChecker {
         blockedLambdaRefinement: Bool,
         hasUnresolvableImplicitLambdaParameter: Bool,
         respectCallableScopeTiers: Bool = false,
+        primitiveDispatchReceiverAnchor: SymbolID? = nil,
         ctx: TypeInferenceContext
     ) -> ResolvedCall {
         let resolved = resolveCallRespectingLambdaReturnTypeImpl(
@@ -934,6 +953,7 @@ extension CallTypeChecker {
             blockedLambdaRefinement: blockedLambdaRefinement,
             hasUnresolvableImplicitLambdaParameter: hasUnresolvableImplicitLambdaParameter,
             respectCallableScopeTiers: respectCallableScopeTiers,
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
             ctx: ctx
         )
         discardRescuedNestedCallArgumentDiagnostics(resolved: resolved, args: args, ctx: ctx)
@@ -959,6 +979,7 @@ extension CallTypeChecker {
         additionalDispatchReceiverTypes: [TypeID] = [],
         additionalBoundObjectDispatchReceiverCandidates: Set<SymbolID> = [],
         preparedArgs: [CallArg]? = nil,
+        primitiveDispatchReceiverAnchor: SymbolID? = nil,
         ctx: TypeInferenceContext
     ) -> CallExpr {
         let resolvedArgs = preparedArgs ?? zip(args, argTypes).map { argument, type in
@@ -986,7 +1007,8 @@ extension CallTypeChecker {
             ),
             typeAliasConstructor: typeAliasConstructor,
             elvisLhsExpectedTypeHint: ctx.isElvisBranchExpectedTypeHint,
-            elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint
+            elvisRhsCallResultTypeHint: ctx.elvisRhsCallResultTypeHint,
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor
         )
     }
 
@@ -1009,6 +1031,7 @@ extension CallTypeChecker {
         blockedLambdaRefinement: Bool,
         hasUnresolvableImplicitLambdaParameter: Bool,
         respectCallableScopeTiers: Bool = false,
+        primitiveDispatchReceiverAnchor: SymbolID? = nil,
         ctx: TypeInferenceContext
     ) -> ResolvedCall {
         let resolvedArgs = zip(args, argTypes).map { argument, type in
@@ -1027,7 +1050,9 @@ extension CallTypeChecker {
                 bindsObjectDispatchReceiver: bindsObjectDispatchReceiver,
                 additionalDispatchReceiverTypes: additionalDispatchReceiverTypes,
                 additionalBoundObjectDispatchReceiverCandidates: additionalBoundObjectDispatchReceiverCandidates,
-                preparedArgs: resolvedArgs, ctx: ctx
+                preparedArgs: resolvedArgs,
+                primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
+                ctx: ctx
             )
         }
 
@@ -1317,6 +1342,18 @@ extension CallTypeChecker {
                   let parameterMapping = parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx)
             else {
                 return false
+            }
+            if forImplicitMemberApplicability,
+               let effectiveReceiverType,
+               inferredNonLambdaArgTypes.count == args.count {
+                let actualTypes = args.indices.compactMap { inferredNonLambdaArgTypes[$0] }
+                if implicitProjectedMemberWriteDiagnostic(
+                    candidate: candidate, receiverType: effectiveReceiverType,
+                    args: args, argumentTypes: actualTypes, parameterMapping: parameterMapping,
+                    range: callRange, ctx: ctx
+                ) != nil {
+                    return false
+                }
             }
             for (otherIndex, inferredType) in inferredNonLambdaArgTypes {
                 guard args.indices.contains(otherIndex),

@@ -312,13 +312,23 @@ struct InferredOverrideReturnTypeTests {
             override fun value() = "child"
             override fun action() = Unit
         }
-        """, includeStdlib: true)
+        """, bundledStdlibFiles: ["kotlin/Unit.kt"])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
         }
         #expect(diagnostics.isEmpty, "Got: \(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let unit = try #require(ctx.symbol("kotlin.Unit"))
+        let symbol = try #require(sema.symbols.symbol(unit))
+        let file = try #require(sema.symbols.sourceFileID(for: unit))
+        #expect(symbol.kind == .object)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/Unit.kt")
+        #expect(ctx.sourceManager.fileCount == 2)
+        #expect(ctx.stdlibSemaSnapshot == nil)
     }
 
     @Test

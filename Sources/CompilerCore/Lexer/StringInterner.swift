@@ -35,6 +35,8 @@ public final class StringInterner: @unchecked Sendable {
     private var compilerNames: KnownCompilerNames?
     private let builtinTypeNamesLock = NSLock()
     private var builtinTypeNames: BuiltinTypeNames?
+    private let boxingCalleesLock = NSLock()
+    private var boxingCallees: BoxingCalleeTable?
 
     public init() {}
 
@@ -54,6 +56,9 @@ public final class StringInterner: @unchecked Sendable {
         builtinTypeNamesLock.lock()
         let existingBuiltinTypeNames = builtinTypeNames
         builtinTypeNamesLock.unlock()
+        boxingCalleesLock.lock()
+        let existingBoxingCallees = boxingCallees
+        boxingCalleesLock.unlock()
         lock.lock()
         defer { lock.unlock() }
         let worker = StringInterner()
@@ -62,6 +67,7 @@ public final class StringInterner: @unchecked Sendable {
         worker.values = values
         worker.compilerNames = existingCompilerNames
         worker.builtinTypeNames = existingBuiltinTypeNames
+        worker.boxingCallees = existingBoxingCallees
         return worker
     }
 
@@ -89,6 +95,18 @@ public final class StringInterner: @unchecked Sendable {
         let names = create()
         builtinTypeNames = names
         return names
+    }
+
+    /// The immutable boxing table contains only IDs from this interner.
+    /// Its first use retains the original interning order; worker snapshots
+    /// may share a previously created table because they copy the same IDs.
+    func cachedBoxingCallees(create: () -> BoxingCalleeTable) -> BoxingCalleeTable {
+        boxingCalleesLock.lock()
+        defer { boxingCalleesLock.unlock() }
+        if let boxingCallees { return boxingCallees }
+        let table = create()
+        boxingCallees = table
+        return table
     }
 
     public func intern(_ string: String) -> InternedString {
