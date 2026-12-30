@@ -392,6 +392,51 @@ private fun caseNullableGenericExtensionScope() {
     println(scope.safe(42))
 }
 
+private class NullableAnySourceValue {
+    var stringCalls = 0
+    var hashCalls = 0
+    var equalsCalls = 0
+
+    override fun toString(): String { stringCalls++; return "value" }
+    override fun hashCode(): Int { hashCalls++; return 456 }
+    override fun equals(other: Any?): Boolean { equalsCalls++; return true }
+}
+
+private fun <T> nullableAnySourceString(value: T): String = value.toString()
+private fun <T> nullableAnySourceHash(value: T): Int = value.hashCode()
+
+private fun caseNullableAnySourceDeclarations() {
+    val absent: Any? = null
+    println(absent.toString())
+    println(absent.hashCode())
+    println(null.toString())
+    val i: Int? = -2147483648
+    val l: Long? = 4294967297L
+    val d: Double? = -0.0
+    val u: UInt? = 4294967295u
+    println(nullableAnySourceString(i))
+    println(nullableAnySourceHash(i))
+    println(nullableAnySourceString(l))
+    println(nullableAnySourceHash(l))
+    println(nullableAnySourceString(d))
+    println(nullableAnySourceHash(d))
+    println(nullableAnySourceString(u))
+    println(nullableAnySourceHash(u))
+    val value = NullableAnySourceValue()
+    val erased: Any? = value
+    println(nullableAnySourceString(erased))
+    println(nullableAnySourceHash(erased))
+    println(value.stringCalls)
+    println(value.hashCalls)
+    println(value.equalsCalls)
+    val stringify: (Any?) -> String = Any?::toString
+    val hash: (Any?) -> Int = Any?::hashCode
+    println(stringify(null))
+    println(hash(null))
+    println(stringify(42))
+    println(hash(42))
+}
+
 fun <T> genericHash(value: T): Int = value.hashCode()
 
 private fun caseUnitHashCodeIdentity() {
@@ -1193,6 +1238,8 @@ fun main() {
     caseUnitHashCodeIdentity()
     println("[nullable_generic_extension_scope]")
     caseNullableGenericExtensionScope()
+    println("[nullable_any_source_declarations]")
+    caseNullableAnySourceDeclarations()
     caseBoxedBooleanAndCharIdentity()
     caseBoxedEnumSingletonIdentity()
     caseBoxedEnumCollectionsAndWhen()

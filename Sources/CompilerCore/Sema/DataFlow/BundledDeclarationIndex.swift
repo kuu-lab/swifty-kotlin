@@ -426,7 +426,7 @@ package struct BundledDeclarationIndex: Sendable {
             {
                 continue
             }
-            if Self.isCompilerDefinedPrimitiveMemberWithBundledExtension(
+            if Self.isCompilerDefinedNominalMemberWithBundledExtension(
                 symbol,
                 key: key,
                 symbols: symbols,
@@ -457,10 +457,10 @@ package struct BundledDeclarationIndex: Sendable {
         }
     }
 
-    /// A primitive's actual compiler-defined member and a bundled package
-    /// extension are distinct declarations. The member index intentionally
-    /// folds both to the receiver owner, so check their real owners here.
-    private static func isCompilerDefinedPrimitiveMemberWithBundledExtension(
+    /// Actual compiler-defined members and bundled package extensions are
+    /// distinct declarations. The coarse member index folds both to the
+    /// receiver owner, so check their real owners and signatures here.
+    private static func isCompilerDefinedNominalMemberWithBundledExtension(
         _ symbol: SemanticSymbol,
         key: BundledMemberKey,
         symbols: SymbolTable,
@@ -468,26 +468,32 @@ package struct BundledDeclarationIndex: Sendable {
         interner: StringInterner,
         sourceManager: SourceManager?
     ) -> Bool {
-        guard symbol.kind == .function, symbol.flags.contains(.compilerDefinedMember),
+        guard symbol.kind == .function,
               let ownerID = symbols.parentSymbol(for: symbol.id),
               let owner = symbols.symbol(ownerID), owner.kind == .class,
               let member = symbols.functionSignature(for: symbol.id),
               let receiver = member.receiverType,
               types.nullability(of: receiver) == .nonNull,
-              owner.fqName == receiverOwnerFQName(for: receiver, symbols: symbols, types: types, interner: interner),
               key.ownerFQName == owner.fqName,
+              symbol.fqName == owner.fqName + [symbol.name],
               member.typeParameterSymbols.isEmpty,
               !member.isSuspend,
               member.contextReceiverTypes.isEmpty,
               member.contextParameterTypes.isEmpty
         else { return false }
 
-        switch types.kind(of: receiver) {
+        let isPrimitiveMember: Bool = switch types.kind(of: receiver) {
         case .primitive, .stringStruct:
-            break
+            symbol.flags.contains(.compilerDefinedMember)
+                && owner.fqName == receiverOwnerFQName(
+                    for: receiver, symbols: symbols, types: types, interner: interner
+                )
         default:
-            return false
+            false
         }
+        let isAnyMember = ownerID == types.anyClassSymbol
+            && types.isSubtype(types.anyType, receiver)
+        guard isPrimitiveMember || isAnyMember else { return false }
 
         func isBundledFunction(_ id: SymbolID) -> Bool {
             guard id != symbol.id, let candidate = symbols.symbol(id), candidate.kind == .function,
@@ -497,13 +503,16 @@ package struct BundledDeclarationIndex: Sendable {
                 || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false)
         }
 
-        // Never hide a true collision under the primitive's own member FQN.
+        // Never hide a true collision under the nominal member's own FQN.
         guard !symbols.lookupAll(fqName: symbol.fqName).contains(where: isBundledFunction) else { return false }
         let extensionFQName = Array(owner.fqName.dropLast()) + [key.name]
+        // Any's genuine non-null member must coexist with a nullable
+        // package extension. The latter cannot replace the former.
+        let extensionReceiver = isAnyMember ? types.nullableAnyType : receiver
         if symbols.lookupAll(fqName: extensionFQName).contains(where: { candidateID in
             guard isBundledFunction(candidateID),
                   let candidate = symbols.functionSignature(for: candidateID),
-                  candidate.receiverType == receiver,
+                  candidate.receiverType == extensionReceiver,
                   candidate.typeParameterSymbols.isEmpty,
                   !candidate.isSuspend,
                   candidate.contextReceiverTypes.isEmpty,
@@ -516,6 +525,8 @@ package struct BundledDeclarationIndex: Sendable {
         }) {
             return true
         }
+
+        guard isPrimitiveMember else { return false }
 
         // A declared package extension with different parameter types also
         // occupies this coarse arity key without replacing the nominal
