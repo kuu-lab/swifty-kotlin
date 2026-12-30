@@ -98,6 +98,10 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// builtin nominal during source, bare and imported stdlib bootstrap;
     /// no additional kklib schema field is required.
     static let opaqueRuntimeHandle = SymbolFlags(rawValue: UInt64(1) << 39)
+    /// Trusted source-only declaration of a storage-free linked external
+    /// getter on a final class. Imported layouts retain their own recorded
+    /// field contract; this classification is not reconstructed from links.
+    static let sourceStorageFreeExternalGetter = SymbolFlags(rawValue: UInt64(1) << 41)
 }
 
 extension SymbolFlags {
