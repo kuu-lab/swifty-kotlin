@@ -786,27 +786,39 @@ extension DataFlowSemaPhase {
             }
         }
 
-        let kotlinTextPkgFQName = ensurePackage(
-            path: ["kotlin", "text"],
-            symbols: symbols,
-            interner: interner
-        )
-        let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
-        let (_, outputStreamCharsetType) = declareClass(
-            named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
-        )
+        // The legacy Charset shell is only needed to type the legacy
+        // bufferedWriter extension. Do not create it when the existing
+        // source/artifact ownership gate already suppresses that extension.
+        let skipLegacyBufferedWriter = BundledSyntheticStubRegistration.types.map {
+            BundledSyntheticStubRegistration.shouldSkipRegistration(
+                declaredOwnerFQName: kotlinIOPkg, receiverType: outputStreamType,
+                name: interner.intern("bufferedWriter"), arity: 1,
+                symbols: symbols, types: $0, interner: interner
+            )
+        } ?? false
+        if !skipLegacyBufferedWriter {
+            let kotlinTextPkgFQName = ensurePackage(
+                path: ["kotlin", "text"],
+                symbols: symbols,
+                interner: interner
+            )
+            let kotlinTextPkgSymbol = symbols.lookup(fqName: kotlinTextPkgFQName)
+            let (_, outputStreamCharsetType) = declareClass(
+                named: "Charset", in: kotlinTextPkgFQName, parent: kotlinTextPkgSymbol
+            )
 
-        registerKotlinIOExtensionFunction(
-            named: "bufferedWriter",
-            packageFQName: kotlinIOPkg,
-            receiverType: outputStreamType,
-            parameters: [("charset", outputStreamCharsetType)],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_output_stream_bufferedWriter",
-            valueParameterHasDefaultValues: [true],
-            symbols: symbols,
-            interner: interner
-        )
+            registerKotlinIOExtensionFunction(
+                named: "bufferedWriter",
+                packageFQName: kotlinIOPkg,
+                receiverType: outputStreamType,
+                parameters: [("charset", outputStreamCharsetType)],
+                returnType: bufferedWriterType,
+                externalLinkName: "__kk_output_stream_bufferedWriter",
+                valueParameterHasDefaultValues: [true],
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         registerKotlinIOExtensionFunction(
             named: "readText",
