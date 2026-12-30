@@ -61,6 +61,7 @@ extension StdlibArtifactRegressionTests {
                     emit: .executable,
                     target: defaultTargetTriple(),
                     optLevel: lane.optimization,
+                    runtimeFlags: ["assertions=always-enable"],
                     includeStdlib: lane.includeStdlib,
                     stdlibLibraryPath: lane.artifact,
                     allowDefaultStdlibLibrary: false
@@ -195,6 +196,7 @@ extension StdlibArtifactRegressionTests {
             emit: .executable,
             target: defaultTargetTriple(),
             optLevel: lane,
+            runtimeFlags: ["assertions=always-enable"],
             includeStdlib: false,
             stdlibLibraryPath: artifact,
             allowDefaultStdlibLibrary: false

@@ -54,6 +54,8 @@ extension StdlibArtifactRegressionTests {
             println(1.javaClass.simpleName)
             println(1.javaClass.getSimpleName())
             println(Int::class.javaPrimitiveType!!.simpleName)
+            println(Int::class.javaObjectType.simpleName)
+            println(Int::class.javaObjectType.getSimpleName())
         }
         """
         let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
@@ -80,7 +82,7 @@ extension StdlibArtifactRegressionTests {
             let result = try CommandRunner.run(executable: output, arguments: [])
             #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
             #expect(result.stderr.isEmpty)
-            #expect(result.stdout == "Integer\nInteger\nint\n")
+            #expect(result.stdout == "int\nint\nint\nInteger\nInteger\n")
         }
     }
 }
