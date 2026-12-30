@@ -6,7 +6,7 @@ import Foundation
 import Testing
 
 extension LibraryMetadataImportIntegrationTests {
-    @Test(arguments: [true])
+    @Test(arguments: [false, true])
     func testUserLibraryDoesNotExportBootstrapDeclarations(includeStdlib: Bool) throws {
         try withCompiledLibrary(
             source: "fun libraryValue(): Int = 42",
