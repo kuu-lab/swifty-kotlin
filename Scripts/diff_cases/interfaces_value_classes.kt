@@ -366,6 +366,32 @@ private fun caseBoxedUnitIdentity() {
     println("OK")
 }
 
+private class NullableGenericExtensionScope {
+    fun Any?.hashCode(): String = "lexical"
+    fun Any?.equals(other: Any?): String = "equal"
+    fun Any?.toString(): String = "string"
+    fun <T> probe(value: T): String = value.hashCode()
+    fun <T> eq(value: T): String = value.equals(null)
+    fun <T> string(value: T): String = value.toString()
+    fun <T : Any> bounded(value: T): Int = value.hashCode()
+    fun <T : Any> realEq(value: T): Boolean = value.equals(value)
+    fun <T> safe(value: T): Int? = value?.hashCode()
+}
+
+private fun caseNullableGenericExtensionScope() {
+    val scope = NullableGenericExtensionScope()
+    println(scope.probe<Int?>(null))
+    println(scope.probe(42))
+    println(scope.eq<Int?>(null))
+    println(scope.eq(42))
+    println(scope.string<Int?>(null))
+    println(scope.string(42))
+    println(scope.bounded(42))
+    println(scope.realEq(42))
+    println(scope.safe<Int?>(null))
+    println(scope.safe(42))
+}
+
 fun <T> genericHash(value: T): Int = value.hashCode()
 
 private fun caseUnitHashCodeIdentity() {
@@ -1165,6 +1191,8 @@ fun main() {
     caseBoxedUnitIdentity()
     println("[unit_hashcode_identity]")
     caseUnitHashCodeIdentity()
+    println("[nullable_generic_extension_scope]")
+    caseNullableGenericExtensionScope()
     caseBoxedBooleanAndCharIdentity()
     caseBoxedEnumSingletonIdentity()
     caseBoxedEnumCollectionsAndWhen()
