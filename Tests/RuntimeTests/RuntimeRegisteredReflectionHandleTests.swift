@@ -105,4 +105,34 @@ struct RuntimeRegisteredReflectionHandleTests {
             }
         }
     }
+
+    @Test func inheritedMembersFollowUniqueBreadthFirstClassOrder() throws {
+        let ids = ["Leaf", "Left", "Right", "Root"].map {
+            runtimeStableNominalTypeID(fqName: "test.ReflectionDiamond.\($0)")
+        }
+        let classRaws = ids.map { __kk_kclass_create(runtimeNominalTypeToken($0), 0) }
+        let members = ["leaf", "left", "right", "root"].map {
+            __kk_kfunction_create(runtimeMakeStringRaw($0), 0, 0, 0, 1, 0)
+        }
+        for (classRaw, member) in zip(classRaws, members) {
+            _ = __kk_kclass_register_member(classRaw, member)
+        }
+        // Register the edges in reverse ID order. Runtime ordering still follows
+        // sorted, unique breadth-first discovery; the common root occurs once.
+        let orderedParents = [1, 2].sorted { ids[$0] < ids[$1] }
+        for parent in orderedParents.reversed() {
+            _ = kk_type_register_super(Int(ids[0]), Int(ids[parent]))
+            _ = kk_type_register_super(Int(ids[parent]), Int(ids[3]))
+        }
+        let expected = [members[0]] + orderedParents.map { members[$0] } + [members[3]]
+        for getter in [__kk_kclass_members, __kk_kclass_member_functions] {
+            let raw = getter(classRaws[0])
+            let list = try #require(resolveRuntimeHandle(raw, as: RuntimeListBox.self))
+            #expect(list.elements == expected)
+        }
+        let declared = try #require(resolveRuntimeHandle(
+            __kk_kclass_declared_member_functions(classRaws[0]), as: RuntimeListBox.self
+        ))
+        #expect(declared.elements == [members[0]])
+    }
 }
