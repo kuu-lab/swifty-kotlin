@@ -18,6 +18,7 @@ public interface Map<K, out V> {
 
     @KsSymbolName("__kk_map_size_checked")
     public val size: Int
+    @KsSymbolName("__kk_map_keys_checked")
     public val keys: Set<K>
     public val values: Collection<V>
     @KsSymbolName("__kk_map_entries_checked")

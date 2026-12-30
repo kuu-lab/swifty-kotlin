@@ -469,8 +469,16 @@ extension TypeCheckHelpers {
             },
             allowsUnmatched: { symbolID in
                 guard let expectedFunction else { return false }
-                return expectedFunction.params.contains { sema.types.typeContainsAnyTypeParam($0) }
-                    || (expectedFunction.receiver.map { sema.types.typeContainsAnyTypeParam($0) } ?? false)
+                // Only the enclosing call's unsolved variables justify an
+                // unmatched singleton. A lexical declaration parameter is
+                // rigid, so an incompatible member must not mask extensions.
+                func containsDeferredInput(_ type: TypeID) -> Bool {
+                    self.callableReferenceExpectedTypeHasInferenceParameters(
+                        type, inferenceParameters: deferredInferenceParameters, sema: sema
+                    )
+                }
+                return expectedFunction.params.contains(where: containsDeferredInput)
+                    || (expectedFunction.receiver.map(containsDeferredInput) ?? false)
                     || sema.symbols.functionSignature(for: symbolID).map {
                         !$0.reifiedTypeParameterIndices.isEmpty
                     } == true
