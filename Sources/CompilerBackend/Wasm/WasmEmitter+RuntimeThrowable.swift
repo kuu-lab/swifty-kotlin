@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
     enum ThrowableHelperKind {
@@ -21,12 +22,11 @@ extension WasmRuntimeHelpers {
         case setOptions
     }
 
-    /// Field slot layout on the throwable box:
-    /// slot 2 = message, 3 = cause, 4 = fqName string, 5 = suppressed array.
-    private static let throwableMessageSlotOffset: Int64 = 16
-    private static let throwableCauseSlotOffset: Int64 = 24
-    private static let throwableFqNameSlotOffset: Int64 = 32
-    private static let throwableSuppressedSlotOffset: Int64 = 40
+    private static let throwableMessageSlotOffset: Int64 = -48
+    private static let throwableCauseSlotOffset: Int64 = -40
+    private static let throwableFqNameSlotOffset: Int64 = -32
+    private static let throwableSuppressedSlotOffset: Int64 = -24
+    static let throwablePrefixBytes: Int64 = 32
     private static let throwableSuppressedCapacity: Int64 = 8
 
     private static let throwableTypeByCalleePrefix: [(prefix: String, fqName: String)] = [
@@ -140,6 +140,87 @@ extension WasmRuntimeHelpers {
         return nil
     }
 
+    static func emitStoreThrowableName(_ code: inout WasmCode, objectLocal: Int, nameLocal: Int) {
+        emitStoreAt(&code, baseLocal: objectLocal, byteOffset: throwableFqNameSlotOffset, valueLocal: nameLocal)
+    }
+
+    static func emitThrowableNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitCheckedAllocationWordBytes(&code)
+        code.i64Const(throwablePrefixBytes)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.i64Const(throwablePrefixBytes)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(2)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: L.typeIDOffset, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: L.metaOffset, valueLocal: 0)
+        code.localGet(2)
+    }
+
+    static func emitThrowableClassNameBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let classes = throwableClasses(ctx: ctx)
+        func search(_ range: Range<Int>) {
+            guard range.count > 4 else {
+                for entry in classes[range] {
+                    code.localGet(0)
+                    code.i64Const(entry.classID)
+                    code.op(WasmOpcode.i64Eq)
+                    code.openIf()
+                    emitLiteralString(&code, ctx: ctx, entry.name)
+                    code.op(WasmOpcode.return)
+                    code.end()
+                }
+                return
+            }
+            let middle = range.lowerBound + range.count / 2
+            code.localGet(0)
+            code.i64Const(classes[middle].classID)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf()
+            search(range.lowerBound ..< middle)
+            code.end()
+            search(middle ..< range.upperBound)
+        }
+        search(classes.indices)
+        code.i64Const(0)
+    }
+
+    private static func throwableClasses(ctx: WasmModuleContext) -> [(classID: Int64, name: String)] {
+        guard let symbols = ctx.symbols,
+              let throwable = symbols.lookup(fqName: ["kotlin", "Throwable"].map(ctx.interner.intern))
+        else { return [] }
+        var derives: [SymbolID: Bool] = [throwable: true]
+        func isThrowable(_ symbol: SymbolID) -> Bool {
+            if let known = derives[symbol] { return known }
+            derives[symbol] = false
+            let result = symbols.directSupertypes(for: symbol).contains(where: isThrowable)
+            derives[symbol] = result
+            return result
+        }
+        var names: [Int64: String] = [:]
+        for symbol in symbols.allSymbols()
+        where (symbol.kind == .class || symbol.kind == .object) && isThrowable(symbol.id) {
+            let components = symbol.fqName.map(ctx.interner.resolve)
+            names[stableNominalTypeID(components.joined(separator: "."))] = runtimeJVMExceptionFQName(
+                from: jvmBinaryName(of: symbol.id, components: components, symbols: symbols)
+            )
+        }
+        return names.sorted { $0.key < $1.key }.map { (classID: $0.key, name: $0.value) }
+    }
+
+    private static func jvmBinaryName(of symbol: SymbolID, components: [String], symbols: SymbolTable) -> String {
+        var classDepth = 1
+        var parent = symbols.parentSymbol(for: symbol)
+        while let current = parent,
+              let kind = symbols.symbol(current)?.kind,
+              kind == .class || kind == .object || kind == .interface || kind == .enumClass {
+            classDepth += 1
+            parent = symbols.parentSymbol(for: current)
+        }
+        let packageName = components.dropLast(classDepth).map { $0 + "." }.joined()
+        return packageName + components.suffix(classDepth).joined(separator: "$")
+    }
+
     // Throwable object slots are zero-initialized, while nullable source
     // properties use the canonical null sentinel at the ABI boundary.
     // Preserve a real empty String and every non-null cause unchanged.
@@ -198,12 +279,12 @@ extension WasmRuntimeHelpers {
                 &code, edgeHelper: edgeHelper,
                 edges: throwableHierarchyEdges + ioEdges + codingEdges + platformEdges
             )
-            code.i64Const(6) // slots: iface, vtable, message, cause, fqName, suppressed
+            code.i64Const(2)
             code.i64Const(stableNominalTypeID(fqName))
-            emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_throwable_new", 2)
             code.localSet(argumentCount)
             emitAddress(&code, baseLocal: argumentCount, byteOffset: throwableFqNameSlotOffset)
-            emitLiteralString(&code, ctx: ctx, fqName)
+            emitLiteralString(&code, ctx: ctx, runtimeJVMExceptionFQName(from: fqName))
             code.i64Store(offset: 0)
             // `getStackTrace`/`toString`/`message`/`cause` dispatch through the
             // vtable, and intrinsic throwables would otherwise trap on an empty
