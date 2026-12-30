@@ -29,11 +29,15 @@ private func ioFileSystemPath(_ raw: Int) -> String {
     extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) ?? ""
 }
 
-private func ioFileSystemError(_ message: String, missing: Bool = false) -> Int {
+private func ioFileSystemFailure(_ message: String, missing: Bool = false) -> RuntimeThrownHandle {
     let error: RuntimeThrowableBox = missing
         ? RuntimeIoFileNotFoundExceptionBox(message: message)
         : RuntimeIoIOExceptionBox(message: message)
-    return registerRuntimeObject(error)
+    return RuntimeThrownHandle(registerRuntimeObject(error))
+}
+
+private func ioFileSystemFailure(_ operation: String, errno code: Int32, missing: Bool = false) -> RuntimeThrownHandle {
+    ioFileSystemFailure("\(operation): \(String(cString: strerror(code)))", missing: missing)
 }
 
 private func ioFileSystemStat(_ path: String) -> stat? {
@@ -95,8 +99,8 @@ private func ioFileSystemRangeError(_ label: String, offset: Int, count: Int) ->
     return runtimeAllocateIllegalArgumentException(message: message)
 }
 
-private func ioFileSystemClosedError() -> Int {
-    ioFileSystemError("Stream Closed")
+private func ioFileSystemClosedFailure() -> RuntimeThrownHandle {
+    ioFileSystemFailure("Stream Closed")
 }
 
 @_cdecl("__kk_io_fs_exists")
@@ -111,9 +115,7 @@ public func __kk_io_fs_delete(_ pathRaw: Int, _ mustExist: Int, _ outThrown: Uns
         if remove(path) != 0 {
             let code = errno
             if code == ENOENT && mustExist == 0 { return 0 }
-            throw RuntimeThrownHandle(ioFileSystemError(
-                "Delete failed for \(path): \(String(cString: strerror(code)))", missing: code == ENOENT
-            ))
+            throw ioFileSystemFailure("Delete failed for \(path)", errno: code, missing: code == ENOENT)
         }
         return 0
     }
@@ -127,14 +129,14 @@ public func __kk_io_fs_create_directories(
         let path = ioFileSystemPath(pathRaw)
         if let info = ioFileSystemStat(path) {
             if mustCreate != 0 || (info.st_mode & mode_t(S_IFMT)) != mode_t(S_IFDIR) {
-                throw RuntimeThrownHandle(ioFileSystemError("Path already exists: \(path)"))
+                throw ioFileSystemFailure("Path already exists: \(path)")
             }
             return 0
         }
         do {
             try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
         } catch {
-            throw RuntimeThrownHandle(ioFileSystemError(error.localizedDescription))
+            throw ioFileSystemFailure(error.localizedDescription)
         }
         return 0
     }
@@ -148,14 +150,14 @@ public func __kk_io_fs_atomic_move(
         let source = ioFileSystemPath(sourceRaw)
         let destination = ioFileSystemPath(destinationRaw)
         if access(source, F_OK) != 0 {
-            throw RuntimeThrownHandle(ioFileSystemError("Source does not exist: \(source)", missing: true))
+            throw ioFileSystemFailure("Source does not exist: \(source)", missing: true)
         }
         if rename(source, destination) != 0 {
             let code = errno
             let message = "Move failed for \(source) to \(destination): \(String(cString: strerror(code)))"
-            throw RuntimeThrownHandle(code == EXDEV
-                ? runtimeAllocateUnsupportedOperationException(message: message)
-                : ioFileSystemError(message))
+            throw code == EXDEV
+                ? RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: message))
+                : ioFileSystemFailure(message)
         }
         return 0
     }
@@ -179,17 +181,15 @@ public func __kk_io_fs_list(_ pathRaw: Int, _ outThrown: UnsafeMutablePointer<In
         let path = ioFileSystemPath(pathRaw)
         guard let info = ioFileSystemStat(path) else {
             let code = errno
-            throw RuntimeThrownHandle(ioFileSystemError(
-                "Directory lookup failed for \(path): \(String(cString: strerror(code)))", missing: code == ENOENT
-            ))
+            throw ioFileSystemFailure("Directory lookup failed for \(path)", errno: code, missing: code == ENOENT)
         }
         guard (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
-            throw RuntimeThrownHandle(ioFileSystemError("Not a directory: \(path)"))
+            throw ioFileSystemFailure("Not a directory: \(path)")
         }
         do {
             return runtimeMakeStringListRaw(try FileManager.default.contentsOfDirectory(atPath: path))
         } catch {
-            throw RuntimeThrownHandle(ioFileSystemError(error.localizedDescription))
+            throw ioFileSystemFailure(error.localizedDescription)
         }
     }
 }
@@ -200,9 +200,7 @@ public func __kk_io_fs_resolve(_ pathRaw: Int, _ outThrown: UnsafeMutablePointer
         let path = ioFileSystemPath(pathRaw)
         guard let resolved = realpath(path, nil) else {
             let code = errno
-            throw RuntimeThrownHandle(ioFileSystemError(
-                "Resolve failed for \(path): \(String(cString: strerror(code)))", missing: code == ENOENT
-            ))
+            throw ioFileSystemFailure("Resolve failed for \(path)", errno: code, missing: code == ENOENT)
         }
         defer { free(resolved) }
         return runtimeMakeStringRaw(String(cString: resolved))
@@ -223,16 +221,12 @@ public func __kk_io_fs_open_read(_ pathRaw: Int, _ outThrown: UnsafeMutablePoint
         let openError = errno
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if descriptor < 0 {
-            throw RuntimeThrownHandle(ioFileSystemError(
-                "Open failed for \(path): \(String(cString: strerror(openError)))", missing: true
-            ))
+            throw ioFileSystemFailure("Open failed for \(path)", errno: openError, missing: true)
         }
         var info = stat()
         if fstat(descriptor, &info) != 0 || (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) {
             close(descriptor)
-            throw RuntimeThrownHandle(ioFileSystemError(
-                "Open failed for \(path): \(String(cString: strerror(EISDIR)))", missing: true
-            ))
+            throw ioFileSystemFailure("Open failed for \(path)", errno: EISDIR, missing: true)
         }
         return Int(descriptor)
     }
@@ -250,9 +244,7 @@ public func __kk_io_fs_open_write(
         let openError = errno
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if descriptor < 0 {
-            throw RuntimeThrownHandle(ioFileSystemError(
-                "Open failed for \(path): \(String(cString: strerror(openError)))", missing: true
-            ))
+            throw ioFileSystemFailure("Open failed for \(path)", errno: openError, missing: true)
         }
         return Int(descriptor)
     }
@@ -268,7 +260,7 @@ public func __kk_io_fs_read(
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard descriptor >= 0 else {
-            throw RuntimeThrownHandle(ioFileSystemClosedError())
+            throw ioFileSystemClosedFailure()
         }
         guard byteCount >= 0 else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
@@ -302,7 +294,7 @@ public func __kk_io_fs_read(
         }
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if readCount < 0 {
-            throw RuntimeThrownHandle(ioFileSystemError("Read failed: \(String(cString: strerror(readError)))"))
+            throw ioFileSystemFailure("Read failed", errno: readError)
         }
         if readCount > 0, !ioFileSystemStoreBytes(dstRaw, offset: dstOffset, bytes: Array(scratch[0 ..< readCount])) {
             throw RuntimeThrownHandle(ioFileSystemRangeError("Destination", offset: dstOffset, count: readCount))
@@ -321,7 +313,7 @@ public func __kk_io_fs_write(
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard descriptor >= 0 else {
-            throw RuntimeThrownHandle(ioFileSystemClosedError())
+            throw ioFileSystemClosedFailure()
         }
         guard byteCount >= 0 else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
@@ -352,7 +344,7 @@ public func __kk_io_fs_write(
         }
         if gcBlocking { runtimeGCSafepoints.endBlocking() }
         if writeResult < 0 {
-            throw RuntimeThrownHandle(ioFileSystemError("Write failed: \(String(cString: strerror(writeError)))"))
+            throw ioFileSystemFailure("Write failed", errno: writeError)
         }
         return 0
     }
@@ -362,11 +354,11 @@ public func __kk_io_fs_write(
 public func __kk_io_fs_close(_ descriptor: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard descriptor >= 0 else {
-            throw RuntimeThrownHandle(ioFileSystemClosedError())
+            throw ioFileSystemClosedFailure()
         }
         if close(Int32(descriptor)) != 0 {
             let code = errno
-            throw RuntimeThrownHandle(ioFileSystemError("Close failed: \(String(cString: strerror(code)))"))
+            throw ioFileSystemFailure("Close failed", errno: code)
         }
         return 0
     }
