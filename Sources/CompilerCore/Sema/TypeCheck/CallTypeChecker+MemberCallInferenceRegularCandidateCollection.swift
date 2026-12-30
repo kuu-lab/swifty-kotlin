@@ -876,7 +876,7 @@ extension CallTypeChecker {
                         allCandidates = collectShapedExtensionCandidates(on: callableReferenceFunctionType) {
                             self.extensionCandidateMatchesCallShape(
                                 $0, request: request, argumentTypes: argTypes,
-                                receiverType: callableReferenceFunctionType
+                                receiverType: callableReferenceFunctionType, referenceLocals: locals
                             )
                         }
                     } else {
@@ -885,7 +885,7 @@ extension CallTypeChecker {
                     if allCandidates.isEmpty {
                         allCandidates = collectShapedExtensionCandidates(on: memberLookupType) {
                             self.extensionCandidateMatchesCallShape(
-                                $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                                $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType, referenceLocals: locals
                             )
                         }
                     }
