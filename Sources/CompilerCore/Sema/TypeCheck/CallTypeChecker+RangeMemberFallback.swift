@@ -109,8 +109,8 @@ extension CallTypeChecker {
             }
         }
 
-        if calleeName == knownNames.take || calleeName == knownNames.drop,
-           eligibility.sourceLookup, let rangeKind = typedReceiver
+        let isCountSlice = calleeName == knownNames.take || calleeName == knownNames.drop
+        if isCountSlice, eligibility.sourceLookup, let rangeKind = typedReceiver
         {
             if !sourceRangeHOFCandidates(
                 calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
@@ -257,6 +257,27 @@ extension CallTypeChecker {
            let owner = resolveClassTypeSymbol(receiverType, sema: sema),
            sema.symbols.isSourceBackedSymbol(owner.classType.classSymbol) {
             return nil
+        }
+
+        // The retained range slice ABI takes one non-null Int named n.
+        // Ordinary source candidates were considered above; do not admit
+        // an invalid argument solely because a bootstrap result is available.
+        if isCountSlice {
+            guard args.count == 1, let argument = args.first else { return nil }
+            let argumentType = sema.bindings.exprType(for: argument.expr)
+                ?? driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+            guard sema.types.isSubtype(argumentType, sema.types.intType) else { return nil }
+            if argument.label != nil || argument.isSpread {
+                guard let callRange = ctx.ast.arena.exprRange(id),
+                      case .success = OverloadResolver.mapArgumentShape(
+                          names: [interner.intern("n")], hasDefaults: [false],
+                          isVararg: [false], isCallableParameter: { _ in false },
+                          callArgs: [CallArg.source(argument, type: argumentType,
+                                                    callRange: callRange, ast: ctx.ast)],
+                          isCallableArgument: { _ in false }
+                      )
+                else { return nil }
+            }
         }
 
         // These endpoint names describe properties. A real same-named
