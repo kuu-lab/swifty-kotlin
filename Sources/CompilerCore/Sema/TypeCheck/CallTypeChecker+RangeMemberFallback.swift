@@ -250,7 +250,7 @@ extension CallTypeChecker {
         // A source-backed callable receiver, however, must supply the actual
         // ordinary declaration: a range-box marker cannot invent a result.
         let isEndpointProperty = args.isEmpty && !ctx.ast.arena.isExplicitCall(id)
-            && [knownNames.step, knownNames.start, knownNames.end, knownNames.endInclusive,
+            && [knownNames.step, knownNames.start, knownNames.endInclusive,
                 knownNames.endExclusive, knownNames.first, knownNames.last].contains(calleeName)
         if !isEndpointProperty, let receiverType {
             let lookupType = sourceLevelRangeMemberLookupType(
@@ -287,7 +287,7 @@ extension CallTypeChecker {
         // These endpoint names describe properties. A real same-named
         // extension function can still be selected by ordinary resolution.
         if ctx.ast.arena.isExplicitCall(id),
-           [knownNames.start, knownNames.end, knownNames.endInclusive, knownNames.endExclusive].contains(calleeName)
+           [knownNames.start, knownNames.endInclusive, knownNames.endExclusive].contains(calleeName)
         {
             return nil
         }
@@ -1091,7 +1091,7 @@ extension CallTypeChecker {
     ) -> TypeID {
         let elementType = rangeMemberElementType(sema: sema, rangeKind: rangeKind)
         switch calleeName {
-        case knownNames.first, knownNames.last, knownNames.start, knownNames.end,
+        case knownNames.first, knownNames.last, knownNames.start,
              knownNames.endInclusive, knownNames.endExclusive, knownNames.sum,
              knownNames.reduce, knownNames.reduceIndexed:
             return elementType
