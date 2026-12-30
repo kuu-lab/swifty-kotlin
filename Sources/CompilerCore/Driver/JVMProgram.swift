@@ -124,41 +124,7 @@ public struct JVMProgram {
     public var typeAliases: [JVMTypeAlias] = []
 }
 
-public struct JVMForeignMethod: Sendable {
-    public let owner: String
-    public let name: String
-    public let descriptor: String
-    public let parameters: [JVMValueType]
-    public let result: JVMValueType
-    public let isStatic: Bool
-    public let isInterface: Bool
-    public let isAbstract: Bool
-    public var isFinal: Bool = false
-    public var isSpecial: Bool = false
-    public var takesReceiverAsArgument = false
-    var isAccessorlessField = false
-    public var isVarargs = false
-    public var isSuspend = false
-    public var isProtected = false
-    var isPackagePrivate = false
-    var isSynthetic = false
-    /// Physical classfile authority for subclass constructor delegation; never inferred from source projection.
-    var isSubclassAccessibleConstructor = false
-    public var annotations: [JVMAnnotation] = []
-    public var annotationDefault: JVMAnnotationValue? = nil
-    var parameterAnnotations: [[JVMAnnotation]] = []
-    var kotlinSuspendFunction: JVMKotlinSuspendFunction?
-    var genericResultParameter: (name: String, classParameterIndices: Set<Int>)?
-    var genericSignature: String?
-    var kotlinOwnerResultParameter: String?
-    var kotlinConstructorParameterNames: [String]?
-    var kotlinConstructorParameterSourceTypes: [String]?
-    var kotlinCollisionSourceName: String?
-    var kotlinFunction: JVMKotlinFunction?
-    /// Set when the classfile body calls `reifiedOperationMarker`: it cannot run
-    /// directly and needs a per-call-site clone with the markers resolved.
-    public var reifiedBody: JVMReifiedBody?
-    public var isConstructor: Bool { name == "<init>" }
+extension JVMForeignMethod {
     var sourceName: String { kotlinFunction?.name ?? kotlinSuspendFunction?.name ?? kotlinCollisionSourceName ?? name }
 
     static func constructor(of owner: String, parameters: [JVMValueType] = []) -> JVMForeignMethod {

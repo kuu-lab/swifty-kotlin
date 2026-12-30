@@ -19,6 +19,7 @@ public typealias JVMField = CompilerJVMABI.JVMField
 public typealias JVMRecordComponent = CompilerJVMABI.JVMRecordComponent
 public typealias JVMEnclosingMethod = CompilerJVMABI.JVMEnclosingMethod
 public typealias JVMMethodParameter = CompilerJVMABI.JVMMethodParameter
+public typealias JVMForeignMethod = CompilerJVMABI.JVMForeignMethod
 
 // Decoder/reader clients in this package retain their existing Core names.
 typealias JVMKotlinClassProperty = CompilerJVMABI.JVMKotlinClassProperty
