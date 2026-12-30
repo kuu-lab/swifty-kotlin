@@ -152,6 +152,40 @@ struct RuntimeCustomCollectionMutationTests {
     }
 
     @Test
+    func sortedSetFilterDetectsSameCountMutationOfBackingRoot() throws {
+        // A mutation wholly outside the range leaves both visible and root
+        // counts unchanged. The backing structural version must still detect it.
+        let contains: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { receiver, _, thrown in
+            let box = tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self)!
+            box.elements[1] += 1
+            _ = kk_mutable_set_remove(box.elements[0], 5, thrown)
+            _ = kk_mutable_collection_add(box.elements[0], 6)
+            return 1
+        }
+        for operation in [kk_mutable_set_removeAll, kk_mutable_set_retainAll] {
+            let root = kk_tree_set_new(0)
+            for value in [1, 2, 3, 4, 5] { _ = kk_mutable_collection_add(root, value) }
+            var thrown = 0
+            let view = kk_sorted_set_head_set(root, 4, &thrown)
+            #expect(thrown == 0)
+            let input = kk_object_new(2, 0)
+            let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: input)!, to: RuntimeObjectBox.self))
+            box.elements[0] = root
+            let collection = runtimeStableNominalTypeID(fqName: "kotlin.collections.Collection")
+            _ = kk_object_register_itable_iface(input, Int(collection), 0)
+            _ = kk_object_register_itable_method(input, 0, RuntimeCollectionInterfaceSlots.Collection.contains,
+                                                   unsafeBitCast(contains, to: Int.self))
+
+            #expect(operation(view, input, &thrown) == 0)
+            let failure = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(failure, RuntimeConcurrentModificationExceptionBox.self))
+            #expect(box.elements[1] == 1)
+            #expect(runtimeSetBox(from: root)?.elements == [1, 2, 3, 4, 6])
+            #expect(runtimeSetBox(from: view)?.elements == [1, 2, 3])
+        }
+    }
+
+    @Test
     func sourceContainsReceivesTypedCharABI() throws {
         let list = registerRuntimeObject(RuntimeListBox(values: [
             RuntimeValue(charScalar: 65), RuntimeValue(charScalar: 66),
