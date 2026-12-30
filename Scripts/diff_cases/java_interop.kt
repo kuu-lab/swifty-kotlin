@@ -962,6 +962,21 @@ private fun caseLineNumberReaderRepeatedReset() {
             source.close()
         }
     }
+
+    val counter = java.io.LineNumberReader(java.io.StringReader("abc"))
+    println(counter.getLineNumber())
+    counter.setLineNumber(Int.MIN_VALUE)
+    println("${counter.getLineNumber()} ${counter.read()}")
+    counter.setLineNumber(-1)
+    println(counter.getLineNumber())
+    counter.close()
+    println(counter.getLineNumber())
+    for (value in intArrayOf(Int.MIN_VALUE, 0, Int.MAX_VALUE)) {
+        counter.setLineNumber(value)
+        println(counter.getLineNumber())
+    }
+    try { counter.read(); println("read accepted") }
+    catch (_: java.io.IOException) { println("closed read") }
 }
 
 class TrackingReader : Reader() {

@@ -107,7 +107,6 @@ public class LineNumberReader(private val `in`: Reader) : Reader() {
     public fun getLineNumber(): Int = lineNumber
 
     public fun setLineNumber(lineNo: Int): Unit {
-        checkOpen()
         lineNumber = lineNo
     }
 
