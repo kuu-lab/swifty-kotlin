@@ -2,6 +2,7 @@
 @testable import CompilerTestSupport
 import Testing
 import Foundation
+import RuntimeABI
 
 @Suite
 struct LockNominalSourceOwnershipTests {
@@ -265,6 +266,10 @@ struct SemaphoreSourceOwnershipTests {
                 #expect(signature.parameterTypes.isEmpty)
                 #expect(signature.returnType == sema.types.unitType)
                 #expect(signature.isSuspend == suspend)
+                if resource != nil, member == "release" {
+                    let layout = try #require(sema.symbols.nominalLayout(for: semaphore))
+                    #expect(layout.vtableSlots[method] == RuntimeSynchronizationInterfaceSlots.Semaphore.release)
+                }
                 let declaredIn = sema.symbols.sourceFileID(for: method)
                 #expect((declaredIn.flatMap { manager.origin(of: $0) } == .bundledStdlib) == (resource != nil))
 

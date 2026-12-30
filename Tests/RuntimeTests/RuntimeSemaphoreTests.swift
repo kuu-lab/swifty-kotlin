@@ -89,3 +89,43 @@ struct RuntimeSemaphoreTests {
         #expect(__kk_semaphore_availablePermits(handle) == 1)
     }
 }
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeSourceSemaphoreReleaseTests {
+    @Test func ordinaryReleaseDispatchUsesRegisteredInterfaceSlotAndPreservesThrownIdentity() throws {
+        // An ordinary generated object can implement another interface first;
+        // the Semaphore physical itable index is deliberately nonzero.
+        let receiver = kk_object_new(2, 0)
+        let box = try #require(resolveRuntimeHandle(receiver, as: RuntimeObjectBox.self))
+        let callback: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, outThrown in
+            guard let box = resolveRuntimeHandle(raw, as: RuntimeObjectBox.self) else { return -1 }
+            box.elements[0] += 1
+            if box.elements[1] != 0 {
+                runtimeSetThrown(outThrown, box.elements[1])
+            }
+            return 91
+        }
+        let interfaceID = Int(runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Semaphore"))
+        _ = kk_object_register_itable_iface(receiver, interfaceID, 3)
+        _ = kk_object_register_itable_method(
+            receiver, 3, RuntimeSynchronizationInterfaceSlots.Semaphore.release,
+            unsafeBitCast(callback, to: Int.self)
+        )
+
+        var thrown = 123
+        #expect(kk_semaphore_release(receiver, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(box.elements[0] == 1)
+
+        let exception = runtimeAllocateIllegalStateException(message: "custom release")
+        box.elements[1] = exception
+        #expect(kk_semaphore_release(receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(box.elements[0] == 2)
+
+        box.elements[1] = 0
+        #expect(kk_semaphore_release(receiver, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(box.elements[0] == 3)
+    }
+}

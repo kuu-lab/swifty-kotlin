@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
@@ -420,10 +421,27 @@ public func kk_semaphore_acquire(_ handle: Int, _ continuation: Int) -> Int {
 @_cdecl("kk_semaphore_release")
 public func kk_semaphore_release(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "kk_semaphore_release", "semaphore")
-        let thrown = semaphore.release()
-        if thrown != 0 {
-            runtimeSetThrown(outThrown, thrown)
+        if let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) {
+            let thrown = semaphore.release()
+            if thrown != 0 {
+                runtimeSetThrown(outThrown, thrown)
+            }
+            return 0
+        }
+        // Source implementations use the declared interface's ordinary
+        // itable, not the private storage layout of the factory handle.
+        guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
+              withExtendedLifetime(receiver, {
+                  runtimeSourceInterfaceCall0(
+                      handle,
+                      interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.sync.Semaphore"),
+                      methodSlot: RuntimeSynchronizationInterfaceSlots.Semaphore.release,
+                      context: "Semaphore.release dispatch",
+                      outThrown: outThrown
+                  )
+              }) != nil
+        else {
+            invalidContainerPanic("kk_semaphore_release", "semaphore")
         }
         return 0
     }
