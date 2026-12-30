@@ -34,8 +34,7 @@ extension JVMFunctionBuilder {
         // Nested user-level calls to the same inline function (e.g. synchronized
         // inside synchronized's lambda) are legal; only unbounded self-expansion
         // must fail, so bound re-entry depth instead of rejecting outright.
-        guard (inlineStack[binding.chosenCallee] ?? 0) < 8,
-              args.allSatisfy({ !$0.isSpread }) else { throw fail("Recursive or unsupported JVM inline call.", id) }
+        guard (inlineStack[binding.chosenCallee] ?? 0) < 8 else { throw fail("Recursive JVM inline call.", id) }
         let savedScopes = scopes, savedThis = thisValue, savedReceiver = extensionValue, savedContexts = contextualReceivers
         let savedArguments = inlineArguments, savedReturns = inlineReturns, savedLambda = lambdaID
         let method = program.methods[binding.chosenCallee]
@@ -53,6 +52,22 @@ extension JVMFunctionBuilder {
         let extensionReceiver = try declaration.receiverType == nil ? nil : receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id)
         var parameters: [InternedString: Local] = [:], lambdas: [InternedString: InlineLambda] = [:]
         let calleeSignature = program.sema.symbols.functionSignature(for: binding.chosenCallee)
+        let varargIndex = declaration.valueParams.firstIndex(where: \.isVararg)
+        let varargElement = try varargIndex.map { index in
+            guard let signature = calleeSignature, signature.parameterTypes.indices.contains(index) else {
+                throw fail("Missing JVM inline vararg component type.", id)
+            }
+            let erased = try program.varargComponentType(signature.parameterTypes[index])
+            return try specializedVarargElement(at: index,
+                erased: .reference("[" + erased.descriptor, nullable: false), binding: binding)
+        }
+        var varargValues: [(JVMValue, Bool)] = []
+        func packedVararg(_ index: Int, values: [(JVMValue, Bool)]) throws -> Local {
+            guard let element = varargElement else { throw fail("Missing JVM inline vararg component type.", id) }
+            let array = try textVararg(values, element: element)
+            return Local(value: array, mutable: false,
+                symbol: calleeSignature.flatMap { $0.valueParameterSymbols.indices.contains(index) ? $0.valueParameterSymbols[index] : nil })
+        }
         let parameterFacts = declaration.valueParams.enumerated().map { index, parameter in
             // Only a parameter declared with a function type takes an inlined
             // lambda. A lambda passed where the declaration says `T` (e.g.
@@ -72,7 +87,8 @@ extension JVMFunctionBuilder {
                 isCrossinline: parameter.isCrossinline,
                 typeIsTypeParam: typeIsTypeParam,
                 hasDefault: parameter.defaultValue != nil,
-                defaultIsLambdaLiteral: defaultIsLambdaLiteral
+                defaultIsLambdaLiteral: defaultIsLambdaLiteral,
+                isVararg: parameter.isVararg
             )
         }
         let argumentFacts = args.enumerated().map { sourceIndex, argument in
@@ -104,7 +120,16 @@ extension JVMFunctionBuilder {
             let argument = args[step.sourceIndex]
             let i = step.parameterIndex
             let parameter = declaration.valueParams[i]
+            guard !argument.isSpread || step.action == .varargValue else {
+                throw fail("JVM inline spread requires a vararg parameter.", id)
+            }
             switch step.action {
+            case .varargValue:
+                guard let element = varargElement else { throw fail("Missing JVM inline vararg component type.", id) }
+                let source = try requireValue(argument.expr)
+                let snapshot = try value(source.type)
+                instructions.append(.copy(source, snapshot))
+                varargValues.append(try varargInput(snapshot, argument: argument, element: element))
             case .inlineLiteral:
                 guard case .lambdaLiteral = arena.expr(argument.expr) else { throw fail("Invalid inline argument plan.", id) }
                 lambdas[parameter.name] = InlineLambda(id: argument.expr, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
@@ -141,6 +166,9 @@ extension JVMFunctionBuilder {
                 }
                 parameters[parameter.name] = local
             }
+        }
+        if let index = varargIndex, !varargValues.isEmpty {
+            parameters[declaration.valueParams[index].name] = try packedVararg(index, values: varargValues)
         }
         let savedTypes = program.inlineTypeArguments
         if let signature = program.sema.symbols.functionSignature(for: binding.chosenCallee) {
@@ -183,12 +211,15 @@ extension JVMFunctionBuilder {
         for step in argumentPlan.defaults {
             let i = step.parameterIndex
             let parameter = declaration.valueParams[i]
-            guard let expression = parameter.defaultValue else { throw fail("Missing inline default expression.", id) }
             switch step.action {
+            case .emptyVararg:
+                scopes[0][parameter.name] = try packedVararg(i, values: [])
             case .inlineLiteral:
+                guard let expression = parameter.defaultValue else { throw fail("Missing inline default expression.", id) }
                 guard case .lambdaLiteral = arena.expr(expression) else { throw fail("Invalid inline argument plan.", id) }
                 inlineArguments[parameter.name] = InlineLambda(id: expression, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
             case .ordinaryValue:
+                guard let expression = parameter.defaultValue else { throw fail("Missing inline default expression.", id) }
                 let returned = try self.expression(expression)
                 if terminated { return JVMIntrinsicResult(value: nil) }
                 guard let source = returned else { throw fail("Inline default requires a value.", id) }

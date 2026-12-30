@@ -396,6 +396,23 @@ struct CollectionMinusElementResolutionTests {
 @Suite
 struct BootstrapListWindowedArgumentTests {
     @Test
+    func nullableSafeWindowedUsesTheSameTypedSlots() throws {
+        _ = try semaContext(from: """
+        fun typed(xs: List<Int>?, op:(List<Int>)->String): List<String>? =
+            xs?.windowed(size=2, transform=op)
+        fun reordered(xs: List<Int>?, op:(List<Int>)->String): List<String>? =
+            xs?.windowed(transform=op, size=2)
+        fun scalar(xs: List<Int>?): List<List<Int>>? = xs?.windowed(size=2)
+        fun nullable(xs: List<Int>?, op:(List<Int>)->String?): List<String?>? =
+            xs?.windowed(size=2, transform=op)
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        fun wrong(xs:List<Int>?, op:(String)->String) = xs?.windowed(size=2, transform=op)
+        fun positional(xs:List<Int>?, op:(List<Int>)->String) = xs?.windowed(2,op)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
+    }
+
+    @Test
     func typedTransformsMapThroughNamedAndPositionalSlots() throws {
         _ = try semaContext(from: """
         fun typed(xs: List<Int>, op:(List<Int>)->String): List<String> =

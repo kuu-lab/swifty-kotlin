@@ -13,7 +13,7 @@ struct ImportedHierarchyRestorationContractTests {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let manifest = """
-        {"formatVersion": 2, "moduleName": "HierarchyContract", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "HierarchyContract", "metadata": "metadata.bin"}
         """
         let records = [
             MetadataRecord(kind: .class, mangledName: "_KK_proof_Root", fqName: "proof.Root", modality: .abstract,
