@@ -50,6 +50,69 @@ extension JVMBackendTests {
     }
 
     @Test
+    func nominalProjectionKeepsNestedAndSuspendReceiverExposureDistinct() throws {
+        try withWorkspace { root in
+            let provider = """
+                package fixture
+                class Outer {
+                    fun plain(): String = "outer"
+                    suspend fun String?.member(): String = this ?: "member"
+                    class Nested {
+                        fun plain(): String = "nested"
+                        suspend fun String?.nestedMember(): String = this ?: "nestedMember"
+                    }
+                }
+                fun facade(): String = "facade"
+                suspend fun String?.top(): String = this ?: "top"
+                """
+            let source = """
+                import fixture.Outer
+                import fixture.facade
+                fun main() {
+                    println(Outer().plain())
+                    println(Outer.Nested().plain())
+                    println(facade())
+                }
+                """
+            try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("provider.jar")
+            let built = try jvmTool("kotlinc", ["Provider.kt", "-d", dependency.path], root: root)
+            try #require(built.exitCode == 0, "\(built.stderr)")
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let classpath = [dependency.path] + runtime
+            let path = root.appendingPathComponent("Consumer.kt").path
+            let context = CompilationContext(options: CompilerOptions(moduleName: "Projection", inputs: [path],
+                outputPath: root.appendingPathComponent("unused").path, emit: .jvmClass, target: .hostDefault(),
+                jvmClasspath: classpath), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
+            try JVMPreparationPhase().run(context)
+            let imports = try #require(context.jvmImports)
+            for (owner, name) in [("fixture/Outer", "member"), ("fixture/Outer$Nested", "nestedMember"), ("fixture/ProviderKt", "top")] {
+                let method = try #require(imports.classes[owner]?.methods.first { $0.name == name })
+                #expect(method.kotlinSuspendFunction?.receiverIsNullable == true)
+            }
+            func stub(_ name: String) throws -> String {
+                let file = try #require(context.sourceManager.fileID(forPath: "<kswiftk-jvm-import>/fixture/" + name + ".kt"))
+                return String(decoding: context.sourceManager.contents(of: file), as: UTF8.self)
+            }
+            let nominal = try stub("Outer")
+            #expect(nominal.components(separatedBy: "fun `plain`").count == 3)
+            #expect(!nominal.contains("`member`") && !nominal.contains("`nestedMember`"))
+            let facade = try stub("ProviderKt")
+            #expect(facade.contains("fun `facade`") && facade.contains("?.`top`"))
+            for mode: EmitMode in [.jvmClass, .jvmJar] {
+                let name = mode == .jvmClass ? "classes" : "consumer.jar"
+                let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Consumer.kt", source)],
+                    name: name, mode: mode, classpath: classpath)
+                try #require(exit == 0, "\(diagnostics.map(\.message))")
+                let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "ConsumerKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stdout == "outer\nnested\nfacade\n")
+            }
+        }
+    }
+
+    @Test
     func parallelClasspathReportsFirstSortedClassError() throws {
         try withWorkspace { root in
             let malformed = Data([0xCA, 0xFE, 0xBA, 0xBE])
