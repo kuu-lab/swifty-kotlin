@@ -671,13 +671,17 @@ struct JVMClassReader {
                || methods.contains(where: { Self.hasFunctionTypeDescriptor($0) || !$0.isStatic && (!$0.parameters.isEmpty || $0.isFinal) })),
            let table = functionTable ?? (try? metadata.functionTable(byteLimit: bytes.count)),
            let functions = try? metadata.functions(in: table, isValueClass: hasValueAdapters, hasReadOnlyListSupertype: hasReadOnlyListSupertype, functionTypeMemberNames: functionTypeMemberNames.union(typedFlowMemberNames), metroFactory: isMetroFactory, defaultMethodNames: defaultMethodNames, composableMemberNames: composableMemberNames, ownerIsInterface: flags & 0x0200 != 0, ownerIsSAM: flags & 0x0200 != 0 && methods.filter { $0.isAbstract && !$0.isStatic }.count == 1) {
+            let functionsByPhysicalName = Dictionary(grouping: functions.indices) {
+                functions[$0].jvmName ?? functions[$0].name
+            }
             for index in methods.indices {
                 let method = methods[index]
                 let isSuspend = method.kotlinSuspendFunction != nil
                 guard ((metadata.isFileFacade == true || hasValueAdapters) && method.isStatic) || Self.hasFunctionTypeDescriptor(method) || !method.isStatic,
-                      let function = functions.first(where: { candidate in
+                      let functionIndex = functionsByPhysicalName[method.name]?.first(where: { candidateIndex in
+                          let candidate = functions[candidateIndex]
                           if let parameters = candidate.valueOperatorParameterDescriptors ?? candidate.valueMemberParameterDescriptors {
-                              return candidate.isSuspend == isSuspend && (candidate.jvmName ?? candidate.name) == method.name
+                              return candidate.isSuspend == isSuspend
                                   && candidate.descriptor == method.descriptor && method.isStatic
                                   && method.parameters.count == parameters.count + 1
                                   && method.parameters.first?.descriptor == valueCarrier?.descriptor
@@ -694,21 +698,21 @@ struct JVMClassReader {
                                           || (method.isFinal || isMetroFactory || flags & 0x0200 != 0) && candidate.hasStableFinalParameters
                                           || candidate.mangledMemberParameterDescriptors != nil)
                                           && candidate.descriptor != nil))
-                              && (candidate.jvmName ?? candidate.name) == method.name
                               && (candidate.descriptor == nil || candidate.descriptor == method.descriptor)
                               && (candidate.parameters.count + candidate.leadingParameterCount
                                   + (candidate.isSuspend ? 1 : 0) == method.parameters.count
                                   || method.composeABI(for: candidate) != nil)
                       })
                 else { continue }
-                methods[index].kotlinFunction = function
+                methods[index].kotlinFunction = functions[functionIndex]
             }
             for index in metroAccessors.indices {
                 let method = metroAccessors[index]
                 guard method.annotations.contains(where: { $0.descriptor == JVMMetro.provides }) else { continue }
-                metroAccessors[index].kotlinFunction = functions.first {
-                    ($0.jvmName ?? $0.name) == method.name && $0.descriptor == method.descriptor
+                let functionIndex = functionsByPhysicalName[method.name]?.first {
+                    functions[$0].descriptor == method.descriptor
                 }
+                metroAccessors[index].kotlinFunction = functionIndex.map { functions[$0] }
             }
         }
         func parameterKey(_ method: JVMForeignMethod) -> String {
