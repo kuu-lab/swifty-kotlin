@@ -631,6 +631,37 @@ extension WasmRuntimeHelpers {
         emitReturnIfThrown(&code, ctx: ctx)
     }
 
+    static func emitMutableCollectionAddBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCollectionHeapReceiverGuard(&code, ctx: ctx, missingResult: 0, missingThrowable: "__kk_throwable_new")
+        let setTypes = [
+            "kotlin.collections.Set", "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
+        ].map { stableNominalTypeID($0) }
+        let listTypes = [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+        for (typeIDs, helper) in [(setTypes, "__kk_mutable_set_add"), (listTypes, "__kk_mutable_list_add")] {
+            for typeID in typeIDs {
+                emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+                code.i64Const(typeID)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf()
+                code.localGet(0)
+                code.localGet(1)
+                emitHelperCall(&code, ctx: ctx, helper, 2)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+        }
+        emitMutableContainerDispatch(
+            &code, ctx: ctx, argumentCount: argumentCount,
+            interface: "kotlin.collections.MutableCollection", methodSlot: 0,
+            storageHelper: "__kk_mutable_list_add", missingResult: 0,
+            unregisteredStorageTypes: [], missingThrowable: "__kk_throwable_new"
+        )
+    }
+
     static func emitMutableSetAddBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,

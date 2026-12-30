@@ -239,7 +239,7 @@ enum WasmRuntimeHelpers {
         "__kk_set_size",
         "__kk_set_contains",
         "__kk_set_is_empty",
-        "__kk_mutable_set_add",
+        "__kk_mutable_set_add", "__kk_mutable_collection_add_throwing",
         "__kk_mutable_set_remove",
         "__kk_mutable_set_clear",
         // Map boxes: `{keys@16, values@24, count@32, flags@40}`.
@@ -1944,6 +1944,9 @@ enum WasmRuntimeHelpers {
         case "__kk_set_contains":
             extraLocals = 3
             emitSetContainsBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_mutable_collection_add_throwing":
+            extraLocals = 1
+            emitMutableCollectionAddBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_mutable_set_add":
             extraLocals = 6
             emitMutableSetAddBody(&code, ctx: ctx, argumentCount: argumentCount)

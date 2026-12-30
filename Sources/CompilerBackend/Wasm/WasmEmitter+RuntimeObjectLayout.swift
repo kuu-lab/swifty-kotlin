@@ -914,6 +914,12 @@ extension WasmRuntimeHelpers {
         // Opaque floating range storage has fixed Kotlin interface edges.
         // The low-level probes, not fabricated itables, handle member calls.
         for (tags, interfaces) in [
+            ([L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+             ["kotlin.collections.List", "kotlin.collections.Collection", "kotlin.collections.Iterable"]),
+            ([L.arrayListTypeID],
+             ["kotlin.collections.ArrayList", "kotlin.collections.MutableList",
+              "kotlin.collections.MutableCollection", "kotlin.collections.MutableIterable",
+              "kotlin.collections.RandomAccess"]),
             ([L.closedDoubleRangeTypeID, L.closedFloatRangeTypeID],
              ["kotlin.ranges.ClosedFloatingPointRange", "kotlin.ranges.ClosedRange"]),
             ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],

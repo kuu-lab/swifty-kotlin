@@ -31,6 +31,41 @@ class Fixed : AbstractMap<String, Int>() {
 
 data class Holder(val map: HashMap<String, Int>)
 
+class Bag : AbstractMutableCollection<Int>() {
+    private val items = mutableListOf<Int>()
+    override val size: Int get() = items.size
+    override fun iterator(): MutableIterator<Int> = items.iterator()
+    override fun add(element: Int): Boolean = items.add(element * 10)
+}
+
+fun append(sink: MutableCollection<Int>) {
+    println("${sink.add(1)} ${sink.add(2)} $sink")
+}
+
+fun transform() {
+    println(listOf("a", "bb").map { it.length })
+    println(listOf("a", "bb", "cc").map { it.length.toString() })
+    println(listOf(1, 2, 3).filter { it % 2 == 1 })
+    println(listOf("a", "bb", "a").groupBy { it })
+    println(listOf(1, 2).mapTo(mutableListOf(0)) { it * 2 })
+    println(listOf(1, 2, 2).mapTo(mutableSetOf<Int>()) { it })
+    val sized: Any = ArrayList<Int>(2)
+    val fixed: Any = listOf(1)
+    println("${sized is List<*>} ${sized is MutableList<*>} ${fixed is List<*>} ${fixed is Collection<*>} ${fixed is Set<*>}")
+    append(mutableListOf(0))
+    append(mutableSetOf(1))
+    append(Bag())
+    var leaked: MutableList<Int>? = null
+    println(buildList { leaked = this; add(1) })
+    val frozen: MutableCollection<Int> = leaked!!
+    try {
+        frozen.add(2)
+        println("added")
+    } catch (e: UnsupportedOperationException) {
+        println("unsupported")
+    }
+}
+
 fun fill(map: MutableMap<String, Int>) {
     map["a"] = 1
     map["b"] = 2
@@ -49,6 +84,8 @@ fun exercise(map: MutableMap<String, Int>) {
 }
 
 fun main() {
+    transform()
+    println(listOf(1, 2).map { it * 3 })
     exercise(HashMap<String, Int>())
     exercise(LinkedHashMap<String, Int>())
     exercise(HashMap<String, Int>(16))
