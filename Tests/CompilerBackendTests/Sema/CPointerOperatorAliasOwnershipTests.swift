@@ -149,6 +149,10 @@ struct CPointerOperatorAliasOwnershipTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlinx.cinterop.CPointer")
+                && ($0.message.contains("'plus'") || $0.message.contains("'set'"))
+        }, "Distinct actual typed rows must not generate an overlap warning")
         func body(_ name: String) throws -> ExprID {
             try #require(ast.sortedFiles.flatMap(\.topLevelDecls).compactMap { decl -> ExprID? in
                 guard case let .funDecl(function) = ast.arena.decl(decl),
@@ -282,6 +286,16 @@ extension CPointerOperatorAliasOwnershipTests {
         }
         #expect(!hasOnlyDistinctLinkedConcreteOperatorOverloads(fallback, symbols: sema.symbols,
             types: sema.types, sourceManager: ctx.sourceManager))
+        let diagnostics = DiagnosticEngine()
+        sema.bundledIndex.warnSyntheticOverlaps(symbols: sema.symbols, types: sema.types,
+            diagnostics: diagnostics, interner: ctx.interner, sourceManager: ctx.sourceManager)
+        let pointerWarnings = diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlinx.cinterop.CPointer")
+                && ($0.message.contains("'plus'") || $0.message.contains("'set'"))
+        }
+        // The actual synthetic twin is a warning-worthy overlap; the
+        // separate, unrelated project declaration must not create one.
+        #expect(pointerWarnings.isEmpty == untrustedPeer, "\(pointerWarnings)")
     }
 
 }

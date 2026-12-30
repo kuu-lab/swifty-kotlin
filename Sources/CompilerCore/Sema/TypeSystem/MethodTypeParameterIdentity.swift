@@ -281,11 +281,17 @@ private func hasStdlibExtensionDeclarationAuthority(
         } == true)
 }
 
-/// An explicit package import can retain a linked, concrete operator fallback
-/// only when a trusted linked sibling exists and every ordinary peer is
-/// provably a different overload. Do not change default import precedence.
+/// Explicit imports require a trusted linked sibling and every visible
+/// ordinary peer to be distinct. The bundled overlap warning only compares
+/// trusted stdlib declarations: an unrelated project symbol cannot establish
+/// or erase bundled ownership. Neither changes default-import precedence.
+enum LinkedConcreteOperatorDistinctnessUse {
+    case explicitWildcard, bundledOverlapWarning
+}
+
 func hasOnlyDistinctLinkedConcreteOperatorOverloads(
-    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem, sourceManager: SourceManager?
+    _ fallback: SymbolID, symbols: SymbolTable, types: TypeSystem, sourceManager: SourceManager?,
+    use: LinkedConcreteOperatorDistinctnessUse = .explicitWildcard
 ) -> Bool {
     guard let declaration = symbols.symbol(fallback), declaration.kind == .function,
           declaration.flags.contains(.synthetic), declaration.flags.contains(.operatorFunction),
@@ -302,10 +308,17 @@ func hasOnlyDistinctLinkedConcreteOperatorOverloads(
         id != fallback && symbols.symbol(id)?.kind == .function
             && symbols.isSourceBackedSymbol(id) && !symbols.isSyntheticStubSymbol(id)
     }
-    guard ordinary.contains(where: { symbols.externalLinkName(for: $0) == link }) else { return false }
-    return ordinary.allSatisfy { id in
+    let bundled = ordinary.filter { id in
+        guard let peer = symbols.symbol(id) else { return false }
+        return hasStdlibExtensionDeclarationAuthority(id, declaration: peer, symbols: symbols, sourceManager: sourceManager)
+    }
+    guard !bundled.isEmpty else { return false }
+    if use == .explicitWildcard {
+        guard bundled.count == ordinary.count,
+              bundled.contains(where: { symbols.externalLinkName(for: $0) == link }) else { return false }
+    }
+    return bundled.allSatisfy { id in
         guard let peer = symbols.symbol(id), peer.flags.contains(.operatorFunction),
-              hasStdlibExtensionDeclarationAuthority(id, declaration: peer, symbols: symbols, sourceManager: sourceManager),
               let right = symbols.functionSignature(for: id), let rightReceiver = right.receiverType,
               right.classTypeParameterCount == 0, right.contextReceiverTypes.isEmpty,
               right.contextParameterTypes.isEmpty, !right.isSuspend,

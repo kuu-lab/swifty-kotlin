@@ -415,7 +415,8 @@ package struct BundledDeclarationIndex: Sendable {
                 key: key,
                 symbols: symbols,
                 types: types,
-                interner: interner
+                interner: interner,
+                sourceManager: sourceManager
             ) {
                 continue
             }
@@ -776,7 +777,8 @@ package struct BundledDeclarationIndex: Sendable {
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager?
     ) -> Bool {
         let cinteropPackage = [interner.intern("kotlinx"), interner.intern("cinterop")]
         let cPointerFQName = cinteropPackage + [interner.intern("CPointer")]
@@ -794,6 +796,18 @@ package struct BundledDeclarationIndex: Sendable {
             return false
         }
 
+        // Concrete rows now have an exact post-header ownership and
+        // distinctness proof. Do not hide a true same-signature duplicate
+        // merely because its receiver erases to the same CPointer owner.
+        if signature.typeParameterSymbols.isEmpty,
+           symbol.flags.contains(.operatorFunction),
+           symbols.externalLinkName(for: symbol.id)?.isEmpty == false {
+            return hasOnlyDistinctLinkedConcreteOperatorOverloads(symbol.id, symbols: symbols,
+                types: types, sourceManager: sourceManager, use: .bundledOverlapWarning)
+        }
+
+        // Generic pointer-array bootstrap and unlinked/non-operator cases
+        // retain the existing compatibility exemption.
         let sourceFunctionFQName = cinteropPackage + [key.name]
         return symbols.lookupAll(fqName: sourceFunctionFQName).contains { candidateID in
             guard let candidate = symbols.symbol(candidateID),
