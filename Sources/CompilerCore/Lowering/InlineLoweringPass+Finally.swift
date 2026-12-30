@@ -10,6 +10,16 @@ extension InlineLoweringPass {
         let value: KIRExprID
     }
 
+    private struct ReturnRoutes {
+        var ordered: [ReturnRoute] = []
+        var indexByDestination: [KIRExprID?: Int] = [:]
+
+        mutating func append(_ route: ReturnRoute) {
+            indexByDestination[route.destination] = ordered.count
+            ordered.append(route)
+        }
+    }
+
     func resolveNonLocalReturnScopes(
         _ body: [KIRInstruction], locations: [SourceRange?],
         arena: KIRArena, unitType: TypeID?, returnType: TypeID? = nil,
@@ -17,7 +27,7 @@ extension InlineLoweringPass {
     ) -> (body: [KIRInstruction], locations: [SourceRange?]) {
         var scopes: [ReturnScope] = []
         var suspended: [[(Int, ReturnScope)]] = []
-        var routes: [KIRExprID: [ReturnRoute]] = [:]
+        var routes: [KIRExprID: ReturnRoutes] = [:]
         var discriminators: [KIRExprID: KIRExprID] = [:]
         var labels = InlineLabelAllocator(callerBody: body)
 
@@ -73,13 +83,13 @@ extension InlineLoweringPass {
                 ? returnType ?? value.flatMap(arena.exprType) ?? unitType
                 : dest.flatMap(arena.exprType) ?? value.flatMap(arena.exprType)
             for scope in cleanupScopes(to: dest) {
-                guard !(routes[scope.value] ?? []).contains(where: { $0.destination == dest }) else { continue }
+                guard routes[scope.value]?.indexByDestination[dest] == nil else { continue }
                 let slot = routes[scope.value] == nil ? scope.value : arena.appendTemporary(type: type)
                 if let type { arena.setExprType(type, for: slot) }
-                routes[scope.value, default: []].append(ReturnRoute(destination: dest, value: slot))
+                routes[scope.value, default: ReturnRoutes()].append(ReturnRoute(destination: dest, value: slot))
             }
         }
-        for (slot, choices) in routes where choices.count > 1 {
+        for (slot, choices) in routes where choices.ordered.count > 1 {
             discriminators[slot] = arena.appendTemporary(type: nil)
         }
         scopes.removeAll()
@@ -89,8 +99,9 @@ extension InlineLoweringPass {
         func emitReturn(_ value: KIRExprID?, to destination: KIRExprID?) {
             let returned = value ?? bareReturnValue
             if let cleanup = cleanupScopes(to: destination).last,
-               let index = routes[cleanup.value]?.firstIndex(where: { $0.destination == destination }),
-               let route = routes[cleanup.value]?[index] {
+               let choices = routes[cleanup.value],
+               let index = choices.indexByDestination[destination] {
+                let route = choices.ordered[index]
                 let payload = returned ?? arena.appendExpr(.unit, type: unitType)
                 output.append(.copy(from: payload, to: route.value))
                 if let discriminator = discriminators[cleanup.value] {
@@ -117,7 +128,7 @@ extension InlineLoweringPass {
             case let .nonLocalReturn(value, target):
                 emitReturn(value, to: destination(for: target))
             case let .resumeNonLocalReturn(slot):
-                guard let choices = routes[slot], let first = choices.first else { continue }
+                guard let choices = routes[slot]?.ordered, let first = choices.first else { continue }
                 if let discriminator = discriminators[slot] {
                     let branchLabels = choices.map { _ in labels.allocateCallerLabel() }
                     for choiceIndex in choices.indices.dropLast() {
