@@ -348,16 +348,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ImportedObjectDispatchQuery = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, UInt64, UInt64
-    ) -> UInt64
-
-    private typealias ResolveImportedObjectDispatch = @convention(c) (
-        UnsafePointer<UInt64>?, UInt64, Int, Int, UnsafeMutableRawPointer, ImportedObjectDispatchQuery
-    ) -> UInt64
-
-    private static let resolveImportedObjectDispatch = featureSymbol(
-        "kswiftk_lean_parser_imported_object_dispatch_receivers", as: ResolveImportedObjectDispatch.self
+    private static let resolveImportedObjectDispatch = ImportedObjectDispatchBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func importedObjectDispatchReceivers(
@@ -382,7 +374,7 @@ extension LeanParser {
         let resolve = requireLeanResult(resolveImportedObjectDispatch)
         let status = withUnsafeMutablePointer(to: &lookup) { lookup in
             words.withUnsafeBufferPointer { buffer in
-                resolve(
+                resolve.call(
                     buffer.baseAddress, ImportedObjectDispatchLookup.encode(name.rawValue),
                     imports.count, candidates.count, UnsafeMutableRawPointer(lookup), queryImportedObjectDispatch
                 )
@@ -392,7 +384,7 @@ extension LeanParser {
         return lookup.receivers
     }
 
-    private static let queryImportedObjectDispatch: ImportedObjectDispatchQuery = { context, operation, first, second in
+    private static let queryImportedObjectDispatch: ImportedObjectDispatchBorrowedMultiQueryScan.Query1 = { context, operation, first, second in
         context.assumingMemoryBound(to: ImportedObjectDispatchLookup.self).pointee.query(
             operation, first, second
         )

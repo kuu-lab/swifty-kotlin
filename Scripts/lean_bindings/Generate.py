@@ -1728,6 +1728,15 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": (
+        "ImportedObjectDispatchBorrowedMultiQueryScan", "kswiftk_lean_parser_imported_object_dispatch_receivers",
+        "kswiftk_lean_imported_object_dispatch_resolve", ["UInt64", "USize", "USize"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.readWord", "kswiftk_lean_imported_object_dispatch_read_word", ["USize"], "UInt64"),
+            ("ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.query", "kswiftk_lean_imported_object_dispatch_query", ["UInt8", "UInt64", "UInt64"], "IO UInt64"),
+        ],
+        ["words", "arg0", "arg1", "arg2", "state", "query1"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.EffectiveSAMFFI.compute": (
         "EffectiveSAMBorrowedMultiQueryScan", "kswiftk_lean_parser_effective_sam",
         "kswiftk_lean_sam_compute", ["USize", "USize"], "IO UInt64",
@@ -1778,6 +1787,13 @@ MULTI_QUERY_BOOL_STATUS = {
 BORROWED_WORD_QUERY_INPUTS = {
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>"),
     "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?"),
+    "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?"),
+}
+
+# A buffer may have fixed-width rows followed by a second counted region.
+# Describe its physical extent, with checked size_t arithmetic, not copies.
+BORROWED_WORD_QUERY_ROW_TAILS = {
+    "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": (3, "arg2"),
 }
 
 BORROWED_WORD_QUERY_HELPER = [
@@ -1821,6 +1837,7 @@ def borrowed_multi_query_scan(op):
         swift_decls[arg] = f"_ {arg}: {QUERY_SWIFT_TYPES[ty]}"
         swift_types[arg] = QUERY_SWIFT_TYPES[ty]
     word_input = BORROWED_WORD_QUERY_INPUTS.get(function)
+    extent_checks = []
     if word_input:
         count_arg, count_type, swift_count, swift_pointer = word_input
         c_decls["words"] = "const uint64_t *words"
@@ -1830,7 +1847,17 @@ def borrowed_multi_query_scan(op):
         swift_decls[count_arg] = f"_ {count_arg}: {swift_count}"
         swift_types[count_arg] = swift_count
         fields.append("kswiftk_borrowed_query_words words;")
-        initializers.append(f".words = {{words, {count_arg}, true}}")
+        extent = count_arg
+        if function in BORROWED_WORD_QUERY_ROW_TAILS:
+            stride, tail = BORROWED_WORD_QUERY_ROW_TAILS[function]
+            if stride < 1 or tail == count_arg or inputs[args.index(tail)] != "USize" or count_type != "size_t":
+                raise ValueError(f"unsupported borrowed word extent: {function}")
+            extent = "word_count"
+            extent_checks = [
+                f"    if ({count_arg} > (SIZE_MAX - {tail}) / {stride}) return UINT64_MAX;",
+                f"    size_t {extent} = {stride} * {count_arg} + {tail};",
+            ]
+        initializers.append(f".words = {{words, {extent}, true}}")
     for i, (_, query, params, output) in enumerate(callbacks):
         if word_input and i == 0:
             if len(params) != 1 or params[0] not in ("USize", "UInt64") or output != "UInt64":
@@ -1895,12 +1922,13 @@ def borrowed_multi_query_scan(op):
             completion = [f"    return {compute_return};"]
     callback_guards = [f"!query{i}" for i in range(len(callbacks)) if not word_input or i != 0]
     if word_input:
-        callback_guards.insert(0, f"({count_arg} != 0 && !words)")
+        callback_guards.insert(0, f"({extent} != 0 && !words)")
     c = [
         "",
         f"typedef struct {{ {state_type}state; {' '.join(fields)} }} {context};",
         *adapters,
         f"{c_result} {entry}({', '.join(c_decls[key] for key in order)}) {{",
+        *extent_checks,
         f"    if ({' || '.join(callback_guards)} || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{ {', '.join(initializers)} }};",
         *completion,

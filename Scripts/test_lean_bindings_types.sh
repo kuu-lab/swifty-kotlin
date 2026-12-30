@@ -1086,6 +1086,26 @@ except ValueError as error:
 else:
     raise AssertionError("accepted pure instead of IO SAM callback")
 
+imported_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve",
+                  "parameters": ["USize", "UInt64", "USize", "USize"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.readWord",
+                       "parameters": ["USize", "USize"], "result": "UInt64"},
+                      {"function": "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.query",
+                       "parameters": ["USize", "UInt8", "UInt64", "UInt64"], "result": "IO UInt64"}]},
+}
+Generate.generate([checked_list_op, sam_op, imported_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static uint64_t kswiftk_borrowed_query_read_word(") == 1
+assert "if (arg1 > (SIZE_MAX - arg2) / 3) return UINT64_MAX;" in dispatch
+assert "size_t word_count = 3 * arg1 + arg2;" in dispatch
+assert "(word_count != 0 && !words)" in dispatch
+assert "UnsafePointer<UInt64>?, UInt64, Int, Int, UnsafeMutableRawPointer, Query1" in swift
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1789,6 +1809,22 @@ def compute (context count candidates : USize) : IO UInt64 := do
   query context 255 first candidates.toUInt64
 end ParserProofs.Runtime.EffectiveSAMFFI
 
+namespace ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI
+@[extern "kswiftk_lean_imported_object_dispatch_read_word"]
+opaque readWord (context index : USize) : UInt64
+@[extern "kswiftk_lean_imported_object_dispatch_query"]
+opaque query (context : USize) (kind : UInt8) (first second : UInt64) : IO UInt64
+@[export kswiftk_lean_imported_object_dispatch_resolve]
+def resolve (context : USize) (name : UInt64) (imports candidates : USize) : IO UInt64 := do
+  let count := 3 * imports + candidates
+  if count == 0 then return 1
+  let last := readWord context (count - 1)
+  if last == 0xFFFFFFFFFFFFFFFF then return readWord context count
+  if name == 0 then throw (IO.userError "fixture failure")
+  query context 11 name last
+end ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI
+
+
 
 
 
@@ -1937,6 +1973,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.expandFromSwift ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.loadNode ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.readChild ParserProofs.Runtime.JVMMetadataIndexedTypesFFI.finishNode
 #describe borrowedMultiQueryScan ParserProofs.Runtime.JavaCheckedListFFI.compute ParserProofs.Runtime.JavaCheckedListFFI.readWord ParserProofs.Runtime.JavaCheckedListFFI.liftedArity
 #describe borrowedMultiQueryScan ParserProofs.Runtime.EffectiveSAMFFI.compute ParserProofs.Runtime.EffectiveSAMFFI.readConcreteKey ParserProofs.Runtime.EffectiveSAMFFI.query
+#describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.readWord ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.query
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -2041,6 +2078,7 @@ extern lean_object *kswiftk_lean_annotation_constant_compute(size_t, uint32_t);
 extern lean_object *kswiftk_lean_jvm_metadata_type_expand(size_t, uint64_t, size_t, size_t);
 extern uint64_t kswiftk_lean_java_checked_list_compute(size_t, uint64_t);
 extern lean_object *kswiftk_lean_sam_compute(size_t, size_t, size_t);
+extern lean_object *kswiftk_lean_imported_object_dispatch_resolve(size_t, uint64_t, size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -3130,6 +3168,33 @@ withUnsafeMutablePointer(to:&samTrace) { state in
     [UInt64.max].withUnsafeBufferPointer { words in
         state.pointee.removeAll()
         precondition(samScan.call(words.baseAddress,1,1,state,samQuery) == UInt64.max)
+        precondition(state.pointee.isEmpty)
+    }
+}
+let importedScan = ImportedObjectDispatchBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+var importedTrace = [UInt64]()
+let importedQuery: ImportedObjectDispatchBorrowedMultiQueryScan.Query1 = { pointer,kind,first,second in
+    pointer.assumingMemoryBound(to:[UInt64].self).pointee += [UInt64(kind),first,second]
+    return 1
+}
+withUnsafeMutablePointer(to:&importedTrace) { state in
+    precondition(importedScan.call(nil,0,0,0,state,importedQuery) == 1)
+    precondition(importedScan.call(nil,0,-1,1,state,importedQuery) == UInt64.max)
+    precondition(importedScan.call(nil,0,1,-1,state,importedQuery) == UInt64.max)
+    precondition(importedScan.call(nil,1,0,1,state,importedQuery) == UInt64.max)
+    precondition(state.pointee.isEmpty)
+    [0,1,2,UInt64.max-1].withUnsafeBufferPointer { words in
+        failPreparation(1)
+        precondition(importedScan.call(words.baseAddress,1,1,1,state,importedQuery) == UInt64.max)
+        failPreparation(0)
+        precondition(importedScan.call(words.baseAddress,0,1,1,state,importedQuery) == UInt64.max)
+        precondition(state.pointee.isEmpty)
+        precondition(importedScan.call(words.baseAddress,UInt64.max,1,1,state,importedQuery) == 1)
+        precondition(state.pointee == [11,UInt64.max,UInt64.max-1])
+    }
+    [0,1,2,UInt64.max].withUnsafeBufferPointer { words in
+        state.pointee.removeAll()
+        precondition(importedScan.call(words.baseAddress,1,1,1,state,importedQuery) == UInt64.max)
         precondition(state.pointee.isEmpty)
     }
 }
