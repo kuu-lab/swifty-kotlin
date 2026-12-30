@@ -105,32 +105,10 @@ func runtimeInstantToString(_ instant: RuntimeInstantBox) -> String {
     rendered += ":\(runtimeInstantTwoDigits(second))"
     if instant.nanoOfSecond != 0 {
         let nano = Int64(instant.nanoOfSecond)
-        let fraction: Int64
-        let digits: Int64
-        if nano % 1_000_000 == 0 {
-            fraction = nano / 1_000_000
-            digits = 3
-        } else if nano % 1_000 == 0 {
-            fraction = nano / 1_000
-            digits = 6
-        } else {
-            fraction = nano
-            digits = 9
-        }
-        let padded = "\(fraction + Int64(pow10: digits))"
-        rendered += ".\(padded.dropFirst())"
+        let digits = nano % 1_000_000 == 0 ? 3 : nano % 1_000 == 0 ? 6 : 9
+        rendered += ".\(String(nano + 1_000_000_000).dropFirst().prefix(digits))"
     }
     return rendered + "Z"
-}
-
-private extension Int64 {
-    init(pow10 exponent: Int64) {
-        switch exponent {
-        case 3: self = 1_000
-        case 6: self = 1_000_000
-        default: self = 1_000_000_000
-        }
-    }
 }
 
 private func runtimeTimeSourceClockBox(from raw: Int) -> RuntimeTimeSourceClockBox? {

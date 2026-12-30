@@ -62,6 +62,32 @@ struct RuntimeInstantTests {
     }
 
     @Test
+    func testInstantFractionFormattingPreservesThreeSixNineDigits() {
+        let cases: [(Int, Int, String)] = [
+            (0, 0, "1970-01-01T00:00:00Z"),
+            (0, 1, "1970-01-01T00:00:00.000000001Z"),
+            (0, 999, "1970-01-01T00:00:00.000000999Z"),
+            (0, 1_000, "1970-01-01T00:00:00.000001Z"),
+            (0, 999_000, "1970-01-01T00:00:00.000999Z"),
+            (0, 999_999, "1970-01-01T00:00:00.000999999Z"),
+            (0, 1_000_000, "1970-01-01T00:00:00.001Z"),
+            (0, 123_000_000, "1970-01-01T00:00:00.123Z"),
+            (0, 123_456_000, "1970-01-01T00:00:00.123456Z"),
+            (0, 123_456_789, "1970-01-01T00:00:00.123456789Z"),
+            (0, 999_000_000, "1970-01-01T00:00:00.999Z"),
+            (0, 999_999_000, "1970-01-01T00:00:00.999999Z"),
+            (0, 999_999_999, "1970-01-01T00:00:00.999999999Z"),
+            (0, -1, "1969-12-31T23:59:59.999999999Z"),
+            (0, 1_000_000_000, "1970-01-01T00:00:01Z"),
+            (-1, 1_001_000_000, "1970-01-01T00:00:00.001Z"),
+        ]
+        for (seconds, nanos, expected) in cases {
+            let instant = kk_instant_from_epoch_seconds(seconds, nanos)
+            #expect(extractString(from: kk_any_member_to_string(instant)) == expected)
+        }
+    }
+
+    @Test
     func testInstantFromEpochSecondsPreservesAndNormalizesNanoseconds() {
         let instant = kk_instant_from_epoch_seconds(1_700_000_000, 123_456_789)
 
