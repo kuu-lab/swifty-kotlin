@@ -48,7 +48,7 @@ struct CoroutineJobSourceOwnershipTests {
             phase.registerCoroutineContextHierarchy(context: &context)
             let job = try #require(context.jobSymbol)
             let jobType = try #require(context.jobType)
-            let rows: [(name: String, gateArity: Int, params: [TypeID], result: TypeID)] = [
+            let allRows: [(name: String, gateArity: Int, params: [TypeID], result: TypeID)] = [
                 ("start", 0, [], types.booleanType),
                 ("cancel", 0, [], types.unitType),
                 ("cancel", 1, [types.nullableAnyType], types.unitType),
@@ -57,6 +57,7 @@ struct CoroutineJobSourceOwnershipTests {
                 ("complete", 1, [types.anyType], types.booleanType),
                 ("completeExceptionally", 1, [types.nullableAnyType], types.booleanType),
             ]
+            let rows = allRows.filter { !hasSourceNominal || $0.name != "awaitCompletion" }
             var previousIDs: [SymbolID] = []
             for _ in 0 ..< 2 {
                 phase.registerCoroutineJobChannelStubs(context: &context)
@@ -64,7 +65,7 @@ struct CoroutineJobSourceOwnershipTests {
                 for name in ["start", "cancel", "join", "awaitCompletion", "complete", "completeExceptionally"] {
                     let nameID = interner.intern(name)
                     let expected = rows.filter {
-                        $0.name == name && !(hasSourceNominal && (name == "complete" || name == "awaitCompletion")) && !keys.contains(BundledMemberKey(
+                        $0.name == name && !(hasSourceNominal && name == "complete") && !keys.contains(BundledMemberKey(
                             ownerFQName: ownerPath, name: nameID, arity: $0.gateArity
                         ))
                     }
