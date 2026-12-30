@@ -198,22 +198,6 @@ extension DataFlowSemaPhase {
                 phantomTypeParameterSymbols: phantomTypeParameterSymbols,
                 isStdlibArtifact: isStdlibArtifact
             )
-            let usesLegacyABI = symbols.symbol(symbol)?.flags.contains(.legacyReifiedClassTokenABI) == true
-            let hasReferenceVararg = signature.parameterTypes.indices.contains { index in
-                guard signature.valueParameterIsVararg.indices.contains(index), signature.valueParameterIsVararg[index] else { return false }
-                if case .primitive(_, .nonNull) = types.kind(of: signature.parameterTypes[index]) { return false }
-                return true
-            }
-            if !binding.isKlib, usesLegacyABI, hasReferenceVararg,
-               CallLowerer.isSourceBackedLinkName(record.externalLinkName)
-            {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0034",
-                    "Source reference-vararg storage ABI is incompatible; rebuild the library with this compiler.",
-                    range: nil
-                )
-                return
-            }
             symbols.setFunctionSignature(signature, for: symbol)
             if record.kind == .function {
                 symbols.markImportedKotlinCallableBodyOrigin(record.callableBodyOrigin, for: symbol)
@@ -239,7 +223,7 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(defaultStubLink, for: stubSymbol)
                 let intType = types.intType
                 let reifiedCount = signature.reifiedTypeParameterIndices.count
-                    * (usesLegacyABI || !CallLowerer.isSourceBackedLinkName(record.externalLinkName) ? 1 : 2)
+                    * (CallLowerer.isSourceBackedLinkName(record.externalLinkName) ? 2 : 1)
                 var stubReceiverType = signature.receiverType
                 var stubLeadingParameters: [TypeID] = []
                 if record.isMemberExtension,
@@ -287,7 +271,7 @@ extension DataFlowSemaPhase {
                                 path: path, signature: symbols.functionSignature(for: stubSymbol),
                                 name: interner.intern(interner.resolve(record.fqName.last ?? interner.intern("_")) + "$default"),
                                 packedValueParameterTypes: importedInlinePackedValueTypes(
-                                    signature, binding: binding, symbol: symbol,
+                                    signature, binding: binding,
                                     symbols: symbols, types: types, interner: interner
                                 ).map { packed in
                                     stubLeadingParameters + packed

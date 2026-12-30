@@ -318,7 +318,6 @@ open ParserProofs.ReifiedCallTokenPlan
 structure ScanInput where
   facts : Array UInt64
   runtimeBridge : Bool
-  legacyABI : Bool
 
 structure ScanResult where
   words : Array UInt64
@@ -351,7 +350,7 @@ def run (input : ScanInput) : ScanResult := Id.run do
       parameterReified := input.facts[offset + 1]! == 1
       parameterNullable := input.facts[offset + 2]! == 1
     }
-  let plans := plan input.runtimeBridge input.legacyABI arguments.toArray
+  let plans := plan input.runtimeBridge arguments.toArray
   let words := plans.foldl (init := #[]) fun result argument =>
     (result.push (tokenCode argument.token)).push (componentCode argument.component)
   return ⟨words⟩

@@ -28,7 +28,7 @@ public final class CompilationContext: @unchecked Sendable {
     var jvmStdlibDeclarationFiles: Set<FileID> = []
     /// Explicit facade and residual member bindings captured on actual catalog
     /// injection. Do not reconstruct ownership from virtual source filenames.
-    var jvmTextLibraryBindings: [FileID: JVMStdlibCatalog.Declaration] = [:]
+    var jvmTextLibraryBindings: [FileID: JVMTextLibrarySourceBinding] = [:]
     /// Injected declaration files whose accessor bodies are owned by a runtime facade.
     package var externalJVMFacadeFiles: Set<FileID> = []
     /// Manifest-owned JVM facade for each injected common producer file.
@@ -44,11 +44,10 @@ public final class CompilationContext: @unchecked Sendable {
     /// Actual authored catalog FileID for each explicitly linked JDK nominal.
     var jvmCatalogJDKNominalFiles: [String: FileID] = [:]
     package var androidPreparation: AndroidPreparationAttachment?
-    /// `R` classes to dex: the app's (unless a classpath entry provides
-    /// them) plus every library package's.
+    /// Generated app and library R classes selected by the JVM classpath.
+    /// Both compilation and packaging use that single precedence decision.
     package var androidResourceClassFiles: [(String, Data)] {
-        let appFallback = jvmImports?.fallbackClassFiles ?? []
-        return androidPreparation?.dexResourceClassFiles(appFallback: appFallback) ?? appFallback
+        jvmImports?.fallbackClassFiles ?? []
     }
 
     /// Classfile entry names (`a/b/C.class`) of the classpath stubs injected

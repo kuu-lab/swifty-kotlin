@@ -109,8 +109,8 @@ extension CallTypeChecker {
             }
         }
 
-        if calleeName == knownNames.take || calleeName == knownNames.drop,
-           eligibility.sourceLookup, let rangeKind = typedReceiver
+        let isCountSlice = calleeName == knownNames.take || calleeName == knownNames.drop
+        if isCountSlice, eligibility.sourceLookup, let rangeKind = typedReceiver
         {
             if !sourceRangeHOFCandidates(
                 calleeName: calleeName, rangeKind: rangeKind, argCount: args.count,
@@ -263,6 +263,27 @@ extension CallTypeChecker {
             }
         }
 
+        // Retained range slices and scalar chunks both take one non-null Int.
+        // Ordinary source candidates were considered above; do not admit
+        // an invalid argument solely because a bootstrap result is available.
+        if isCountSlice || calleeName == knownNames.chunked {
+            guard args.count == 1, let argument = args.first else { return nil }
+            let argumentType = sema.bindings.exprType(for: argument.expr)
+                ?? driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+            guard sema.types.isSubtype(argumentType, sema.types.intType) else { return nil }
+            if argument.label != nil || argument.isSpread {
+                guard let callRange = ctx.ast.arena.exprRange(id),
+                      case .success = OverloadResolver.mapArgumentShape(
+                          names: [isCountSlice ? interner.intern("n") : knownNames.size], hasDefaults: [false],
+                          isVararg: [false], isCallableParameter: { _ in false },
+                          callArgs: [CallArg.source(argument, type: argumentType,
+                                                    callRange: callRange, ast: ctx.ast)],
+                          isCallableArgument: { _ in false }
+                      )
+                else { return nil }
+            }
+        }
+
         // These endpoint names describe properties. A real same-named
         // extension function can still be selected by ordinary resolution.
         if ctx.ast.arena.isExplicitCall(id),
@@ -274,13 +295,18 @@ extension CallTypeChecker {
         // The bootstrap window operation has only scalar parameters. A
         // callback belongs to an ordinary Iterable overload, not this ABI.
         if calleeName == knownNames.windowed {
-            for argument in args {
-                if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                    return nil
-                }
-                let type = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-                if case .functionType = sema.types.kind(of: type) { return nil }
-                if sema.types.nominalFunctionType(for: type) != nil { return nil }
+            guard let callRange = ctx.ast.arena.exprRange(id),
+                  let plan = BootstrapWindowedArguments.resolveScalar(
+                      args: args, callRange: callRange, ast: ctx.ast, sema: sema, interner: interner
+                  )
+            else { return nil }
+            for (index, argument) in args.enumerated() {
+                guard let parameter = plan.argumentByParameter.first(where: { $0.value == index })?.key
+                else { return nil }
+                let expected = parameter == 2 ? sema.types.booleanType : sema.types.intType
+                let inferred = sema.bindings.exprType(for: argument.expr)
+                    ?? driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expected)
+                guard sema.types.isSubtype(inferred, expected) else { return nil }
             }
         }
 
@@ -321,6 +347,26 @@ extension CallTypeChecker {
             }
         }
 
+        // The retained map bridge has one non-vararg transform parameter.
+        // Ordinary source overloads were considered above. A label or spread
+        // must satisfy the ordinary argument shape before contextual callback
+        // inference can make a bootstrap result available.
+        if calleeName == knownNames.mapMember,
+           let argument = args.first, argument.label != nil || argument.isSpread
+        {
+            guard let callRange = ctx.ast.arena.exprRange(id),
+                  case .success = OverloadResolver.mapArgumentShape(
+                      names: [knownNames.transform], hasDefaults: [false], isVararg: [false],
+                      isCallableParameter: { _ in true },
+                      callArgs: [CallArg.source(
+                          argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                          callRange: callRange, ast: ctx.ast
+                      )],
+                      isCallableArgument: { _ in false }
+                  )
+            else { return nil }
+        }
+
         var mappedElementType: TypeID?
         if let expectation = rangeMemberLambdaExpectation(
             calleeName: calleeName,
@@ -331,7 +377,30 @@ extension CallTypeChecker {
         ),
             args.indices.contains(expectation.argumentIndex)
         {
-            let lambdaArgExpr = args[expectation.argumentIndex].expr
+            let isFold = calleeName == knownNames.fold || calleeName == knownNames.foldIndexed
+            let callbackIndex: Int
+            if isFold, args.contains(where: { $0.label != nil || $0.isSpread }) {
+                guard let callRange = ctx.ast.arena.exprRange(id),
+                      case let .success(mapping) = OverloadResolver.mapArgumentShape(
+                          names: [interner.intern("initial"), interner.intern("operation")],
+                          hasDefaults: [false, false], isVararg: [false, false],
+                          isCallableParameter: { $0 == 1 },
+                          callArgs: args.map {
+                              CallArg.source($0, type: sema.bindings.exprType(for: $0.expr) ?? sema.types.anyType,
+                                             callRange: callRange, ast: ctx.ast)
+                          },
+                          isCallableArgument: { index in
+                              ctx.ast.arena.expr(args[index].expr)?.isLambdaOrCallableRef == true
+                          }
+                      ),
+                      let operationIndex = mapping.parameterMapping.first(where: { $0.value == 1 })?.key
+                else { return nil }
+                callbackIndex = operationIndex
+            } else {
+                callbackIndex = expectation.argumentIndex
+            }
+            guard args.indices.contains(callbackIndex) else { return nil }
+            let lambdaArgExpr = args[callbackIndex].expr
             if let lambdaExpr = ctx.ast.arena.expr(lambdaArgExpr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(lambdaArgExpr)
             }
@@ -341,6 +410,21 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: expectation.expectedType
             )
+            // A retained fold callback still needs a real non-null callable
+            // with the runtime's input count. Leave accumulator inference to
+            // declared overloads; this only rejects invalid bootstrap shapes.
+            // Bottom never returns a value and error types retain diagnostics.
+            if isFold, inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType
+            {
+                guard sema.types.nullability(of: inferredTransformType) != .nullable,
+                      let operation = sema.types.uniqueStructuralFunctionType(for: inferredTransformType)
+                        ?? sema.types.nominalFunctionType(for: inferredTransformType),
+                      !operation.isSuspend,
+                      case let .functionType(expected) = sema.types.kind(of: expectation.expectedType),
+                      operation.inputCount == expected.inputCount
+                else { return nil }
+            }
             if calleeName == knownNames.mapMember || calleeName == knownNames.mapIndexed
                 || calleeName == knownNames.mapNotNull {
                 // The existing function witness checks input applicability
@@ -954,8 +1038,13 @@ extension CallTypeChecker {
         case knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.find, knownNames.findLast:
             return sema.types.makeNullable(elementType)
-        case knownNames.count, knownNames.step:
+        case knownNames.count:
             return sema.types.intType
+        case knownNames.step:
+            // Signed and unsigned wide progressions store a signed Long step.
+            // Other retained progression carriers use an Int step.
+            return rangeKind.isLongRangeLike || rangeKind.isULongRangeLike
+                ? sema.types.longType : sema.types.intType
         case knownNames.anyMember, knownNames.allMember, knownNames.noneMember:
             return sema.types.booleanType
         case knownNames.forEach:
@@ -1140,11 +1229,10 @@ extension CallTypeChecker {
         default: sema.types.errorType
         }
         guard elementType != sema.types.errorType else { return nil }
-        let parameterType = receiverKind.isLongRangeLike ? sema.types.longType : sema.types.intType
         let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-        guard sema.types.isSubtype(argumentType, parameterType)
-                || integerLiteralFitsParameter(argument.expr, parameterType: parameterType, ctx: ctx)
-        else { return nil }
+        guard bootstrapRangeStepArgumentMatches(
+            argument.expr, argumentType: argumentType, receiverKind: receiverKind, ctx: ctx
+        ) else { return nil }
 
         let result = rangeMemberRangeType(
             receiverType: receiverType, elementType: elementType,
@@ -1155,5 +1243,19 @@ extension CallTypeChecker {
         let type = safeCall ? sema.types.makeNullable(result) : result
         sema.bindings.bindExprType(id, type: type)
         return type
+    }
+
+    /// Shared argument contract for the retained signed/Char bootstrap step
+    /// bridge. Ordinary declaration resolution owns all source-backed calls.
+    func bootstrapRangeStepArgumentMatches(
+        _ argument: ExprID,
+        argumentType: TypeID,
+        receiverKind: MemberDispatchReceiverKind,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let parameterType = receiverKind.isLongRangeLike ? sema.types.longType : sema.types.intType
+        return sema.types.isSubtype(argumentType, parameterType)
+            || integerLiteralFitsParameter(argument, parameterType: parameterType, ctx: ctx)
     }
 }

@@ -555,10 +555,10 @@ extension CallTypeChecker {
     }
 }
 
-/// Argument shape of the supported declarationless List window bridge.
+/// Argument shape shared by the supported declarationless window bridges.
 /// Mapping uses the same Lean scan as a real declaration; this is not a
 /// synthetic symbol or overload candidate. Both phases consume this shape.
-struct BootstrapListWindowedArguments {
+struct BootstrapWindowedArguments {
     let argumentByParameter: [Int: Int]
     var transformArgument: Int? { argumentByParameter[3] }
 
@@ -573,9 +573,28 @@ struct BootstrapListWindowedArguments {
         args: [CallArgument], callRange: SourceRange, ast: ASTModule,
         sema: SemaModule, interner: StringInterner
     ) -> Self? {
-        guard isDeclarationless(sema: sema, interner: interner),
-              !args.contains(where: \.isSpread)
-        else { return nil }
+        guard isDeclarationless(sema: sema, interner: interner) else { return nil }
+        return resolveShape(
+            args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: true
+        )
+    }
+
+    static func resolveScalar(
+        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> Self? {
+        resolveShape(
+            args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: false
+        )
+    }
+
+    private static func resolveShape(
+        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner, allowsTransform: Bool
+    ) -> Self? {
+        guard !args.contains(where: \.isSpread) else { return nil }
         let names: [InternedString?] = [interner.intern("size"), interner.intern("step"),
                                        interner.intern("partialWindows"), interner.intern("transform")]
         let callArgs = args.map {
@@ -599,6 +618,6 @@ struct BootstrapListWindowedArguments {
             return Self(argumentByParameter: Dictionary(uniqueKeysWithValues:
                 mappings.parameterMapping.map { ($0.value, $0.key) }))
         }
-        return mapping(transform: true) ?? mapping(transform: false)
+        return (allowsTransform ? mapping(transform: true) : nil) ?? mapping(transform: false)
     }
 }

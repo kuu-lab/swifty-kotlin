@@ -75,4 +75,67 @@ import Testing
         ])
     }
 
+    // The same expected input layout must serve both packed and scalar
+    // adaptations, including receiver offsets and erased primitive inputs.
+    @Test
+    func contextualCallableShapesKeepExactMappingAndTypes() throws {
+        let ctx = try semaContext(from: """
+        class Box<T>(val seed: T) { fun echo(value: T = seed): T = value }
+        fun collect(vararg values: Int): Int = values[0]
+        fun <T> generic(vararg values: T): T = values[0]
+        fun useAny(value: Any): Any = value
+        fun <T> identity(value: T): T = value
+        fun refs(b: Box<String>) {
+            val bound: () -> String = b::echo
+            val unbound: (Box<String>, String) -> String = Box<String>::echo
+            val packed: (IntArray) -> Int = ::collect
+            val scalar: (Int) -> Int = ::collect
+            val two: (Int, Int) -> Int = ::collect
+            val gen: (String, String) -> String = ::generic
+            val erased: (Int) -> Any = ::useAny
+            val rigid: (Int) -> Int = ::identity
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let references = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .callableRef(_, member, _) = ast.arena.expr(id),
+                  ["echo", "collect", "generic", "useAny", "identity"].contains(ctx.interner.resolve(member))
+            else { return nil }
+            return id
+        }
+        try #require(references.count == 8)
+        let mappings: [[Int: Int]?] = [[:], [0: 0], nil, [0: 0], [0: 0, 1: 0], [0: 0, 1: 0], [0: 0], [0: 0]]
+        let adapters = [true, false, false, true, true, true, true, true]
+        let resultTypes = [sema.types.stringType, sema.types.stringType, sema.types.intType,
+                           sema.types.intType, sema.types.intType, sema.types.stringType,
+                           sema.types.anyType, sema.types.intType]
+        let paramCounts = [0, 2, 1, 1, 2, 2, 1, 1]
+        for (index, ref) in references.enumerated() {
+            let type = try #require(sema.bindings.exprType(for: ref))
+            guard case let .functionType(function) = sema.types.kind(of: type) else {
+                Issue.record("Expected a contextual callable function")
+                continue
+            }
+            #expect(function.returnType == resultTypes[index])
+            #expect(function.params.count == paramCounts[index])
+            #expect(function.receiver == nil)
+            #expect(function.contextReceivers.isEmpty)
+            #expect(sema.bindings.isUnboundCallableRef(ref) == (index == 1))
+            let binding = sema.bindings.callableReferenceBinding(for: ref)
+            #expect((binding?.isCallableReferenceAdapter ?? false) == adapters[index])
+            if let mapping = mappings[index] {
+                #expect(binding?.parameterMapping == mapping)
+            }
+        }
+        let erased = try #require(sema.bindings.exprType(for: references[6]))
+        guard case let .functionType(function) = sema.types.kind(of: erased) else {
+            Issue.record("Expected the erased-argument adapter type")
+            return
+        }
+        #expect(function.params == [sema.types.intType])
+    }
+
 }

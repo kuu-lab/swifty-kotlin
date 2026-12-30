@@ -7,15 +7,6 @@
 
 package kotlin
 
-@kotlin.RequiresOptIn(
-    message = "The API is related to the experimental feature \"context parameters\" (see KEEP-367) and may be changed or removed in any future release.",
-    level = RequiresOptIn.Level.ERROR
-)
-@kotlin.annotation.Retention(AnnotationRetention.BINARY)
-@kotlin.annotation.MustBeDocumented
-@kotlin.SinceKotlin("2.2")
-public annotation class ExperimentalContextParameters
-
 // Upstream dropped `@ExperimentalContextParameters` from `context`/`contextOf`
 // once the feature left the experimental gate: kotlin-stdlib 2.4.20 metadata
 // carries only `InlineOnly`/`SinceKotlin` on these overloads, while the marker

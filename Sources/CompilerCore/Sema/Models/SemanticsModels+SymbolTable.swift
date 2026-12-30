@@ -2082,7 +2082,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         ensureLazyImportedMetadataLoaded(for: symbol)
-        if nominalLayouts[symbol] == nil,
+        if (nominalLayouts[symbol] == nil || nominalLayouts[symbol]?.pendingRuntimeExternalSlots?.isEmpty == false),
            indexedImportedNominals.contains(symbol),
            !lazyImportedMetadataLoadInProgress.contains(symbol),
            !importedLayoutSynthesisInProgress,
