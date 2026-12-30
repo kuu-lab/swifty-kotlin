@@ -580,9 +580,11 @@ extension DataFlowSemaPhase {
     ) -> SymbolID {
         let iterableName = interner.intern("Iterable")
         let iterableFQName = kotlinCollectionsPkg + [iterableName]
-        // lookupNominal: `kotlin.collections.Iterable` also names the bundled
-        // `Iterable(iterator)` factory (KUU-3246).
-        let iterableInterfaceSymbol: SymbolID = if let existing = symbols.lookupNominal(fqName: iterableFQName) {
+        // A factory-only artifact can expose the callable without the
+        // nominal. Only its real interface may own iteration and inheritance.
+        let iterableInterfaceSymbol: SymbolID = if let existing = symbols.lookupAll(fqName: iterableFQName).first(where: {
+            symbols.symbol($0)?.kind == .interface
+        }) {
             existing
         } else {
             symbols.define(
@@ -595,12 +597,23 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "E",
-            in: iterableFQName,
-            symbols: symbols,
-            interner: interner
-        )
+        let typeParamSymbol: SymbolID
+        if let existing = types.nominalTypeParameterSymbols(for: iterableInterfaceSymbol).first {
+            typeParamSymbol = existing
+        } else {
+            let name = interner.intern("E")
+            let legacyFQName = iterableFQName + [name]
+            // A legacy factory may already own Iterable.E. Preserve the
+            // bare spelling otherwise; use the ordinary interface-header
+            // owner namespace for an actual collision.
+            let fqName = symbols.lookupAll(fqName: legacyFQName).isEmpty
+                ? legacyFQName
+                : iterableFQName + [interner.intern("$iface\(iterableInterfaceSymbol.rawValue)"), name]
+            typeParamSymbol = symbols.define(
+                kind: .typeParameter, name: name, fqName: fqName,
+                declSite: nil, visibility: .private, flags: []
+            )
+        }
         if !symbols.isSourceBackedSymbol(iterableInterfaceSymbol) {
             types.setNominalTypeParameterSymbols([typeParamSymbol], for: iterableInterfaceSymbol)
             types.setNominalTypeParameterVariances([.out], for: iterableInterfaceSymbol)

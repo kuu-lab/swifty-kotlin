@@ -924,3 +924,140 @@ struct CollectionNaturalSortResolutionTests {
         #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 1)
     }
 }
+
+@Suite
+struct IterableFactoryNominalCollisionTests {
+    @Test(arguments: [false, true])
+    func factoryOnlyDoesNotOwnIterableOrItsBinder(imported: Bool) throws {
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        defer { BundledSyntheticStubRegistration.bundledIndex = previousIndex }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let name = interner.intern("Iterable")
+        let path = pkg + [name]
+        let binderPath = path + [interner.intern("E")]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let flags: SymbolFlags = imported ? [.synthetic, .importedLibrary] : []
+        let factory = symbols.define(
+            kind: .function, name: name, fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        )
+        let factoryBinder = symbols.define(
+            kind: .typeParameter, name: interner.intern("E"), fqName: binderPath,
+            declSite: imported ? nil : range, visibility: .private, flags: flags
+        )
+        symbols.setParentSymbol(factory, for: factoryBinder)
+        let parameterType = types.make(.typeParam(TypeParamType(symbol: factoryBinder, nullability: .nonNull)))
+        let factorySignature = FunctionSignature(
+            parameterTypes: [parameterType], returnType: parameterType, typeParameterSymbols: [factoryBinder]
+        )
+        symbols.setFunctionSignature(factorySignature, for: factory)
+        let nominal = phase.registerSyntheticIterableStub(
+            symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg
+        )
+        #expect(nominal != factory)
+        #expect(symbols.symbol(nominal)?.kind == .interface)
+        #expect(symbols.lookupAll(fqName: path).count == 2)
+        #expect(symbols.lookupNominal(fqName: path) == nominal)
+        let binder = try #require(types.nominalTypeParameterSymbols(for: nominal).first)
+        #expect(binder != factoryBinder)
+        #expect(types.nominalOwner(ofTypeParameter: binder) == nominal)
+        #expect(types.nominalOwner(ofTypeParameter: factoryBinder) != nominal)
+        #expect(types.nominalTypeParameterVariances(for: nominal) == [.out])
+        #expect(symbols.lookupAll(fqName: binderPath) == [factoryBinder])
+        #expect(symbols.functionSignature(for: factory) == factorySignature)
+        #expect(symbols.parentSymbol(for: factoryBinder) == factory)
+
+        let iteratorPath = path + [interner.intern("iterator")]
+        let iterator = try #require(symbols.lookup(fqName: iteratorPath))
+        let signature = try #require(symbols.functionSignature(for: iterator))
+        #expect(symbols.parentSymbol(for: iterator) == nominal)
+        #expect(signature.typeParameterSymbols == [binder])
+        #expect(signature.classTypeParameterCount == 1)
+        #expect(signature.canThrow)
+        #expect(symbols.externalLinkName(for: iterator) == "kk_iterable_iterator")
+        _ = phase.registerSyntheticCollectionStub(
+            symbols: symbols, types: types, interner: interner,
+            kotlinCollectionsPkg: pkg, iterableInterfaceSymbol: nominal
+        )
+        _ = phase.registerSyntheticMutableIterableStub(
+            symbols: symbols, types: types, interner: interner,
+            kotlinCollectionsPkg: pkg, iterableInterfaceSymbol: nominal
+        )
+        for name in ["Collection", "MutableIterable"] {
+            let child = try #require(symbols.lookupNominal(fqName: pkg + [interner.intern(name)]))
+            #expect(symbols.directSupertypes(for: child).contains(nominal))
+            #expect(types.directNominalSupertypes(for: child).contains(nominal))
+            #expect(!symbols.directSupertypes(for: child).contains(factory))
+        }
+        #expect(phase.registerSyntheticIterableStub(
+            symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg
+        ) == nominal)
+        #expect(types.nominalTypeParameterSymbols(for: nominal) == [binder])
+        #expect(symbols.lookupAll(fqName: iteratorPath) == [iterator])
+    }
+
+    @Test(arguments: [false, true])
+    func ordinaryFactoryAndNominalKeepCheckedIteration(authored: Bool) throws {
+        let ctx = try kirContext(from: [
+            """
+            package kotlin.collections
+            public fun <E> Iterable(value: E): E = value
+            """,
+            """
+            import kotlin.collections.Iterable
+            fun echo(): Int = Iterable(17)
+            fun direct(values: Iterable<Int>): Iterator<Int> = values.iterator()
+            fun Iterable<Int>.implicitIterator(): Iterator<Int> = iterator()
+            fun collectionAsIterable(value: Collection<Int>): Iterable<Int> = value
+            fun mutableAsIterable(value: MutableIterable<Int>): Iterable<Int> = value
+            fun sum(values: Iterable<Int>): Int {
+                var acc = 0
+                for (v in values) acc += v
+                return acc
+            }
+            """
+        ], bundledStdlibFiles: authored ? ["kotlin/collections/Iterable.kt", "kotlin/internal/Annotations.kt"] : [])
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let path = ["kotlin", "collections", "Iterable"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: path))
+        #expect(sema.symbols.symbol(nominal)?.kind == .interface)
+        #expect(sema.bundledIndex.containsNominal(fqName: path) == authored)
+        if !authored { #expect(!sema.symbols.isSourceBackedSymbol(nominal)) }
+        let factory = try #require(sema.symbols.lookupAll(fqName: path).first {
+            guard let symbol = sema.symbols.symbol($0), symbol.kind == .function, let site = symbol.declSite else {
+                return false
+            }
+            return ctx.sourceManager.origin(of: site.start.file) != .bundledStdlib
+        })
+        let iterator = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("iterator")]))
+        #expect(sema.symbols.parentSymbol(for: iterator) == nominal)
+        #expect(factory != nominal)
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == factory })
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == iterator })
+        let nominalBinder = try #require(sema.types.nominalTypeParameterSymbols(for: nominal).first)
+        let factoryBinder = try #require(sema.symbols.functionSignature(for: factory)?.typeParameterSymbols.first)
+        #expect(nominalBinder != factoryBinder)
+        let functions = kir.arena.declarations.compactMap { declaration -> KIRFunction? in
+            guard case let .function(function) = declaration else { return nil }
+            return function
+        }
+        for name in ["direct", "implicitIterator"] {
+            let function = try #require(functions.first { ctx.interner.resolve($0.name) == name })
+            let calls = function.body.filter {
+                if case let .call(_, callee, arguments, result, canThrow, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == "kk_iterable_iterator" && arguments.count == 1 && result != nil && canThrow
+                }
+                return false
+            }
+            #expect(calls.count == 1)
+        }
+    }
+}
