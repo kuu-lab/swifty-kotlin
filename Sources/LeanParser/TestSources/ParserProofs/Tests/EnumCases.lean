@@ -95,7 +95,7 @@ private def wire (words : Array UInt64) : UInt8 × UInt64 :=
 #guard wire #[12, 13, 1, 2, 1] == (1, 4)
 #guard wire #[0, 192] == (0, 1)
 
--- A bare top-level `{` ends the header as the body start.
+-- Without `by`, a bare top-level `{` ends the header as the body start.
 example : ehScanHeader [other, lbrace] = .bodyFound 1 := by decide
 
 -- A top-level `}` ends the header without a body.
@@ -116,9 +116,6 @@ example : ehScanHeader [lessThan, lbrace, rbrace, greaterThan, lbrace] = .bodyFo
 -- A lambda directly after `by` continues the delegate expression: its braces
 -- are content, and the body's `{` comes after.
 example : ehScanHeader [bySoft, lbrace, rbrace, lbrace] = .bodyFound 3 := by decide
-
--- Without `by`, a lambda-looking brace is the body start.
-example : ehScanHeader [other, lbrace] = .bodyFound 1 := by decide
 
 -- `by object` waits for the object literal body: the first `{` continues the delegate.
 example : ehScanHeader [bySoft, objectKw, lbrace, rbrace, lbrace] = .bodyFound 4 := by decide

@@ -113,7 +113,7 @@ example : oaScan [8, 1, 5, 6, 7, 9] 1 false = 0 := by decide
 example : oaScan [0, 1, 5, 5, 6, 6, 7] 1 false = 2 := by decide
 
 -- Unbalanced parens: candidate fails, no later candidate.
-example : oaScan [0, 1, 5, 6] 1 false = 0 := by decide
+example : oaScan [0, 1, 5] 1 false = 0 := by decide
 
 -- EOF after close paren: incomplete header.
 example : oaScan [0, 1, 5, 6] 1 false = 0 := by decide
