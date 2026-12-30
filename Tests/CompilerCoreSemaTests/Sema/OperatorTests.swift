@@ -428,7 +428,7 @@ struct OperatorExtensionScopeTests {
         class Counter { operator fun plusAssign(value: Int) {} }
         operator fun Counter.plusAssign(value: Int) {}
         fun main() { val scope = Counter(); scope += 1 }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try requireNoErrors(ctx)
         let (sema, callee) = try compoundAssignmentCallee(in: ctx)
         let symbol = try #require(sema.symbols.symbol(callee))
@@ -465,7 +465,7 @@ struct OperatorExtensionScopeTests {
         class Counter
         \(declaration)
         fun main() { val scope = Counter(); scope += 1 }
-        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError, "Expected invalid compound assignment to be rejected")
     }
 

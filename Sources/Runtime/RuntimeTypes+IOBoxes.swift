@@ -216,7 +216,9 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     private func readCheckedByte(_ input: any RuntimeReaderInputStream) throws -> Int {
         var thrown = 0
         let byte: Int
-        if let callback = input as? RuntimeKotlinInputStreamBox {
+        if let buffered = input as? RuntimeBufferedInputStreamBox {
+            return try buffered.readCheckedByte()
+        } else if let callback = input as? RuntimeKotlinInputStreamBox {
             byte = callback.read(&thrown)
         } else if let sequence = input as? RuntimeSequenceInputStreamBox {
             byte = sequence.readByte(&thrown)
@@ -744,8 +746,12 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         self.closed = false
     }
 
-    func write(_ text: String) throws {
+    func ensureOpenForWrite() throws {
         guard !closed else { throw RuntimeKotlinThrownError(thrownRaw: runtimeAllocateIOException(message: "Stream closed")) }
+    }
+
+    func write(_ text: String) throws {
+        try ensureOpenForWrite()
         if upstreamWriter != nil {
             pendingText.append(text)
             if pendingText.utf16.count >= bufferSize {
@@ -863,7 +869,9 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
         }
         while true {
             if pendingByteCount == 0 {
-                refill()
+                // Match the Kotlin readText bulk-read request size without
+                // changing ordinary read/ready/readLine staging behavior.
+                refill(bufferSize: 8192)
             }
             guard pendingByteCount > 0 else { break }
             units.append(contentsOf: pendingUnits[readOffset...])
@@ -944,9 +952,9 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
         return count
     }
 
-    private func refill() {
+    private func refill(bufferSize: Int = 4096) {
         guard pendingByteCount == 0, !reachedEOF, !closed, thrown == 0 else { return }
-        let buffer = RuntimeArrayBox(length: 4096)
+        let buffer = RuntimeArrayBox(length: bufferSize)
         let bufferRaw = registerRuntimeObject(buffer)
         runtimeRegisterArrayType(
             rawValue: bufferRaw,

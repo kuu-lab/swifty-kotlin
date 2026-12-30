@@ -15,13 +15,13 @@ package enum AndroidPackagingError: Error, CustomStringConvertible {
 
 /// Owns the output of aapt2 until APK packaging finishes. The resource
 /// classfiles and the unsigned APK come from the same link invocation.
-package final class AndroidResourceLink {
+package final class AndroidResourceLink: AndroidPreparedResources {
     package let toolchain: AndroidToolchain
     package let androidJarPath: String
     package let directory: URL
     package var unsignedAPK: String { directory.appendingPathComponent("unsigned.apk").path }
     /// The app's own `R` classes, visible to Sema.
-    private(set) var classFiles: [(String, Data)] = []
+    package private(set) var classFiles: [(String, Data)] = []
     /// `R` classes of library packages. Library bytecode reads them at
     /// runtime, so they are dexed, but Kotlin sources never see them.
     package private(set) var libraryClassFiles: [(String, Data)] = []
