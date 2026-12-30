@@ -146,11 +146,18 @@ namespace ParserProofs.BundledPredeclare
 
 abbrev Text := List UInt8
 
+/-- An authored source contract is an exact package and declaration-kind/name group. -/
+structure NominalSelector where
+  packageFQName : List Text
+  kind : Nat
+  names : List Text
+  deriving Repr, DecidableEq
+
 structure Row where
   packageFQName : List Text
   kind : Nat
   names : List Text
-  paths : List Text
+  authoredNominals : List NominalSelector
   ownerNominals : List Text
   bundledStdlibOnly : Bool
   skipFileIfDefined : List Text
@@ -166,7 +173,6 @@ structure NominalDecl where
 
 structure SourceFile where
   packageFQName : List Text
-  path : Text
   isBundledStdlib : Bool
   isBundledSource : Bool
   hasFileScope : Bool
@@ -210,8 +216,11 @@ private def Row.sweeps (row : Row) (file : SourceFile) : Bool :=
   (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
     (!row.bundledStdlibOnly || file.isBundledStdlib)
 
-private def Row.matchesPath (row : Row) (file : SourceFile) : Bool :=
-  row.paths.isEmpty || row.paths.contains file.path
+private def Row.matchesAuthoredNominal (row : Row) (file : SourceFile) : Bool :=
+  row.authoredNominals.isEmpty ||
+    (file.isBundledSource && row.authoredNominals.any fun selector =>
+      selector.packageFQName == file.packageFQName &&
+        file.decls.any fun decl => decl.kind == selector.kind && selector.names.contains decl.name)
 
 def baseOwnerKind (row : Row) : Nat :=
   if row.skipFileIfDefined.isEmpty then ownerNone else ownerSkipFile
@@ -240,7 +249,7 @@ def targetsCovered (row : Row) (file : SourceFile) (targets : List Text) : Bool 
 The shared Native/Wasm source loader and the JVM declaration catalog have distinct
 early-header scheduling; the latter is already swept by its own FileID registry. -/
 def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
-  if !row.matchesPath file then none
+  if !row.matchesAuthoredNominal file then none
   else if row.ownerNominals.isEmpty then
     if targetsCovered row file row.names then some ⟨row.names, baseOwnerKind row⟩ else none
   else if !file.isBundledSource then none
@@ -282,13 +291,13 @@ def encodeRowPlan (row : Row) (rowPlan : RowPlan) : List Nat :=
     (rowPlan.shellActions.flatMap encodeShellAction)
 
 def encodePlan (rows : List Row) (plans : List RowPlan) : List Nat :=
-  [2, plans.length] ++ (rows.zip plans).flatMap fun (row, plan) => encodeRowPlan row plan
+  [3, plans.length] ++ (rows.zip plans).flatMap fun (row, plan) => encodeRowPlan row plan
 
 def baseRow : Row :=
   ⟨[], rowKindAny, [], [], [], false, [], [], [], none⟩
 
 def baseFile : SourceFile :=
-  ⟨[], [], false, false, true, []⟩
+  ⟨[], false, false, true, []⟩
 
 def classDecl (name : String) : NominalDecl := ⟨declKindClass, utf8 name⟩
 def interfaceDecl (name : String) : NominalDecl := ⟨declKindInterface, utf8 name⟩
@@ -355,17 +364,14 @@ theorem nominal_ownership_uses_authored_declarations_not_paths_instance :
     ] [
       { baseFile with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "renamed.kt"
         isBundledStdlib := true, isBundledSource := true
         decls := [interfaceDecl "MutableSet", interfaceDecl "Set", interfaceDecl "Set"] },
       { baseFile with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "Set.kt"
         isBundledStdlib := true
         decls := [interfaceDecl "Set"] },
       { baseFile with
         packageFQName := [utf8 "kotlin", utf8 "collections"]
-        path := utf8 "Set.kt"
         isBundledStdlib := true, isBundledSource := true
         decls := [interfaceDecl "Other"] },
       { baseFile with
@@ -377,15 +383,39 @@ theorem nominal_ownership_uses_authored_declarations_not_paths_instance :
     ] := by
   decide
 
-theorem empty_targets_match_path_rows_and_file_scope_is_required_instance :
+theorem grouped_authored_contracts_preserve_file_order_and_scope_instance :
     plan [
-      { baseRow with paths := [utf8 "__bundled_java/util/Locale.kt"] }
+      { baseRow with
+        authoredNominals := [
+          ⟨[utf8 "java", utf8 "nio", utf8 "charset"], declKindClass, [utf8 "Charset"]⟩,
+          ⟨[utf8 "kotlin", utf8 "text"], declKindTypeAlias, [utf8 "Charset"]⟩,
+          ⟨[utf8 "kotlin", utf8 "text"], declKindObject, [utf8 "Charsets"]⟩]
+        skipSweepIfDefined := [utf8 "java", utf8 "nio", utf8 "charset", utf8 "Charset"] }
     ] [
-      { baseFile with path := utf8 "__bundled_java/util/Locale.kt" },
-      { baseFile with path := utf8 "__bundled_java/util/Locale.kt", hasFileScope := false },
-      { baseFile with path := utf8 "user/Locale.kt" }
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, decls := [objectDecl "Charsets"] },
+      { baseFile with
+        packageFQName := [utf8 "java", utf8 "nio", utf8 "charset"]
+        isBundledStdlib := true, isBundledSource := true, decls := [classDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, decls := [typeAliasDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, hasFileScope := false
+        decls := [objectDecl "Charsets"] },
+      { baseFile with
+        packageFQName := [utf8 "kotlin", utf8 "text"]
+        isBundledStdlib := true, isBundledSource := true, decls := [classDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "java", utf8 "nio", utf8 "charset"]
+        isBundledStdlib := true, decls := [classDecl "Charset"] },
+      { baseFile with
+        packageFQName := [utf8 "java", utf8 "nio", utf8 "charset"]
+        isBundledSource := true, decls := [classDecl "Other"] }
     ] = [
-      ⟨false, [⟨0, ownerNone, []⟩], []⟩
+      ⟨true, [⟨0, ownerNone, []⟩, ⟨1, ownerNone, []⟩, ⟨2, ownerNone, []⟩], []⟩
     ] := by
   decide
 

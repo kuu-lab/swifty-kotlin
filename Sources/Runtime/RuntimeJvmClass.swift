@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 private let runtimeJavaKnownKotlinNominalNames = [
     "kotlin.collections.List",
