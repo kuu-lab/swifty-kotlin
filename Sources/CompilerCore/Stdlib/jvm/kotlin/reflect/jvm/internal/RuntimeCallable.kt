@@ -186,7 +186,21 @@ private class RuntimeJavaTypeParameter(private val type: Any): KTypeParameter {
     override fun toString(): String = name
 }
 
-internal class RuntimeParameter(private val key: RuntimeCallable, override val index: Int, override val name: String?, override val isOptional: Boolean, override val annotations: List<Annotation>): KParameter {
+// ValueParameter.vararg_element_type / vararg_element_type_id. Presence matters:
+// a valid type-table index may be zero, and an ordinary array is not a vararg.
+private fun Proto.declaresVararg(): Boolean = has(4) || has(6)
+
+// Function.receiver_type / receiver_type_id use the same presence contract.
+private fun Proto.hasExtensionReceiver(): Boolean = has(5) || has(8)
+
+internal class RuntimeParameter(
+    private val key: RuntimeCallable,
+    override val index: Int,
+    override val name: String?,
+    override val isOptional: Boolean,
+    override val isVararg: Boolean,
+    override val annotations: List<Annotation>
+): KParameter {
     override fun equals(other: Any?): Boolean = other is RuntimeParameter && key == other.key && index == other.index
     override fun hashCode(): Int = key.hashCode() * 31 + index
 }
@@ -262,31 +276,33 @@ open class RuntimeCallable(
                 val name = metadata.string(parameter.number(2))
                 var optional = false
                 for (method in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == name) optional = (method as java.lang.reflect.Method).getDefaultValue() != null
-                result.add(RuntimeParameter(this, result.size, name, optional, emptyList()))
+                result.add(RuntimeParameter(this, result.size, name, optional, parameter.declaresVararg(), emptyList()))
             }
             return result
         }
         val method = method
         val instance = takesInstance(method)
-        if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, emptyList()))
+        if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, false, emptyList()))
         val declarations = node.children(if (displayName == "<init>") 2 else 6)
         val annotations = (method as java.lang.reflect.Executable).getParameterAnnotations()
         if (node.bytes.isEmpty()) {
             val parameterTypes = (method as java.lang.reflect.Executable).getParameterTypes()
+            val hasJavaVararg = ((method as java.lang.reflect.Executable).getModifiers() and 0x0080) != 0
             var parameterIndex = 0
             while (parameterIndex < parameterTypes.size) {
-                result.add(RuntimeParameter(this, result.size, null, false, annotationsAt(annotations, parameterIndex)))
+                val isVararg = hasJavaVararg && parameterIndex == parameterTypes.size - 1
+                result.add(RuntimeParameter(this, result.size, null, false, isVararg, annotationsAt(annotations, parameterIndex)))
                 parameterIndex++
             }
             return result
         }
-        val receiverOffset = if (node.has(5)) 1 else 0
-        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, annotationsAt(annotations, 0)))
+        val receiverOffset = if (node.hasExtensionReceiver()) 1 else 0
+        if (receiverOffset == 1 && !bound) result.add(RuntimeParameter(this, result.size, null, false, false, annotationsAt(annotations, 0)))
         var index = 0
         while (index < declarations.size) {
             val parameter = declarations[index]
             val javaIndex = index + receiverOffset
-            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), (parameter.number(1) and 2) != 0, annotationsAt(annotations, javaIndex)))
+            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), (parameter.number(1) and 2) != 0, parameter.declaresVararg(), annotationsAt(annotations, javaIndex)))
             index++
         }
         return result
@@ -364,7 +380,7 @@ open class RuntimeCallable(
         val originalTypes = (method as java.lang.reflect.Executable).getParameterTypes()
         val instance = takesInstance(method)
         val receiverOffset = if (instance && !bound) 1 else 0
-        val extensionOffset = if (node.has(5)) 1 else 0
+        val extensionOffset = if (node.hasExtensionReceiver()) 1 else 0
         val valueParameters = node.children(if (displayName == "<init>") 2 else 6)
         val maskCount = (valueParameters.size + 31) / 32
         val actual = arrayOfNulls<Any?>(originalTypes.size + (if (instance) 1 else 0) + maskCount + 1)
@@ -432,7 +448,7 @@ open class RuntimeCallable(
             }
             result += "> "
         }
-        if (node.has(5)) result += renderRuntimeType(metadata, metadata.type(node, 5, 8), typeParameters) + "."
+        if (node.hasExtensionReceiver()) result += renderRuntimeType(metadata, metadata.type(node, 5, 8), typeParameters) + "."
         else if (metadata.isClass) result += (ClassReference(ownerClass as java.lang.Class<Any>).qualifiedName ?: displayName) + "."
         result += displayName + "("
         val declarations = node.children(6)
