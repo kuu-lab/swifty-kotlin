@@ -167,14 +167,14 @@ package struct BundledDeclarationIndex: Sendable {
     }
 
     static func build(ast: ASTModule, sourceManager: SourceManager, interner: StringInterner) -> BundledDeclarationIndex {
-        let memberOwnership = buildSourceMemberOwnership(ast: ast, sourceManager: sourceManager)
+        let memberOwnership = buildSourceMemberOwnership(ast: ast, sourceManager: sourceManager, interner: interner)
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
         return BundledDeclarationIndex(
             keys: sourceKeys,
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             linkedConcreteMembers: memberOwnership.linkedConcreteMembers,
-            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager),
+            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, interner: interner),
             sourceLinkedMemberProperties: memberOwnership.linkedMemberProperties,
             sourceComputedMutableMemberProperties: memberOwnership.computedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties
@@ -190,22 +190,31 @@ package struct BundledDeclarationIndex: Sendable {
         includeUserSources: Bool = false
     ) -> BundledDeclarationIndex {
         let extraFiles = includeUserSources ? Set(sourceManager.fileIDs().filter { sourceManager.origin(of: $0) == .user }) : []
-        let memberOwnership = buildSourceMemberOwnership(ast: ast, sourceManager: sourceManager)
+        let memberOwnership = buildSourceMemberOwnership(ast: ast, sourceManager: sourceManager, interner: interner)
         let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
         return BundledDeclarationIndex(
             keys: sourceKeys,
             topLevelFunctionExtensions: extensions,
             linkedConcreteExtensions: linkedExtensions,
             linkedConcreteMembers: memberOwnership.linkedConcreteMembers,
-            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles),
+            nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles),
             sourceLinkedMemberProperties: memberOwnership.linkedMemberProperties,
             sourceComputedMutableMemberProperties: memberOwnership.computedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties
         )
     }
 
+    /// An unnamed companion's AST name is empty, but Sema registers it as
+    /// Companion. All AST ownership collectors must agree with that identity.
+    private static func bundledObjectOwnerName(_ object: ObjectDecl, interner: StringInterner) -> InternedString {
+        if object.modifiers.contains(.companion), interner.resolve(object.name).isEmpty {
+            return interner.intern("Companion")
+        }
+        return object.name
+    }
+
     private static func buildSourceMemberOwnership(
-        ast: ASTModule, sourceManager: SourceManager
+        ast: ASTModule, sourceManager: SourceManager, interner: StringInterner
     ) -> (
         linkedConcreteMembers: [BundledLinkedConcreteMemberSignature: Int],
         linkedMemberProperties: [BundledMemberKey: Set<String>],
@@ -222,7 +231,7 @@ package struct BundledDeclarationIndex: Sendable {
             switch decl {
             case let .classDecl(value): shape = (value.name, value.memberProperties, value.memberFunctions, false)
             case let .interfaceDecl(value): shape = (value.name, value.memberProperties, [], true)
-            case let .objectDecl(value): shape = (value.name, value.memberProperties, [], false)
+            case let .objectDecl(value): shape = (bundledObjectOwnerName(value, interner: interner), value.memberProperties, [], false)
             default: return
             }
             let owner = parent + [shape.name]
@@ -1068,6 +1077,7 @@ package struct BundledDeclarationIndex: Sendable {
     private static func buildNominalFQNames(
         ast: ASTModule,
         sourceManager: SourceManager,
+        interner: StringInterner,
         extraFiles: Set<FileID> = []
     ) -> Set<[InternedString]> {
         let bundledFileIDs = bundledFileIDs(in: sourceManager).union(extraFiles)
@@ -1092,7 +1102,7 @@ package struct BundledDeclarationIndex: Sendable {
                     nested = declaration.nestedClasses + declaration.nestedObjects
                         + (declaration.companionObject.map { [$0] } ?? [])
                 case let .objectDecl(declaration):
-                    name = declaration.name
+                    name = bundledObjectOwnerName(declaration, interner: interner)
                     nested = declaration.nestedClasses + declaration.nestedObjects
                 default:
                     continue
@@ -1458,7 +1468,7 @@ package struct BundledDeclarationIndex: Sendable {
                 nestedObjects: objectDecl.nestedObjects,
                 companionObject: nil,
                 constructorArities: [],
-                ownerFQName: ownerFQName + [objectDecl.name],
+                ownerFQName: ownerFQName + [bundledObjectOwnerName(objectDecl, interner: interner)],
                 ast: ast,
                 interner: interner,
                 keys: &keys
