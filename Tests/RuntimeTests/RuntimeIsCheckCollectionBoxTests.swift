@@ -5,6 +5,46 @@ import Testing
 @Suite(.runtimeIsolation(.gcAndMetadata))
 struct RuntimeIsCheckCollectionBoxTests {
     @Test
+    func collectionTypeEdgesAndListViewFlagsSurviveMetadataReset() {
+        func id(_ name: String) -> Int64 {
+            runtimeStableNominalTypeID(fqName: "kotlin.collections." + name)
+        }
+        let singleParents = [
+            id("Collection"): Set([id("Iterable")]),
+            id("List"): Set([id("Collection")]),
+            id("Set"): Set([id("Collection")]),
+            id("MutableSet"): Set([id("MutableCollection")]),
+            id("__KSwiftKMutableMapViewCollection"): Set([id("MutableCollection")]),
+        ]
+        var expected = singleParents
+        for flags in 0..<4 {
+            let mutable = flags & 1 != 0
+            let randomAccess = flags & 2 != 0
+            let viewID = runtimeListViewTypeID(mutable: mutable, randomAccess: randomAccess)
+            #expect(viewID == id("__KSwiftKListView\(flags)"))
+            let decoded = runtimeListViewTypeIDFlags(viewID)
+            #expect(decoded?.mutable == mutable)
+            #expect(decoded?.randomAccess == randomAccess)
+            var parents = Set([id(mutable ? "MutableList" : "List")])
+            if mutable { parents.insert(id("MutableCollection")) }
+            if randomAccess { parents.insert(id("RandomAccess")) }
+            expected[viewID] = parents
+        }
+        func snapshot() -> [Int64: Set<Int64>] {
+            runtimeStorage.withMetadataLock { state in
+                expected.keys.reduce(into: [:]) { result, typeID in
+                    result[typeID] = state.typeParents[typeID] ?? []
+                }
+            }
+        }
+        let before = snapshot()
+        #expect(before == expected)
+        kk_runtime_reset_metadata()
+        #expect(snapshot() == before)
+        #expect(snapshot() == expected)
+    }
+
+    @Test
     func hashSetSubclassesAttachBackingStorage() throws {
         let subclassID = runtimeStableNominalTypeID(fqName: "test.HashSetSubclass")
         runtimeRegisterTypeEdge(childTypeID: subclassID, parentTypeID: hashSetRuntimeTypeID)
