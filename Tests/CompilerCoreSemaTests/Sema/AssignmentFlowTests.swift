@@ -335,7 +335,10 @@ struct MutableNullAssertionTests {
         let context = makeContext(declarations + "\nfun check(head: Node?, flag: Boolean): Int {\n" + body + "\n}")
         try runSema(context)
         let errors = context.errorDiagnostics
-        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "\(errors)")
+        #expect(errors.count == 1, "\(errors)")
+        #expect(errors.contains {
+            $0.code == "KSWIFTK-SEMA-0473" && $0.message.contains("Argument type mismatch")
+        }, "\(errors)")
     }
 
     // KUU-3966: `x!!`/`x as T` in the receiver position of a member call
