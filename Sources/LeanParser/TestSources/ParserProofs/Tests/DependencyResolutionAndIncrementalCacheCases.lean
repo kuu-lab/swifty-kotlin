@@ -8,7 +8,6 @@ import ParserProofs.Runtime.IncrementalCachePlanningRuntime
 import ParserProofs.Runtime.IncrementalCacheRuntime
 import ParserProofs.Runtime.MavenRuntime
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

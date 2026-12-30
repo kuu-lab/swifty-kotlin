@@ -124,9 +124,6 @@ def print_trial_failure(result, output):
         return
     else:
         stage, record = "validator", result["validator"]
-    if record is None:
-        print(f"  {stage} was not executed", flush=True)
-        return
     print(f"  {stage} failure: exit={record['exit_code']}, "
           f"timed_out={record['timed_out']}", flush=True)
     if "launch_error" in record:

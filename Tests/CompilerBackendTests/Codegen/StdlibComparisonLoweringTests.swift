@@ -20,7 +20,6 @@ struct StdlibComparisonLoweringTests {
             source,
             moduleName: "StdlibComparisonFloatingPoint",
             expected: "NaN\nNaN\n-0.0\n0.0\nNaN\nNaN\n0.0\n-0.0\n",
-            allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false
         )
     }
@@ -76,7 +75,6 @@ struct StdlibComparisonLoweringTests {
             1
 
             """,
-            allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false
         )
     }

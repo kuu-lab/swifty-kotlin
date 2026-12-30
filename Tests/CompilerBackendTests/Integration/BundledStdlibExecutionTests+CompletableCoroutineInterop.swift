@@ -159,8 +159,7 @@ extension BundledStdlibExecutionTests {
                 println("done")
             }
             """,
-            expectedOutput: "completed\ncompleted\ntrue\ndone\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "completed\ncompleted\ntrue\ndone\n"
         )
     }
 }

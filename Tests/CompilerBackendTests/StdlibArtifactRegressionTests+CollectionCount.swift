@@ -29,6 +29,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "CollectionCountPredicate",

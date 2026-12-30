@@ -6807,12 +6807,12 @@ private fun caseEdgeKotlinTextChunkedEdgeCases() {
 }
 
 private fun caseEdgeKotlinTextChunkedSequenceTransformEdgeCases() {
-    val lengths: kotlin.sequences.Sequence<Int> =
+    val transformedLengths: kotlin.sequences.Sequence<Int> =
         "abcdef".chunkedSequence(2) { _: CharSequence -> 2 }
-    println(lengths.toList())
+    println(transformedLengths.toList())
 
-    val text: CharSequence = "abcde"
-    println(text.chunkedSequence(2) { _: CharSequence -> "chunk" }.toList())
+    val sequenceText: CharSequence = "abcde"
+    println(sequenceText.chunkedSequence(2) { _: CharSequence -> "chunk" }.toList())
 
     println("".chunkedSequence(3) { _: CharSequence -> 1 }.toList())
     println("abc".chunkedSequence(10) { _: CharSequence -> "single" }.toList())

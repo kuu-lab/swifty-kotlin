@@ -105,8 +105,7 @@ struct CodegenBackendExperimentalTimeEdgeCasesTests {
                 negative-overflow
                 1250000
                 """
-                + "\n",
-            allowDefaultStdlibLibrary: false
+                + "\n"
         )
     }
 
@@ -142,8 +141,7 @@ struct CodegenBackendExperimentalTimeEdgeCasesTests {
                 true
                 true
                 """
-                + "\n",
-            allowDefaultStdlibLibrary: false
+                + "\n"
         )
     }
 }

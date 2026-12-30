@@ -862,18 +862,8 @@ extension ControlFlowLowerer {
         interner: StringInterner
     ) -> Bool {
         let nonNullType = sema.types.makeNonNullable(type)
-        if sema.types.isSubtype(nonNullType, sema.types.stringType) {
+        if isCharSequenceLike(nonNullType, sema: sema) {
             return false
-        }
-        if let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol {
-            let charSequenceType = sema.types.make(.classType(ClassType(
-                classSymbol: charSequenceSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            if sema.types.isSubtype(nonNullType, charSequenceType) {
-                return false
-            }
         }
         if ReceiverClassifier(sema: sema, interner: interner).isIterableInterfaceType(nonNullType) {
             return true

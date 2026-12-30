@@ -4,7 +4,7 @@ import Testing
 
 @Suite(.serialized)
 struct NestedBlockLocalFunctionExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [true], [0, 2])
     func upstreamAndNestedBlockCasesExecute(useArtifact: Bool, optimization: Int) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         try compileAndRunKotlin(

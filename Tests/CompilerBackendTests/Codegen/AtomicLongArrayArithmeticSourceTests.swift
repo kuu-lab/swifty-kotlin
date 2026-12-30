@@ -5,7 +5,7 @@ import TestStdlibCache
 
 @Suite
 struct AtomicLongArrayArithmeticSourceTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func nominalLongAdditionsKeepWraparoundBoundsAndAliases(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         let source = """

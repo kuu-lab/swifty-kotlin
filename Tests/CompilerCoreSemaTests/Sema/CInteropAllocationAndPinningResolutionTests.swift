@@ -5,6 +5,30 @@ import Testing
 @Suite
 struct NativePlacementAllocResolutionTests {
     @Test
+    func barePlacementAllocBindersKeepFlagsBoundsAndOrder() throws {
+        let ctx = try semaContext(from: "fun probe(): Int = 1", includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let pkg = ["kotlinx", "cinterop"].map(ctx.interner.intern)
+        let variable = try #require(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("CVariable")]))
+        let bound = try #require(sema.symbols.propertyType(for: variable))
+        var previous: SymbolID?
+        for path in [["alloc", "T"], ["allocArray", "T"], ["allocArray", "$intLength", "T"]] {
+            let binder = try #require(sema.symbols.lookup(fqName: pkg + ["NativePlacement"].map(ctx.interner.intern) + path.map(ctx.interner.intern)))
+            let info = try #require(sema.symbols.symbol(binder))
+            #expect(info.kind == .typeParameter && info.visibility == .private)
+            #expect(info.flags.contains([.synthetic, .reifiedTypeParameter]))
+            #expect(sema.symbols.typeParameterUpperBounds(for: binder) == [bound])
+            if let previous { #expect(previous.rawValue < binder.rawValue) }
+            previous = binder
+            let parent = try #require(sema.symbols.parentSymbol(for: binder))
+            let sig = try #require(sema.symbols.functionSignature(for: parent))
+            #expect(sig.typeParameterSymbols == [binder])
+            #expect(sig.typeParameterUpperBoundsList == [[bound]])
+            #expect(sig.reifiedTypeParameterIndices == [0])
+        }
+    }
+
+    @Test
     func allocUsesDeclaredPlacementMemberAndReifiedTypeArgument() throws {
         let context = try semaContext(from: """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
@@ -103,6 +127,107 @@ struct NativePlacementAllocResolutionTests {
 
 @Suite
 struct CInteropUsePinnedResolutionTests {
+    @Test(arguments: [false, true])
+    func pinnedNominalBinderKeepsExistingIdentityAndFlags(seed: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        let pinned = phase.ensureClassSymbol(named: "Pinned", in: pkg, symbols: symbols, interner: interner)
+        let fqName = pkg + ["Pinned", "T"].map(interner.intern)
+        let existing: SymbolID? = seed ? symbols.define(
+            kind: .typeParameter, name: interner.intern("T"), fqName: fqName,
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        ) : nil
+        phase.registerCInteropPinnedStubs(
+            cinteropPkg: pkg, pinnedSymbol: pinned, symbols: symbols, types: types, interner: interner
+        )
+        let binder = try #require(symbols.lookup(fqName: fqName))
+        if let existing { #expect(binder == existing) }
+        #expect(symbols.symbol(binder)?.flags == (seed ? [.synthetic] : []))
+        #expect(symbols.typeParameterUpperBounds(for: binder) == [types.anyType])
+        #expect(types.nominalTypeParameterSymbols(for: pinned) == [binder])
+        phase.registerCInteropPinnedStubs(
+            cinteropPkg: pkg, pinnedSymbol: pinned, symbols: symbols, types: types, interner: interner
+        )
+        #expect(symbols.lookup(fqName: fqName) == binder)
+        #expect(symbols.symbol(binder)?.flags == (seed ? [.synthetic] : []))
+    }
+
+    @Test
+    func bareScopeExtensionRegistrationPreservesOwnedBindersAndSignatureShapes() throws {
+        let ctx = try semaContext(from: "fun probe(): Int = 1")
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let types = sema.types
+        let interner = ctx.interner
+        let pkg = ["kotlinx", "cinterop"].map(interner.intern)
+        let pinned = try #require(symbols.lookupNominal(fqName: pkg + [interner.intern("Pinned")]))
+        let cValue = try #require(symbols.lookupNominal(fqName: pkg + [interner.intern("CValue")]))
+        let cStructVar = try #require(symbols.lookupNominal(fqName: pkg + [interner.intern("CStructVar")]))
+        var binders = Set<SymbolID>()
+        for name in ["usePinned", "useContents"] {
+            let fqName = pkg + [interner.intern(name)]
+            let function = try #require(symbols.lookup(fqName: fqName))
+            let info = try #require(symbols.symbol(function))
+            let signature = try #require(symbols.functionSignature(for: function))
+            #expect(info.kind == .function)
+            #expect(info.visibility == .public)
+            #expect(info.flags.contains([.synthetic, .inlineFunction, .requiresLexicalExtensionScope]))
+            let package = try #require(symbols.parentSymbol(for: function))
+            #expect(symbols.symbol(package)?.fqName == pkg)
+            try #require(signature.typeParameterSymbols.count == 2)
+            try #require(signature.valueParameterSymbols.count == 1)
+            let t = signature.typeParameterSymbols[0]
+            let r = signature.typeParameterSymbols[1]
+            let block = signature.valueParameterSymbols[0]
+            for (index, child) in [t, r, block].enumerated() {
+                #expect(symbols.parentSymbol(for: child) == function)
+                #expect(symbols.symbol(child)?.visibility == .private)
+                #expect(symbols.symbol(child)?.fqName == fqName + [interner.intern(["T", "R", "block"][index])])
+                #expect(binders.insert(child).inserted)
+            }
+            #expect(t.rawValue + 1 == r.rawValue)
+            #expect(r.rawValue + 1 == block.rawValue)
+            #expect(block.rawValue + 1 == function.rawValue)
+            #expect(symbols.symbol(t)?.kind == .typeParameter)
+            #expect(symbols.symbol(r)?.kind == .typeParameter)
+            #expect(symbols.symbol(block)?.kind == .valueParameter)
+            #expect(symbols.symbol(block)?.flags.contains(.synthetic) == true)
+            let tType = types.make(.typeParam(TypeParamType(symbol: t, nullability: .nonNull)))
+            let rType = types.make(.typeParam(TypeParamType(symbol: r, nullability: .nonNull)))
+            let upperBound = name == "usePinned" ? types.anyType : types.make(.classType(ClassType(
+                classSymbol: cStructVar, args: [], nullability: .nonNull
+            )))
+            #expect(symbols.typeParameterUpperBounds(for: t) == [upperBound])
+            #expect(signature.typeParameterUpperBoundsList == [[upperBound], []])
+            #expect(signature.returnType == rType)
+            #expect(signature.valueParameterHasDefaultValues == [false])
+            #expect(signature.valueParameterIsVararg == [false])
+            #expect(!signature.isSuspend)
+            #expect(signature.classTypeParameterCount == 0)
+            if name == "usePinned" {
+                let pinnedType = types.make(.classType(ClassType(
+                    classSymbol: pinned, args: [.invariant(tType)], nullability: .nonNull
+                )))
+                #expect(signature.receiverType == tType)
+                #expect(signature.parameterTypes == [types.make(.functionType(FunctionType(
+                    params: [pinnedType], returnType: rType, isSuspend: false, nullability: .nonNull
+                )))])
+            } else {
+                let receiver = types.make(.classType(ClassType(
+                    classSymbol: cValue, args: [.invariant(tType)], nullability: .nonNull
+                )))
+                #expect(signature.receiverType == receiver)
+                #expect(signature.parameterTypes == [types.make(.functionType(FunctionType(
+                    receiver: tType, params: [], returnType: rType, isSuspend: false, nullability: .nonNull
+                )))])
+            }
+        }
+    }
+
     @Test(arguments: ["usePinned", "withPinned", "*"])
     func importedUsePinnedKeepsInlineScopeBinding(mode: String) throws {
         let importLine = switch mode {

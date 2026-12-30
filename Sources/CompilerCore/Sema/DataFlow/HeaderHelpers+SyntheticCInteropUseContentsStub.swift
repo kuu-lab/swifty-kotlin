@@ -15,16 +15,46 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let useContentsName = interner.intern("useContents")
-        let useContentsFQName = cinteropPkg + [useContentsName]
-        guard symbols.lookup(fqName: useContentsFQName) == nil else { return }
+        registerCInteropBlockExtension(
+            named: "useContents", cinteropPkg: cinteropPkg, cinteropPkgSymbol: cinteropPkgSymbol,
+            bound: {
+                types.make(.classType(ClassType(classSymbol: cStructVarSymbol, args: [], nullability: .nonNull)))
+            },
+            signatureTypes: { t, r in
+                let receiver = types.make(.classType(ClassType(
+                    classSymbol: cValueSymbol, args: [.invariant(t)], nullability: .nonNull
+                )))
+                let block = types.make(.functionType(FunctionType(
+                    receiver: t, params: [], returnType: r, isSuspend: false, nullability: .nonNull
+                )))
+                return (receiver, block)
+            },
+            symbols: symbols, types: types, interner: interner
+        )
+    }
+
+    /// Shared registration of the legacy lexical scope-function import signatures.
+    /// Delay type construction until after allocating T/R to preserve TypeID order.
+    func registerCInteropBlockExtension(
+        named name: String,
+        cinteropPkg: [InternedString],
+        cinteropPkgSymbol: SymbolID?,
+        bound: () -> TypeID,
+        signatureTypes: (TypeID, TypeID) -> (receiver: TypeID, block: TypeID),
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        let functionName = interner.intern(name)
+        let functionFQName = cinteropPkg + [functionName]
+        guard symbols.lookup(fqName: functionFQName) == nil else { return }
 
         let typeParameterName = interner.intern("T")
         let returnTypeParameterName = interner.intern("R")
         let typeParameterSymbol = symbols.define(
             kind: .typeParameter,
             name: typeParameterName,
-            fqName: useContentsFQName + [typeParameterName],
+            fqName: functionFQName + [typeParameterName],
             declSite: nil,
             visibility: .private,
             flags: []
@@ -32,17 +62,13 @@ extension DataFlowSemaPhase {
         let returnTypeParameterSymbol = symbols.define(
             kind: .typeParameter,
             name: returnTypeParameterName,
-            fqName: useContentsFQName + [returnTypeParameterName],
+            fqName: functionFQName + [returnTypeParameterName],
             declSite: nil,
             visibility: .private,
             flags: []
         )
-        let cStructVarType = types.make(.classType(ClassType(
-            classSymbol: cStructVarSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setTypeParameterUpperBounds([cStructVarType], for: typeParameterSymbol)
+        let upperBound = bound()
+        symbols.setTypeParameterUpperBounds([upperBound], for: typeParameterSymbol)
 
         let typeParameterType = types.make(.typeParam(TypeParamType(
             symbol: typeParameterSymbol,
@@ -52,42 +78,31 @@ extension DataFlowSemaPhase {
             symbol: returnTypeParameterSymbol,
             nullability: .nonNull
         )))
-        let receiverType = types.make(.classType(ClassType(
-            classSymbol: cValueSymbol,
-            args: [.invariant(typeParameterType)],
-            nullability: .nonNull
-        )))
-        let blockType = types.make(.functionType(FunctionType(
-            receiver: typeParameterType,
-            params: [],
-            returnType: returnTypeParameterType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
+        let (receiverType, blockType) = signatureTypes(typeParameterType, returnTypeParameterType)
 
         let blockParamName = interner.intern("block")
         let blockParamSymbol = symbols.define(
             kind: .valueParameter,
             name: blockParamName,
-            fqName: useContentsFQName + [blockParamName],
+            fqName: functionFQName + [blockParamName],
             declSite: nil,
             visibility: .private,
             flags: [.synthetic]
         )
-        let useContentsSymbol = symbols.define(
+        let functionSymbol = symbols.define(
             kind: .function,
-            name: useContentsName,
-            fqName: useContentsFQName,
+            name: functionName,
+            fqName: functionFQName,
             declSite: nil,
             visibility: .public,
             flags: [.synthetic, .inlineFunction, .requiresLexicalExtensionScope]
         )
         if let cinteropPkgSymbol {
-            symbols.setParentSymbol(cinteropPkgSymbol, for: useContentsSymbol)
+            symbols.setParentSymbol(cinteropPkgSymbol, for: functionSymbol)
         }
-        symbols.setParentSymbol(useContentsSymbol, for: typeParameterSymbol)
-        symbols.setParentSymbol(useContentsSymbol, for: returnTypeParameterSymbol)
-        symbols.setParentSymbol(useContentsSymbol, for: blockParamSymbol)
+        symbols.setParentSymbol(functionSymbol, for: typeParameterSymbol)
+        symbols.setParentSymbol(functionSymbol, for: returnTypeParameterSymbol)
+        symbols.setParentSymbol(functionSymbol, for: blockParamSymbol)
 
         symbols.setFunctionSignature(
             FunctionSignature(
@@ -99,10 +114,10 @@ extension DataFlowSemaPhase {
                 valueParameterHasDefaultValues: [false],
                 valueParameterIsVararg: [false],
                 typeParameterSymbols: [typeParameterSymbol, returnTypeParameterSymbol],
-                typeParameterUpperBoundsList: [[cStructVarType], []],
+                typeParameterUpperBoundsList: [[upperBound], []],
                 classTypeParameterCount: 0
             ),
-            for: useContentsSymbol
+            for: functionSymbol
         )
     }
 }

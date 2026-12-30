@@ -100,7 +100,7 @@ extension LambdaLowerer {
 
     private func runtimePropertyGetterDescriptor(
         property: SymbolID, sema: SemaModule
-    ) -> (linkName: String, descriptor: RuntimePropertyResultTypeArgumentToken)? {
+    ) -> (linkName: String, descriptor: RuntimeResultTypeArgumentToken)? {
         guard let linkName = sema.symbols.externalLinkName(for: property),
               let descriptor = RuntimeABISpec.byName[linkName]?.propertyGetterResultTypeToken
         else { return nil }
@@ -596,13 +596,12 @@ extension LambdaLowerer {
         if let owner = sema.symbols.accessorOwnerProperty(for: targetSymbol) {
             return owner
         }
-        return sema.symbols.allSymbols().first { symbol in
-            symbol.kind == .property
-                && (sema.symbols.extensionPropertyGetterAccessor(for: symbol.id) == targetSymbol
-                    || sema.symbols.extensionPropertySetterAccessor(for: symbol.id) == targetSymbol
-                    || SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol.id) == targetSymbol
-                    || SyntheticSymbolScheme.propertySetterAccessorSymbol(for: symbol.id) == targetSymbol)
-        }?.id
+        return sema.symbols.symbols(ofKind: .property).first { property in
+            sema.symbols.extensionPropertyGetterAccessor(for: property) == targetSymbol
+                || sema.symbols.extensionPropertySetterAccessor(for: property) == targetSymbol
+                || SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property) == targetSymbol
+                || SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property) == targetSymbol
+        }
     }
 
     func propertyDecl(
@@ -610,15 +609,10 @@ extension LambdaLowerer {
         ast: ASTModule,
         sema: SemaModule
     ) -> PropertyDecl? {
-        for rawDecl in ast.arena.decls.indices {
-            let declID = DeclID(rawValue: Int32(rawDecl))
-            guard sema.bindings.declSymbols[declID] == propertySymbol,
-                  let decl = ast.arena.decl(declID),
-                  case let .propertyDecl(property) = decl
-            else { continue }
-            return property
-        }
-        return nil
+        guard let declID = driver.callLowerer.propertyDeclID(for: propertySymbol, ast: ast, sema: sema),
+              case let .propertyDecl(property)? = ast.arena.decl(declID)
+        else { return nil }
+        return property
     }
 
     /// and the property symbol itself has no emitted function behind it, so

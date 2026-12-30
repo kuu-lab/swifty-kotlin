@@ -83,6 +83,10 @@ struct EnumEntriesRewriteTests {
 
         let lowered = try #require(arena.decl(function)?.function)
         #expect(lowered.instructionLocations == locations)
+        let sharedLocations = locations.withUnsafeBufferPointer { original in
+            lowered.instructionLocations.withUnsafeBufferPointer { original.baseAddress == $0.baseAddress }
+        }
+        #expect(sharedLocations)
 
         let expectedGetter: SymbolID?
         switch entries {
@@ -111,10 +115,52 @@ struct EnumEntriesRewriteTests {
             }
         } else {
             #expect(lowered.body == body)
+            let sharedBody = body.withUnsafeBufferPointer { original in
+                lowered.body.withUnsafeBufferPointer { original.baseAddress == $0.baseAddress }
+            }
+            #expect(sharedBody)
             for result in results {
                 #expect(arena.expr(result) == .symbolRef(property))
             }
         }
+    }
+
+    @Test(arguments: [0, 1, 4])
+    func repairsMisalignedLocationsWithoutRebuildingUnchangedBody(locationCount: Int) throws {
+        let (sema, _, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        let first = arena.appendTemporary(type: types.intType)
+        let second = arena.appendTemporary(type: types.intType)
+        let body: [KIRInstruction] = [
+            .constValue(result: first, value: .intLiteral(1)),
+            .constValue(result: second, value: .intLiteral(2)),
+            .returnUnit,
+        ]
+        let fileID = FileID(rawValue: 0)
+        let locations: [SourceRange?] = (0..<locationCount).map { index in
+            SourceRange(start: SourceLocation(file: fileID, offset: index),
+                        end: SourceLocation(file: fileID, offset: index + 1))
+        }
+        var input = KIRFunction(
+            symbol: SymbolID(rawValue: 100), name: interner.intern("unchanged"),
+            params: [], returnType: types.unitType, body: body, isSuspend: false, isInline: false
+        )
+        // Model a misaligned sidecar from an earlier transformation rather
+        // than bypassing KIRFunction's public initializer invariant.
+        input.instructionLocations = locations
+        let function = arena.appendDecl(.function(input))
+        let module = KIRModule(files: [KIRFile(fileID: fileID, decls: [function])], arena: arena)
+
+        try EnumEntriesLoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+
+        let lowered = try #require(arena.decl(function)?.function)
+        let expected = body.indices.map { $0 < locations.count ? locations[$0] : nil }
+        #expect(lowered.instructionLocations == expected)
+        #expect(lowered.body == body)
+        let sharedBody = body.withUnsafeBufferPointer { original in
+            lowered.body.withUnsafeBufferPointer { original.baseAddress == $0.baseAddress }
+        }
+        #expect(sharedBody)
     }
 }
 

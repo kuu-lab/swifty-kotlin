@@ -52,23 +52,22 @@ INLINE_WRAPPERS = (
 )
 
 
-DIFF_LINE_BREAK = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
-
-
 def diff_lines(diff):
-    """Yield the same splitlines result without retaining a full line list."""
-    if type(diff) is not str:
-        yield from diff.splitlines()
-        return
+    """Yield physical Git patch lines, with bounded chunks and CRLF support."""
     start = 0
     while start < len(diff):
-        # Extend the target chunk through the next Python line separator.
-        # Cutting after LF stays correct even when the search starts on the
-        # LF of CRLF; splitlines sees the preceding CR in the same chunk.
-        # A single long line is never truncated.
-        boundary = DIFF_LINE_BREAK.search(diff, start + 65536)
-        end = boundary.end() if boundary else len(diff)
-        yield from diff[start:end].splitlines()
+        # Git hunk counts use LF, not every Unicode/Python line separator.
+        # Extend the chunk to a whole physical line (even a very long one).
+        boundary = diff.find("\n", start + 65536)
+        end = boundary + 1 if boundary != -1 else len(diff)
+        lines = diff[start:end].split("\n")
+        tail = lines.pop()
+        for line in lines:
+            yield line.removesuffix("\r")
+        if tail:
+            yield tail
+        # Release the current chunk before allocating the next line list.
+        del lines
         start = end
 
 
@@ -242,7 +241,9 @@ def diff_case_advisories(diff, read_file):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], text=True)
+    # Text-mode subprocess decoding also translates bare CR into LF, which
+    # would change Git's physical hunk line numbers inside source content.
+    return subprocess.check_output(["git", *args]).decode("utf-8")
 
 
 def main():
@@ -254,7 +255,9 @@ def main():
     # Keep high bytes escaped even if the repository disables quotePath.
     # In particular, Unicode line separators in names must not split a header.
     diff = git("-c", "core.quotePath=true", "diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests", "Scripts/diff_cases")
-    read_file = lambda path: git("show", f"{head}:{path}")
+    # Keep the existing CRLF wrapper matching behavior without translating
+    # embedded bare CR or Unicode separators into additional source lines.
+    read_file = lambda path: git("show", f"{head}:{path}").replace("\r\n", "\n")
     for path, line, message in (*advisories(diff, read_file), *diff_case_advisories(diff, read_file)):
         # Plain log messages avoid treating untrusted Git paths as Actions commands.
         # In particular, a decoded newline must not create another log line.

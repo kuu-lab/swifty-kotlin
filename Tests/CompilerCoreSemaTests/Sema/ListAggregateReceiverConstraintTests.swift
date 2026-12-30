@@ -4,6 +4,72 @@ import Testing
 
 @Suite
 struct ListAggregateReceiverConstraintTests {
+    @Test
+    func bareNumericListSumAndOrdinaryLexicalSumRemainAvailable() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun listInt(xs: List<Int>): Int = xs.sum()
+            fun listLong(xs: List<Long>): Long = xs.sum()
+            fun listDouble(xs: List<Double>): Double = xs.sum()
+            fun safe(xs: List<Long>?): Long? = xs?.sum()
+            fun List<String>.sum(): String = "own"
+            fun own(xs: List<String>): String = xs.sum()
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            switch ast.arena.exprs[index] {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ctx.interner.resolve(name) == "sum" ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }.sorted { ast.arena.exprRange($0)!.start.offset < ast.arena.exprRange($1)!.start.offset }
+        #expect(calls.count == 5)
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) } == [
+            sema.types.intType, sema.types.longType, sema.types.doubleType,
+            sema.types.makeNullable(sema.types.longType), sema.types.stringType,
+        ])
+        for id in calls.dropLast() {
+            #expect(sema.bindings.callBinding(for: id) == nil)
+        }
+        let own = try #require(calls.last)
+        let binding = try #require(sema.bindings.callBinding(for: own))
+        #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["probe", "sum"])
+        #expect(binding.parameterMapping.isEmpty)
+    }
+
+    @Test
+    func bareListNumericAggregateValueArgumentsRequireAnApplicableDeclaration() throws {
+        _ = try semaContext(from: """
+        fun sumScalar(xs: List<Int>): Any? = xs.sum(1)
+        fun sumMany(xs: List<Int>): Any? = xs.sum(1, 2)
+        fun sumLambda(xs: List<Int>): Any? = xs.sum { value: Int -> value }
+        fun sumSafe(xs: List<Int>?): Any? = xs?.sum(1)
+        fun averageScalar(xs: List<Int>): Any? = xs.average(1)
+        fun averageMany(xs: List<Int>): Any? = xs.average(1, 2)
+        fun averageLambda(xs: List<Int>): Any? = xs.average { value: Int -> value }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function", count: 7)])
+
+        let accepted = try semaContext(from: """
+        package probe
+        fun List<Int>.sum(a: Int): Int = a
+        fun List<Int>.sum(f: (Int) -> Int): Int = f(2)
+        fun List<Int>.average(a: Int, b: Int): Int = a + b
+        fun List<Int>.average(f: (Int) -> Int): Int = f(3)
+        fun scalar(xs: List<Int>): Int = xs.sum(7)
+        fun lambda(xs: List<Int>): Int = xs.sum { it + 1 }
+        fun safe(xs: List<Int>?): Int? = xs?.sum(7)
+        fun many(xs: List<Int>): Int = xs.average(1, 2)
+        fun averageLambda(xs: List<Int>): Int = xs.average { it + 1 }
+        """)
+        let sema = try #require(accepted.sema)
+        let chosen = sema.bindings.callBindings.values.compactMap {
+            sema.symbols.symbol($0.chosenCallee)?.fqName.map(accepted.interner.resolve)
+        }.filter { $0 == ["probe", "sum"] || $0 == ["probe", "average"] }
+        #expect(chosen.filter { $0.last == "sum" }.count == 3)
+        #expect(chosen.filter { $0.last == "average" }.count == 2)
+    }
+
     @Test(arguments: [
         "listOf(\"a\", \"b\").sum()",
         "listOf(true, false).sum()",

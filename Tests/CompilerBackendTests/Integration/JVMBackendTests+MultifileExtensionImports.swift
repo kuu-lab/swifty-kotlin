@@ -5,6 +5,84 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func inheritedMultifileReownershipPreservesThePhysicalMethodRecord() throws {
+        try withWorkspace { root in
+            let header = "@file:JvmName(\"SharedFacade\")\n@file:JvmMultifileClass\npackage fixture\n"
+            let first = """
+            fun <T> List<T>.itemAt(index: Int = 0): T = this[index]
+            suspend fun String.decorate(prefix: String = "[", suffix: String = "]"): String = prefix + this + suffix
+            """
+            let second = """
+            fun String.appendLabel(label: String = "!"): String = this + label
+            fun marker(): Int = 42
+            """
+            for (name, body) in [("First.kt", first), ("Second.kt", second)] {
+                try (header + body).write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let library = root.appendingPathComponent("provider.jar")
+            let compiled = try jvmTool("kotlinc", ["-Xmultifile-parts-inherit", "First.kt", "Second.kt", "-d", library.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let index = try JVMClasspathIndex.load([library.path])
+            let facade = try #require(index.hierarchyClassInfo("fixture/SharedFacade"))
+            func facts(_ method: JVMForeignMethod) -> [String] {
+                Mirror(reflecting: method).children.compactMap { child in
+                    guard let label = child.label, label != "owner" else { return nil }
+                    return label + "=" + String(reflecting: child.value)
+                }
+            }
+            for (part, methodNames, defaultNames) in [
+                ("FirstKt", ["itemAt", "decorate"], ["itemAt$default", "decorate$default"]),
+                ("SecondKt", ["appendLabel", "marker"], ["appendLabel$default"]),
+            ] {
+                let raw = try #require(index.hierarchyClassInfo("fixture/SharedFacade__" + part))
+                for (names, original, imported) in [
+                    (methodNames, raw.methods, facade.methods),
+                    (defaultNames, raw.defaultArgumentMethods, facade.defaultArgumentMethods),
+                ] {
+                    for name in names {
+                        let source = try #require(original.first { $0.name == name })
+                        let copy = try #require(imported.first { $0.name == name && $0.descriptor == source.descriptor })
+                        #expect(source.isStatic && !source.isConstructor)
+                        #expect(!source.takesReceiverAsArgument && !source.isAccessorlessField && !source.isSubclassAccessibleConstructor)
+                        #expect(source.owner == raw.name && copy.owner == facade.name)
+                        #expect(facts(source) == facts(copy))
+                    }
+                }
+            }
+
+            // The neutral carrier copy must also preserve facts that are
+            // deliberately absent on this physical static multifile route.
+            var marked = try #require(facade.methods.first { $0.name == "itemAt" })
+            marked.takesReceiverAsArgument = true
+            marked.isAccessorlessField = true
+            marked.isSubclassAccessibleConstructor = true
+            let moved = marked.withOwner("fixture/Other")
+            #expect(marked.owner == facade.name && moved.owner == "fixture/Other")
+            #expect(facts(marked) == facts(moved))
+
+            let source = """
+            import fixture.*
+            suspend fun main() {
+                println(listOf("first", "second").itemAt())
+                println(listOf("first", "second").itemAt(index = 1))
+                println("hello".appendLabel())
+                println("hello".decorate(suffix = "!"))
+                println(marker())
+            }
+            """
+            let runtime = try m11Runtime()
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                let result = try compile(source, root: root, mode: mode, classpath: [library.path] + runtime.split(separator: ":").map(String.init))
+                try #require(result.0 == 0, "\(result.1.map(\.message))")
+                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+                let execution = try java(["-Xverify:all", "-cp", artifact + ":" + library.path + ":" + runtime, "HelloKt"])
+                #expect(execution.exitCode == 0)
+                #expect(execution.stdout == "first\nsecond\nhello!\n[hello!\n42\n")
+            }
+        }
+    }
+
+    @Test
     func importedExtensionAndDefaultArgumentFromInheritedMultifilePartExecute() throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in

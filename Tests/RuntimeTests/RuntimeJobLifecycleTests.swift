@@ -461,3 +461,39 @@ struct RuntimeCompletableCoroutinesTests {
         #expect(thrown == 0)
     }
 }
+
+@Suite(.runtimeIsolation(.all))
+struct RuntimeNominalJobDispatcherTypeTests {
+    @Test
+    func legacyJobAndDispatcherValuesKeepTheirDistinctNominalAncestry() {
+        func token(_ name: String) -> Int {
+            runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: name))
+        }
+        let jobToken = token("kotlinx.coroutines.Job")
+        let dispatcherToken = token("kotlinx.coroutines.CoroutineDispatcher")
+        let mainToken = token("kotlinx.coroutines.MainCoroutineDispatcher")
+        let elementToken = token("kotlin.coroutines.CoroutineContext.Element")
+        let interceptorToken = token("kotlin.coroutines.ContinuationInterceptor")
+        let contextToken = token("kotlin.coroutines.CoroutineContext")
+
+        let string = registerRuntimeObject(RuntimeStringBox("nominal"))
+        #expect(kk_op_is(string, token("kotlin.String")) == 1)
+        #expect(kk_op_is(string, jobToken) == 0)
+        for job in [kk_job_new(), kk_supervisor_job_new()] {
+            defer { _ = kk_job_cancel(job) }
+            #expect(kk_op_is(job, jobToken) == 1)
+            #expect(kk_op_is(job, elementToken) == 1)
+            #expect(kk_op_is(job, contextToken) == 1)
+            #expect(kk_op_is(job, dispatcherToken) == 0)
+        }
+        for (tag, isMain) in [(kk_dispatcher_default(), false), (kk_dispatcher_io(), false),
+            (RuntimeDispatcherTag.mainDispatcher, true), (RuntimeDispatcherTag.mainImmediateDispatcher, true)] {
+            #expect(kk_op_is(tag, dispatcherToken) == 1)
+            #expect(kk_op_is(tag, mainToken) == (isMain ? 1 : 0))
+            #expect(kk_op_is(tag, elementToken) == 1)
+            #expect(kk_op_is(tag, interceptorToken) == 1)
+            #expect(kk_op_is(tag, contextToken) == 1)
+            #expect(kk_op_is(tag, jobToken) == 0)
+        }
+    }
+}

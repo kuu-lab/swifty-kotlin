@@ -249,7 +249,7 @@ scope を `all` として生成するため、consumer は同じ records を再�
   （除外すると `--stdlib-only --profile minimal` のビルドが unresolved reference で失敗する。
   除外を増やすときはこのビルドが通ることが条件）。
 - artifact: manifest に `stdlibProfile: "minimal"` を書き（`full` は従来どおり省略）、`stdlibManifestHash` は
-  プロファイルごとに別の値になる。既定解決の artifact 名は `KSwiftKStdlibMinimal.kklib`、cache directory も
+  プロファイルおよび Native/Wasm ソース集合ごとに別の値になる。Wasm は `Stdlib/wasm/` を含み、`Stdlib/native/` を除く。既存の Native hash は変えず、旧 Native hash を格納した Wasm artifact は再ビルドする。既定解決の artifact 名は `KSwiftKStdlibMinimal.kklib`、cache directory も
   hash で別になる。`--stdlib-library` で渡す artifact は `--profile` と一致している必要があり、
   不一致は `KSWIFTK-LIB-0035`。incremental cache の設定ハッシュにもプロファイルが入る。
 - 不足シンボルの方針: **暗黙に full へフォールバックしない**（§7 の方針と同じ）。minimal で除外パッケージを

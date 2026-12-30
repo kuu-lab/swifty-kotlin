@@ -5,6 +5,105 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func nestedMetadataKeepsDirectOwnerAndExcludesAnonymousLocalsAndEnumBodies() throws {
+        let source = """
+        package fixture
+        interface Task { fun run(): Int }
+        class Outer {
+            class Zebra
+            inner class Inner
+            class Alpha { class Deep }
+            object Obj
+            companion object { class Inside }
+            fun work(): Int {
+                class Local
+                Local()
+                val x = object : Task { override fun run(): Int = 7 }
+                return x.run()
+            }
+        }
+        enum class Choice {
+            A { override fun value(): Int = 1 }, B;
+            open fun value(): Int = 2
+            class Nested
+        }
+        class Unrelated
+        fun main() {
+            println(Outer().work())
+            println(Choice.A.value())
+        }
+        """
+        let path = "/virtual/Nested.kt"
+        let options = CompilerOptions(
+            moduleName: "Nested", inputs: [path], outputPath: "/virtual/classes",
+            emit: .jvmClass, target: .hostDefault(), includeStdlib: false)
+        let frontend = CompilerDriver().runFrontend(options: options, inMemorySources: [path: Data(source.utf8)])
+        try #require(!frontend.context.diagnostics.hasError, "\(frontend.diagnostics.map(\.message))")
+        let program = try #require(frontend.context.jvmProgram)
+        func nested(_ owner: String) throws -> [String] {
+            try #require(program.classes.first { $0.name == "fixture/" + owner }).nestedNames
+        }
+        #expect(try nested("Outer") == ["Alpha", "Companion", "Inner", "Obj", "Zebra"])
+        #expect(try nested("Outer$Alpha") == ["Deep"])
+        #expect(try nested("Outer$Companion") == ["Inside"])
+        #expect(try nested("Choice") == ["Nested"])
+        #expect(try nested("Choice$A").isEmpty)
+        #expect(try nested("Unrelated").isEmpty)
+        for mode in [EmitMode.jvmClass, .jvmJar] {
+            try assertJVMOutput(source, expected: "7\n1\n", mode: mode,
+                                classpath: try m11Runtime().components(separatedBy: ":"),
+                                mainClass: "fixture.HelloKt")
+        }
+    }
+
+    @Test
+    func sourceFileAttributesFollowSourcePlansAcrossFilesAndGeneratedClasses() throws {
+        try withWorkspace { root in
+            let first = """
+            package fixture
+            interface Value { fun value(): Int = 7 }
+            class Outer { class Nested : Value }
+            fun make(): Value = object : Value { override fun value(): Int = 9 }
+            class A0 { fun value(): Int = 0 }
+            """
+            let second = """
+            package fixture
+            class B95 { fun value(): Int = 195 }
+            """
+            let source = """
+            package fixture
+            fun main() {
+                println(A0().value())
+                println(B95().value())
+                println(Outer.Nested().value())
+                println(make().value())
+            }
+            """
+            let runtime = try m11Runtime()
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                let compiled = try compile(
+                    source, root: root, mode: mode, inputName: "Hello.kt",
+                    additionalSources: [("First.kt", first), ("Second.kt", second)]
+                )
+                try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+                let execution = try java(["-cp", artifact + ":" + runtime, "fixture.HelloKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "0\n195\n7\n9\n")
+                for (className, file) in [
+                    ("A0", "First.kt"), ("B95", "Second.kt"), ("Outer", "First.kt"),
+                    ("Outer$Nested", "First.kt"), ("Value", "First.kt"), ("Value$DefaultImpls", "First.kt"),
+                    ("FirstKt$make$1", "First.kt"), ("HelloKt", "Hello.kt"), ("FirstKt", "First.kt"), ("SecondKt", "Second.kt"),
+                ] {
+                    let info = try jvmTool("javap", ["-v", "-classpath", artifact, "fixture." + className], root: root)
+                    #expect(info.exitCode == 0, "\(info.stderr)")
+                    #expect(info.stdout.split(separator: "\n").contains("SourceFile: \"\(file)\""))
+                }
+            }
+        }
+    }
+
     func innerClassesSection(of className: String, root: URL, mode: EmitMode) throws -> String {
         let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
         let result = try jvmTool("javap", ["-v", "-classpath", artifact.path, className], root: root)

@@ -28,8 +28,11 @@ struct JVMKotlinMetadataPayload {
     var data1: [String] = [] {
         didSet { decodedPayload = nil }
     }
-    var data2: [String] = []
-    private var decodedPayload: (limit: Int, bytes: [UInt8]?)?
+    var data2: [String] = [] {
+        didSet { decodedPayload = nil }
+    }
+    private typealias DeclarationData = (ProtoFields, JVMMetadataNames)
+    private var decodedPayload: (limit: Int, declaration: Result<DeclarationData, any Error>)?
 
     var isFileFacade: Bool? {
         switch kind {
@@ -52,11 +55,7 @@ struct JVMKotlinMetadataPayload {
 
     func functionTable(byteLimit: Int) throws -> FunctionTable? {
         guard kind != 4, let isFileFacade, let major = version.first, (1...2).contains(major) else { return nil }
-        let bytes = try decodedData(limit: byteLimit)
-        var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
-        let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
-        let declaration = try ProtoFields(bytes[cursor.position...])
+        let (declaration, names) = try declarationData(byteLimit: byteLimit)
         let classTypes = try TypeTable(declaration.message(30))
         var ownerTypeParameters: [Int32: String] = [:]
         if !isFileFacade {
@@ -255,11 +254,7 @@ struct JVMKotlinMetadataPayload {
 
     func annotationVarargElements(byteLimit: Int) throws -> Set<String> {
         guard kind == 1, let major = version.first, (1...2).contains(major) else { return [] }
-        let bytes = try decodedData(limit: byteLimit)
-        var cursor = ProtoCursor(bytes[...])
-        guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
-        let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
-        let declaration = try ProtoFields(bytes[cursor.position...])
+        let (declaration, names) = try declarationData(byteLimit: byteLimit)
         var result = Set<String>()
         for constructor in try declaration.messages(8) {
             for parameter in try constructor.messages(2) where parameter.has(4) || parameter.has(6) {
@@ -352,8 +347,15 @@ struct JVMKotlinMetadataPayload {
         }
     }
 
-    private func declarationData(byteLimit: Int) throws -> (ProtoFields, JVMMetadataNames) {
-        let bytes = try decodedData(limit: byteLimit)
+    private func declarationData(byteLimit: Int) throws -> DeclarationData {
+        if let decodedPayload, decodedPayload.limit == byteLimit {
+            return try decodedPayload.declaration.get()
+        }
+        return try parseDeclarationData(LeanParser.decodeKotlinMetadata(data1, limit: byteLimit))
+    }
+
+    private func parseDeclarationData(_ decodedBytes: [UInt8]?) throws -> DeclarationData {
+        guard let bytes = decodedBytes else { throw JVMClassfileFormatError() }
         var cursor = ProtoCursor(bytes[...])
         guard let tableLength = Int(exactly: try cursor.readVarint()) else { throw JVMClassfileFormatError() }
         let names = try JVMMetadataNames(ProtoFields(cursor.readBytes(tableLength)), strings: data2)
@@ -623,7 +625,7 @@ struct JVMKotlinMetadataPayload {
             if let argument = try type.message(2), argument.int32(1) != 0,
                let component = try types.resolve(argument, inline: 2, indexed: 3) {
                 guard let carrier = try resultType(component, types: types, names: names, depth: depth + 1) else { return nil }
-                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(carrier)
+                element = carrier == .unit ? .reference("kotlin/Unit", nullable: false) : carrier.boxedCarrier
             } else {
                 element = object
             }
@@ -981,17 +983,10 @@ struct JVMKotlinMetadataPayload {
 
     mutating func cacheDecodedPayload(limit: Int) throws {
         guard kind != 4, isFileFacade != nil, let major = version.first, (1...2).contains(major) else { return }
-        decodedPayload = (limit, try LeanParser.decodeKotlinMetadata(data1, limit: limit))
-    }
-
-    private func decodedData(limit: Int) throws -> [UInt8] {
-        let bytes = if let decodedPayload, decodedPayload.limit == limit {
-            decodedPayload.bytes
-        } else {
-            try LeanParser.decodeKotlinMetadata(data1, limit: limit)
-        }
-        guard let bytes else { throw JVMClassfileFormatError() }
-        return bytes
+        let bytes = try LeanParser.decodeKotlinMetadata(data1, limit: limit)
+        // Preserve the caller's decode error policy, but leave malformed root
+        // messages to the same best-effort metadata queries as before.
+        decodedPayload = (limit, Result { try parseDeclarationData(bytes) })
     }
 }
 

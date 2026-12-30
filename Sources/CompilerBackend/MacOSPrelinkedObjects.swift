@@ -41,6 +41,9 @@ enum MacOSPrelinkedObjects {
             keyParts.append(signature)
         }
         let key = CodegenRuntimeSupport.stableFNV1a64Hex(keyParts.joined(separator: "\u{0}"))
+        let cacheDirectory = artifactFixtureCacheDirectory(
+            inputs: inputs, forceLoadPaths: forceLoadPaths, environment: environment
+        ) ?? cacheDirectory
         let cached = cacheDirectory.appendingPathComponent("prelinked-\(key).o")
 
         if TrustedFileSystem.isTrustedDirectory(cacheDirectory.path),
@@ -89,6 +92,48 @@ enum MacOSPrelinkedObjects {
         return (try? FileManager.default.moveItem(at: temporary, to: cached)) != nil
             ? cached.path
             : nil
+    }
+
+    /// The artifact-suite runner explicitly owns this temporary root until
+    /// its test process exits. Keep prelinks of its fresh inputs in that
+    /// lifetime, including repeated consumers, instead of accumulating
+    /// entries in the shared runtime cache for paths that will disappear.
+    /// No compiler-side eviction: a concurrent linker may still use a path.
+    private static func artifactFixtureCacheDirectory(
+        inputs: [String], forceLoadPaths: [String], environment: [String: String]
+    ) -> URL? {
+        guard let path = environment["KSWIFTK_TEST_ARTIFACT_TMPDIR"], path.hasPrefix("/") else {
+            return nil
+        }
+        let components = path.split(separator: "/")
+        guard !components.isEmpty, !components.contains("."), !components.contains(".."),
+              let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == .typeDirectory,
+              (attributes[.ownerAccountID] as? NSNumber)?.uint32Value == UInt32(geteuid()),
+              (attributes[.posixPermissions] as? NSNumber)?.uint16Value == 0o700
+        else { return nil }
+
+        let root = URL(fileURLWithPath: path, isDirectory: true)
+            .resolvingSymlinksInPath().standardizedFileURL
+        let prefix = root.path + "/"
+        func isFixtureInput(_ input: String) -> Bool {
+            URL(fileURLWithPath: input).resolvingSymlinksInPath().standardizedFileURL.path
+                .hasPrefix(prefix)
+        }
+        guard inputs.contains(where: isFixtureInput) || forceLoadPaths.contains(where: isFixtureInput) else {
+            return nil
+        }
+        let directory = root.appendingPathComponent("link-prelinked", isDirectory: true)
+        // A preexisting child alias would not have the fixture root's
+        // cleanup lifetime. Keep the ordinary cache in that case.
+        if let attributes = try? FileManager.default.attributesOfItem(atPath: directory.path),
+           attributes[.type] as? FileAttributeType != .typeDirectory {
+            return nil
+        }
+        guard directory.resolvingSymlinksInPath().standardizedFileURL.path == directory.path else {
+            return nil
+        }
+        return directory
     }
 
     private static func fileSignature(_ path: String) -> String? {
