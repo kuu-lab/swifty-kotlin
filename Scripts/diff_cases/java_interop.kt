@@ -945,6 +945,47 @@ class TrackingReader : Reader() {
     override fun close() { closed = true }
 }
 
+private class ReaderTextChunkProbe(private val fails: Boolean) : Reader() {
+    val sizes = mutableListOf<Int>()
+    var closed = false
+    val failure = java.io.IOException("reader text failure")
+    private var first = true
+
+    override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+        sizes.add(length)
+        if (!first) {
+            if (fails) throw failure
+            return -1
+        }
+        first = false
+        buffer[offset] = 'A'
+        buffer[offset + 1] = '\uD800'
+        buffer[offset + 2] = '\u0000'
+        return 3
+    }
+
+    override fun close() { closed = true }
+}
+
+private fun caseReaderReadTextChunks() {
+    val normal = ReaderTextChunkProbe(false)
+    val text = normal.readText()
+    println(text.map { it.code })
+    println(normal.sizes)
+    println(normal.closed)
+    println(normal.readText().length)
+    println(normal.sizes)
+    val failing = ReaderTextChunkProbe(true)
+    try {
+        failing.readText()
+        println("accepted")
+    } catch (e: java.io.IOException) {
+        println(e === failing.failure)
+    }
+    println(failing.sizes)
+    println(failing.closed)
+}
+
 private fun caseFilePathComponentHelpers() {
     val target = java.io.File("/alpha//beta/")
     println(target.absolutePath)
@@ -1298,6 +1339,8 @@ fun main() {
     caseMessageDigestIsEqualComparisonContract()
     println("[file_path_component_helpers]")
     caseFilePathComponentHelpers()
+    println("[reader_read_text_chunks]")
+    caseReaderReadTextChunks()
     println("[reader_use_lines_contracts]")
     caseReaderUseLinesContracts()
     println("[InstantEpochMillisBoundaries]")
