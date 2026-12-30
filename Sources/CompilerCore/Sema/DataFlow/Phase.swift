@@ -390,7 +390,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             jvmSourceManager: ctx.options.emit.isJVM ? ctx.sourceManager : nil
         )
         if !ctx.options.emit.isJVM {
-            registerByteArrayDefaultInputStreamFallback(
+            registerByteArrayInputStreamFallbacks(
                 symbols: symbols, types: types, interner: ctx.interner,
                 bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
             )
