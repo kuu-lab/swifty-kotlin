@@ -368,6 +368,7 @@ extension CallTypeChecker {
         }
 
         var mappedElementType: TypeID?
+        var fixedFoldAccumulatorType: TypeID?
         if let expectation = rangeMemberLambdaExpectation(
             calleeName: calleeName,
             knownNames: knownNames,
@@ -424,6 +425,45 @@ extension CallTypeChecker {
                       case let .functionType(expected) = sema.types.kind(of: expectation.expectedType),
                       operation.inputCount == expected.inputCount
                 else { return nil }
+
+                // A concrete ordinary function value can pin the accumulator
+                // type from both sides of (R, T) -> R. Leave contextual
+                // lambdas/references, widening and deferred inference to
+                // actual generic declarations. The bare path only recognizes
+                // this fixed witness when its existing runtime route is real.
+                if !safeCall, callbackIndex == 1,
+                   ctx.ast.arena.expr(lambdaArgExpr)?.isLambdaOrCallableRef != true,
+                   operation.receiver == nil, operation.contextReceivers.isEmpty,
+                   operation.params.count == expected.params.count,
+                   operation.params.count >= 2,
+                   MemberRuntimeDispatch.rangeRuntimeLinkName(for: MemberDispatchKey(
+                       receiverKind: rangeKind, memberName: interner.resolve(calleeName), arity: args.count
+                   )) != nil
+                {
+                    let accumulatorIndex = operation.params.count - 2
+                    let accumulator = operation.returnType
+                    if operation.params[accumulatorIndex] == accumulator,
+                       !sema.types.typeContainsAnyTypeParam(accumulator),
+                       !typeContainsErrorType(accumulator, sema: sema)
+                    {
+                        let initialExpr = args[0].expr
+                        let initial = sema.bindings.exprType(for: initialExpr)
+                            ?? driver.inferExpr(initialExpr, ctx: ctx, locals: &locals)
+                        var expectedParams = expected.params
+                        expectedParams[accumulatorIndex] = accumulator
+                        let fixedOperation = sema.types.make(.functionType(FunctionType(
+                            params: expectedParams, returnType: accumulator
+                        )))
+                        if !typeContainsErrorType(initial, sema: sema),
+                           sema.types.isSubtype(initial, accumulator),
+                           sema.types.functionTypeWitness(
+                               from: inferredTransformType, compatibleWith: fixedOperation
+                           ) != nil
+                        {
+                            fixedFoldAccumulatorType = accumulator
+                        }
+                    }
+                }
             }
             if calleeName == knownNames.mapMember {
                 // The existing function witness checks input applicability
@@ -461,7 +501,7 @@ extension CallTypeChecker {
             }
         }
 
-        let resultType = rangeMemberResultType(
+        let resultType = fixedFoldAccumulatorType ?? rangeMemberResultType(
             calleeName: calleeName,
             knownNames: knownNames,
             sema: sema,
