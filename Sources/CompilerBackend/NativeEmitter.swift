@@ -120,26 +120,33 @@ final class NativeEmitter {
             }
         }
         self.declaredGlobalsBySymbol = declaredGlobalsBySymbol
-        self.importedGlobalReferenceCandidates = Self.collectImportedGlobalReferenceCandidates(module: module)
+        let references = Self.collectReferenceInventory(module: module)
+        self.importedGlobalReferenceCandidates = references.importedGlobals
         self.threadLocalGCGlobalSymbols = threadLocalGCGlobalSymbols
         self.interner = interner
         self.moduleName = moduleName
         self.typeSystem = typeSystem
         self.symbols = symbols
         var externalFunctionSymbolsByLinkName: [String: SymbolID] = [:]
-        var ambiguousLinkNames: Set<String> = []
-        for symbol in symbols?.allSymbols() ?? [] where symbol.kind == .function {
-            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol.id),
-                  !linkName.isEmpty,
-                  !ambiguousLinkNames.contains(linkName)
-            else {
-                continue
-            }
-            if externalFunctionSymbolsByLinkName[linkName] != nil {
-                externalFunctionSymbolsByLinkName.removeValue(forKey: linkName)
-                ambiguousLinkNames.insert(linkName)
-            } else {
-                externalFunctionSymbolsByLinkName[linkName] = symbol.id
+        // Only external-address constants can consult this inventory. The
+        // string-literal callback normally returns through the runtime ABI
+        // catalog before consulting it; keep the conservative path if that
+        // catalog entry is ever unavailable.
+        if references.hasExternalAddress || Self.runtimeABIFunctionByName["__kk_string_literal_from_utf8"] == nil {
+            var ambiguousLinkNames: Set<String> = []
+            for symbol in symbols?.symbols(ofKind: .function) ?? [] {
+                guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
+                      !linkName.isEmpty,
+                      !ambiguousLinkNames.contains(linkName)
+                else {
+                    continue
+                }
+                if externalFunctionSymbolsByLinkName[linkName] != nil {
+                    externalFunctionSymbolsByLinkName.removeValue(forKey: linkName)
+                    ambiguousLinkNames.insert(linkName)
+                } else {
+                    externalFunctionSymbolsByLinkName[linkName] = symbol
+                }
             }
         }
         self.externalFunctionSymbolsByLinkName = externalFunctionSymbolsByLinkName
@@ -186,9 +193,13 @@ final class NativeEmitter {
         module: KIRModule,
         interner: StringInterner,
         typeSystem: TypeSystem?,
-        symbols: SymbolTable? = nil
+        symbols: SymbolTable? = nil,
+        libraryRawSymbols: Set<SymbolID>? = nil,
+        phaseTimer: PhaseTimer? = nil
     ) -> Set<SymbolID> {
-        let rawSymbols = collectRuntimeCallbackRawABISymbols(module: module, interner: interner, symbols: symbols)
+        let rawSymbols = libraryRawSymbols ?? collectRuntimeCallbackRawABISymbols(
+            module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer
+        )
         guard let typeSystem else { return [] }
         return Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
             guard case let .function(function) = declaration else { return nil }
@@ -201,11 +212,32 @@ final class NativeEmitter {
     static func collectRuntimeCallbackRawABISymbols(
         module: KIRModule,
         interner: StringInterner,
-        symbols: SymbolTable? = nil
+        symbols: SymbolTable? = nil,
+        phaseTimer: PhaseTimer? = nil,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
     ) -> Set<SymbolID> {
+        let canReuse = reportLibraryRawSymbols != nil && symbols?.hasLazySymbolMaterialization != true
+        let selection = PhaseTimer.measureSubPhase("runtime callback ABI discovery", timer: phaseTimer) {
+            discoverRuntimeCallbackRawABI(module: module, interner: interner, symbols: symbols)
+        }
+        if let reportLibraryRawSymbols {
+            // Native emission and library metadata share immutable names and
+            // symbols only after lazy discovery is gone. An unresolved name
+            // can become valid as later backend names are interned.
+            reportLibraryRawSymbols(canReuse && !selection.needsNameRescan && symbols?.hasLazySymbolMaterialization != true
+                ? selection.symbols : nil)
+        }
+        return selection.symbols
+    }
+
+    private static func discoverRuntimeCallbackRawABI(
+        module: KIRModule,
+        interner: StringInterner,
+        symbols: SymbolTable?
+    ) -> (symbols: Set<SymbolID>, needsNameRescan: Bool) {
         let callbackArgumentPositionsByCallee = runtimeCallbackArgumentPositionsByCallee(interner: interner)
         guard !callbackArgumentPositionsByCallee.isEmpty else {
-            return []
+            return ([], false)
         }
 
         let notNullCallee = interner.intern("kk_op_notnull")
@@ -221,6 +253,7 @@ final class NativeEmitter {
         var needsTopLevelNameRescan = false
         var lambdaSymbols: Set<SymbolID> = []
         var globalSymbols: Set<SymbolID> = []
+        var rawSymbols: Set<SymbolID> = []
         for declaration in module.arena.declarations {
             switch declaration {
             case let .function(function):
@@ -232,9 +265,13 @@ final class NativeEmitter {
                 } else if name.hasPrefix("kk_top_level_string_callable_ref_") {
                     topLevelStringCallableRefThunkSymbols.insert(function.symbol)
                 }
-                if name.hasPrefix("kk_lambda_")
-                    || symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
-                {
+                // The anonymous predicate reads the immutable symbol record,
+                // independently of the name/prefix and lazy signature metadata.
+                let isAnonymous = symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
+                if isAnonymous {
+                    rawSymbols.insert(function.symbol)
+                }
+                if name.hasPrefix("kk_lambda_") || isAnonymous {
                     lambdaSymbols.insert(function.symbol)
                 }
             case let .global(global):
@@ -253,23 +290,26 @@ final class NativeEmitter {
                 return function.symbol
             })
         }
-        let anonymousFunctionSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .function(function) = declaration else { return nil }
-            guard symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
-            else { return nil }
-            return function.symbol
-        })
-        var rawSymbols: Set<SymbolID> = anonymousFunctionSymbols
         for declaration in module.arena.declarations {
             guard case let .function(function) = declaration else {
                 continue
             }
-            let aliasSources = Self.valueAliasSources(
-                in: function.body,
-                notNullCallee: notNullCallee,
-                callableTagCallees: callableTagCallees
-            )
+            // Build the complete alias graph only if this function has a
+            // root that can contribute a callback. Forward edges and cycles
+            // still see the same complete body as the eager graph.
+            var cachedAliasSources: [KIRExprID: [KIRExprID]]?
             func collectSymbolRefs(reaching root: KIRExprID, where isIncluded: (SymbolID) -> Bool) {
+                let aliasSources: [KIRExprID: [KIRExprID]]
+                if let cachedAliasSources {
+                    aliasSources = cachedAliasSources
+                } else {
+                    aliasSources = Self.valueAliasSources(
+                        in: function.body,
+                        notNullCallee: notNullCallee,
+                        callableTagCallees: callableTagCallees
+                    )
+                    cachedAliasSources = aliasSources
+                }
                 var visited: Set<KIRExprID> = []
                 var pending = [root]
                 while let exprID = pending.popLast() {
@@ -285,19 +325,22 @@ final class NativeEmitter {
             for instruction in function.body {
                 switch instruction {
                 case let .copy(from, to):
-                    if case let .symbolRef(globalSymbol)? = module.arena.expr(to),
+                    if !topLevelStringCallableRefThunkSymbols.isEmpty,
+                       case let .symbolRef(globalSymbol)? = module.arena.expr(to),
                        globalSymbols.contains(globalSymbol)
                     {
                         collectSymbolRefs(reaching: from, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .storeGlobal(value, globalSymbol):
-                    if globalSymbols.contains(globalSymbol) {
+                    if !topLevelStringCallableRefThunkSymbols.isEmpty,
+                       globalSymbols.contains(globalSymbol) {
                         collectSymbolRefs(reaching: value, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .call(_, callee, arguments, _, _, _, _, _):
-                    if packedValueCallees.contains(callee), arguments.count == 3 {
+                    if !lambdaSymbols.isEmpty,
+                       packedValueCallees.contains(callee), arguments.count == 3 {
                         collectSymbolRefs(reaching: arguments[2], where: lambdaSymbols.contains)
                     }
                     guard let callbackPositions = callbackArgumentPositionsByCallee[callee] else {
@@ -308,7 +351,9 @@ final class NativeEmitter {
                     }
 
                 case let .returnValue(value):
-                    collectSymbolRefs(reaching: value, where: lambdaSymbols.contains)
+                    if !lambdaSymbols.isEmpty {
+                        collectSymbolRefs(reaching: value, where: lambdaSymbols.contains)
+                    }
 
                 default:
                     continue
@@ -354,7 +399,7 @@ final class NativeEmitter {
             rawSymbols.insert(function.symbol)
         }
 
-        return rawSymbols
+        return (rawSymbols, needsTopLevelNameRescan)
     }
 
     private static func valueAliasSources(
@@ -570,9 +615,12 @@ final class NativeEmitter {
         ].joined(separator: "\t"))
     }
 
-    func emitObject(outputPath: String, bitcodeOutputPath: String? = nil) throws {
+    func emitObject(
+        outputPath: String, bitcodeOutputPath: String? = nil,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
+    ) throws {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
-            try buildModule()
+            try buildModule(reportLibraryRawSymbols: reportLibraryRawSymbols)
         }
         defer { disposeBuiltModule(built) }
 
@@ -719,8 +767,11 @@ final class NativeEmitter {
         } == true
     }
 
-    static func collectImportedGlobalReferenceCandidates(module: KIRModule) -> Set<SymbolID> {
+    static func collectReferenceInventory(
+        module: KIRModule
+    ) -> (importedGlobals: Set<SymbolID>, hasExternalAddress: Bool) {
         var referencedSymbols: Set<SymbolID> = []
+        var hasExternalAddress = false
         for declaration in module.arena.declarations {
             guard case let .function(function) = declaration else {
                 continue
@@ -731,17 +782,24 @@ final class NativeEmitter {
                     referencedSymbols.insert(symbol)
                 case let .constValue(_, .symbolRef(symbol)):
                     referencedSymbols.insert(symbol)
+                case .constValue(_, .externSymbolAddress):
+                    hasExternalAddress = true
                 default:
                     break
                 }
             }
         }
         for expr in module.arena.expressions {
-            if case let .symbolRef(symbol) = expr {
+            switch expr {
+            case let .symbolRef(symbol):
                 referencedSymbols.insert(symbol)
+            case .externSymbolAddress:
+                hasExternalAddress = true
+            default:
+                break
             }
         }
-        return referencedSymbols
+        return (referencedSymbols, hasExternalAddress)
     }
 
     /// LLVM globals must be created separately in each context, but their
@@ -750,13 +808,24 @@ final class NativeEmitter {
     /// excluded lazy symbol materialization.
     struct GlobalDeclarationPlan {
         let declarations: [(slotName: String, global: KIRGlobal)]
+        /// Already eligible for imported/weak declaration. Only the immutable
+        /// no-lazy planner may construct these rows.
         let importedReferences: [(slotName: String, symbol: SymbolID)]
+
+        fileprivate init(
+            declarations: [(slotName: String, global: KIRGlobal)],
+            importedReferences: [(slotName: String, symbol: SymbolID)]
+        ) {
+            self.declarations = declarations
+            self.importedReferences = importedReferences
+        }
     }
 
     func makeGlobalDeclarationPlan() -> GlobalDeclarationPlan {
-        GlobalDeclarationPlan(
+        precondition(symbols?.hasLazySymbolMaterialization != true)
+        return GlobalDeclarationPlan(
             declarations: sortedGlobalDeclarations(),
-            importedReferences: sortedImportedGlobalReferences()
+            importedReferences: sortedImportedGlobalReferences(onlyEligible: true)
         )
     }
 
@@ -774,9 +843,16 @@ final class NativeEmitter {
         }
     }
 
-    private func sortedImportedGlobalReferences() -> [(slotName: String, symbol: SymbolID)] {
+    private func isEligibleImportedGlobalReference(_ symbol: SymbolID) -> Bool {
+        shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
+    }
+
+    private func sortedImportedGlobalReferences(onlyEligible: Bool = false) -> [(slotName: String, symbol: SymbolID)] {
         importedGlobalReferenceCandidates
-            .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
+            .compactMap { symbol -> (slotName: String, symbol: SymbolID)? in
+                guard !onlyEligible || isEligibleImportedGlobalReference(symbol) else { return nil }
+                return (slotName: stableGlobalSlotName(for: symbol), symbol: symbol)
+            }
             .sorted { $0.slotName < $1.slotName }
     }
 
@@ -802,7 +878,7 @@ final class NativeEmitter {
         let sortedReferencedSymbols = plan?.importedReferences ?? sortedImportedGlobalReferences()
         for (slotName, symbol) in sortedReferencedSymbols {
             guard globalVariables[symbol] == nil,
-                  shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
+                  plan != nil || isEligibleImportedGlobalReference(symbol)
             else {
                 continue
             }
@@ -821,21 +897,17 @@ final class NativeEmitter {
     typealias BuiltModule = (
         context: LLVMCAPIBindings.LLVMContextRef,
         module: LLVMCAPIBindings.LLVMModuleRef,
-        partitionContexts: [LLVMCAPIBindings.LLVMContextRef],
         ownsContext: Bool
     )
 
     private func disposeBuiltModule(_ built: BuiltModule) {
         bindings.disposeModule(built.module)
-        for partitionContext in built.partitionContexts {
-            bindings.disposeContext(partitionContext)
-        }
         if built.ownsContext {
             bindings.disposeContext(built.context)
         }
     }
 
-    func buildModule() throws -> BuiltModule {
+    func buildModule(reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil) throws -> BuiltModule {
         let usesReusableContext = reusableContext != nil
         guard let context = reusableContext ?? bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -845,23 +917,20 @@ final class NativeEmitter {
             throw LLVMBackendError.nativeEmissionFailed("LLVMModuleCreateWithNameInContext returned null")
         }
 
-        guard let int64Type = bindings.int64Type(context: context) else {
-            bindings.disposeModule(llvmModule)
-            if !usesReusableContext { bindings.disposeContext(context) }
-            throw LLVMBackendError.nativeEmissionFailed("LLVMInt64TypeInContext returned null")
-        }
-        guard let outThrownPointerType = bindings.pointerType(int64Type, addressSpace: 0) else {
-            bindings.disposeModule(llvmModule)
-            if !usesReusableContext { bindings.disposeContext(context) }
-            throw LLVMBackendError.nativeEmissionFailed("LLVMPointerType returned null")
-        }
-        let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
-        let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
-            module: module, interner: interner, symbols: symbols
-        )
-        var partitionContexts: [LLVMCAPIBindings.LLVMContextRef] = []
-
+        let built: BuiltModule = (context: context, module: llvmModule, ownsContext: !usesReusableContext)
         do {
+            guard let int64Type = bindings.int64Type(context: context) else {
+                throw LLVMBackendError.nativeEmissionFailed("LLVMInt64TypeInContext returned null")
+            }
+            guard let outThrownPointerType = bindings.pointerType(int64Type, addressSpace: 0) else {
+                throw LLVMBackendError.nativeEmissionFailed("LLVMPointerType returned null")
+            }
+            let typeLowering = makeLLVMTypeLowering(context: context, int64Type: int64Type)
+            let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
+                module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer,
+                reportLibraryRawSymbols: reportLibraryRawSymbols
+            )
+
             var llvmGlobalVariables = declareGlobals(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
@@ -875,12 +944,14 @@ final class NativeEmitter {
                 globalVariables: &llvmGlobalVariables
             )
 
+            let arenaOrderedNames = emittableFunctionNames()
             let declared = try declareFunctions(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 outThrownPointerType: outThrownPointerType,
                 typeLowering: typeLowering,
-                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                arenaOrderedNames: arenaOrderedNames
             )
 
             let diContext: DebugInfoContext? = (debugInfo && bindings.debugLocationAvailable)
@@ -892,11 +963,13 @@ final class NativeEmitter {
                 : nil
 
             do {
-                if canEmitFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
-                    partitionContexts = try emitFunctionBodiesInParallel(
+                if canEmitMergedFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
+                    try emitFunctionBodiesInParallel(
                         emittableFunctions: declared.emittableFunctions,
+                        arenaOrderedNames: arenaOrderedNames,
                         runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                        into: llvmModule
+                        into: llvmModule,
+                        context: context
                     )
                 } else {
                     let nameCounter = GeneratedNameCounter()
@@ -944,33 +1017,23 @@ final class NativeEmitter {
                     context: context
                 )
             }
+
+            PhaseTimer.measureSubPhase("IR/reflection globals", timer: phaseTimer) {
+                RuntimeReflectionMetadataEmitter.emitGlobals(
+                    records: reflectionMetadataRecords,
+                    bindings: bindings,
+                    module: llvmModule,
+                    context: context,
+                    int64Type: int64Type,
+                    symbolPrefix: reflectionMetadataSymbolPrefix
+                )
+            }
         } catch {
-            disposeBuiltModule((
-                context: context,
-                module: llvmModule,
-                partitionContexts: partitionContexts,
-                ownsContext: !usesReusableContext
-            ))
+            disposeBuiltModule(built)
             throw error
         }
 
-        PhaseTimer.measureSubPhase("IR/reflection globals", timer: phaseTimer) {
-            RuntimeReflectionMetadataEmitter.emitGlobals(
-                records: reflectionMetadataRecords,
-                bindings: bindings,
-                module: llvmModule,
-                context: context,
-                int64Type: int64Type,
-                symbolPrefix: reflectionMetadataSymbolPrefix
-            )
-        }
-
-        return (
-            context: context,
-            module: llvmModule,
-            partitionContexts: partitionContexts,
-            ownsContext: !usesReusableContext
-        )
+        return built
     }
 
     func declareGlobals(
@@ -1005,7 +1068,10 @@ final class NativeEmitter {
         var llvmGlobalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:]
         let globalDecls = plan?.declarations ?? sortedGlobalDeclarations()
         for (slotName, global) in globalDecls {
-            let isImported = symbols?.symbol(global.symbol)?.flags.contains(.importedLibrary) == true
+            // A planned secondary module declares references only. Keep
+            // the original status read for definitions and unplanned paths.
+            let isImported = (plan == nil || emitDefinitions)
+                && symbols?.symbol(global.symbol)?.flags.contains(.importedLibrary) == true
                 && symbols?.isKlibDefinedGlobal(global.symbol) != true
             if let llvmGlobal = bindings.addGlobal(module: llvmModule, type: int64Type, name: slotName) {
                 if global.isThreadLocal {
@@ -1110,11 +1176,12 @@ final class NativeEmitter {
         outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
         typeLowering: LLVMTypeLowering?,
         runtimeCallbackRawABISymbols: Set<SymbolID>,
-        definedSymbols: Set<SymbolID>? = nil
+        definedSymbols: Set<SymbolID>? = nil,
+        arenaOrderedNames: [(KIRFunction, String)]? = nil
     ) throws -> DeclaredFunctions {
         var declared = DeclaredFunctions()
 
-        declared.emittableFunctions = emittableFunctionNames()
+        declared.emittableFunctions = arenaOrderedNames ?? emittableFunctionNames()
         for (function, functionName) in declared.emittableFunctions {
             declared.internalFunctions[function.symbol] = try declareFunction(
                 function, linkName: functionName, llvmModule: llvmModule,

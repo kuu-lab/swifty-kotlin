@@ -155,6 +155,18 @@ struct BoxingCalleeTable {
         staticNonNullOnlyBoxOverridesByPrimitive = staticNonNullOverrides
     }
 
+    static func forLowering(interner: StringInterner, arena: KIRArena) -> BoxingCalleeTable {
+        // Explicit parallel transforms retain their original construction path
+        // rather than mutating shared cache state. Ordinary KIR workers own
+        // their interner snapshot and inherit only matching cached IDs.
+        if arena.isParallelTransformActive {
+            return BoxingCalleeTable(interner: interner)
+        }
+        return interner.cachedBoxingCallees {
+            BoxingCalleeTable(interner: interner)
+        }
+    }
+
     static func boxCalleeName(for primitive: PrimitiveType) -> String? {
         primitiveBoxingCalleeNamesByPrimitive[primitive]
     }
@@ -169,6 +181,20 @@ struct BoxingCalleeTable {
 
     func unboxCallee(for primitive: PrimitiveType) -> InternedString? {
         calleesByPrimitive[primitive]?.unbox
+    }
+
+    func requiredBoxCallee(for primitive: PrimitiveType) -> InternedString {
+        guard let callee = boxCallee(for: primitive) else {
+            preconditionFailure("No boxing callee registered for \(primitive)")
+        }
+        return callee
+    }
+
+    func requiredUnboxCallee(for primitive: PrimitiveType) -> InternedString {
+        guard let callee = unboxCallee(for: primitive) else {
+            preconditionFailure("No unboxing callee registered for \(primitive)")
+        }
+        return callee
     }
 
     func boxCallee(

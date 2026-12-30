@@ -1,3 +1,4 @@
+import RuntimeABI
 
 final class ABILoweringPass: LoweringPass {
     static let name = "ABILowering"
@@ -5,17 +6,11 @@ final class ABILoweringPass: LoweringPass {
     static let producedStage: KIRStage = .abiLowered
 
     static func primitiveBoxingCallee(for primitive: PrimitiveType, interner: StringInterner) -> InternedString {
-        guard let callee = BoxingCalleeTable(interner: interner).boxCallee(for: primitive) else {
-            preconditionFailure("No boxing callee registered for \(primitive)")
-        }
-        return callee
+        BoxingCalleeTable(interner: interner).requiredBoxCallee(for: primitive)
     }
 
     static func primitiveUnboxingCallee(for primitive: PrimitiveType, interner: StringInterner) -> InternedString {
-        guard let callee = BoxingCalleeTable(interner: interner).unboxCallee(for: primitive) else {
-            preconditionFailure("No unboxing callee registered for \(primitive)")
-        }
-        return callee
+        BoxingCalleeTable(interner: interner).requiredUnboxCallee(for: primitive)
     }
 
     static func primitiveUnboxingCallee(for kind: TypeKind, interner: StringInterner) -> InternedString? {
@@ -24,7 +19,7 @@ final class ABILoweringPass: LoweringPass {
 
     func run(module: KIRModule, ctx: KIRContext) throws {
         let nonThrowingCalleeSet = nonThrowingCallees(interner: ctx.interner)
-        let boxingCalleeTable = BoxingCalleeTable(interner: ctx.interner)
+        let boxingCalleeTable = ctx.boxingCallees(in: module.arena)
         let intNarrowingCallee = ctx.interner.intern("kk_int_narrow")
         let listViewChecks = listViewCheckedArguments(interner: ctx.interner)
         let listViewCheckCallee = ctx.interner.intern("__kk_list_check_modification")
@@ -92,6 +87,7 @@ final class ABILoweringPass: LoweringPass {
             ctx.interner.intern("kk_op_ne"),
             ctx.interner.intern("kk_structural_eq"),
             ctx.interner.intern("kk_structural_ne"),
+            ctx.interner.intern("__kk_structural_eq_throwing"),
             // The sentinel-safe nullable comparison likewise receives its
             // operands raw: a value-class peer (e.g. `v2 == v1` where `v2`
             // is `V?` for a Double-backed `V`) must arrive tagged so the
@@ -256,10 +252,10 @@ final class ABILoweringPass: LoweringPass {
         var boundaryBridgeSignatureByLinkName: [InternedString: FunctionSignature] = [:]
         if let symbols {
             var ambiguousBoundaryBridges: Set<InternedString> = []
-            for symbol in symbols.allSymbols() where symbol.kind == .function {
-                guard let linkName = symbols.externalLinkNameIfKnown(for: symbol.id),
+            for symbol in symbols.symbols(ofKind: .function) {
+                guard let linkName = symbols.externalLinkNameIfKnown(for: symbol),
                       Self.typeParamBoxingBoundaryCallees.contains(linkName),
-                      let signature = symbols.functionSignature(for: symbol.id)
+                      let signature = symbols.functionSignature(for: symbol)
                 else {
                     continue
                 }
@@ -695,7 +691,7 @@ final class ABILoweringPass: LoweringPass {
                     .map { ctx.interner.intern($0) } ?? effectiveCallee
                 let checkedIndices = listViewChecks[runtimeLink]
                     ?? (effectiveCallSymbol.map { listViewMembers.contains($0) } == true ? [0] : nil)
-                if let checkedIndices {
+                if let checkedIndices, !checkedIndices.isEmpty {
                     appendListViewChecks(
                         arguments: arguments,
                         checkedIndices: checkedIndices,
@@ -735,6 +731,13 @@ final class ABILoweringPass: LoweringPass {
                     || effectiveCalleeName.hasPrefix("kk_function_invoke_")
                     || effectiveCalleeName == "kk_suspend_function_invoke"
                     || effectiveCalleeName.hasPrefix("kk_suspend_function_invoke_")
+                // A matching unlinked ordinary body owns its throwing contract,
+                // even when its declaration uses a runtime spelling.
+                let isNonThrowingRuntimeCallee = nonThrowingCalleeSet.contains(effectiveCallee)
+                    && effectiveCallSymbol.map { selected in
+                        symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(selected, named: effectiveCallee) == true
+                            && module.arena.function(for: selected) != nil
+                    } != true
                 let canThrow = isExplicitlyThrowing
                     || isDelegatedAccessor
                     // FunctionN.invoke forwards exceptions from an arbitrary
@@ -742,7 +745,7 @@ final class ABILoweringPass: LoweringPass {
                     // throws annotation.
                     || isFunctionValueInvoke
                     || (!isSyntheticAccessor
-                        && !nonThrowingCalleeSet.contains(effectiveCallee)
+                        && !isNonThrowingRuntimeCallee
                         && !isNonThrowingExternalLink)
 
                 var signature: FunctionSignature?
@@ -1305,6 +1308,22 @@ final class ABILoweringPass: LoweringPass {
             return updated
         }
         module.arena.transformFunctions(transformFunction)
+        if let sema = ctx.sema, !module.arena.enumOrdinalNameHelperDemands.isEmpty {
+            let appended = DataEnumSealedSynthesisPass().appendLateEnumOrdinalNameHelpers(
+                module: module, sema: sema, interner: ctx.interner
+            )
+            if !appended.isEmpty {
+                for function in appended {
+                    if let signature = sema.symbols.functionSignature(for: function.symbol) {
+                        signatureByName[function.name] = signature
+                    }
+                }
+                let appendedSymbols = Set(appended.map(\.symbol))
+                module.arena.transformFunctions { function in
+                    appendedSymbols.contains(function.symbol) ? transformFunction(function) : function
+                }
+            }
+        }
         module.recordLowering(Self.name)
     }
 

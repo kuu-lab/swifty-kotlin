@@ -61,6 +61,22 @@ import Testing
 @Suite
 struct TestStdlibCompilerIdentityFramingTests {
     @Test
+    func diagnosticSemaTimingDoesNotInvalidateCompilerEnvironment() {
+        let base = ["SDKROOT": "/sdk", "KSWIFTK_OPTIMIZE_COMPILER_CORE": "0"]
+        let original = TestStdlibCompilerIdentity.environmentFingerprint(base)
+        for timing in ["0", "1"] {
+            var environment = base
+            environment["KSWIFTK_TEST_SEMA_TIMING"] = timing
+            #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment) == original)
+            environment["SDKROOT"] = "/other"
+            #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment) != original)
+        }
+        var semanticChange = base
+        semanticChange["KSWIFTK_OPTIMIZE_COMPILER_CORE"] = "1"
+        #expect(TestStdlibCompilerIdentity.environmentFingerprint(semanticChange) != original)
+    }
+
+    @Test
     func fingerprintsLengthPrefixedUTF8AndRelevantEnvironmentOnly() {
         var environment = [
             "KSWIFTK_CUSTOM": "é漢字\0",
@@ -75,6 +91,7 @@ struct TestStdlibCompilerIdentityFramingTests {
             == "4989b4051b8574f10a9885e2dd5320ff5847bc15b51c6b4113a1fe201a9b7b53")
         environment["KSWIFTK_STDLIB_JOBS"] = "8"
         environment["UNRELATED"] = "changed"
+        environment["SWIFT_TEST_FOCUSED_SOURCES_JSON"] = #"{"CompilerBackendTests":["Focused.swift"]}"#
         #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment)
             == "4989b4051b8574f10a9885e2dd5320ff5847bc15b51c6b4113a1fe201a9b7b53")
         environment["KSWIFTK_CUSTOM"] = "new"

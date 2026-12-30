@@ -122,6 +122,89 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func boundResultReferencesPreserveCarrierAndMetadata(mode: EmitMode, official: Bool) throws {
+        let classpath = official ? try m11Runtime().components(separatedBy: ":") : [try ownStdlibLibrary().path]
+        try withWorkspace { root in
+            let source = """
+            var evaluations = 0
+            fun producer(): Result<Int> {
+                evaluations++
+                return Result.success(42)
+            }
+            class Lookalike {
+                fun getOrThrow(): Int = 99
+                fun exceptionOrNull(): String = "ordinary"
+            }
+            fun main() {
+                val get = producer()::getOrThrow
+                println(get())
+                println(get())
+                println(evaluations)
+                println(get.name)
+                val success = Result.success<String?>(null)
+                val nullValue = success::getOrThrow
+                val noException = success::exceptionOrNull
+                println(nullValue())
+                println(noException())
+                println(noException.name)
+                val problem = IllegalArgumentException("failure")
+                val failed = Result.failure<Int>(problem)
+                val getFailure = failed::getOrThrow
+                val error = failed::exceptionOrNull
+                println(error() === problem)
+                try {
+                    getFailure()
+                    println("unexpected success")
+                } catch (e: Throwable) {
+                    println(e === problem)
+                }
+                val other = Lookalike()
+                val ordinary = other::getOrThrow
+                val ordinaryError = other::exceptionOrNull
+                println(ordinary())
+                println(ordinaryError())
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode,
+                classpath: classpath, expected: "42\n42\n1\ngetOrThrow\nnull\nnull\nexceptionOrNull\ntrue\ntrue\n99\nordinary\n")
+        }
+    }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func unboundResultReferencesAcceptNominalInputWithoutCapturingReceiver(mode: EmitMode) throws {
+        let classpath = try m11Runtime().components(separatedBy: ":")
+        try withWorkspace { root in
+            let source = """
+            typealias MaybeString = String?
+            class Lookalike {
+                fun getOrThrow(): Int = 99
+                fun exceptionOrNull(): String = "ordinary"
+            }
+            fun main() {
+                val get = Result<Int>::getOrThrow
+                val err = Result<Int>::exceptionOrNull
+                println(get(Result.success(42)))
+                println(err(Result.success(42)))
+                println(get.name)
+                println(err.name)
+                val nullGet = Result<MaybeString>::getOrThrow
+                println(nullGet(Result.success<MaybeString>(null)))
+                val problem = IllegalArgumentException("failure")
+                val fail = Result.failure<Int>(problem)
+                println(err(fail) === problem)
+                try { get(fail); println("unexpected") } catch (e: Throwable) { println(e === problem) }
+                val other = Lookalike::getOrThrow
+                val otherError = Lookalike::exceptionOrNull
+                println(other(Lookalike()))
+                println(otherError(Lookalike()))
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], mode: mode,
+                classpath: classpath, expected: "42\nnull\ngetOrThrow\nexceptionOrNull\nnull\ntrue\ntrue\n99\nordinary\n")
+        }
+    }
+
     @Test
     func resultMemberCallsUseValueClassImplMethods() throws {
         let stdlib = try ownStdlibLibrary()

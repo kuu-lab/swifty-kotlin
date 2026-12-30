@@ -11,9 +11,9 @@ let runtimePrimitiveBoxTagMask: UInt = 0xFF00_0000_0000_0007
 // deadlock those callers. The tag pattern alone is not collision-proof — an
 // unrelated Int (a hash code, uninitialized memory, ...) can coincidentally
 // match it — so a call site that receives an unverified raw handle straight
-// from the ABI boundary (`runtimeStaticUnbox`, not any of `tryCast`'s
-// existing callers, which already confirm registry membership themselves
-// before calling it) must additionally check `objectPointers` itself.
+// from the ABI boundary must additionally check `objectPointers` itself
+// before normalizing or casting the raw handle. The ordinary primitive
+// unboxers, shared by the static entry points, perform that check.
 @inline(__always)
 func runtimePrimitiveBoxBasePointer(from rawValue: Int) -> UnsafeMutableRawPointer? {
     let bits = UInt(bitPattern: rawValue)

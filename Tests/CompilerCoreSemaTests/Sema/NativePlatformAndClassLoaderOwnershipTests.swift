@@ -42,6 +42,52 @@ struct NativePlatformOwnershipTests {
 
 @Suite
 struct NativeClassLoaderSourceOwnershipTests {
+    @Test
+    func jvmWithoutClassfilesKeepsTheExistingClassLoaderShell() throws {
+        let ctx = makeContextFromSource("fun noop() {}", includeStdlib: false)
+        let index = JVMClasspathIndex()
+        try index.injectJDKPlatformDeclarations(into: ctx)
+        let info = try #require(index.classes["java/lang/ClassLoader"])
+        #expect(info.methods.isEmpty)
+        #expect(info.flags == 0x0401)
+        let path = "<kswiftk-jvm>/platform/java/lang/ClassLoader.kt"
+        let file = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.path(of: $0) == path })
+        #expect(index.sourceClasses[file]?.name == "java/lang/ClassLoader")
+        #expect(ctx.jvmJDKPlatformDeclarationFiles.contains(file))
+    }
+
+    @Test
+    func userClassLoaderAndFactoryOwnTheirNames() throws {
+        let ctx = makeContextFromSource("""
+        package java.lang
+        class ClassLoader { fun getResource(name: String): Int = name.length }
+        fun getSystemClassLoader(): ClassLoader = ClassLoader()
+        fun read(): Int = getSystemClassLoader().getResource("abc")
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let owner = ["java", "lang", "ClassLoader"].map(ctx.interner.intern)
+        let nominal = try #require(sema.symbols.lookupNominal(fqName: owner))
+        #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+        let factory = try #require(sema.symbols.lookup(fqName: ["java", "lang", "getSystemClassLoader"].map(ctx.interner.intern)))
+        let member = try #require(sema.symbols.lookup(fqName: owner + [ctx.interner.intern("getResource")]))
+        #expect(sema.symbols.externalLinkName(for: factory) == nil)
+        #expect(sema.symbols.externalLinkName(for: member) == nil)
+        let kir = try #require(ctx.kir)
+        let function = try findKIRFunction(named: "read", in: kir, interner: ctx.interner)
+        let calls = function.body.compactMap { instruction -> SymbolID? in
+            switch instruction {
+            case let .call(symbol, _, _, _, _, _, _, _),
+                 let .virtualCall(symbol, _, _, _, _, _, _, _):
+                return symbol
+            default: return nil
+            }
+        }
+        #expect(calls.contains(factory))
+        #expect(calls.contains(member))
+    }
+
     @Test(arguments: StdlibProfile.allCases)
     func bundledResourceLookupsRetainNullableNativeABI(profile: StdlibProfile) throws {
         let sourcePath = "__bundled_native/ClassLoader.kt"
@@ -76,6 +122,16 @@ struct NativeClassLoaderSourceOwnershipTests {
                 outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
                 allowDefaultStdlibLibrary: false, stdlibProfile: profile
             ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            if !bundled && !target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let owner = ["java", "lang", "ClassLoader"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
+                let factory = ["java", "lang", "getSystemClassLoader"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupAll(fqName: factory).isEmpty)
+                continue
+            }
             try runToKIR(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -115,7 +171,9 @@ struct NativeClassLoaderSourceOwnershipTests {
                     let signature = try #require(sema.symbols.functionSignature(for: method.id))
                     if arity == 0 {
                         #expect(method.fqName.map(ctx.interner.resolve) == ["java", "lang", "getSystemClassLoader"])
-                        #expect(signature.returnType == sema.symbols.propertyType(for: owner))
+                        #expect(sema.types.kind(of: signature.returnType) == .classType(ClassType(
+                            classSymbol: owner, args: [], nullability: .nonNull
+                        )))
                     } else {
                         #expect(sema.symbols.parentSymbol(for: method.id) == owner)
                         #expect(sema.types.nullability(of: signature.returnType) == .nullable)
@@ -136,6 +194,123 @@ struct NativeClassLoaderSourceOwnershipTests {
                 #expect(members.count == linkage.count)
                 #expect(Set(members.compactMap(\.externalLinkName)) == Set(linkage.keys))
             }
+        }
+    }
+}
+
+@Suite
+struct NativeInputStreamDeclarationTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func sourcePreservesCompleteInheritedVirtualLayout(profile: StdlibProfile) throws {
+        let sourcePath = "__bundled_native/InputStream.kt"
+        let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first { $0.path == sourcePath })
+        let wasm = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+        #expect(!wasm.contains { $0.path == sourcePath })
+        let missing = """
+            @kotlin.internal.KsSymbolName("__kk_input_stream_read_bytes")
+            public open external fun read(buffer: kotlin.collections.List<out kotlin.Int>): kotlin.Int
+        """
+        let text = String(decoding: source.contents, as: UTF8.self)
+        let partial = text.replacingOccurrences(of: missing, with: "")
+        try #require(partial != text)
+        let links = ["__kk_io_stream_to_string", "__kk_input_stream_read", "__kk_input_stream_available_throwing",
+            "__kk_input_stream_skip", "__kk_input_stream_read_bytes", "__kk_input_stream_read_bytes",
+            "__kk_input_stream_read_range", "__kk_input_stream_readAllBytes", "__kk_input_stream_mark", "__kk_input_stream_reset",
+            "__kk_input_stream_mark_supported", "__kk_input_stream_close_throwing", "__kk_input_stream_buffered_default",
+            "__kk_input_stream_buffered"]
+        let arities = [0, 0, 0, 1, 1, 1, 3, 0, 1, 0, 0, 0, 0, 1]
+        var baselineWire: String?
+        for (target, mode) in [(TargetTriple.hostDefault(), 0), (.hostDefault(), 1), (.hostDefault(), 2), (.wasmWASI, 0)] {
+            let path = "input-stream-base.kt"
+            let manager = SourceManager()
+            _ = manager.addFile(path: path, contents: Data("""
+            import java.io.InputStream
+            open class UserInput : InputStream() {
+                override fun read(): Int = 7
+                override fun available(): Int = 1
+                override fun skip(count: Int): Int = count
+                override fun read(buffer: ByteArray): Int = 0
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int = 0
+                override fun readBytes(): ByteArray = ByteArray(0)
+                override fun mark(readLimit: Int) {}
+                override fun reset() {}
+                override fun markSupported(): Boolean = true
+                override fun close() {}
+                open fun marker(): Int = 123
+            }
+            fun viaBase(input: InputStream, list: List<Int>, array: ByteArray): Int {
+                val a = input.read() + input.available() + input.skip(2)
+                val b = input.read(list) + input.read(array) + input.read(array, 0, 1)
+                input.readBytes()
+                input.mark(2)
+                input.reset()
+                input.markSupported()
+                input.close()
+                input.buffered()
+                input.buffered(2)
+                input.toString()
+                return a + b
+            }
+            """.utf8))
+            if mode != 0 {
+                _ = manager.addFile(path: sourcePath, contents: mode == 1 ? source.contents : Data(partial.utf8), origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(options: CompilerOptions(moduleName: "NativeInputStreamDeclaration", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
+                allowDefaultStdlibLibrary: false, stdlibProfile: profile), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema), symbols = sema.symbols
+            let fq = ["java", "io", "InputStream"].map(ctx.interner.intern)
+            let owner = try #require(symbols.lookupNominal(fqName: fq))
+            let layout = try #require(symbols.nominalLayout(for: owner))
+            #expect(layout.vtableSize == links.count)
+            let own = layout.vtableSlots.filter { symbol, _ in
+                symbols.symbol(symbol).map { Array($0.fqName.dropLast()) == fq } ?? false
+            }
+            #expect(own.count == links.count)
+            let encoder = MetadataEncoder()
+            let wire = encoder.serializeVTableSlots(layout.vtableSlots, symbols: symbols, interner: ctx.interner, mangler: NameMangler(), types: sema.types)
+            if let baselineWire { #expect(wire == baselineWire) } else { baselineWire = wire }
+            for (symbol, slot) in own {
+                let member = try #require(symbols.symbol(symbol)), signature = try #require(symbols.functionSignature(for: symbol))
+                try #require(links.indices.contains(slot))
+                #expect(symbols.externalLinkName(for: symbol) == links[slot])
+                #expect(member.flags.contains(.openType) == (1...11).contains(slot))
+                #expect(signature.parameterTypes.count == arities[slot])
+                if mode == 1 { #expect(member.declSite.map { manager.path(of: $0.start.file) } == sourcePath) }
+                if slot == 4 {
+                    guard case let .classType(list) = sema.types.kind(of: signature.parameterTypes[0]) else {
+                        Issue.record("Expected legacy List<out Int> overload"); continue
+                    }
+                    #expect(list.args == [.out(sema.types.intType)])
+                    if mode == 2 { #expect(member.declSite == nil) }
+                }
+            }
+            if mode == 1 {
+                let records = encoder.buildRecords(symbols: symbols, types: sema.types, moduleName: ctx.options.moduleName,
+                    interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false, includeSyntheticNominalAnchors: true,
+                    includePrecomputedStdlibSynthesis: true)
+                let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
+                #expect(decoded.first { $0.fqName == "java.io.InputStream" }?.vtableSlots == wire)
+            }
+            let child = try #require(symbols.lookupNominal(fqName: [ctx.interner.intern("UserInput")]))
+            let childLayout = try #require(symbols.nominalLayout(for: child))
+            let marker = try #require(symbols.lookupAll(fqName: ["UserInput", "marker"].map(ctx.interner.intern)).first)
+            #expect(childLayout.vtableSize == links.count + 1)
+            #expect(childLayout.vtableSlots[marker] == links.count)
+            let childSlots = childLayout.vtableSlots.filter { symbols.parentSymbol(for: $0.key) == child }.values
+            #expect(Set(childSlots) == Set([1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14]))
+            let function = try #require(ctx.kir?.arena.declarations.compactMap { entry -> KIRFunction? in
+                guard case let .function(function) = entry, ctx.interner.resolve(function.name) == "viaBase" else { return nil }
+                return function
+            }.first)
+            let slots = function.body.compactMap { instruction -> Int? in
+                guard case let .virtualCall(_, _, _, _, _, canThrow, _, .vtable(slot)) = instruction else { return nil }
+                #expect(canThrow == ![8, 10].contains(slot))
+                return slot
+            }
+            #expect(slots == Array(1...11))
         }
     }
 }

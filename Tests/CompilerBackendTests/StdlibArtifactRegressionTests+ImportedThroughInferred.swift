@@ -29,6 +29,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { inputPath in
             let output = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: output) }
             let context = try runCodegenPipeline(
                 inputPath: inputPath,
                 moduleName: "ImportedEnumEntriesOverlap",

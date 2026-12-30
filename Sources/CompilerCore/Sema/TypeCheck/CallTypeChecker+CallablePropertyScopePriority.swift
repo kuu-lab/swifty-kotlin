@@ -145,7 +145,8 @@ extension CallTypeChecker {
     }
 
     func callableReferenceAcceptsArgumentType(
-        _ expression: ExprID, parameter: TypeID, ctx: TypeInferenceContext, locals: LocalBindings
+        _ expression: ExprID, parameter: TypeID, ctx: TypeInferenceContext, locals: LocalBindings,
+        requireConcreteFunctionTargetProof: Bool = false
     ) -> Bool {
         let sema = ctx.sema
         if parameter == sema.types.anyType || parameter == sema.types.nullableAnyType { return true }
@@ -153,6 +154,34 @@ extension CallTypeChecker {
         let expected = callableArgumentFunctionType(parameter, ctx: ctx)
         guard expected != nil || callableArgumentAcceptsUnknownArity(parameter, isReference: true, ctx: ctx) else { return false }
         guard case let .callableRef(receiver, member, _) = ctx.ast.arena.expr(expression) else { return true }
+        if requireConcreteFunctionTargetProof {
+            // A failed function probe is not evidence against a property,
+            // constructor or implicit-receiver alternative. Only reject a
+            // scope tier when the reference's concrete function targets are
+            // available without contextual inference.
+            guard let expected, !expected.isSuspend, expected.contextReceivers.isEmpty,
+                  expected.receiver == nil, expected.returnType != sema.types.unitType,
+                  ctx.implicitReceiverMemberLookupEntries().isEmpty,
+                  ctx.scope.lookupMergingChain(member).allSatisfy({
+                      sema.symbols.symbol($0)?.kind == .function
+                  })
+            else { return true }
+            if let receiver {
+                guard case let .nameRef(name, _) = ctx.ast.arena.expr(receiver),
+                      let local = locals[name], local.isInitialized, !local.isMutable,
+                      !locals.delegatedLocalSymbols.contains(local.symbol),
+                      case .classType = sema.types.kind(of: local.type),
+                      sema.types.nullability(of: local.type) == .nonNull,
+                      !sema.types.typeContainsAnyTypeParam(local.type),
+                      driver.helpers.lookupMemberProperty(
+                          named: member, receiverType: local.type, sema: sema, lexicalContext: ctx
+                      ) == nil,
+                      driver.helpers.collectInnerClassConstructorCandidates(
+                          named: member, receiverType: local.type, sema: sema, interner: ctx.interner
+                      ).isEmpty
+                else { return true }
+            }
+        }
         var receiverType: TypeID?
         var bindReceiver = false
         var classNameReceiverSymbol: SymbolID?
@@ -187,6 +216,23 @@ extension CallTypeChecker {
         }
         candidates = ctx.filterByVisibility(candidates).visible
         if candidates.isEmpty { return true }
+        if requireConcreteFunctionTargetProof,
+           candidates.contains(where: { candidate in
+               guard let signature = sema.symbols.functionSignature(for: candidate),
+                     signature.typeParameterSymbols.isEmpty,
+                     signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                     !signature.isSuspend, !signature.canThrow,
+                     !signature.valueParameterHasDefaultValues.contains(true),
+                     !signature.valueParameterIsVararg.contains(true)
+               else { return true }
+               let types = signature.parameterTypes + [signature.returnType]
+                   + (signature.receiverType.map { [$0] } ?? [])
+               return types.contains {
+                   sema.types.typeContainsAnyTypeParam($0) || typeContainsErrorType($0, sema: sema)
+               }
+           }) {
+            return true
+        }
         var boundCompanionCandidates: [(symbol: SymbolID, boundReceiverType: TypeID)] = []
         if let classNameReceiverSymbol, let classReceiverType = receiverType {
             let nonNullClassReceiver = sema.types.makeNonNullable(classReceiverType)

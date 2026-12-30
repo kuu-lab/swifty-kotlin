@@ -85,6 +85,58 @@ struct CollectionTypedArgumentPrecedenceTests {
             expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
+    @Test
+    func bareListAndSequenceSumOfArityRequiresApplicableDeclaration() throws {
+        _ = try semaContext(from: """
+        fun listEmpty(xs: List<Int>): Any? = xs.sumOf()
+        fun listMany(xs: List<Int>): Any? = xs.sumOf(1, 2)
+        fun listSafe(xs: List<Int>?): Any? = xs?.sumOf()
+        fun sequenceEmpty(xs: Sequence<Int>): Any? = xs.sumOf()
+        fun sequenceMany(xs: Sequence<Int>): Any? = xs.sumOf(1, 2)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 5)])
+
+        let ctx = try semaContext(from: """
+        package probe
+        fun List<Int>.sumOf(): Int = 7
+        fun List<Int>.sumOf(a: Int, b: Int): Int = a + b
+        fun Sequence<Int>.sumOf(): Int = 8
+        fun Sequence<Int>.sumOf(a: Int, b: Int): Int = a + b
+        fun listEmpty(xs: List<Int>): Int = xs.sumOf()
+        fun listMany(xs: List<Int>): Int = xs.sumOf(1, 2)
+        fun listSafe(xs: List<Int>?): Int? = xs?.sumOf()
+        fun sequenceEmpty(xs: Sequence<Int>): Int = xs.sumOf()
+        fun sequenceMany(xs: Sequence<Int>): Int = xs.sumOf(1, 2)
+        fun listSelector(xs: List<Int>): Int = xs.sumOf { it }
+        """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var lexicalCalls = 0
+        var standardSelectorCalls = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            let args: [CallArgument]
+            switch expression {
+            case let .memberCall(_, name, _, arguments, _),
+                 let .safeMemberCall(_, name, _, arguments, _):
+                guard ctx.interner.resolve(name) == "sumOf" else { continue }
+                args = arguments
+            default: continue
+            }
+            if args.count == 1 {
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                standardSelectorCalls += 1
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", "sumOf"])
+            #expect(binding.parameterMapping.count == args.count)
+            lexicalCalls += 1
+        }
+        #expect(lexicalCalls == 5)
+        #expect(standardSelectorCalls == 1)
+    }
+
     @Test(arguments: ["List", "Set"])
     func collectionSelectorAggregatePreservesLexicalAndCallableValueSelections(receiver: String) throws {
         let factory = receiver == "List" ? "listOf" : "setOf"

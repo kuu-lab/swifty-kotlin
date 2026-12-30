@@ -9,6 +9,7 @@ protocol JVMSemaClasspathAttachment: AnyObject {
     var classpathStubFiles: Set<FileID> { get }
     var projectsCoroutineContextIsActive: Bool { get }
     func isPackagePrivateImportedClass(file: FileID) -> Bool
+    func projectedDirectInterfaceSuspendMemberOwners(owner: String, name: String, arity: Int) -> [String]
     func needsEarlyNominalHeader(file: FileID) -> Bool
     func bind(in ctx: CompilationContext, sema: SemaModule) throws
 }
@@ -41,8 +42,10 @@ protocol JVMClasspathAttachment: JVMSemaClasspathAttachment {
     func method(for symbol: SymbolID) -> JVMForeignMethod?
     func isExtension(_ symbol: SymbolID) -> Bool
     func hasClassFile(_ name: String) -> Bool
+    func hierarchyClassInfo(_ name: String) -> JVMClassInfo?
     func isJavaConcurrentMapClass(_ name: String) -> Bool
     func isJavaCollectionOrMapClass(_ name: String) -> Bool
+    func inheritsJavaType(_ name: String, _ target: String) -> Bool
     func importedValueCarrier(for type: JVMValueType) -> JVMValueType?
     func kotlinMetadata(_ info: JVMClassInfo) -> JVMKotlinClassMetadata?
     func kotlinFunction(_ method: JVMForeignMethod) -> JVMKotlinFunctionInfo?

@@ -4,62 +4,27 @@ import Testing
 @testable import CompilerTestSupport
 
 struct InlineExpansionIndexTests {
-    private func makeFunction(
-        _ name: String,
-        symbol: Int32,
-        interner: StringInterner,
-        types: TypeSystem,
-        body: [KIRInstruction] = [.returnUnit],
-        isInline: Bool = false,
-        isInlineOnly: Bool = false,
-        params: [KIRParameter] = [],
-        sourceRange: SourceRange? = nil
-    ) -> KIRFunction {
-        KIRFunction(
-            symbol: SymbolID(rawValue: symbol), name: interner.intern(name),
-            params: params, returnType: types.unitType,
-            body: body, isSuspend: false, isInline: isInline,
-            isInlineOnly: isInlineOnly, sourceRange: sourceRange
-        )
-    }
-
-    private func makeModule(_ functions: [KIRFunction]) -> KIRModule {
-        let arena = KIRArena()
-        for function in functions {
-            _ = arena.appendDecl(.function(function))
-        }
-        return KIRModule(files: [], arena: arena)
-    }
-
-    private func call(
-        to symbol: SymbolID?,
-        callee: String,
-        interner: StringInterner
-    ) -> KIRInstruction {
-        .call(symbol: symbol, callee: interner.intern(callee), arguments: [], result: nil, canThrow: false)
-    }
-
     // MARK: - Classification
 
     @Test
     func testIndexClassifiesModuleImportedLambdaAndBodylessEntries() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let inlineDecl = makeFunction(
+        let inlineDecl = makeInlineFixtureFunction(
             "regularInline", symbol: 1, interner: interner, types: types, isInline: true
         )
-        let bodylessDecl = makeFunction(
+        let bodylessDecl = makeInlineFixtureFunction(
             "autoInline", symbol: 2, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
         // A lambda body is just a module function that is not `inline`: it
         // lives in the module table but never becomes an expansion target.
-        let lambdaBody = makeFunction("caller$lambda", symbol: 3, interner: interner, types: types)
-        let regularDecl = makeFunction("helper", symbol: 4, interner: interner, types: types)
-        let imported = makeFunction("libInline", symbol: 5, interner: interner, types: types)
+        let lambdaBody = makeInlineFixtureFunction("caller$lambda", symbol: 3, interner: interner, types: types)
+        let regularDecl = makeInlineFixtureFunction("helper", symbol: 4, interner: interner, types: types)
+        let imported = makeInlineFixtureFunction("libInline", symbol: 5, interner: interner, types: types)
 
         let index = InlineExpansionIndex(
-            module: makeModule([inlineDecl, bodylessDecl, lambdaBody, regularDecl]),
+            module: makeInlineFixtureModule([inlineDecl, bodylessDecl, lambdaBody, regularDecl]),
             importedInlineFunctions: ImportedInlineFunctionStore(functions: [imported.symbol: imported])
         )
 
@@ -97,13 +62,13 @@ struct InlineExpansionIndexTests {
         // inline body for the same symbol. The two tables keep their own
         // bodies: the target table gets the imported body while the module
         // table keeps the declaration.
-        let moduleDecl = makeFunction("shared", symbol: 9, interner: interner, types: types)
-        let imported = makeFunction(
+        let moduleDecl = makeInlineFixtureFunction("shared", symbol: 9, interner: interner, types: types)
+        let imported = makeInlineFixtureFunction(
             "shared", symbol: 9, interner: interner, types: types, isInline: true
         )
 
         let index = InlineExpansionIndex(
-            module: makeModule([moduleDecl]),
+            module: makeInlineFixtureModule([moduleDecl]),
             importedInlineFunctions: ImportedInlineFunctionStore(functions: [imported.symbol: imported])
         )
 
@@ -123,11 +88,11 @@ struct InlineExpansionIndexTests {
     func testKnownSymbolCallBindsOnlyToItsOwnSnapshot() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let inlineDecl = makeFunction(
+        let inlineDecl = makeInlineFixtureFunction(
             "withLock", symbol: 1, interner: interner, types: types, isInline: true
         )
         let index = InlineExpansionIndex(
-            module: makeModule([inlineDecl]),
+            module: makeInlineFixtureModule([inlineDecl]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
@@ -146,11 +111,11 @@ struct InlineExpansionIndexTests {
         let types = TypeSystem()
         // `Mutex.withLock` (inline target) and `Lock.withLock` (different
         // symbol, not in the module's inline table) share a name (KSP-1011).
-        let mutexWithLock = makeFunction(
+        let mutexWithLock = makeInlineFixtureFunction(
             "withLock", symbol: 1, interner: interner, types: types, isInline: true
         )
         let index = InlineExpansionIndex(
-            module: makeModule([mutexWithLock]),
+            module: makeInlineFixtureModule([mutexWithLock]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
@@ -171,16 +136,16 @@ struct InlineExpansionIndexTests {
     func testSymbolUnknownCallUsesOnlyAUniqueNameCandidate() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let only = makeFunction("unique", symbol: 1, interner: interner, types: types, isInline: true)
-        let first = makeFunction(
+        let only = makeInlineFixtureFunction("unique", symbol: 1, interner: interner, types: types, isInline: true)
+        let first = makeInlineFixtureFunction(
             "overloaded", symbol: 2, interner: interner, types: types, isInline: true
         )
-        let second = makeFunction(
+        let second = makeInlineFixtureFunction(
             "overloaded", symbol: 3, interner: interner, types: types, isInline: true,
             params: [KIRParameter(symbol: SymbolID(rawValue: 30), type: types.intType)]
         )
         let index = InlineExpansionIndex(
-            module: makeModule([only, second, first]),
+            module: makeInlineFixtureModule([only, second, first]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
@@ -209,24 +174,24 @@ struct InlineExpansionIndexTests {
         let interner = StringInterner()
         let types = TypeSystem()
         let bodyless = SymbolID(rawValue: 10)
-        let bodylessDecl = makeFunction(
+        let bodylessDecl = makeInlineFixtureFunction(
             "gone", symbol: 10, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
         let regular = SymbolID(rawValue: 11)
-        let caller = makeFunction(
+        let caller = makeInlineFixtureFunction(
             "caller", symbol: 12, interner: interner, types: types,
             body: [
-                call(to: bodyless, callee: "gone", interner: interner),
+                makeInlineFixtureCall(to: bodyless, callee: "gone", interner: interner),
                 // A symbol-unknown call to the same name is a call-site
                 // fallback concern, not a dependency edge.
-                call(to: nil, callee: "gone", interner: interner),
+                makeInlineFixtureCall(to: nil, callee: "gone", interner: interner),
                 // A resolved call to a non-bodyless callee is no edge either.
-                call(to: regular, callee: "helper", interner: interner),
+                makeInlineFixtureCall(to: regular, callee: "helper", interner: interner),
             ]
         )
         let index = InlineExpansionIndex(
-            module: makeModule([bodylessDecl, caller]),
+            module: makeInlineFixtureModule([bodylessDecl, caller]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
 
@@ -238,13 +203,13 @@ struct InlineExpansionIndexTests {
     func testBodylessCalleesIgnoresSelfCalls() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let recursive = makeFunction(
+        let recursive = makeInlineFixtureFunction(
             "selfCall", symbol: 10, interner: interner, types: types,
-            body: [call(to: SymbolID(rawValue: 10), callee: "selfCall", interner: interner)],
+            body: [makeInlineFixtureCall(to: SymbolID(rawValue: 10), callee: "selfCall", interner: interner)],
             isInline: true, isInlineOnly: true
         )
         let index = InlineExpansionIndex(
-            module: makeModule([recursive]),
+            module: makeInlineFixtureModule([recursive]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
 
@@ -257,16 +222,16 @@ struct InlineExpansionIndexTests {
         let interner = StringInterner()
         let types = TypeSystem()
         let bodyless = SymbolID(rawValue: 10)
-        let bodylessDecl = makeFunction(
+        let bodylessDecl = makeInlineFixtureFunction(
             "gone", symbol: 10, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
-        let caller = makeFunction(
+        let caller = makeInlineFixtureFunction(
             "caller", symbol: 12, interner: interner, types: types,
-            body: [call(to: bodyless, callee: "gone", interner: interner)]
+            body: [makeInlineFixtureCall(to: bodyless, callee: "gone", interner: interner)]
         )
         let index = InlineExpansionIndex(
-            module: makeModule([bodylessDecl, caller]),
+            module: makeInlineFixtureModule([bodylessDecl, caller]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         #expect(index.pendingBodylessCallers(interner: interner) == [caller.symbol])
@@ -288,13 +253,13 @@ struct InlineExpansionIndexTests {
     func testNameCandidatesAreRefreshedAfterADeferredBodyFails() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let available = makeFunction("shared", symbol: 3, interner: interner, types: types, isInline: true)
+        let available = makeInlineFixtureFunction("shared", symbol: 3, interner: interner, types: types, isInline: true)
         let unavailable = SymbolID(rawValue: 2), earlier = SymbolID(rawValue: 1)
         let store = ImportedInlineFunctionStore()
         for symbol in [unavailable, earlier, available.symbol] {
             store.register(.init(path: "unavailable.kirbin", signature: nil, name: available.name), for: symbol)
         }
-        let index = InlineExpansionIndex(module: makeModule([available]), importedInlineFunctions: store)
+        let index = InlineExpansionIndex(module: makeInlineFixtureModule([available]), importedInlineFunctions: store)
         let before = index.inlineFunctionsByName
         #expect(before[available.name] == [available.symbol, earlier, unavailable])
         for symbol in [unavailable, earlier] {
@@ -321,9 +286,9 @@ struct InlineExpansionIndexTests {
             ("mid", 40, 0),
         ]
         func caller(_ name: String, _ symbol: Int32, _ paramCount: Int) -> KIRFunction {
-            makeFunction(
+            makeInlineFixtureFunction(
                 name, symbol: symbol, interner: interner, types: types,
-                body: [call(to: bodyless, callee: "gone", interner: interner)],
+                body: [makeInlineFixtureCall(to: bodyless, callee: "gone", interner: interner)],
                 params: (0 ..< paramCount).map {
                     KIRParameter(symbol: SymbolID(rawValue: Int32(1000 + $0)), type: types.intType)
                 }
@@ -331,17 +296,17 @@ struct InlineExpansionIndexTests {
         }
         let orderedDecls = spec.map { caller($0.name, $0.symbol, $0.params) }
         let reversedDecls = spec.reversed().map { caller($0.name, $0.symbol, $0.params) }
-        let bodylessDecl = makeFunction(
+        let bodylessDecl = makeInlineFixtureFunction(
             "gone", symbol: 90, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
 
         let forwardIndex = InlineExpansionIndex(
-            module: makeModule(orderedDecls + [bodylessDecl]),
+            module: makeInlineFixtureModule(orderedDecls + [bodylessDecl]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let reversedIndex = InlineExpansionIndex(
-            module: makeModule(reversedDecls + [bodylessDecl]),
+            module: makeInlineFixtureModule(reversedDecls + [bodylessDecl]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
 
@@ -361,21 +326,21 @@ struct InlineExpansionIndexTests {
         let interner = StringInterner()
         let types = TypeSystem()
         // Same name/arity/range: symbol is the total-order tiebreaker.
-        let high = makeFunction("same", symbol: 50, interner: interner, types: types)
-        let low = makeFunction("same", symbol: 40, interner: interner, types: types)
+        let high = makeInlineFixtureFunction("same", symbol: 50, interner: interner, types: types)
+        let low = makeInlineFixtureFunction("same", symbol: 40, interner: interner, types: types)
 
         #expect(InlineExpansionIndex.snapshotExpansionOrder(low, high, interner: interner))
         #expect(!InlineExpansionIndex.snapshotExpansionOrder(high, low, interner: interner))
 
         // A range-less function precedes a ranged one when name/arity agree.
-        let ranged = makeFunction("same", symbol: 60, interner: interner, types: types,
+        let ranged = makeInlineFixtureFunction("same", symbol: 60, interner: interner, types: types,
                                   sourceRange: SourceRange(start: SourceLocation(file: FileID(rawValue: 0), offset: 0),
                                                            end: SourceLocation(file: FileID(rawValue: 0), offset: 5)))
         #expect(InlineExpansionIndex.snapshotExpansionOrder(low, ranged, interner: interner))
         #expect(!InlineExpansionIndex.snapshotExpansionOrder(ranged, low, interner: interner))
         let invalid = KIRFunction(symbol: SymbolID(rawValue: 70), name: InternedString(rawValue: -1), params: [], returnType: types.unitType,
                                   body: [.returnUnit], isSuspend: false, isInline: false)
-        let index = InlineExpansionIndex(module: makeModule([ranged, high, invalid, low]), importedInlineFunctions: ImportedInlineFunctionStore())
+        let index = InlineExpansionIndex(module: makeInlineFixtureModule([ranged, high, invalid, low]), importedInlineFunctions: ImportedInlineFunctionStore())
         #expect(index.snapshotOrderedBodies(interner: interner).map(\.symbol) == [invalid.symbol, low.symbol, high.symbol, ranged.symbol])
     }
 
@@ -385,16 +350,16 @@ struct InlineExpansionIndexTests {
     func testMandatoryExpansionCallRequiresABodylessBinding() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let bodyless = makeFunction(
+        let bodyless = makeInlineFixtureFunction(
             "autoInline", symbol: 10, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
-        let regularInline = makeFunction(
+        let regularInline = makeInlineFixtureFunction(
             "explicitInline", symbol: 11, interner: interner, types: types, isInline: true
         )
-        let plainDecl = makeFunction("helper", symbol: 12, interner: interner, types: types)
+        let plainDecl = makeInlineFixtureFunction("helper", symbol: 12, interner: interner, types: types)
         let index = InlineExpansionIndex(
-            module: makeModule([bodyless, regularInline, plainDecl]),
+            module: makeInlineFixtureModule([bodyless, regularInline, plainDecl]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
@@ -440,12 +405,12 @@ struct InlineExpansionIndexTests {
         // text is the external bridge `kk_worker_execute` while `callSymbol`
         // still points at `execute`. Codegen binds by callee text, so this
         // call links against the runtime bridge -- leaving it is correct.
-        let execute = makeFunction(
+        let execute = makeInlineFixtureFunction(
             "execute", symbol: 10, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
         let index = InlineExpansionIndex(
-            module: makeModule([execute]),
+            module: makeInlineFixtureModule([execute]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
@@ -478,24 +443,24 @@ struct InlineExpansionIndexTests {
     func testSymbolUnknownMandatoryCallUsesOnlyAUniqueBodylessCandidate() {
         let interner = StringInterner()
         let types = TypeSystem()
-        let bodyless = makeFunction(
+        let bodyless = makeInlineFixtureFunction(
             "unique", symbol: 10, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
-        let regularInline = makeFunction(
+        let regularInline = makeInlineFixtureFunction(
             "regular", symbol: 11, interner: interner, types: types, isInline: true
         )
-        let overloadA = makeFunction(
+        let overloadA = makeInlineFixtureFunction(
             "overloaded", symbol: 12, interner: interner, types: types,
             isInline: true, isInlineOnly: true
         )
-        let overloadB = makeFunction(
+        let overloadB = makeInlineFixtureFunction(
             "overloaded", symbol: 13, interner: interner, types: types,
             isInline: true, isInlineOnly: true,
             params: [KIRParameter(symbol: SymbolID(rawValue: 130), type: types.intType)]
         )
         let index = InlineExpansionIndex(
-            module: makeModule([bodyless, regularInline, overloadA, overloadB]),
+            module: makeInlineFixtureModule([bodyless, regularInline, overloadA, overloadB]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
@@ -542,9 +507,9 @@ struct InlineExpansionIndexTests {
         func bodylessDecl(
             _ name: String, _ symbol: SymbolID, calls: [(SymbolID, String)]
         ) -> KIRFunction {
-            makeFunction(
+            makeInlineFixtureFunction(
                 name, symbol: symbol.rawValue, interner: interner, types: types,
-                body: calls.map { call(to: $0.0, callee: $0.1, interner: interner) },
+                body: calls.map { makeInlineFixtureCall(to: $0.0, callee: $0.1, interner: interner) },
                 isInline: true, isInlineOnly: true
             )
         }
@@ -558,10 +523,10 @@ struct InlineExpansionIndexTests {
             bodylessDecl("entry", entry, calls: [(even, "even")]),
             // Acyclic: reaches a plain leaf, never a cycle.
             bodylessDecl("acyclic", acyclic, calls: [(leaf, "leaf")]),
-            makeFunction("leaf", symbol: leaf.rawValue, interner: interner, types: types),
+            makeInlineFixtureFunction("leaf", symbol: leaf.rawValue, interner: interner, types: types),
         ]
         let index = InlineExpansionIndex(
-            module: makeModule(decls),
+            module: makeInlineFixtureModule(decls),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
 
@@ -574,13 +539,13 @@ struct InlineExpansionIndexTests {
         let interner = StringInterner()
         let types = TypeSystem()
         let emitted = SymbolID(rawValue: 20)
-        let emittedDecl = makeFunction(
+        let emittedDecl = makeInlineFixtureFunction(
             "emittedRecursive", symbol: emitted.rawValue, interner: interner, types: types,
-            body: [call(to: emitted, callee: "emittedRecursive", interner: interner)],
+            body: [makeInlineFixtureCall(to: emitted, callee: "emittedRecursive", interner: interner)],
             isInline: true, isInlineOnly: false
         )
         let index = InlineExpansionIndex(
-            module: makeModule([emittedDecl]),
+            module: makeInlineFixtureModule([emittedDecl]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
 
@@ -597,18 +562,18 @@ struct InlineExpansionIndexTests {
         let types = TypeSystem()
         let ids = (10 ... 44).map { SymbolID(rawValue: Int32($0)) }
         let chain = ids.prefix(32).enumerated().map { offset, symbol in
-            makeFunction("chain\(offset)", symbol: symbol.rawValue, interner: interner, types: types,
-                         body: [call(to: offset == 0 ? nil : ids[offset - 1],
+            makeInlineFixtureFunction("chain\(offset)", symbol: symbol.rawValue, interner: interner, types: types,
+                         body: [makeInlineFixtureCall(to: offset == 0 ? nil : ids[offset - 1],
                                      callee: offset == 0 ? "$reifiedEnumValues" : "chain\(offset - 1)", interner: interner)],
                          isInline: true, isInlineOnly: offset == 0)
         }
-        let bodylessOnly = makeFunction("bodylessOnly", symbol: ids[32].rawValue, interner: interner, types: types, isInline: true, isInlineOnly: true)
-        let unrelated = makeFunction("unrelated", symbol: ids[33].rawValue, interner: interner, types: types,
-                                     body: [call(to: ids[32], callee: "bodylessOnly", interner: interner),
-                                            call(to: nil, callee: "chain31", interner: interner)], isInline: true)
-        let plain = makeFunction("plain", symbol: ids[34].rawValue, interner: interner, types: types,
-                                 body: [call(to: ids[0], callee: "chain0", interner: interner)])
-        let index = InlineExpansionIndex(module: makeModule(Array(chain.reversed()) + [bodylessOnly, unrelated, plain]),
+        let bodylessOnly = makeInlineFixtureFunction("bodylessOnly", symbol: ids[32].rawValue, interner: interner, types: types, isInline: true, isInlineOnly: true)
+        let unrelated = makeInlineFixtureFunction("unrelated", symbol: ids[33].rawValue, interner: interner, types: types,
+                                     body: [makeInlineFixtureCall(to: ids[32], callee: "bodylessOnly", interner: interner),
+                                            makeInlineFixtureCall(to: nil, callee: "chain31", interner: interner)], isInline: true)
+        let plain = makeInlineFixtureFunction("plain", symbol: ids[34].rawValue, interner: interner, types: types,
+                                 body: [makeInlineFixtureCall(to: ids[0], callee: "chain0", interner: interner)])
+        let index = InlineExpansionIndex(module: makeInlineFixtureModule(Array(chain.reversed()) + [bodylessOnly, unrelated, plain]),
                                          importedInlineFunctions: ImportedInlineFunctionStore(), reifiedEnumValuesCallee: interner.intern("$reifiedEnumValues"))
         #expect(index.bodylessInlineSymbols == Set(ids.prefix(33)))
         #expect(index.recursiveBodylessCallees().isEmpty)
@@ -619,13 +584,13 @@ struct InlineExpansionIndexTests {
         let interner = StringInterner()
         let types = TypeSystem()
         let selfCall = SymbolID(rawValue: 10)
-        let recursive = makeFunction(
+        let recursive = makeInlineFixtureFunction(
             "selfCall", symbol: selfCall.rawValue, interner: interner, types: types,
-            body: [call(to: selfCall, callee: "selfCall", interner: interner)],
+            body: [makeInlineFixtureCall(to: selfCall, callee: "selfCall", interner: interner)],
             isInline: true, isInlineOnly: true
         )
         let index = InlineExpansionIndex(
-            module: makeModule([recursive]),
+            module: makeInlineFixtureModule([recursive]),
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         #expect(index.recursiveBodylessCallees() == [selfCall])

@@ -27,7 +27,7 @@ final class WasmFunctionEmission {
 
     private var arena: KIRArena { ctx.kir.arena }
 
-    func emitBody() throws -> [UInt8] {
+    func emitBody() throws -> WasmFunctionBody {
         do {
             guard let planned = try LeanWasmControlFlowPlanner.plan(function.body) else {
                 throw WasmEmitterError.nonLaminarControlFlow(ctx.interner.resolve(function.name))
@@ -58,7 +58,7 @@ final class WasmFunctionEmission {
         }
         body.append(code)
         body.op(WasmOpcode.end)
-        return body.bytes
+        return WasmFunctionBody(bytes: body.bytes, directCallees: body.directCallees)
     }
 
     private func emitStructuredBody() throws {
@@ -488,7 +488,7 @@ final class WasmFunctionEmission {
         // Library member implementations reach vtable/itable registrations
         // as symbolRefs without a materialized function — map known stdlib
         // members onto their wasm helpers so the slot stays callable.
-        if let thunk = ctx.memberThunkInfo(for: symbol) {
+        if let thunk = ctx.slotThunk(for: symbol) {
             let helperIndex = ctx.emittedHelperIndex(
                 for: thunk.helper, argumentCount: thunk.arity
             )
@@ -861,14 +861,30 @@ final class WasmFunctionEmission {
             default: false
             }
         }
+        func unsignedInteger(_ type: PrimitiveType) -> Bool {
+            switch type {
+            case .ubyte, .ushort, .uint, .ulong: true
+            default: false
+            }
+        }
         let signed = signedInteger(lhs) && signedInteger(rhs)
+        let unsigned = unsignedInteger(lhs) && unsignedInteger(rhs)
         if signed {
             guard kind == (lhs == .long || rhs == .long ? 1 : 0) else { return false }
+        } else if unsigned {
+            let expectedKind: Int64
+            if lhs == .ulong || rhs == .ulong {
+                expectedKind = 3
+            } else if lhs == .uint || rhs == .uint {
+                expectedKind = 2
+            } else {
+                expectedKind = 0
+            }
+            guard kind == expectedKind else { return false }
         } else {
             guard lhs == rhs else { return false }
             switch (lhs, kind) {
-            case (.ubyte, 0), (.ushort, 0), (.uint, 2), (.ulong, 3),
-                 (.boolean, 4), (.float, 6), (.double, 7):
+            case (.boolean, 4), (.float, 6), (.double, 7):
                 break
             default:
                 return false
@@ -1018,7 +1034,8 @@ final class WasmFunctionEmission {
         }
 
         let boxUnboxClassification = WasmRuntimeHelpers.boxUnboxClassificationIfCandidate(for: name)
-        if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification) {
+        if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification),
+           ctx.selectedOrdinarySourceFunctionIndex(symbol: symbol, callee: callee) == nil {
             for argument in arguments { resolveValue(argument) }
             WasmRuntimeHelpers.emitInlineCallee(
                 name: name,

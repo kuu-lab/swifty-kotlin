@@ -7,8 +7,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("array_map_indexed_not_null.kt", file: #filePath),
             expectedOutput: try diffCaseSource("array_map_indexed_not_null.expected", file: #filePath),
-            moduleName: "KUU1891ArrayMapIndexedNotNull",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1891ArrayMapIndexedNotNull"
         )
     }
 }
@@ -20,7 +19,6 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("array_max_by.kt", file: #filePath),
             expectedOutput: try diffCaseSource("array_max_by.expected", file: #filePath),
             moduleName: "KUU2045ArrayMaxBy",
-            allowDefaultStdlibLibrary: false,
             expectedStderr: ""
         )
     }

@@ -77,7 +77,7 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let localFunction = SymbolFlags(rawValue: 1 << 25)
     public static let memberExtension = SymbolFlags(rawValue: 1 << 26)
     public static let infixFunction = SymbolFlags(rawValue: 1 << 27)
-    public static let legacyReifiedClassTokenABI = SymbolFlags(rawValue: 1 << 28)
+    // Bit 28 is retired; do not reuse it for a different symbol flag.
     public static let precomputedStdlibSynthetic = SymbolFlags(rawValue: 1 << 29)
     /// The owning library object already contains this symbol's runtime
     /// reflection record, so consumers must not rebuild it.
@@ -103,6 +103,10 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// read from .kklib metadata; a consumer re-establishes the fallback.
     /// Retire with the corresponding residual registration path.
     static let postHeaderLinkedConcreteOperatorFallback = SymbolFlags(rawValue: UInt64(1) << 40)
+    /// Trusted source-only declaration of a storage-free linked external
+    /// getter on a final class. Imported layouts retain their own recorded
+    /// field contract; this classification is not reconstructed from links.
+    static let sourceStorageFreeExternalGetter = SymbolFlags(rawValue: UInt64(1) << 41)
 }
 
 extension SymbolFlags {
@@ -341,6 +345,18 @@ public struct EnumEntryDispatchTarget: Hashable, Sendable, Codable {
     }
 }
 
+/// Typed reference to a runtime-provider declaration omitted from a project
+/// artifact. The recorded slot must be validated against the actual chosen
+/// provider's layout before it becomes a dispatch entry.
+public struct RuntimeExternalVTableReference: Equatable, Sendable, Codable {
+    let fqName: [InternedString]
+    let arity: Int
+    let typeSignature: String
+    let externalLinkName: String
+    let slot: Int
+    let metadataPath: String
+}
+
 public struct NominalLayout: Equatable, Sendable, Codable {
     public let objectHeaderWords: Int
     public let instanceFieldCount: Int
@@ -351,6 +367,7 @@ public struct NominalLayout: Equatable, Sendable, Codable {
     public let vtableSize: Int
     public let itableSize: Int
     public let superClass: SymbolID?
+    public let pendingRuntimeExternalSlots: [RuntimeExternalVTableReference]?
 
     public init(
         objectHeaderWords: Int,
@@ -361,7 +378,8 @@ public struct NominalLayout: Equatable, Sendable, Codable {
         itableSlots: [SymbolID: Int],
         vtableSize: Int? = nil,
         itableSize: Int? = nil,
-        superClass: SymbolID?
+        superClass: SymbolID?,
+        pendingRuntimeExternalSlots: [RuntimeExternalVTableReference]? = nil
     ) {
         self.objectHeaderWords = objectHeaderWords
         let inferredFieldCount = max(0, fieldOffsets.count)
@@ -379,6 +397,7 @@ public struct NominalLayout: Equatable, Sendable, Codable {
         self.vtableSize = max(0, max(vtableSize ?? 0, inferredVtableSize))
         self.itableSize = max(0, max(itableSize ?? 0, inferredItableSize))
         self.superClass = superClass
+        self.pendingRuntimeExternalSlots = pendingRuntimeExternalSlots
     }
 }
 

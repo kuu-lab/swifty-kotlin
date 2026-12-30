@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import CompilerJVMABI
 import Foundation
 import Testing
 
@@ -93,5 +94,138 @@ struct JVMCatalogJDKNominalBindingTests {
         #expect(index.sourceClasses[file]?.name == arrayList)
         #expect(index.classes[arrayList]?.methods.map(\.descriptor) == ["()V"])
     }
+    @Test
+    func jdkMapGetOverridesRetainIndexedOperatorAuthority() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func semaContext(_ source: String) throws -> CompilationContext {
+            let path = root.appendingPathComponent("main.kt")
+            try source.write(to: path, atomically: true, encoding: .utf8)
+            let context = CompilationContext(options: CompilerOptions(
+                moduleName: "JDKMapGet", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+                emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+            ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            // This tests declaration authority in Sema. The normal JVM
+            // frontend continues into executable indexed-call planning.
+            for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+                try phase.run(context)
+                if phase is SemaPhase || context.diagnostics.hasError { break }
+            }
+            return context
+        }
+        let good = try semaContext("""
+            class InheritedHash : java.util.HashMap<String,String>()
+            fun hash(m:java.util.HashMap<String,String>):String? = m["x"]
+            fun linked(m:java.util.LinkedHashMap<String,String>):String? = m["x"]
+            fun tree(m:java.util.TreeMap<String,String>):String? = m["x"]
+            fun inherited(m:InheritedHash):String? = m["x"]
+            fun direct(m:java.util.HashMap<String,String>):String? = m.get("x")
+            """)
+        try #require(!good.diagnostics.hasError, "\(good.diagnostics.diagnostics)")
+        let context = good
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let name = context.interner.intern("get")
+        var indexedOwners: [String] = []
+        var direct = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let isIndexed: Bool
+            switch ast.arena.expr(id) {
+            case .indexedAccess:
+                isIndexed = true
+            case let .memberCall(_, callee, _, _, _) where callee == name:
+                isIndexed = false
+            default:
+                continue
+            }
+            guard let range = ast.arena.exprRange(id), context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.flags.contains(.operatorFunction))
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(sema.bindings.exprType(for: id) == sema.types.makeNullable(sema.types.stringType))
+            let owner = selected.fqName.dropLast().map(context.interner.resolve).joined(separator: ".")
+            if isIndexed {
+                indexedOwners.append(owner)
+            } else {
+                #expect(owner == "java.util.HashMap")
+                direct += 1
+            }
+        }
+        #expect(indexedOwners.sorted() == ["java.util.HashMap", "java.util.HashMap", "java.util.LinkedHashMap", "java.util.TreeMap"])
+        #expect(direct == 1)
+
+        // Neighboring physical Java methods still use their original
+        // platform signatures; the explicit authored intent is per row.
+        let imports = try #require(context.jvmImports)
+        for (owner, member, platformParameter, platformReturn) in [
+            ("HashMap", "put", true, true),
+            ("HashMap", "putAll", true, false),
+            ("SortedMap", "comparator", false, true),
+            ("SortedMap", "headMap", true, true),
+        ] {
+            let path = ["java", "util", owner, member].map(context.interner.intern)
+            let symbol = try #require(sema.symbols.lookupAll(fqName: path).first {
+                sema.symbols.symbol($0)?.kind == .function
+            })
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            let method = try #require(imports.method(for: symbol))
+            #expect(!method.preservesAuthoredSignature)
+            #expect(sema.symbols.isJVMJavaMethod(symbol))
+            if platformParameter {
+                #expect(signature.parameterTypes.allSatisfy { sema.types.nullability(of: $0) == .platformType })
+            }
+            if platformReturn {
+                #expect(sema.types.nullability(of: signature.returnType) == .platformType)
+            }
+        }
+
+        let bad = try semaContext("""
+            class Own { fun get(key:String):String = key }
+            fun bad(o:Own) = o["x"]
+            """)
+        #expect(bad.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0432"])
+    }
+
+    @Test
+    func jdkMapIndexedGetsUseSelectedPhysicalMethod() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("main.kt")
+        try """
+            class InheritedHash : java.util.HashMap<String,String>()
+            fun hash(m:java.util.HashMap<String,String>):String? = m["x"]
+            fun linked(m:java.util.LinkedHashMap<String,String>):String? = m["x"]
+            fun tree(m:java.util.TreeMap<String,String>):String? = m["x"]
+            fun inherited(m:InheritedHash):String? = m["x"]
+            fun direct(m:java.util.HashMap<String,String>):String? = m.get("x")
+            """.write(to: path, atomically: true, encoding: .utf8)
+        let frontend = CompilerDriver().runFrontend(options: CompilerOptions(
+            moduleName: "JDKMapPhysicalGet", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ))
+        try #require(!frontend.diagnostics.contains { $0.severity == .error }, "\(frontend.diagnostics)")
+        let program = try #require(frontend.context.jvmProgram)
+        for (function, owner) in [
+            ("hash", "java/util/HashMap"), ("linked", "java/util/LinkedHashMap"),
+            ("tree", "java/util/TreeMap"), ("inherited", "java/util/HashMap"), ("direct", "java/util/HashMap"),
+        ] {
+            let body = try #require(program.functions.first { $0.reference.name == function })
+            let calls = body.instructions.compactMap { instruction -> JVMForeignMethod? in
+                guard case let .foreignCall(method, _, _, _) = instruction,
+                      method.name == "get" else { return nil }
+                return method
+            }
+            let method = try #require(calls.first)
+            #expect(calls.count == 1)
+            #expect(method.owner == owner)
+            #expect(method.descriptor == "(Ljava/lang/Object;)Ljava/lang/Object;")
+            #expect(!method.isStatic && !method.isInterface)
+        }
+    }
+
 }
 #endif

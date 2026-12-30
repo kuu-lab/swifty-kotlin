@@ -353,7 +353,8 @@ extension DataEnumSealedSynthesisPass {
         module: KIRModule,
         sema: SemaModule,
         existingFunctionSymbols: Set<SymbolID>,
-        interner: StringInterner
+        interner: StringInterner,
+        reuseSymbol: SymbolID? = nil
     ) {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let stringType = sema.types.stringType
@@ -416,6 +417,13 @@ extension DataEnumSealedSynthesisPass {
             valueParameterHasDefaultValues: [false],
             valueParameterIsVararg: [false]
         )
+        if let reuseSymbol {
+            appendSyntheticFunctionWithSymbol(
+                functionSymbol: reuseSymbol, name: name, module: module, sema: sema,
+                signature: signature, params: [param], body: body.instructions
+            )
+            return
+        }
         appendSyntheticFunctionIfNeeded(
             name: name,
             owner: owner,

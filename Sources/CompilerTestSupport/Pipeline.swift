@@ -132,6 +132,7 @@ func makeCompilationContext(
     bundledStdlibFiles: [String],
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
+    searchPaths: [String] = [],
     frontendFlags: [String] = [],
     target: TargetTriple = defaultTargetTriple(),
     timing: PhaseTimer? = nil
@@ -142,7 +143,7 @@ func makeCompilationContext(
     let sources = try ScopedBundledStdlib.select(bundledStdlibFiles, target: target)
     let ctx = makeCompilationContext(
         inputs: inputs, moduleName: moduleName, emit: emit,
-        frontendFlags: frontendFlags, includeStdlib: false,
+        searchPaths: searchPaths, frontendFlags: frontendFlags, includeStdlib: false,
         allowDefaultStdlibLibrary: false, target: target, timing: timing
     )
     // The actual bundled loader uses sorted virtual paths; register those
@@ -168,6 +169,16 @@ func runFrontend(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
 func runSema(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {
     try runFrontend(ctx, timing: timing)
     try withTestPhase("TestSema.sema", timing: timing) { try SemaPhase().run(ctx) }
+}
+
+func semaDiagnosticsFromTemporarySource(_ source: String) throws -> [Diagnostic] {
+    var diagnostics: [Diagnostic] = []
+    try withTemporaryFile(contents: source) { path in
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        try runSema(ctx)
+        diagnostics = ctx.diagnostics.diagnostics
+    }
+    return diagnostics
 }
 
 func runToKIR(_ ctx: CompilationContext, timing: PhaseTimer? = nil) throws {

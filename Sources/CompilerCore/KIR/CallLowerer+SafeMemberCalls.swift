@@ -301,116 +301,36 @@ extension CallLowerer {
             return result
         }
 
-        // A selected user extension owns its safe call as well as its
-        // ordinary call. The general safe-call route preserves null short
-        // circuiting, result type and the declaration's argument signature.
-        let hasSelectedContextCancelDeclaration = calleeStr == "cancel" && (
-            sema.bindings.callBindings[exprID].map { binding in
-                let selected = binding.chosenCallee
-                return sema.symbols.isSourceBackedSymbol(selected)
-                    && !sema.symbols.isSyntheticStubSymbol(selected)
-                    && sema.symbols.functionSignature(for: selected)?.receiverType != nil
-            } ?? false
-        )
-        if calleeStr == "cancel", !hasSelectedContextCancelDeclaration,
-           isCoroutineContextReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
-        {
-            let nonNullLabel = driver.ctx.makeLoopLabel()
-            let endLabel = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-            let nullableUnitType = sema.types.makeNullable(sema.types.unitType)
-            let nullValue = arena.appendExpr(.unit, type: nullableUnitType)
-            instructions.append(.constValue(result: nullValue, value: .null))
-            let nullableResult = arena.appendTemporary(type: nullableUnitType)
-            instructions.append(.copy(from: nullValue, to: nullableResult))
-            instructions.append(.jump(endLabel))
-            instructions.append(.label(nonNullLabel))
-            let nonNullResult = arena.appendTemporary(type: sema.types.unitType)
-            let loweredArgIDs: [KIRExprID]
-            switch args.count {
-            case 0:
-                loweredArgIDs = []
-            case 1:
-                loweredArgIDs = [
-                    driver.lowerExpr(
-                        args[0].expr,
-                        shared: shared, emit: &instructions
-                    ),
-                ]
-            default:
-                loweredArgIDs = []
-            }
-            let runtimeCallee = interner.intern(args.isEmpty ? "kk_context_cancel_no_cause" : "kk_context_cancel")
-            instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID] + loweredArgIDs, result: nonNullResult, canThrow: false))
-            instructions.append(.copy(from: nonNullResult, to: nullableResult))
-            instructions.append(.label(endLabel))
-            return nullableResult
-        }
-
         let selectedNumericCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
         let selectsUserNumericExtension = selectsUserNumericExtension(
             calleeStr, chosenCallee: selectedNumericCallee, sema: sema, interner: interner
         )
         if !selectsUserNumericExtension, args.count == 1,
-           calleeStr == "mod"
+           calleeStr == "mod",
+           let types = retainedFloatingModTypes(receiverExpr: receiverExpr, argumentExpr: args[0].expr, sema: sema)
         {
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            let rhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-            let nonNullRhsType = sema.types.makeNonNullable(rhsType)
-            let isFloatingReceiver = nonNullReceiverType == floatType || nonNullReceiverType == doubleType
-            let isFloatingRhs = nonNullRhsType == floatType || nonNullRhsType == doubleType
-            if isFloatingReceiver, isFloatingRhs {
-                let resultType = nonNullReceiverType == doubleType || nonNullRhsType == doubleType ? doubleType : floatType
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let nullableResultType = sema.types.makeNullable(resultType)
-                let nullValue = arena.appendExpr(.unit, type: nullableResultType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableResultType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
+            let nonNullLabel = driver.ctx.makeLoopLabel()
+            let endLabel = driver.ctx.makeLoopLabel()
+            instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
+            let nullableResultType = sema.types.makeNullable(types.result)
+            let nullValue = arena.appendExpr(.unit, type: nullableResultType)
+            let nullableResult = arena.appendTemporary(type: nullableResultType)
+            emitSafeNullArm(nullValue, result: nullableResult, call: nonNullLabel, end: endLabel, emit: &instructions)
 
-                var lhs = loweredReceiverID
-                var rhs = driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)
-                if resultType == doubleType {
-                    if nonNullReceiverType == floatType {
-                        let converted = arena.appendTemporary(type: doubleType)
-                        emitNonThrowingCall(
-                            callee: interner.intern("__kk_float_to_double_bits"),
-                            arg: lhs,
-                            result: converted,
-                            into: &instructions.instructions
-                        )
-                        lhs = converted
-                    }
-                    if nonNullRhsType == floatType {
-                        let converted = arena.appendTemporary(type: doubleType)
-                        emitNonThrowingCall(
-                            callee: interner.intern("__kk_float_to_double_bits"),
-                            arg: rhs,
-                            result: converted,
-                            into: &instructions.instructions
-                        )
-                        rhs = converted
-                    }
-                }
-
-                let nonNullResult = arena.appendTemporary(type: resultType)
-                instructions.append(.call(
-                    callee: interner.intern(resultType == doubleType ? "kk_op_dfloor_mod" : "kk_op_ffloor_mod"),
-                    arguments: [lhs, rhs],
-                    result: nonNullResult,
-                    canThrow: false
-                ))
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
+            // A typed non-null snapshot both unboxes a nullable receiver and
+            // preserves its original value across argument side effects.
+            // Widening must never receive the nullable Float box's raw bits.
+            let receiver = arena.appendTemporary(type: types.receiver)
+            instructions.append(.copy(from: loweredReceiverID, to: receiver))
+            let argument = driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)
+            let nonNullResult = arena.appendTemporary(type: types.result)
+            emitRetainedFloatingMod(
+                receiver: receiver, argument: argument, result: nonNullResult,
+                types: types, sema: sema, arena: arena, interner: interner, instructions: &instructions.instructions
+            )
+            instructions.append(.copy(from: nonNullResult, to: nullableResult))
+            instructions.append(.label(endLabel))
+            return nullableResult
         }
 
         // Primitive arithmetic member calls share the same lowering as operator
@@ -460,7 +380,7 @@ extension CallLowerer {
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
                 let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-                let primitiveCallee = integralMemberOperatorCallee(
+                let primitiveCallee = retainedIntegralFlooringCallee(
                     calleeStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
                     types: sema.types, interner: interner
                 )
@@ -731,6 +651,17 @@ extension CallLowerer {
             }
             instructions.append(.label(endLabel))
             return result
+        }
+
+        if !isSuperCall, args.isEmpty,
+           shouldUseCheckedCharSequenceToString(
+               chosen, receiverType: safeReceiverType, sema: sema, interner: interner
+           ) {
+            let converted = emitAnyToStringWithNullGuard(
+                valueID: loweredReceiverID, valueType: safeReceiverType, sema: sema,
+                arena: arena, interner: interner, instructions: &instructions.instructions
+            )
+            return finishSafeMemberCall(converted, emit: &instructions)
         }
 
         if let invokeResult = tryLowerNominalPropertyInvocation(
@@ -1057,6 +988,33 @@ extension CallLowerer {
             return finishSafeMemberCall(storedRead, emit: &instructions)
         }
 
+        // The retained unbound Char/String bootstrap call has the same
+        // concat operation as a direct call. Preserve the receiver payload
+        // across argument effects and emit only inside the non-null arm.
+        if chosen == nil, sema.bindings.callableValueCalls[exprID] == nil,
+           isLegacyCharStringPlusCall(calleeStr, receiverExpr: receiverExpr, args: args, sema: sema)
+        {
+            let receiver = materializePrimitiveValue(
+                loweredReceiverID, toType: sema.types.charType, sema: sema,
+                arena: arena, instructions: &instructions.instructions
+            ) ?? loweredReceiverID
+            let evaluatedReceiver = if receiver == loweredReceiverID,
+               needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+               expressionMayMutateState(args[0].expr, ast: ast)
+            {
+                freezeEvaluationOrderOperand(receiver, arena: arena, instructions: &instructions.instructions)
+            } else {
+                receiver
+            }
+            let argument = driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)
+            let stringResult = arena.appendTemporary(type: sema.types.stringType)
+            emitLegacyCharStringPlus(
+                receiver: evaluatedReceiver, argument: argument, result: stringResult,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions.instructions
+            )
+            return finishSafeMemberCall(stringResult, emit: &instructions)
+        }
+
         // The null guard has already selected the non-null path. Snapshot
         // an ordinary mutable class receiver before its arguments can
         // reassign the slot; specialized and metadata-bearing paths stay put.
@@ -1087,11 +1045,15 @@ extension CallLowerer {
             loweredReceiverID = snapshot
         }
 
-        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+        let bootstrapWindowChunkPlan = unboundBootstrapListWindowChunkPlan(
             exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
             chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
         )
-        if bootstrapWindowedPlan != nil, precomputedReceiverID == nil,
+        let bootstrapRangeWindowedPlan = unboundBootstrapRangeWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: effectiveCalleeName,
+            chosenCallee: chosen, args: args, ast: ast, sema: sema, interner: interner
+        )
+        if (bootstrapWindowChunkPlan != nil || bootstrapRangeWindowedPlan != nil), precomputedReceiverID == nil,
            needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
            anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast)
         {
@@ -1116,7 +1078,7 @@ extension CallLowerer {
                 argument.expr,
                 shared: shared, emit: &instructions
             )
-            if bootstrapWindowedPlan != nil,
+            if bootstrapWindowChunkPlan != nil || bootstrapRangeWindowedPlan != nil,
                needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
                laterArgumentMayMutateState(
                    after: argumentIndex, args: args, ast: ast,
@@ -1156,16 +1118,34 @@ extension CallLowerer {
             instructions.append(.copy(from: raw, to: snapshot))
             return snapshot
         }
-        if let bootstrapWindowedPlan,
+        if let bootstrapWindowChunkPlan,
            let lowered = lowerLegacyListWindowChunkCall(
                receiverExpr: receiverExpr, calleeNameStr: calleeStr, args: args, ast: ast,
                sema: sema, arena: arena, interner: interner, chosenCallee: chosen,
                loweredReceiverID: loweredReceiverID, normalizedArgIDs: loweredArgIDs,
-               parameterMapping: [:], bootstrapWindowedPlan: bootstrapWindowedPlan,
+               parameterMapping: [:], bootstrapWindowChunkPlan: bootstrapWindowChunkPlan,
                result: memberResult, instructions: &instructions.instructions
            )
         {
             return finishSafeMemberCall(lowered, copyIfSame: false, emit: &instructions)
+        }
+        if let bootstrapRangeWindowedPlan {
+            // Reuse direct member emission for this exact scalar range bridge.
+            // This point is inside the safe call's non-null arm, after each
+            // source operand has been lowered exactly once in source order.
+            emitMemberCallInstruction(
+                normalized: NormalizedCallResult(arguments: loweredArgIDs, defaultMask: 0),
+                callBinding: nil, chosenCallee: nil, calleeName: effectiveCalleeName,
+                receiver: MemberCallReceiver(expr: receiverExpr, loweredID: loweredReceiverID),
+                result: memberResult, isSuperCall: false, qualifiedSuperType: nil,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions.instructions,
+                arguments: [loweredReceiverID] + loweredArgIDs,
+                sourceArgumentIDs: loweredArgIDs, sourceArgExprs: args.map(\.expr),
+                sourceArgLabels: args.map(\.label), callExprID: exprID, ast: ast,
+                bootstrapRangeWindowedPlan: bootstrapRangeWindowedPlan
+            )
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
         let safeNormalized = driver.callSupportLowerer.normalizedCallArguments(
             providedArguments: loweredArgIDs,
@@ -1382,14 +1362,42 @@ extension CallLowerer {
             // (non-safe) path, or it can resolve to a mismatched runtime entry
             // point expecting a different argument shape.
             let hasHOFLambdaArg = args.contains { sema.bindings.isCollectionHOFLambdaExpr($0.expr) }
+            let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
+                ?? arena.exprType(loweredReceiverID)
+            let hasUnboundRuntimeRangeRepresentation = chosen == nil && (receiverTypeForDispatch.map { receiverType in
+                MemberRuntimeDispatch.rangeReceiverKind(
+                    receiverExpr: receiverExpr, receiverType: receiverType,
+                    sema: sema, interner: interner
+                ) != nil
+            } ?? false)
             var resolvedViaGeneralCollectionFallback = false
+            var usesSpecializedRangeLink = false
             let resolvedCalleeName: InternedString
             if let chosen,
                let externalLinkName = sema.symbols.externalLinkName(for: chosen),
                !externalLinkName.isEmpty
             {
-                resolvedCalleeName = interner.intern(externalLinkName)
-            } else if chosen == nil, isNonPrimitiveReceiver {
+                let declaredLink = interner.intern(externalLinkName)
+                // A linked OpenEndRange member names the generic carrier ABI.
+                // Reuse the direct call's typed representation decision before
+                // emitting a safe call's non-null arm.
+                if let specializedLink = closedRangeInterfaceRuntimeName(
+                    memberName: calleeStr,
+                    receiverExpr: receiverExpr,
+                    receiverType: nonNullSafeReceiverType,
+                    chosenCallee: chosen,
+                    requireLinkedOpenEndRangeMember: true,
+                    sema: sema,
+                    interner: interner
+                ), specializedLink != declaredLink {
+                    resolvedCalleeName = specializedLink
+                    usesSpecializedRangeLink = true
+                } else {
+                    resolvedCalleeName = declaredLink
+                }
+            } else if chosen == nil, isNonPrimitiveReceiver || hasUnboundRuntimeRangeRepresentation {
+                // Runtime range syntax can carry a primitive TypeID while
+                // its range mark identifies the same ordinary unbound ABI.
                 // The ordinary unresolved-member resolver owns the coroutine
                 // compatibility ABI as well as the receiver classification.
                 // Its coroutine arity includes the receiver inserted above.
@@ -1431,15 +1439,14 @@ extension CallLowerer {
                 arguments: &finalArguments, sema: sema, arena: arena,
                 interner: interner, instructions: &instructions.instructions
             )
-            let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
-                ?? arena.exprType(loweredReceiverID)
             let isRuntimeRangeReceiver = receiverTypeForDispatch.map { receiverType in
-                MemberRuntimeDispatch.rangeReceiverKind(
+                suppressesVirtualDispatchForRuntimeRange(
                     receiverExpr: receiverExpr,
                     receiverType: receiverType,
+                    chosenCallee: chosen,
                     sema: sema,
                     interner: interner
-                ) != nil
+                )
             } ?? false
             let hasExternalLink = chosen.map { kirIsRuntimeBridgedCallee($0, sema: sema) } ?? false
             adaptBufferedReaderRuntimeCallback(
@@ -1475,6 +1482,7 @@ extension CallLowerer {
             } ?? false
             if !isSuperCall,
                !isRuntimeRangeReceiver,
+               !usesSpecializedRangeLink,
                let chosen,
                (!hasExternalLink
                    || isClockRuntimeVirtualBridge(chosen, sema: sema)
@@ -1530,7 +1538,7 @@ extension CallLowerer {
                 }
             } else {
                 instructions.append(.call(
-                    symbol: chosen,
+                    symbol: usesSpecializedRangeLink ? nil : chosen,
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,

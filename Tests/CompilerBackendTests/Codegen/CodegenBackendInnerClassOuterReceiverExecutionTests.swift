@@ -28,6 +28,7 @@ struct CodegenBackendInnerClassOuterReceiverExecutionTests {
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputPath) }
             let options = CompilerOptions(
                 moduleName: "InheritedLateinitInInnerClass",
                 inputs: [inputPath],

@@ -14,7 +14,9 @@ public interface MutableMap<K, V> : Map<K, V> {
 
     @KsSymbolName("__kk_map_entries_checked")
     public override val entries: MutableSet<MutableMap.MutableEntry<K, V>>
+    @KsSymbolName("__kk_map_keys_checked")
     public override val keys: MutableSet<K>
+    @KsSymbolName("__kk_map_values_checked")
     public override val values: MutableCollection<V>
 
     @IgnorableReturnValue

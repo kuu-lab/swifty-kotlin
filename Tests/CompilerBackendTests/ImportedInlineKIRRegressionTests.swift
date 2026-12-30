@@ -279,6 +279,7 @@ struct ImportedInlineKIRRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KSP1374-ImportedInlineKIR-User-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "KSP1374ImportedInlineKIRUser",
@@ -311,6 +312,7 @@ struct ImportedInlineKIRRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KSP1374-ImportedInlineKIR-FlatMap-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "KSP1374ImportedInlineKIRFlatMap",
@@ -349,6 +351,7 @@ struct ImportedInlineKIRRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KSP1374-ImportedInlineKIR-FlatMapThrow-\(UUID().uuidString)")
                 .path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "KSP1374ImportedInlineKIRFlatMapThrow",
@@ -365,6 +368,90 @@ struct ImportedInlineKIRRegressionTests {
 
             let result = try CommandRunner.run(executable: outputBase, arguments: [])
             #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "caught\n")
+        }
+    }
+
+    @Test
+    func importedIterableReducePreservesCollectionAndIteratorSemantics() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
+        let source = """
+        var trace = ""
+        class TrackedIterable(private val failAt: Int) : Iterable<Int> {
+            override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace += "h" + index + ";"
+                    return index < 3
+                }
+                override fun next(): Int {
+                    trace += "n" + index + ";"
+                    if (index == failAt) throw IllegalStateException("iterator")
+                    index += 1
+                    return index
+                }
+            }
+        }
+        fun observe(values: Iterable<Int>): String =
+            try { "value:" + values.reduce { acc, next -> trace += "c;"; acc + next } }
+            catch (failure: UnsupportedOperationException) { "message:" + failure.message }
+            catch (failure: IllegalStateException) { "message:" + failure.message }
+        fun observeSequence(values: Sequence<Int>): String =
+            try { "value:" + values.reduce { acc, next -> acc + next } }
+            catch (failure: UnsupportedOperationException) { "message:" + failure.message }
+        fun main() {
+            println(observe(emptyList<Int>()))
+            trace = ""
+            println(observe(listOf(7)) + ":" + trace)
+            trace = ""
+            println(observe(listOf(1, 2, 3)) + ":" + trace)
+            trace = ""
+            println(observe(TrackedIterable(-1)) + ":" + trace)
+            trace = ""
+            println(observe(TrackedIterable(1)) + ":" + trace)
+            println(observeSequence(emptySequence<Int>()))
+        }
+        """
+        try withTemporaryFile(contents: source) { userPath in
+            let outputBase = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ImportedIterableReduce-\(UUID().uuidString)").path
+            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+            let ctx = makeCompilationContext(
+                inputs: [userPath], moduleName: "ImportedIterableReduce",
+                emit: .executable, outputPath: outputBase,
+                includeStdlib: false, stdlibLibraryPath: artifactPath
+            )
+            try runToKIR(ctx)
+            #expect(!ctx.diagnostics.hasError, "unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+            let module = try #require(ctx.kir)
+            let sema = try #require(ctx.sema)
+            let body = try findKIRFunctionBody(named: "observe", in: module, interner: ctx.interner)
+            let reductions = body.compactMap { instruction -> (SymbolID, InternedString)? in
+                guard case let .call(symbol?, name, _, _, _, _, _, _) = instruction,
+                      sema.symbols.symbol(symbol)?.fqName.map(ctx.interner.resolve)
+                        == ["kotlin", "collections", "reduce"]
+                else { return nil }
+                return (symbol, name)
+            }
+            #expect(reductions.count == 1)
+            let (callee, name) = try #require(reductions.first)
+            #expect(sema.symbols.isImportedStdlibSymbol(callee))
+            #expect(sema.importedInlineFunctions.hasBodyAvailable(for: callee))
+            #expect(ctx.interner.resolve(name) == sema.symbols.externalLinkName(for: callee))
+            #expect(ctx.interner.resolve(name) != "kk_sequence_reduce")
+
+            try LoweringPhase().run(ctx)
+            try CodegenPhase().run(ctx)
+            try LinkPhase().run(ctx)
+            let result = try CommandRunner.run(executable: outputBase, arguments: [])
+            #expect(result.exitCode == 0)
+            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+                message:Empty collection can't be reduced.
+                value:7:
+                value:6:c;c;
+                value:6:h0;n0;h1;n1;c;h2;n2;c;h3;
+                message:iterator:h0;n0;h1;n1;
+                message:Empty sequence can't be reduced.
+                """ + "\n")
         }
     }
 

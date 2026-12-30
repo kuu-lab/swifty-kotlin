@@ -251,15 +251,12 @@ extension DataFlowSemaPhase {
         context.coroutineContextKeySymbol = coroutineContextKeySymbol
     }
 
-    func registerCoroutineContextElements(context: inout SyntheticCoroutineRegistryContext) {
+    func registerCoroutineContextElements(context: inout SyntheticCoroutineRegistryContext, isWasmTarget: Bool) {
         let symbols = context.symbols
         let types = context.types
         let interner = context.interner
         let bundledIndex = context.bundledIndex
-        let kotlinCoroutinesPkg = context.kotlinCoroutinesPkg
         let coroutineContextSymbol = context.coroutineContextSymbol!
-        let coroutineContextType = context.coroutineContextType!
-        let rootCancellationType = context.rootCancellationType!
         let coroutinesPkg = context.coroutinesPkg
         let coroutineContextElementSymbol = context.coroutineContextElementSymbol!
         let coroutineContextKeySymbol = context.coroutineContextKeySymbol!
@@ -267,12 +264,6 @@ extension DataFlowSemaPhase {
         let continuationInterceptorSymbol = context.continuationInterceptorSymbol!
         let kotlinCoroutineContextType = context.kotlinCoroutineContextType!
         let throwableType = context.throwableType!
-
-        if !bundledIndex.contains(ownerFQName: kotlinCoroutinesPkg + [interner.intern("CoroutineContext")], name: interner.intern("cancel"), arity: 1) {
-            let coroutineContextMembers = coroutineMemberRows(of: coroutineContextSymbol, type: coroutineContextType, symbols: symbols, interner: interner)
-            coroutineContextMembers.fn("cancel", "kk_context_cancel_no_cause", ret: types.unitType, flags: [.synthetic])
-            coroutineContextMembers.fn("cancel", "kk_context_cancel", [(name: "cause", type: types.makeNullable(rootCancellationType))], ret: types.unitType, flags: [.synthetic])
-        }
 
         // KUU-4361: kotlinx declares `interface CoroutineExceptionHandler`,
         // not a class — `class X : CoroutineExceptionHandler by Y` delegation
@@ -345,20 +336,26 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
 
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "CoroutineExceptionHandler",
-            packageFQName: coroutinesPkg,
-            parameters: [(name: "handler", type: types.make(.functionType(FunctionType(
-                params: [kotlinCoroutineContextType, throwableType],
-                returnType: types.unitType,
-                isSuspend: false,
-                nullability: .nonNull
-            ))))],
-            returnType: coroutineExceptionHandlerType,
-            externalLinkName: "kk_exception_handler_create",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(
+            ownerFQName: coroutinesPkg,
+            name: interner.intern("CoroutineExceptionHandler"),
+            arity: 1
+        ) {
+            registerSyntheticCoroutineTopLevelFunction(
+                named: "CoroutineExceptionHandler",
+                packageFQName: coroutinesPkg,
+                parameters: [(name: "handler", type: types.make(.functionType(FunctionType(
+                    params: [kotlinCoroutineContextType, throwableType],
+                    returnType: types.unitType,
+                    isSuspend: false,
+                    nullability: .nonNull
+                ))))],
+                returnType: coroutineExceptionHandlerType,
+                externalLinkName: "kk_exception_handler_create",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         if symbols.symbol(coroutineExceptionHandlerSymbol)?.kind == .class {
             registerSyntheticCoroutineConstructor(
                 ownerSymbol: coroutineExceptionHandlerSymbol,
@@ -376,7 +373,7 @@ extension DataFlowSemaPhase {
         }
         let coroutineExceptionHandlerMembers = coroutineMemberRows(of: coroutineExceptionHandlerSymbol, type: coroutineExceptionHandlerType, symbols: symbols, interner: interner)
         coroutineExceptionHandlerMembers.fn(
-            "handleException", "kk_exception_handler_invoke", [(name: "context", type: kotlinCoroutineContextType), (name: "exception", type: throwableType)],
+            "handleException", isWasmTarget ? "kk_exception_handler_invoke" : nil, [(name: "context", type: kotlinCoroutineContextType), (name: "exception", type: throwableType)],
             ret: types.unitType
         )
         context.coroutineExceptionHandlerSymbol = coroutineExceptionHandlerSymbol
@@ -410,11 +407,13 @@ extension DataFlowSemaPhase {
                 ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
             )
         }
-        let dispatcherMembers = coroutineMemberRows(of: dispatcherSymbol, type: dispatcherType, symbols: symbols, interner: interner)
-        dispatcherMembers.fn(
-            "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
-            ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
-        )
+        if !bundledIndex.contains(ownerFQName: context.coroutinesPkg + [interner.intern("CoroutineDispatcher")], name: interner.intern("plus"), arity: 1) {
+            let dispatcherMembers = coroutineMemberRows(of: dispatcherSymbol, type: dispatcherType, symbols: symbols, interner: interner)
+            dispatcherMembers.fn(
+                "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
+                ret: kotlinCoroutineContextType, flags: [.synthetic, .operatorFunction]
+            )
+        }
         let coroutineExceptionHandlerMembers = coroutineMemberRows(of: coroutineExceptionHandlerSymbol, type: coroutineExceptionHandlerType, symbols: symbols, interner: interner)
         coroutineExceptionHandlerMembers.fn(
             "plus", "kk_context_plus", [(name: "context", type: kotlinCoroutineContextType)],
@@ -449,30 +448,6 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(emptyCoroutineContextType, for: emptyCoroutineContextSymbol)
             symbols.setDirectSupertypes([kotlinCoroutineContextSymbol], for: emptyCoroutineContextSymbol)
             types.setNominalDirectSupertypes([kotlinCoroutineContextSymbol], for: emptyCoroutineContextSymbol)
-        }
-    }
-
-    func registerCoroutineCancellationExtension(context: inout SyntheticCoroutineRegistryContext) {
-        let symbols = context.symbols
-        let types = context.types
-        let interner = context.interner
-        let bundledIndex = context.bundledIndex
-        let kotlinCoroutinesPkg = context.kotlinCoroutinesPkg
-        let kotlinCoroutinesCancellationPkg = context.kotlinCoroutinesCancellationPkg
-        let kotlinCoroutineContextType = context.kotlinCoroutineContextType!
-        let rootCancellationType = context.rootCancellationType!
-
-        if !bundledIndex.contains(ownerFQName: kotlinCoroutinesPkg + [interner.intern("CoroutineContext")], name: interner.intern("cancel"), arity: 1) {
-            registerSyntheticCoroutineExtensionFunction(
-                named: "cancel",
-                packageFQName: kotlinCoroutinesCancellationPkg,
-                receiverType: kotlinCoroutineContextType,
-                externalLinkName: "kk_context_cancel",
-                returnType: types.unitType,
-                parameters: [(name: "cause", type: types.makeNullable(rootCancellationType))],
-                symbols: symbols,
-                interner: interner
-            )
         }
     }
 }

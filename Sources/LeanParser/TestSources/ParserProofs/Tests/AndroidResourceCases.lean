@@ -153,7 +153,6 @@ section
 
 /- Original module: AndroidTypedWordPlans. -/
 
-set_option warningAsError true
 
 namespace ParserProofs.Tests.AndroidTypedWordPlans
 

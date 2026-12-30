@@ -21,6 +21,12 @@ extension JVMFunctionBuilder {
     }
 
     func memberExpression(_ id: ExprID, receiver: ExprID, name: InternedString, typeArgs: [TypeRefID], args: [CallArgument]) throws -> JVMValue? {
+        if program.sema.bindings.callableValueCallBinding(for: id)?.isImplicitSafeChainInvoke == true {
+            guard let result = try functionValueCall(receiver, args: args, id: id) else {
+                throw fail("Missing JVM safe-chain callable invocation.", id)
+            }
+            return result.value
+        }
         if let argument = samConstructorArgument(args, id: id) { return try expression(argument) }
         if let primitiveClass = try staticPrimitiveJavaClassProperty(id, receiver: receiver) { return primitiveClass }
         if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
@@ -116,6 +122,15 @@ extension JVMFunctionBuilder {
             if isSuper(receiver) { method = try superMethod(method, receiver: receiver) }
             let object = method.isStatic || method.isConstructor ? nil : try requireValue(receiver)
             return try foreign(method, receiver: object, args: args, id: id)
+        }
+        // Ordinary virtual inherited mapped-interface dispatch; explicit super
+        // calls still require their concrete superclass implementation.
+        if !isSuper(receiver), let binding = program.sema.bindings.callBinding(for: id),
+           let method = program.inheritedCollectionInterfaceMethod(binding.chosenCallee) {
+            guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else {
+                throw fail("Unsupported JVM foreign arguments.", id)
+            }
+            return try foreign(method, receiver: requireValue(receiver), args: args, id: id)
         }
         if member == "step", typeArgs.isEmpty, args.count == 1, !args[0].isSpread,
            let result = try rangeStepCall(receiver: receiver, step: args[0].expr) {

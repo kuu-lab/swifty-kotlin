@@ -586,3 +586,87 @@ struct IndexedLibraryPackageLookupTests {
         #expect(first.packagePrefixes(under: parent).isEmpty)
     }
 }
+
+@Suite
+struct OrdinaryListGetResultTests {
+    @Test
+    func bareDirectImplicitAndSafeGetUseDeclaredReceiverArguments() throws {
+        let ctx = try kirContext(from: """
+        class UserBox<T>(val item: T) { fun get(index: Int): T = item }
+        fun direct(values: List<Int>): Int = values.get(0)
+        fun text(values: List<String>): String = values.get(0)
+        fun nullableElement(values: List<Int?>): Int? = values.get(0)
+        fun safe(values: List<Int>?): Int? = values?.get(0)
+        fun <T> generic(values: List<T>): T = values.get(0)
+        fun List<Int>.implicitGet(): Int = get(0)
+        fun indexed(values: List<Int>): Int = values[0]
+        fun user(box: UserBox<String>): String = box.get(0)
+        """)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let path = ["kotlin", "collections", "List"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: path))
+        let get = try #require(sema.symbols.lookup(fqName: path + [ctx.interner.intern("get")]))
+        #expect(sema.symbols.parentSymbol(for: get) == owner)
+        #expect(sema.symbols.externalLinkName(for: get) == "__kk_list_get")
+        let selected = sema.bindings.callBindings.filter { $0.value.chosenCallee == get }
+        #expect(selected.count >= 6)
+        let directTypes = ast.arena.exprs.enumerated().compactMap { index, expr -> TypeID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard selected[id] != nil else { return nil }
+            switch expr {
+            case .memberCall, .safeMemberCall:
+                return sema.bindings.exprType(for: id)
+            default:
+                return nil
+            }
+        }
+        #expect(directTypes.count == 5)
+        #expect(directTypes.filter { $0 == sema.types.intType }.count == 1)
+        #expect(directTypes.filter { $0 == sema.types.stringType }.count == 1)
+        #expect(directTypes.filter { $0 == sema.types.makeNullable(sema.types.intType) }.count == 2)
+        #expect(directTypes.contains { if case .typeParam = sema.types.kind(of: $0) { true } else { false } })
+        let directFunction = try #require(ctx.kir?.arena.declarations.compactMap { declaration -> KIRFunction? in
+            guard case let .function(function) = declaration else { return nil }
+            return function
+        }.first { ctx.interner.resolve($0.name) == "direct" })
+        let calls = directFunction.body.filter {
+            if case let .call(_, name, args, _, _, _, _, _) = $0 {
+                return ctx.interner.resolve(name) == "__kk_list_get" && args.count == 2
+            }
+            return false
+        }
+        #expect(calls.count == 1)
+        let userCallee = try #require(sema.symbols.lookup(fqName: ["UserBox", "get"].map(ctx.interner.intern)))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == userCallee })
+    }
+
+    @Test
+    func ordinaryExtensionGetRetainsItsDeclaredResult() throws {
+        let ctx = try kirContext(from: """
+        class Key
+        fun List<Int>.get(key: Key): String = "extension"
+        fun direct(values: List<Int>): Int = values.get(0)
+        fun extension(values: List<Int>): String = values.get(Key())
+        """)
+        let sema = try #require(ctx.sema)
+        let path = ["kotlin", "collections", "List", "get"].map(ctx.interner.intern)
+        let member = try #require(sema.symbols.lookup(fqName: path))
+        let extensionCallee = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("get")]))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == member })
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == extensionCallee })
+        #expect(sema.symbols.functionSignature(for: extensionCallee)?.returnType == sema.types.stringType)
+    }
+
+    @Test(arguments: [
+        "fun invalid(values: List<Int>): String = values.get(0)",
+        "fun invalid(values: List<Int>): Int = values.get(\"not an index\")",
+        "fun invalid(values: List<Int?>): Int = values.get(0)",
+        "fun invalid(values: List<Int>?): Int = values.get(0)",
+        "fun invalid(values: List<Int>) = values.get(0, 1)"
+    ])
+    func incompatibleCallsRemainRejected(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError)
+    }
+}

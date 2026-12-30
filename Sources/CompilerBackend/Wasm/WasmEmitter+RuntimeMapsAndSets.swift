@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
     static func emitContainsAllBody(
@@ -147,15 +148,16 @@ extension WasmRuntimeHelpers {
     }
 
     /// Push the receiver, resolve one itable entry, and trap on a missing slot.
-    private static func emitUnaryInterfaceCall(
+    static func emitUnaryInterfaceCall(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         interfaceName: String,
         methodSlot: Int64,
-        methodLocal: Int
+        methodLocal: Int,
+        receiverLocal: Int = 0
     ) {
-        code.localGet(0)
-        code.localGet(0)
+        code.localGet(receiverLocal)
+        code.localGet(receiverLocal)
         code.i64Const(stableNominalTypeID(interfaceName))
         code.i64Const(methodSlot)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_itable_lookup", 3)
@@ -249,15 +251,15 @@ extension WasmRuntimeHelpers {
         code.callIndirect(ctx.module.funcTypeIndex(.i64Signature(argumentCount)))
     }
 
-    /// Resolve the ordinary Iterable iterator method when a Set is source-defined.
-    /// Native-layout sets retain their existing iteration implementation.
+    /// Resolve the ordinary source method before choosing a recognized native layout.
     private static func emitCheckedUnaryInterfaceCall(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         methodLocal: Int,
         interfaceName: String,
         methodSlot: Int64,
-        fallbackTypeNames: [String],
+        fallbackTypeNames: [String] = [],
+        fallbackTypeIDs: [Int64] = [],
         fallbackHelper: String,
         missingMessage: String
     ) {
@@ -268,9 +270,9 @@ extension WasmRuntimeHelpers {
         code.localTee(methodLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        for fqName in fallbackTypeNames {
+        for typeID in fallbackTypeNames.map({ stableNominalTypeID($0) }) + fallbackTypeIDs {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-            code.i64Const(stableNominalTypeID(fqName))
+            code.i64Const(typeID)
             code.op(WasmOpcode.i64Eq)
             code.openIf()
             code.localGet(0)
@@ -301,6 +303,32 @@ extension WasmRuntimeHelpers {
                 "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
             ],
             fallbackHelper: "kk_list_iterator", missingMessage: "Set.iterator is unavailable"
+        )
+    }
+
+    static func emitCheckedListIteratorBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Iterable", methodSlot: 0,
+            fallbackTypeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+            fallbackHelper: "kk_list_iterator", missingMessage: "List.iterator is unavailable"
+        )
+    }
+
+    static func emitCheckedListSizeBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.Collection", methodSlot: Int64(RuntimeCollectionInterfaceSlots.Collection.size),
+            fallbackTypeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+            fallbackHelper: "__kk_list_size", missingMessage: "List.size is unavailable"
         )
     }
 
@@ -603,6 +631,37 @@ extension WasmRuntimeHelpers {
         emitReturnIfThrown(&code, ctx: ctx)
     }
 
+    static func emitMutableCollectionAddBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCollectionHeapReceiverGuard(&code, ctx: ctx, missingResult: 0, missingThrowable: "__kk_throwable_new")
+        let setTypes = [
+            "kotlin.collections.Set", "kotlin.collections.HashSet", "kotlin.collections.LinkedHashSet",
+        ].map { stableNominalTypeID($0) }
+        let listTypes = [L.listTypeID, L.arrayListTypeID, L.listViewTypeID]
+        for (typeIDs, helper) in [(setTypes, "__kk_mutable_set_add"), (listTypes, "__kk_mutable_list_add")] {
+            for typeID in typeIDs {
+                emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+                code.i64Const(typeID)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf()
+                code.localGet(0)
+                code.localGet(1)
+                emitHelperCall(&code, ctx: ctx, helper, 2)
+                code.op(WasmOpcode.return)
+                code.end()
+            }
+        }
+        emitMutableContainerDispatch(
+            &code, ctx: ctx, argumentCount: argumentCount,
+            interface: "kotlin.collections.MutableCollection", methodSlot: 0,
+            storageHelper: "__kk_mutable_list_add", missingResult: 0,
+            unregisteredStorageTypes: [], missingThrowable: "__kk_throwable_new"
+        )
+    }
+
     static func emitMutableSetAddBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -769,6 +828,7 @@ extension WasmRuntimeHelpers {
         }
         emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
         code.localSet(objectLocal)
+        emitStoreAt(&code, baseLocal: objectLocal, byteOffset: mapBackingSlotOffset, valueLocal: objectLocal)
         emitStoreAt(&code, baseLocal: objectLocal, byteOffset: L.mapKeysOffset, valueLocal: keysLocal)
         emitStoreAt(&code, baseLocal: objectLocal, byteOffset: L.mapValuesOffset, valueLocal: valuesLocal)
         if let countLocal {

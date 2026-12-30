@@ -23,8 +23,7 @@ extension BundledStdlibExecutionTests {
                 true
                 5
                 """ + "\n",
-            moduleName: "KUU1254ValueClassToString",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1254ValueClassToString"
         )
     }
 

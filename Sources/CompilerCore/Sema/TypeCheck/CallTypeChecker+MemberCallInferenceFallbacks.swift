@@ -135,13 +135,7 @@ extension CallTypeChecker {
             case let .invariant(id), let .out(id), let .in(id): id
             case .star: sema.types.anyType
             }
-            let entryFQName: [InternedString] = [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern("Map"),
-                interner.intern("Entry"),
-            ]
-            if let entrySymbol = sema.symbols.lookup(fqName: entryFQName) ?? sema.symbols.lookupByShortName(interner.intern("Entry")).first {
+            if let entrySymbol = canonicalMapEntrySymbol(sema: sema, knownNames: knownNames) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: entrySymbol,
                     args: [.out(keyType), .out(valueType)],
@@ -325,19 +319,75 @@ extension CallTypeChecker {
         getCollectionElementType(receiverType, sema: sema, interner: interner)
     }
 
+    /// Retained toCollection calls have one destination value and the
+    /// declared MutableCollection<in T> bound. Both recovery entry points
+    /// must establish that contract before returning the destination type.
+    func retainedToCollectionDestinationType(
+        callID: ExprID,
+        args: [CallArgument],
+        elementType: TypeID,
+        expectedType: TypeID?,
+        preinferredDestination: TypeID? = nil,
+        knownNames: KnownCompilerNames,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) -> TypeID? {
+        guard args.count == 1, let argument = args.first,
+              ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef != true
+        else { return nil }
+        let sema = ctx.sema
+        let interner = ctx.interner
+        if argument.label != nil || argument.isSpread {
+            guard let callRange = ctx.ast.arena.exprRange(callID),
+                  case .success = OverloadResolver.mapArgumentShape(
+                      names: [interner.intern("destination")], hasDefaults: [false], isVararg: [false],
+                      isCallableParameter: { _ in false },
+                      callArgs: [CallArg.source(
+                          argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                          callRange: callRange, ast: ctx.ast
+                      )],
+                      isCallableArgument: { _ in false }
+                  )
+            else { return nil }
+        }
+        guard let mutableCollection = lookupStdlibSymbol(
+            knownNames.kotlinCollectionsMutableCollectionFQName, symbols: sema.symbols
+        ) else { return nil }
+        let destinationType = preinferredDestination ?? driver.inferExpr(
+            argument.expr, ctx: ctx, locals: &locals,
+            expectedType: mutableCollectionDestinationExpectedType(
+                argumentExpr: argument.expr, elementType: elementType,
+                expectedType: expectedType, sema: sema, knownNames: knownNames, ast: ctx.ast
+            )
+        )
+        // An uninhabited element type cannot write a value into any mutable
+        // collection. A nullable bottom is still a possible null write.
+        let requiredDestination = sema.types.make(.classType(ClassType(
+            classSymbol: mutableCollection,
+            args: [elementType == sema.types.nothingType ? .star : .in(elementType)],
+            nullability: .nonNull
+        )))
+        let capturedDestination = ctx.resolver.captureProjectedArgumentForContravariantBound(
+            destinationType, bound: requiredDestination, typeSystem: sema.types
+        )
+        guard destinationType == sema.types.errorType
+            || sema.types.isSubtype(capturedDestination, requiredDestination)
+        else { return nil }
+        return destinationType
+    }
+
     func mutableCollectionDestinationExpectedType(
         argumentExpr: ExprID,
         elementType: TypeID,
         expectedType: TypeID?,
         sema: SemaModule,
-        interner: StringInterner,
+        knownNames: KnownCompilerNames,
         ast: ASTModule
     ) -> TypeID? {
         guard isInferableNestedCallExpr(argumentExpr, ast: ast),
               let mutableCollection = lookupStdlibSymbol(
-                  "MutableCollection",
-                  symbols: sema.symbols,
-                  interner: interner
+                  knownNames.kotlinCollectionsMutableCollectionFQName,
+                  symbols: sema.symbols
               )
         else {
             return nil
@@ -375,12 +425,24 @@ extension CallTypeChecker {
             interner.intern("kotlin"),
             interner.intern("Pair"),
         ]
-        let pairSymbol = symbols.lookup(fqName: pairFQName) ?? symbols.lookupByShortName(interner.intern("Pair")).first
-        guard let pairSym = pairSymbol else {
-            return types.anyType
-        }
+        return makeCanonicalPairType(
+            symbols: symbols, types: types, pairFQName: pairFQName,
+            firstType: firstType, secondType: secondType
+        ) ?? types.anyType
+    }
+
+    func makeCanonicalPairType(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        pairFQName: [InternedString],
+        firstType: TypeID,
+        secondType: TypeID
+    ) -> TypeID? {
+        guard let pair = symbols.lookupNominal(fqName: pairFQName),
+              symbols.symbol(pair)?.kind == .class
+        else { return nil }
         return types.make(.classType(ClassType(
-            classSymbol: pairSym,
+            classSymbol: pair,
             args: [.invariant(firstType), .invariant(secondType)],
             nullability: .nonNull
         )))

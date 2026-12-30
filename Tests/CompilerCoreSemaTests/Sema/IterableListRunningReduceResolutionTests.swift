@@ -97,7 +97,7 @@ struct IterableRunningReduceDeclarationTests {
             let member = ctx.interner.resolve(name)
             let receiverText = ctx.interner.resolve(receiverName)
             let diagnostics = ctx.errorDiagnostics.filter {
-                $0.primaryRange.map { range.contains($0.start.offset) } == true
+                $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
             }
             if member == "runningReduce", receiverText == "values" {
                 #expect(diagnostics.count == 1)
@@ -143,8 +143,174 @@ struct IterableRunningReduceDeclarationTests {
         #expect(wrongLabelCalls == 1)
         #expect(invalidRanges.count == 5)
         #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
-            diagnostic.primaryRange.map { site in invalidRanges.contains { $0.contains(site.start.offset) } } == true
+            diagnostic.primaryRange.map { site in invalidRanges.contains { $0.contains(SourceRange(start: site.start, end: site.start)) } } == true
         })
+    }
+
+    @Test
+    func explicitSequenceReductionsUseDeclaredAccumulatorConstraints() throws {
+        let ctx = try semaContext(from: """
+        fun explicitReduce(explicitValues: Sequence<String>): Any =
+            explicitValues.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }
+        fun explicitReduceOrNull(explicitValues: Sequence<String>): Any? =
+            explicitValues.reduceOrNull<Any,String> { acc, item -> if (item == "") acc else 42 }
+        fun explicitReduceIndexed(explicitValues: Sequence<String>): Any =
+            explicitValues.reduceIndexed<Any,String> { i, acc, item -> if (item == "") acc else i }
+        fun explicitReduceIndexedOrNull(explicitValues: Sequence<String>): Any? =
+            explicitValues.reduceIndexedOrNull<Any,String> { i, acc, item -> if (item == "") acc else i }
+        fun safeExplicit(safeValues: Sequence<String>?): Any? =
+            safeValues?.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }
+        fun ownExplicit(localValues: Sequence<String>): String {
+            fun <S,T:S> Sequence<T>.reduce(operation: (S,T)->S): String = "local"
+            return localValues.reduce<Any,String> { acc, item -> if (item == "") acc else 42 }
+        }
+        fun badExplicitBound(badExplicitValues: Sequence<String>) =
+            badExplicitValues.reduce<Int,String> { acc, item -> acc + item.length }
+        fun badExplicitArity(badExplicitValues: Sequence<String>) =
+            badExplicitValues.reduceIndexed<Any> { index, acc, item -> index }
+        """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var explicitCalls = 0
+        var explicitLexicalCalls = 0
+        var invalidRanges: [SourceRange] = []
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let receiver: ExprID
+            let name: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(r, n, _, _, sr), let .safeMemberCall(r, n, _, _, sr):
+                (receiver, name, range) = (r, n, sr)
+            default:
+                continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            let member = ctx.interner.resolve(name)
+            guard ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"].contains(member)
+            else { continue }
+            let receiverText = ctx.interner.resolve(receiverName)
+            let diagnostics = ctx.errorDiagnostics.filter {
+                $0.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
+            }
+            if receiverText == "badExplicitValues" {
+                #expect(diagnostics.count == 1)
+                #expect(diagnostics.first?.code == (member == "reduce" ? "KSWIFTK-TYPE-0001" : "KSWIFTK-SEMA-0002"))
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                invalidRanges.append(range)
+                continue
+            }
+            #expect(diagnostics.isEmpty)
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(binding.substitutedTypeArguments == [sema.types.anyType, sema.types.stringType])
+            if receiverText == "localValues" {
+                #expect(symbol.flags.contains(.localFunction))
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                explicitLexicalCalls += 1
+                continue
+            }
+            #expect(receiverText == "explicitValues" || receiverText == "safeValues")
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", member])
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            let expected = member.hasSuffix("OrNull") || receiverText == "safeValues"
+                ? sema.types.nullableAnyType : sema.types.anyType
+            #expect(sema.bindings.exprType(for: id) == expected)
+            explicitCalls += 1
+        }
+        #expect(explicitCalls == 5)
+        #expect(explicitLexicalCalls == 1)
+        #expect(invalidRanges.count == 2)
+        #expect(ctx.errorDiagnostics.count == 2)
+        #expect(ctx.errorDiagnostics.allSatisfy { diagnostic in
+            diagnostic.primaryRange.map { site in invalidRanges.contains { $0.contains(SourceRange(start: site.start, end: site.start)) } } == true
+        })
+    }
+
+    @Test
+    func ordinaryContextualSequenceReductionRetainsSelectedAccumulator() throws {
+        let names = ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"]
+        let source = names.map { member in
+            let indexed = member.contains("Indexed")
+            let nullable = member.hasSuffix("OrNull") ? "?" : ""
+            let callback = indexed ? "i,a,b -> a+b+i" : "a,b -> a+b"
+            let annotated = indexed ? "i:Int,a:Int,b:Int -> a+b+i" : "a:Int,b:Int -> a+b"
+            let operation = indexed ? "(Int,S,T)->S" : "(S,T)->S"
+            let concreteOperation = indexed ? "(Int,Int,Int)->Int" : "(Int,Int)->Int"
+            return """
+            fun Sequence<Int>.\(member)(marker:Int):String = marker.toString()
+            fun contextual_\(member)(xs:Sequence<Int>):Int\(nullable) = xs.\(member) { \(callback) }
+            fun inferred_\(member)(inferred:Sequence<Int>) = inferred.\(member) { \(callback) }
+            fun explicit_\(member)(explicit:Sequence<Int>):Int\(nullable) = explicit.\(member)<Int,Int> { \(callback) }
+            fun annotated_\(member)(annotated:Sequence<Int>):Int\(nullable) = annotated.\(member) { \(annotated) }
+            fun scalar_\(member)(scalar:Sequence<Int>):String = scalar.\(member)(7)
+            fun safe_\(member)(safe:Sequence<Int>?):Int? = safe?.\(member) { \(callback) }
+            fun local_\(member)(local:Sequence<Int>):String {
+                fun <S,T:S> Sequence<T>.\(member)(operation:\(operation)):String = "local"
+                return local.\(member) { \(callback) }
+            }
+            fun callbackValue_\(member)(callbackValue:Sequence<Int>, operation:\(concreteOperation)):String {
+                fun Sequence<Int>.\(member)(callback:\(concreteOperation)):String = "local value"
+                return callbackValue.\(member)(operation)
+            }
+            """
+        }.joined(separator: "\n")
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var canonicalCalls = 0
+        var scalarCalls = 0
+        var localCalls = 0
+        var localValueCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let receiver: ExprID
+            let member: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(r, n, _, _, sr), let .safeMemberCall(r, n, _, _, sr):
+                (receiver, member, range) = (r, n, sr)
+            default: continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
+                  names.contains(ctx.interner.resolve(member)),
+                  case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+            else { continue }
+            let receiverText = ctx.interner.resolve(receiverName)
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let result = try #require(sema.bindings.exprType(for: id))
+            #expect(binding.parameterMapping == [0: 0])
+            if receiverText == "scalar" {
+                #expect(symbol.fqName.map(ctx.interner.resolve) == [ctx.interner.resolve(member)])
+                #expect(result == sema.types.stringType)
+                scalarCalls += 1
+            } else if receiverText == "local" {
+                #expect(symbol.flags.contains(.localFunction))
+                #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+                #expect(result == sema.types.stringType)
+                localCalls += 1
+            } else if receiverText == "callbackValue" {
+                #expect(symbol.flags.contains(.localFunction))
+                #expect(binding.substitutedTypeArguments.isEmpty)
+                #expect(result == sema.types.stringType)
+                localValueCalls += 1
+            } else {
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", ctx.interner.resolve(member)])
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+                #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+                let nullable = receiverText == "safe" || ctx.interner.resolve(member).hasSuffix("OrNull")
+                #expect(result == (nullable ? sema.types.makeNullable(sema.types.intType) : sema.types.intType))
+                canonicalCalls += 1
+            }
+        }
+        #expect(canonicalCalls == 20)
+        #expect(scalarCalls == 4)
+        #expect(localCalls == 4)
+        #expect(localValueCalls == 4)
     }
 
     @Test

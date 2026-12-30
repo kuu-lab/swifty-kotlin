@@ -684,6 +684,37 @@ final class LocalDeclTypeChecker {
             return driver.helpers.bindAndReturnErrorType(id, sema: ctx.sema)
         }
         if let propSymbol = writableCandidates.first(where: { $0.kind == .property }) {
+            // A uniquely selected ordinary extension property is an accessor
+            // call, not a global storage write. Keep the supplying tower entry
+            // and resolve only that property's setter, with ordinary RHS context.
+            if writableCandidates.count == 1,
+               ctx.sema.symbols.isSourceBackedSymbol(propSymbol.id),
+               !ctx.sema.symbols.isSyntheticStubSymbol(propSymbol.id),
+               ctx.sema.symbols.extensionPropertyGetterAccessor(for: propSymbol.id) != nil,
+               ctx.sema.symbols.extensionPropertySetterAccessor(for: propSymbol.id) != nil,
+               let declaredReceiver = ctx.sema.symbols.extensionPropertyReceiverType(for: propSymbol.id),
+               let entry = receiverEntries.first(where: { entry in
+                   driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                       callSiteReceiver: entry.type, declaredReceiver: declaredReceiver, sema: ctx.sema
+                   ) && driver.callChecker.implicitReceiverEntryNullabilityCompatible(
+                       callSiteReceiver: entry.type, declaredReceiver: declaredReceiver, sema: ctx.sema
+                   ) && driver.exprChecker.extensionPropertyReceiverTypeSubstitution(
+                       for: propSymbol.id, declaredReceiver: declaredReceiver,
+                       receiverType: entry.type, ctx: ctx, blameRange: range
+                   ) != nil
+               })
+            {
+                guard driver.callChecker.resolveExtensionPropertySetter(
+                    id: id, calleeName: name, range: range, receiverType: entry.type,
+                    value: value, locals: &locals, ctx: ctx, selectedProperty: propSymbol.id
+                ) != nil else { return driver.helpers.bindAndReturnErrorType(id, sema: ctx.sema) }
+                ctx.sema.bindings.markImplicitReceiverMember(id, name: name, receiverType: entry.type)
+                if let receiverSymbol = entry.symbol {
+                    ctx.sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: receiverSymbol)
+                }
+                ctx.sema.bindings.bindExprType(id, type: ctx.sema.types.unitType)
+                return ctx.sema.types.unitType
+            }
             let propType = ctx.sema.symbols.propertyType(for: propSymbol.id) ?? ctx.sema.types.anyType
             let assignmentEligible = driver.helpers.isAssignmentOverloadEligible(
                 targetType: propType, targetSymbol: propSymbol.id, sema: ctx.sema, interner: interner

@@ -28,8 +28,7 @@ extension BundledStdlibExecutionTests {
             18446744073709551615
 
             """,
-            moduleName: "KUU1937UIntArrayViewRendering",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1937UIntArrayViewRendering"
         )
     }
 }

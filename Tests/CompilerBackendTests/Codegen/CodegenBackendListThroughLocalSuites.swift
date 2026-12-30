@@ -53,8 +53,7 @@ struct CodegenBackendListViewConformanceTests {
         try assertKotlinOutput(
             source,
             moduleName: "ListViewConformanceFromSource",
-            expected: expected,
-            allowDefaultStdlibLibrary: false
+            expected: expected
         )
     }
 }

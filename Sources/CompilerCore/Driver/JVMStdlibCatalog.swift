@@ -27,14 +27,6 @@ package enum JVMStdlibCatalog {
             return facades
         }
     }
-    /// Explicit ABI/member registration still needed for authored legacy
-    /// declarations. File naming does not select these binding contracts.
-    enum LegacyTextLibraryBinding: String, Decodable, Sendable {
-        case nominalMembers
-        case collections
-        case regex
-    }
-
     enum ConsumerCapability: String, Decodable, Sendable {
         case kotlinPath
     }
@@ -49,7 +41,7 @@ package enum JVMStdlibCatalog {
         /// An exact source function's facade can differ from its declaration
         /// group's ordinary facade (e.g. Sequence.toMap).
         let legacyFunctionFacadeOverrides: [String: String]?
-        let legacyTextLibraryBinding: LegacyTextLibraryBinding?
+        let legacyTextLibraryBinding: JVMTextLibrarySourceBinding.LegacyMembers?
         let commonSource: Bool?
         let runtimeFacade: String?
         /// This declaration may use the legacy text operation table when no facade applies.
@@ -76,11 +68,20 @@ package enum JVMStdlibCatalog {
         /// Binary JDK owners whose declaration contract is authored in this
         /// catalog entry rather than generated from the platform classfile.
         let jdkNominalBindings: [String]?
+        /// Exact Kotlin nominal owners whose authored signatures are retained
+        /// when matching their existing JVM classfile methods.
+        let preserveAuthoredMemberSignaturesFor: Set<[String]>?
 
-        var needsTextLibraryBinding: Bool {
-            runtimeFacade != nil || legacyFunctionFacade != nil
-                || legacyTextLibraryBinding != nil
-                || (excludeFromStdlibBuild && legacyInlineBodyOnly == true)
+        var textLibraryBinding: JVMTextLibrarySourceBinding? {
+            let inlineBodyOnly = excludeFromStdlibBuild && legacyInlineBodyOnly == true
+            guard runtimeFacade != nil || legacyFunctionFacade != nil
+                || legacyTextLibraryBinding != nil || inlineBodyOnly else { return nil }
+            return JVMTextLibrarySourceBinding(
+                runtimeFacade: runtimeFacade, legacyFunctionFacade: legacyFunctionFacade,
+                legacyFunctionFacadeOverrides: legacyFunctionFacadeOverrides,
+                legacyTextLibraryBinding: legacyTextLibraryBinding, inlineBodyOnly: inlineBodyOnly,
+                publicInlineFacadeReferences: publicInlineFacadeReferences == true
+            )
         }
     }
     static func resourceRoot() throws -> URL {
@@ -222,13 +223,16 @@ package enum JVMStdlibCatalog {
                 ctx.jvmTextOperationFallbackFiles.insert(file)
             }
             ctx.jvmStdlibDeclarationFiles.insert(file)
+            if let owners = declaration.preserveAuthoredMemberSignaturesFor, !owners.isEmpty {
+                ctx.jvmCatalogAuthoredMemberSignatureOwners[file] = owners
+            }
             for owner in declaration.jdkNominalBindings ?? [] {
                 guard ctx.jvmCatalogJDKNominalFiles.updateValue(file, forKey: owner) == nil else {
                     throw JVMFrontendError(message: "Duplicate JVM catalog JDK nominal owner: " + owner)
                 }
             }
-            if declaration.needsTextLibraryBinding {
-                ctx.jvmTextLibraryBindings[file] = declaration
+            if let binding = declaration.textLibraryBinding {
+                ctx.jvmTextLibraryBindings[file] = binding
             }
             if declaration.runtimeFacade != nil {
                 ctx.externalJVMFacadeFiles.insert(file)
@@ -239,13 +243,13 @@ package enum JVMStdlibCatalog {
         }
     }
 
-    /// AbstractList is the authored Kotlin ABI surface, even when a matching
-    /// classfile member uses a platform signature. Require real catalog
-    /// ownership and the nominal identity rather than the virtual filename.
+    /// Only the actual catalog entry and its declared nominal owner may
+    /// retain authored Kotlin types when binding a classfile member.
     static func preservesAuthoredMemberSignature(file: FileID, ownerFQName: [InternedString],
                                                   in ctx: CompilationContext) -> Bool {
-        ctx.jvmStdlibDeclarationFiles.contains(file)
-            && ownerFQName == ["kotlin", "collections", "AbstractList"].map(ctx.interner.intern)
+        guard ctx.jvmStdlibDeclarationFiles.contains(file),
+              let owners = ctx.jvmCatalogAuthoredMemberSignatureOwners[file] else { return false }
+        return owners.contains(ownerFQName.map(ctx.interner.resolve))
     }
 
     private static func userSourcesUseKotlinPath(in ctx: CompilationContext) -> Bool {

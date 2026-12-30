@@ -2688,7 +2688,7 @@ extension DataFlowSemaPhase {
         allowSuspendMismatchForHiding: Bool = false,
         ctx: OpenFinalOverrideContext
     ) -> Bool {
-        overrideFunctionSignatureMatches(
+        Self.overrideFunctionSignatureMatches(
             childMember: childMember,
             parentMember: parentMember,
             childOwner: childOwner,
@@ -2698,7 +2698,7 @@ extension DataFlowSemaPhase {
         )
     }
 
-    func overrideFunctionSignatureMatches(
+    static func overrideFunctionSignatureMatches(
         childMember: SymbolID,
         parentMember: SymbolID,
         childOwner: SymbolID,
@@ -3174,7 +3174,7 @@ extension DataFlowSemaPhase {
            let types,
            symbols.functionSignature(for: childMember) != nil
         {
-            return overrideFunctionSignatureMatches(
+            return Self.overrideFunctionSignatureMatches(
                 childMember: childMember,
                 parentMember: parentMember,
                 childOwner: childOwner,

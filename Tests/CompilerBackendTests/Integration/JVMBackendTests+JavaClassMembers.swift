@@ -5,6 +5,86 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func wideJavaBeanSetterLookupKeepsOverloadsAndInterfaceAccessors() throws {
+        try withWorkspace { root in
+            let box = """
+            package dep;
+            public class WideBox<T> implements WideContract {
+                private T value;
+                private String text = "initial";
+                private int[] numbers = new int[0];
+                public T getValue() { return value; }
+                public void setValue(int decoy) { throw new AssertionError("wrong overload"); }
+                public void setValue(T value) { this.value = value; }
+                @Override public void setDisplay(String value) { text = value; }
+                public String getText() { return text; }
+                public void setText(int decoy) { throw new AssertionError("wrong overload"); }
+                public void setText(String value) { text = value; }
+                public int[] getNumbers() { return numbers; }
+                public void setNumbers(int... values) { numbers = values; }
+                public String getReadOnly() { return "read-only"; }
+                public static void setReadOnly(int decoy) {}
+            """ + (0..<24).map { """
+                public int getP\($0)() { return \($0); }
+                public void setP\($0)(int value) {}
+                """ }.joined(separator: "\n") + "}"
+            let contract = """
+            package dep;
+            public interface WideContract {
+                default String getDisplay() { return "interface"; }
+                void setDisplay(String value);
+                default int getAmount() { return 5; }
+                default void setAmount(int value) {}
+            """ + (0..<12).map { "default int helper\($0)() { return \($0); }" }.joined(separator: "\n") + "}"
+            try box.write(to: root.appendingPathComponent("WideBox.java"), atomically: true, encoding: .utf8)
+            try contract.write(to: root.appendingPathComponent("WideContract.java"), atomically: true, encoding: .utf8)
+            let dependencies = root.appendingPathComponent("deps")
+            let javac = try jvmTool("javac", ["--release", "8", "-d", dependencies.path, "WideBox.java", "WideContract.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let jar = root.appendingPathComponent("deps.jar")
+            let packed = try jvmTool("jar", ["cf", jar.path, "-C", dependencies.path, "."], root: root)
+            try #require(packed.exitCode == 0, "\(packed.stderr)")
+            let source = """
+            import dep.WideBox
+            import dep.WideContract
+            fun main() {
+                val box = WideBox<String>()
+                box.value = "generic"
+                box.text = "typed"
+                box.setNumbers(3, 4)
+                println(box.value)
+                println(box.text)
+                println(box.numbers[1])
+                println(box.readOnly)
+                println(box.p23)
+                val contract: WideContract = box
+                println(contract.display)
+                contract.display = "via-interface"
+                println(box.text)
+                println(contract.amount)
+            }
+            """
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                let artifact = mode == .jvmClass ? dependencies.path : jar.path
+                try assertJVMOutputInWorkspace(source, root: root,
+                    expected: "generic\ntyped\n4\nread-only\n23\ninterface\nvia-interface\n5\n",
+                    mode: mode, classpath: [artifact] + runtime, javaOptions: ["-Xverify:all"])
+            }
+            let negative = """
+            import dep.WideBox
+            fun bad(box: WideBox<String>) {
+                box.numbers = intArrayOf(1)
+                box.readOnly = "bad"
+            }
+            """
+            let rejected = try compile(negative, root: root, classpath: [jar.path] + runtime)
+            #expect(rejected.0 == 1)
+            #expect(rejected.1.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0014", "KSWIFTK-SEMA-0014"])
+        }
+    }
+
     private func javaMembersFixture(_ root: URL) throws -> URL {
         let sources: [String: String] = [
             "Constants": """
@@ -291,5 +371,54 @@ extension JVMBackendTests {
             #expect(errors.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
         }
     }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func reflectionFieldOperationsUseOrdinaryJDKDeclarations(mode: EmitMode) throws {
+        let source = """
+        class Data {
+            @JvmField var x: Int = 1
+            @JvmField var text: String? = "before"
+        }
+        class Container { class Nested }
+        fun main() {
+            val cls = Data::class.java
+            val data = Data()
+            val number = cls.getDeclaredField("x")
+            val text = cls.getDeclaredField("text")
+            println(number.getType().name)
+            println(text.getType().name)
+            number.set(data, 7)
+            text.set(data, null)
+            println(data.x)
+            println(data.text)
+            text.set(data, "after")
+            println(data.text)
+            println(cls.getDeclaringClass() == null)
+            println(Container.Nested::class.java.getDeclaringClass() == Container::class.java)
+        }
+        """
+        let runtime = try m11Runtime()
+        try withWorkspace { root in
+            let result = try compile(source, root: root, mode: mode, classpath: runtime.components(separatedBy: ":"))
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            let expected = "int\njava.lang.String\n7\nnull\nafter\ntrue\ntrue\n"
+            #expect(execution.exitCode == 0)
+            #expect(execution.stdout == expected)
+            #expect(execution.stderr.isEmpty)
+            _ = try jvmTool("kotlinc", ["-cp", runtime, "hello.kt", "-d", "reference.jar"], root: root)
+            let oracle = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
+            #expect(oracle.exitCode == 0)
+            #expect(oracle.stdout == expected)
+            #expect(oracle.stderr.isEmpty)
+            let methods = try javap(["-c", "-p", "-classpath", artifact, "HelloKt"])
+            try #require(methods.exitCode == 0)
+            #expect(methods.stdout.contains("java/lang/reflect/Field.getType:()Ljava/lang/Class;"))
+            #expect(methods.stdout.contains("java/lang/reflect/Field.set:(Ljava/lang/Object;Ljava/lang/Object;)V"))
+            #expect(methods.stdout.contains("java/lang/Class.getDeclaringClass:()Ljava/lang/Class;"))
+        }
+    }
+
 }
 #endif

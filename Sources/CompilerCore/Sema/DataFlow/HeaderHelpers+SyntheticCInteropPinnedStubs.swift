@@ -7,20 +7,9 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) {
         let pinnedFQName = cinteropPkg + [interner.intern("Pinned")]
-        let pinnedTypeParameterName = interner.intern("T")
-        let pinnedTypeParameterFQName = pinnedFQName + [pinnedTypeParameterName]
-        let pinnedTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: pinnedTypeParameterFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: pinnedTypeParameterName,
-                fqName: pinnedTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-        }
+        let pinnedTypeParameterSymbol = ensureSyntheticTypeParameterSymbol(
+            named: "T", in: pinnedFQName, symbols: symbols, interner: interner
+        )
         symbols.setTypeParameterUpperBounds([types.anyType], for: pinnedTypeParameterSymbol)
         let pinnedTypeParameterType = types.make(.typeParam(TypeParamType(
             symbol: pinnedTypeParameterSymbol,
@@ -48,19 +37,9 @@ extension DataFlowSemaPhase {
         )
         if !sourceOwnsPin, !artifactOwnsPin {
             let pinFQName = cinteropPkg + [pinName]
-            let pinTypeParameterFQName = pinFQName + [pinTypeParameterName]
-            let pinTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: pinTypeParameterFQName) {
-                existing
-            } else {
-                symbols.define(
-                    kind: .typeParameter,
-                    name: pinTypeParameterName,
-                    fqName: pinTypeParameterFQName,
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-            }
+            let pinTypeParameterSymbol = ensureSyntheticTypeParameterSymbol(
+                named: "T", in: pinFQName, flags: [.synthetic], symbols: symbols, interner: interner
+            )
             symbols.setTypeParameterUpperBounds([types.anyType], for: pinTypeParameterSymbol)
             let pinTypeParameterType = types.make(.typeParam(TypeParamType(
                 symbol: pinTypeParameterSymbol,
@@ -129,89 +108,19 @@ extension DataFlowSemaPhase {
     ) {
         // Special-cased as a scope function (like Closeable.use); inline-expanded
         // by CallLowerer, no runtime call for usePinned itself.
-        let usePinnedName = interner.intern("usePinned")
-        let usePinnedFQName = cinteropPkg + [usePinnedName]
-        if symbols.lookup(fqName: usePinnedFQName) == nil {
-            let usePinnedTypeParameterName = interner.intern("T")
-            let usePinnedReturnTypeParameterName = interner.intern("R")
-            let usePinnedTypeParameterSymbol = symbols.define(
-                kind: .typeParameter,
-                name: usePinnedTypeParameterName,
-                fqName: usePinnedFQName + [usePinnedTypeParameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-            let usePinnedReturnTypeParameterSymbol = symbols.define(
-                kind: .typeParameter,
-                name: usePinnedReturnTypeParameterName,
-                fqName: usePinnedFQName + [usePinnedReturnTypeParameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
-            symbols.setTypeParameterUpperBounds([types.anyType], for: usePinnedTypeParameterSymbol)
-
-            let usePinnedTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: usePinnedTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            let usePinnedReturnTypeParameterType = types.make(.typeParam(TypeParamType(
-                symbol: usePinnedReturnTypeParameterSymbol,
-                nullability: .nonNull
-            )))
-            let usePinnedBlockParameterType = types.make(.classType(ClassType(
-                classSymbol: pinnedSymbol,
-                args: [.invariant(usePinnedTypeParameterType)],
-                nullability: .nonNull
-            )))
-            let usePinnedBlockType = types.make(.functionType(FunctionType(
-                params: [usePinnedBlockParameterType],
-                returnType: usePinnedReturnTypeParameterType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-
-            let usePinnedBlockParamName = interner.intern("block")
-            let usePinnedBlockParamSymbol = symbols.define(
-                kind: .valueParameter,
-                name: usePinnedBlockParamName,
-                fqName: usePinnedFQName + [usePinnedBlockParamName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-
-            let usePinnedSymbol = symbols.define(
-                kind: .function,
-                name: usePinnedName,
-                fqName: usePinnedFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .inlineFunction, .requiresLexicalExtensionScope]
-            )
-            if let cinteropPkgSymbol {
-                symbols.setParentSymbol(cinteropPkgSymbol, for: usePinnedSymbol)
-            }
-            symbols.setParentSymbol(usePinnedSymbol, for: usePinnedTypeParameterSymbol)
-            symbols.setParentSymbol(usePinnedSymbol, for: usePinnedReturnTypeParameterSymbol)
-            symbols.setParentSymbol(usePinnedSymbol, for: usePinnedBlockParamSymbol)
-
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: usePinnedTypeParameterType,
-                    parameterTypes: [usePinnedBlockType],
-                    returnType: usePinnedReturnTypeParameterType,
-                    isSuspend: false,
-                    valueParameterSymbols: [usePinnedBlockParamSymbol],
-                    valueParameterHasDefaultValues: [false],
-                    valueParameterIsVararg: [false],
-                    typeParameterSymbols: [usePinnedTypeParameterSymbol, usePinnedReturnTypeParameterSymbol],
-                    typeParameterUpperBoundsList: [[types.anyType], []],
-                    classTypeParameterCount: 0
-                ),
-                for: usePinnedSymbol
-            )
-        }
+        registerCInteropBlockExtension(
+            named: "usePinned", cinteropPkg: cinteropPkg, cinteropPkgSymbol: cinteropPkgSymbol,
+            bound: { types.anyType },
+            signatureTypes: { t, r in
+                let pinned = types.make(.classType(ClassType(
+                    classSymbol: pinnedSymbol, args: [.invariant(t)], nullability: .nonNull
+                )))
+                let block = types.make(.functionType(FunctionType(
+                    params: [pinned], returnType: r, isSuspend: false, nullability: .nonNull
+                )))
+                return (t, block)
+            },
+            symbols: symbols, types: types, interner: interner
+        )
     }
 }

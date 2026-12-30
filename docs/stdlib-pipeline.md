@@ -249,7 +249,7 @@ scope を `all` として生成するため、consumer は同じ records を再�
   （除外すると `--stdlib-only --profile minimal` のビルドが unresolved reference で失敗する。
   除外を増やすときはこのビルドが通ることが条件）。
 - artifact: manifest に `stdlibProfile: "minimal"` を書き（`full` は従来どおり省略）、`stdlibManifestHash` は
-  プロファイルごとに別の値になる。既定解決の artifact 名は `KSwiftKStdlibMinimal.kklib`、cache directory も
+  プロファイルおよび Native/Wasm ソース集合ごとに別の値になる。Wasm は `Stdlib/wasm/` を含み、`Stdlib/native/` を除く。既存の Native hash は変えず、旧 Native hash を格納した Wasm artifact は再ビルドする。既定解決の artifact 名は `KSwiftKStdlibMinimal.kklib`、cache directory も
   hash で別になる。`--stdlib-library` で渡す artifact は `--profile` と一致している必要があり、
   不一致は `KSWIFTK-LIB-0035`。incremental cache の設定ハッシュにもプロファイルが入る。
 - 不足シンボルの方針: **暗黙に full へフォールバックしない**（§7 の方針と同じ）。minimal で除外パッケージを
@@ -1266,11 +1266,11 @@ are compiler-emitted language/metadata operations. RuntimeABISpec registers all
 four signatures; its derived specVersion changes. `__kk_*` count increases by
 four, with no public Kotlin declaration or alternate API owner added.
 
-A `sourceVarargStorageABI: "array-v1"` manifest field identifies newly produced
-storage/component ABI. Import rejects only old source-backed reference-vararg
-functions/constructors, with KSWIFTK-LIB-0034. Old primitive-only varargs, runtime
-List bridges and non-vararg artifacts remain importable. Old non-vararg reified
-artifacts retain one class-token slot per reified parameter. New source-backed
+A `sourceVarargStorageABI: "array-v1"` manifest field is required for project
+`.kklib` artifacts, including cached and packaged stdlib artifacts. Missing or
+unsupported markers are rejected at import with KSWIFTK-LIB-0034; rebuild from
+source with a compatible compiler. Official Kotlin/Native `.klib` readers are
+unchanged. Current source-backed
 reified producers append class-token then component-descriptor slots, in declared
 reified-index order; the default mask follows both. Class-token encodings and
 runtime-bridge reified arities retain their prior meaning. A lambda captures the

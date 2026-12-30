@@ -76,14 +76,6 @@ extension JVMFunctionBuilder {
             guard let name = program.sema.symbols.symbol(symbol).map({ context.interner.resolve($0.name) }) else { continue }
             resolved[name] = actual
         }
-        let analysis: JVMReifiedBody.Analysis
-        do { analysis = try body.analyze() } catch {
-            throw ReifiedUnsupported(message: "Cannot read the classpath body of \(method.owner).\(method.name).")
-        }
-        let display = method.owner.replacingOccurrences(of: "/", with: ".") + "." + method.name
-        if let reason = analysis.unsupported {
-            throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): its body uses \(reason).")
-        }
         let key = ([method.owner, method.name, method.descriptor] + resolved.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.rawValue)" }).joined(separator: "|")
         let descriptor = method.isStatic ? method.descriptor : "(L" + method.owner + ";" + method.descriptor.dropFirst()
         let receiver: [JVMValueType] = method.isStatic ? [] : [.reference(method.owner, nullable: false)]
@@ -93,7 +85,25 @@ extension JVMFunctionBuilder {
                 result: method.result, isStatic: true, isInterface: false, isAbstract: false
             )
         }
-        if let existing = program.reifiedHosts[key], let clone = existing.clone { return target(existing.name, clone.name) }
+        // A successfully constructed clone already validated this exact
+        // classfile and Code attribute. Keep the original analysis (and its
+        // warning behavior) for a different body even if its lookup key hits.
+        let existing = program.reifiedHosts[key]
+        if let existing, let clone = existing.clone,
+           clone.body.codeOffset == body.codeOffset, clone.body.codeSize == body.codeSize,
+           clone.body.classBytes == body.classBytes {
+            return target(existing.name, clone.name)
+        }
+
+        let analysis: JVMReifiedBody.Analysis
+        do { analysis = try body.analyze() } catch {
+            throw ReifiedUnsupported(message: "Cannot read the classpath body of \(method.owner).\(method.name).")
+        }
+        let display = method.owner.replacingOccurrences(of: "/", with: ".") + "." + method.name
+        if let reason = analysis.unsupported {
+            throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): its body uses \(reason).")
+        }
+        if let existing, let clone = existing.clone { return target(existing.name, clone.name) }
 
         var host = JVMReifiedHost()
         var patches: [JVMReifiedClone.Patch] = []
@@ -143,19 +153,8 @@ extension JVMFunctionBuilder {
         }
     }
 
-    /// Non-throwing form of the class-check support test in
-    /// `reifiedClassName`; the throwing function remains the source of the
-    /// detailed diagnostic after Lean rejects the type shape.
     private func supportsReifiedClassCheck(_ type: TypeID) -> Bool {
-        if mutableCollectionKind(type) != nil { return false }
-        switch program.sema.types.kind(of: type) {
-        case .classType, .stringStruct, .primitive, .any, .unit, .nullableUnit, .platformUnit, .kClassType: break
-        default: return false
-        }
-        guard let token = try? program.classTokenType(type) else { return false }
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
-        guard let name = boxed.referenceName else { return false }
-        return name != "kotlin/jvm/functions/FunctionN" && !name.hasPrefix("kotlin/jvm/functions/Function")
+        (try? reifiedClassTokenName(type, display: "")) != nil
     }
 
     private func reifiedPatch(
@@ -246,6 +245,10 @@ extension JVMFunctionBuilder {
     /// spelling for failure messages. Types whose runtime checks are not a
     /// plain class test (mutable collections, function types) are rejected.
     private func reifiedClassName(_ type: TypeID, display: String) throws -> (String, String) {
+        (try reifiedClassTokenName(type, display: display), castTargetKotlinName(type))
+    }
+
+    private func reifiedClassTokenName(_ type: TypeID, display: String) throws -> String {
         func unsupported(_ detail: String) -> ReifiedUnsupported {
             ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): \(detail).")
         }
@@ -255,12 +258,11 @@ extension JVMFunctionBuilder {
         default: throw unsupported("the type argument is not a class type")
         }
         let token = try program.classTokenType(type)
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
-        guard let name = boxed.referenceName, name != "kotlin/jvm/functions/FunctionN",
-              !name.hasPrefix("kotlin/jvm/functions/Function") else {
+        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
+        guard let name = boxed.referenceName, !name.hasPrefix("kotlin/jvm/functions/Function") else {
             throw unsupported("a function type argument needs Kotlin's arity checks")
         }
-        return (name, castTargetKotlinName(type))
+        return name
     }
 
     private func reifiedHelper(
@@ -363,7 +365,7 @@ extension JVMFunctionBuilder {
             if !isNullable, let wrapper = primitives[token] {
                 instructions.append(.getStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: classValue.type, access: 0x19), classValue))
             } else {
-                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
                 guard let name = boxed.referenceName else {
                     throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
                 }

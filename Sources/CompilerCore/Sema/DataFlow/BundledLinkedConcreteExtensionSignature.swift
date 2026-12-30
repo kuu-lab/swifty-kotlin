@@ -4,31 +4,48 @@
 // projections, aliases expressed with different spelling, and other type
 // forms are intentionally not guessed at in this early source index.
 struct BundledLinkedNominalType: Hashable, Sendable {
+    enum Projection: Hashable, Sendable {
+        case invariant, out, `in`
+    }
+
     let fqName: [InternedString]
     let arguments: [BundledLinkedNominalType]
+    let argumentProjections: [Projection]
     let nullable: Bool
 
-    init(_ fqName: [InternedString], arguments: [BundledLinkedNominalType] = [], nullable: Bool = false) {
+    init(_ fqName: [InternedString], arguments: [BundledLinkedNominalType] = [],
+         argumentProjections: [Projection]? = nil, nullable: Bool = false) {
         self.fqName = fqName
         self.arguments = arguments
+        self.argumentProjections = argumentProjections ?? Array(repeating: .invariant, count: arguments.count)
+        precondition(self.argumentProjections.count == arguments.count)
         self.nullable = nullable
     }
 
-    init?(fullyQualified ref: TypeRefID, ast: ASTModule) {
+    init?(fullyQualified ref: TypeRefID, ast: ASTModule, allowProjections: Bool = false) {
         guard let named = ast.arena.typeRef(ref)?.namedType,
               named.path.count >= 2,
               named.segments.dropLast().allSatisfy({ $0.args.isEmpty }) else {
             return nil
         }
         var arguments: [BundledLinkedNominalType] = []
+        var projections: [Projection] = []
         for argument in named.args {
-            guard case let .invariant(argumentRef) = argument,
-                  let type = BundledLinkedNominalType(fullyQualified: argumentRef, ast: ast) else {
+            let argumentRef: TypeRefID
+            let projection: Projection
+            switch argument {
+            case let .invariant(ref): (argumentRef, projection) = (ref, .invariant)
+            case let .out(ref) where allowProjections: (argumentRef, projection) = (ref, .out)
+            case let .in(ref) where allowProjections: (argumentRef, projection) = (ref, .in)
+            default: return nil
+            }
+            guard let type = BundledLinkedNominalType(fullyQualified: argumentRef, ast: ast, allowProjections: allowProjections) else {
                 return nil
             }
             arguments.append(type)
+            projections.append(projection)
         }
-        self.init(named.path, arguments: arguments, nullable: named.nullable)
+        self.init(named.path, arguments: arguments, argumentProjections: projections, nullable: named.nullable)
     }
 }
 
@@ -66,16 +83,32 @@ struct BundledLinkedConcreteExtensionSignature: Hashable, Sendable {
 
     init?(declaration: DeclID, packageFQName: [InternedString], ast: ASTModule) {
         guard case let .funDecl(function)? = ast.arena.decl(declaration),
-              function.modifiers.contains(.external),
+              function.modifiers.contains(.external), function.modifiers.contains(.public),
+              let receiverRef = function.receiverType,
+              let receiver = BundledLinkedNominalType(fullyQualified: receiverRef, ast: ast),
+              let shape = BundledLinkedConcreteFunctionShape(function: function, ast: ast) else {
+            return nil
+        }
+        self.init(packageFQName: packageFQName, name: function.name,
+                  receiver: receiver, parameters: shape.parameters,
+                  isOperator: function.modifiers.contains(.operator), result: shape.result, link: shape.link)
+    }
+}
+
+private struct BundledLinkedConcreteFunctionShape {
+    let parameters: [BundledLinkedExtensionParameter]
+    let result: BundledLinkedNominalType
+    let link: String
+
+    init?(function: FunDecl, ast: ASTModule, allowProjections: Bool = false) {
+        guard function.modifiers.contains(.external),
               function.modifiers.contains(.public),
               function.body == .unit,
               function.typeParams.isEmpty,
               function.contextReceivers.isEmpty,
               !function.isSuspend, !function.isInline,
-              let receiverRef = function.receiverType,
               let resultRef = function.returnType,
-              let receiver = BundledLinkedNominalType(fullyQualified: receiverRef, ast: ast),
-              let result = BundledLinkedNominalType(fullyQualified: resultRef, ast: ast),
+              let result = BundledLinkedNominalType(fullyQualified: resultRef, ast: ast, allowProjections: allowProjections),
               function.annotations.count == 1,
               let annotation = function.annotations.first(where: {
                   $0.name == "kotlin.internal.KsSymbolName"
@@ -92,14 +125,62 @@ struct BundledLinkedConcreteExtensionSignature: Hashable, Sendable {
                   !parameter.isCrossinline, !parameter.isNoinline,
                   parameter.annotations.isEmpty,
                   let typeRef = parameter.type,
-                  let type = BundledLinkedNominalType(fullyQualified: typeRef, ast: ast) else {
+                  let type = BundledLinkedNominalType(fullyQualified: typeRef, ast: ast, allowProjections: allowProjections) else {
                 return nil
             }
             parameters.append(BundledLinkedExtensionParameter(name: parameter.name, type: type))
         }
-        self.init(packageFQName: packageFQName, name: function.name,
-                  receiver: receiver, parameters: parameters,
-                  isOperator: function.modifiers.contains(.operator), result: result, link: link)
+        self.parameters = parameters
+        self.result = result
+        self.link = link
+    }
+}
+
+// Unlike owner/name/arity, this key distinguishes same-arity overloads even
+// when both link to the same runtime bridge. Preserve written virtual modifiers
+// and use-site projections; do not infer aliases, implicit imports, or slots.
+struct BundledLinkedConcreteMemberSignature: Hashable, Sendable {
+    let ownerFQName: [InternedString]
+    let name: InternedString
+    let parameters: [BundledLinkedExtensionParameter]
+    let isOpen: Bool
+    let isOverride: Bool
+    let isFinal: Bool
+    let isOperator: Bool
+    let isInfix: Bool
+    let result: BundledLinkedNominalType
+    let link: String
+
+    init(ownerFQName: [InternedString], name: InternedString,
+         parameters: [BundledLinkedExtensionParameter] = [], isOpen: Bool = false,
+         isOverride: Bool = false, isFinal: Bool = false, isOperator: Bool = false,
+         isInfix: Bool = false, result: BundledLinkedNominalType, link: String) {
+        self.ownerFQName = ownerFQName
+        self.name = name
+        self.parameters = parameters
+        self.isOpen = isOpen
+        self.isOverride = isOverride
+        self.isFinal = isFinal
+        self.isOperator = isOperator
+        self.isInfix = isInfix
+        self.result = result
+        self.link = link
+    }
+
+    init?(declaration: DeclID, ownerFQName: [InternedString], ast: ASTModule) {
+        guard case let .funDecl(function)? = ast.arena.decl(declaration),
+              function.receiverType == nil, !function.isTailrec,
+              function.whereClauseRange == nil,
+              function.modifiers.intersection([.private, .protected, .internal, .abstract, .expect, .actual, .tailrec]).isEmpty,
+              let shape = BundledLinkedConcreteFunctionShape(function: function, ast: ast, allowProjections: true) else {
+            return nil
+        }
+        self.init(ownerFQName: ownerFQName, name: function.name, parameters: shape.parameters,
+                  isOpen: function.modifiers.contains(.open),
+                  isOverride: function.modifiers.contains(.override),
+                  isFinal: function.modifiers.contains(.final),
+                  isOperator: function.modifiers.contains(.operator),
+                  isInfix: function.modifiers.contains(.infix), result: shape.result, link: shape.link)
     }
 }
 

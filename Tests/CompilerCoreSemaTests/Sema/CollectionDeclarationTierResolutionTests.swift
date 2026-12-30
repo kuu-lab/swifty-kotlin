@@ -100,22 +100,22 @@ struct CollectionLexicalZeroParameterTests {
 @Suite
 struct CollectionDeclarationPrecedenceTests {
     enum Scenario: CaseIterable {
-        case visibleDeclaration, emptyTier, bootstrapStub, importedCallable, trailingTransform, unlistedName, nominalListOnly
+        case visibleDeclaration, emptyTier, bootstrapStub, importedCallable, trailingTransform, unlistedName, retiredNominalListMember
 
         var callName: String {
             switch self {
             case .visibleDeclaration, .emptyTier, .bootstrapStub, .importedCallable: "take"
             case .trailingTransform: "chunked"
             case .unlistedName: "custom"
-            case .nominalListOnly: "subList"
+            case .retiredNominalListMember: "subList"
             }
         }
 
         var fixture: String {
-            if self == .nominalListOnly {
+            if self == .retiredNominalListMember {
                 return """
                 fun List<Int>.subList(fromIndex: Int, toIndex: Int): Int = fromIndex
-                fun read(xs: List<Int>) { xs.subList(0, 1) }
+                fun read(xs: List<Int>): Int = xs.subList(0, 1)
                 """
             }
             let declaration = self == .trailingTransform
@@ -193,7 +193,24 @@ struct CollectionDeclarationPrecedenceTests {
         #expect(driver.callChecker.collectionDeclarationPrecedesFallback(
             candidates: candidates, request: request, lookupReceiverType: type, memberLookupType: type,
             includesNominalListMembers: true
-        ) == (ordinaryPrecedence || scenario == .nominalListOnly))
+        ) == ordinaryPrecedence)
+        if scenario == .retiredNominalListMember {
+            // subList is no longer admitted by the compatibility predicate.
+            // The visible lexical declaration must still own the ordinary call.
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(binding.chosenCallee == declaration)
+            #expect(binding.parameterMapping == [0: 0, 1: 1])
+            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        }
+    }
+
+    @Test
+    func retiredSubListCompatibilityRequiresAnActualDeclaration() throws {
+        _ = try semaContext(from: """
+        fun direct(xs: List<Int>) = xs.subList(0, 1)
+        fun safe(xs: List<Int>?) = xs?.subList(0, 1)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "subList", count: 2)],
+            includeStdlib: false)
     }
 
     @Test(arguments: [
@@ -251,9 +268,12 @@ struct CollectionDeclarationPrecedenceTests {
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ctx.interner.resolve(receiverName) == "badValues" {
                 invalidRanges.append(range)
+                #expect(sema.bindings.callBinding(for: id) == nil)
+                let expectedCode = ctx.interner.resolve(name) != "sumOf" || arguments.count == 2
+                    ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0480"
                 #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480"].contains(error.code)
-                        && error.primaryRange.map { range.contains($0.start.offset) } == true
+                    error.code == expectedCode
+                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
                 })
                 continue
             }
@@ -293,7 +313,7 @@ struct CollectionDeclarationPrecedenceTests {
         #expect(invalidRanges.count == 6)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
-            return invalidRanges.contains { $0.contains(range.start.offset) }
+            return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }
         })
         #expect(targets.sorted() == [
             "kotlin.collections.average", "kotlin.collections.sum",

@@ -3,6 +3,18 @@ import Foundation
 @testable import Runtime
 import Testing
 
+/// Fixture replacement for the removed `kk_path_outputStream` (CLEANUP-STUB-115).
+private func openOutputStream(_ path: String) -> Int {
+    if !FileManager.default.fileExists(atPath: path) {
+        _ = FileManager.default.createFile(atPath: path, contents: Data())
+    }
+    guard let fileHandle = try? FileHandle(forWritingTo: URL(fileURLWithPath: path)) else {
+        return 0
+    }
+    fileHandle.truncateFile(atOffset: 0)
+    return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
+}
+
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeStreamTests {
     // NOTE (CLEANUP-STUB-107): This suite used to also cover
@@ -83,17 +95,6 @@ struct RuntimeStreamTests {
 
         #expect(try Data(contentsOf: fileURL) == Data([104, 105, 106, 128, 255]))
     }
-
-    private func openOutputStream(_ path: String) -> Int {
-        if !FileManager.default.fileExists(atPath: path) {
-            _ = FileManager.default.createFile(atPath: path, contents: Data())
-        }
-        guard let fileHandle = try? FileHandle(forWritingTo: URL(fileURLWithPath: path)) else {
-            return 0
-        }
-        fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
-    }
 }
 private let readerRefillProbe: @convention(c) (
     Int, Int, Int, Int, UnsafeMutablePointer<Int>?
@@ -153,6 +154,17 @@ struct RuntimeKotlinReaderRefillTests {
         #expect(reader.read() == -1)
         #expect(reader.thrown == 0)
         #expect(state[0] == 4)
+    }
+
+    @Test func readTextDrainsExistingStagingBeforeRequestingKotlinBufferLength() throws {
+        let (reader, state) = source()
+        #expect(reader.ready())
+        #expect(state[0] == 1 && state[4] == 4096)
+        #expect(reader.read() == 0x41)
+        let remaining = try reader.readText()
+        #expect(remaining == runtimeKotlinStringFromUTF16CodeUnits([0xD83D, 0xDE00, 0x0D, 0x0A, 0x42]))
+        #expect(state[0] == 4 && state[4] == 8192)
+        #expect(reader.thrown == 0)
     }
 
     @Test func refillFailurePreservesOriginalThrowableAndDoesNotRetry() throws {
@@ -393,6 +405,31 @@ struct RuntimeBufferedWriterTests {
         #expect(thrown == 0)
     }
 
+    @Test func bufferedWriterFactoryReturnsExistingWrapperBeforeValidatingUnusedSize() throws {
+        let source = __kk_string_writer_new_default()
+        var thrown = 0
+        let buffered = __kk_writer_buffered(source, 2, &thrown)
+        try #require(buffered != 0 && buffered != source && thrown == 0)
+        for size in [0, -1, Int.min, 4] {
+            thrown = runtimeAllocateIOException(message: "previous failure")
+            let result = __kk_writer_buffered(buffered, size, &thrown)
+            #expect(result == buffered)
+            #expect(thrown == 0)
+        }
+        #expect(__kk_writer_buffered_default(buffered, &thrown) == buffered)
+        #expect(thrown == 0)
+        for invalid in [0, -1, Int.min] {
+            #expect(__kk_writer_buffered(source, invalid, &thrown) == 0)
+            let pointer = try #require(UnsafeMutableRawPointer(bitPattern: thrown))
+            #expect(tryCast(pointer, to: RuntimeIllegalArgumentExceptionBox.self) != nil)
+        }
+        _ = __kk_buffered_writer_write(buffered, makeStringRaw("abc"), &thrown)
+        #expect(thrown == 0)
+        _ = __kk_buffered_writer_flush(buffered, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeTestStringValue(__kk_string_writer_to_string(source)) == "abc")
+    }
+
     @Test func stringWriterRejectsNegativeCapacityWithJDKMessage() throws {
         for capacity in [-1, Int(Int32.min)] {
             var thrown = 0
@@ -444,17 +481,5 @@ struct RuntimeBufferedWriterTests {
         fileHandle.truncateFile(atOffset: 0)
         let stream = RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle))
         return registerRuntimeObject(RuntimeBufferedWriterBox(stream: stream, charsetTag: .utf8, bufferSize: bufferSize))
-    }
-
-    /// Fixture replacement for the removed `kk_path_outputStream` (CLEANUP-STUB-115).
-    private func openOutputStream(_ path: String) -> Int {
-        if !FileManager.default.fileExists(atPath: path) {
-            _ = FileManager.default.createFile(atPath: path, contents: Data())
-        }
-        guard let fileHandle = try? FileHandle(forWritingTo: URL(fileURLWithPath: path)) else {
-            return 0
-        }
-        fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
     }
 }

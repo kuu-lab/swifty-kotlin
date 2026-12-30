@@ -461,7 +461,7 @@ final class ControlFlowTypeChecker {
             interner.intern("collections"),
             interner.intern("Iterator")
         ]
-        guard let iteratorSymbol = sema.symbols.lookup(fqName: iteratorFQName) else {
+        guard let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: sema.symbols) else {
             return false
         }
         let iteratorType = sema.types.make(.classType(ClassType(
@@ -489,7 +489,7 @@ final class ControlFlowTypeChecker {
         let iteratorFQName = ["kotlin", "collections", "Iterator"].map(interner.intern)
         guard sema.symbols.symbol(candidate)?.fqName == expectedFQName,
               sema.symbols.symbol(candidate)?.flags.contains(.inlineFunction) == true,
-              let iteratorSymbol = sema.symbols.lookup(fqName: iteratorFQName),
+              let iteratorSymbol = lookupCollectionIteratorInterface(fqName: iteratorFQName, symbols: sema.symbols),
               let signature = sema.symbols.functionSignature(for: candidate),
               let receiverType = signature.receiverType,
               resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.id == iteratorSymbol
