@@ -205,24 +205,26 @@ private func runtimeJavaPublicMethods(typeToken: Int) -> [RuntimeJavaMethodMetad
     return methods
 }
 
-private func runtimeJavaMethodArray(_ methods: [RuntimeJavaMethodMetadata]) -> Int {
-    let array = RuntimeArrayBox(length: methods.count)
+private func runtimeJavaTypedArray(elementTypeID: Int64, count: Int, element: (Int) -> Int) -> Int {
+    let array = RuntimeArrayBox(length: count)
     let arrayRaw = registerRuntimeObject(array)
-    let methodTypeID = runtimeStableNominalTypeID(fqName: "java.lang.reflect.Method")
-    let methodTypeToken = Int(
-        ((methodTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
+    let elementTypeToken = Int(
+        ((elementTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
             | RuntimeTypeTokenEncoding.nominalBase
     )
-    array.installComponentTypeIfAbsent(__kk_array_component_type(methodTypeToken, 0))
+    array.installComponentTypeIfAbsent(__kk_array_component_type(elementTypeToken, 0))
     runtimeRegisterArrayType(rawValue: arrayRaw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
-
-    for (index, metadata) in methods.enumerated() {
-        array[index] = registerRuntimeObject(
-            RuntimeJavaMethodBox(metadata: metadata),
-            typeID: methodTypeID
-        )
+    for index in 0..<count {
+        array[index] = element(index)
     }
     return arrayRaw
+}
+
+private func runtimeJavaMethodArray(_ methods: [RuntimeJavaMethodMetadata]) -> Int {
+    let methodTypeID = runtimeStableNominalTypeID(fqName: "java.lang.reflect.Method")
+    return runtimeJavaTypedArray(elementTypeID: methodTypeID, count: methods.count) { index in
+        registerRuntimeObject(RuntimeJavaMethodBox(metadata: methods[index]), typeID: methodTypeID)
+    }
 }
 
 @_cdecl("__kk_java_class_get_declared_method")
@@ -361,18 +363,9 @@ public func __kk_java_method_get_parameter_types(_ methodRaw: Int) -> Int {
         runtimeStructuredPanic("invalid Java Method handle")
     }
     let classTypeID = runtimeStableNominalTypeID(fqName: "java.lang.Class")
-    let classTypeToken = Int(
-        ((classTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
-            | RuntimeTypeTokenEncoding.nominalBase
-    )
-    let array = RuntimeArrayBox(length: box.metadata.parameterTypeTokens.count)
-    let arrayRaw = registerRuntimeObject(array)
-    array.installComponentTypeIfAbsent(__kk_array_component_type(classTypeToken, 0))
-    runtimeRegisterArrayType(rawValue: arrayRaw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
-    for (index, token) in box.metadata.parameterTypeTokens.enumerated() {
-        array[index] = runtimeJavaClassHandle(typeToken: token, nameHint: 0)
+    return runtimeJavaTypedArray(elementTypeID: classTypeID, count: box.metadata.parameterTypeTokens.count) { index in
+        runtimeJavaClassHandle(typeToken: box.metadata.parameterTypeTokens[index], nameHint: 0)
     }
-    return arrayRaw
 }
 
 @_cdecl("__kk_java_class_identity_token")
@@ -808,19 +801,10 @@ public func __kk_class_interfaces(_ classRaw: Int) -> Int {
             interfaceNames.append(baseName)
         }
     }
-    let array = RuntimeArrayBox(length: interfaceNames.count)
-    let arrayRaw = registerRuntimeObject(array)
     let classTypeID = runtimeStableNominalTypeID(fqName: "java.lang.Class")
-    let classTypeToken = Int(
-        ((classTypeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift)
-            | RuntimeTypeTokenEncoding.nominalBase
-    )
-    array.installComponentTypeIfAbsent(__kk_array_component_type(classTypeToken, 0))
-    runtimeRegisterArrayType(rawValue: arrayRaw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
-    for (index, name) in interfaceNames.enumerated() {
-        array[index] = runtimeJavaClassHandle(forSupertypeName: name)
+    return runtimeJavaTypedArray(elementTypeID: classTypeID, count: interfaceNames.count) { index in
+        runtimeJavaClassHandle(forSupertypeName: interfaceNames[index])
     }
-    return arrayRaw
 }
 
 @_cdecl("__kk_class_is_array")
