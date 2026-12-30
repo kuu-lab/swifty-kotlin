@@ -1144,7 +1144,7 @@ extension KIRLoweringDriver {
             return imported
         }
 
-        for owner in sema.symbols.allSymbols() where owner.kind == .enumClass {
+        for owner in sema.symbols.symbolRecords(ofKind: .enumClass) {
             let companion = companionInitializer(
                 for: sema.symbols.companionObjectSymbolIfKnown(for: owner.id)
             )

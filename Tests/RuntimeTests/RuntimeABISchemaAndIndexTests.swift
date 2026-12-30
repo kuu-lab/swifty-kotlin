@@ -177,4 +177,25 @@ struct RuntimeABICanonicalIndexTests {
         }
     }
 }
+@Suite
+struct RuntimeFlowTagABITests {
+    @Test
+    func keepsExistingWireTagsAndRetiredValues() {
+        let tags: [(Int64, RuntimeFlowTag)] = [
+            (0, .emit), (1, .map), (2, .filter), (3, .take),
+            (4, .onEach), (5, .distinctUntilChanged), (6, .catchHandler),
+            (7, .retry), (8, .retryWhen), (11, .transform), (12, .takeWhile),
+            (13, .dropWhile), (14, .buffer), (15, .conflate), (16, .flowOn),
+            (17, .debounce), (18, .sample), (20, .onCompletion),
+        ]
+        for (raw, tag) in tags {
+            #expect(RuntimeFlowTag(rawValue: raw) == tag)
+            #expect(tag.rawValue == raw)
+        }
+        let unassigned: [Int64] = [-1, 9, 10, 19, 21]
+        for raw in unassigned {
+            #expect(RuntimeFlowTag(rawValue: raw) == nil)
+        }
+    }
+}
 #endif

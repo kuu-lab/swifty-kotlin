@@ -101,6 +101,88 @@ struct ContinuationFactorySourceTests {
 }
 
 @Suite
+struct CoroutineSuspendedBootstrapOwnershipTests {
+    @Test(arguments: [false, true])
+    func suspendedMarkerHasSingleBootstrapOnlyWithoutDeclaration(hasDeclaration: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let fqName = ["kotlin", "coroutines", "intrinsics", "COROUTINE_SUSPENDED"].map(interner.intern)
+        let owner = Array(fqName.dropLast())
+        let bundledIndex = hasDeclaration
+            ? BundledDeclarationIndex(keys: [BundledMemberKey(ownerFQName: owner, name: fqName[3], arity: 0)])
+            : .empty
+
+        phase.registerSyntheticDelegateStubs(
+            symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
+        )
+        let first = symbols.lookupAll(fqName: fqName)
+        if hasDeclaration {
+            #expect(first.isEmpty)
+        } else {
+            try #require(first.count == 1)
+            let marker = first[0]
+            #expect(symbols.symbol(marker)?.kind == .property)
+            #expect(symbols.symbol(marker)?.flags.contains(.synthetic) == true)
+            #expect(symbols.parentSymbol(for: marker) == symbols.lookup(fqName: owner))
+            #expect(symbols.propertyType(for: marker) == types.anyType)
+            #expect(symbols.externalLinkName(for: marker) == "kk_coroutine_suspended")
+        }
+
+        // Re-entering the complete delegate registry must preserve the
+        // marker's identity (or the source-owned absence) and linkage.
+        phase.registerSyntheticDelegateStubs(
+            symbols: symbols, types: types, interner: interner, bundledIndex: bundledIndex
+        )
+        #expect(symbols.lookupAll(fqName: fqName) == first)
+        if let marker = first.first {
+            #expect(symbols.propertyType(for: marker) == types.anyType)
+            #expect(symbols.externalLinkName(for: marker) == "kk_coroutine_suspended")
+        }
+    }
+
+    @Test(arguments: [TargetTriple.hostDefault(), .wasmWASI])
+    func actualBootstrapMarkerReadKeepsTheExistingABI(target: TargetTriple) throws {
+        let source = """
+        import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+        fun sentinel(): Any = COROUTINE_SUSPENDED
+        """
+        let user = "coroutine-suspended-user.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: user, contents: Data(source.utf8))
+        let ctx = CompilationContext(
+            options: CompilerOptions(
+                moduleName: "CoroutineSuspendedTests", inputs: [user], outputPath: "unused.kir",
+                emit: .kirDump, target: target, includeStdlib: false, allowDefaultStdlibLibrary: false
+            ),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runToLowering(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "coroutines", "intrinsics", "COROUTINE_SUSPENDED"].map(ctx.interner.intern)
+        let rows = sema.symbols.lookupAll(fqName: fqName)
+        try #require(rows.count == 1)
+        let marker = rows[0]
+        #expect(sema.symbols.propertyType(for: marker) == sema.types.anyType)
+        let link = try #require(sema.symbols.externalLinkName(for: marker))
+        let kir = try #require(ctx.kir)
+        let function = try #require(kir.arena.declarations.compactMap(\.function).first {
+            ctx.interner.resolve($0.name) == "sentinel"
+        })
+        let calls = function.body.filter {
+            if case let .call(_, callee, args, _, canThrow, _, _, _) = $0 {
+                return ctx.interner.resolve(callee) == link && args.isEmpty && !canThrow
+            }
+            return false
+        }
+        #expect(calls.count == 1)
+    }
+}
+
+@Suite
 struct CoroutineContextKeyOwnershipTests {
     private static let routes: [(target: TargetTriple, bundled: Bool)] = [
         (.hostDefault(), false), (.hostDefault(), true),

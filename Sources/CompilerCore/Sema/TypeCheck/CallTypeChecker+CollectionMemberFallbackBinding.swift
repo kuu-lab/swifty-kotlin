@@ -568,7 +568,7 @@ extension CallTypeChecker {
            retainedToCollectionDestinationType(
                callID: id, args: args, elementType: receiverElementType, expectedType: expectedType,
                preinferredDestination: args.first.flatMap { sema.bindings.exprType(for: $0.expr) },
-               ctx: ctx, locals: &locals
+               knownNames: knownNames, ctx: ctx, locals: &locals
            ) == nil
         {
             return nil
