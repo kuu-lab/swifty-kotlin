@@ -145,6 +145,84 @@ extension WasmCodegenTests {
 }
 
 extension WasmCodegenTests {
+    @Test(arguments: [true, false])
+    func unimplementedCalleeIsReportedByHowItIsReached(direct: Bool) throws {
+        let arena = KIRArena()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let probeName = "kk_lambda_23"
+        let probeSymbol = symbols.define(
+            kind: .function, name: interner.intern(probeName), fqName: [interner.intern(probeName)],
+            declSite: nil, visibility: .public, flags: []
+        )
+        symbols.setExternalLinkName("linked.probe", for: probeSymbol)
+        let capture = SymbolID(rawValue: 201)
+        let probe = makeFunction(
+            symbol: probeSymbol, name: probeName,
+            params: [KIRParameter(symbol: capture, type: types.intType)],
+            body: [
+                .call(callee: interner.intern("kk_missing_probe"), arguments: [], result: nil, canThrow: false),
+                .returnValue(arena.appendExpr(.symbolRef(capture))),
+            ]
+        )
+        let address = arena.appendExpr(.unit)
+        let captured = arena.appendExpr(.unit)
+        let closure = arena.appendExpr(.unit)
+        var body: [KIRInstruction] = [
+            .constValue(result: address, value: .externSymbolAddress(interner.intern("linked.probe"))),
+            .constValue(result: captured, value: .intLiteral(1)),
+        ]
+        if direct {
+            body.append(.call(
+                symbol: probeSymbol, callee: interner.intern(probeName), arguments: [captured],
+                result: nil, canThrow: false, thrownResult: nil
+            ))
+        } else {
+            body.append(.call(
+                callee: interner.intern("kk_function_create_0"), arguments: [address, captured],
+                result: closure, canThrow: false
+            ))
+            body.append(.call(
+                callee: interner.intern("kk_function_invoke_0"), arguments: [closure],
+                result: nil, canThrow: false
+            ))
+        }
+        body.append(.returnUnit)
+        let mainSymbol = SymbolID(rawValue: 200)
+        let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
+        let declarations = [probe, main].map { arena.appendDecl(.function($0)) }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: symbols, types: types,
+            entrySymbol: mainSymbol, target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(wasm.stubbedCallees == ["kk_missing_probe"])
+        #expect(wasm.directlyReachedStubs == (direct ? ["kk_missing_probe"] : []))
+        guard !direct, nodePath() != nil else { return }
+        let result = try runUnderNode(wasm.bytes)
+        let run = try #require(result)
+        #expect(run.status != 0)
+        #expect(run.stderr.contains("Unimplemented wasm runtime callee: kk_missing_probe"), "\(run.stderr)")
+    }
+
+    @Test
+    func reflectionMemberIdentityIsAnExplicitNoOp() {
+        var reason = WasmStubReason.implementationUnavailable
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+            symbols: nil, types: nil, isWASI: true
+        )
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("__kk_reflection_member_set_identity"))
+        #expect(WasmRuntimeHelpers.emittedBody(
+            for: "__kk_reflection_member_set_identity", argumentCount: 6,
+            context: context, failureReason: &reason
+        ) != nil)
+        #expect(context.unresolvedCallees.isEmpty)
+    }
+}
+
+extension WasmCodegenTests {
 
     @Test
     func materializedShimStopsAfterTheWinningHelper() {

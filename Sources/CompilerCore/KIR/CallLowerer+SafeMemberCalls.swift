@@ -460,7 +460,7 @@ extension CallLowerer {
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
                 let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-                let primitiveCallee = integralMemberOperatorCallee(
+                let primitiveCallee = retainedIntegralFlooringCallee(
                     calleeStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
                     types: sema.types, interner: interner
                 )
@@ -1055,6 +1055,33 @@ extension CallLowerer {
             instructions: &instructions.instructions
         ) {
             return finishSafeMemberCall(storedRead, emit: &instructions)
+        }
+
+        // The retained unbound Char/String bootstrap call has the same
+        // concat operation as a direct call. Preserve the receiver payload
+        // across argument effects and emit only inside the non-null arm.
+        if chosen == nil, sema.bindings.callableValueCalls[exprID] == nil,
+           isLegacyCharStringPlusCall(calleeStr, receiverExpr: receiverExpr, args: args, sema: sema)
+        {
+            let receiver = materializePrimitiveValue(
+                loweredReceiverID, toType: sema.types.charType, sema: sema,
+                arena: arena, instructions: &instructions.instructions
+            ) ?? loweredReceiverID
+            let evaluatedReceiver = if receiver == loweredReceiverID,
+               needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+               expressionMayMutateState(args[0].expr, ast: ast)
+            {
+                freezeEvaluationOrderOperand(receiver, arena: arena, instructions: &instructions.instructions)
+            } else {
+                receiver
+            }
+            let argument = driver.lowerExpr(args[0].expr, shared: shared, emit: &instructions)
+            let stringResult = arena.appendTemporary(type: sema.types.stringType)
+            emitLegacyCharStringPlus(
+                receiver: evaluatedReceiver, argument: argument, result: stringResult,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions.instructions
+            )
+            return finishSafeMemberCall(stringResult, emit: &instructions)
         }
 
         // The null guard has already selected the non-null path. Snapshot
