@@ -338,5 +338,71 @@ struct RuntimeCPointerUTFDecodeTests {
             #expect(kk_cpointer_toKStringFromUtf32(raw) == 0)
         }
     }
+    @Test
+    func wideDecodersRejectNonPointerHandles() {
+        let array = kk_array_new(0)
+        defer { _ = runtimeReleaseObject(array) }
+        for raw in [0, runtimeNullSentinelInt, 0x9999, array] {
+            #expect(kk_cpointer_toKStringFromUtf16(raw) == 0)
+            #expect(kk_cpointer_toKStringFromUtf32(raw) == 0)
+        }
+    }
+
+    @Test
+    func wideDecodersPreserveMalformedAndNULTerminationBehavior() {
+        let utf16: [UInt16] = [0x0041, 0xD800, 0x0042, 0xDC00, 0, 0x0043]
+        let utf32: [Int32] = [0x0041, -1, 0xD800, 0x110000, 0x1F642, 0, 0x0042]
+        utf16.withUnsafeBufferPointer { buffer in
+            let raw = kk_cpointer_new(Int(bitPattern: buffer.baseAddress))
+            defer { _ = runtimeReleaseObject(raw) }
+            let result = kk_cpointer_toKStringFromUtf16(raw)
+            defer { _ = runtimeReleaseObject(result) }
+            #expect(runtimeKotlinStringUTF16CodeUnits(runtimeTestStringValue(result)) == [0x0041, 0xD800, 0x0042, 0xDC00])
+        }
+        utf32.withUnsafeBufferPointer { buffer in
+            let raw = kk_cpointer_new(Int(bitPattern: buffer.baseAddress))
+            defer { _ = runtimeReleaseObject(raw) }
+            let result = kk_cpointer_toKStringFromUtf32(raw)
+            defer { _ = runtimeReleaseObject(result) }
+            #expect(runtimeTestStringValue(result) == "A🙂")
+        }
+    }
+
+    @Test
+    func wideDecodersRejectInvalidatedArenaAllocationTokens() throws {
+        let arena = kk_arena_new()
+        defer { _ = runtimeReleaseObject(arena) }
+        let owner = try #require(resolveCInteropArenaBox(from: arena))
+        let array = kk_arena_alloc_array(arena, kk_box_long(2), nominalTypeToken(for: "kotlinx.cinterop.IntVar"))
+        defer { _ = runtimeReleaseObject(array) }
+        let allocation = try #require(resolveCPointerBox(from: array)?.allocation)
+        let utf16: [UInt16] = [0x0041, 0]
+        let utf32: [Int32] = [0x0041, 0]
+        utf16.withUnsafeBufferPointer { buffer16 in
+            utf32.withUnsafeBufferPointer { buffer32 in
+                let raw16 = registerRuntimeCPointer(RuntimeCPointerBox(address: UInt(bitPattern: buffer16.baseAddress), owner: owner, allocation: allocation))
+                let raw32 = registerRuntimeCPointer(RuntimeCPointerBox(address: UInt(bitPattern: buffer32.baseAddress), owner: owner, allocation: allocation))
+                defer {
+                    _ = runtimeReleaseObject(raw16)
+                    _ = runtimeReleaseObject(raw32)
+                }
+                let result16 = kk_cpointer_toKStringFromUtf16(raw16)
+                let result32 = kk_cpointer_toKStringFromUtf32(raw32)
+                defer {
+                    _ = runtimeReleaseObject(result16)
+                    _ = runtimeReleaseObject(result32)
+                }
+                #expect(runtimeTestStringValue(result16) == "A")
+                #expect(runtimeTestStringValue(result32) == "A")
+                var thrown = 0
+                _ = kk_arena_clear(arena, &thrown)
+                #expect(thrown == 0)
+                #expect(allocation.withLive { true } == nil)
+                // Buffers stay live so a missing guard fails without dereferencing freed storage.
+                #expect(kk_cpointer_toKStringFromUtf16(raw16) == 0)
+                #expect(kk_cpointer_toKStringFromUtf32(raw32) == 0)
+            }
+        }
+    }
 }
 #endif

@@ -6,6 +6,47 @@ import Testing
 @Suite
 struct FloatingPointRangeContainsTests {
     @Test
+    func selectedSamePackageSourceExtensionOwnsMarkedRangeContains() throws {
+        let ctx = makeContextFromSource("""
+        package kotlin.ranges
+        interface ClosedFloatingPointRange<T> {
+            fun contains(value: T): Boolean
+            fun isEmpty(): Boolean
+        }
+        fun ClosedFloatingPointRange<Double>.contains(word: String): String = word
+        fun direct(): String = (1.0..2.0).contains("own")
+        fun stored(): String {
+            val r = 1.0..2.0
+            return r.contains("own")
+        }
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let extensionSymbol = try #require(sema.symbols.lookup(
+            fqName: ["kotlin", "ranges", "contains"].map(ctx.interner.intern)
+        ))
+        let declaration = try #require(sema.symbols.symbol(extensionSymbol))
+        let signature = try #require(sema.symbols.functionSignature(for: extensionSymbol))
+        let declarationSite = try #require(declaration.declSite)
+        #expect(ctx.sourceManager.origin(of: declarationSite.start.file) == .user)
+        #expect(signature.parameterTypes == [sema.types.stringType])
+        #expect(signature.returnType == sema.types.stringType)
+        for name in ["direct", "stored"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let call = try #require(kirCalls(to: extensionSymbol, in: body).first)
+            #expect(call.arguments.count == 2)
+            #expect(kirCalls(to: extensionSymbol, in: body).count == 1)
+            let result = try #require(call.result)
+            #expect(body.contains { instruction in
+                if case let .returnValue(value) = instruction { return value == result }
+                return false
+            })
+        }
+    }
+
+    @Test
     func directFloatRangePromotesBoundsForInclusiveEnd() throws {
         let ctx = makeContextFromSource("""
         fun inclusive(x: Double): Boolean = x in 0.0f..1.0f

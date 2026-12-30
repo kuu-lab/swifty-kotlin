@@ -59,7 +59,11 @@ extension DataFlowSemaPhase {
             )))
             readOnlyMapProperty("entries", type: entriesType, link: "__kk_map_entries")
         }
-        if let setSymbol {
+        let sourceKeysLink = "__kk_map_keys_checked"
+        let keysName = interner.intern("keys")
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mapFQName, name: keysName, link: sourceKeysLink
+        ), let setSymbol {
             let keysType = types.make(.classType(ClassType(
                 classSymbol: setSymbol,
                 args: [.out(keyType)],
@@ -166,7 +170,9 @@ extension DataFlowSemaPhase {
         // `.remove()`/`.clear()`/etc. are unresolved even though the
         // `entries` override above already lets `MutableSet` operations
         // through.
-        if let mutableSetSymbol = symbols.lookup(
+        if !bundledIndex.containsSourceLinkedMemberProperty(
+            owner: mutableMapFQName, name: keysName, link: sourceKeysLink
+        ), let mutableSetSymbol = symbols.lookup(
             fqName: kotlinCollectionsPkg + [interner.intern("MutableSet")]
         ) {
             let keysType = types.make(.classType(ClassType(
