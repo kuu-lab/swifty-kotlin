@@ -145,7 +145,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     // The declared transform overload has both receiver and
                     // result type parameters. Ordinary applicability owns
                     // explicit type arguments, including invalid counts.
-                    if hasDeclaredZipOverload(allowInheritedIterableReceiver: true) {
+                    if (explicitTypeArgs.count > 2
+                        && (receiverClassifier.isConcreteListLikeType(receiverType) || isSequenceReceiver))
+                        || hasDeclaredZipOverload(allowInheritedIterableReceiver: true)
+                    {
                         didReturnNil = true
                         return nil
                     }
