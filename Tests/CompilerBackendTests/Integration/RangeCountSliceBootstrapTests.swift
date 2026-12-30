@@ -18,6 +18,10 @@ struct RangeCountSliceBootstrapTests {
             fun negative(): List<Long> = (1L..3L).take(-1)
             fun oversized(): List<Char> = ('a'..'c').drop(200)
             fun bottom(n: Nothing): List<Long> = (1L..3L).take(n)
+            fun longChunks(n: Int): List<List<Long>> = (1L..8L).chunked(n)
+            fun charChunks(): List<List<Char>> = ('a'..'z').chunked(size = 2)
+            fun steppedChunks(): List<List<Long>> = (1L..8L step 2L).chunked(2)
+            fun bottomChunks(n: Nothing): List<List<Char>> = ('a'..'z').chunked(n)
             """)
         try LoweringPhase().run(ctx)
         let functions = findAllKIRFunctions(in: try #require(ctx.kir))
@@ -26,7 +30,9 @@ struct RangeCountSliceBootstrapTests {
             ("third", "__kk_char_range_take"), ("fourth", "__kk_char_range_drop"),
             ("storedLong", "__kk_long_range_take"), ("storedChar", "__kk_char_range_drop"),
             ("negative", "__kk_long_range_take"), ("oversized", "__kk_char_range_drop"),
-            ("bottom", "__kk_long_range_take")
+            ("bottom", "__kk_long_range_take"),
+            ("longChunks", "__kk_range_chunked"), ("charChunks", "__kk_range_chunked"),
+            ("steppedChunks", "__kk_range_chunked"), ("bottomChunks", "__kk_range_chunked")
         ] {
             let function = try #require(functions.first { ctx.interner.resolve($0.name) == name })
             #expect(function.body.filter {
@@ -56,7 +62,22 @@ struct RangeCountSliceBootstrapTests {
         // Existing declarationless Int and unsigned slices must not appear
         // merely because a count conforms to the retained ABI.
         "fun bad(): List<Int> = (1..3).take(n = 2)",
-        "fun bad(): List<UInt> = (1u..3u).drop(1)"
+        "fun bad(): List<UInt> = (1u..3u).drop(1)",
+        "fun bad() = (1L..8L).chunked(other = 2)",
+        "fun bad() = ('a'..'z').chunked(other = 2)",
+        "fun bad(v: String) = (1L..8L).chunked(v)",
+        "fun bad(v: String) = ('a'..'z').chunked(v)",
+        "fun bad(v: Long) = (1L..8L).chunked(v)",
+        "fun bad(v: Short) = ('a'..'z').chunked(v)",
+        "fun bad(v: Int?) = (1L..8L).chunked(v)",
+        "fun bad(v: IntArray) = ('a'..'z').chunked(*v)",
+        "fun bad() = (1L..8L).chunked()",
+        "fun bad() = ('a'..'z').chunked(2, 3)",
+        "fun bad() = (1L..8L)?.chunked(other = 2)",
+        "fun bad(v: Int?) = ('a'..'z')?.chunked(v)",
+        "fun bad() = (1..8).chunked(2)",
+        "fun bad() = (1u..8u).chunked(2)",
+        "fun bad() = (1uL..8uL).chunked(2)"
     ])
     func invalidOrUnsupportedCountsAreNotAdmitted(source: String) throws {
         let ctx = makeContextFromSource(source)
@@ -71,6 +92,8 @@ struct RangeCountSliceBootstrapTests {
         let ctx = try semaContext(from: """
             fun first(): List<Long>? = (1L..3L)?.take(n = 2)
             fun second(): List<Char>? = ('a'..'c')?.drop(1)
+            fun longChunks(): List<List<Long>>? = (1L..8L)?.chunked(size = 2)
+            fun charChunks(): List<List<Char>>? = ('a'..'z')?.chunked(2)
             """)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -78,7 +101,7 @@ struct RangeCountSliceBootstrapTests {
             guard case .safeMemberCall = ast.arena.exprs[index] else { return nil }
             return sema.bindings.exprType(for: ExprID(rawValue: Int32(index)))
         }
-        #expect(resultTypes.count == 2)
+        #expect(resultTypes.count == 4)
         #expect(resultTypes.allSatisfy { sema.types.nullability(of: $0) == .nullable })
     }
 
@@ -86,9 +109,11 @@ struct RangeCountSliceBootstrapTests {
         package kotlin.ranges
         class LongRange {
             fun take(count: String): String = count
+            fun chunked(count: String): String = count
         }
         class CharRange
         fun CharRange.drop(other: String): String = other
+        fun CharRange.chunked(other: String): String = other
         """
 
     private static let calls = """
@@ -96,6 +121,10 @@ struct RangeCountSliceBootstrapTests {
         fun extensionCall(r: CharRange): String = r.drop(other = "ok")
         fun safeMember(r: LongRange?): String? = r?.take(count = "ok")
         fun safeExtension(r: CharRange?): String? = r?.drop(other = "ok")
+        fun chunkMember(r: LongRange): String = r.chunked(count = "ok")
+        fun chunkExtension(r: CharRange): String = r.chunked(other = "ok")
+        fun safeChunkMember(r: LongRange?): String? = r?.chunked(count = "ok")
+        fun safeChunkExtension(r: CharRange?): String? = r?.chunked(other = "ok")
         """
 
     @Test
@@ -121,6 +150,7 @@ struct RangeCountSliceBootstrapTests {
             import kotlin.ranges.LongRange
             import kotlin.ranges.CharRange
             import kotlin.ranges.drop
+            import kotlin.ranges.chunked
             """ + "\n" + Self.calls) { input in
             let ctx = makeCompilationContext(inputs: [input], searchPaths: [directory.path],
                 includeStdlib: false, allowDefaultStdlibLibrary: false)
@@ -135,10 +165,14 @@ struct RangeCountSliceBootstrapTests {
         let interner = ctx.interner
         let take = try #require(sema.symbols.lookup(fqName: ["kotlin", "ranges", "LongRange", "take"].map(interner.intern)))
         let drop = try #require(sema.symbols.lookup(fqName: ["kotlin", "ranges", "drop"].map(interner.intern)))
+        let chunkMember = try #require(sema.symbols.lookup(fqName: ["kotlin", "ranges", "LongRange", "chunked"].map(interner.intern)))
+        let chunkExtension = try #require(sema.symbols.lookup(fqName: ["kotlin", "ranges", "chunked"].map(interner.intern)))
         try LoweringPhase().run(ctx)
         let functions = findAllKIRFunctions(in: try #require(ctx.kir))
         for (name, target) in [("member", take), ("extensionCall", drop),
-                               ("safeMember", take), ("safeExtension", drop)] {
+                               ("safeMember", take), ("safeExtension", drop),
+                               ("chunkMember", chunkMember), ("chunkExtension", chunkExtension),
+                               ("safeChunkMember", chunkMember), ("safeChunkExtension", chunkExtension)] {
             let function = try #require(functions.first { interner.resolve($0.name) == name })
             #expect(function.body.contains {
                 guard case let .call(symbol, _, args, _, _, _, _, _) = $0 else { return false }

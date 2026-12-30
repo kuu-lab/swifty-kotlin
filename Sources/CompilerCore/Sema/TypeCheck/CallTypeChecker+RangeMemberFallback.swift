@@ -259,10 +259,10 @@ extension CallTypeChecker {
             return nil
         }
 
-        // The retained range slice ABI takes one non-null Int named n.
+        // Retained range slices and scalar chunks both take one non-null Int.
         // Ordinary source candidates were considered above; do not admit
         // an invalid argument solely because a bootstrap result is available.
-        if isCountSlice {
+        if isCountSlice || calleeName == knownNames.chunked {
             guard args.count == 1, let argument = args.first else { return nil }
             let argumentType = sema.bindings.exprType(for: argument.expr)
                 ?? driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
@@ -270,7 +270,7 @@ extension CallTypeChecker {
             if argument.label != nil || argument.isSpread {
                 guard let callRange = ctx.ast.arena.exprRange(id),
                       case .success = OverloadResolver.mapArgumentShape(
-                          names: [interner.intern("n")], hasDefaults: [false],
+                          names: [isCountSlice ? interner.intern("n") : knownNames.size], hasDefaults: [false],
                           isVararg: [false], isCallableParameter: { _ in false },
                           callArgs: [CallArg.source(argument, type: argumentType,
                                                     callRange: callRange, ast: ctx.ast)],
