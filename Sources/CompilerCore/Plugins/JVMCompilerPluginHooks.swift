@@ -35,6 +35,13 @@ struct JVMClasspathSuperclassRewriteRule: Equatable, Sendable {
     let typeArguments: [String]
 }
 
+/// A verified classfile property getter and optional supplemental Kotlin source.
+struct JVMClasspathSupplementalPropertyProjection {
+    let sourceName: String
+    let source: String?
+    let getter: JVMForeignMethod
+}
+
 /// An exact parent type's Kotlin metadata argument substitutions.
 struct JVMClasspathSupertypeArgumentRewriteRule: Equatable, Sendable {
     let parent: String
@@ -205,6 +212,13 @@ enum JVMFrameworkClasspathExposureRules {
     static func exposesTopLevelProperty(_ property: JVMKotlinTopLevelProperty, getter: JVMForeignMethod,
                                         owner: JVMClassInfo, in classpath: JVMClasspathIndex) -> Bool {
         sourceProjectionPlugins.allSatisfy { $0.exposesJVMClasspathTopLevelProperty(property, getter: getter, owner: owner, in: classpath) }
+    }
+
+    static func supplementalPropertyProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathSupplementalPropertyProjection? {
+        for plugin in sourceProjectionPlugins {
+            if let projection = plugin.jvmClasspathSupplementalPropertyProjection(info, in: classpath) { return projection }
+        }
+        return nil
     }
 
     static func lowerCall(_ context: JVMPluginCallLoweringContext) throws -> JVMIntrinsicResult? {
