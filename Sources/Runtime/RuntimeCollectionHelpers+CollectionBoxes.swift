@@ -22,17 +22,7 @@ func runtimeMapEntryNew(key: Int, value: Int) -> Int {
 
 @inline(__always)
 func runtimeMutableMapEntryNew(mapRaw: Int, key: Int, value: Int) -> Int {
-    registerMapEntryTypeEdgesOnce()
-    let raw = registerRuntimeObject(RuntimePairBox(first: key, second: value))
-    if let pointer = UnsafeMutableRawPointer(bitPattern: raw),
-       let pairBox = tryCast(pointer, to: RuntimePairBox.self) {
-        pairBox.mutableMapRaw = mapRaw
-        pairBox.mutableMapKey = key
-    }
-    runtimeRegisterObjectType(rawValue: raw, classID: mutableMapEntryRuntimeTypeID)
-    runtimeRegisterMapEntryGetters(raw)
-    runtimeRegisterMutableMapEntryMethods(raw)
-    return raw
+    runtimeMutableMapEntryNew(mapRaw: mapRaw, key: RuntimeValue(raw: key), value: RuntimeValue(raw: value))
 }
 
 @inline(__always)
