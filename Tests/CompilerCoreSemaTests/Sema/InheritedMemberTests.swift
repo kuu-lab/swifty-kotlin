@@ -358,7 +358,7 @@ struct InheritedFunInterfaceSamTests {
 
     @Test
     func inheritedSecondAbstractFunctionIsRejected() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         interface A { fun a() }
         interface B { fun b() }
         fun interface Bad : A, B
@@ -424,7 +424,7 @@ struct InheritedFunInterfaceSamTests {
     /// requirements — the interface must still be rejected.
     @Test
     func inheritedOverloadIsRejected() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface I { fun f() }
         interface J { fun f(x: Int) }
         fun interface K : I, J
@@ -438,7 +438,7 @@ struct InheritedFunInterfaceSamTests {
     /// leaving zero abstract functions — kotlinc rejects this shape too.
     @Test
     func concreteOverrideLeavesNoSamIsRejected() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         interface I { fun f() }
         fun interface M : I { override fun f() {} }
         fun main() {}
