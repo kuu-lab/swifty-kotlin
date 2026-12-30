@@ -8,10 +8,7 @@ func __kk_type_token_simple_name(_ typeToken: Int, _ nameHint: Int) -> Int {
         let payload = (token >> RuntimeTypeTokenEncoding.payloadShift) & RuntimeTypeTokenEncoding.payloadMask
         let (arity, isSuspend) = RuntimeTypeTokenEncoding.functionPayloadParts(payload)
         let name = isSuspend ? "SuspendFunction\(arity)" : "Function\(arity)"
-        let utf8 = Array(name.utf8)
-        return utf8.withUnsafeBufferPointer { buf in
-            Int(bitPattern: kk_string_from_utf8(buf.baseAddress!, Int32(buf.count)))
-        }
+        return runtimeMakeUTF8StringRaw(name)
     }
     if let name = runtimeRangeClassQualifiedName(typeToken: typeToken),
        let simpleName = name.split(separator: ".").last {
@@ -25,10 +22,7 @@ func __kk_type_token_simple_name(_ typeToken: Int, _ nameHint: Int) -> Int {
         return nameHint
     }
     let name = runtimeBuiltinTokenSimpleName(base) ?? "Unknown"
-    let utf8 = Array(name.utf8)
-    return utf8.withUnsafeBufferPointer { buf in
-        Int(bitPattern: kk_string_from_utf8(buf.baseAddress!, Int32(buf.count)))
-    }
+    return runtimeMakeUTF8StringRaw(name)
 }
 
 private func runtimeBuiltinTokenSimpleName(_ base: Int64) -> String? {
@@ -102,10 +96,7 @@ func __kk_type_token_qualified_name(_ typeToken: Int, _ nameHint: Int) -> Int {
         runtimeBuiltinTokenSimpleName(base).map { "kotlin." + $0 }
     }
     if let qualifiedName {
-        let utf8 = Array(qualifiedName.utf8)
-        return utf8.withUnsafeBufferPointer { buf in
-            Int(bitPattern: kk_string_from_utf8(buf.baseAddress!, Int32(buf.count)))
-        }
+        return runtimeMakeUTF8StringRaw(qualifiedName)
     }
     if let name = runtimeRangeClassQualifiedName(typeToken: typeToken) {
         return runtimeMakeStringRaw(name)
@@ -358,24 +349,9 @@ func __kk_kclass_register_metadata_v2(
 ) -> Int {
     let qualifiedName = extractString(from: UnsafeMutableRawPointer(bitPattern: qualifiedNameRaw)) ?? "Unknown"
     let simpleName = extractString(from: UnsafeMutableRawPointer(bitPattern: simpleNameRaw)) ?? "Unknown"
-    let supertypeDisplayNames: [String]
-    if supertypeNameRaw != 0, supertypeNameRaw != runtimeNullSentinelInt,
-       let joined = extractString(from: UnsafeMutableRawPointer(bitPattern: supertypeNameRaw)),
-       !joined.isEmpty
-    {
-        supertypeDisplayNames = joined.split(separator: "|").map(String.init)
-    } else {
-        supertypeDisplayNames = []
-    }
-
-    let visibility: String
-    if visibilityRaw != 0, visibilityRaw != runtimeNullSentinelInt,
-       let visStr = extractString(from: UnsafeMutableRawPointer(bitPattern: visibilityRaw))
-    {
-        visibility = visStr
-    } else {
-        visibility = "PUBLIC"
-    }
+    let supertypeDisplayNames = (extractString(from: UnsafeMutableRawPointer(bitPattern: supertypeNameRaw)) ?? "")
+        .split(separator: "|").map(String.init)
+    let visibility = extractString(from: UnsafeMutableRawPointer(bitPattern: visibilityRaw)) ?? "PUBLIC"
 
     let entry = RuntimeKClassMetadataEntry(
         qualifiedName: qualifiedName,
