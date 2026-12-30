@@ -195,7 +195,7 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if requiresDeclaredReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+        if requiresDeclaredReductionValue(id, named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
             return nil
         }
         // List.reduce must keep normal overload applicability and the distinct

@@ -47,6 +47,12 @@ struct WasmCheckedMapPropertyABITests {
         // cannot be emitted as a zero-return unresolved runtime stub.
         #expect(emission.stubbedCallees.isEmpty)
     }
+
+    @Test
+    func checkedListIteratorProducesRealHelperWithNormalReceiverABI() throws {
+        try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_iterator_checked")
+    }
+
 }
 
 @Suite
