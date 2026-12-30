@@ -41,6 +41,7 @@ protocol JVMClasspathAttachment: JVMSemaClasspathAttachment {
     func method(for symbol: SymbolID) -> JVMForeignMethod?
     func isExtension(_ symbol: SymbolID) -> Bool
     func hasClassFile(_ name: String) -> Bool
+    func hierarchyClassInfo(_ name: String) -> JVMClassInfo?
     func isJavaConcurrentMapClass(_ name: String) -> Bool
     func isJavaCollectionOrMapClass(_ name: String) -> Bool
     func importedValueCarrier(for type: JVMValueType) -> JVMValueType?
