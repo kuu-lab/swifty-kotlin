@@ -1276,7 +1276,6 @@ extension KIRLoweringDriver {
         let typeTokenExpr = emitConstant(.intLiteral(encodedToken), type: intType, arena: arena, into: &body)
 
         let simpleNameInterned = interner.intern(interner.resolve(ownerName))
-        let simpleNameExpr = emitConstant(.stringLiteral(simpleNameInterned), type: intType, arena: arena, into: &body)
 
         // The interned KClass box is shared with `T::class` literals and
         // `KType.classifier` results, so its name hint must be the qualified
@@ -1314,7 +1313,8 @@ extension KIRLoweringDriver {
             sema: sema,
             arena: arena,
             interner: interner,
-            instructions: &body.instructions
+            instructions: &body.instructions,
+            registrationMemo: ctx.reflectionRegistrationMemo
         )
 
         let ctorNameInterned = interner.intern("<init>")
@@ -1486,7 +1486,8 @@ extension KIRLoweringDriver {
                 sema: sema,
                 arena: arena,
                 interner: interner,
-                instructions: &body.instructions
+                instructions: &body.instructions,
+                registrationMemo: ctx.reflectionRegistrationMemo
             )
         }
 
@@ -1702,7 +1703,8 @@ extension KIRLoweringDriver {
                             sema: sema,
                             arena: arena,
                             interner: interner,
-                            instructions: &body.instructions
+                            instructions: &body.instructions,
+                            registrationMemo: ctx.reflectionRegistrationMemo
                         )
                         memberCallableMetadataRegistered = true
                     }
@@ -1724,7 +1726,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(returnTypeKType, on: kfunctionResult, interner: interner, body: &body)
                 }
@@ -1779,8 +1782,16 @@ extension KIRLoweringDriver {
                     result: kpropResult,
                     canThrow: false
                 ))
+                // A generic runtime property's declaration-level reflection
+                // cannot recover an instantiated pointee from an erased handle.
+                // Keep its metadata and canonical identity; use the existing
+                // no-invocation bridge (which throws UnsupportedOperationException).
+                let typedIdentity = lambdaLowerer.typedPropertyReferenceIdentity(
+                    property: childID, sema: sema, interner: interner
+                )
                 let propertyReferenceAccessor = lambdaLowerer.ensurePropertyReferenceAccessor(
                     targetSymbol: childID,
+                    emitGetter: typedIdentity == nil,
                     ast: ast,
                     sema: sema,
                     arena: arena,
@@ -1836,11 +1847,13 @@ extension KIRLoweringDriver {
                         receiverCount: 1,
                         contextParameterCount: getterContextParameterTypes.count,
                         unboundMemberFunction: true,
+                        includeInvocation: typedIdentity == nil,
                         ast: ast,
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                 }
                 emitCallableVisibility(
@@ -1853,7 +1866,8 @@ extension KIRLoweringDriver {
                         sema: sema,
                         arena: arena,
                         interner: interner,
-                        instructions: &body.instructions
+                        instructions: &body.instructions,
+                        registrationMemo: ctx.reflectionRegistrationMemo
                     )
                     emitCallableReturnType(propReturnTypeKType, on: kpropResult, interner: interner, body: &body)
                 }
@@ -1876,7 +1890,10 @@ extension KIRLoweringDriver {
                     )
                 }
                 if let accessor = propertyReferenceAccessor {
-                    let getterExpr = emitConstant(.symbolRef(accessor.getterSymbol), type: intType, arena: arena, into: &body)
+                    let getterExpr = emitConstant(
+                        typedIdentity.map(KIRExprKind.intLiteral) ?? .symbolRef(accessor.getterSymbol),
+                        type: intType, arena: arena, into: &body
+                    )
                     let propertyKindExpr = emitConstant(.intLiteral(1), type: intType, arena: arena, into: &body)
                     let noFlagsExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)
                     body.append(.call(

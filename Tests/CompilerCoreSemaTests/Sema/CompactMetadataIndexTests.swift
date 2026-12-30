@@ -20,7 +20,7 @@ struct CompactMetadataIndexTests {
     }
 
     @Test(arguments: ["\n", "\r\n"])
-    func malformedExplicitV2MetadataDoesNotFallBackToV1(newline: String) throws {
+    func retiredExplicitV2MetadataDoesNotFallBackToV1(newline: String) throws {
         let record = MetadataRecord(
             kind: .function, mangledName: "_demo_test", fqName: "demo.日本語",
             typeSignature: "F0<I>"
@@ -30,7 +30,7 @@ struct CompactMetadataIndexTests {
         let v1 = encoder.serialize([record])
         let body = v1.split(whereSeparator: \.isNewline).dropFirst()
             .joined(separator: newline) + newline
-        let malformedHeaders = [
+        let retiredHeaders = [
             ["kklib-metadata-v2", "records=1", "body"],
             ["kklib-metadata-v2", "records=invalid", "index", "body"],
             ["kklib-metadata-v2", "records=1", "index", "body"],
@@ -38,8 +38,9 @@ struct CompactMetadataIndexTests {
             ["kklib-metadata-v2", "records=2", "index", "0\t\(body.utf8.count)\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
             ["kklib-metadata-v2", "records=1", "index", "truncated", "body"],
             ["kklib-metadata-v2", "records=1", "index", "-1\t5\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
+            ["kklib-metadata-v2", "records=1", "index", "0\t\(body.utf8.count)\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
         ]
-        for header in malformedHeaders {
+        for header in retiredHeaders {
             let malformed = header.joined(separator: newline) + newline + body
             let bytes = Data(malformed.utf8)
             #expect(IndexedMetadataFile(data: bytes) == nil)
@@ -47,41 +48,39 @@ struct CompactMetadataIndexTests {
             #expect(decoder.decode(bytes).isEmpty)
         }
 
-        let v2 = encoder.serializeIndexed([record]).replacingOccurrences(
-            of: "kklib-metadata-v2\n", with: "kklib-metadata-v2" + newline
-        )
-        let emptyV2 = encoder.serializeIndexed([]).replacingOccurrences(of: "\n", with: newline)
-        #expect(try #require(IndexedMetadataFile(data: Data(emptyV2.utf8))).entries.isEmpty)
+        let emptyV2 = ["kklib-metadata-v2", "records=0", "index", "body", ""].joined(separator: newline)
+        #expect(IndexedMetadataFile(data: Data(emptyV2.utf8)) == nil)
+        #expect(decoder.decode(emptyV2).isEmpty)
+        #expect(decoder.decode(Data(emptyV2.utf8)).isEmpty)
+        // Raw record-body grammar remains supported; only the retired outer text index is rejected.
         #expect(decoder.decode(v1).map(\.fqName) == [record.fqName])
-        #expect(decoder.decode(v2).map(\.fqName) == [record.fqName])
-        #expect(decoder.decode(Data(v2.utf8)).map(\.fqName) == [record.fqName])
         #expect(decoder.decode(encoder.serializeCompactIndexed([record])).map(\.fqName) == [record.fqName])
     }
 
     @Test(arguments: [false, true])
     func indexedRecordCacheDistinguishesLengthsAtSameOffset(reverse: Bool) throws {
         let incomplete = "function _same"
-        let short = incomplete + " fq=demo.same arity=1"
+        let short = incomplete + " fq=demo.same schema=v1 arity=1"
         let long = short + " arity=2"
-        let indexRecord = "function _same fq=demo.same schema=v1"
+        let shell = MetadataRecord(kind: .function, mangledName: "_same", fqName: "demo.same")
+        let data = MetadataEncoder().serializeCompactIndexedFixture([shell], recordBodies: [Data(long.utf8)])
+        let file = try #require(IndexedMetadataFile(data: data))
+        let compactRecord = try #require(file.entries.first).compactRecord
         let lengths = [short.utf8.count, long.utf8.count, incomplete.utf8.count, short.utf8.count]
-        let rows = lengths.map { "0\t\($0)\t\(indexRecord)" }
-        let header = (["kklib-metadata-v2", "records=4", "index"] + rows + ["body"]).joined(separator: "\n")
-        let file = try #require(IndexedMetadataFile(data: Data((header + "\n" + long).utf8)))
-        #expect(file.metadataVersion == 2)
-        #expect(file.entries.count == 4)
+        // Keep identical offsets with differing extents over one real compact body.
+        let entries = lengths.map { MetadataIndexEntry(offset: 0, length: $0, compactRecord: compactRecord) }
         let order = reverse ? [1, 0, 2, 3] : [0, 1, 2, 3]
         let expected: [Int?] = [1, 2, nil, 1]
         for i in order {
-            #expect(file.record(for: file.entries[i])?.arity == expected[i])
+            #expect(file.record(for: entries[i])?.arity == expected[i])
         }
         for i in order.reversed() {
-            #expect(file.record(for: file.entries[i])?.arity == expected[i])
+            #expect(file.record(for: entries[i])?.arity == expected[i])
         }
     }
 
     @Test(arguments: CompactMetadataIndex.kinds, CompactMetadataIndex.visibilities)
-    func compactShellAndBodyMatchV2(kind: SymbolKind, visibility: Visibility) throws {
+    func compactShellAndBodyPreserveExpectedFields(kind: SymbolKind, visibility: Visibility) throws {
         let record = MetadataRecord(
             kind: kind, visibility: visibility, mangledName: "_KK_日本語", fqName: "demo.日本語",
             arity: 3, isSuspend: true, isInline: true, isOperator: true, isInfix: true,
@@ -99,13 +98,33 @@ struct CompactMetadataIndexTests {
             nominalTypeParametersSignature: "Ldemo.Owner<O<T1>>;"
         )
         let encoder = MetadataEncoder()
-        let v2 = try #require(IndexedMetadataFile(data: Data(encoder.serializeIndexed([record]).utf8)))
+        let callable = kind == .function || kind == .constructor
+        let property = kind == .property || kind == .field
+        let nominal = [SymbolKind.class, .interface, .object, .enumClass, .annotationClass].contains(kind)
+        let expectedShell = MetadataRecord(
+            kind: kind, visibility: visibility, mangledName: "_KK_日本語", fqName: "demo.日本語",
+            arity: callable ? 3 : 0, isSuspend: callable, isInline: callable, isOperator: callable,
+            isInfix: callable, isOverride: callable, isMemberExtension: true, receiverOwnerFQName: "demo.Owner",
+            defaultStubExternalLinkName: callable ? "default_call" : nil, externalLinkName: "external_call",
+            companionObjectFQName: nominal ? "demo.Owner.Companion" : nil,
+            objectInitializerLinkName: nominal ? "object_init" : nil,
+            companionInitializerLinkName: nominal ? "companion_init" : nil,
+            enumStaticInitLinkName: nominal ? "enum_init" : nil, isDataClass: true, isOpenClass: true,
+            isInnerClass: true, modality: .abstract, isSealedClass: true, isFunInterface: true,
+            isValueClass: true, isExpect: true, isActual: true,
+            propertyReceiverTypeSignature: property ? "Ldemo.Owner;" : nil,
+            propertyGetterExternalLinkName: property ? "getter" : nil,
+            propertySetterVisibility: property ? .private : nil, isMutable: property,
+            nominalTypeParametersSignature: nominal ? "Ldemo.Owner<O<T1>>;" : nil
+        )
         let data = encoder.serializeCompactIndexed([record])
         let v3 = try #require(IndexedMetadataFile(data: data))
         let entry = try #require(v3.entries.first)
-        #expect(entry.compactRecord != nil)
-        #expect(encoder.serialize([entry.record]) == encoder.serialize([v2.entries[0].record]))
-        #expect(entry.hasCompleteInitializerInfo == v2.entries[0].hasCompleteInitializerInfo)
+        #expect(encoder.serialize([entry.record]) == encoder.serialize([expectedShell]))
+        #expect(entry.record.mangledName == expectedShell.mangledName)
+        #expect(entry.record.visibility == visibility)
+        #expect(entry.record.receiverOwnerFQName == record.receiverOwnerFQName)
+        #expect(entry.hasCompleteInitializerInfo == nominal)
         #expect(entry.record.typeSignature == nil)
         #expect(entry.record.annotations.isEmpty)
         #expect(encoder.serialize([try #require(v3.record(for: entry))]) == encoder.serialize([record]))
@@ -120,7 +139,7 @@ struct CompactMetadataIndexTests {
             typeSignature: "I", propertySetterVisibility: visibility, isMutable: true
         )
         let file = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed([record])))
-        let indexRecord = try #require(file.entries[0].compactRecord)
+        let indexRecord = file.entries[0].compactRecord
         #expect(indexRecord.propertySetterVisibility == visibility)
         #expect(indexRecord.record.propertySetterVisibility == visibility)
         let shell = try #require(DataFlowSemaPhase().makeImportedLibraryIndexRecord(
@@ -131,19 +150,18 @@ struct CompactMetadataIndexTests {
         #expect(shell.typeSignature == nil)
     }
 
-    @Test func innerClassFlagSurvivesEveryMetadataLayout() throws {
+    @Test func innerClassFlagSurvivesRawBodyAndCompactMetadata() throws {
         let record = MetadataRecord(
             kind: .class, mangledName: "_inner", fqName: "demo.Outer.Inner", isInnerClass: true
         )
         let encoder = MetadataEncoder()
-        for data in [Data(encoder.serialize([record]).utf8), Data(encoder.serializeIndexed([record]).utf8),
-                     encoder.serializeCompactIndexed([record])] {
+        for data in [Data(encoder.serialize([record]).utf8), encoder.serializeCompactIndexed([record])] {
             let decoded = try #require(MetadataDecoder().decode(data).first)
             #expect(decoded.isInnerClass)
         }
     }
 
-    @Test func inheritedConstructorVisibilitySurvivesEveryMetadataLayout() throws {
+    @Test func inheritedConstructorVisibilitySurvivesRawBodyAndCompactMetadata() throws {
         let record = MetadataRecord(
             kind: .constructor, visibility: .protected,
             constructorVisibilityInherited: true,
@@ -152,7 +170,6 @@ struct CompactMetadataIndexTests {
         let encoder = MetadataEncoder()
         let layouts = [
             Data(encoder.serialize([record]).utf8),
-            Data(encoder.serializeIndexed([record]).utf8),
             encoder.serializeCompactIndexed([record]),
         ]
         for data in layouts {
@@ -161,7 +178,7 @@ struct CompactMetadataIndexTests {
         }
 
         let file = try #require(IndexedMetadataFile(data: encoder.serializeCompactIndexed([record])))
-        let indexRecord = try #require(file.entries.first?.compactRecord)
+        let indexRecord = try #require(file.entries.first).compactRecord
         #expect(indexRecord.constructorVisibilityInherited)
         let imported = try #require(DataFlowSemaPhase().makeImportedLibraryIndexRecord(
             indexRecord, path: "test", diagnostics: DiagnosticEngine(),
@@ -255,7 +272,7 @@ struct CompactMetadataIndexTests {
         let file = try #require(IndexedMetadataFile(data: data))
         #expect(file.entries.count == records.count)
         for (entry, record) in zip(file.entries, records) {
-            let compact = try #require(entry.compactRecord)
+            let compact = entry.compactRecord
             #expect(compact.fqName == record.fqName)
             #expect(compact.mangledName == record.mangledName)
             #expect(compact.kind == record.kind)
@@ -307,7 +324,7 @@ struct CompactMetadataIndexTests {
             externalLinkName: "_call", isExpect: true
         )
         let file = try #require(IndexedMetadataFile(data: MetadataEncoder().serializeCompactIndexed([record])))
-        let indexRecord = try #require(file.entries[0].compactRecord)
+        let indexRecord = file.entries[0].compactRecord
         let shell = try #require(DataFlowSemaPhase().makeImportedLibraryIndexRecord(
             indexRecord, path: "test", diagnostics: DiagnosticEngine(),
             interner: StringInterner(), nominalTypeParametersSignature: { _ in nil }
@@ -337,10 +354,12 @@ struct CompactMetadataIndexTests {
         } else if problem == "v1" {
             data = Data(MetadataEncoder().serialize(records).utf8)
         } else if problem == "v2" {
-            data = Data(MetadataEncoder().serializeIndexed(records).utf8)
+            // A syntactically valid retired outer index must still be rejected.
+            let body = "class _box fq=demo.Box schema=v1 typeParamsSig=C0\n"
+            data = Data("kklib-metadata-v2\nrecords=1\nindex\n0\t\(body.utf8.count)\tclass _box fq=demo.Box schema=v1 typeParamsSig=C0\nbody\n\(body)".utf8)
         }
         try data.write(to: directory.appendingPathComponent("metadata.bin"))
-        try "{\"formatVersion\":2,\"moduleName\":\"InvalidCompact\",\"metadata\":\"metadata.bin\"}"
+        try "{\"formatVersion\":2,\"sourceVarargStorageABI\":\"array-v1\",\"moduleName\":\"InvalidCompact\",\"metadata\":\"metadata.bin\"}"
             .write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let context = makeCompilationContext(inputs: [], searchPaths: [directory.path], includeStdlib: false)
         let diagnostics = DiagnosticEngine()

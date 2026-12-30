@@ -1154,7 +1154,7 @@ def plan (manifest : Manifest) (currentTarget : String) (isStdlib : Bool)
         if hash != expected then hashIssue := some .stdlibHashMismatch
   let formatIssue := match manifest.formatVersion with
     | none => some .missingFormatVersion
-    | some v => if v == 1 || v == 2 then none else some .unsupportedFormatVersion
+    | some v => if v == 2 then none else some .unsupportedFormatVersion
   let moduleIssue := match manifest.moduleName with
     | .missing => some .missingModuleName
     | .empty => some .emptyModuleName

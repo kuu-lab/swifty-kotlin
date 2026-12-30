@@ -733,15 +733,51 @@ func runtimeSourceIterableIterator(
     return iterRaw
 }
 
+/// Checked collection read: prefer the ordinary source implementation,
+/// including on a source object with native backing. A thrown source
+/// implementation must never fall through to the backing operation.
+@inline(__always)
+func runtimeCheckedCollectionRead(
+    outThrown: UnsafeMutablePointer<Int>?,
+    source: (UnsafeMutablePointer<Int>) -> Int?,
+    native: () throws -> Int?,
+    missingMessage: String
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        var thrown = 0
+        let value = source(&thrown)
+        if thrown != 0 {
+            throw RuntimeThrownHandle(thrown)
+        }
+        if let value { return value }
+        guard let value = try native() else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: missingMessage))
+        }
+        return value
+    }
+}
+
 @_cdecl("kk_iterable_iterator")
 public func kk_iterable_iterator(_ iterableRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
+        let object = resolveRuntimeObjectHandle(iterableRaw)
+        if object is RuntimeListBox || object is RuntimeSetBox {
+            return kk_list_iterator(iterableRaw)
+        }
         if runtimeIteratorBuilderBox(from: iterableRaw) != nil {
             return iterableRaw
         }
         if runtimeSequenceBox(from: iterableRaw) != nil {
             let elements = runtimeSequenceSourceElementsOrPanic(from: iterableRaw, caller: #function)
             return registerRuntimeObject(RuntimeListIteratorBox(elements: elements))
+        }
+        if object is RuntimeObjectBox {
+            if let sourceIterator = runtimeSourceIterableIterator(iterableRaw, outThrown: outThrown) {
+                return sourceIterator
+            }
+            if let outThrown, outThrown.pointee != 0 {
+                return 0
+            }
         }
         if runtimeListBox(from: iterableRaw) != nil || runtimeSetBox(from: iterableRaw) != nil {
             return kk_list_iterator(iterableRaw)
@@ -900,6 +936,9 @@ public func kk_range_for_in_next(_ iterRaw: Int) -> Int {
 public func kk_iterator_hasNext(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let object = resolveRuntimeObjectHandle(iterRaw)
+        if let listIterator = object as? RuntimeListIteratorBox {
+            return listIterator.index < listIterator.values.count ? 1 : 0
+        }
         if let sequenceIterator = object as? RuntimeSequenceIteratorBox {
             return sequenceIterator.hasNext(outThrown: outThrown) ? 1 : 0
         }
@@ -908,9 +947,6 @@ public func kk_iterator_hasNext(_ iterRaw: Int, _ outThrown: UnsafeMutablePointe
         }
         if let rangeIterator = object as? RuntimeRangeIteratorBox {
             return runtimeRangeIteratorHasNext(rangeIterator)
-        }
-        if object is RuntimeListIteratorBox {
-            return kk_list_iterator_hasNext(iterRaw)
         }
         if object is RuntimeMapIteratorBox {
             return kk_map_iterator_hasNext(iterRaw)
@@ -965,6 +1001,9 @@ func runtimeRangeIterableElements(_ range: RuntimeRangeBox) -> [Int] {
 public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
         let object = resolveRuntimeObjectHandle(iterRaw)
+        if let listIterator = object as? RuntimeListIteratorBox {
+            return runtimeListIteratorAdvance(listIterator, outThrown)
+        }
         if let sequenceIterator = object as? RuntimeSequenceIteratorBox {
             return sequenceIterator.next(outThrown: outThrown)
         }
@@ -985,9 +1024,6 @@ public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<I
                 break
             }
             return runtimeRangeErasedElement(value, kind: rangeIterator.kind)
-        }
-        if object is RuntimeListIteratorBox {
-            return kk_list_iterator_next(iterRaw, outThrown)
         }
         if object is RuntimeMapIteratorBox {
             return kk_map_iterator_next(iterRaw, outThrown)

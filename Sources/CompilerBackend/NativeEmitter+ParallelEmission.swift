@@ -24,27 +24,35 @@ extension NativeEmitter {
             && symbols?.hasLazySymbolMaterialization != true
     }
 
+    func canEmitMergedFunctionBodiesInParallel(emittableCount: Int) -> Bool {
+        canEmitFunctionBodiesInParallel(emittableCount: emittableCount) && bindings.supportsBitcodeContextRemapping
+    }
+
     /// Per-partition private globals (e.g. `str_lit_*` string literals) can
     /// collide by name; LLVM renames them when modules merge. Because the
     /// merge order is fixed, the resulting module — and therefore the object
     /// file — is deterministic.
     ///
-    /// Returns the worker contexts, which the caller must keep alive until the
-    /// merged module is disposed: cross-context value remapping can retain
-    /// references into a source context's type state even after the merge
-    /// call returns.
+    /// Each worker serializes its module and then disposes its own context.
+    /// The joining thread eagerly parses in the destination context before
+    /// linking: LLVMLinkModules2 does not remap foreign function contexts.
     func emitFunctionBodiesInParallel(
         emittableFunctions: [(KIRFunction, String)],
         runtimeCallbackRawABISymbols: Set<SymbolID>,
-        into llvmModule: LLVMCAPIBindings.LLVMModuleRef
-    ) throws -> [LLVMCAPIBindings.LLVMContextRef] {
+        into llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        context: LLVMCAPIBindings.LLVMContextRef
+    ) throws {
         let partitionCount = min(parallelJobs, emittableFunctions.count)
         let chunkSize = (emittableFunctions.count + partitionCount - 1) / partitionCount
         let workerCount = (emittableFunctions.count + chunkSize - 1) / chunkSize
+        let globalPlan = PhaseTimer.measureSubPhase("IR/merged global catalog", timer: phaseTimer) {
+            makeGlobalDeclarationPlan()
+        }
         let input = PartitionedEmissionInput(
             emitter: self,
             functions: emittableFunctions,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+            globalPlan: globalPlan,
             chunkSize: chunkSize,
             workerCount: workerCount
         )
@@ -53,43 +61,32 @@ extension NativeEmitter {
                 input.runWorker(at: index)
             }
         }
-        var retainedContexts: [LLVMCAPIBindings.LLVMContextRef] = []
-        do {
-            try input.rethrowFirstError()
-            try PhaseTimer.measureSubPhase("IR/partition merge", timer: phaseTimer) {
-                for index in 0 ..< workerCount {
-                    let partition = try input.partition(at: index)
-                    guard bindings.linkModules(destination: llvmModule, source: partition.module) else {
-                        // LLVMLinkModules2 takes ownership of the source module
-                        // unconditionally — even on failure — so only the slot
-                        // and context are cleaned up here.
-                        input.clearPartition(at: index)
-                        bindings.disposeContext(partition.context)
-                        throw LLVMBackendError.nativeEmissionFailed(
-                            "LLVMLinkModules2 failed while merging codegen partition \(index)"
-                        )
-                    }
-                    // The linked module is consumed; its context is retained so
-                    // the merged module can keep referencing its type state.
-                    input.clearPartition(at: index)
-                    retainedContexts.append(partition.context)
+        defer { input.disposeUnmergedBitcode(using: bindings) }
+        try input.rethrowFirstError()
+        try PhaseTimer.measureSubPhase("IR/partition merge", timer: phaseTimer) {
+            for index in 0 ..< workerCount {
+                let buffer = try input.takeBitcode(at: index)
+                defer { bindings.disposeBitcodeBuffer(buffer) }
+                guard let parsed = bindings.parseModuleBitcode(buffer, in: context) else {
+                    throw LLVMBackendError.nativeEmissionFailed("Failed to parse codegen partition \(index) in destination LLVM context")
+                }
+                // LLVMLinkModules2 consumes the same-context parsed module,
+                // unconditionally on both success and failure.
+                guard bindings.linkModules(destination: llvmModule, source: parsed) else {
+                    throw LLVMBackendError.nativeEmissionFailed(
+                        "LLVMLinkModules2 failed while merging codegen partition \(index)"
+                    )
                 }
             }
-        } catch {
-            input.disposeUnmergedPartitions(using: bindings)
-            for partitionContext in retainedContexts {
-                bindings.disposeContext(partitionContext)
-            }
-            throw error
         }
-        return retainedContexts
     }
 
     func emitPartitionedObjects(
         outputObjectsDir: String,
         moduleName: String,
         serial: Bool = false,
-        reportPlan: Bool = false
+        reportPlan: Bool = false,
+        reportLibraryRawSymbols: ((Set<SymbolID>?) -> Void)? = nil
     ) throws -> [String] {
         guard CompilerOptions.isValidModuleName(moduleName) else {
             throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
@@ -97,7 +94,9 @@ extension NativeEmitter {
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
             module: module,
             interner: interner,
-            symbols: symbols
+            symbols: symbols,
+            phaseTimer: phaseTimer,
+            reportLibraryRawSymbols: reportLibraryRawSymbols
         )
         let (arenaOrderedNames, emittableFunctions) = PhaseTimer.measureSubPhase("IR/partition function catalog", timer: phaseTimer) {
             let names = emittableFunctionNames()
@@ -123,7 +122,7 @@ extension NativeEmitter {
             let objectPath = try NativeArtifactOutputPath.checked(
                 moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
             )
-            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil)
+            try emitObject(outputPath: objectPath, bitcodeOutputPath: nil, reportLibraryRawSymbols: reportLibraryRawSymbols)
             return [relPath]
         }
 
@@ -455,20 +454,23 @@ extension NativeEmitter {
         let emitter: NativeEmitter
         let functions: [(KIRFunction, String)]
         let runtimeCallbackRawABISymbols: Set<SymbolID>
+        let globalPlan: GlobalDeclarationPlan
         let chunkSize: Int
         private let lock = NSLock()
-        private var slots: [Result<PartitionModule, any Error>?]
+        private var slots: [Result<LLVMCAPIBindings.LLVMMemoryBufferRef, any Error>?]
 
         init(
             emitter: NativeEmitter,
             functions: [(KIRFunction, String)],
             runtimeCallbackRawABISymbols: Set<SymbolID>,
+            globalPlan: GlobalDeclarationPlan,
             chunkSize: Int,
             workerCount: Int
         ) {
             self.emitter = emitter
             self.functions = functions
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
+            self.globalPlan = globalPlan
             self.chunkSize = chunkSize
             slots = Array(repeating: nil, count: workerCount)
         }
@@ -480,13 +482,24 @@ extension NativeEmitter {
             do {
                 result = .success(try emitter.makePartitionEmitter().emitFunctionPartitionModule(
                     functions: functions[start ..< end],
-                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                    runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                    catalog: nil, globalPlan: globalPlan
                 ))
             } catch {
                 result = .failure(error)
             }
+            let bitcode = result.flatMap { partition -> Result<LLVMCAPIBindings.LLVMMemoryBufferRef, any Error> in
+                defer {
+                    emitter.bindings.disposeModule(partition.module)
+                    emitter.bindings.disposeContext(partition.context)
+                }
+                guard let buffer = emitter.bindings.serializeModuleBitcode(partition.module) else {
+                    return .failure(LLVMBackendError.nativeEmissionFailed("Failed to serialize codegen partition \(index)"))
+                }
+                return .success(buffer)
+            }
             lock.lock()
-            slots[index] = result
+            slots[index] = bitcode
             lock.unlock()
         }
 
@@ -500,30 +513,26 @@ extension NativeEmitter {
             }
         }
 
-        func partition(at index: Int) throws -> PartitionModule {
+        /// Transfers ownership of one buffer to the joining thread.
+        func takeBitcode(at index: Int) throws -> LLVMCAPIBindings.LLVMMemoryBufferRef {
             lock.lock()
             defer { lock.unlock() }
             guard let slot = slots[index] else {
-                throw LLVMBackendError.nativeEmissionFailed("codegen partition \(index) produced no module")
+                throw LLVMBackendError.nativeEmissionFailed("codegen partition \(index) produced no bitcode")
             }
-            return try slot.get()
-        }
-
-        func clearPartition(at index: Int) {
-            lock.lock()
+            let buffer = try slot.get()
             slots[index] = nil
-            lock.unlock()
+            return buffer
         }
 
-        func disposeUnmergedPartitions(using bindings: LLVMCAPIBindings) {
+        func disposeUnmergedBitcode(using bindings: LLVMCAPIBindings) {
             lock.lock()
             let remaining = slots
             slots = Array(repeating: nil, count: slots.count)
             lock.unlock()
             for slot in remaining {
-                guard case let .success(partition) = slot else { continue }
-                bindings.disposeModule(partition.module)
-                bindings.disposeContext(partition.context)
+                guard case let .success(buffer) = slot else { continue }
+                bindings.disposeBitcodeBuffer(buffer)
             }
         }
     }

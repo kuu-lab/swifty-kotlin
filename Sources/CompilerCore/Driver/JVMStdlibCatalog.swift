@@ -35,6 +35,10 @@ package enum JVMStdlibCatalog {
         case regex
     }
 
+    enum ConsumerCapability: String, Decodable, Sendable {
+        case kotlinPath
+    }
+
     struct Declaration: Decodable, Sendable {
         let path: String
         let virtualPath: String
@@ -56,9 +60,22 @@ package enum JVMStdlibCatalog {
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
+        /// Optional library availability is declared by the catalog, never
+        /// inferred from the declaration's physical or virtual filename.
+        let consumerCapability: ConsumerCapability?
+
+        func isAvailableToConsumer(usesKotlinPath: Bool) -> Bool {
+            switch consumerCapability {
+            case .kotlinPath: usesKotlinPath
+            case nil: true
+            }
+        }
         /// The legacy visitor records only the inline function body for these
         /// consumer declaration files; an explicit facade remains independent.
         let legacyInlineBodyOnly: Bool?
+        /// Binary JDK owners whose declaration contract is authored in this
+        /// catalog entry rather than generated from the platform classfile.
+        let jdkNominalBindings: [String]?
 
         var needsTextLibraryBinding: Bool {
             runtimeFacade != nil || legacyFunctionFacade != nil
@@ -81,8 +98,12 @@ package enum JVMStdlibCatalog {
     // declaration injection and code emission, including callable references.
     private static let bundledManifest: Result<Manifest, Error> = Result {
         let root = try resourceRoot().appendingPathComponent("jvm")
-        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("manifest.json")))
-        guard manifest.schemaVersion == 1 else { throw JVMFrontendError(message: "Unsupported JVM stdlib source manifest version.") }
+        return try decodeManifest(Data(contentsOf: root.appendingPathComponent("manifest.json")))
+    }
+
+    static func decodeManifest(_ data: Data) throws -> Manifest {
+        let manifest = try JSONDecoder().decode(Manifest.self, from: data)
+        guard manifest.schemaVersion == 2 else { throw JVMFrontendError(message: "Unsupported JVM stdlib source manifest version.") }
         let paths = manifest.declarations.map(\.virtualPath)
         guard paths.count == Set(paths).count else { throw JVMFrontendError(message: "Duplicate JVM stdlib declaration path.") }
         return manifest
@@ -179,11 +200,13 @@ package enum JVMStdlibCatalog {
         let declarations = try manifest().declarations
         let optionalIdentifiers = Set(declarations.flatMap { $0.consumerIdentifiers ?? [] })
         let referencedIdentifiers = ctx.options.stdlibOnly ? [] : sourceReferences(to: optionalIdentifiers, in: ctx)
+        let usesKotlinPath = !ctx.options.stdlibOnly
+            && declarations.contains { $0.consumerCapability == .kotlinPath }
+            && userSourcesUseKotlinPath(in: ctx)
         for declaration in declarations {
             if ctx.options.stdlibOnly && declaration.excludeFromStdlibBuild { continue }
             if !ctx.options.stdlibOnly && declaration.onlyForStdlibBuild == true { continue }
-            if !ctx.options.stdlibOnly, Self.isKotlinPathDeclaration(declaration.path),
-               !userSourcesUseKotlinPath(in: ctx) {
+            if !ctx.options.stdlibOnly, !declaration.isAvailableToConsumer(usesKotlinPath: usesKotlinPath) {
                 continue
             }
             if let identifiers = declaration.consumerIdentifiers,
@@ -199,6 +222,11 @@ package enum JVMStdlibCatalog {
                 ctx.jvmTextOperationFallbackFiles.insert(file)
             }
             ctx.jvmStdlibDeclarationFiles.insert(file)
+            for owner in declaration.jdkNominalBindings ?? [] {
+                guard ctx.jvmCatalogJDKNominalFiles.updateValue(file, forKey: owner) == nil else {
+                    throw JVMFrontendError(message: "Duplicate JVM catalog JDK nominal owner: " + owner)
+                }
+            }
             if declaration.needsTextLibraryBinding {
                 ctx.jvmTextLibraryBindings[file] = declaration
             }
@@ -227,11 +255,6 @@ package enum JVMStdlibCatalog {
             if JVMJDKClasspath.usesKotlinPath(in: source) { return true }
         }
         return false
-    }
-
-    private static func isKotlinPathDeclaration(_ path: String) -> Bool {
-        path.hasPrefix("kotlin/io/path/")
-            || path == "declarations/KotlinIoPath.kt"
     }
 
     private static func sourceReferences(to identifiers: Set<String>, in ctx: CompilationContext) -> Set<String> {

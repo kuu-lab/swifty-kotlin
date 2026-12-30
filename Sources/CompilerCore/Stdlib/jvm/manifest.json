@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "commonSources": [
     "kotlin/collections/ArrayToCollection.kt",
     "kotlin/collections/ArrayFlatten/Arrays.kt",
@@ -441,7 +441,15 @@
       "path": "declarations/JavaCollections.kt",
       "virtualPath": "<kswiftk-jvm>/javaCollections.kt",
       "excludeFromStdlibBuild": false,
-      "onlyForStdlibBuild": true
+      "onlyForStdlibBuild": true,
+      "jdkNominalBindings": [
+        "java/util/AbstractCollection",
+        "java/util/AbstractSet",
+        "java/util/AbstractList",
+        "java/util/AbstractMap",
+        "java/util/ListIterator",
+        "java/util/RandomAccess"
+      ]
     },
     {
       "path": "declarations/DeepRecursive.kt",
@@ -656,18 +664,21 @@
       "path": "kotlin/io/path/PathFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/path-functions.kt",
       "excludeFromStdlibBuild": true,
+      "consumerCapability": "kotlinPath",
       "runtimeFacade": "kotlin/io/path/PathsKt"
     },
     {
       "path": "declarations/KotlinIoPath.kt",
       "virtualPath": "<kswiftk-jvm>/kotlin-io-path.kt",
       "excludeFromStdlibBuild": true,
+      "consumerCapability": "kotlinPath",
       "runtimeFacade": "java/nio/file/Paths"
     },
     {
       "path": "kotlin/io/path/PathPredicates.kt",
       "virtualPath": "<kswiftk-jvm>/path-predicates.kt",
       "excludeFromStdlibBuild": true,
+      "consumerCapability": "kotlinPath",
       "runtimeFacade": "java/nio/file/Files"
     },
     {
@@ -2485,7 +2496,8 @@
     {
       "path": "declarations/JavaArrayList.kt",
       "virtualPath": "<kswiftk-jvm>/javaArrayList.kt",
-      "excludeFromStdlibBuild": false
+      "excludeFromStdlibBuild": false,
+      "jdkNominalBindings": ["java/util/ArrayList"]
     },
     {
       "path": "kotlin/collections/ArrayFolds.kt",

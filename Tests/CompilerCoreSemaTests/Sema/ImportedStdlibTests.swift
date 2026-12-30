@@ -37,6 +37,27 @@ struct ImportedStdlibIndexMergeTests {
             symbols.markImportedStdlibSymbol(symbol)
             symbolsByPath[path] = symbol
         }
+        let opaqueHandlePaths = [["kotlinx", "cinterop", "Arena"], ["kotlinx", "cinterop", "MemScope"]]
+        for path in opaqueHandlePaths {
+            let owner = symbols.define(
+                kind: .class,
+                name: interner.intern(path.last!),
+                fqName: path.map(interner.intern),
+                declSite: nil,
+                visibility: .public,
+                flags: [.synthetic, .importedLibrary]
+            )
+            symbols.markImportedStdlibSymbol(owner)
+            symbolsByPath[path] = owner
+        }
+        let unrelated = symbols.define(
+            kind: .class,
+            name: interner.intern("Arena"),
+            fqName: ["user", "Arena"].map(interner.intern),
+            declSite: nil,
+            visibility: .public,
+            flags: []
+        )
         var loadedSymbols: [SymbolID] = []
         let importedSymbols = Set(symbolsByPath.values)
         symbols.setLazyImportedMetadataLoader(
@@ -52,6 +73,11 @@ struct ImportedStdlibIndexMergeTests {
             interner: interner
         ))
         #expect(loadedSymbols.isEmpty)
+        for path in opaqueHandlePaths {
+            let owner = try #require(symbolsByPath[path])
+            #expect(symbols.symbol(owner)?.flags.contains(.opaqueRuntimeHandle) == true)
+        }
+        #expect(symbols.symbol(unrelated)?.flags.contains(.opaqueRuntimeHandle) == false)
         #expect(types.anyClassSymbol == symbolsByPath[["kotlin", "Any"]])
         #expect(types.annotationInterfaceSymbol == symbolsByPath[["kotlin", "Annotation"]])
         #expect(types.comparableInterfaceSymbol == symbolsByPath[["kotlin", "Comparable"]])
@@ -77,7 +103,7 @@ struct ImportedStdlibIndexMergeTests {
         let symbols = SymbolTable()
         let types = TypeSystem()
         types.symbolTable = symbols
-        let kotlin = phase.ensureKotlinPackage(symbols: symbols, interner: interner)
+        let kotlin = phase.ensurePackage(path: ["kotlin"], symbols: symbols, interner: interner)
         phase.registerSyntheticAnyStub(symbols: symbols, types: types, interner: interner, kotlinPkg: kotlin)
         let any = try #require(types.anyClassSymbol)
         #expect(symbols.symbol(any)?.fqName == kotlin + [interner.intern("Any")])
@@ -235,7 +261,7 @@ struct ImportedStdlibIndexMergeTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         try """
-        {"formatVersion":2,"moduleName":"ConstructorShapes","metadata":"metadata.bin"}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"ConstructorShapes","metadata":"metadata.bin"}
         """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = [
             MetadataRecord(kind: .package, mangledName: "_", fqName: "demo"),

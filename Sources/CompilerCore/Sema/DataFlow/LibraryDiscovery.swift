@@ -10,6 +10,14 @@ package struct LibraryManifest: Decodable {
     package let formatVersion: Int?
     let moduleName: String?
     package let libraryKind: String?
+    private let hasExplicitLibraryKind: Bool
+
+    /// The current ordinary project writer omits libraryKind. Unknown or
+    /// malformed explicit kinds must not confer project-provider authority.
+    var isCurrentProjectArtifact: Bool {
+        formatVersion == 2 && sourceVarargStorageABI == "array-v1"
+            && !hasExplicitLibraryKind && moduleName?.isEmpty == false
+    }
     package let stdlibManifestHash: String?
     let stdlibProfile: String?
     let kotlinLanguageVersion: String?
@@ -46,6 +54,7 @@ package struct LibraryManifest: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         formatVersion = try? container.decodeIfPresent(Int.self, forKey: .formatVersion)
         moduleName = try? container.decodeIfPresent(String.self, forKey: .moduleName)
+        hasExplicitLibraryKind = container.contains(.libraryKind)
         libraryKind = try? container.decodeIfPresent(String.self, forKey: .libraryKind)
         stdlibManifestHash = try? container.decodeIfPresent(String.self, forKey: .stdlibManifestHash)
         stdlibProfile = try? container.decodeIfPresent(String.self, forKey: .stdlibProfile)
@@ -230,7 +239,7 @@ extension DataFlowSemaPhase {
             isValid: schema.isValid && pathsAreValid,
             topLevelInitializerLinkName: manifest.topLevelInitializerLinkName,
             sourceArrayComponentABI: manifest.sourceVarargStorageABI == "array-v1",
-            formatVersion: manifest.formatVersion,
+            isCurrentProjectArtifact: manifest.isCurrentProjectArtifact,
             runtimeReflectionMetadataScope: isStdlibArtifact
                 && (manifest.objects?.isEmpty == false || currentTarget.isWasm)
                 ? manifest.runtimeReflectionMetadataScope
@@ -265,7 +274,7 @@ extension DataFlowSemaPhase {
             case .missingFormatVersion:
                 ("KSWIFTK-LIB-0010", "Missing or invalid 'formatVersion' in \(manifestPath)")
             case .unsupportedFormatVersion:
-                ("KSWIFTK-LIB-0010", "Unsupported formatVersion \(manifest.formatVersion.map(String.init) ?? "") in \(manifestPath) (expected 1 or 2)")
+                ("KSWIFTK-LIB-0010", "Unsupported formatVersion \(manifest.formatVersion.map(String.init) ?? "") in \(manifestPath) (expected 2; rebuild the library with a compatible compiler)")
             case .missingModuleName:
                 ("KSWIFTK-LIB-0011", "Missing 'moduleName' in \(manifestPath)")
             case .emptyModuleName:

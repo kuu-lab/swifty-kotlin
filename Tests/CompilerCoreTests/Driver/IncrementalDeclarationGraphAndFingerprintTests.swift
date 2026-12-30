@@ -458,6 +458,7 @@ struct IncrementalEnvironmentFingerprintTests {
         try FileManager.default.createDirectory(atPath: kklib, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: tempDir) }
         try Data("obj".utf8).write(to: URL(fileURLWithPath: kklib + "/dep.o"))
+        try Data("metadata".utf8).write(to: URL(fileURLWithPath: kklib + "/metadata.bin"))
         try #"{"objects":["dep.o"]}"#.write(
             toFile: kklib + "/manifest.json", atomically: true, encoding: .utf8
         )
@@ -468,6 +469,7 @@ struct IncrementalEnvironmentFingerprintTests {
             for: options, environment: environment
         )
         #expect(first.contains { $0.hasPrefix("kklib=") && $0.contains("Dep.kklib") })
+        #expect(first == IncrementalEnvironmentFingerprint.fingerprint(for: options, environment: environment))
 
         // A manifest rewrite invalidates the fingerprint even when object
         // bytes are untouched.

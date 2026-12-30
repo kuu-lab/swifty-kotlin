@@ -89,6 +89,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
+                // The actual zero-argument overload declares the nested Pair
+                // result. Do not synthesize it from short-name symbol lookup
+                // when ordinary generic receiver inference can select it.
+                if hasDeclaredZipOverload(pairOverload: true, allowInheritedIterableReceiver: true) {
+                    didReturnNil = true
+                    return nil
+                }
                 if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
                     let pairType = sema.types.make(.classType(ClassType(
                         classSymbol: pairSymbol,
@@ -138,7 +145,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     // The declared transform overload has both receiver and
                     // result type parameters. Ordinary applicability owns
                     // explicit type arguments, including invalid counts.
-                    if hasDeclaredZipTransformOverload(allowInheritedIterableReceiver: true) {
+                    if hasDeclaredZipOverload(allowInheritedIterableReceiver: true) {
                         didReturnNil = true
                         return nil
                     }
@@ -170,7 +177,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 if explicitTypeArgs.isEmpty,
                    (requiresDeclaredValueApplicability || requiresDeclaredZipFactoryApplicability(actualArgumentType)),
-                   hasDeclaredZipTransformOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
+                   hasDeclaredZipOverload(allowNominalSet: true, allowInheritedIterableReceiver: true)
                 {
                     didReturnNil = true
                     return nil
@@ -421,7 +428,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return signature.returnType == actualArgumentType
     }
 
-    private func hasDeclaredZipTransformOverload(
+    private func hasDeclaredZipOverload(
+        pairOverload: Bool = false,
         allowNominalSet: Bool = false,
         allowInheritedIterableReceiver: Bool = false
     ) -> Bool {
@@ -448,11 +456,19 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate),
                   let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.typeParameterSymbols.count == 2,
-                  signature.parameterTypes.count == 1,
-                  case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
+                  signature.typeParameterSymbols.count == (pairOverload ? 1 : 2),
+                  signature.parameterTypes.count == (pairOverload ? 0 : 1)
             else { return false }
-            guard transform.params.count == 2 else { return false }
+            if pairOverload {
+                guard let declaredReceiver = signature.receiverType else { return false }
+                let expectedReceiver = isNominalSequence
+                    ? sequenceFQName
+                    : knownNames.kotlinCollectionsIterableFQName
+                return resolveClassTypeSymbol(declaredReceiver, sema: sema)?.symbol.fqName == expectedReceiver
+            }
+            guard case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0]),
+                  transform.params.count == 2
+            else { return false }
             if isNominalCollection || isNominalMutableCollectionFamily
                 || (allowInheritedIterableReceiver && isNominalSet && !allowNominalSet)
             {

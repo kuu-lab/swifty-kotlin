@@ -15,6 +15,7 @@ struct ImportedBindingSignatureContextTests {
         let target = TargetTriple.hostDefault()
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "SignatureContext",
             "kotlinLanguageVersion": "2.4.20",
             "compilerVersion": "0.1.0",

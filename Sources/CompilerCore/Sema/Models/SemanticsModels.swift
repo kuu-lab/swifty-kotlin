@@ -93,6 +93,11 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// A language member with a compiler-owned signature, not a compatibility
     /// stub. It participates in ordinary implicit member lookup.
     public static let compilerDefinedMember = SymbolFlags(rawValue: UInt64(1) << 38)
+    /// Compiler-owned nominal whose runtime factory returns an opaque handle,
+    /// not an object with a Kotlin vtable. Re-established on the canonical
+    /// builtin nominal during source, bare and imported stdlib bootstrap;
+    /// no additional kklib schema field is required.
+    static let opaqueRuntimeHandle = SymbolFlags(rawValue: UInt64(1) << 39)
 }
 
 extension SymbolFlags {
