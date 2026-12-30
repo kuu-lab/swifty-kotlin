@@ -941,6 +941,21 @@ private fun caseImplicitAndNullableUnsignedNarrowing() {
         "${narrowNullableUnsigned(null)}")
 }
 
+private class ThrowingJoinerText(val failure: IllegalStateException) : CharSequence {
+    var renders = 0
+    var accesses = 0
+    override val length: Int get() { accesses++; return 1 }
+    override fun get(index: Int): Char { accesses++; return 'x' }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence { accesses++; return this }
+    override fun toString(): String {
+        renders++
+        throw failure
+    }
+}
+
+private fun renderJoinerText(value: CharSequence): String = value.toString()
+private fun renderNullableJoinerText(value: CharSequence?): String? = value?.toString()
+
 private fun caseKuu4450StringJoinerMerge() {
     // ticket repro: different delimiters -> other's content joins with ITS delimiter
     val sj = StringJoiner(", ")
@@ -984,6 +999,20 @@ private fun caseKuu4450StringJoinerMerge() {
     c1.merge(StringJoiner(".").add("2").add("3"))
     c1.merge(StringJoiner("/").add("4"))
     println(c1.toString())
+
+    val failure = IllegalStateException("original CharSequence render")
+    val bad = ThrowingJoinerText(failure)
+    try { println(renderJoinerText(bad)) }
+    catch (caught: IllegalStateException) { println("char-sequence:${caught === failure}:${bad.renders}") }
+    try { println(renderNullableJoinerText(bad)) }
+    catch (caught: IllegalStateException) { println("safe-char-sequence:${caught === failure}:${bad.renders}") }
+    val unchanged = StringJoiner(",", "[", "]").add("keep")
+    try { unchanged.add(bad) }
+    catch (caught: IllegalStateException) { println("joiner:${caught === failure}:${bad.renders}") }
+    println("${unchanged.toString()}:${unchanged.length()}:${bad.accesses}")
+    println(renderNullableJoinerText(null))
+    println(renderJoinerText("ok"))
+    println(renderNullableJoinerText("safe"))
 }
 
 fun pick(p: Properties, key: String, fallback: String): String = p.getProperty(key) ?: fallback

@@ -79,6 +79,7 @@ final class JVMClasspathIndex {
         _ paths: [String], lazilyInjecting lazyPaths: Set<String> = [],
         platformClassFiles: [JVMJDKClasspath.ClassFile] = [],
         fallbackClassFiles: [(String, Data)] = [],
+        lazyFallbackClassFiles: [(String, Data)] = [],
         sourcePackages: Set<String> = [], sourceClassNames: Set<String> = [],
         requiredLazyClassNames: Set<String> = [],
         automaticLazyClasspathMemberLimit: Int = defaultAutomaticLazyClasspathMemberLimit,
@@ -136,9 +137,11 @@ final class JVMClasspathIndex {
         }
         // Preserve an explicitly supplied resource class, including when its
         // JAR will be dexed along with the application.
-        for (path, data) in fallbackClassFiles where !seen.contains(String(path.dropLast(".class".count))) {
-            insert(try readClass(Array(data), path: path, descriptorCache: descriptors))
-            result.fallbackClassFiles.append((path, data))
+        for (files, isLazy) in [(fallbackClassFiles, false), (lazyFallbackClassFiles, true)] {
+            for (path, data) in files where !seen.contains(String(path.dropLast(".class".count))) {
+                insert(try readClass(Array(data), path: path, descriptorCache: descriptors), isLazy: isLazy)
+                result.fallbackClassFiles.append((path, data))
+            }
         }
         result.linkKotlinMultifileFacades()
         result.indexInnerClasses()
@@ -161,8 +164,8 @@ final class JVMClasspathIndex {
         if eagerClasspathMemberCount >= automaticLazyClasspathMemberLimit {
             // Eager stubs for a classpath this large can exhaust the synthetic
             // symbol band. Keep every class indexed, but emit only the classes
-            // reachable from user sources and eager signatures. Explicitly
-            // supplied fallback classes are not classpath entries and stay eager.
+            // reachable from user sources and eager signatures. Fallback
+            // classes retain their explicitly assigned eager/lazy policy.
             let fallbackClassNames = Set(result.fallbackClassFiles.map {
                 String($0.0.dropLast(".class".count))
             })
@@ -2506,12 +2509,12 @@ final class JVMClasspathIndex {
         // java.io stream/file surface synthesized for kotlin.io interop
         // (HeaderHelpers+SyntheticJavaIOStreamStubs).
         "java/io/Closeable", "java/io/File", "java/io/InputStream",
-        "java/io/OutputStream", "java/io/ByteArrayInputStream",
+        "java/io/OutputStream",
         "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream",
         "java/io/BufferedReader", "java/io/BufferedWriter",
-        "java/io/Reader", "java/io/SequenceInputStream", "java/io/Writer",
+        "java/io/Reader", "java/io/Writer",
         // java.lang compatibility anchors.
-        "java/lang/ClassLoader",
+        // ClassLoader is now imported from JDK metadata.
         // java.util anchor from the String/Char stub registrations.
         "java/util/Locale",
         // java.util.concurrent.atomic scalar/reference/array family
@@ -3294,7 +3297,7 @@ final class JVMClasspathIndex {
                   signature.valueParameterIsVararg[valueIndex]
             else { return mapped }
             let component: JVMValueType
-            if case .typeParam = sema.types.kind(of: type) { component = Self.boxed(mapped) }
+            if case .typeParam = sema.types.kind(of: type) { component = mapped.boxedCarrier }
             else { component = mapped }
             return .reference("[" + component.descriptor, nullable: false)
         }
@@ -3646,7 +3649,7 @@ final class JVMClasspathIndex {
                 // Final primitive bounds use primitive JVM descriptors. A
                 // nullable use or nullable bound still requires its wrapper.
                 let erased = parameter.nullability == .nonNull && (upper.isNumeric || upper == .boolean)
-                    ? upper : boxed(upper)
+                    ? upper : upper.boxedCarrier
                 if parameter.nullability == .nullable, let name = erased.referenceName { return .reference(name, nullable: true) }
                 return erased
             }

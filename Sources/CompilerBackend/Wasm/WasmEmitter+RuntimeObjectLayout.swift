@@ -156,7 +156,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GtU)
     }
 
-    private static func emitCheckedAllocationWordBytes(_ code: inout WasmCode) {
+    static func emitCheckedAllocationWordBytes(_ code: inout WasmCode) {
         emitAllocationWordCountOutOfBounds(&code)
         code.openIf()
         code.op(WasmOpcode.unreachable)
@@ -169,6 +169,20 @@ extension WasmRuntimeHelpers {
     /// `layoutWords, classID -> i64`: header {typeID@-16, layoutWords@-8} +
     /// slots at 0... (slot 0 = iface map, slot 1 = vtable, fields at 2+).
     static func emitObjectNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_throwable_name", 1)
+        code.localTee(3)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.elseBranch()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_throwable_new", 2)
+        code.localSet(2)
+        emitStoreThrowableName(&code, objectLocal: 2, nameLocal: 3)
+        code.localGet(2)
+        code.op(WasmOpcode.return)
+        code.end()
         emitCheckedAllocationWordBytes(&code)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(2)

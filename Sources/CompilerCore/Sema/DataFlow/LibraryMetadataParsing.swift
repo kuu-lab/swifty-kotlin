@@ -23,10 +23,14 @@ extension DataFlowSemaPhase {
         }
         guard let record = indexedFile.record(
             for: entry, validateBody: validateBody,
-            onUnsupportedAnnotationLiterals: {
+            onUnsupportedBodyFormat: { format in
+                let description = switch format {
+                case .schema: "Missing or unsupported project record schema"
+                case .annotationLiterals: "Obsolete annotation argument literal format"
+                }
                 diagnostics.error(
                     "KSWIFTK-LIB-0024",
-                    "Obsolete annotation argument literal format in '\(entry.fqName)' at \(path); rebuild the library with this compiler",
+                    "\(description) in '\(entry.fqName)' at \(path); rebuild the library with this compiler",
                     range: nil
                 )
             }

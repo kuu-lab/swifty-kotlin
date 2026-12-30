@@ -827,13 +827,15 @@ struct LibMetadataSerializationTests {
         #expect(decoded[0].isSealedClass)
     }
 
-    @Test func testMetadataDecoderAcceptsLegacyRecordsWithoutSchema() {
+    @Test func testMetadataDecoderRejectsRecordsWithoutSchema() {
         let legacy = """
         symbols=1
         class _kk_ext_C fq=ext.C fields=0 layoutWords=3 vtable=0 itable=0
         """
         let decoder = MetadataDecoder()
-        let decoded = decoder.decode(legacy)
+        #expect(decoder.decode(legacy).isEmpty)
+        let current = legacy.replacingOccurrences(of: "fq=ext.C", with: "fq=ext.C schema=v1")
+        let decoded = decoder.decode(current)
         #expect(decoded.count == 1)
         #expect(decoded[0].kind == .class)
         #expect(decoded[0].fqName == "ext.C")

@@ -1977,7 +1977,7 @@ struct WasmCodegenTests {
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 70)
-        #expect(run?.stderr.contains("Uncaught Kotlin exception: kotlin.Exception: kaboom") == true)
+        #expect(run?.stderr.contains("Uncaught Kotlin exception: java.lang.Exception: kaboom") == true)
     }
 
     @Test
@@ -3720,7 +3720,7 @@ struct WasmCodegenTests {
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\nkotlin.IllegalStateException: boom\nset element equals\n1\n0\n")
+        #expect(run?.stdout == "1\n1\n0\n0\n0\n1\n1\n0\n1\n0\n0\n1\n1\n[2, 1]\n3\n1\n3.5\n1\n42\n1\nb=c\na=b\n3\nkotlin.NotImplementedError: An operation is not implemented: later\njava.lang.IllegalStateException: boom\nset element equals\n1\n0\n")
     }
 
     @Test
@@ -3890,7 +3890,7 @@ struct WasmCodegenTests {
         let run = try runUnderNode(wasm.bytes)
         #expect(run?.status == 0)
         let expected = [("Throwable", "é🙂"), ("NegativeArraySizeException", "-1"), ("IllegalStateException", "boom")].flatMap { name, message in
-            let qualifiedName = "kotlin." + name
+            let qualifiedName = "java.lang." + name
             return [qualifiedName, qualifiedName, qualifiedName + ": ", qualifiedName + ": " + message]
         }.joined(separator: "\n") + "\n"
         #expect(run?.stdout == expected)
@@ -4179,11 +4179,11 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout ==
-            "[1, 2]\n[]\nkotlin.ConcurrentModificationException\n"
-                + "kotlin.ConcurrentModificationException\n"
-                + "kotlin.NoSuchElementException\n"
-                + "1\n2\n1\nkotlin.ConcurrentModificationException\n"
-                + "kotlin.ConcurrentModificationException\n"
+            "[1, 2]\n[]\njava.util.ConcurrentModificationException\n"
+                + "java.util.ConcurrentModificationException\n"
+                + "java.util.NoSuchElementException\n"
+                + "1\n2\n1\njava.util.ConcurrentModificationException\n"
+                + "java.util.ConcurrentModificationException\n"
                 + "3\n2\n1\n1\n0\n0\n3\n1\n")
     }
 

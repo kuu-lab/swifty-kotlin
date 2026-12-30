@@ -128,8 +128,8 @@ final class NativeEmitter {
         self.symbols = symbols
         var externalFunctionSymbolsByLinkName: [String: SymbolID] = [:]
         var ambiguousLinkNames: Set<String> = []
-        for symbol in symbols?.allSymbols() ?? [] where symbol.kind == .function {
-            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol.id),
+        for symbol in symbols?.symbols(ofKind: .function) ?? [] {
+            guard let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
                   !linkName.isEmpty,
                   !ambiguousLinkNames.contains(linkName)
             else {
@@ -139,7 +139,7 @@ final class NativeEmitter {
                 externalFunctionSymbolsByLinkName.removeValue(forKey: linkName)
                 ambiguousLinkNames.insert(linkName)
             } else {
-                externalFunctionSymbolsByLinkName[linkName] = symbol.id
+                externalFunctionSymbolsByLinkName[linkName] = symbol
             }
         }
         self.externalFunctionSymbolsByLinkName = externalFunctionSymbolsByLinkName
@@ -867,15 +867,11 @@ final class NativeEmitter {
     typealias BuiltModule = (
         context: LLVMCAPIBindings.LLVMContextRef,
         module: LLVMCAPIBindings.LLVMModuleRef,
-        partitionContexts: [LLVMCAPIBindings.LLVMContextRef],
         ownsContext: Bool
     )
 
     private func disposeBuiltModule(_ built: BuiltModule) {
         bindings.disposeModule(built.module)
-        for partitionContext in built.partitionContexts {
-            bindings.disposeContext(partitionContext)
-        }
         if built.ownsContext {
             bindings.disposeContext(built.context)
         }
@@ -906,7 +902,6 @@ final class NativeEmitter {
             module: module, interner: interner, symbols: symbols, phaseTimer: phaseTimer,
             reportLibraryRawSymbols: reportLibraryRawSymbols
         )
-        var partitionContexts: [LLVMCAPIBindings.LLVMContextRef] = []
 
         do {
             var llvmGlobalVariables = declareGlobals(
@@ -922,12 +917,14 @@ final class NativeEmitter {
                 globalVariables: &llvmGlobalVariables
             )
 
+            let arenaOrderedNames = emittableFunctionNames()
             let declared = try declareFunctions(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 outThrownPointerType: outThrownPointerType,
                 typeLowering: typeLowering,
-                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
+                runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+                arenaOrderedNames: arenaOrderedNames
             )
 
             let diContext: DebugInfoContext? = (debugInfo && bindings.debugLocationAvailable)
@@ -939,11 +936,13 @@ final class NativeEmitter {
                 : nil
 
             do {
-                if canEmitFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
-                    partitionContexts = try emitFunctionBodiesInParallel(
+                if canEmitMergedFunctionBodiesInParallel(emittableCount: declared.emittableFunctions.count) {
+                    try emitFunctionBodiesInParallel(
                         emittableFunctions: declared.emittableFunctions,
+                        arenaOrderedNames: arenaOrderedNames,
                         runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                        into: llvmModule
+                        into: llvmModule,
+                        context: context
                     )
                 } else {
                     let nameCounter = GeneratedNameCounter()
@@ -995,7 +994,6 @@ final class NativeEmitter {
             disposeBuiltModule((
                 context: context,
                 module: llvmModule,
-                partitionContexts: partitionContexts,
                 ownsContext: !usesReusableContext
             ))
             throw error
@@ -1015,7 +1013,6 @@ final class NativeEmitter {
         return (
             context: context,
             module: llvmModule,
-            partitionContexts: partitionContexts,
             ownsContext: !usesReusableContext
         )
     }
@@ -1157,11 +1154,12 @@ final class NativeEmitter {
         outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
         typeLowering: LLVMTypeLowering?,
         runtimeCallbackRawABISymbols: Set<SymbolID>,
-        definedSymbols: Set<SymbolID>? = nil
+        definedSymbols: Set<SymbolID>? = nil,
+        arenaOrderedNames: [(KIRFunction, String)]? = nil
     ) throws -> DeclaredFunctions {
         var declared = DeclaredFunctions()
 
-        declared.emittableFunctions = emittableFunctionNames()
+        declared.emittableFunctions = arenaOrderedNames ?? emittableFunctionNames()
         for (function, functionName) in declared.emittableFunctions {
             declared.internalFunctions[function.symbol] = try declareFunction(
                 function, linkName: functionName, llvmModule: llvmModule,

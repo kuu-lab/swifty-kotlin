@@ -19,6 +19,14 @@ internal open class RuntimePropertyGetter(protected val owner: RuntimeProperty):
     override fun callBy(args: Map<KParameter, Any?>): Any? = owner.callBy(args)
 }
 
+internal class RuntimeProperty1Getter(owner: RuntimeProperty): RuntimePropertyGetter(owner), KProperty1.Getter<Any?, Any?> {
+    override fun invoke(receiver: Any?): Any? {
+        val reference = owner as? KProperty1<Any?, Any?>
+        if (reference != null) return reference.get(receiver)
+        return owner.readOne(receiver)
+    }
+}
+
 internal class RuntimeProperty2Getter(owner: RuntimeProperty): RuntimePropertyGetter(owner), KProperty2.Getter<Any?, Any?, Any?> {
     // Route through the reference's own `get` so argless `PropertyReference2`
     // subclasses with a custom `get` work; only use the reflective read for a
@@ -51,7 +59,7 @@ internal class RuntimeProperty0Getter(private val owner: RuntimeProperty): KProp
 internal class RuntimeProperty0Setter(private val owner: RuntimeProperty): KMutableProperty0.Setter<Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<set-" + owner.name + ">"
-    override val parameters: List<KParameter> get() = listOf(RuntimeParameter(owner, 0, null, false, false, emptyList()))
+    override val parameters: List<KParameter> get() = listOf(RuntimeParameter(owner, 0, null, false, false, emptyList(), KParameter.Kind.VALUE))
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
     override val annotations: List<Annotation> get() = emptyList()
     override val typeParameters: List<KTypeParameter> get() = emptyList()
@@ -72,12 +80,12 @@ internal class RuntimeProperty0Setter(private val owner: RuntimeProperty): KMuta
     override fun invoke(value: Any?) { owner.writeZero(value) }
 }
 
-internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): KMutableProperty.Setter<Any?> {
+internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): KMutableProperty1.Setter<Any?, Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<set-" + owner.name + ">"
     override val parameters: List<KParameter> get() {
         val result = owner.parameters.toMutableList()
-        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList()))
+        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList(), KParameter.Kind.VALUE))
         return result
     }
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
@@ -88,6 +96,11 @@ internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): KMuta
     override val isOperator: Boolean get() = false
     override val isInfix: Boolean get() = false
     override val isExternal: Boolean get() = false
+    override fun invoke(receiver: Any?, value: Any?) {
+        val reference = owner as? KMutableProperty1<Any?, Any?>
+        if (reference != null) reference.set(receiver, value)
+        else owner.writeOne(receiver, value)
+    }
     override fun call(vararg args: Any?) {
         if (args.size != 2) throw IllegalArgumentException("Setter expects two arguments.")
         owner.writeOne(args[0], args[1])
