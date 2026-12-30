@@ -7877,6 +7877,9 @@ private fun case_stdlib_kotlin_collections_MutableMap_MutableEntry_MutableEntry_
     val entry = map.iterator().next()
     println(entry.setValue(42))
     println(entry.value)
+    val (key, value) = entry
+    println(key)
+    println(value)
     println(map["key"])
 }
 
