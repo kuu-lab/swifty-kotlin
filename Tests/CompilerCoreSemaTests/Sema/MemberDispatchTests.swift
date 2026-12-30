@@ -195,7 +195,6 @@ struct MemberRuntimeDispatchTests {
 
     @Test func testCollectionRuntimeDispatchUsesStdlibSurfaceSpec() {
         let cases: [(MemberDispatchReceiverKind, String, Int, String)] = [
-            (.iterable, "firstNotNullOf", 1, runtimeABIName(.iterableFirstNotNullOf)),
             (.list, "forEach", 1, runtimeABIName(.listForEach)),
             (.sequence, "firstOrNull", 0, runtimeABIName(.sequenceFirstOrNull)),
         ]
@@ -215,6 +214,10 @@ struct MemberRuntimeDispatchTests {
             (.map, "getValue", 1),
             (.sequence, "toList", 0),
             (.intRange, "map", 1),
+            // KSP-435: Iterable firstNotNullOf declarations are bundled Kotlin
+            // source; their private Runtime bridges are not surface entries.
+            (.iterable, "firstNotNullOf", 1),
+            (.iterable, "firstNotNullOfOrNull", 1),
             // KSP-1344: Sequence firstNotNullOf family migrated to bundled Kotlin source.
             (.sequence, "firstNotNullOf", 1),
             (.sequence, "firstNotNullOfOrNull", 1),
