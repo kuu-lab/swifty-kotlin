@@ -491,29 +491,45 @@ extension CallTypeChecker {
     /// false when it provably cannot conform, so the call falls through to
     /// regular overload resolution which reports the mismatch like kotlinc.
     func collectionFallbackShuffledArgumentIsAdmissible(
+        callID: ExprID,
         args: [CallArgument],
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> Bool {
-        guard args.count == 1, !args[0].isSpread else {
-            return true
-        }
-        let argumentExpr = args[0].expr
-        if ctx.ast.arena.expr(argumentExpr)?.isLambdaOrCallableRef == true {
+        guard args.count == 1, let argument = args.first else {
             return true
         }
         let sema = ctx.sema
         let interner = ctx.interner
+        if argument.label != nil || argument.isSpread {
+            guard let callRange = ctx.ast.arena.exprRange(callID),
+                  case .success = OverloadResolver.mapArgumentShape(
+                      names: [interner.intern("random")], hasDefaults: [false], isVararg: [false],
+                      isCallableParameter: { _ in false },
+                      callArgs: [CallArg.source(
+                          argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                          callRange: callRange, ast: ctx.ast
+                      )],
+                      isCallableArgument: { _ in false }
+                  )
+            else { return false }
+        }
+        let argumentExpr = argument.expr
+        // A lambda/reference is not a Random object. Let an actual ordinary
+        // callable overload, rather than the retained Random ABI, own it.
+        if ctx.ast.arena.expr(argumentExpr)?.isLambdaOrCallableRef == true {
+            return false
+        }
         guard let argumentType = checkableCollectionFallbackArgumentType(
             argumentExpr, sema: sema, ctx: ctx, locals: &locals
         ) else { return true }
         let randomFQName: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("random"),
-            interner.intern("Random"),
+            interner.intern("kotlin"), interner.intern("random"), interner.intern("Random"),
         ]
         guard let randomSymbol = sema.symbols.lookup(fqName: randomFQName) else {
-            return true
+            // Without even the nominal declaration, a known value cannot
+            // supply the Random receiver. Preserve bottom/error recovery.
+            return argumentType == sema.types.nothingType
         }
         let randomType = sema.types.make(.classType(ClassType(
             classSymbol: randomSymbol,
