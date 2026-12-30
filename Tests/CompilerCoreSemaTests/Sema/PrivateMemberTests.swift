@@ -108,7 +108,7 @@ struct PrivateMemberExtensionTests {
             fun use2() = "x".helper()
         }
         """
-        let ctx = try kirContext(from: nested ? "class Outer { \(host) }" : host, includeStdlib: true)
+        let ctx = try kirContext(from: nested ? "class Outer { \(host) }" : host, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
