@@ -132,6 +132,7 @@ func makeCompilationContext(
     bundledStdlibFiles: [String],
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
+    searchPaths: [String] = [],
     frontendFlags: [String] = [],
     target: TargetTriple = defaultTargetTriple(),
     timing: PhaseTimer? = nil
@@ -142,7 +143,7 @@ func makeCompilationContext(
     let sources = try ScopedBundledStdlib.select(bundledStdlibFiles, target: target)
     let ctx = makeCompilationContext(
         inputs: inputs, moduleName: moduleName, emit: emit,
-        frontendFlags: frontendFlags, includeStdlib: false,
+        searchPaths: searchPaths, frontendFlags: frontendFlags, includeStdlib: false,
         allowDefaultStdlibLibrary: false, target: target, timing: timing
     )
     // The actual bundled loader uses sorted virtual paths; register those
