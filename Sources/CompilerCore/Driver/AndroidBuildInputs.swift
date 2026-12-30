@@ -4,11 +4,6 @@ import Foundation
 /// `--classpath`: Maven dependencies, local libraries and Java sources.
 /// Prepared before Sema because Kotlin code compiles against all of them.
 package final class AndroidBuildInputs: AndroidPreparedInputs {
-    /// Builds the Kotlin/JVM runtime jar for `-include-runtime`. The runtime
-    /// is compiled by the JVM backend, which installs this hook; Java
-    /// sources need it on the `javac` classpath when they use `kotlin.*`.
-    nonisolated(unsafe) package static var runtimeJarProvider: ((CompilerOptions) throws -> Data)?
-
     package let libraries: AndroidLibrarySet?
     package let javaClassesJar: String?
     private let directory: URL?
@@ -62,6 +57,7 @@ package final class AndroidBuildInputs: AndroidPreparedInputs {
     }
 
     package static func prepare(
+        runtimeJarProvider: (any JVMRuntimeJarProviding)? = nil,
         options: CompilerOptions,
         androidJarPath: String,
         libraries: AndroidLibrarySet?,
@@ -89,7 +85,7 @@ package final class AndroidBuildInputs: AndroidPreparedInputs {
                 throw AndroidPackagingError.toolchain("-include-runtime with Java sources needs the JVM backend's runtime provider.")
             }
             let runtime = directory.appendingPathComponent("kotlin-runtime.jar")
-            try provider(options).write(to: runtime)
+            try provider.runtimeJar(for: options).write(to: runtime)
             classpath.append(runtime.path)
         }
         for source in sources where !FileManager.default.fileExists(atPath: source) {

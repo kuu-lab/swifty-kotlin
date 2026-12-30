@@ -7,9 +7,11 @@ final class JVMPreparationPhase: CompilerPhase {
     static let consolePath = "<kswiftk-jvm>/console.kt"
 
     let archiveCache: JVMClasspathArchiveCache?
+    private let runtimeJarProvider: (any JVMRuntimeJarProviding)?
 
-    init(archiveCache: JVMClasspathArchiveCache? = nil) {
+    init(archiveCache: JVMClasspathArchiveCache? = nil, runtimeJarProvider: (any JVMRuntimeJarProviding)? = nil) {
         self.archiveCache = archiveCache
+        self.runtimeJarProvider = runtimeJarProvider
     }
 
     func run(_ ctx: CompilationContext) throws {
@@ -80,6 +82,7 @@ final class JVMPreparationPhase: CompilerPhase {
                 // runtime closure (Compose is ~100 jars) is far larger than
                 // what its sources reference.
                 let inputs = try AndroidBuildInputs.prepare(
+                    runtimeJarProvider: runtimeJarProvider,
                     options: o, androidJarPath: androidJar, libraries: libraries,
                     resourceClassFiles: ctx.androidPreparation?.resources?.classFiles ?? [],
                     phaseTimer: ctx.phaseTimer

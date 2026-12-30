@@ -143,7 +143,6 @@ extension JVMBackendTests {
             let bridge = root.appendingPathComponent("Bridge.java")
             try "package app; public final class Bridge { public static String mark() { return kotlin.Unit.INSTANCE.toString(); } }"
                 .write(to: bridge, atomically: true, encoding: .utf8)
-            AndroidBuildInputs.runtimeJarProvider = nil
             let output = root.appendingPathComponent("app.apk")
             let selectedDependency = "org.example:widget:1.0"
             let appResources = root.appendingPathComponent("app-res", isDirectory: true)
@@ -242,7 +241,6 @@ extension JVMBackendTests {
                 .write(to: bridge, atomically: true, encoding: .utf8)
             let input = root.appendingPathComponent("Main.kt")
             try "package app\nfun mark(): String = Bridge.mark()\n".write(to: input, atomically: true, encoding: .utf8)
-            AndroidBuildInputs.runtimeJarProvider = nil
             var android = AndroidOptions(sdkPath: root.path)
             android.javaSources = [bridge.path]
             let options = CompilerOptions(
@@ -252,6 +250,14 @@ extension JVMBackendTests {
             let result = CompilerDriver(backendPhases: makeBackendPhases).runFrontend(options: options)
             let errors = result.context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "\(errors.map(\.message))")
+
+            // A separate driver without a backend must not inherit the prior
+            // driver's runtime provider, even after backend phase creation.
+            _ = makeBackendPhases()
+            let unconfigured = CompilerDriver().runFrontend(options: options)
+            let rejected = unconfigured.diagnostics.filter { $0.severity == .error }
+            #expect(rejected.map(\.code) == ["KSWIFTK-ANDROID-0002"])
+            #expect(rejected.first?.message.contains("-include-runtime with Java sources needs the JVM backend's runtime provider.") == true)
         }
     }
 

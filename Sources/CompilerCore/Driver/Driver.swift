@@ -29,11 +29,13 @@ public final class CompilerDriver {
     /// Both frontend entry points build the same phase sequence. Only the full
     /// Native path continues from Sema into KIR construction and lowering.
     func makeFrontendPhases(
-        emit: EmitMode, includeNativeLowering: Bool, allowsJVMClasspathCache: Bool = false
+        emit: EmitMode, includeNativeLowering: Bool, allowsJVMClasspathCache: Bool = false,
+        earlyBackend: [CompilerPhase]? = nil
     ) -> [CompilerPhase] {
         var phases: [CompilerPhase] = [LoadSourcesPhase()]
         if emit.isJVM {
-            phases.append(jvmPhaseProvider.makePreparationPhase(allowsJVMClasspathCache))
+            let runtimeJarProvider = earlyBackend?.lazy.compactMap { $0 as? any JVMRuntimeJarProviding }.first
+            phases.append(jvmPhaseProvider.makePreparationPhase(allowsJVMClasspathCache, runtimeJarProvider))
         }
         phases += [
             LexPhase(),
@@ -65,8 +67,8 @@ public final class CompilerDriver {
     }
 
     /// Android Java sources compile before Sema against the `-include-runtime`
-    /// jar, whose provider the backend installs when its phases are created.
-    /// Both the full pipeline and `runFrontend` create them up front then.
+    /// jar. Both entry points create the backend phases up front only for
+    /// these requests, so preparation can use this run's backend capability.
     func backendPhasesForJavaSources(_ options: CompilerOptions) -> [CompilerPhase]? {
         !options.android.javaSources.isEmpty && options.includeJVMRuntime ? backendPhases() : nil
     }
@@ -145,7 +147,7 @@ public final class CompilerDriver {
 
         let earlyBackend = backendPhasesForJavaSources(options)
         let phases = makeFrontendPhases(
-            emit: options.emit, includeNativeLowering: true, allowsJVMClasspathCache: true
+            emit: options.emit, includeNativeLowering: true, allowsJVMClasspathCache: true, earlyBackend: earlyBackend
         )
 
         executePhases(ctx: ctx, phases: phases, incrementalEnabled: prepared.incrementalEnabled)
