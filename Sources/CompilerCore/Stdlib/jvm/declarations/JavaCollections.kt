@@ -42,6 +42,7 @@ abstract class AbstractCollection<T> protected constructor() {
     open val size: Int get() = 0
     open fun isEmpty(): Boolean = false
     open fun contains(element: T): Boolean = false
+    open fun containsAll(elements: kotlin.collections.Collection<*>): Boolean = false
     abstract fun iterator(): kotlin.collections.Iterator<T>
 }
 interface RandomAccess

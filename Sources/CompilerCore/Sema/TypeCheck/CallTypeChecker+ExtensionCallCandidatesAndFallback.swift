@@ -816,7 +816,10 @@ extension CallTypeChecker {
             locals: &locals
         )
         let adjustedReturnType: TypeID = if request.sema.symbols.externalLinkName(for: chosen) == "kk_kxmini_async_await" {
-            deferredAwaitResultType(receiverID: request.receiverID, fallback: returnType, ast: request.ast, sema: request.sema)
+            deferredAwaitResultType(
+                receiverID: request.receiverID, chosen: chosen, resolved: resolved,
+                fallback: returnType, ast: request.ast, sema: request.sema
+            )
         } else {
             returnType
         }
