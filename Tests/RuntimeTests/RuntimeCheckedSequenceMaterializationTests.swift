@@ -54,6 +54,50 @@ private func sourceSequence(value: Int, failure: Int, phase: Int) -> (Int, Int) 
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedSequenceMaterializationTests {
+    @Test(arguments: [false, true], [false, true])
+    func anyAndNoneKeepPredicateOrderAndFailureDefaults(sequence: Bool, negated: Bool) {
+        let call = negated ? kk_sequence_none : kk_sequence_any
+        let failure = kk_illegal_state_exception_new()
+        let context = runtimeTestMakeArray([0, 0, 0, failure])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { ctx, value, thrown in
+            _ = kk_array_set(ctx, 0, kk_array_get(ctx, 0, nil) * 10 + value, nil)
+            if value == kk_array_get(ctx, 2, nil) {
+                thrown?.pointee = kk_array_get(ctx, 3, nil)
+                return 0
+            }
+            thrown?.pointee = 0
+            return kk_box_bool(value == kk_array_get(ctx, 1, nil) ? 1 : 0)
+        }
+        let fn = unsafeBitCast(callback, to: Int.self)
+        func input(_ elements: [Int]) -> Int {
+            let list = runtimeTestMakeList(elements)
+            return sequence ? kk_sequence_from_list(list) : list
+        }
+        let cases: [(match: Int, fail: Int, matched: Bool, trace: Int)] = [
+            (2, 0, true, 12), (0, 0, false, 1234), (3, 2, false, 12),
+        ]
+        for entry in cases {
+            for checked in [false, true] {
+                _ = kk_array_set(context, 0, 0, nil)
+                _ = kk_array_set(context, 1, entry.match, nil)
+                _ = kk_array_set(context, 2, entry.fail, nil)
+                let source = input([1, 2, 3, 4])
+                var thrown = 123
+                let result = checked ? call(source, fn, context, &thrown) : call(source, fn, context, nil)
+                #expect(maybeUnbox(result) == (entry.matched != negated ? 1 : 0))
+                #expect(kk_array_get(context, 0, nil) == entry.trace)
+                if checked {
+                    #expect(thrown == (entry.fail == 0 ? 0 : failure))
+                }
+            }
+        }
+        for empty in [false, true] {
+            var thrown = 123
+            #expect(maybeUnbox(call(input(empty ? [] : [1]), 0, 0, &thrown)) == (!empty != negated ? 1 : 0))
+            #expect(thrown == 0)
+        }
+    }
+
     @Test(arguments: [1, 2, 3])
     func compatibilityTerminalsDoNotReturnPartialLists(phase: Int) {
         let failure = kk_illegal_state_exception_new()
