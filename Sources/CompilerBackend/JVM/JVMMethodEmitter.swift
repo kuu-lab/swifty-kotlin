@@ -26,7 +26,6 @@ final class JVMMethodEmitter {
     let pool: JVMConstantPool
     var assembler = JVMAssembler()
     var handlerStacks: [Int: String] = [:]
-    var handlerOffsets: Set<Int> = []
     var preservedHandlerSlots: [Int: Set<Int>] = [:]
     var allocationOffsets: [Int: Int] = [:]
     var maxStack = 4
@@ -411,7 +410,6 @@ final class JVMMethodEmitter {
             assembler.mark(label)
             let offset = assembler.code.data.count
             handlerStacks[offset] = exception.type.referenceName!
-            handlerOffsets.insert(offset)
             let preservedSlots = Set(preserving.map(\.slot))
             preservedHandlerSlots[offset] = preservedSlots
             uninitialized = allocationOffsets.filter { preservedSlots.contains($0.key) }
@@ -501,16 +499,19 @@ final class JVMMethodEmitter {
         }
         guard frames.count <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM stack-map frame count exceeds classfile capacity.") }
         var bytes = JVMBytes(); bytes.u2(UInt16(frames.count))
+        let allocationSlots: Set<Int> = preservedHandlerSlots.isEmpty ? [] : Set(function.instructions.compactMap { instruction in
+            if case let .allocate(_, object) = instruction { return object.slot }
+            return nil
+        })
         for (offset, delta) in frames {
             guard offset >= 0, offset < codeSize else { throw JVMEmissionError.limit("JVM stack-map frame is outside method code.") }
             guard delta >= 0, delta <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM stack-map frame delta exceeds classfile capacity.") }
             bytes.u1(255); bytes.u2(UInt16(delta))
             bytes.u2(UInt16(function.locals.count))
-            let allocationSlots = Set(function.instructions.compactMap { instruction -> Int? in if case let .allocate(_, object) = instruction { return object.slot }; return nil })
+            let preservedSlots = preservedHandlerSlots[offset]
             for value in function.locals {
                 if case .unit = value.type.stackType { throw JVMEmissionError.limit("Unit has no JVM local slot.") }
-                let isHandlerSlot = handlerOffsets.contains(offset) && allocationSlots.contains(value.slot)
-                    && !(preservedHandlerSlots[offset]?.contains(value.slot) ?? false)
+                let isHandlerSlot = preservedSlots.map { allocationSlots.contains(value.slot) && !$0.contains(value.slot) } ?? false
                 let uninitialized = frameUninitialized[offset]?[value.slot]
                 let stackKind: Int
                 switch value.type.stackType {
