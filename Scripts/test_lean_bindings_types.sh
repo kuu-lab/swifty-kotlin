@@ -481,7 +481,7 @@ Generate.generate([borrowed_query_op], out)
 dispatch = (out / "TypedDispatch.c").read_text()
 swift = (out / "Generated.swift").read_text()
 assert "uint64_t kswiftk_lean_parser_nominal_invoke_select_tier(const void *state, uint8_t (*query)(const void *, uint8_t))" in dispatch
-assert "lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input)))" in dispatch
+assert "lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input0)))" in dispatch
 assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_nominal_invoke_select_tier" in dispatch
 assert "struct NominalInvokeBorrowedQueryScan: Sendable" in swift
 for field, value in (("result", "UInt64"), ("parameters", ["USize", "USize"]),
@@ -497,6 +497,30 @@ for field, value in (("result", "UInt64"), ("parameters", ["USize", "USize"]),
         assert "unsupported borrowedQueryScan" in str(error)
     else:
         raise AssertionError("accepted invalid query schema")
+
+abstract_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.AbstractActualMemberFlagsFFI.run",
+                  "parameters": ["USize", "UInt8", "UInt8", "UInt8", "UInt8"], "result": "IO Unit",
+                  "callback": {"function": "ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query",
+                               "parameters": ["USize", "UInt8", "USize", "USize"], "result": "IO USize"}},
+}
+Generate.generate([borrowed_query_op, abstract_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint8_t kswiftk_lean_parser_inherit_abstract_actual_member_flags(void *state, size_t (*query)(void *, uint8_t, size_t, size_t)" in dispatch
+assert "lean_io_result_mk_ok(lean_box_usize(callbacks->query(callbacks->state, input0, input1, input2)))" in dispatch
+assert dispatch.count("lean_dec(result);") == 1
+assert "struct AbstractActualMemberBorrowedQueryScan: Sendable" in swift
+bad = json.loads(json.dumps(abstract_query_op))
+bad["signature"]["callback"]["result"] = "IO UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedQueryScan callback" in str(error)
+else:
+    raise AssertionError("accepted wrongly boxed query result")
 
 print("PASS: Python binding generator unit tests")
 PY
@@ -883,6 +907,17 @@ def selectTier (context : USize) : IO UInt64 := do
     | _ => throw (IO.userError "invalid tier")
   return 3
 end ParserProofs.Runtime.NominalInvokeApplicabilityFFI
+
+namespace ParserProofs.Runtime.AbstractActualMemberFlagsFFI
+@[extern "kswiftk_lean_query_abstract_actual_member_flags"]
+opaque query (context : USize) (stage : UInt8) (expected actual : USize) : IO USize
+@[export kswiftk_lean_inherit_abstract_actual_member_flags]
+def run (context : USize) (a b c d : UInt8) : IO Unit := do
+  if a == 0 || b == 0 || c == 0 || d == 0 then return
+  let result ← query context 1 0 0
+  if result == 0 then throw (IO.userError "fixture failure")
+  let _ ← query context 8 result (result + 1)
+end ParserProofs.Runtime.AbstractActualMemberFlagsFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -987,6 +1022,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedScalarScan ParserProofs.Runtime.TemplateIdentifierScan.run
 #describe borrowedScalarEventScan ParserProofs.Runtime.StringBodyScanFFI.compute
 #describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier
+#describe borrowedQueryScan ParserProofs.Runtime.AbstractActualMemberFlagsFFI.run ParserProofs.Runtime.AbstractActualMemberFlagsFFI.query
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1067,6 +1103,7 @@ extern uint64_t kswiftk_lean_local_nominal_header(size_t, size_t, size_t);
 extern size_t kswiftk_lean_template_identifier_run(size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_string_body_scan_compute(size_t, size_t);
 extern lean_object *kswiftk_lean_nominal_invoke_select_tier(size_t);
+extern lean_object *kswiftk_lean_inherit_abstract_actual_member_flags(size_t, uint8_t, uint8_t, uint8_t, uint8_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -1547,6 +1584,33 @@ withUnsafeMutablePointer(to: &queryState) { state in
         state.pointee = QueryState(statuses: [255, 2, 2])
         precondition(queryScan.call(state, queryCallback) == UInt64.max)
         precondition(state.pointee.visited == [0])
+    }
+}
+let abstractQueryScan = AbstractActualMemberBorrowedQueryScan(resolve: LeanParser.resolve)!
+struct AbstractQueryState {
+    var count: UInt
+    var visited: [[Int]] = []
+}
+var abstractState = AbstractQueryState(count: 17)
+let abstractCallback: AbstractActualMemberBorrowedQueryScan.Query = { pointer, stage, expected, actual in
+    let state = pointer.assumingMemoryBound(to: AbstractQueryState.self)
+    state.pointee.visited.append([Int(stage), expected, actual])
+    return state.pointee.count
+}
+withUnsafeMutablePointer(to: &abstractState) { state in
+    let pointer = UnsafeMutableRawPointer(state)
+    failPreparation(1)
+    precondition(abstractQueryScan.call(pointer, abstractCallback, 1, 1, 1, 1) == 0)
+    precondition(state.pointee.visited.isEmpty)
+    failPreparation(0)
+    precondition(abstractQueryScan.call(pointer, abstractCallback, 1, 1, 0, 1) == 1)
+    precondition(state.pointee.visited.isEmpty)
+    precondition(abstractQueryScan.call(pointer, abstractCallback, 1, 1, 1, 1) == 1)
+    precondition(state.pointee.visited == [[1, 0, 0], [8, 17, 18]])
+    for _ in 0..<128 {
+        state.pointee = AbstractQueryState(count: 0)
+        precondition(abstractQueryScan.call(pointer, abstractCallback, 1, 1, 1, 1) == 0)
+        precondition(state.pointee.visited == [[1, 0, 0]])
     }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")

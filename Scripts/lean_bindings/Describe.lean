@@ -76,20 +76,33 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   unless env.getModuleIdxFor? callbackName == some moduleIdx do
     throwError "borrowedQueryScan callback must belong to the operation's imported module"
-  let .forallE _ (.const context []) (.app (.const io _) (.const result [])) .default :=
-    (← getConstInfo name).type
-    | throwError "borrowedQueryScan requires (USize) -> IO UInt64"
-  unless context == ``USize && io == ``IO && result == ``UInt64 do
-    throwError "borrowedQueryScan requires (USize) -> IO UInt64"
-  let .forallE _ (.const queryContext []) (.forallE _ (.const queryInput []) (.app (.const queryIO _) (.const queryResult [])) .default) .default :=
-    (← getConstInfo callbackName).type
-    | throwError "borrowedQueryScan callback requires (USize, UInt8) -> IO UInt8"
-  unless queryContext == ``USize && queryInput == ``UInt8 && queryIO == ``IO && queryResult == ``UInt8 do
-    throwError "borrowedQueryScan callback requires (USize, UInt8) -> IO UInt8"
+  let describeMachineIO (type : Expr) : MetaM (List String × String) := do
+    let mut parameters : List String := []
+    let mut result := type
+    for _ in [:5] do
+      match result with
+      | .forallE _ (.const field []) tail .default =>
+        unless [``USize, ``UInt8].contains field do
+          throwError "borrowedQueryScan requires explicit USize/UInt8 inputs"
+        parameters := parameters ++ [field.toString]
+        result := tail
+      | _ => break
+    let .app (.const io _) (.const value []) := result
+      | throwError "borrowedQueryScan requires a bounded IO result"
+    unless io == ``IO && [``UInt64, ``UInt8, ``USize, ``Unit].contains value do
+      throwError "borrowedQueryScan requires a bounded IO result"
+    return (parameters, "IO " ++ value.toString)
+  let (parameters, result) ← describeMachineIO (← getConstInfo name).type
+  let (queryParameters, queryResult) ← describeMachineIO (← getConstInfo callbackName).type
+  unless (parameters == ["USize"] && result == "IO UInt64" &&
+      queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
+      (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
+      queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") do
+    throwError "borrowedQueryScan requires an audited explicit operation/callback IO shape"
   let query := Json.mkObj [("function", toJson callbackName.toString),
-    ("parameters", toJson (["USize", "UInt8"] : List String)), ("result", toJson "IO UInt8")]
+    ("parameters", toJson queryParameters), ("result", toJson queryResult)]
   let signature := Json.mkObj [("abi", toJson "borrowedQueryScan"), ("function", toJson name.toString),
-    ("parameters", toJson (["USize"] : List String)), ("result", toJson "IO UInt64"), ("callback", query)]
+    ("parameters", toJson parameters), ("result", toJson result), ("callback", query)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
 
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
