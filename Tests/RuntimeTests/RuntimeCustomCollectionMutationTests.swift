@@ -56,8 +56,67 @@ private func makeCustomBulkCollection(
     return (raw, box)
 }
 
+private func recordSourceCall(
+    _ receiver: Int, _ argument: Int, _ thrown: UnsafeMutablePointer<Int>?, resultOffset: Int
+) -> Int {
+    let box = tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self)!
+    box.elements[1] += 1
+    box.elements[2] = argument
+    box.elements[3] = thrown?.pointee ?? -1
+    thrown?.pointee = box.elements[0]
+    return argument + resultOffset
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCustomCollectionMutationTests {
+    @Test
+    func sourceListGetAndAddWrappersPreserveSelectedSlotAndThrownResult() throws {
+        typealias Entry = @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int
+        typealias Call = (Int, Int, UnsafeMutablePointer<Int>?) -> Int?
+        let listGet: Entry = { receiver, argument, thrown in
+            recordSourceCall(receiver, argument, thrown, resultOffset: 10)
+        }
+        let collectionAdd: Entry = { receiver, argument, thrown in
+            recordSourceCall(receiver, argument, thrown, resultOffset: 20)
+        }
+        let setAdd: Entry = { receiver, argument, thrown in
+            recordSourceCall(receiver, argument, thrown, resultOffset: 30)
+        }
+        let calls: [(String, Int, Entry, Call, Int)] = [
+            ("kotlin.collections.List", RuntimeCollectionInterfaceSlots.List.get, listGet, runtimeSourceListGet, 10),
+            ("kotlin.collections.MutableCollection", RuntimeCollectionInterfaceSlots.MutableCollection.add,
+             collectionAdd, runtimeSourceMutableCollectionAdd, 20),
+            ("kotlin.collections.MutableSet", RuntimeCollectionInterfaceSlots.MutableSet.add,
+             setAdd, runtimeSourceMutableSetAdd, 30),
+        ]
+        let raw = kk_object_new(4, 0)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: raw)!, to: RuntimeObjectBox.self))
+        let missing = kk_object_new(0, 0)
+        for (tableSlot, entry) in calls.enumerated() {
+            let (name, methodSlot, callback, _, _) = entry
+            let typeID = runtimeStableNominalTypeID(fqName: name)
+            _ = kk_object_register_itable_iface(raw, Int(typeID), tableSlot)
+            _ = kk_object_register_itable_method(raw, tableSlot, methodSlot, unsafeBitCast(callback, to: Int.self))
+        }
+        let failure = runtimeAllocateIllegalStateException(message: "source collection call")
+        for (_, _, _, call, resultOffset) in calls {
+            var thrown = -99
+            let count = box.elements[1]
+            box.elements[0] = 0
+            #expect(call(missing, 41, &thrown) == nil)
+            #expect(thrown == -99)
+            #expect(call(raw, 42, &thrown) == 42 + resultOffset)
+            #expect(thrown == -99)
+            #expect(Array(box.elements[1...3]) == [count + 1, 42, 0])
+            #expect(call(raw, 43, nil) == 43 + resultOffset)
+            #expect(Array(box.elements[1...3]) == [count + 2, 43, 0])
+            box.elements[0] = failure
+            #expect(call(raw, 44, &thrown) == 44 + resultOffset)
+            #expect(thrown == failure)
+            #expect(Array(box.elements[1...3]) == [count + 3, 44, 0])
+        }
+    }
+
     @Test
     func listsReadSourceIteratorForInsertionAndContainsForFiltering() throws {
         let list = registerRuntimeObject(RuntimeListBox(elements: [1, 3]))
