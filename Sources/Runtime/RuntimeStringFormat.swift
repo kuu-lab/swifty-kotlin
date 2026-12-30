@@ -1512,28 +1512,10 @@ public func __kk_string_format_flat(
     _ outHash: UnsafeMutablePointer<Int>?,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> UnsafeMutablePointer<UInt8>? {
-    return runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
-        let template = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-        let arguments = runtimeArrayBox(from: argsArrayRaw)?.values
-            ?? runtimeListBox(from: argsArrayRaw)?.values
-            ?? []
-        do {
-            return runtimeRegisterFlatString(
-                try runtimeFormatString(template, values: arguments),
-                outLength: outLength,
-                outByteCount: outByteCount,
-                outHash: outHash
-            )
-        } catch let error as RuntimeFormatError {
-            outThrown?.pointee = runtimeAllocateFormatException(error)
-            outLength?.pointee = 0
-            outByteCount?.pointee = 0
-            outHash?.pointee = 0
-            return nil
-        } catch {
-            preconditionFailure("Unexpected format error")
-        }
-    }
+    __kk_string_format_locale_flat(
+        runtimeNullSentinelInt, data, length, byteCount, hash, argsArrayRaw,
+        outLength, outByteCount, outHash, outThrown
+    )
 }
 
 @_cdecl("__kk_string_format_locale_flat")
