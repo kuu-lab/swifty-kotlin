@@ -610,15 +610,10 @@ extension LambdaLowerer {
         ast: ASTModule,
         sema: SemaModule
     ) -> PropertyDecl? {
-        for rawDecl in ast.arena.decls.indices {
-            let declID = DeclID(rawValue: Int32(rawDecl))
-            guard sema.bindings.declSymbols[declID] == propertySymbol,
-                  let decl = ast.arena.decl(declID),
-                  case let .propertyDecl(property) = decl
-            else { continue }
-            return property
-        }
-        return nil
+        guard let declID = driver.callLowerer.propertyDeclID(for: propertySymbol, ast: ast, sema: sema),
+              case let .propertyDecl(property)? = ast.arena.decl(declID)
+        else { return nil }
+        return property
     }
 
     /// and the property symbol itself has no emitted function behind it, so
