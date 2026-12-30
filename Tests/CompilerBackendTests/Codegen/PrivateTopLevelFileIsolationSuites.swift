@@ -37,8 +37,7 @@ struct FilePrivateTopLevelPropertyCodegenTests {
                 .appendingPathComponent(UUID().uuidString)
                 .path
             defer {
-                try? FileManager.default.removeItem(atPath: outputBase)
-                try? FileManager.default.removeItem(atPath: outputBase + ".o")
+                removeTestExecutable(atPath: outputBase)
             }
 
             let options = makeTestOptions(
@@ -92,8 +91,7 @@ struct Bug218PrivateTopLevelCodegenTests {
                 .appendingPathComponent(UUID().uuidString)
                 .path
             defer {
-                try? FileManager.default.removeItem(atPath: outputBase)
-                try? FileManager.default.removeItem(atPath: outputBase + ".o")
+                removeTestExecutable(atPath: outputBase)
             }
 
             let options = makeTestOptions(

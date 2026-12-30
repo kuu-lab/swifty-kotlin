@@ -183,7 +183,7 @@ struct NativePlatformFallbackCodegenTests {
         try withTemporaryFile(contents: headers + "\n" + body) { path in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent("platform-stdlib-mode-\(UUID().uuidString)").path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let context = makeContext(
                 path: path, outputPath: outputPath, emit: .executable,
                 optimization: 0, mode: mode,

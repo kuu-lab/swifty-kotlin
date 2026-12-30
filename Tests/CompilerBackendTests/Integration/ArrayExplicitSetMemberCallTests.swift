@@ -34,7 +34,7 @@ struct ArrayExplicitSetMemberCallTests {
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let optLevel = try #require(OptimizationLevel(rawValue: optimization))
             let ctx = try runCodegenPipeline(
                 inputPath: inputPath,

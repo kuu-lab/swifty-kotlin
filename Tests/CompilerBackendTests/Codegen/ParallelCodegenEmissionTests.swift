@@ -363,7 +363,7 @@ struct ParallelCodegenEmissionTests {
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let ctx = CompilationContext(
                 options: CompilerOptions(
                     moduleName: "ParRun", inputs: [path], outputPath: outputPath,
