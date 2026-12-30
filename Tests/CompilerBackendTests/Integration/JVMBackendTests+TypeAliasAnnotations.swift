@@ -17,6 +17,8 @@ extension JVMBackendTests {
     @Test
     func typeAliasAnnotationsMatchKotlinJvmMetadata() throws {
         let source = """
+        import kotlin.reflect.KClass
+
         @Target(AnnotationTarget.TYPEALIAS)
         annotation class Mark
 
@@ -30,6 +32,13 @@ extension JVMBackendTests {
         @Target(AnnotationTarget.TYPEALIAS)
         @Retention(AnnotationRetention.SOURCE)
         annotation class SourceMark(val value: String)
+
+        annotation class Inner(val text: String)
+        enum class Kind { FIRST, SECOND }
+        @Target(AnnotationTarget.TYPEALIAS)
+        annotation class Compound(val number: Long, val child: Inner, val many: Array<Inner>, val values: LongArray, val kind: Kind, val klass: KClass<*>)
+        @Compound(-1234567890123L, Inner("nested"), [Inner("a"), Inner("b")], [0L, -1L, 9223372036854775807L], Kind.SECOND, String::class)
+        typealias CompoundName = String
 
         @Mark typealias Name = String
         @Labeled typealias Defaulted = String
@@ -83,6 +92,7 @@ extension JVMBackendTests {
             #expect(generatedMetadata.stdout == referenceMetadata.stdout)
             #expect(generatedMetadata.stdout.trimmingCharacters(in: .newlines) == """
             BinaryName:[@BinaryMark(value = IntValue(7))]
+            CompoundName:[@Compound(number = LongValue(-1234567890123), child = AnnotationValue(@Inner(text = StringValue("nested"))), many = ArrayValue([AnnotationValue(@Inner(text = StringValue("a"))), AnnotationValue(@Inner(text = StringValue("b")))]), values = ArrayValue([LongValue(0), LongValue(-1), LongValue(9223372036854775807)]), kind = EnumValue(Kind.SECOND), klass = KClassValue(kotlin/String))]
             Defaulted:[@Labeled()]
             Name:[@Mark()]
             Named:[@Labeled(value = StringValue("custom"))]
