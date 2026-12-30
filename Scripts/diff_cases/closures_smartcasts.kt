@@ -159,6 +159,20 @@ private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
     println(n.lexicalAction(if (n == 10) { n = 20; 15 } else 0))
     println(n)
     println(n.lexicalAction(1))
+
+    val reduce: Sequence<Int>.((Int, Int) -> Int) -> String = { operation ->
+        "lexical:" + operation(5, 7)
+    }
+    val sum: Sequence<Int>.() -> String = { "zero" }
+    val map: List<Int>.((Int) -> Int) -> String = { transform ->
+        "map:" + transform(8)
+    }
+    val values = sequenceOf(1, 2, 3)
+    println(values.reduce { a, b -> a + b })
+    println(values.sum())
+    val absent: Sequence<Int>? = null
+    println((absent?.reduce { a, b -> a + b }).toString())
+    println(listOf(1).map { item -> item + 1 })
 }
 
 private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }

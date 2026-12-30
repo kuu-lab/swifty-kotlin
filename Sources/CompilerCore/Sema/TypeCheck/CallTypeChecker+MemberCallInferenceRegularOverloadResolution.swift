@@ -238,6 +238,19 @@ extension CallTypeChecker {
             return nonNullReceiverBoundsForCall(effectiveReceiverType, sema: request.sema)
         }()
 
+        let primitiveDispatchReceiverAnchor: SymbolID? = if request.ast.arena.isInfixCall(request.id),
+           case .primitive = request.sema.types.kind(of: request.sema.types.makeNonNullable(receiverTypeForResolution))
+        {
+            // Use the same nominal anchor as ordinary primitive member lookup
+            // when resolving the declared infix overload.
+            driver.helpers.allNominalSymbols(
+                of: receiverTypeForResolution, types: request.sema.types,
+                symbols: request.sema.symbols, interner: request.interner
+            ).first
+        } else {
+            nil
+        }
+
         var cachedNonLambdaArgTypes: [Int: TypeID] = [:]
         for (index, argument) in request.args.enumerated() {
             guard let argumentExpr = request.ast.arena.expr(argument.expr) else {
@@ -364,6 +377,7 @@ extension CallTypeChecker {
             blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
             hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
             respectCallableScopeTiers: usesArraySortByScopeTiers(candidates),
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
             ctx: request.ctx
         )
         if let diagnostic = resolved.diagnostic,
@@ -526,6 +540,7 @@ extension CallTypeChecker {
                     blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
                     hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
                     respectCallableScopeTiers: usesArraySortByScopeTiers(extensionCandidates),
+                    primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
                     ctx: request.ctx
                 )
                 if let diagnostic = retried.diagnostic {

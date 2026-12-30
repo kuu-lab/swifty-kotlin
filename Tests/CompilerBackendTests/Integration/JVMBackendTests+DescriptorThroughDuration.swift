@@ -12,7 +12,7 @@ extension JVMBackendTests {
         #expect(ascii == unicode)
         let (_, result) = try cache.parse(ascii)
         #expect(result.referenceName == "dep/K")
-        #expect(throws: JVMClassReader.Invalid.self) {
+        #expect(throws: JVMClassfileFormatError.self) {
             _ = try cache.parse(unicode)
         }
     }

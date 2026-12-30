@@ -125,7 +125,7 @@ extension LibraryMetadataImportIntegrationTests {
                 declaredVtableSize: 2,
                 declaredItableSize: 1,
                 fieldOffsets: "ext.Box.value@2",
-                vtableSlots: "v2:ext.Box.get#0#0@0|property:ext.Box.value#0#0#I@1",
+                vtableSlots: "v2:ext.Box.get#0#0@0|pget:ext.Box.value@1",
                 itableSlots: "ext.Face@0"
             ),
             MetadataRecord(kind: .function, mangledName: "_", fqName: "ext.Box.get", typeSignature: "F0<I>"),
@@ -292,12 +292,12 @@ extension LibraryMetadataImportIntegrationTests {
         let records = [
             MetadataRecord(
                 kind: .class, mangledName: "_", fqName: "ext.Box", declaredVtableSize: 1,
-                vtableSlots: "ext.Box.get#0#0@1,ext.Box.missing#0#0@0"
+                vtableSlots: "v2:ext.Box.get#0#0@1|ext.Box.missing#0#0@0"
             ),
             MetadataRecord(kind: .function, mangledName: "_", fqName: "ext.Box.get", typeSignature: "broken"),
         ]
         let bodies = [
-            Data("class _ fq=ext.Box schema=v1 vtable=1 vtableSlots=ext.Box.get#0#0@1,ext.Box.missing#0#0@0".utf8),
+            Data("class _ fq=ext.Box schema=v1 vtable=1 vtableSlots=v2:ext.Box.get#0#0@1|ext.Box.missing#0#0@0".utf8),
             Data("function _ fq=ext.Box.get schema=v1 arity=0 suspend=0 sig=broken".utf8),
         ]
         try withKklibFixture(moduleName: "ExtBroken", records: records, recordBodies: bodies) { libDirPath in

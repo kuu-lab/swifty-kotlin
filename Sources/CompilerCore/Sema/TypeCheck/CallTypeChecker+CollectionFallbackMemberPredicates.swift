@@ -173,10 +173,13 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        // Sequence.elementAtOrNull is a declared extension, not a compiler
-        // primitive. Legacy recovery would fabricate the API in stdlib-free
-        // contexts and can shadow visible extensions or erase argument checks.
-        if isSequenceReceiver, memberName == knownNames.elementAtOrNull {
+        // These Sequence APIs are declared extensions with no bootstrap ABI.
+        // Legacy recovery would fabricate them without a visible declaration.
+        if isSequenceReceiver,
+           memberName == knownNames.elementAtOrNull
+               || memberName == knownNames.windowed
+               || memberName == knownNames.chunked
+        {
             return false
         }
         // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
@@ -188,6 +191,11 @@ extension CallTypeChecker {
                || memberName == knownNames.reduceRightOrNull
                || memberName == knownNames.reduceRightIndexedOrNull
         {
+            return false
+        }
+        // Collection joinToString is a declared extension (KSP-435), not a
+        // bootstrap ABI. Missing declarations must use ordinary diagnostics.
+        if memberName == knownNames.joinToString {
             return false
         }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
@@ -334,8 +342,6 @@ extension CallTypeChecker {
              knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
-        case knownNames.joinToString:
-            return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
             return argCount == 0 || argCount == 1
         case knownNames.unzip:

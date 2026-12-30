@@ -1402,11 +1402,15 @@ extension CallLowerer {
             : nil
         let canThrow = usesSingleCallbackRuntime
             || throwingCallees.contains(loweredCalleeText) || thrownResult != nil
+        let unsignedElement = loweredCalleeText == "kk_array_get"
+            ? UnsignedArrayElement(arrayType: arena.exprType(receiver.loweredID), sema: sema, interner: interner)
+            : nil
+        let callTarget = unsignedElement == nil ? result : arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
             symbol: callSymbol,
             callee: loweredCallee,
             arguments: callArguments,
-            result: result,
+            result: callTarget,
             canThrow: canThrow,
             thrownResult: thrownResult,
             isSuperCall: isSuperCall,
@@ -1416,6 +1420,12 @@ extension CallLowerer {
            shouldRethrowThrownChannelResult(calleeName: loweredCallee, interner: interner)
         {
             driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
+        }
+        if let unsignedElement {
+            UnsignedElementRead.narrow(
+                callTarget, as: unsignedElement, into: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
     }
 
