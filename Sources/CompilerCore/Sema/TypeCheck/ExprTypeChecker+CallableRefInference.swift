@@ -376,6 +376,7 @@ extension ExprTypeChecker {
         }
 
         var unboundClassType: TypeID?
+        var qualifiedValueContext: TypeInferenceContext?
         if let receiverTypeRef = ast.arena.callableRefReceiverTypeRef(for: id) {
             unboundClassType = driver.helpers.resolveTypeRef(
                 receiverTypeRef,
@@ -457,6 +458,20 @@ extension ExprTypeChecker {
                     unboundClassType = builtin
                 }
             }
+        } else if let receiver, case .memberCall = ast.arena.expr(receiver) {
+            var qualifiedContext = ctx
+            if let qualifiedAlias = resolveQualifiedClassifierReceiver(
+                id, receiver: receiver, range: range, ctx: &qualifiedContext, locals: locals,
+                resolveFinalAlias: { self.zeroParameterAliasReceiverType($0, ctx: ctx) }
+            ) {
+                if qualifiedAlias == sema.types.errorType { return qualifiedAlias }
+                unboundClassType = qualifiedAlias
+            } else if qualifiedContext.classLiteralValueRoot != nil {
+                // The ordinary qualified traversal chose a value at the root.
+                // Carry the same scoped marker as the class-literal path so
+                // expression inference cannot reinterpret it as a package.
+                qualifiedValueContext = qualifiedContext
+            }
         }
 
         let receiverType: TypeID?
@@ -467,7 +482,9 @@ extension ExprTypeChecker {
             }
             receiverType = unboundClassType
         } else if let receiver {
-            let inferredReceiverType = driver.inferExpr(receiver, ctx: ctx, locals: &locals, expectedType: nil)
+            let inferredReceiverType = driver.inferExpr(
+                receiver, ctx: qualifiedValueContext ?? ctx, locals: &locals, expectedType: nil
+            )
             // A qualified classifier such as `A.B` is parsed as a member
             // expression before `::` is recognized. Its final identifier is
             // nevertheless bound to the nested classifier symbol; preserve

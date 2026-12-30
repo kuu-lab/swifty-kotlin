@@ -342,7 +342,7 @@ struct ScopeCallablePropertyPriorityTests {
 
 
 
-    @Test(arguments: [false, true], ["alias", "chain", "renamed", "concrete", "shadow", "label", "primitiveSpelling", "builtin"])
+    @Test(arguments: [false, true], ["alias", "chain", "renamed", "concrete", "shadow", "label", "primitiveSpelling", "builtin", "qualified", "qualifiedChain", "qualifiedConcrete", "qualifiedShadow", "qualifiedImplicitShadow", "qualifiedClassLiteral", "qualifiedPrivate"])
     func ordinaryZeroArgumentAliasReferences(imported: Bool, mode: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -354,10 +354,12 @@ struct ScopeCallablePropertyPriorityTests {
             class B<T> : V()
             typealias BV = B<Int>
             typealias Chain = BV
+            private typealias Hidden = BV
             class P<T : V>(val x: T)
             val <T : V> T.item: P<T> get() = P(this)
             val V.label: Int get() = 42
             class Other(val item: Int)
+            class Holder(val BV: Other)
             """
         func addDeclarations(_ ctx: CompilationContext) {
             _ = ctx.sourceManager.addFile(path: "__bundled_model/Model.kt", contents: Data(declarations.utf8), origin: .bundledStdlib)
@@ -386,6 +388,13 @@ struct ScopeCallablePropertyPriorityTests {
             fun ref(): (Int) -> P<Int> = Int::plus
             """
         case "builtin": "fun ref(): (Int, Int) -> Int = Int::plus"
+        case "qualified": "fun ref(): (BV) -> P<BV> = model.BV::item"
+        case "qualifiedChain": "fun ref(): (Chain) -> P<Chain> = model.Chain::item"
+        case "qualifiedConcrete": "fun ref(): (Other) -> Int = model.Other::item"
+        case "qualifiedShadow": "fun ref(model: Holder): () -> Int = model.BV::item"
+        case "qualifiedImplicitShadow": "class Consumer(val model: Holder) { fun ref(): () -> Int = model.BV::item }"
+        case "qualifiedClassLiteral": "fun ref() = model.Other::class"
+        case "qualifiedPrivate": "fun ref(): (BV) -> P<BV> = model.Hidden::item"
         default: "fun ref(): (BV) -> Int = BV::label"
         }
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
@@ -396,6 +405,13 @@ struct ScopeCallablePropertyPriorityTests {
             \(declaration)
             """.utf8))
         try runSema(ctx)
+        if mode == "qualifiedPrivate" {
+            #expect(ctx.diagnostics.hasError)
+            if !imported {
+                #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0040" })
+            }
+            return
+        }
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -403,18 +419,31 @@ struct ScopeCallablePropertyPriorityTests {
             if case .callableRef = ast.arena.expr($0) { return true }
             return false
         })
+        if mode == "qualifiedClassLiteral" {
+            let resolved = try #require(sema.bindings.classRefTargetType(for: expression))
+            guard case let .classType(type) = sema.types.kind(of: resolved) else {
+                Issue.record("Expected concrete class-literal target")
+                return
+            }
+            #expect(type.classSymbol == ctx.symbol("model.Other"))
+            return
+        }
         if mode == "builtin" {
             #expect(sema.bindings.primitiveOperatorCallableRef(for: expression) == .add)
             return
         }
         let fqName = switch mode {
-        case "shadow": "model.Other.item"
+        case "shadow", "qualifiedConcrete", "qualifiedShadow", "qualifiedImplicitShadow": "model.Other.item"
         case "label": "model.label"
         case "primitiveSpelling": "app.plus"
         default: "model.item"
         }
         let property = try #require(ctx.symbol(fqName))
         #expect(sema.bindings.identifierSymbol(for: expression) == property)
+        if ["qualifiedConcrete", "qualifiedShadow", "qualifiedImplicitShadow"].contains(mode) {
+            #expect(sema.bindings.isUnboundCallableRef(expression) == (mode == "qualifiedConcrete"))
+            return
+        }
         if mode != "shadow" && mode != "label" {
             let binding = try #require(sema.bindings.callableReferenceBinding(for: expression))
             #expect(binding.chosenCallee == sema.symbols.extensionPropertyGetterAccessor(for: property))
