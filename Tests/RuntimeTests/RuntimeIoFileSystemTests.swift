@@ -233,6 +233,34 @@ struct RuntimeIoFileSystemTests {
         #expect(thrown == 0)
     }
 
+    @Test func fileFailuresRetainOperationAndCapturedErrnoMessage() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let missing = root.appendingPathComponent("missing")
+        let file = root.appendingPathComponent("file")
+        try Data([65]).write(to: file)
+        let absent = runtimeMakeStringRaw(missing.path)
+        var thrown = 0
+        let notFound = String(cString: strerror(ENOENT))
+        _ = __kk_io_fs_delete(absent, 1, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Delete failed for \(missing.path): \(notFound)")
+        _ = __kk_io_fs_list(absent, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Directory lookup failed for \(missing.path): \(notFound)")
+        _ = __kk_io_fs_resolve(absent, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Resolve failed for \(missing.path): \(notFound)")
+        _ = __kk_io_fs_open_read(absent, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Open failed for \(missing.path): \(notFound)")
+        let fd = __kk_io_fs_open_read(runtimeMakeStringRaw(file.path), &thrown)
+        try #require(fd >= 0 && thrown == 0)
+        defer { _ = __kk_io_fs_close(fd, nil) }
+        let scratch = runtimeMakeArrayRaw([90])
+        _ = __kk_io_fs_write(fd, scratch, 0, 1, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Write failed: \(String(cString: strerror(EBADF)))")
+        #expect(try Data(contentsOf: file) == Data([65]))
+        _ = __kk_io_fs_read(-1, scratch, 0, 1, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.message == "Stream Closed")
+    }
+
     @Test func openFailuresThrowFileNotFoundAndClosedDescriptorsThrowIOException() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
