@@ -180,6 +180,112 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownedStdlibExposesActualReflectiveParameterKinds() throws {
+        let library = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            try #"""
+            @file:OptIn(kotlin.ExperimentalContextParameters::class)
+            import kotlin.reflect.KCallable
+            import kotlin.reflect.KParameter
+            import kotlin.reflect.KFunction
+            class Sample(val value:Int) {
+                fun f(x:Int=2)=value+x
+                var member:Int=value
+                context(prefix:String) fun Int.contextMember(x:Int=3):String=prefix+(value+this+x)
+                context(prefix:String) val Int.contextProperty:String get()=prefix+(value+this)
+            }
+            fun top(x:Int)=x
+            fun String.ext(x:Int=2)=length+x
+            val String.extra:Int get()=length
+            var String.mutableExtra:Int get()=length; set(value) { require(value>=0) }
+            annotation class Marker(val value:String="v")
+            fun dump(label:String, c:KCallable<*>) {
+                println(label+":"+c.parameters.map { it.kind })
+            }
+            fun main(){
+                val s=Sample(2)
+                println(KParameter.Kind.values().map { it.name })
+                println(KParameter.Kind.CONTEXT.ordinal)
+                dump("top",::top)
+                dump("member",Sample::f); dump("boundMember",s::f)
+                dump("extension",String::ext); dump("boundExtension","s"::ext)
+                dump("constructor",::Sample); dump("annotation",Marker::class.constructors.single())
+                dump("memberProperty",Sample::member);dump("memberGetter",Sample::member.getter);dump("memberSetter",Sample::member.setter)
+                dump("extensionProperty",String::extra);dump("boundExtensionProperty","s"::extra)
+                dump("extensionSetter",String::mutableExtra.setter);dump("boundExtensionSetter","s"::mutableExtra.setter)
+                val javaCall: (ProcessBuilder, Array<out String>) -> ProcessBuilder = ProcessBuilder::command
+                dump("java", javaCall as KFunction<*>)
+                val contextMember=Sample::class.members.first { it.name=="contextMember" }
+                val contextProperty=Sample::class.members.first { it.name=="contextProperty" }
+                dump("contextMember",contextMember); dump("contextProperty",contextProperty)
+                println(s::f.callBy(emptyMap()))
+                println("s"::ext.callBy(emptyMap()))
+                println(contextMember.callBy(mapOf(contextMember.parameters[0] to s,contextMember.parameters[1] to "p",contextMember.parameters[2] to 4)))
+                println(contextProperty.callBy(mapOf(contextProperty.parameters[0] to s,contextProperty.parameters[1] to "p",contextProperty.parameters[2] to 4)))
+                println(contextMember.parameters == contextMember.parameters)
+            }
+            """#.write(to: root.appendingPathComponent("KindProbe.kt"), atomically: true, encoding: .utf8)
+            let expected = "[INSTANCE, CONTEXT, EXTENSION_RECEIVER, VALUE]\n1\ntop:[VALUE]\nmember:[INSTANCE, VALUE]\nboundMember:[VALUE]\nextension:[EXTENSION_RECEIVER, VALUE]\nboundExtension:[VALUE]\nconstructor:[VALUE]\nannotation:[VALUE]\nmemberProperty:[INSTANCE]\nmemberGetter:[INSTANCE]\nmemberSetter:[INSTANCE, VALUE]\nextensionProperty:[EXTENSION_RECEIVER]\nboundExtensionProperty:[]\nextensionSetter:[EXTENSION_RECEIVER, VALUE]\nboundExtensionSetter:[VALUE]\njava:[INSTANCE, VALUE]\ncontextMember:[INSTANCE, CONTEXT, EXTENSION_RECEIVER, VALUE]\ncontextProperty:[INSTANCE, CONTEXT, EXTENSION_RECEIVER]\n4\n3\np9\np6\ntrue\n"
+            for indexed in [false, true] {
+                let flags = indexed ? ["-Xuse-type-table"] : []
+                for (name, runtime) in [("official", official), ("owned", library.path)] {
+                    let jar = name + (indexed ? "-indexed.jar" : "-inline.jar")
+                    let compile = try jvmTool("kotlinc", flags + ["-no-stdlib", "-no-reflect", "-cp", runtime,
+                        "KindProbe.kt", "-d", jar], root: root)
+                    try #require(compile.exitCode == 0, "\(compile.stderr)")
+                    let executionRuntimes = name == "official" ? [official, library.path] : [library.path]
+                    for executionRuntime in executionRuntimes {
+                        let result = try java(["-cp", root.appendingPathComponent(jar).path + ":" + executionRuntime, "KindProbeKt"])
+                        #expect(result.exitCode == 0, "\(result.stderr)")
+                        #expect(result.stderr.isEmpty)
+                        #expect(result.stdout == expected)
+                    }
+                }
+            }
+            let inspection = try javap(["-v", "-classpath", library.path, "kotlin.reflect.KParameter$Kind"])
+            try #require(inspection.exitCode == 0, "\(inspection.stderr)")
+            let contextField = try #require(inspection.stdout.range(of: "public static final kotlin.reflect.KParameter$Kind CONTEXT;"))
+            let nextField = try #require(inspection.stdout.range(of: "public static final kotlin.reflect.KParameter$Kind EXTENSION_RECEIVER;"))
+            try #require(contextField.upperBound < nextField.lowerBound)
+            let contextAnnotations = inspection.stdout[contextField.upperBound..<nextField.lowerBound]
+            #expect(contextAnnotations.contains("RuntimeInvisibleAnnotations:"))
+            #expect(contextAnnotations.contains("kotlin.ExperimentalContextParameters"))
+            let rejected = """
+            import kotlin.reflect.KParameter
+            fun contextKind(): KParameter.Kind = KParameter.Kind.CONTEXT
+            """
+            try rejected.write(to: root.appendingPathComponent("Rejected.kt"), atomically: true, encoding: .utf8)
+            for (name, runtime) in [("official", official), ("owned", library.path)] {
+                let result = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", runtime, "Rejected.kt",
+                    "-d", name + "-rejected.jar"], root: root)
+                #expect(result.exitCode != 0)
+                #expect(result.stderr.contains("KEEP-367"))
+            }
+            let accepted = """
+            import kotlin.reflect.KParameter
+            fun value(parameter:Int)=parameter
+            @OptIn(ExperimentalContextParameters::class)
+            fun main(){
+                println(KParameter.Kind.CONTEXT.ordinal)
+                println((::value).parameters[0].kind.name)
+            }
+            """
+            let own = try compile(accepted, root: root, mode: .jvmClass, inputName: "Accepted.kt", classpath: [library.path])
+            try #require(own.0 == 0, "\(own.1.map(\.message))")
+            let classes = root.appendingPathComponent("classes")
+            #expect(!FileManager.default.fileExists(atPath: classes.appendingPathComponent("kotlin/reflect/KParameter$Kind.class").path))
+            let run = try java(["-cp", classes.path + ":" + library.path, "AcceptedKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == "1\nVALUE\n")
+            let ownRejected = try compile(rejected, root: root, mode: .jvmClass, inputName: "Rejected.kt", classpath: [library.path])
+            #expect(ownRejected.0 != 0)
+            #expect(ownRejected.1.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("ExperimentalContextParameters") })
+        }
+    }
+
+    @Test
     func officialKotlinConsumerUsesSourceBackedPrimitiveCompanionConstants() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
