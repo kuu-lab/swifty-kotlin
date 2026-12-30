@@ -876,10 +876,13 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) -> SymbolID {
         let requestedSequenceFQName = packageFQName + [interner.intern("Sequence")]
-        // lookupNominal: `kotlin.sequences.Sequence` also names the bundled
-        // `Sequence(iterator)` factory; the factory is source-backed yet is
-        // not the nominal this stub must reuse (KUU-3246).
-        if let existing = symbols.lookupNominal(fqName: requestedSequenceFQName),
+        // A factory-only artifact may expose the callable before the
+        // nominal. lookupNominal's compatibility fallback can return that
+        // function; only the actual Sequence interface owns this bootstrap.
+        let requestedInterface = symbols.lookupAll(fqName: requestedSequenceFQName).first {
+            symbols.symbol($0)?.kind == .interface
+        }
+        if let existing = requestedInterface,
            symbols.isSourceBackedSymbol(existing) {
             return existing
         }
@@ -903,7 +906,9 @@ extension DataFlowSemaPhase {
 
         let sequenceName = interner.intern("Sequence")
         let sequenceFQName = kotlinSequencesPkg + [sequenceName]
-        let sequenceSymbol: SymbolID = if let existing = symbols.lookupNominal(fqName: sequenceFQName) {
+        let sequenceSymbol: SymbolID = if let existing = symbols.lookupAll(fqName: sequenceFQName).first(where: {
+            symbols.symbol($0)?.kind == .interface
+        }) {
             existing
         } else {
             symbols.define(
@@ -916,21 +921,33 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let seqTypeParamName = interner.intern("T")
-        let seqTypeParamFQName = sequenceFQName + [seqTypeParamName]
-        if symbols.lookup(fqName: seqTypeParamFQName) == nil {
-            let seqTypeParamSymbol = symbols.define(
+        // The ordinary factory can also declare Sequence.T. Reuse only the
+        // binder registered on this nominal, never the shared FQName.
+        let seqTypeParamSymbol: SymbolID?
+        if let existing = types.nominalTypeParameterSymbols(for: sequenceSymbol).first {
+            seqTypeParamSymbol = existing
+        } else if !symbols.isSourceBackedSymbol(sequenceSymbol) {
+            let seqTypeParamName = interner.intern("T")
+            let legacyFQName = sequenceFQName + [seqTypeParamName]
+            // Preserve the source-free binder's original spelling unless it
+            // collides. Use the ordinary interface-header owner namespace in
+            // that case, since define() interns same-kind parameters by FQName.
+            let parameterFQName = symbols.lookupAll(fqName: legacyFQName).isEmpty
+                ? legacyFQName
+                : sequenceFQName + [interner.intern("$iface\(sequenceSymbol.rawValue)"), seqTypeParamName]
+            let parameter = symbols.define(
                 kind: .typeParameter,
                 name: seqTypeParamName,
-                fqName: seqTypeParamFQName,
+                fqName: parameterFQName,
                 declSite: nil,
                 visibility: .private,
                 flags: []
             )
-            if !symbols.isSourceBackedSymbol(sequenceSymbol) {
-                types.setNominalTypeParameterSymbols([seqTypeParamSymbol], for: sequenceSymbol)
-                types.setNominalTypeParameterVariances([.out], for: sequenceSymbol)
-            }
+            types.setNominalTypeParameterSymbols([parameter], for: sequenceSymbol)
+            types.setNominalTypeParameterVariances([.out], for: sequenceSymbol)
+            seqTypeParamSymbol = parameter
+        } else {
+            seqTypeParamSymbol = nil
         }
 
         let iterFnName = interner.intern("iterator")
@@ -941,7 +958,7 @@ extension DataFlowSemaPhase {
             arity: 0
         )
         if !hasSourceIterator, symbols.lookup(fqName: iterFnFQName) == nil {
-            if let seqTypeParamSymbol = symbols.lookup(fqName: seqTypeParamFQName) {
+            if let seqTypeParamSymbol {
                 let seqTypeParamType = types.make(.typeParam(TypeParamType(
                     symbol: seqTypeParamSymbol, nullability: .nonNull
                 )))
