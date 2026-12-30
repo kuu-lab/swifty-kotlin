@@ -10,8 +10,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try diffCaseSource("kuu3466_unit_hashcode.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 5),
-            moduleName: "KUU3466UnitHashCode",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU3466UnitHashCode"
         )
     }
 }
@@ -37,8 +36,7 @@ extension BundledStdlibExecutionTests {
             UShortArray(storage=[0, -32768, -1])
 
             """,
-            moduleName: "KUU3307UnsignedArrayToString",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU3307UnsignedArrayToString"
         )
     }
 }

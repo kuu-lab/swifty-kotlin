@@ -34,8 +34,7 @@ extension BundledStdlibExecutionTests {
                 println(derived.describe("string"))
             }
             """,
-            expectedOutput: "int\nint\nstring\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "int\nint\nstring\n"
         )
     }
 

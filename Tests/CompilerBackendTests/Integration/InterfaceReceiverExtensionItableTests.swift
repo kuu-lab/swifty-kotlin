@@ -46,8 +46,7 @@ struct InterfaceReceiverExtensionItableTests {
                 inputs: [userPath],
                 outputPath: outputBase,
                 emit: .executable,
-                target: defaultTargetTriple(),
-                allowDefaultStdlibLibrary: false
+                target: defaultTargetTriple()
             )
             let ctx = CompilationContext(
                 options: options,

@@ -27,8 +27,7 @@ struct CodegenBackendEnumAnyTypeChecksTests {
                 GOLD
                 BRONZE
                 """
-                + "\n",
-            allowDefaultStdlibLibrary: false
+                + "\n"
         )
     }
 }
