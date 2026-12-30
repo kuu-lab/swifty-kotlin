@@ -1049,8 +1049,13 @@ extension CallTypeChecker {
         case knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.find, knownNames.findLast:
             return sema.types.makeNullable(elementType)
-        case knownNames.count, knownNames.step:
+        case knownNames.count:
             return sema.types.intType
+        case knownNames.step:
+            // Signed and unsigned wide progressions store a signed Long step.
+            // Other retained progression carriers use an Int step.
+            return rangeKind.isLongRangeLike || rangeKind.isULongRangeLike
+                ? sema.types.longType : sema.types.intType
         case knownNames.anyMember, knownNames.allMember, knownNames.noneMember:
             return sema.types.booleanType
         case knownNames.forEach:
