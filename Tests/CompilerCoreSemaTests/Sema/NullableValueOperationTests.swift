@@ -125,7 +125,7 @@ struct NullableFunctionValueInvocationTests {
         "fun ok(f: () -> Unit) = f.invoke()",
     ])
     func acceptsNullSafeFunctionValueInvocation(source: String) throws {
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Expected acceptance: \(source)\n\(ctx.diagnostics.diagnostics)")
     }
 }
