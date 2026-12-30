@@ -1,5 +1,7 @@
 import Foundation
 @testable import CompilerCore
+@testable import CompilerBackend
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
@@ -66,5 +68,108 @@ struct ProducerFlowFailureExecutionTests {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try body(directory)
+    }
+}
+
+@Suite
+struct FlowFactoryNominalConstructionTests {
+    @Test(arguments: [false, true])
+    func factoryDoesNotBecomeFlowNominal(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("FlowFactory.kklib")
+        let providerPath = "/virtual/flow-factory.kt"
+        let consumerPath = "/virtual/flow-user.kt"
+        let provider = """
+            package kotlinx.coroutines.flow
+            fun Flow(marker:String):String = marker
+            """
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(inputs: [providerPath],
+                moduleName: "FlowFactory", emit: .library, outputPath: library.path,
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = producer.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+        }
+        func context(_ source: String) -> CompilationContext {
+            let ctx = CompilerTestSupport.makeCompilationContext(
+                inputs: imported ? [consumerPath] : [providerPath, consumerPath],
+                searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            if !imported {
+                _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+            }
+            _ = ctx.sourceManager.addFile(path: consumerPath, contents: Data(source.utf8))
+            return ctx
+        }
+        let good = context("""
+            package probe
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.flow
+            fun inferred() = flow { emit(1) }
+            fun typed():Flow<String> = flow { emit("x") }
+            fun nullable():Flow<String?> = flow { emit(null) }
+            fun ordinaryFactory():String = Flow("ordinary")
+            fun ordinaryFlow(flow:()->String):String = flow()
+            """)
+        try CompilerTestSupport.runSema(good)
+        try #require(!good.diagnostics.hasError, "\(good.diagnostics.diagnostics)")
+        let sema = try #require(good.sema)
+        let ast = try #require(good.ast)
+        let flowName = ["kotlinx", "coroutines", "flow", "Flow"].map(good.interner.intern)
+        let flow = try #require(sema.symbols.lookupNominal(fqName: flowName))
+        #expect(sema.symbols.symbol(flow)?.kind == .interface)
+        let factory = try #require(sema.symbols.lookupAll(fqName: flowName).first {
+            sema.symbols.symbol($0)?.kind == .function &&
+                sema.symbols.functionSignature(for: $0)?.parameterTypes == [sema.types.stringType]
+        })
+        var elements: [TypeArg] = []
+        var factories = 0
+        var localInvokes = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, args, _) = ast.arena.expr(id),
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { continue }
+            if name == good.interner.intern("flow"), args.count == 1 {
+                let result = try #require(sema.bindings.exprType(for: id))
+                guard case let .classType(nominal) = sema.types.kind(of: result) else {
+                    Issue.record("Expected nominal Flow result")
+                    continue
+                }
+                #expect(nominal.classSymbol == flow)
+                #expect(nominal.nullability == .nonNull)
+                elements.append(try #require(nominal.args.first))
+            } else if sema.bindings.callBinding(for: id)?.chosenCallee == factory {
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                #expect(sema.bindings.callBinding(for: id)?.parameterMapping == [0: 0])
+                factories += 1
+            } else if name == good.interner.intern("flow"), args.isEmpty {
+                guard case .localValue = sema.bindings.callableTarget(for: id) else {
+                    Issue.record("Expected lexical callable value")
+                    continue
+                }
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                localInvokes += 1
+            }
+        }
+        #expect(elements.count == 3)
+        #expect(Set(elements) == [.invariant(sema.types.intType), .invariant(sema.types.stringType),
+                                 .invariant(sema.types.makeNullable(sema.types.stringType))])
+        #expect(factories == 1)
+        #expect(localInvokes == 1)
+
+        let bad = context("""
+            package probe
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.flow
+            fun wrong():Flow<Int> = flow<Int> { emit("wrong") }
+            fun malformed() = flow { a -> emit(a) }
+            """)
+        try CompilerTestSupport.runSema(bad)
+        #expect(bad.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code).sorted()
+            == ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0473"])
     }
 }
