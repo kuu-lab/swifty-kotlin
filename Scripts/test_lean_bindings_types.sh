@@ -1106,6 +1106,37 @@ assert "size_t word_count = 3 * arg1 + arg2;" in dispatch
 assert "(word_count != 0 && !words)" in dispatch
 assert "UnsafePointer<UInt64>?, UInt64, Int, Int, UnsafeMutableRawPointer, Query1" in swift
 
+inline_metadata_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute",
+                  "parameters": ["USize", "USize"], "result": "IO Unit",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.InlineMetadataDependenciesFFI.readRoot",
+                       "parameters": ["USize", "USize"], "result": "UInt64"},
+                      {"function": "ParserProofs.Runtime.InlineMetadataDependenciesFFI.loadRow",
+                       "parameters": ["USize", "UInt64"], "result": "IO USize"},
+                      {"function": "ParserProofs.Runtime.InlineMetadataDependenciesFFI.readEdge",
+                       "parameters": ["USize", "USize"], "result": "IO UInt64"},
+                      {"function": "ParserProofs.Runtime.InlineMetadataDependenciesFFI.emitSymbol",
+                       "parameters": ["USize", "UInt32"], "result": "IO Unit"}]},
+}
+Generate.generate([checked_list_op, sam_op, imported_op, inline_metadata_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static uint64_t kswiftk_borrowed_query_read_word(") == 1
+assert "return callbacks.words.valid && ok;" in dispatch
+assert "uint64_t *words, size_t arg0, void *state, size_t (*query1)(void *, uint64_t), uint64_t (*query2)(void *, size_t), void (*query3)(void *, uint32_t)" in dispatch
+assert "UnsafePointer<UInt64>, Int, UnsafeMutableRawPointer, Query1, Query2, Query3" in swift
+bad = json.loads(json.dumps(inline_metadata_op))
+bad["signature"]["callbacks"][1]["result"] = "IO UInt64"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted wrong row-length representation")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1824,6 +1855,30 @@ def resolve (context : USize) (name : UInt64) (imports candidates : USize) : IO 
   query context 11 name last
 end ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI
 
+namespace ParserProofs.Runtime.InlineMetadataDependenciesFFI
+@[extern "kswiftk_lean_inline_metadata_root"]
+opaque readRoot (context index : USize) : UInt64
+@[extern "kswiftk_lean_inline_metadata_load_row"]
+opaque loadRow (context : USize) (node : UInt64) : IO USize
+@[extern "kswiftk_lean_inline_metadata_read_edge"]
+opaque readEdge (context index : USize) : IO UInt64
+@[extern "kswiftk_lean_inline_metadata_emit_symbol"]
+opaque emitSymbol (context : USize) (symbol : UInt32) : IO Unit
+@[export kswiftk_lean_inline_metadata_dependencies_compute]
+def compute (context count : USize) : IO Unit := do
+  if count == 0 then return
+  let root := readRoot context 0
+  if root == 0xFFFFFFFFFFFFFFFF then
+    let invalid := readRoot context count
+    if invalid != 0 then emitSymbol context invalid.toUInt32
+    return
+  let size ← loadRow context root
+  if size == 0 then throw (IO.userError "fixture failure")
+  let edge ← readEdge context (size - 1)
+  emitSymbol context edge.toUInt32
+end ParserProofs.Runtime.InlineMetadataDependenciesFFI
+
+
 
 
 
@@ -1974,6 +2029,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedMultiQueryScan ParserProofs.Runtime.JavaCheckedListFFI.compute ParserProofs.Runtime.JavaCheckedListFFI.readWord ParserProofs.Runtime.JavaCheckedListFFI.liftedArity
 #describe borrowedMultiQueryScan ParserProofs.Runtime.EffectiveSAMFFI.compute ParserProofs.Runtime.EffectiveSAMFFI.readConcreteKey ParserProofs.Runtime.EffectiveSAMFFI.query
 #describe borrowedMultiQueryScan ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.readWord ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.query
+#describe borrowedMultiQueryScan ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute ParserProofs.Runtime.InlineMetadataDependenciesFFI.readRoot ParserProofs.Runtime.InlineMetadataDependenciesFFI.loadRow ParserProofs.Runtime.InlineMetadataDependenciesFFI.readEdge ParserProofs.Runtime.InlineMetadataDependenciesFFI.emitSymbol
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -2079,6 +2135,7 @@ extern lean_object *kswiftk_lean_jvm_metadata_type_expand(size_t, uint64_t, size
 extern uint64_t kswiftk_lean_java_checked_list_compute(size_t, uint64_t);
 extern lean_object *kswiftk_lean_sam_compute(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_imported_object_dispatch_resolve(size_t, uint64_t, size_t, size_t);
+extern lean_object *kswiftk_lean_inline_metadata_dependencies_compute(size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -3196,6 +3253,40 @@ withUnsafeMutablePointer(to:&importedTrace) { state in
         state.pointee.removeAll()
         precondition(importedScan.call(words.baseAddress,1,1,1,state,importedQuery) == UInt64.max)
         precondition(state.pointee.isEmpty)
+    }
+}
+let inlineScan = InlineMetadataDependenciesBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct InlineState { var length: Int; var trace: [UInt64] = [] }
+let inlineLoad: InlineMetadataDependenciesBorrowedMultiQueryScan.Query1 = { pointer,node in
+    let state = pointer.assumingMemoryBound(to:InlineState.self)
+    state.pointee.trace += [0,node]
+    return state.pointee.length
+}
+let inlineEdge: InlineMetadataDependenciesBorrowedMultiQueryScan.Query2 = { pointer,index in
+    pointer.assumingMemoryBound(to:InlineState.self).pointee.trace += [1,UInt64(bitPattern:Int64(index))]
+    return UInt64.max-1
+}
+let inlineEmit: InlineMetadataDependenciesBorrowedMultiQueryScan.Query3 = { pointer,symbol in
+    pointer.assumingMemoryBound(to:InlineState.self).pointee.trace += [2,UInt64(symbol)]
+}
+var inlineState = InlineState(length:0)
+withUnsafeMutablePointer(to:&inlineState) { state in
+    [UInt64.max-1].withUnsafeBufferPointer { words in
+        failPreparation(1)
+        precondition(inlineScan.call(words.baseAddress!,1,state,inlineLoad,inlineEdge,inlineEmit) == 0)
+        failPreparation(0)
+        precondition(inlineScan.call(words.baseAddress!,0,state,inlineLoad,inlineEdge,inlineEmit) == 1)
+        precondition(state.pointee.trace.isEmpty)
+        precondition(inlineScan.call(words.baseAddress!,1,state,inlineLoad,inlineEdge,inlineEmit) == 0)
+        precondition(state.pointee.trace == [0,UInt64.max-1])
+        state.pointee = InlineState(length:-1)
+        precondition(inlineScan.call(words.baseAddress!,1,state,inlineLoad,inlineEdge,inlineEmit) == 1)
+        precondition(state.pointee.trace == [0,UInt64.max-1,1,UInt64.max-1,2,UInt64(UInt32.max-1)])
+    }
+    [UInt64.max].withUnsafeBufferPointer { words in
+        state.pointee.trace.removeAll()
+        precondition(inlineScan.call(words.baseAddress!,1,state,inlineLoad,inlineEdge,inlineEmit) == 0)
+        precondition(state.pointee.trace.isEmpty)
     }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")

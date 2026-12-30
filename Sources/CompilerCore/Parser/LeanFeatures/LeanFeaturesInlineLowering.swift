@@ -247,15 +247,8 @@ private final class InlineMetadataDependencyQuery {
 }
 
 extension LeanParser {
-    private typealias LoadRow = @convention(c) (UnsafeMutableRawPointer, UInt64) -> Int
-    private typealias ReadEdge = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias EmitSymbol = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias InlineMetadataClosure = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutableRawPointer, LoadRow, ReadEdge, EmitSymbol
-    ) -> Int32
-
-    private static let inlineMetadataClosureEntry = featureSymbol(
-        "kswiftk_lean_inline_metadata_dependencies", as: InlineMetadataClosure.self
+    private static let inlineMetadataClosureEntry = InlineMetadataDependenciesBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     fileprivate static func inlineMetadataDependencies(
@@ -267,7 +260,7 @@ extension LeanParser {
         let query = InlineMetadataDependencyQuery(dependencies: dependencies)
         let input = roots.map { InlineMetadataDependencyNode.symbol($0).word }
         let status = input.withUnsafeBufferPointer { buffer in
-            entry(buffer.baseAddress!, buffer.count, Unmanaged.passUnretained(query).toOpaque(), { context, word in
+            entry.call(buffer.baseAddress!, buffer.count, Unmanaged.passUnretained(query).toOpaque(), { context, word in
                 let query = Unmanaged<InlineMetadataDependencyQuery>.fromOpaque(context).takeUnretainedValue()
                 query.row = query.dependencies(InlineMetadataDependencyNode(word: word))
                 return query.row.count

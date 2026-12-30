@@ -1728,6 +1728,17 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["arg0", "arg1", "arg2", "state", "query0", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": (
+        "InlineMetadataDependenciesBorrowedMultiQueryScan", "kswiftk_lean_inline_metadata_dependencies",
+        "kswiftk_lean_inline_metadata_dependencies_compute", ["USize"], "IO Unit",
+        [
+            ("ParserProofs.Runtime.InlineMetadataDependenciesFFI.readRoot", "kswiftk_lean_inline_metadata_root", ["USize"], "UInt64"),
+            ("ParserProofs.Runtime.InlineMetadataDependenciesFFI.loadRow", "kswiftk_lean_inline_metadata_load_row", ["UInt64"], "IO USize"),
+            ("ParserProofs.Runtime.InlineMetadataDependenciesFFI.readEdge", "kswiftk_lean_inline_metadata_read_edge", ["USize"], "IO UInt64"),
+            ("ParserProofs.Runtime.InlineMetadataDependenciesFFI.emitSymbol", "kswiftk_lean_inline_metadata_emit_symbol", ["UInt32"], "IO Unit"),
+        ],
+        ["words", "arg0", "state", "query1", "query2", "query3"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": (
         "ImportedObjectDispatchBorrowedMultiQueryScan", "kswiftk_lean_parser_imported_object_dispatch_receivers",
         "kswiftk_lean_imported_object_dispatch_resolve", ["UInt64", "USize", "USize"], "IO UInt64",
@@ -1786,6 +1797,7 @@ MULTI_QUERY_BOOL_STATUS = {
 # when Lean accepts UInt64 instead of USize.
 BORROWED_WORD_QUERY_INPUTS = {
     "ParserProofs.Runtime.JavaCheckedListFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>"),
+    "ParserProofs.Runtime.InlineMetadataDependenciesFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>"),
     "ParserProofs.Runtime.EffectiveSAMFFI.compute": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?"),
     "ParserProofs.Runtime.ImportedObjectDispatchReceiversFFI.resolve": ("arg1", "size_t", "Int", "UnsafePointer<UInt64>?"),
 }
@@ -1903,7 +1915,8 @@ def borrowed_multi_query_scan(op):
     if result == "IO Unit":
         completion = [f"    lean_object *result = {compute_call};",
                       "    bool ok = lean_io_result_is_ok(result);",
-                      "    lean_dec_ref(result);", "    return ok;"]
+                      "    lean_dec_ref(result);",
+                      "    return callbacks.words.valid && ok;" if word_input else "    return ok;"]
     elif result == "IO Bool":
         expression = (
             "lean_io_result_is_ok(result) && lean_unbox(lean_io_result_get_value(result))"
