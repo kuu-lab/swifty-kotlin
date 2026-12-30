@@ -569,6 +569,18 @@ extension CallLowerer {
                     sema: sema,
                     interner: interner
                 ) {
+                    // The selected imported Iterable reduction has an
+                    // executable Kotlin body. The old Sequence bridge has
+                    // different empty-collection and iterator semantics.
+                    if collectionProperty == interner.intern("kk_sequence_reduce"),
+                       isSelectedSourceDeclaration(chosenCallee),
+                       sema.symbols.isImportedStdlibSymbol(chosenCallee),
+                       Self.isSourceBackedLinkName(externalLinkName),
+                       sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+                       sema.importedInlineFunctions.hasBodyAvailable(for: chosenCallee)
+                    {
+                        return interner.intern(externalLinkName)
+                    }
                     return collectionProperty
                 }
                 if isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner) {

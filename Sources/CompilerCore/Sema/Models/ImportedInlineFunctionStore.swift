@@ -90,6 +90,12 @@ public final class ImportedInlineFunctionStore {
         descriptors[symbol] = descriptor
     }
 
+    /// BuildKIR can see a body before the lowering-time demand scan installs
+    /// its descriptor. Include both deferred and materialized representations.
+    func hasBodyAvailable(for symbol: SymbolID) -> Bool {
+        descriptors[symbol] != nil || functions[symbol] != nil || pendingBodySymbols.contains(symbol)
+    }
+
     func markPendingBody(for symbol: SymbolID) {
         pendingBodySymbols.insert(symbol)
     }

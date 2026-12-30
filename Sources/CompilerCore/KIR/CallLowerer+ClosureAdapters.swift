@@ -596,9 +596,7 @@ extension CallLowerer {
         // count those pending bodies as available here, or a lambda argument
         // would be boxed into an adapter that references an isInlineOnly
         // (never emitted) implementation symbol.
-        let hasImportedInlineBody = sema.importedInlineFunctions.descriptors[chosenCallee] != nil
-            || sema.importedInlineFunctions.functions[chosenCallee] != nil
-            || sema.importedInlineFunctions.pendingBodySymbols.contains(chosenCallee)
+        let hasImportedInlineBody = sema.importedInlineFunctions.hasBodyAvailable(for: chosenCallee)
 
         if let symbol,
            sema.symbols.isSyntheticStubSymbol(chosenCallee),
