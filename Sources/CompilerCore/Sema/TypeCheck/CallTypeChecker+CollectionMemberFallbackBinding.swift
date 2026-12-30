@@ -251,6 +251,7 @@ extension CallTypeChecker {
             }
         }
         if requiresDeclaredCollectionCallbackShape(
+            id,
             named: calleeName, args: args, receiverType: receiverType, ctx: ctx
         ) {
             return nil
