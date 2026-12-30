@@ -54,6 +54,21 @@ public struct GoldenHarnessCaseInventory: Sendable, Equatable {
     public let targetContracts: Set<String>
 }
 
+/// Validated case descriptors for selecting batches from a static corpus.
+/// Callers must keep the fixture inventory stable for the snapshot's lifetime.
+/// Render, persistence, and expected-golden reads still validate the live files.
+public struct GoldenHarnessCaseSnapshot: Sendable {
+    public let inventory: GoldenHarnessCaseInventory
+    fileprivate let casesBySuite: [String: [GoldenHarnessCase]]
+
+    public func cases(suiteName: String) throws -> [GoldenHarnessCase] {
+        guard let cases = casesBySuite[suiteName] else {
+            throw GoldenHarnessAPIError.unknownSuite(suiteName)
+        }
+        return cases
+    }
+}
+
 public enum GoldenHarnessCaseDiscovery {
     static func loadCases(suite: GoldenHarnessGoldenSuite) throws -> [GoldenHarnessCaseFile] {
         try loadCases(
@@ -126,10 +141,20 @@ public enum GoldenHarnessCaseDiscovery {
     /// This intentionally scans every suite before any batch/shard selection so
     /// a duplicate target in two different shards cannot evade validation.
     public static func preflightAllSuites() throws -> GoldenHarnessCaseInventory {
-        try preflightAllSuites(in: GoldenHarnessPaths.goldenCasesDirectory)
+        try validatedSnapshot().inventory
+    }
+
+    /// Complete the same cross-suite preflight before making any selected
+    /// suite's cases available. This does not cache mutable file contents.
+    public static func validatedSnapshot() throws -> GoldenHarnessCaseSnapshot {
+        try validatedSnapshot(in: GoldenHarnessPaths.goldenCasesDirectory)
     }
 
     static func preflightAllSuites(in rootURL: URL) throws -> GoldenHarnessCaseInventory {
+        try validatedSnapshot(in: rootURL).inventory
+    }
+
+    static func validatedSnapshot(in rootURL: URL) throws -> GoldenHarnessCaseSnapshot {
         var casesBySuite: [(suite: GoldenHarnessGoldenSuite, cases: [GoldenHarnessCaseFile])] = []
         var violations: [String] = []
 
@@ -225,12 +250,18 @@ public enum GoldenHarnessCaseDiscovery {
                 caseCountByProfile[profile, default: 0] += 1
             }
         }
-        return GoldenHarnessCaseInventory(
+        let inventory = GoldenHarnessCaseInventory(
             caseCount: caseCount,
             caseCountBySuite: caseCountBySuite,
             caseCountByProfile: caseCountByProfile,
             targetedCaseKeys: targetedCaseKeys,
             targetContracts: targetContracts
+        )
+        return GoldenHarnessCaseSnapshot(
+            inventory: inventory,
+            casesBySuite: Dictionary(uniqueKeysWithValues: casesBySuite.map {
+                ($0.suite.rawValue, $0.cases.map(GoldenHarnessCase.init))
+            })
         )
     }
 

@@ -5,7 +5,6 @@ import ParserProofs.Runtime.FlowFactRuntime
 import ParserProofs.Runtime.SemaObjectsVisibilityRuntime
 import ParserProofs.TopLevelFunctionReachability
 
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 

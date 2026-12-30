@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import RuntimeABI
 
 private let runtimeCoroutineContextInterfaceTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.coroutines.CoroutineContext"
@@ -443,6 +444,14 @@ private let runtimeExceptionHandlerTypeID = runtimeStableNominalTypeID(
     fqName: "kotlinx.coroutines.CoroutineExceptionHandler"
 )
 
+// The native factory carrier participates in the same checked interface ABI
+// as a generated implementation. Older raw callers retain their export.
+private let runtimeExceptionHandlerInvokeEntry: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, context, exception, outThrown in
+    outThrown?.pointee = 0
+    return kk_exception_handler_invoke(receiver, context, exception)
+}
+
 func runtimeRegisterExceptionHandler(_ box: RuntimeExceptionHandlerBox) -> Int {
     let raw = runtimeRegisterObject(box)
     runtimeRegisterObjectType(rawValue: raw, classID: runtimeExceptionHandlerTypeID)
@@ -453,6 +462,11 @@ func runtimeRegisterExceptionHandler(_ box: RuntimeExceptionHandlerBox) -> Int {
     runtimeRegisterTypeEdge(
         childTypeID: runtimeCoroutineElementTypeID,
         parentTypeID: runtimeCoroutineContextTypeID
+    )
+    _ = kk_object_register_itable_iface(raw, Int(runtimeExceptionHandlerTypeID), 0)
+    _ = kk_object_register_itable_method(
+        raw, 0, RuntimeCoroutineInterfaceSlots.ExceptionHandler.handleException,
+        unsafeBitCast(runtimeExceptionHandlerInvokeEntry, to: Int.self)
     )
     return raw
 }

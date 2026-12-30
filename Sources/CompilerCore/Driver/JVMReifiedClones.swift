@@ -153,7 +153,7 @@ extension JVMFunctionBuilder {
         default: return false
         }
         guard let token = try? program.classTokenType(type) else { return false }
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
         guard let name = boxed.referenceName else { return false }
         return name != "kotlin/jvm/functions/FunctionN" && !name.hasPrefix("kotlin/jvm/functions/Function")
     }
@@ -255,7 +255,7 @@ extension JVMFunctionBuilder {
         default: throw unsupported("the type argument is not a class type")
         }
         let token = try program.classTokenType(type)
-        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+        let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
         guard let name = boxed.referenceName, name != "kotlin/jvm/functions/FunctionN",
               !name.hasPrefix("kotlin/jvm/functions/Function") else {
             throw unsupported("a function type argument needs Kotlin's arity checks")
@@ -363,7 +363,7 @@ extension JVMFunctionBuilder {
             if !isNullable, let wrapper = primitives[token] {
                 instructions.append(.getStatic(JVMField(owner: "java/lang/" + wrapper, name: "TYPE", type: classValue.type, access: 0x19), classValue))
             } else {
-                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : JVMClasspathIndex.boxed(token)
+                let boxed: JVMValueType = token == .unit ? .reference("kotlin/Unit", nullable: false) : token.boxedCarrier
                 guard let name = boxed.referenceName else {
                     throw ReifiedUnsupported(message: "Cannot inline the reified classpath function \(display): typeOf needs a class type.")
                 }

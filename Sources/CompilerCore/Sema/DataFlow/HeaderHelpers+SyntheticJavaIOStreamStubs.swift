@@ -610,16 +610,18 @@ extension DataFlowSemaPhase {
         )
         // Charset-bearing wrappers are Kotlin source. Their private runtime
         // bridges take an Int codec tag, not the source Charset object.
-        registerSyntheticStringExtensionFunction(
-            named: "byteInputStream",
-            externalLinkName: "__kk_string_byteInputStream_flat",
-            receiverType: types.stringType,
-            parameters: [],
-            returnType: byteArrayInputStreamType,
-            packageFQName: kotlinIOPkg,
-            symbols: symbols,
-            interner: interner
-        )
+        if isJVMTarget {
+            registerSyntheticStringExtensionFunction(
+                named: "byteInputStream",
+                externalLinkName: "__kk_string_byteInputStream_flat",
+                receiverType: types.stringType,
+                parameters: [],
+                returnType: byteArrayInputStreamType,
+                packageFQName: kotlinIOPkg,
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         for (ownerSymbol, ownerType) in [(inputStreamSymbol, inputStreamType), (outputStreamSymbol, outputStreamType)] {
             registerFileMemberFunction(named: "toString", externalLinkName: "__kk_io_stream_to_string",
@@ -874,26 +876,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerKotlinIOExtensionFunction(
-            named: "buffered",
-            packageFQName: kotlinIOPkg,
-            receiverType: writerType,
-            parameters: [],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_writer_buffered_default",
-            symbols: symbols,
-            interner: interner
-        )
-        registerKotlinIOExtensionFunction(
-            named: "buffered",
-            packageFQName: kotlinIOPkg,
-            receiverType: writerType,
-            parameters: [("bufferSize", intType)],
-            returnType: bufferedWriterType,
-            externalLinkName: "__kk_writer_buffered",
-            symbols: symbols,
-            interner: interner
-        )
 
         for (owner, names) in [
             (writerSymbol, Set(["write", "flush", "close"])),
@@ -907,6 +889,62 @@ extension DataFlowSemaPhase {
             }
         }
 
+    }
+
+    func registerMissingStringByteInputStreamFallback(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let streamName = ["java", "io", "ByteArrayInputStream"].map(interner.intern)
+        guard let stream = symbols.lookupAll(fqName: streamName).first(where: {
+            symbols.symbol($0)?.kind == .class
+        }) else { return }
+        let result = types.make(.classType(ClassType(classSymbol: stream, args: [], nullability: .nonNull)))
+        registerLinkedConcreteExtensionFallback(
+            BundledLinkedConcreteExtensionSignature(
+                packageFQName: ["kotlin", "io"].map(interner.intern),
+                name: interner.intern("byteInputStream"),
+                receiver: BundledLinkedNominalType(["kotlin", "String"].map(interner.intern)),
+                result: BundledLinkedNominalType(streamName),
+                link: "__kk_string_byteInputStream_flat"
+            ),
+            receiverType: types.stringType, resultType: result,
+            bundledIndex: bundledIndex, symbols: symbols, interner: interner, sourceManager: sourceManager
+        )
+    }
+
+    func registerMissingWriterBufferedFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let javaIO = ["java", "io"].map(interner.intern)
+        let writerName = javaIO + [interner.intern("Writer")]
+        let bufferedName = javaIO + [interner.intern("BufferedWriter")]
+        guard let writer = symbols.lookupNominal(fqName: writerName),
+              let buffered = symbols.lookupNominal(fqName: bufferedName) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: writer, args: [], nullability: .nonNull)))
+        let result = types.make(.classType(ClassType(classSymbol: buffered, args: [], nullability: .nonNull)))
+        let package = ["kotlin", "io"].map(interner.intern)
+        let name = interner.intern("buffered")
+        let size = BundledLinkedExtensionParameter(
+            name: interner.intern("bufferSize"),
+            type: BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern))
+        )
+        for (parameters, parameterTypes, link): ([BundledLinkedExtensionParameter], [TypeID], String) in [
+            ([], [], "__kk_writer_buffered_default"),
+            ([size], [types.intType], "__kk_writer_buffered"),
+        ] {
+            registerLinkedConcreteExtensionFallback(
+                BundledLinkedConcreteExtensionSignature(
+                    packageFQName: package, name: name,
+                    receiver: BundledLinkedNominalType(writerName), parameters: parameters,
+                    result: BundledLinkedNominalType(bufferedName), link: link
+                ),
+                receiverType: receiver, parameterTypes: parameterTypes, resultType: result,
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner,
+                sourceManager: sourceManager
+            )
+        }
     }
 
     func resolveListSymbol(

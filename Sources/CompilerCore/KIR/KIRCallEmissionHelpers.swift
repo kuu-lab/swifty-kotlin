@@ -954,6 +954,11 @@ func emitEnumOrdinalBoxCall<C: RangeReplaceableCollection>(
 
     let nameHelperCallee = NameMangler.enumOrdinalToNameHelperName(for: classSym, interner: interner)
     let helperSymbol = enumOrdinalNameHelperSymbol(for: classSym, name: nameHelperCallee, symbols: symbols)
+    if classSym.declSite != nil,
+       classSym.flags.intersection([.synthetic, .importedLibrary, .expectDeclaration]).isEmpty
+    {
+        arena.recordEnumOrdinalNameHelperDemand(classSymbol)
+    }
     let nameResult = arena.appendTemporary(type: types.stringType)
     instructions.append(.call(symbol: helperSymbol, callee: nameHelperCallee, arguments: [normalizedOrdinal], result: nameResult, canThrow: false))
 

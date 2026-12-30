@@ -295,13 +295,18 @@ extension CallTypeChecker {
         // The bootstrap window operation has only scalar parameters. A
         // callback belongs to an ordinary Iterable overload, not this ABI.
         if calleeName == knownNames.windowed {
-            for argument in args {
-                if ctx.ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                    return nil
-                }
-                let type = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
-                if case .functionType = sema.types.kind(of: type) { return nil }
-                if sema.types.nominalFunctionType(for: type) != nil { return nil }
+            guard let callRange = ctx.ast.arena.exprRange(id),
+                  let plan = BootstrapWindowedArguments.resolveScalar(
+                      args: args, callRange: callRange, ast: ctx.ast, sema: sema, interner: interner
+                  )
+            else { return nil }
+            for (index, argument) in args.enumerated() {
+                guard let parameter = plan.argumentByParameter.first(where: { $0.value == index })?.key
+                else { return nil }
+                let expected = parameter == 2 ? sema.types.booleanType : sema.types.intType
+                let inferred = sema.bindings.exprType(for: argument.expr)
+                    ?? driver.inferExpr(argument.expr, ctx: ctx, locals: &locals, expectedType: expected)
+                guard sema.types.isSubtype(inferred, expected) else { return nil }
             }
         }
 
@@ -342,14 +347,42 @@ extension CallTypeChecker {
             }
         }
 
-        var mappedElementType: TypeID?
-        if let expectation = rangeMemberLambdaExpectation(
+        let callbackExpectation = rangeMemberLambdaExpectation(
             calleeName: calleeName,
             knownNames: knownNames,
             argCount: args.count,
             sema: sema,
             rangeKind: rangeKind
-        ),
+        )
+        // The existing one-callback bootstrap contract uses the
+        // declaration's transform or Boolean predicate parameter name.
+        // Ordinary source overloads were considered above.
+        let callbackLabel: InternedString? = if calleeName == knownNames.mapMember {
+            knownNames.transform
+        } else if let callbackExpectation, args.count == 1, callbackExpectation.argumentIndex == 0,
+                  case let .functionType(expectedFunction) = sema.types.kind(of: callbackExpectation.expectedType),
+                  expectedFunction.returnType == sema.types.booleanType
+        {
+            interner.intern("predicate")
+        } else {
+            nil
+        }
+        if let callbackLabel, let argument = args.first, argument.label != nil || argument.isSpread {
+            guard let callRange = ctx.ast.arena.exprRange(id),
+                  case .success = OverloadResolver.mapArgumentShape(
+                      names: [callbackLabel], hasDefaults: [false], isVararg: [false],
+                      isCallableParameter: { _ in true },
+                      callArgs: [CallArg.source(
+                          argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                          callRange: callRange, ast: ctx.ast
+                      )],
+                      isCallableArgument: { _ in false }
+                  )
+            else { return nil }
+        }
+
+        var mappedElementType: TypeID?
+        if let expectation = callbackExpectation,
             args.indices.contains(expectation.argumentIndex)
         {
             let isFold = calleeName == knownNames.fold || calleeName == knownNames.foldIndexed
@@ -417,6 +450,18 @@ extension CallTypeChecker {
                 } else {
                     mappedElementType = function.returnType
                 }
+            }
+            if case let .functionType(expectedFunction) = sema.types.kind(of: expectation.expectedType),
+               expectedFunction.returnType == sema.types.booleanType,
+               inferredTransformType != sema.types.nothingType,
+               inferredTransformType != sema.types.errorType,
+               sema.types.functionTypeWitness(
+                   from: inferredTransformType, compatibleWith: expectation.expectedType
+               ) == nil
+            {
+                // Preserve the ordinary predicate parameter/return contract for
+                // callable values; bottom never returns and errors already diagnose.
+                return nil
             }
         }
 
@@ -1012,8 +1057,13 @@ extension CallTypeChecker {
         case knownNames.firstOrNull, knownNames.lastOrNull,
              knownNames.find, knownNames.findLast:
             return sema.types.makeNullable(elementType)
-        case knownNames.count, knownNames.step:
+        case knownNames.count:
             return sema.types.intType
+        case knownNames.step:
+            // Signed and unsigned wide progressions store a signed Long step.
+            // Other retained progression carriers use an Int step.
+            return rangeKind.isLongRangeLike || rangeKind.isULongRangeLike
+                ? sema.types.longType : sema.types.intType
         case knownNames.anyMember, knownNames.allMember, knownNames.noneMember:
             return sema.types.booleanType
         case knownNames.forEach:

@@ -101,11 +101,16 @@ extension CallTypeChecker {
             let receiverForCheck = request.safeCall
                 ? request.sema.types.makeNonNullable(lookupReceiverType)
                 : lookupReceiverType
+            // Only the applicable non-generic builtin invocation can have
+            // the signed Nothing ambiguity. Other type lists or labels must
+            // proceed to ordinary scope and overload resolution.
             if request.calleeName == request.knownNames.compareTo,
                case .nothing(.nonNull) = request.sema.types.kind(of: argTypes[0]),
                receiverForCheck == byteType || receiverForCheck == shortType
                    || receiverForCheck == intType || receiverForCheck == longType
-                   || receiverForCheck == floatType || receiverForCheck == doubleType
+                   || receiverForCheck == floatType || receiverForCheck == doubleType,
+               request.explicitTypeArgs.isEmpty,
+               retainedOtherArgumentMaps(request, argumentType: argTypes[0])
             {
                 request.ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0003",
@@ -178,7 +183,11 @@ extension CallTypeChecker {
                         locals: &locals
                     )
                 }
-                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                // This retained bootstrap signature has no type parameters.
+                // Leave explicit generic arguments to actual declarations.
+                guard request.explicitTypeArgs.isEmpty,
+                      retainedOtherArgumentMaps(request, argumentType: rawRhsType)
+                else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         receiverForCheck == longType ? longType : intType
@@ -203,7 +212,9 @@ extension CallTypeChecker {
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
                     return nil
                 }
-                guard retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
+                guard request.explicitTypeArgs.isEmpty,
+                      retainedOtherArgumentMaps(request, argumentType: rawRhsType)
+                else { return nil }
                 let resultType: TypeID? = if isNonNullNothingOperand {
                     if isSignedInteger(receiverForCheck) {
                         intType

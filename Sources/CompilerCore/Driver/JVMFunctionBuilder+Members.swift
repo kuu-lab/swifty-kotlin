@@ -271,7 +271,7 @@ extension JVMFunctionBuilder {
                 }
                 if let importedField = info.fields.first(where: {
                     $0.name == name && ($0.descriptor == type.descriptor
-                        || $0.isFinal && $0.descriptor == JVMClasspathIndex.boxed(type).descriptor)
+                        || $0.isFinal && $0.descriptor == type.boxedCarrier.descriptor)
                         && (info.isRuntimeInstanceField($0)
                             || sema.symbols.symbol(parent)?.kind == .object && info.isRuntimeStaticField($0))
                 }), let fieldType = try? JVMDescriptor.parse("()" + importedField.descriptor).1 {
@@ -322,7 +322,7 @@ extension JVMFunctionBuilder {
                     getterCandidate($0) && !$0.isStatic && acceptsGetterResult($0)
                 } ?? info.methods.first {
                     getterCandidate($0) && !$0.isStatic && info.isKotlinFileFacade == nil
-                        && $0.result.descriptor == JVMClasspathIndex.boxed(type).descriptor
+                        && $0.result.descriptor == type.boxedCarrier.descriptor
                 } ?? info.methods.first {
                     names.contains($0.name) && $0.isStatic && $0.parameters.isEmpty && acceptsGetterResult($0)
                 }
@@ -931,7 +931,7 @@ extension JVMProgramBuilder {
         func parameterType(_ id: TypeID, _ mapping: [SymbolID: TypeID]) throws -> JVMValueType {
             let mapped = try type(substitute(id, mapping))
             if case let .typeParam(parameter) = sema.types.kind(of: id), mapping[parameter.symbol] == nil {
-                return JVMClasspathIndex.boxed(mapped)
+                return mapped.boxedCarrier
             }
             return mapped
         }
@@ -1061,7 +1061,7 @@ extension JVMProgramBuilder {
                 if function.isAbstract && (ref.result.referenceName == nil || parent.result.referenceName == nil) { continue }
                 let returnsBoxedUnit = ref.result == .unit && parent.result.referenceName == "java/lang/Object"
                 guard ((parent.result == .unit) == (ref.result == .unit) || returnsBoxedUnit), parent.parameters.count == ref.parameters.count else { throw JVMFrontendError(message: "Unsupported JVM override bridge.") }
-                let boxedResult = JVMClasspathIndex.boxed(ref.result)
+                let boxedResult = ref.result.boxedCarrier
                 if boxedResult != ref.result, parent.result.referenceName == "java/lang/Object",
                    JVMClasspathIndex.collectionNames.values.contains(parent.owner) {
                     let descriptor = "(" + ref.parameters.map(\.descriptor).joined() + ")" + boxedResult.descriptor
@@ -1108,7 +1108,7 @@ extension JVMProgramBuilder {
                 var nextLabel = 1
                 for (source, target) in zip(parameters, ref.parameters) {
                     if hasRejectedResult, source.type.referenceName == "java/lang/Object",
-                       let expected = JVMClasspathIndex.boxed(target).referenceName, expected != "java/lang/Object" {
+                       let expected = target.boxedCarrier.referenceName, expected != "java/lang/Object" {
                         // Collection lookup bridges reject unrelated element/key
                         // types without entering a specialized implementation.
                         let accepted = nextLabel; nextLabel += 1

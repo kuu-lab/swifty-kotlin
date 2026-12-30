@@ -4,7 +4,10 @@ extension CallTypeChecker {
     /// Source-backed List/Set callbacks and Sequence.forEach need ordinary applicability checks for
     /// non-lambda arguments and unusual arities. Keep lambda contextual
     /// inference and the stdlib-free compatibility path separate.
+    /// An explicit type list on a receiver-only count must also use the
+    /// declared generic receiver constraints rather than HOF result recovery.
     func requiresDeclaredCollectionCallbackShape(
+        _ callID: ExprID,
         named name: InternedString,
         args: [CallArgument],
         receiverType: TypeID,
@@ -23,10 +26,33 @@ extension CallTypeChecker {
             && (nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
                 || nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableCollectionFQName)
         let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
+        if name == names.count, args.isEmpty {
+            guard let (receiver, owner) = nominalReceiver, hasSingleElement,
+                  owner.fqName == names.kotlinCollectionsListFQName
+                    || isNominalSet || owner.fqName == names.kotlinSequenceFQName
+            else { return false }
+            switch ctx.ast.arena.expr(callID) {
+            case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
+                guard !typeArgs.isEmpty else { return false }
+            default: return false
+            }
+            let package = Array(owner.fqName.dropLast())
+            return sema.symbols.lookupAll(fqName: package + [name]).contains { candidate in
+                guard sema.symbols.isSourceBackedSymbol(candidate),
+                      !sema.symbols.isSyntheticStubSymbol(candidate),
+                      let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.typeParameterSymbols.count == 1,
+                      signature.parameterTypes.isEmpty,
+                      let declaredReceiver = signature.receiverType,
+                      let declaredClass = resolveClassType(declaredReceiver, sema: sema)
+                else { return false }
+                return receiver.classSymbol == declaredClass.classSymbol
+                    || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: declaredClass.classSymbol)
+            }
+        }
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
             || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
         else { return false }
-        if name == names.count, args.isEmpty { return false }
         if args.count == 1,
            ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
         {
@@ -167,9 +193,7 @@ extension CallTypeChecker {
         isMutableListReceiver: Bool,
         isMutableSetReceiver: Bool = false,
         isMutableMapReceiver: Bool,
-        isAddAllArrayArgument: Bool = false,
-        isAddAllSequenceArgument: Bool = false,
-        isAddAllIterableArgument: Bool = false,
+        isBridgeableAddAllArgument: Bool = false,
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
@@ -191,11 +215,6 @@ extension CallTypeChecker {
                || memberName == knownNames.reduceRightOrNull
                || memberName == knownNames.reduceRightIndexedOrNull
         {
-            return false
-        }
-        // Collection joinToString is a declared extension (KSP-435), not a
-        // bootstrap ABI. Missing declarations must use ordinary diagnostics.
-        if memberName == knownNames.joinToString {
             return false
         }
         let surfaceOwnerKinds = stdlibSurfaceOwnerKindsForCollectionFallback(
@@ -223,9 +242,6 @@ extension CallTypeChecker {
         if collectionSpecificMembers.contains(memberName) {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
-        if memberName == knownNames.minus {
-            return isListReceiver || isSetReceiver
-        }
         if mutableListOnlyMembers.contains(memberName) {
             return isMutableListReceiver
         }
@@ -236,7 +252,7 @@ extension CallTypeChecker {
                 || (
                     memberName == knownNames.addAll
                         && isMutableCollectionReceiver
-                        && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
+                        && isBridgeableAddAllArgument
                 )
         }
         if memberName == knownNames.requireNoNulls {
@@ -278,11 +294,6 @@ extension CallTypeChecker {
         }
 
         let collectionReturningMembers = knownNames.collectionReturningMembers
-        if memberName == knownNames.plus ||
-            memberName == knownNames.minus
-        {
-            return isMapReceiver
-        }
         return collectionReturningMembers.contains(memberName)
     }
 
@@ -297,9 +308,7 @@ extension CallTypeChecker {
         isMutableMapReceiver: Bool,
         isMutableSetReceiver: Bool = false,
         isMutableListReceiver: Bool,
-        isAddAllArrayArgument: Bool = false,
-        isAddAllSequenceArgument: Bool = false,
-        isAddAllIterableArgument: Bool = false,
+        isBridgeableAddAllArgument: Bool = false,
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
@@ -365,13 +374,11 @@ extension CallTypeChecker {
                     || (
                         memberName == knownNames.addAll
                             && isMutableCollectionReceiver
-                            && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
+                            && isBridgeableAddAllArgument
                     )
             ) && argCount == 1
         case knownNames.clear:
             return (isMutableListReceiver || isMutableSetReceiver) && argCount == 0
-        case knownNames.minus:
-            return (isListReceiver || isSetReceiver) && argCount == 1
         case knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:
@@ -547,10 +554,33 @@ extension CallTypeChecker {
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
         else { return false }
-        // Preserve the existing single-type-parameter collection wrapper
-        // lane. Explicit S/T requests use the inherited Iterable declaration;
-        // Sequence already owns its entire explicit type-argument shape.
-        if explicitCallbackTypeArgumentCount == 1, owner.fqName != names.kotlinSequenceFQName {
+        // Preserve the legacy one-type wrapper lane only when an actual
+        // bundled declaration still describes it for this nominal receiver.
+        // A project extension is not authority for library compatibility.
+        if explicitCallbackTypeArgumentCount == 1,
+           owner.fqName != names.kotlinSequenceFQName,
+           sema.symbols.lookupAll(fqName: names.kotlinCollectionsPackage + [name]).contains(where: { candidate in
+               guard sema.symbols.isSourceBackedSymbol(candidate),
+                     !sema.symbols.isSyntheticStubSymbol(candidate),
+                     let symbol = sema.symbols.symbol(candidate),
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     signature.typeParameterSymbols.count == 1,
+                     let elementParameter = signature.typeParameterSymbols.first,
+                     signature.parameterTypes.count == 1,
+                     case .functionType = sema.types.kind(of: signature.parameterTypes[0]),
+                     let declaredReceiver = signature.receiverType,
+                     let declaredClass = resolveClassType(declaredReceiver, sema: sema),
+                     declaredClass.args.count == 1,
+                     sema.types.typeContainsTypeParam(declaredReceiver, symbol: elementParameter)
+               else { return false }
+               let bundledSource = symbol.declSite.map {
+                   driver.sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+               } == true
+               guard bundledSource || sema.symbols.isImportedStdlibSymbol(candidate) else { return false }
+               return receiver.classSymbol == declaredClass.classSymbol
+                   || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: declaredClass.classSymbol)
+           })
+        {
             return false
         }
         let requiredReceiver: [InternedString]

@@ -77,7 +77,7 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let localFunction = SymbolFlags(rawValue: 1 << 25)
     public static let memberExtension = SymbolFlags(rawValue: 1 << 26)
     public static let infixFunction = SymbolFlags(rawValue: 1 << 27)
-    public static let legacyReifiedClassTokenABI = SymbolFlags(rawValue: 1 << 28)
+    // Bit 28 is retired; do not reuse it for a different symbol flag.
     public static let precomputedStdlibSynthetic = SymbolFlags(rawValue: 1 << 29)
     /// The owning library object already contains this symbol's runtime
     /// reflection record, so consumers must not rebuild it.
@@ -98,6 +98,10 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// builtin nominal during source, bare and imported stdlib bootstrap;
     /// no additional kklib schema field is required.
     static let opaqueRuntimeHandle = SymbolFlags(rawValue: UInt64(1) << 39)
+    /// Trusted source-only declaration of a storage-free linked external
+    /// getter on a final class. Imported layouts retain their own recorded
+    /// field contract; this classification is not reconstructed from links.
+    static let sourceStorageFreeExternalGetter = SymbolFlags(rawValue: UInt64(1) << 41)
 }
 
 extension SymbolFlags {

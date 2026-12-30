@@ -204,24 +204,6 @@ extension DataEnumSealedSynthesisPass {
             interner: interner,
             instructions: &body
         )
-        appendObjectItablePropertyGetterRegistrations(
-            objectValue: allocatedObjectExpr,
-            nominalSymbol: owner.id,
-            sema: sema,
-            cache: cache,
-            arena: module.arena,
-            interner: interner,
-            instructions: &body
-        )
-        appendObjectItablePropertySetterRegistrations(
-            objectValue: allocatedObjectExpr,
-            nominalSymbol: owner.id,
-            sema: sema,
-            cache: cache,
-            arena: module.arena,
-            interner: interner,
-            instructions: &body
-        )
         appendObjectVtableMethodRegistrations(
             objectValue: allocatedObjectExpr,
             nominalSymbol: owner.id,
