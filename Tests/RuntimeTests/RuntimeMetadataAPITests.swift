@@ -185,7 +185,7 @@ struct RuntimeMetadataAPITests {
         let box = RuntimeKConstructorBox(
             nameRaw: makeRuntimeString("<init>"),
             arity: 2,
-            returnTypeRaw: makeRuntimeString("sample.Person"),
+            returnTypeRaw: makeRuntimeString("sample.Fallback"),
             isPrimary: true,
             visibilityRaw: makeRuntimeString("PUBLIC"),
             declaringClassRaw: kclassRaw,
@@ -199,6 +199,36 @@ struct RuntimeMetadataAPITests {
         #expect(metadata.visibility == "PUBLIC")
         #expect(metadata.isPrimary)
         #expect(metadata.annotations.map(\.className) == ["sample.Inject"])
+    }
+
+    @Test func metadataStringsPreserveNullAndMissingDeclaringClassFallback() {
+        let unicode = makeRuntimeString("sample.人🧪")
+        let empty = makeRuntimeString("")
+        let wrongType = registerRuntimeObject(RuntimeListBox(elements: []))
+        for raw in [0, runtimeNullSentinelInt, empty, wrongType] {
+            let parameter = KmValueParameter(RuntimeKParameterBox(index: 0, nameRaw: raw, typeRaw: raw))
+            #expect(parameter.name == nil)
+            #expect(parameter.type == nil)
+        }
+        let named = KmValueParameter(RuntimeKParameterBox(index: 0, nameRaw: unicode, typeRaw: unicode))
+        #expect(named.name == "sample.人🧪")
+        #expect(named.type == "sample.人🧪")
+
+        let unknown = RuntimeKClassBox(typeToken: 987654321, nameHint: unicode)
+        #expect(unknown.metadata == nil)
+        let unknownClass = registerRuntimeObject(unknown)
+        for declaring in [0, runtimeNullSentinelInt, wrongType, unknownClass] {
+            let box = RuntimeKConstructorBox(
+                nameRaw: runtimeNullSentinelInt, arity: 3,
+                returnTypeRaw: unicode, isPrimary: false, visibilityRaw: 0,
+                declaringClassRaw: declaring, parameterNameRaws: [0, empty, unicode]
+            )
+            let metadata = KmConstructor(box)
+            #expect(metadata.name == "<init>")
+            #expect(metadata.declaringClassName == "sample.人🧪")
+            #expect(metadata.visibility == nil)
+            #expect(metadata.valueParameters.map(\.name) == [nil, "", "sample.人🧪"])
+        }
     }
 
     @Test func findAssociatedObjectReturnsNullWhenNoRuntimeHandleIsRecorded() {
