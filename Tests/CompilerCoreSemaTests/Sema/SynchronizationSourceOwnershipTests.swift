@@ -47,6 +47,35 @@ struct LockNominalSourceOwnershipTests {
 
 @Suite
 struct MutexSourceOwnershipTests {
+    @Test
+    func userSynchronizationDeclarationsAreNotSynthetic() throws {
+        let ctx = makeContextFromSource("""
+        package kotlinx.coroutines.sync
+        interface Mutex { fun lock(): String }
+        interface Semaphore { fun acquire(): Int }
+        fun readMutex(mutex: Mutex): String = mutex.lock()
+        fun takePermit(semaphore: Semaphore): Int = semaphore.acquire()
+        """, includeStdlib: false)
+        try runToKIR(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        let package = ["kotlinx", "coroutines", "sync"].map(ctx.interner.intern)
+        for (type, member, caller) in [("Mutex", "lock", "readMutex"), ("Semaphore", "acquire", "takePermit")] {
+            let owner = package + [ctx.interner.intern(type)]
+            let nominal = try #require(sema.symbols.lookupNominal(fqName: owner))
+            #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+            let method = try #require(sema.symbols.lookup(fqName: owner + [ctx.interner.intern(member)]))
+            #expect(!sema.symbols.isSyntheticStubSymbol(method))
+            #expect(sema.symbols.externalLinkName(for: method) == nil)
+            let function = try findKIRFunction(named: caller, in: kir, interner: ctx.interner)
+            #expect(function.body.contains { instruction in
+                guard case let .virtualCall(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbol == method
+            })
+        }
+    }
+
     @Test(arguments: StdlibProfile.allCases)
     func sourceMutexRetainsTheOwnerSuspendAndThrowContracts(profile: StdlibProfile) throws {
         let user = "mutex-user.kt"
@@ -92,6 +121,14 @@ struct MutexSourceOwnershipTests {
                 #expect(ctx.diagnostics.diagnostics.contains {
                     $0.code == "KSWIFTK-LIB-0036" && $0.message.contains("kotlinx.coroutines.sync.Mutex")
                 })
+                continue
+            }
+            if resource == nil && !route.target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let owner = ["kotlinx", "coroutines", "sync", "Mutex"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
                 continue
             }
             try runToLowering(ctx)
@@ -196,6 +233,14 @@ struct SemaphoreSourceOwnershipTests {
                 #expect(ctx.diagnostics.diagnostics.contains {
                     $0.code == "KSWIFTK-LIB-0036" && $0.message.contains("kotlinx.coroutines.sync.Semaphore")
                 })
+                continue
+            }
+            if resource == nil && !route.target.isWasm {
+                try runSema(ctx)
+                #expect(ctx.diagnostics.hasError)
+                let sema = try #require(ctx.sema)
+                let owner = ["kotlinx", "coroutines", "sync", "Semaphore"].map(ctx.interner.intern)
+                #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
                 continue
             }
             try runToLowering(ctx)
