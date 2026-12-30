@@ -269,4 +269,26 @@ struct RuntimeMetadataAPITests {
         }
         return tryCast(ptr, to: type)
     }
+    @Test func primaryConstructorRegistryPreservesFirstRegisteredPrimary() {
+        let registry = RuntimeKConstructorRegistry()
+        let owner = __kk_kclass_create(12341, makeRuntimeString("fixture.Owner"))
+        let other = __kk_kclass_create(12342, makeRuntimeString("fixture.Other"))
+        let name = makeRuntimeString("<init>")
+        let secondary = __kk_kconstructor_create(name, 0, 0, 0, 0, 0, owner)
+        let primary = __kk_kconstructor_create(name, 0, 0, 0, 1, 0, owner)
+        let later = __kk_kconstructor_create(name, 1, 0, 0, 1, 0, owner)
+        let nonConstructor = makeRuntimeString("not a constructor")
+        #expect(registry.primaryConstructor(for: owner) == nil)
+        registry.register(classRaw: owner, constructorRaw: nonConstructor)
+        registry.register(classRaw: owner, constructorRaw: secondary)
+        #expect(registry.primaryConstructor(for: owner) == nil)
+        registry.register(classRaw: owner, constructorRaw: primary)
+        registry.register(classRaw: owner, constructorRaw: later)
+        registry.register(classRaw: owner, constructorRaw: primary)
+        registry.register(classRaw: other, constructorRaw: later)
+        #expect(registry.primaryConstructor(for: owner) == primary)
+        #expect(registry.primaryConstructor(for: other) == later)
+        #expect(registry.constructors(for: owner) == [nonConstructor, secondary, primary, later, primary])
+    }
+
 }
