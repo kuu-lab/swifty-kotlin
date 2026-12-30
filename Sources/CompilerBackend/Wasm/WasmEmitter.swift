@@ -323,6 +323,13 @@ final class WasmModuleContext {
         return result
     }
 
+    func selectedOrdinarySourceFunctionIndex(symbol: SymbolID?, callee: InternedString) -> Int? {
+        guard let symbol, let index = functionIndexBySymbol[symbol],
+              symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(symbol, named: callee) == true
+        else { return nil }
+        return index
+    }
+
     func resolveCallee(
         name: String,
         symbol: SymbolID?,
@@ -352,6 +359,10 @@ final class WasmModuleContext {
             && !name.hasPrefix("kk_fn_")
             && !name.hasPrefix("__kk_synthetic_companion_init_")
             && !name.hasPrefix("__kk_library_top_level_init_")
+        if isRuntimeName, let symbol,
+           let index = selectedOrdinarySourceFunctionIndex(symbol: symbol, callee: interner.intern(name)) {
+            return .direct(index)
+        }
         if !isRuntimeName,
            let symbol,
            let index = functionIndexBySymbol[symbol]

@@ -730,6 +730,13 @@ final class ABILoweringPass: LoweringPass {
                     || effectiveCalleeName.hasPrefix("kk_function_invoke_")
                     || effectiveCalleeName == "kk_suspend_function_invoke"
                     || effectiveCalleeName.hasPrefix("kk_suspend_function_invoke_")
+                // A matching unlinked ordinary body owns its throwing contract,
+                // even when its declaration uses a runtime spelling.
+                let isNonThrowingRuntimeCallee = nonThrowingCalleeSet.contains(effectiveCallee)
+                    && effectiveCallSymbol.map { selected in
+                        symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(selected, named: effectiveCallee) == true
+                            && module.arena.function(for: selected) != nil
+                    } != true
                 let canThrow = isExplicitlyThrowing
                     || isDelegatedAccessor
                     // FunctionN.invoke forwards exceptions from an arbitrary
@@ -737,7 +744,7 @@ final class ABILoweringPass: LoweringPass {
                     // throws annotation.
                     || isFunctionValueInvoke
                     || (!isSyntheticAccessor
-                        && !nonThrowingCalleeSet.contains(effectiveCallee)
+                        && !isNonThrowingRuntimeCallee
                         && !isNonThrowingExternalLink)
 
                 var signature: FunctionSignature?
