@@ -1297,7 +1297,7 @@ public func kk_list_index_of(
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         if let list = runtimeListBox(from: listRaw) {
-            return list.values.firstIndex(where: { list.elementsEqual($0.legacyRawValue, element) }) ?? -1
+            return list.values.firstIndex(where: { list.elementsEqual(element, $0.legacyRawValue) }) ?? -1
         }
         return runtimeSourceListIndexOf(listRaw, element: element, outThrown: outThrown) ?? -1
     }
@@ -1311,7 +1311,7 @@ public func kk_list_lastIndexOf(
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         if let list = runtimeListBox(from: listRaw) {
-            return list.values.lastIndex(where: { list.elementsEqual($0.legacyRawValue, element) }) ?? -1
+            return list.values.lastIndex(where: { list.elementsEqual(element, $0.legacyRawValue) }) ?? -1
         }
         return runtimeSourceListLastIndexOf(listRaw, element: element, outThrown: outThrown) ?? -1
     }

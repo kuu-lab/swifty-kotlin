@@ -639,7 +639,7 @@ public func kk_op_contains(_ container: Int, _ element: Int) -> Int {
         return runtimeRangeContains(range, element)
     }
     if let list = runtimeListBox(from: container) {
-        return list.values.contains(where: { list.elementsEqual($0.legacyRawValue, element) }) ? 1 : 0
+        return list.values.contains(where: { list.elementsEqual(element, $0.legacyRawValue) }) ? 1 : 0
     }
     if let set = runtimeSetBox(from: container) {
         return set.contains(rawValue: element) ? 1 : 0
