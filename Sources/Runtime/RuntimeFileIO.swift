@@ -495,7 +495,7 @@ func runtimeReaderCharSource(from raw: Int) -> (any RuntimeReaderCharSource)? {
     return runtimeKotlinReaderCharSource(from: raw)
 }
 
-private func runtimeInputStreamBox(from raw: Int) -> RuntimeInputStreamBox? {
+func runtimeInputStreamBox(from raw: Int) -> RuntimeInputStreamBox? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
     return tryCast(ptr, to: RuntimeInputStreamBox.self)
 }
