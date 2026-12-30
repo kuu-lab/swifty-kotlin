@@ -689,15 +689,35 @@ extension ExprTypeChecker {
             if let symbol = implicitBoundReceiver.symbol {
                 sema.bindings.markImplicitReceiverOuterReceiver(id, symbol: symbol)
             }
-            return bindPropertyCallableRef(
+            // A bare extension property reference inside a receiver scope
+            // captures that receiver just like an explicit bound reference.
+            // Specialize the selected getter with its actual type, retaining
+            // the existing fallback for nominal or unresolved property types.
+            let resolution = sema.symbols.extensionPropertyReceiverType(for: property).flatMap { _ in
+                sema.symbols.propertyType(for: property).flatMap { propertyType in
+                    resolveExtensionPropertyReferenceType(
+                        property,
+                        receiverType: implicitBoundReceiver.type,
+                        fallbackPropertyType: propertyType,
+                        sema: sema,
+                        interner: interner
+                    )
+                }
+            }
+            let result = bindPropertyCallableRef(
                 id,
                 propertySymbol: property,
                 ownerType: nil,
                 expectedType: expectedType,
                 range: range,
                 ctx: ctx,
-                resolvedPropertyType: implicitPropertyType
+                resolvedPropertyType: resolution?.valueType ?? implicitPropertyType
             )
+            bindExtensionPropertyGetterSpecialization(
+                id, propertySymbol: property,
+                specialization: resolution?.specialization, range: range, ctx: ctx
+            )
+            return result
         }
         // A constructor signature's `receiverType` field carries the class type
         // for the constructor body's own implicit `this`
