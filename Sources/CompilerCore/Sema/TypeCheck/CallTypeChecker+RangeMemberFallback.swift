@@ -347,6 +347,26 @@ extension CallTypeChecker {
             }
         }
 
+        // The retained map bridge has one non-vararg transform parameter.
+        // Ordinary source overloads were considered above. A label or spread
+        // must satisfy the ordinary argument shape before contextual callback
+        // inference can make a bootstrap result available.
+        if calleeName == knownNames.mapMember,
+           let argument = args.first, argument.label != nil || argument.isSpread
+        {
+            guard let callRange = ctx.ast.arena.exprRange(id),
+                  case .success = OverloadResolver.mapArgumentShape(
+                      names: [knownNames.transform], hasDefaults: [false], isVararg: [false],
+                      isCallableParameter: { _ in true },
+                      callArgs: [CallArg.source(
+                          argument, type: sema.bindings.exprType(for: argument.expr) ?? sema.types.anyType,
+                          callRange: callRange, ast: ctx.ast
+                      )],
+                      isCallableArgument: { _ in false }
+                  )
+            else { return nil }
+        }
+
         var mappedElementType: TypeID?
         if let expectation = rangeMemberLambdaExpectation(
             calleeName: calleeName,
