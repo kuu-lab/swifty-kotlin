@@ -250,14 +250,10 @@ extension DataFlowSemaPhase {
 
     func registerCoroutineBuilderStubs(context: inout SyntheticCoroutineRegistryContext) {
         let symbols = context.symbols
-        let types = context.types
         let interner = context.interner
         let flowPkg = context.flowPkg
         let flowBuilderLambdaType = context.flowBuilderLambdaType!
         let flowRawType = context.flowRawType!
-        let coroutinesPkg = context.coroutinesPkg
-        let kotlinCoroutineContextType = context.kotlinCoroutineContextType!
-        let coroutineScopeType = context.coroutineScopeType!
 
         registerSyntheticCoroutineTopLevelFunction(
             named: "flow",
@@ -266,38 +262,6 @@ extension DataFlowSemaPhase {
             returnType: flowRawType,
             externalLinkName: "kk_flow_create",
             syntheticTypeParameterNames: ["T"],
-            symbols: symbols,
-            interner: interner
-        )
-
-        guard !context.bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("withContext"), arity: 2)
-        else { return }
-        let withContextFunctionFQName = coroutinesPkg + [interner.intern("withContext")]
-        let withContextTypeParameterSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "T",
-            in: withContextFunctionFQName + [interner.intern("$synthetic")],
-            symbols: symbols,
-            interner: interner
-        )
-        let withContextResultType = types.make(.typeParam(TypeParamType(
-            symbol: withContextTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-        registerSyntheticCoroutineTopLevelFunction(
-            named: "withContext",
-            packageFQName: coroutinesPkg,
-            parameters: [
-                (name: "context", type: kotlinCoroutineContextType),
-                (name: "block", type: types.make(.functionType(FunctionType(
-                    receiver: coroutineScopeType,
-                    params: [],
-                    returnType: withContextResultType,
-                    isSuspend: true,
-                    nullability: .nonNull
-                )))),
-            ],
-            returnType: withContextResultType,
-            explicitTypeParameterSymbols: [withContextTypeParameterSymbol],
             symbols: symbols,
             interner: interner
         )
