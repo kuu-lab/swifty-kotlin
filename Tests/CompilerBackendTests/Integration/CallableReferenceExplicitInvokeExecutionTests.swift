@@ -343,3 +343,132 @@ struct OrdinaryCallableReferenceExtensionScopeTests {
         }
     }
 }
+
+@Suite
+struct FlatMapCallableReferenceScopeTests {
+    private func producer(compatible: Bool) -> String {
+        """
+        package provider
+        fun List<Int>.flatMap(transform: (\(compatible ? "Int" : "String")) -> Iterable<Int>): String = "lexical"
+        """
+    }
+
+    private func consumer(compatible: Bool) -> String {
+        let result = compatible ? "String" : "List<Int>"
+        let extra = compatible ? """
+            fun <T> genericBody(x: T): Iterable<Int> = null!!
+            fun defaulted(x: Int, suffix: String = ""): Iterable<Int> = null!!
+            fun generic(xs: List<Int>): String = xs.flatMap(::genericBody)
+            fun adapted(xs: List<Int>): String = xs.flatMap(::defaulted)
+            """ : ""
+        return """
+            package consumer
+            import provider.flatMap
+            fun body(x: Int): Iterable<Int> = null!!
+            class Bound { fun body(x: Int): Iterable<Int> = null!! }
+            fun direct(xs: List<Int>): \(result) = xs.flatMap(::body)
+            fun safe(xs: List<Int>?): \(result)? = xs?.flatMap(::body)
+            fun named(xs: List<Int>): \(result) = xs.flatMap(transform = ::body)
+            fun bound(xs: List<Int>, b: Bound): \(result) = xs.flatMap(b::body)
+            \(extra)
+            """
+    }
+
+    private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
+        ctx.sourceManager.addFile(
+            path: "__bundled_kotlin/collections/FlatMapFixture.kt",
+            contents: Data("""
+                package kotlin.collections
+                inline fun <T, R> Iterable<T>.flatMap(transform: (T) -> Iterable<R>): List<R> = null!!
+                """.utf8), origin: .bundledStdlib
+        )
+    }
+
+    @Test(arguments: [true, false])
+    func ordinaryReferenceScopeWithSource(compatible: Bool) throws {
+        try withTemporaryFile(contents: producer(compatible: compatible)) { provider in
+            try withTemporaryFile(contents: consumer(compatible: compatible)) { input in
+                let ctx = CompilerTestSupport.makeCompilationContext(inputs: [provider, input],
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                let bundled = addBundledDeclaration(ctx)
+                try runSema(ctx)
+                try check(ctx, compatible: compatible, bundled: bundled, imported: false)
+            }
+            try withTemporaryFile(contents: unknownReference) { input in
+                let ctx = CompilerTestSupport.makeCompilationContext(inputs: [provider, input],
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                _ = addBundledDeclaration(ctx)
+                try runSema(ctx)
+                try checkUnknown(ctx)
+            }
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func ordinaryReferenceScopeWithFreshProjectArtifact(compatible: Bool) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let library = dir.appendingPathComponent("FlatMapProvider.kklib")
+        try withTemporaryFile(contents: producer(compatible: compatible)) { provider in
+            let options = CompilerOptions(moduleName: "FlatMapProvider", inputs: [provider],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: consumer(compatible: compatible)) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let bundled = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            try check(ctx, compatible: compatible, bundled: bundled, imported: true)
+        }
+        try withTemporaryFile(contents: unknownReference) { input in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [input], searchPaths: [dir.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            _ = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            try checkUnknown(ctx)
+        }
+    }
+
+    private var unknownReference: String {
+        """
+        package consumer
+        import provider.flatMap
+        fun missing(xs: List<Int>) = xs.flatMap(::notDeclared)
+        """
+    }
+
+    private func checkUnknown(_ ctx: CompilationContext) throws {
+        let ast = try #require(ctx.ast)
+        let ref = try #require(ast.arena.exprs.enumerated().first { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let range = try #require(ast.arena.exprRange(ExprID(rawValue: Int32(ref.offset))))
+        #expect(ctx.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
+    }
+
+    private func check(_ ctx: CompilationContext, compatible: Bool, bundled: FileID, imported: Bool) throws {
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let bindings = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("flatMap")
+        }
+        #expect(bindings.count == (compatible ? 6 : 4))
+        for binding in bindings {
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            if compatible {
+                #expect(symbol.fqName.map(ctx.interner.resolve) == ["provider", "flatMap"])
+                #expect(symbol.flags.contains(.importedLibrary) == imported)
+            } else {
+                #expect(sema.symbols.sourceFileID(for: symbol.id) == bundled)
+                #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+            }
+        }
+    }
+}
