@@ -9,8 +9,7 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             source,
             expectedOutput: "42\nnull\n",
-            moduleName: "StackTraceRecoverable",
-            allowDefaultStdlibLibrary: false
+            moduleName: "StackTraceRecoverable"
         )
     }
 

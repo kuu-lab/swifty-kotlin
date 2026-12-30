@@ -9,7 +9,6 @@ extension BundledStdlibExecutionTests {
             try diffCaseSource("smart_cast_floating_raw_bits.kt", file: #filePath),
             expectedOutput: "1067450368\n4608308318706860032\n1067450368\n4608308318706860032\n",
             moduleName: "KUU2069RawBitsReproducer",
-            allowDefaultStdlibLibrary: false,
             expectedStderr: "",
             requireNoCompilerDiagnostics: true
         )

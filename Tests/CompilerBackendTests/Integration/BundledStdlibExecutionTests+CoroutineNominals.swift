@@ -50,8 +50,7 @@ extension BundledStdlibExecutionTests {
     func testScopeBuilderReceiverFunctionValues() throws {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_scope_receiver_function_values.kt", file: #filePath),
-            expectedOutput: "23\n23\nnull\nnull\ncaptured\ntrue\n26\ncaptured\ntrue\n30\n11\n7\n11\ncaptured\ncaptured\n",
-            allowDefaultStdlibLibrary: false
+            expectedOutput: "23\n23\nnull\nnull\ncaptured\ntrue\n26\ncaptured\ntrue\n30\n11\n7\n11\ncaptured\ncaptured\n"
         )
     }
 

@@ -63,8 +63,7 @@ extension BundledStdlibExecutionTests {
             true
 
             """,
-            moduleName: "KUU1693KotlinTestAsserter",
-            allowDefaultStdlibLibrary: false
+            moduleName: "KUU1693KotlinTestAsserter"
         )
     }
 
