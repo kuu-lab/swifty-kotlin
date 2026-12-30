@@ -493,6 +493,7 @@ def tierCode : Tier → UInt8
 @[extern "kswiftk_lean_nominal_invoke_read_tier"]
 opaque readTier (context : USize) (tier : UInt8) : IO UInt8
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier
 @[export kswiftk_lean_nominal_invoke_select_tier]
 def selectTier (context : USize) : IO UInt64 := do
   let selected ← select fun tier => do

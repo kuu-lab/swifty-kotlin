@@ -203,6 +203,29 @@ extension DataFlowSemaPhase {
         return LinkedExternalPropertyAccessorLinks(getter: getterLink, setter: setterLink)
     }
 
+    /// A direct native getter has no field even without a Kotlin accessor
+    /// body. Keep this source-only and final-owner-only: older artifacts can
+    /// encode a legacy field slot, and changing an open owner's layout needs
+    /// a separate inherited-layout compatibility policy.
+    func isStorageFreeLinkedReadOnlyMember(
+        _ property: PropertyDecl, owner: SemanticSymbol?, symbol: SymbolID,
+        symbols: SymbolTable, sourceFileID: FileID, sourceManager: SourceManager
+    ) -> Bool {
+        guard !property.isVar, property.modifiers.contains(.external),
+              sourceManager.hasBundledDeclarationAuthority(for: sourceFileID),
+              let owner, owner.kind == .class,
+              owner.flags.intersection([.openType, .abstractType, .sealedType, .valueType]).isEmpty,
+              property.modifiers.intersection([.open, .abstract, .override]).isEmpty,
+              property.typeParams.isEmpty, property.receiverType == nil, property.contextReceivers.isEmpty,
+              property.initializer == nil, property.getter == nil, property.setter == nil,
+              property.delegateExpression == nil, property.explicitBackingField == nil,
+              let link = symbols.externalLinkName(for: symbol), let read = RuntimeABISpec.byName[link],
+              !read.isThrowing, read.parameters.map(\.type) == [.intptr], read.returnType == .intptr
+        else { return false }
+        let annotations = property.annotations.filter { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }
+        return annotations.count == 1 && annotations.first?.useSiteTarget == nil
+    }
+
     /// An explicitly linked storage-free external var uses the existing
     /// imported accessor representation. A descriptor-bearing getter may
     /// read a class type parameter only when its declared nominal bound is
@@ -1748,7 +1771,8 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty,
         nativeSourceIndex: BundledDeclarationIndex = .empty,
         projectsCoroutineContextIsActive: Bool = false,
-        isJVMTarget: Bool = false
+        isJVMTarget: Bool = false,
+        isWasmTarget: Bool = false
     ) {
         let firstGeneratedSymbol = symbols.count
         defer {
@@ -1763,7 +1787,8 @@ extension DataFlowSemaPhase {
             bundledIndex: bundledIndex,
             nativeSourceIndex: nativeSourceIndex,
             projectsCoroutineContextIsActive: projectsCoroutineContextIsActive,
-            isJVMTarget: isJVMTarget
+            isJVMTarget: isJVMTarget,
+            isWasmTarget: isWasmTarget
         )
 
         registerSyntheticDelegateRegistryStubs(

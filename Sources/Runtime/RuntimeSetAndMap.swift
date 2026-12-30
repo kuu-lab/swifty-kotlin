@@ -166,9 +166,10 @@ public func kk_set_size(_ setRaw: Int) -> Int {
 // iterator contract before using a native set backing implementation.
 @_cdecl("__kk_set_iterator_checked")
 public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeCheckedCollectionIterator(
-        setRaw, outThrown: outThrown,
-        hasNativeBacking: { runtimeSetBox(from: setRaw) != nil },
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceIterableIterator(setRaw, outThrown: $0) },
+        native: { runtimeSetBox(from: setRaw) == nil ? nil : kk_list_iterator(setRaw) },
         missingMessage: "Set.iterator is unavailable"
     )
 }
@@ -1018,6 +1019,22 @@ public func kk_map_keys(_ mapRaw: Int) -> Int {
         return runtimeSourceMapKeys(mapRaw)
             ?? registerRuntimeObject(RuntimeSetBox(elements: []))
     }
+    return runtimeMapKeysView(mapRaw, map: map)
+}
+
+@_cdecl("__kk_map_keys_checked")
+public func kk_map_keys_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    if let sourceKeys = runtimeSourceMapKeys(mapRaw, outThrown: outThrown) {
+        return sourceKeys
+    }
+    guard let map = runtimeMapBox(from: mapRaw) else {
+        return registerRuntimeObject(RuntimeSetBox(elements: []))
+    }
+    return runtimeMapKeysView(mapRaw, map: map)
+}
+
+private func runtimeMapKeysView(_ mapRaw: Int, map: RuntimeMapBox) -> Int {
     let view = RuntimeSetBox(mapKeysOf: mapRaw)
     if map.sorted {
         view.enableSorted(comparatorRaw: map.exposedComparatorRaw())

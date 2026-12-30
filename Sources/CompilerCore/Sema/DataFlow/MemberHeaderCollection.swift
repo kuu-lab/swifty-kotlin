@@ -728,6 +728,13 @@ extension DataFlowSemaPhase {
                 fallbackType: types.anyType
             )
 
+            if isStorageFreeLinkedReadOnlyMember(
+                propertyDecl, owner: symbols.symbol(ownerSymbol), symbol: memberSymbol,
+                symbols: symbols, sourceFileID: sourceFileID, sourceManager: sourceManager
+            ) {
+                symbols.insertFlags(.sourceStorageFreeExternalGetter, for: memberSymbol)
+            }
+
             let linkedAccessors = linkedExternalMutableMemberAccessors(
                 propertyDecl, owner: symbols.symbol(ownerSymbol),
                 classTypeParameterSymbols: classTypeParameterSymbols, propertyType: resolvedType,

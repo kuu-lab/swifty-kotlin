@@ -13,4 +13,16 @@ extension BundledStdlibExecutionTests {
             expectedStderr: ""
         )
     }
+
+    @Test(arguments: [0, 2])
+    func testInlineWrappersForwardingAFunctionValueToGenericSelectors(optimization: Int) throws {
+        try compileAndRunKotlin(
+            try diffCaseSource("inline_wrapper_generic_selector.kt", file: #filePath),
+            expectedOutput: try diffCaseSource("inline_wrapper_generic_selector.expected", file: #filePath),
+            moduleName: "KUU27241InlineWrapperSelector",
+            allowDefaultStdlibLibrary: true,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            expectedStderr: ""
+        )
+    }
 }
