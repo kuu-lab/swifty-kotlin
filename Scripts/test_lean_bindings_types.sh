@@ -672,6 +672,38 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong ZIP entry width")
 
+raw_prefix = "ParserProofs.Runtime.JVMRawMethodCodeFFI."
+raw_callbacks = [
+    {"function": raw_prefix + "readByte", "parameters": ["USize", "USize"], "result": "UInt8"},
+    {"function": raw_prefix + "matchesName", "parameters": ["USize", "UInt16"], "result": "Bool"},
+    {"function": raw_prefix + "writeWord", "parameters": ["USize", "USize", "USize"], "result": "IO Unit"},
+    {"function": raw_prefix + "emitRow", "parameters": ["USize"] * 5, "result": "IO Unit"},
+]
+raw_byte_ops = [{"module": "ParserProofs.Runtime.BorrowedTokenTests",
+                 "signature": {"abi": "borrowedByteEventScan", "function": raw_prefix + kind,
+                               "parameters": ["USize"] * 3, "result": "IO UInt64", "callbacks": raw_callbacks}}
+                for kind in ("methodScan", "codeScan")]
+Generate.generate([zip_event_op, borrowed_event_op, *raw_byte_ops], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("static inline uint8_t kswiftk_borrowed_byte_at") == 1
+assert dispatch.count("static uint64_t kswiftk_run_raw_byte_scan(") == 1
+assert dispatch.count("uint8_t kswiftk_lean_jvm_raw_read_byte(") == 1
+assert dispatch.count("lean_object *kswiftk_lean_jvm_raw_emit_row(") == 1
+assert "return kswiftk_borrowed_byte_at(scan->bytes, scan->limit, index, &scan->invalid);" in dispatch
+assert "return scan.invalid ? UINT64_MAX : status;" in dispatch
+assert dispatch.count("kswiftk_run_raw_byte_scan(kswiftk_lean_jvm_raw_") == 2
+assert swift.count("struct JVMRawBorrowedByteEventScan: Sendable") == 1
+bad_raw = json.loads(json.dumps(raw_byte_ops))
+bad_raw[1]["signature"]["callbacks"].reverse()
+for invalid in (raw_byte_ops[:1], bad_raw, [raw_byte_ops[0],raw_byte_ops[0]]):
+    try:
+        Generate.generate(invalid, out)
+    except ValueError as error:
+        assert "raw JVM byte-event" in str(error)
+    else:
+        raise AssertionError("accepted missing/duplicate/mismatched raw byte-event pair")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1146,6 +1178,36 @@ def decodeDirectory (context : USize) (count entryLimit totalLimit : UInt64) : I
   emitEntry context 0 count entryLimit totalLimit value.toUInt16 0xffffffff 0xfffffffe
   return (readByte context count).toUInt64
 end ParserProofs.Runtime.ZipDirectoryFFI
+
+namespace ParserProofs.Runtime.JVMRawMethodCodeFFI
+@[extern "kswiftk_lean_jvm_raw_read_byte"]
+opaque readByte (context index : USize) : UInt8
+@[extern "kswiftk_lean_jvm_raw_matches_name"]
+opaque matchesName (context : USize) (name : UInt16) : Bool
+@[extern "kswiftk_lean_jvm_raw_write_word"]
+opaque writeWord (context index value : USize) : IO Unit
+@[extern "kswiftk_lean_jvm_raw_emit_row"]
+opaque emitRow (context a b c d : USize) : IO Unit
+@[export kswiftk_lean_jvm_raw_method_scan]
+def methodScan (context start limit : USize) : IO UInt64 := do
+  if start >= limit then return 0
+  if !matchesName context 65535 then return 0
+  writeWord context 0 (readByte context start).toUSize
+  emitRow context start limit 17 19
+  return 1
+@[export kswiftk_lean_jvm_raw_code_scan]
+def codeScan (context start limit : USize) : IO UInt64 := do
+  if start >= limit then return 0
+  if readByte context start == 255 then
+    let value := readByte context limit
+    writeWord context 0 value.toUSize
+  else if readByte context start == 254 then
+    writeWord context 6 99
+  else
+    writeWord context 5 limit
+    emitRow context 1 2 3 4
+  return 1
+end ParserProofs.Runtime.JVMRawMethodCodeFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1257,6 +1319,8 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedQueryScan ParserProofs.Runtime.MethodIdentity.compute ParserProofs.Runtime.MethodIdentity.readField
 #describe borrowedQueryScan ParserProofs.Runtime.ClassifierLookupFFI.compute ParserProofs.Runtime.ClassifierLookupFFI.query
 #describe borrowedByteEventScan ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory ParserProofs.Runtime.ZipDirectoryFFI.readByte ParserProofs.Runtime.ZipDirectoryFFI.emitEntry ParserProofs.Runtime.ZipDirectoryFFI.setErrorName
+#describe borrowedByteEventScan ParserProofs.Runtime.JVMRawMethodCodeFFI.methodScan ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow
+#describe borrowedByteEventScan ParserProofs.Runtime.JVMRawMethodCodeFFI.codeScan ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1344,6 +1408,8 @@ extern lean_object *kswiftk_lean_jvm_context_resolution_compute(size_t, uint8_t,
 extern uint8_t kswiftk_lean_method_identity_compute(size_t, uint8_t, uint32_t, uint32_t);
 extern lean_object *kswiftk_lean_classifier_lookup_compute(size_t);
 extern lean_object *kswiftk_lean_zip_decode(size_t, uint64_t, uint64_t, uint64_t);
+extern lean_object *kswiftk_lean_jvm_raw_method_scan(size_t, size_t, size_t);
+extern lean_object *kswiftk_lean_jvm_raw_code_scan(size_t, size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2019,6 +2085,45 @@ withUnsafeMutablePointer(to: &zipRows) { rows in
             }
         }
         precondition(rows.pointee.count == 1)
+    }
+}
+let rawMethod = JVMRawBorrowedByteEventScan(resolve: LeanParser.resolve, kind: .method)!
+let rawCode = JVMRawBorrowedByteEventScan(resolve: LeanParser.resolve, kind: .code)!
+struct JVMRawScanState {
+    var names: [UInt16] = []
+    var rows: [[Int]] = []
+}
+var rawState = JVMRawScanState()
+let rawMatchName: JVMRawBorrowedByteEventScan.MatchName = { state, name in
+    state.assumingMemoryBound(to: JVMRawScanState.self).pointee.names.append(name)
+    return name == UInt16.max ? 1 : 0
+}
+let rawEmitter: JVMRawBorrowedByteEventScan.Emitter = { state,a,b,c,d in
+    state.assumingMemoryBound(to: JVMRawScanState.self).pointee.rows.append([a,b,c,d])
+}
+var rawWords = Array(repeating: -1, count: 6)
+withUnsafeMutablePointer(to: &rawState) { state in
+    let opaque = UnsafeMutableRawPointer(state)
+    rawWords.withUnsafeMutableBufferPointer { words in
+        failPreparation(1)
+        precondition(rawMethod.call(nil,0,0,opaque,rawMatchName,rawEmitter,words.baseAddress!) == UInt64.max)
+        precondition(state.pointee.rows.isEmpty && state.pointee.names.isEmpty && Array(words) == Array(repeating:-1,count:6))
+        failPreparation(0)
+        precondition(rawMethod.call(nil,0,0,opaque,rawMatchName,rawEmitter,words.baseAddress!) == 0)
+        [UInt8(17), 23].withUnsafeBufferPointer { bytes in
+            precondition(rawMethod.call(bytes.baseAddress,1,2,opaque,rawMatchName,rawEmitter,words.baseAddress!) == 1)
+            precondition(rawCode.call(bytes.baseAddress,0,2,opaque,rawMatchName,rawEmitter,words.baseAddress!) == 1)
+        }
+        precondition(state.pointee.names == [UInt16.max] && state.pointee.rows == [[1,2,17,19],[1,2,3,4]])
+        precondition(Array(words) == [23,-1,-1,-1,-1,2])
+        [UInt8(254)].withUnsafeBufferPointer { bytes in
+            precondition(rawCode.call(bytes.baseAddress,0,1,opaque,rawMatchName,rawEmitter,words.baseAddress!) == UInt64.max)
+        }
+        precondition(Array(words) == [23,-1,-1,-1,-1,2])
+        [UInt8(255)].withUnsafeBufferPointer { bytes in
+            precondition(rawCode.call(bytes.baseAddress,0,1,opaque,rawMatchName,rawEmitter,words.baseAddress!) == UInt64.max)
+        }
+        precondition(Array(words) == [0,-1,-1,-1,-1,2])
     }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")

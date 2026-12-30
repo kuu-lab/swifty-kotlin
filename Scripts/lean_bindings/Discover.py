@@ -84,13 +84,13 @@ def discover(runtime_dir: Path):
         for line in lines:
             if not line.startswith(DIRECTIVE):
                 continue
-            fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=5)
+            fields = re.split(r"[ \t]+", line[len(DIRECTIVE):].strip(" \t"), maxsplit=6)
             abi = fields[0]
             fn = fields[1] if len(fields) > 1 else ""
             callbacks = fields[2:]
             if abi in ("borrowedQueryScan", "borrowedByteEventScan"):
-                count = 1 if abi == "borrowedQueryScan" else 3
-                if len(callbacks) != count or not FUNCTION.fullmatch(fn) or not all(FUNCTION.fullmatch(callback) for callback in callbacks):
+                counts = (1,) if abi == "borrowedQueryScan" else (3, 4)
+                if len(callbacks) not in counts or not FUNCTION.fullmatch(fn) or not all(FUNCTION.fullmatch(callback) for callback in callbacks):
                     raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")

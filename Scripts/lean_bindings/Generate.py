@@ -1654,6 +1654,110 @@ def borrowed_byte_event_scan(op):
     return c, swift
 
 
+# Both raw JVM operations share the same callback exports. Validate the pair as
+# a unit before rendering a single borrowed context and exactly one adapter
+# per callback.
+JVM_RAW_BYTE_EVENT_EXPORTS = {
+    "ParserProofs.Runtime.JVMRawMethodCodeFFI.methodScan": (
+        "method", "kswiftk_lean_parser_scan_jvm_raw_method", "kswiftk_lean_jvm_raw_method_scan"),
+    "ParserProofs.Runtime.JVMRawMethodCodeFFI.codeScan": (
+        "code", "kswiftk_lean_parser_scan_jvm_raw_code", "kswiftk_lean_jvm_raw_code_scan"),
+}
+
+
+def borrowed_raw_jvm_byte_events(operations):
+    expected_callbacks = [
+        {"function": "ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte",
+         "parameters": ["USize", "USize"], "result": "UInt8"},
+        {"function": "ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName",
+         "parameters": ["USize", "UInt16"], "result": "Bool"},
+        {"function": "ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord",
+         "parameters": ["USize", "USize", "USize"], "result": "IO Unit"},
+        {"function": "ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow",
+         "parameters": ["USize"] * 5, "result": "IO Unit"},
+    ]
+    if len(operations) != 2 or {op["function"] for op in operations} != set(JVM_RAW_BYTE_EVENT_EXPORTS):
+        raise ValueError("raw JVM byte-event scanners must describe both method and code")
+    for op in operations:
+        if (set(op) != {"abi", "function", "parameters", "result", "callbacks"}
+                or op["parameters"] != ["USize"] * 3 or op["result"] != "IO UInt64"
+                or op["callbacks"] != expected_callbacks):
+            raise ValueError(f"unsupported raw JVM byte-event scan signature: {op['function']}")
+    c = [
+        "",
+        "typedef uint8_t (*kswiftk_raw_name_match)(void *, uint16_t);",
+        "typedef void (*kswiftk_raw_emit_row)(void *, size_t, size_t, size_t, size_t);",
+        "typedef lean_object *(*kswiftk_raw_byte_scan)(size_t, size_t, size_t);",
+        "typedef struct { const uint8_t *bytes; size_t limit; void *state; kswiftk_raw_name_match matches_name;",
+        "    kswiftk_raw_emit_row emit_row; size_t *words; bool invalid; } kswiftk_raw_byte_context;",
+        "uint8_t kswiftk_lean_jvm_raw_read_byte(size_t context, size_t index) {",
+        "    kswiftk_raw_byte_context *scan = (kswiftk_raw_byte_context *)context;",
+        "    return kswiftk_borrowed_byte_at(scan->bytes, scan->limit, index, &scan->invalid);",
+        "}",
+        "uint8_t kswiftk_lean_jvm_raw_matches_name(size_t context, uint16_t name) {",
+        "    const kswiftk_raw_byte_context *scan = (const kswiftk_raw_byte_context *)context;",
+        "    return scan->matches_name(scan->state, name);",
+        "}",
+        "lean_object *kswiftk_lean_jvm_raw_write_word(size_t context, size_t index, size_t value) {",
+        "    kswiftk_raw_byte_context *scan = (kswiftk_raw_byte_context *)context;",
+        "    if (index >= 6) scan->invalid = true; else scan->words[index] = value;",
+        "    return lean_io_result_mk_ok(lean_box(0));",
+        "}",
+        *borrowed_event_callback("kswiftk_lean_jvm_raw_emit_row", "kswiftk_raw_byte_context",
+                                 [("size_t", key) for key in ("a", "b", "c", "d")], "state", "emit_row"),
+        "static uint64_t kswiftk_run_raw_byte_scan(kswiftk_raw_byte_scan scanner, const uint8_t *bytes, size_t start, size_t limit,",
+        "    void *state, kswiftk_raw_name_match match_name, kswiftk_raw_emit_row emit_row, size_t *words) {",
+        "    if ((limit != 0 && !bytes) || !match_name || !emit_row || !words || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        "    kswiftk_raw_byte_context scan = {.bytes = bytes, .limit = limit, .state = state,",
+        "        .matches_name = match_name, .emit_row = emit_row, .words = words, .invalid = false};",
+        "    uint64_t status = kswiftk_lean_bridge_unpack_uint64(scanner((size_t)&scan, start, limit));",
+        "    return scan.invalid ? UINT64_MAX : status;",
+        "}",
+    ]
+    for _, entry, compute in JVM_RAW_BYTE_EVENT_EXPORTS.values():
+        c.extend([
+            f"uint64_t {entry}(const uint8_t *bytes, size_t start, size_t limit, void *state,",
+            "    kswiftk_raw_name_match match_name, kswiftk_raw_emit_row emit_row, size_t *words) {",
+            f"    return kswiftk_run_raw_byte_scan({compute}, bytes, start, limit, state, match_name, emit_row, words);",
+            "}",
+        ])
+    swift = [
+        "struct JVMRawBorrowedByteEventScan: Sendable {",
+        "    enum Kind { case method, code }",
+        "    typealias MatchName = @convention(c) (UnsafeMutableRawPointer, UInt16) -> UInt8",
+        "    typealias Emitter = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int, Int) -> Void",
+        "    private typealias Entry = @convention(c) (UnsafePointer<UInt8>?, Int, Int, UnsafeMutableRawPointer, MatchName, Emitter, UnsafeMutablePointer<Int>) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?, kind: Kind) {",
+        "        let name: String",
+        "        switch kind {",
+    ]
+    for kind, entry, _ in JVM_RAW_BYTE_EVENT_EXPORTS.values():
+        swift.append(f'        case .{kind}: name = "{entry}"')
+    swift.extend([
+        "        }",
+        "        guard let address = resolve(name) else { return nil }",
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ bytes: UnsafePointer<UInt8>?, _ start: Int, _ limit: Int, _ state: UnsafeMutableRawPointer, _ matchesName: MatchName, _ emitRow: Emitter, _ words: UnsafeMutablePointer<Int>) -> UInt64 {",
+        "        entry(bytes, start, limit, state, matchesName, emitRow, words)",
+        "    }",
+        "}",
+    ])
+    # The shared definitions are emitted at the first sorted operation only.
+    first, second = sorted(JVM_RAW_BYTE_EVENT_EXPORTS)
+    return {first: (c, swift), second: ([], [])}
+
+
+def borrowed_byte_event_scans(operations):
+    raw = [op for op in operations if op["function"] in JVM_RAW_BYTE_EVENT_EXPORTS]
+    scans = {op["function"]: borrowed_byte_event_scan(op) for op in operations
+             if op["function"] not in JVM_RAW_BYTE_EVENT_EXPORTS}
+    if raw:
+        scans.update(borrowed_raw_jvm_byte_events(raw))
+    return scans
+
+
 DISPATCH_SHARDS = 8
 
 
@@ -1690,8 +1794,8 @@ def generate(operations, out):
                        for op in operations if op["signature"]["abi"] == "borrowedScalarEventScan"}
     borrowed_queries = {op["signature"]["function"]: borrowed_query_scan(op["signature"])
                         for op in operations if op["signature"]["abi"] == "borrowedQueryScan"}
-    borrowed_byte_events = {op["signature"]["function"]: borrowed_byte_event_scan(op["signature"])
-                            for op in operations if op["signature"]["abi"] == "borrowedByteEventScan"}
+    borrowed_byte_events = borrowed_byte_event_scans([op["signature"] for op in operations
+                                                       if op["signature"]["abi"] == "borrowedByteEventScan"])
     enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
                            ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedByteEventScan")])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
@@ -1828,7 +1932,7 @@ def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) != {"borrowedQueryScan": 1, "borrowedByteEventScan": 3}.get(abi, 0):
+        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
