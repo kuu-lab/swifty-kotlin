@@ -441,19 +441,22 @@ extension CodegenRuntimeSupport {
 
     static func swiftBuildArguments(
         target: TargetTriple,
-        configuration: RuntimeBuildConfiguration
+        configuration: RuntimeBuildConfiguration,
+        environment: [String: String] = ProcessInfo.processInfo.environment
     ) throws -> [String] {
         try swiftBuildArguments(
             target: target, configuration: configuration,
-            scratchDirectory: runtimeBuildScratchDirectory(target: target, configuration: configuration)
+            scratchDirectory: runtimeBuildScratchDirectory(target: target, configuration: configuration),
+            environment: environment
         )
     }
 
-    private static func swiftBuildArguments(
+    static func swiftBuildArguments(
         target: TargetTriple,
         configuration: RuntimeBuildConfiguration,
-        scratchDirectory: URL
-    ) -> [String] {
+        scratchDirectory: URL,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) throws -> [String] {
         // Never pass --disable-sandbox: the SwiftPM sandbox is a second layer
         // of containment behind the verified package root and keeps any
         // unexpected build-time tool from running unconstrained (KUU-788).
@@ -466,6 +469,31 @@ extension CodegenRuntimeSupport {
         ]
         if target != TargetTriple.hostDefault() {
             arguments.append(contentsOf: ["--triple", targetTripleString(target)])
+        }
+        // The outer test/build job limits do not reach this nested producer.
+        // SwiftPM -j alone also does not bound release WMO frontend threads.
+        // Match Scripts/lib/common.sh: native SwiftPM honors the explicit
+        // frontend flag, whereas swiftbuild may append a higher automatic
+        // count. Require that same explicit engine selection.
+        if let raw = environment["KSWIFTK_RUNTIME_BUILD_JOBS"] {
+            guard let first = raw.utf8.first, (49...57).contains(first),
+                  raw.utf8.allSatisfy({ (48...57).contains($0) }),
+                  let jobs = Int32(raw)
+            else {
+                throw CodegenRuntimeSupportError.runtimeBuildFailed(
+                    "KSWIFTK_RUNTIME_BUILD_JOBS must be a positive integer at most \(Int32.max)"
+                )
+            }
+            guard environment["SWIFT_BUILD_SYSTEM"] == "native" else {
+                throw CodegenRuntimeSupportError.runtimeBuildFailed(
+                    "KSWIFTK_RUNTIME_BUILD_JOBS requires explicit native SwiftPM (SWIFT_BUILD_SYSTEM=native); swiftbuild may override -num-threads"
+                )
+            }
+            let count = String(jobs)
+            arguments.append(contentsOf: [
+                "--build-system", "native", "-j", count,
+                "-Xswiftc", "-num-threads", "-Xswiftc", count,
+            ])
         }
         return arguments
     }

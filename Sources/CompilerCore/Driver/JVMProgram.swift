@@ -142,6 +142,8 @@ public struct JVMForeignMethod: Sendable {
     public var isProtected = false
     var isPackagePrivate = false
     var isSynthetic = false
+    /// Physical classfile authority for subclass constructor delegation; never inferred from source projection.
+    var isSubclassAccessibleConstructor = false
     public var annotations: [JVMAnnotation] = []
     public var annotationDefault: JVMAnnotationValue? = nil
     var parameterAnnotations: [[JVMAnnotation]] = []
