@@ -116,7 +116,7 @@ struct ProducerSetterMetadataRoundTripTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let manifest = """
-        {"formatVersion":2,"moduleName":"SetterProducer","metadata":"metadata.bin"}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"SetterProducer","metadata":"metadata.bin"}
         """
         try manifest.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let metadata = encoder.serializeCompactIndexed(records)
