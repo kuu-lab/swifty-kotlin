@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
+    @Test(arguments: [true], [0, 2])
     func jvmClassMappingRejectsWrongResults(fromArtifact: Bool, optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = """

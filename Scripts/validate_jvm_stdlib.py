@@ -107,6 +107,7 @@ def read_class(data):
         return utf8(pool[index][1])
 
     descriptors = set()
+    signature_error = None
 
     def annotation():
         descriptors.add(utf8(r.u2()))
@@ -152,9 +153,12 @@ def read_class(data):
         annotation()
 
     def attributes():
+        nonlocal signature_error
+        seen_signature = False
         for _ in range(r.u2()):
             attribute = utf8(r.u2())
-            end = r.u4() + r.offset
+            length = r.u4()
+            end = length + r.offset
             if attribute == "Record":
                 # Record components can have annotations/signatures that
                 # are not copied to the synthesized field or accessor.
@@ -163,6 +167,12 @@ def read_class(data):
                     descriptors.add(utf8(r.u2()))
                     attributes()
             elif attribute == "Signature":
+                if signature_error is None:
+                    if length != 2:
+                        signature_error = "Invalid Signature attribute length"
+                    elif seen_signature:
+                        signature_error = "Duplicate Signature attribute"
+                seen_signature = True
                 descriptors.add(utf8(r.u2()))
             elif attribute in ("RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations"):
                 for _ in range(r.u2()):
@@ -241,6 +251,10 @@ def read_class(data):
     if duplicate_member is not None:
         kind, member_name, descriptor = duplicate_member
         raise ValueError(f"Duplicate {kind} declaration {member_name}{descriptor} in class {name}")
+    # Defer the new Signature validation until existing parse and descriptor
+    # checks have completed, including the prior duplicate declaration guard.
+    if signature_error is not None:
+        raise ValueError(f"{signature_error} in class {name}")
     return ClassInfo(name, parents, methods, fields, references, members, noninherited, is_interface)
 
 

@@ -185,11 +185,21 @@ extension CallLowerer {
                 && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee) ? binding : nil
         }
         let argumentCallBinding = selectedSourceBinding ?? sema.bindings.callBindings[exprID]
+        let bootstrapRangeWindowedPlan = unboundBootstrapRangeWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: calleeName,
+            chosenCallee: argumentCallBinding?.chosenCallee, args: args,
+            ast: ast, sema: sema, interner: interner
+        )
         // An ordinary class receiver may be an uncaptured mutable local
         // register. Preserve its evaluated value before an argument writes
         // that register; leave callable/marked and precomputed routes alone.
         let loweredReceiverID: KIRExprID
-        if loweredReceiverOverride == nil,
+        if loweredReceiverOverride == nil, bootstrapRangeWindowedPlan != nil,
+           needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema),
+           anyExpressionMayMutateState(args.lazy.map(\.expr), ast: ast)
+        {
+            loweredReceiverID = freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
+        } else if loweredReceiverOverride == nil,
            selectedSourceBinding != nil,
            sema.bindings.callableValueCalls[exprID] == nil,
            !sema.symbols.isRecordingOverloadReads,
@@ -394,8 +404,15 @@ extension CallLowerer {
             }
             return !sema.symbols.isSourceBackedSymbol(chosenCallee)
         }()
+        let bootstrapWindowedPlan = unboundBootstrapListWindowedPlan(
+            exprID: exprID, receiverExpr: receiverExpr, calleeName: calleeName,
+            chosenCallee: chosenCalleeForArgumentAdaptation, args: args, ast: ast,
+            sema: sema, interner: interner
+        )
         let normalizedArgIDs: [KIRExprID] = {
-            guard shouldAdaptCollectionHOFArguments else {
+            // The typed bootstrap plan needs source-order operands, then
+            // expands just its selected callback after argument mapping.
+            guard shouldAdaptCollectionHOFArguments, bootstrapWindowedPlan == nil else {
                 return loweredArgIDs
             }
             let closureAdapted = addCollectionHOFClosureArguments(
@@ -608,6 +625,7 @@ extension CallLowerer {
                 loweredReceiverID: loweredReceiverID,
                 normalizedArgIDs: normalizedArgIDs,
                 parameterMapping: callBinding?.parameterMapping ?? [:],
+                bootstrapWindowedPlan: bootstrapWindowedPlan,
                 result: result,
                 instructions: &instructions
             ) {
@@ -734,7 +752,8 @@ extension CallLowerer {
             sourceArgLabels: args.map(\.label),
             callExprID: exprID,
             ast: ast,
-            unboundCompatibilityCallee: unboundCompatibilityCallee
+            unboundCompatibilityCallee: unboundCompatibilityCallee,
+            bootstrapRangeWindowedPlan: bootstrapRangeWindowedPlan
         )
         return result
     }

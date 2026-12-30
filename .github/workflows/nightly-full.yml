@@ -71,6 +71,8 @@ jobs:
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check backend stdlib test isolation list
+        run: python3 Scripts/check_nightly_backend_stdlib_tests.py
       - name: Setup Swift
         uses: ./.github/actions/setup-swift
         with:
@@ -422,7 +424,8 @@ jobs:
         run: |
           patterns="$RUNNER_TEMP/backend-stdlib-test-patterns"
           bash Scripts/nightly_backend_stdlib_tests.sh exclude-patterns > "$patterns"
-          bash Scripts/shard_swift_tests.sh \
+          bash Scripts/run_with_memory_samples.sh \
+            bash Scripts/shard_swift_tests.sh \
             --mode dynamic --require-matches --continue-on-failure \
             --list-filter '^CompilerBackendTests\.' --list-exclude-file "$patterns" \
             --target-prefix CompilerBackendTests \
@@ -617,7 +620,8 @@ jobs:
         run: |
           release_bin_dir="$(swift build -c release --show-bin-path)"
           mkdir -p "$release_bin_dir/wasm-stdlib"
-          "$release_bin_dir/kswiftc" --stdlib-only --emit library \
+          bash Scripts/run_with_memory_samples.sh \
+            "$release_bin_dir/kswiftc" --stdlib-only --emit library \
             -o "$release_bin_dir/KSwiftKStdlib.kklib"
       - name: Build packaged Wasm stdlib
         run: |

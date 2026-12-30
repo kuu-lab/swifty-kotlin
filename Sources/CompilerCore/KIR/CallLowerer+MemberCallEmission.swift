@@ -577,7 +577,8 @@ extension CallLowerer {
         sourceArgLabels: [InternedString?] = [],
         callExprID: ExprID? = nil,
         ast: ASTModule? = nil,
-        unboundCompatibilityCallee: InternedString? = nil
+        unboundCompatibilityCallee: InternedString? = nil,
+        bootstrapRangeWindowedPlan: BootstrapWindowedArguments? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
         // An explicit range extremum is a throwing operation, even when
@@ -686,6 +687,19 @@ extension CallLowerer {
             arguments: finalArguments,
             instructions: &instructions
         ) {
+            return
+        }
+        if !isSuperCall, finalArguments.count == 1,
+           finalArguments.first == receiver.loweredID, sourceArgExprs.isEmpty,
+           let receiverType = receiver.type(in: sema),
+           shouldUseCheckedCharSequenceToString(
+               chosenCallee, receiverType: receiverType, sema: sema, interner: interner
+           ) {
+            let converted = emitAnyToStringWithNullGuard(
+                valueID: receiver.loweredID, valueType: receiverType, sema: sema,
+                arena: arena, interner: interner, instructions: &instructions
+            )
+            instructions.append(.copy(from: converted, to: result))
             return
         }
         if !isSuperCall, finalArguments.first == receiver.loweredID,
@@ -897,16 +911,20 @@ extension CallLowerer {
             interner: interner, instructions: &instructions
         )
         if loweredCalleeText == "__kk_range_windowed",
-           chosenCallee == nil,
-           (1...2).contains(sourceArgExprs.count),
-           finalArguments.count == sourceArgExprs.count + 1
+           chosenCallee == nil, let plan = bootstrapRangeWindowedPlan,
+           let sizeIndex = plan.argumentByParameter[0],
+           sourceArgumentIDs.indices.contains(sizeIndex)
         {
-            let defaults: [Int64] = sourceArgExprs.count == 1 ? [1, 0] : [0]
-            for value in defaults {
-                let argument = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
-                instructions.append(.constValue(result: argument, value: .intLiteral(value)))
-                finalArguments.append(argument)
+            func argument(_ parameter: Int, defaultValue: Int64) -> KIRExprID {
+                if let index = plan.argumentByParameter[parameter] {
+                    return sourceArgumentIDs[index]
+                }
+                let value = arena.appendExpr(.intLiteral(defaultValue), type: sema.types.intType)
+                instructions.append(.constValue(result: value, value: .intLiteral(defaultValue)))
+                return value
             }
+            finalArguments = [receiver.loweredID, sourceArgumentIDs[sizeIndex],
+                              argument(1, defaultValue: 1), argument(2, defaultValue: 0)]
         }
         if loweredCalleeText == "__kk_double_range_contains",
            sourceArgExprs.count == 1,
@@ -1402,11 +1420,15 @@ extension CallLowerer {
             : nil
         let canThrow = usesSingleCallbackRuntime
             || throwingCallees.contains(loweredCalleeText) || thrownResult != nil
+        let unsignedElement = loweredCalleeText == "kk_array_get"
+            ? UnsignedArrayElement(arrayType: arena.exprType(receiver.loweredID), sema: sema, interner: interner)
+            : nil
+        let callTarget = unsignedElement == nil ? result : arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
             symbol: callSymbol,
             callee: loweredCallee,
             arguments: callArguments,
-            result: result,
+            result: callTarget,
             canThrow: canThrow,
             thrownResult: thrownResult,
             isSuperCall: isSuperCall,
@@ -1416,6 +1438,12 @@ extension CallLowerer {
            shouldRethrowThrownChannelResult(calleeName: loweredCallee, interner: interner)
         {
             driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
+        }
+        if let unsignedElement {
+            UnsignedElementRead.narrow(
+                callTarget, as: unsignedElement, into: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
     }
 
@@ -1737,9 +1765,9 @@ extension CallLowerer {
         return (interner.intern(callee), canThrow)
     }
 
-    /// These compatibility HOFs take (receiver, function, environment)
-    /// plus the implicit thrown channel. A source callback may already be
-    /// split by HOF adaptation, or be a single raw/boxed function value.
+    /// These compatibility HOFs take (receiver, [initial value], function,
+    /// environment) plus the implicit thrown channel. A source callback may
+    /// already be split by HOF adaptation, or be a single raw/boxed function value.
     /// Share the same normalization after ordinary and safe-call selection.
     @discardableResult
     func adaptSingleCallbackCollectionRuntimeArguments(
@@ -1751,31 +1779,59 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> Bool {
-        guard callee == interner.intern("kk_sequence_reduceRightOrNull")
+        let valuePrefixCount = sourceArgExprs.count
+        guard (1...2).contains(valuePrefixCount), let sourceCallback = sourceArgExprs.last else { return false }
+        let legacyCollectionCallback = valuePrefixCount == 1 && (
+            callee == interner.intern("kk_sequence_reduceRightOrNull")
                 || callee == interner.intern("kk_sequence_reduce")
                 || callee == interner.intern("kk_sequence_reduceOrNull")
-                || callee == interner.intern("kk_list_sortedBy"),
-              sourceArgExprs.count == 1
-        else { return false }
-        if arguments.count == 2 {
-            let callback = arguments[1]
+                || callee == interner.intern("kk_list_sortedBy")
+        )
+        // The range ABI records the callback, environment and optional
+        // initial-value roles. Normalize only these exact registered shapes.
+        let rangeCallback: Bool = {
+            guard let spec = RuntimeABISpec.byName[interner.resolve(callee)],
+                  spec.section == "Range", spec.isThrowing,
+                  spec.parameters.count == valuePrefixCount + 3,
+                  spec.parameters.dropLast().allSatisfy({ $0.type == .intptr }),
+                  spec.parameters.last?.type == .nullableIntptrPointer,
+                  let argumentType = sema.bindings.exprType(for: sourceCallback),
+                  sema.types.uniqueStructuralFunctionType(for: argumentType) != nil
+                    || sema.types.nominalFunctionType(for: argumentType) != nil
+                    || sema.bindings.isCollectionHOFLambdaExpr(sourceCallback)
+            else { return false }
+            let roles = spec.parameters.map(\.name)
+            let prefix = valuePrefixCount == 1 ? ["rangeRaw"] : ["rangeRaw", "initialValue"]
+            guard roles.prefix(valuePrefixCount).elementsEqual(prefix) else { return false }
+            let callbackRoles = roles.dropFirst(valuePrefixCount)
+            return callbackRoles.elementsEqual(["lambdaRaw", "captureRaw", "outThrown"])
+                || callbackRoles.elementsEqual(["fnPtr", "closureRaw", "outThrown"])
+        }()
+        guard legacyCollectionCallback || rangeCallback else { return false }
+        if valuePrefixCount == 2,
+           arguments.count != valuePrefixCount + 1 && arguments.count != valuePrefixCount + 2
+        {
+            return false
+        }
+        if arguments.count == valuePrefixCount + 1 {
+            let callback = arguments[valuePrefixCount]
             // Known references need the normal collection callable adapter
             // (including multi-capture boxing), exactly as a direct lambda
             // does before normalization. Only an opaque value still needs
             // the runtime box-or-raw pair extraction.
             let expanded = addCollectionHOFClosureArguments(
-                loweredArgIDs: [callback], argExprIDs: sourceArgExprs,
+                loweredArgIDs: [callback], argExprIDs: [sourceCallback],
                 sema: sema, arena: arena, interner: interner,
                 instructions: &instructions
             )
             if expanded.count == 2 {
-                arguments = [arguments[0]] + expanded
+                arguments = Array(arguments.prefix(valuePrefixCount)) + expanded
             } else {
                 let (fnPtr, envPtr) = splitCallableLambdaArgument(
                     callback, sema: sema, arena: arena, interner: interner,
                     instructions: &instructions
                 )
-                arguments = [arguments[0], fnPtr, envPtr]
+                arguments = Array(arguments.prefix(valuePrefixCount)) + [fnPtr, envPtr]
             }
         }
         return true

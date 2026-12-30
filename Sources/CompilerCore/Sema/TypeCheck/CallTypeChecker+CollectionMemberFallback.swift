@@ -30,12 +30,11 @@ extension CallTypeChecker {
 
     private func stdlibSurfaceResultType(
         for spec: StdlibSurfaceSpec,
-        memberName: InternedString,
+        narrowsNullableElement: Bool,
         receiverElementType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
         switch spec.returnStrategy {
         case .any, .nullableAny, .receiver,
              .destinationArgument, .double, .list, .set, .map:
@@ -51,7 +50,7 @@ extension CallTypeChecker {
         case .int:
             return sema.types.intType
         case .sequence:
-            let elementType = memberName == knownNames.filterNotNull
+            let elementType = narrowsNullableElement
                 ? sema.types.makeNonNullable(receiverElementType)
                 : receiverElementType
             return makeSyntheticSequenceType(
@@ -74,7 +73,6 @@ extension CallTypeChecker {
         args: [CallArgument],
         ctx: TypeInferenceContext,
         sema: SemaModule,
-        expectedType: TypeID? = nil,
         interner: StringInterner
     ) -> TypeID {
         let knownNames = KnownCompilerNames(interner: interner)
@@ -92,14 +90,6 @@ extension CallTypeChecker {
                 interner: interner,
                 elementType: receiverElementType
             )
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: chunkType
-                )
-            }
             if let listSymbol = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsListFQName) {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -140,7 +130,7 @@ extension CallTypeChecker {
         ),
            let resultType = stdlibSurfaceResultType(
             for: surfaceSpec,
-            memberName: memberName,
+            narrowsNullableElement: memberName == knownNames.filterNotNull,
             receiverElementType: receiverElementType,
             sema: sema,
             interner: interner
@@ -170,14 +160,6 @@ extension CallTypeChecker {
                 sema: sema
             )
 
-            if isSequenceReceiver {
-                return makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: lambdaReturnType
-                )
-            }
 
             if let listSymbol = sema.symbols.lookupByShortName(knownNames.list).first {
                 return sema.types.make(.classType(ClassType(
@@ -204,14 +186,6 @@ extension CallTypeChecker {
                     args: [.invariant(receiverElementType)],
                     nullability: .nonNull
                 )))
-                if isSequenceReceiver {
-                    return makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: windowType
-                    )
-                }
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
                     args: [.out(windowType)],
@@ -232,10 +206,6 @@ extension CallTypeChecker {
             return sema.types.unitType
         }
 
-        if memberName == knownNames.joinToString {
-            return sema.types.stringType
-        }
-
         if memberName == knownNames.toCollection,
            let firstArg = args.first
         {
@@ -248,29 +218,6 @@ extension CallTypeChecker {
 
         if memberName == knownNames.elementAtOrElse {
             return receiverElementType
-        }
-
-        if memberName == knownNames.plus || memberName == knownNames.minus {
-            if case let .classType(entryType) = sema.types.kind(of: receiverElementType),
-               entryType.args.count >= 2
-            {
-                let keyArg = entryType.args[0]
-                let valueArg = entryType.args[1]
-                if let mapSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMapFQName) {
-                    // Map.Entry<out K, out V> declares K covariantly, but the enclosing
-                    // Map<K, V> declares K invariant. Reusing keyArg's `.out` projection
-                    // as-is here would make this reconstructed type a strict supertype of
-                    // Map<K, V>, which callers expecting the exact type (e.g. a data class
-                    // copy() parameter) would then reject. Project K back to `.invariant`.
-                    let keyType: TypeID = collectionFallbackProjectedType(keyArg, sema: sema)
-                    return sema.types.make(.classType(ClassType(
-                        classSymbol: mapSymbol,
-                        args: [.invariant(keyType), valueArg],
-                        nullability: .nonNull
-                    )))
-                }
-            }
-            return sema.types.anyType
         }
 
         if memberName == knownNames.min {
@@ -389,26 +336,6 @@ extension CallTypeChecker {
             }
         }
 
-        if isSequenceReceiver,
-           memberName == knownNames.windowed,
-           args.count == 4
-        {
-            let transformExpr = args[3].expr
-            let transformType = sema.bindings.exprTypes[transformExpr] ?? sema.types.anyType
-            let transformedElementType: TypeID
-            if case let .functionType(fnType) = sema.types.kind(of: sema.types.makeNonNullable(transformType)) {
-                transformedElementType = fnType.returnType
-            } else {
-                transformedElementType = sema.types.anyType
-            }
-            return makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: transformedElementType
-            )
-        }
-
         if memberName == knownNames.asSequence {
             return makeSyntheticSequenceType(
                 symbols: sema.symbols,
@@ -449,14 +376,12 @@ extension CallTypeChecker {
     private func stdlibSurfaceLambdaExpectation(
         for spec: StdlibSurfaceSpec,
         receiverElementType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
+        sema: SemaModule
     ) -> (argumentIndex: Int, expectedType: TypeID)? {
         guard case let .receiverElement(argumentIndex, returnStrategy) = spec.lambdaExpectation else {
             return nil
         }
         let parameterTypes = [receiverElementType]
-        _ = KnownCompilerNames(interner: interner)
         let returnType: TypeID
         switch returnStrategy {
         case .boolean:
@@ -505,8 +430,7 @@ extension CallTypeChecker {
            let surfaceExpectation = stdlibSurfaceLambdaExpectation(
             for: surfaceSpec,
             receiverElementType: receiverElementType,
-            sema: sema,
-            interner: interner
+            sema: sema
            ) {
             return surfaceExpectation
         }
@@ -568,18 +492,6 @@ extension CallTypeChecker {
             }
         }
 
-        if memberName == knownNames.joinToString, (1...4).contains(argCount) {
-            let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,
-                                                 let lastExprNode = ctx.ast.arena.expr(lastExpr) {
-                lastExprNode.isLambdaOrCallableRef
-            } else {
-                false
-            }
-            if lastArgIsFunctionLike {
-                return lambdaExpectation(at: argCount - 1, params: [receiverElementType], returns: sema.types.anyType)
-            }
-        }
-
         if memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
             return lambdaExpectation(at: 0, params: [sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
         }
@@ -612,5 +524,72 @@ extension CallTypeChecker {
         }
 
         return nil
+    }
+}
+
+/// Argument shape shared by the supported declarationless window bridges.
+/// Mapping uses the same Lean scan as a real declaration; this is not a
+/// synthetic symbol or overload candidate. Both phases consume this shape.
+struct BootstrapWindowedArguments {
+    let argumentByParameter: [Int: Int]
+    var transformArgument: Int? { argumentByParameter[3] }
+
+    static func isDeclarationless(sema: SemaModule, interner: StringInterner) -> Bool {
+        let names = KnownCompilerNames(interner: interner)
+        guard let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName)
+        else { return false }
+        return sema.symbols.isSyntheticStubSymbol(list) && !sema.symbols.isSourceBackedSymbol(list)
+    }
+
+    static func resolve(
+        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> Self? {
+        guard isDeclarationless(sema: sema, interner: interner) else { return nil }
+        return resolveShape(
+            args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: true
+        )
+    }
+
+    static func resolveScalar(
+        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner
+    ) -> Self? {
+        resolveShape(
+            args: args, callRange: callRange, ast: ast, sema: sema,
+            interner: interner, allowsTransform: false
+        )
+    }
+
+    private static func resolveShape(
+        args: [CallArgument], callRange: SourceRange, ast: ASTModule,
+        sema: SemaModule, interner: StringInterner, allowsTransform: Bool
+    ) -> Self? {
+        guard !args.contains(where: \.isSpread) else { return nil }
+        let names: [InternedString?] = [interner.intern("size"), interner.intern("step"),
+                                       interner.intern("partialWindows"), interner.intern("transform")]
+        let callArgs = args.map {
+            CallArg.source($0, type: sema.bindings.exprType(for: $0.expr) ?? sema.types.anyType,
+                           callRange: callRange, ast: ast)
+        }
+        func mapping(transform: Bool) -> Self? {
+            let count = transform ? 4 : 3
+            let defaults = transform ? [false, true, true, false] : [false, true, true]
+            guard case let .success(mappings) = OverloadResolver.mapArgumentShape(
+                names: Array(names.prefix(count)),
+                hasDefaults: defaults, isVararg: Array(repeating: false, count: count),
+                isCallableParameter: { transform && $0 == 3 }, callArgs: callArgs,
+                isCallableArgument: { index in
+                    let argument = callArgs[index]
+                    return argument.isLambdaLiteral || argument.isCallableReference
+                        || sema.types.uniqueStructuralFunctionType(for: argument.type) != nil
+                        || sema.types.nominalFunctionType(for: argument.type) != nil
+                }
+            ) else { return nil }
+            return Self(argumentByParameter: Dictionary(uniqueKeysWithValues:
+                mappings.parameterMapping.map { ($0.value, $0.key) }))
+        }
+        return (allowsTransform ? mapping(transform: true) : nil) ?? mapping(transform: false)
     }
 }

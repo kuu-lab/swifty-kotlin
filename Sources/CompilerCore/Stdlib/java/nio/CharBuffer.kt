@@ -1,5 +1,7 @@
 package java.nio
 
+import kotlin.internal.KsCharSequenceGet
+
 public class CharBuffer private constructor(
     private val chars: CharArray,
     private val start: Int,
@@ -65,6 +67,14 @@ public class CharBuffer private constructor(
         return chars[start + index]
     }
 
+    // `get(index)` is absolute. `CharSequence` indexing is relative to `position`,
+    // like the JDK's separate `charAt`.
+    @KsCharSequenceGet
+    private fun charAt(index: Int): Char {
+        if (index < 0 || index >= remaining()) throw IndexOutOfBoundsException()
+        return chars[start + currentPosition + index]
+    }
+
     public fun put(value: Char): CharBuffer {
         if (readOnly) throw ReadOnlyBufferException()
         if (!hasRemaining()) throw BufferOverflowException()
@@ -115,7 +125,7 @@ public class CharBuffer private constructor(
         return result
     }
 
-    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+    override fun subSequence(startIndex: Int, endIndex: Int): CharBuffer {
         if (startIndex < 0 || endIndex < startIndex || endIndex > remaining()) throw IndexOutOfBoundsException()
         val result = CharBuffer(chars, start, extent, readOnly)
         result.currentPosition = currentPosition + startIndex

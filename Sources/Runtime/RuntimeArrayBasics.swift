@@ -462,14 +462,6 @@ public func kk_longArray_asULongArray(_ arrayRaw: Int) -> Int {
 }
 
 @inline(__always)
-private func kk_uarray_asList(_ arrayRaw: Int, functionName: String, elementKind: RuntimePrimitiveArrayElementKind) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
-    }
-    return registerRuntimeObject(RuntimeListBox(arrayViewOf: array, elementKind: elementKind))
-}
-
-@inline(__always)
 private func kk_array_asList(_ arrayRaw: Int, functionName: String, elementKind: RuntimePrimitiveArrayElementKind? = nil) -> Int {
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
@@ -528,22 +520,22 @@ public func kk_floatArray_asList(_ arrayRaw: Int) -> Int {
 
 @_cdecl("__kk_uByteArray_asList")
 public func kk_uByteArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uByteArray_asList", elementKind: .uByte)
+    kk_array_asList(arrayRaw, functionName: "__kk_uByteArray_asList", elementKind: .uByte)
 }
 
 @_cdecl("__kk_uShortArray_asList")
 public func kk_uShortArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uShortArray_asList", elementKind: .uShort)
+    kk_array_asList(arrayRaw, functionName: "__kk_uShortArray_asList", elementKind: .uShort)
 }
 
 @_cdecl("__kk_uIntArray_asList")
 public func kk_uIntArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uIntArray_asList", elementKind: .uInt)
+    kk_array_asList(arrayRaw, functionName: "__kk_uIntArray_asList", elementKind: .uInt)
 }
 
 @_cdecl("__kk_uLongArray_asList")
 public func kk_uLongArray_asList(_ arrayRaw: Int) -> Int {
-    kk_uarray_asList(arrayRaw, functionName: "__kk_uLongArray_asList", elementKind: .uLong)
+    kk_array_asList(arrayRaw, functionName: "__kk_uLongArray_asList", elementKind: .uLong)
 }
 
 @_cdecl("__kk_uByteArray_asByteArray")
@@ -581,96 +573,60 @@ public func kk_uLongArray_asLongArray(_ arrayRaw: Int) -> Int {
 
 @_cdecl("__kk_intArray_size")
 public func kk_intArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_longArray_size")
 public func kk_longArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_byteArray_size")
 public func kk_byteArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_shortArray_size")
 public func kk_shortArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_uIntArray_size")
 public func kk_uIntArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_uLongArray_size")
 public func kk_uLongArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_doubleArray_size")
 public func kk_doubleArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_floatArray_size")
 public func kk_floatArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_booleanArray_size")
 public func kk_booleanArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_charArray_size")
 public func kk_charArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_uByteArray_size")
 public func kk_uByteArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }
 
 @_cdecl("__kk_uShortArray_size")
 public func kk_uShortArray_size(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
-    }
-    return array.count
+    kk_array_size(arrayRaw)
 }

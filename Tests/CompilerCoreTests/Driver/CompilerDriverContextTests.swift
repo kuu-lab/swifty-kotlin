@@ -111,10 +111,10 @@ struct CompilationContextTests {
 
 @Suite
 struct DriverTests {
-    @Test(arguments: [false, true])
-    func bundledJVMProviderPreservesFrontendPhaseOrder(includeNativeLowering: Bool) {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar, .dex, .apk], [false, true])
+    func bundledJVMProviderPreservesFrontendPhaseOrder(emit: EmitMode, includeNativeLowering: Bool) {
         let driver = CompilerDriver()
-        let jvm = driver.makeFrontendPhases(emit: .jvmJar, includeNativeLowering: includeNativeLowering)
+        let jvm = driver.makeFrontendPhases(emit: emit, includeNativeLowering: includeNativeLowering)
         #expect(jvm.map { type(of: $0).name } == [
             LoadSourcesPhase.name, JVMPreparationPhase.name, LexPhase.name, ParsePhase.name,
             BuildASTPhase.name, JVMSourceValidationPhase.name, SemaPhase.name, JVMFrontendPhase.name,

@@ -485,6 +485,12 @@ struct CoroutineNominalSourceTests {
         fun complete(job: CompletableJob): Boolean = job.complete()
         fun completeDeferred(deferred: CompletableDeferred<Int>): Boolean = deferred.complete(42)
         fun compatibility(job: JobSupport): Boolean = job.complete(42)
+        fun failJob(job: CompletableJob, failure: Throwable): Boolean = job.completeExceptionally(failure)
+        fun failDeferred(job: CompletableDeferred<Int>, failure: Throwable): Boolean = job.completeExceptionally(failure)
+        fun failSupport(job: JobSupport, failure: Any?): Boolean = job.completeExceptionally(failure)
+        fun badFailJob(job: Job, failure: Throwable): Boolean = job.completeExceptionally(failure)
+        fun badFailNull(job: CompletableJob): Boolean = job.completeExceptionally(null)
+        fun badFailType(job: CompletableDeferred<Int>): Boolean = job.completeExceptionally("wrong")
         fun badJob(job: Job): Boolean = job.complete(42)
         fun badDeferred(deferred: CompletableDeferred<Int>): Boolean = deferred.complete("wrong")
         fun factory(): CompletableJob = Job()
@@ -502,9 +508,9 @@ struct CoroutineNominalSourceTests {
         try runSema(ctx)
         let errors = ctx.errorDiagnostics
         let badLines = Set(source.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { index, line in
-            line.contains("fun badJob(") || line.contains("fun badDeferred(") ? index + 1 : nil
+            line.contains("fun badJob(") || line.contains("fun badDeferred(") || line.contains("fun badFail") ? index + 1 : nil
         })
-        #expect(errors.count == 2, "\(errors)")
+        #expect(errors.count == badLines.count, "\(errors)")
         #expect(Set(errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
         }) == badLines, "\(errors)")
@@ -558,6 +564,66 @@ struct CoroutineNominalSourceTests {
         }
         let validCalls = Set(calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee })
         #expect(validCalls == [deferredMember, completeMember, supportHelper, supportOverride])
+        let exceptionalName = ctx.interner.intern("completeExceptionally")
+        let jobOwner = try #require(sema.symbols.lookupNominal(fqName: root + [ctx.interner.intern("Job")]))
+        let hiddenCompletions = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job"), exceptionalName])
+        #expect(hiddenCompletions.count == 1)
+        let hiddenCompletion = try #require(hiddenCompletions.first)
+        #expect(isHiddenByDeprecationOrVersionAnnotation(hiddenCompletion, symbols: sema.symbols))
+        #expect(sema.symbols.isSourceBackedSymbol(hiddenCompletion))
+        #expect(sema.symbols.externalLinkName(for: hiddenCompletion) == "kk_job_complete_exceptionally")
+        let jobLayout = try #require(sema.symbols.nominalLayout(for: jobOwner))
+        // Historical published Job metadata reserves this slot; later
+        // methods and getter slots must not move when the API is hidden.
+        #expect(jobLayout.vtableSize == 13)
+        #expect(jobLayout.vtableSlots[hiddenCompletion] == 9)
+        let attach = try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern("Job"), ctx.interner.intern("attachChild")]))
+        #expect(jobLayout.vtableSlots[attach] == 10)
+        let completionHandlers = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job"), ctx.interner.intern("invokeOnCompletion")])
+        #expect(completionHandlers.count == 2)
+        for candidate in completionHandlers {
+            let arity = try #require(sema.symbols.functionSignature(for: candidate)?.parameterTypes.count)
+            #expect(jobLayout.vtableSlots[candidate] == (arity == 1 ? 11 : 12))
+        }
+        let exceptionalMembers = try ["CompletableJob", "CompletableDeferred", "JobSupport"].map { owner in
+            try #require(sema.symbols.lookup(fqName: root + [ctx.interner.intern(owner), exceptionalName]))
+        }
+        let supportExceptional = exceptionalMembers[2]
+        #expect(sema.symbols.externalLinkName(for: supportExceptional) == "kk_job_complete_exceptionally")
+        #expect(sema.symbols.symbol(supportExceptional)?.visibility == .public)
+        #expect(!isHiddenByDeprecationOrVersionAnnotation(supportExceptional, symbols: sema.symbols))
+        #expect(sema.symbols.nominalLayout(for: jobSupport)?.vtableSlots[supportExceptional] == 11)
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: ctx.options.moduleName,
+            interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false,
+            includeSyntheticNominalAnchors: true, includePrecomputedStdlibSynthesis: true
+        ).filter {
+            $0.fqName == "kotlinx.coroutines.Job" || $0.fqName == "kotlinx.coroutines.JobSupport"
+                || $0.fqName.hasSuffix(".completeExceptionally")
+        }
+        let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
+        let jobRecords = decoded.filter { $0.fqName == "kotlinx.coroutines.Job" && $0.kind == .interface }
+        #expect(jobRecords.count == 1)
+        let jobRecord = try #require(jobRecords.first)
+        #expect(jobRecord.declaredVtableSize == 13)
+        #expect(jobRecord.vtableSlots?.contains("kotlinx.coroutines.Job.completeExceptionally#1#0#") == true)
+        let hiddenRecords = decoded.filter { $0.fqName == "kotlinx.coroutines.Job.completeExceptionally" }
+        #expect(hiddenRecords.count == 1)
+        let hiddenRecord = try #require(hiddenRecords.first)
+        #expect(hiddenRecord.externalLinkName == "kk_job_complete_exceptionally")
+        #expect(hiddenRecord.annotations.contains {
+            $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains { $0.contains("HIDDEN") }
+        })
+        let supportRecord = try #require(decoded.first { $0.fqName == "kotlinx.coroutines.JobSupport" && $0.kind == .class })
+        #expect(supportRecord.declaredVtableSize == 19)
+        #expect(supportRecord.vtableSlots?.contains("kotlinx.coroutines.JobSupport.completeExceptionally#1#0#") == true)
+        let exceptionalCalls = memberCallExprIDs(named: "completeExceptionally", in: ast, interner: ctx.interner).filter { call in
+            guard let range = ast.arena.exprRange(call) else { return false }
+            return ctx.options.inputs.contains(ctx.sourceManager.path(of: range.start.file))
+                && !badLines.contains(ctx.sourceManager.lineColumn(of: range.start).line)
+        }
+        #expect(Set(exceptionalCalls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }) == Set(exceptionalMembers))
         let jobSupportCalls = memberCallExprIDs(named: "completeExceptionally", in: ast, interner: ctx.interner).filter { call in
             guard let range = ast.arena.exprRange(call),
                   ctx.options.inputs.contains(ctx.sourceManager.path(of: range.start.file)),
@@ -670,7 +736,8 @@ struct CoroutineNameSourceTests {
             $0.fqName == "kotlinx.coroutines.CoroutineName.Key"
         })
         #expect(keyRecord.externalLinkName == runtimeABIName(.coroutineNameKey))
-        for encoded in [MetadataEncoder().serialize(records), MetadataEncoder().serializeIndexed(records)] {
+        let encoder = MetadataEncoder()
+        for encoded in [Data(encoder.serialize(records).utf8), encoder.serializeCompactIndexed(records)] {
             let decoded = MetadataDecoder().decode(encoded)
             #expect(decoded.first { $0.fqName == keyRecord.fqName }?.externalLinkName == runtimeABIName(.coroutineNameKey))
             #expect(decoded.first { $0.fqName == "kotlinx.coroutines.CoroutineName.name" }?.externalLinkName == runtimeABIName(.coroutineNameGet))

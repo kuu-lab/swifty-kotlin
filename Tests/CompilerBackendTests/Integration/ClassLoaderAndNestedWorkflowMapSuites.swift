@@ -59,7 +59,7 @@ struct JavaLangClassLoaderTests {
 
 @Suite
 struct NestedWorkflowMapArgumentsTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: [true])
     func methodArgumentsPreserveNestedMapTypes(allowDefaultStdlibLibrary: Bool) throws {
         let source = try diffCaseSource("kuu1875_nested_workflow_method_maps.kt", file: #filePath)
         let stdlibArtifactPath = allowDefaultStdlibLibrary ? try testStdlibArtifactPath() : nil

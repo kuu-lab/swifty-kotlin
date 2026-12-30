@@ -3,40 +3,121 @@ import RuntimeABI
 /// Compiler-only interpretation of the explicit RuntimeABI hidden operand
 /// role. No new serialized ABI/snapshot field is needed: the C signature
 /// already carries the terminal pointeeTypeToken parameter.
-struct RuntimePropertyResultTypeArgumentToken: Equatable, Sendable {
+struct RuntimeResultTypeArgumentToken: Equatable, Sendable {
     let nominalFQName: [String]
     let typeArgumentCount: Int
     let argumentIndex: Int
+    let setterLinkName: String?
+
+    func nominalArguments(
+        of type: TypeID, symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) -> [TypeArg]? {
+        guard case let .classType(result) = types.kind(of: type),
+              let nominal = symbols.lookupNominal(fqName: nominalFQName.map(interner.intern)),
+              result.classSymbol == nominal,
+              result.args.count == typeArgumentCount,
+              result.args.indices.contains(argumentIndex)
+        else { return nil }
+        return result.args
+    }
 
     func projectedType(
         from resultType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        guard case let .classType(result) = sema.types.kind(of: resultType),
-              let nominal = sema.symbols.lookupNominal(fqName: nominalFQName.map(interner.intern)),
-              result.classSymbol == nominal,
-              result.args.count == typeArgumentCount,
-              result.args.indices.contains(argumentIndex)
-        else { return nil }
-        return result.args[argumentIndex].projectionComponents.type
+        nominalArguments(
+            of: resultType, symbols: sema.symbols, types: sema.types, interner: interner
+        )?[argumentIndex].projectionComponents.type
     }
 }
 
 extension RuntimeABIFunctionSpec {
-    var propertyGetterResultTypeToken: RuntimePropertyResultTypeArgumentToken? {
-        // Match the ABI operand role and exact word signature, not the
-        // getter's function name. Other runtime typeToken parameters have
-        // different call-site semantics and do not participate.
+    private func pointerResultTypeToken(firstOperand: String, setter: String?) -> RuntimeResultTypeArgumentToken? {
+        // The explicit terminal ABI role is shared by pointer-producing
+        // functions and mutable property getters. The first operand's role
+        // distinguishes conversion values from owning variable handles.
         guard !isThrowing, returnType == .intptr, parameters.count == 2,
-              parameters[0].type == .intptr,
+              parameters[0].name == firstOperand, parameters[0].type == .intptr,
               parameters[1].name == "pointeeTypeToken", parameters[1].type == .intptr
         else { return nil }
-        return RuntimePropertyResultTypeArgumentToken(
+        return RuntimeResultTypeArgumentToken(
             nominalFQName: ["kotlinx", "cinterop", "CPointer"],
             typeArgumentCount: 1,
-            argumentIndex: 0
+            argumentIndex: 0,
+            setterLinkName: setter
         )
+    }
+
+    var propertyGetterResultTypeToken: RuntimeResultTypeArgumentToken? {
+        // Word-shaped cvar stores are not interchangeable: this setter
+        // consumes a pointer handle rather than a scalar payload.
+        pointerResultTypeToken(firstOperand: "varHandle", setter: "kk_cvar_cpointer_store")
+    }
+
+    var functionResultTypeToken: RuntimeResultTypeArgumentToken? {
+        pointerResultTypeToken(firstOperand: "value", setter: nil)
+    }
+}
+
+/// The ordinary call binding, not a source name or return-context guess,
+/// identifies the instantiated pointee of a non-reified linked conversion.
+func instantiatedRuntimeCallResultTypeToken(
+    target: SymbolID, binding: CallBinding?, sema: SemaModule, interner: StringInterner
+) -> TypeID? {
+    guard let signature = sema.symbols.functionSignature(for: target),
+          let link = sema.symbols.externalLinkNameIfKnown(for: target),
+          let descriptor = RuntimeABISpec.byName[link]?.functionResultTypeToken,
+          signature.receiverType == sema.types.longType, signature.parameterTypes.isEmpty,
+          signature.classTypeParameterCount == 0, signature.typeParameterSymbols.count == 1,
+          signature.reifiedTypeParameterIndices.isEmpty,
+          signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+          !signature.isSuspend, !signature.canThrow,
+          let resultArgs = descriptor.nominalArguments(of: signature.returnType,
+              symbols: sema.symbols, types: sema.types, interner: interner),
+          sema.types.nullability(of: signature.returnType) == .nullable,
+          case let .invariant(declared) = resultArgs[descriptor.argumentIndex],
+          case let .typeParam(parameter) = sema.types.kind(of: declared),
+          parameter.nullability == .nonNull, parameter.capture == nil,
+          let index = signature.typeParameterSymbols.firstIndex(of: parameter.symbol),
+          let binding, binding.chosenCallee == target,
+          binding.substitutedTypeArguments.indices.contains(index)
+    else { return nil }
+    return binding.substitutedTypeArguments[index]
+}
+
+func requiresRuntimeCallResultTypeToken(target: SymbolID, sema: SemaModule) -> Bool {
+    guard let link = sema.symbols.externalLinkNameIfKnown(for: target) else { return false }
+    return RuntimeABISpec.byName[link]?.functionResultTypeToken != nil
+}
+
+/// Resolve a property token using the actual result type and the ordinary
+/// receiver substitution; shared by direct/safe reads and typed references.
+func resolvedRuntimePropertyGetterTypeToken(
+    descriptor: RuntimeResultTypeArgumentToken,
+    property: SymbolID,
+    resultType: TypeID,
+    receiverType: TypeID?,
+    receiverDeclaration: SymbolID?,
+    sema: SemaModule,
+    interner: StringInterner
+) -> Int64? {
+    // Safe-call storage may intentionally be erased to Any? for a property
+    // declared as an owner type parameter. Recover its logical result through
+    // the ordinary member-property substitution, not the erased ABI slot.
+    let projected = descriptor.projectedType(from: resultType, sema: sema, interner: interner) ?? {
+        guard let receiverType,
+              let owner = sema.symbols.parentSymbol(for: property),
+              let declaredType = sema.symbols.propertyType(for: property)
+        else { return nil }
+        let instantiated = TypeCheckHelpers().resolveMemberPropertyType(
+            declaredType, receiverType: receiverType, receiverDeclaration: receiverDeclaration,
+            ownerSymbol: owner, sema: sema
+        )
+        return descriptor.projectedType(from: instantiated, sema: sema, interner: interner)
+    }()
+    return projected.map {
+        RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
     }
 }
 
@@ -56,23 +137,11 @@ func appendRuntimePropertyGetterResultTypeToken(
     guard let descriptor = RuntimeABISpec.byName[linkName]?.propertyGetterResultTypeToken else {
         return
     }
-    // Safe-call storage may intentionally be erased to Any? for a property
-    // declared as an owner type parameter. Recover its logical result through
-    // the ordinary member-property substitution, not the erased ABI slot.
-    let projected = descriptor.projectedType(from: resultType, sema: sema, interner: interner) ?? {
-        guard let receiverType,
-              let owner = sema.symbols.parentSymbol(for: property),
-              let declaredType = sema.symbols.propertyType(for: property)
-        else { return nil }
-        let instantiated = TypeCheckHelpers().resolveMemberPropertyType(
-            declaredType, receiverType: receiverType, receiverDeclaration: receiverDeclaration,
-            ownerSymbol: owner, sema: sema
-        )
-        return descriptor.projectedType(from: instantiated, sema: sema, interner: interner)
-    }()
-    let encoded = projected.map {
-        RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
-    } ?? 0
+    let encoded = resolvedRuntimePropertyGetterTypeToken(
+        descriptor: descriptor, property: property, resultType: resultType,
+        receiverType: receiverType, receiverDeclaration: receiverDeclaration,
+        sema: sema, interner: interner
+    ) ?? 0
     if encoded & RuntimeTypeCheckToken.baseMask != RuntimeTypeCheckToken.nominalBase,
        let declaration = sema.symbols.symbol(property),
        declaration.declSite != nil,
@@ -885,6 +954,11 @@ func emitEnumOrdinalBoxCall<C: RangeReplaceableCollection>(
 
     let nameHelperCallee = NameMangler.enumOrdinalToNameHelperName(for: classSym, interner: interner)
     let helperSymbol = enumOrdinalNameHelperSymbol(for: classSym, name: nameHelperCallee, symbols: symbols)
+    if classSym.declSite != nil,
+       classSym.flags.intersection([.synthetic, .importedLibrary, .expectDeclaration]).isEmpty
+    {
+        arena.recordEnumOrdinalNameHelperDemand(classSymbol)
+    }
     let nameResult = arena.appendTemporary(type: types.stringType)
     instructions.append(.call(symbol: helperSymbol, callee: nameHelperCallee, arguments: [normalizedOrdinal], result: nameResult, canThrow: false))
 

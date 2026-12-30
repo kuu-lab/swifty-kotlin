@@ -98,6 +98,10 @@ final class IntegerNarrowingPass: LoweringPass {
                     : nil
                 guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType) = instruction,
                       let operation = operations[callee],
+                      symbol.map({ selected in
+                          ctx.sema?.symbols.isUnlinkedOrdinaryTopLevelSourceFunction(selected, named: callee) == true
+                              && arena.function(for: selected) != nil
+                      }) != true,
                       let result, let resultType = arena.exprType(result),
                       case let .primitive(primitive, _) = types.kind(of: resultType)
                 else {

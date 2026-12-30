@@ -125,6 +125,7 @@ extension CallTypeChecker {
             safeCall: request.safeCall,
             receiverID: request.receiverID,
             args: request.args,
+            explicitTypeArgs: request.explicitTypeArgs,
             ctx: request.ctx,
             expectedType: request.expectedType,
             locals: &locals
@@ -211,7 +212,6 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> (candidates: [SymbolID], preparedArgs: PreparedCallArguments, resolved: ResolvedCall, earlyReturnType: TypeID?) {
         var candidates = candidates
-        let memberNameText = request.interner.resolve(request.calleeName)
 
         let hasNonNullFlowFact = if let reference = request.ctx.dataFlow.resolveStableReference(
             request.receiverID, locals: locals, ast: request.ast, sema: request.sema, interner: request.interner
@@ -237,6 +237,19 @@ extension CallTypeChecker {
 
             return nonNullReceiverBoundsForCall(effectiveReceiverType, sema: request.sema)
         }()
+
+        let primitiveDispatchReceiverAnchor: SymbolID? = if request.ast.arena.isInfixCall(request.id),
+           case .primitive = request.sema.types.kind(of: request.sema.types.makeNonNullable(receiverTypeForResolution))
+        {
+            // Use the same nominal anchor as ordinary primitive member lookup
+            // when resolving the declared infix overload.
+            driver.helpers.allNominalSymbols(
+                of: receiverTypeForResolution, types: request.sema.types,
+                symbols: request.sema.symbols, interner: request.interner
+            ).first
+        } else {
+            nil
+        }
 
         var cachedNonLambdaArgTypes: [Int: TypeID] = [:]
         for (index, argument) in request.args.enumerated() {
@@ -293,22 +306,9 @@ extension CallTypeChecker {
             ctx: request.ctx,
             locals: &locals
         )
-        if memberNameText == "replace",
-           request.args.count == 2,
-           request.sema.types.makeNonNullable(argTypes[0]) == request.sema.types.stringType,
-           preparedArgs.lambdaLiteralIndices.contains(1),
-           case let .functionType(lambdaType) = request.sema.types.kind(
-               of: request.sema.types.makeNonNullable(preparedArgs.argTypes[1])
-           ),
-           request.sema.types.isSubtype(lambdaType.returnType, request.sema.types.stringType)
-        {
-            let regexStringBridgeCandidates = candidates.filter {
-                request.sema.symbols.externalLinkName(for: $0) == "__kk_regex_replace_lambda"
-            }
-            if !regexStringBridgeCandidates.isEmpty {
-                candidates = regexStringBridgeCandidates
-            }
-        }
+        candidates = preferLegacyRegexStringBridge(
+            candidates, request: request, argTypes: argTypes, preparedArgs: preparedArgs
+        )
         let isDeferredAwait = candidates.contains {
             request.sema.symbols.externalLinkName(for: $0) == "kk_kxmini_async_await"
         }
@@ -364,6 +364,7 @@ extension CallTypeChecker {
             blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
             hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
             respectCallableScopeTiers: usesArraySortByScopeTiers(candidates),
+            primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
             ctx: request.ctx
         )
         if let diagnostic = resolved.diagnostic,
@@ -526,6 +527,7 @@ extension CallTypeChecker {
                     blockedLambdaRefinement: preparedArgs.blockedLambdaRefinement,
                     hasUnresolvableImplicitLambdaParameter: preparedArgs.hasUnresolvableImplicitLambdaParameter,
                     respectCallableScopeTiers: usesArraySortByScopeTiers(extensionCandidates),
+                    primitiveDispatchReceiverAnchor: primitiveDispatchReceiverAnchor,
                     ctx: request.ctx
                 )
                 if let diagnostic = retried.diagnostic {
@@ -550,7 +552,9 @@ extension CallTypeChecker {
         }
 
         if resolved.diagnostic == nil, let chosen = resolved.chosenCallee {
-            let expectedTypes = selectedNestedCallTypes?.expectedTypesByCandidate[chosen] ?? [:]
+            let expectedTypes = selectedNestedCallExpectedTypes(
+                selectedNestedCallTypes, resolved: resolved, args: request.args, ctx: request.ctx
+            )
             for (index, expectedArgumentType) in expectedTypes.sorted(by: { $0.key < $1.key }) {
                 recheckSelectedNestedArgumentDiagnostics(
                     in: request.ast.arena.exprRange(request.args[index].expr), sema: request.sema

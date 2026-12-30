@@ -125,6 +125,39 @@ struct CoroutineAPIShapeTests {
     }
 
     @Test
+    func dispatcherBootstrapRetainsBothRuntimeMemberSignatures() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.coroutines.CoroutineContext
+        import kotlin.coroutines.Continuation
+        import kotlinx.coroutines.CoroutineDispatcher
+        fun <T> direct(dispatcher: CoroutineDispatcher, continuation: Continuation<T>): Continuation<T> =
+            dispatcher.interceptContinuation(continuation)
+        fun plusDirect(dispatcher: CoroutineDispatcher, context: CoroutineContext): CoroutineContext =
+            dispatcher.plus(context)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try LoweringPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        for (name, methodName, link) in [("direct", "interceptContinuation", "kk_continuation_interceptor_intercept_continuation"),
+                                         ("plusDirect", "plus", "kk_context_plus")] {
+            let members = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "CoroutineDispatcher", methodName].map(ctx.interner.intern))
+            try #require(members.count == 1)
+            let member = members[0]
+            #expect(sema.symbols.isSyntheticStubSymbol(member))
+            #expect(sema.symbols.externalLinkName(for: member) == link)
+            let function = try #require(findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == name })
+            #expect(function.body.contains { instruction in
+                if case let .call(symbol, callee, arguments, result, canThrow, _, _, _) = instruction {
+                    return symbol == member && ctx.interner.resolve(callee) == link
+                        && arguments.count == 2 && result != nil && !canThrow
+                }
+                return false
+            })
+        }
+    }
+
+    @Test
     func internalCoroutineDispatchAndStackTraceHelpersResolve() throws {
         let ctx = try semaContext(from: """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -139,8 +172,180 @@ struct CoroutineAPIShapeTests {
         fun dispatchNeeded(context: CoroutineContext): Boolean = isDispatchNeeded(context)
         fun dispatcherMethod(dispatcher: CoroutineDispatcher, context: CoroutineContext): Boolean =
             dispatcher.isDispatchNeeded(context)
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        fun <T> direct(dispatcher: CoroutineDispatcher, continuation: Continuation<T>): Continuation<T> =
+            dispatcher.interceptContinuation(continuation)
+        fun <T> CoroutineDispatcher.implicit(continuation: Continuation<T>): Continuation<T> =
+            interceptContinuation(continuation)
+        fun <T> indirect(interceptor: ContinuationInterceptor, continuation: Continuation<T>): Continuation<T> =
+            interceptor.interceptContinuation(continuation)
+        class LocalDispatcher : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: java.lang.Runnable) = block.run()
+        }
+        fun <T> inherited(dispatcher: LocalDispatcher, continuation: Continuation<T>): Continuation<T> =
+            dispatcher.interceptContinuation(continuation)
+        fun plusDirect(dispatcher: CoroutineDispatcher, context: CoroutineContext): CoroutineContext =
+            dispatcher.plus(context)
+        fun plusInherited(dispatcher: LocalDispatcher, context: CoroutineContext): CoroutineContext =
+            dispatcher.plus(context)
+        class CustomPlusDispatcher : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: java.lang.Runnable) = block.run()
+            override operator fun plus(context: CoroutineContext): CoroutineContext = context
+        }
+        fun plusCustom(dispatcher: CustomPlusDispatcher, context: CoroutineContext): CoroutineContext =
+            dispatcher + context
+        """, frontendFlags: ["jobs=2"], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let path = ["kotlinx", "coroutines", "CoroutineDispatcher", "interceptContinuation"].map(ctx.interner.intern)
+        let members = sema.symbols.lookupAll(fqName: path)
+        try #require(members.count == 1)
+        let member = members[0]
+        let signature = try #require(sema.symbols.functionSignature(for: member))
+        let file = try #require(sema.symbols.sourceFileID(for: member))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlinx/coroutines/CoroutineDispatcher.kt")
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        #expect(sema.symbols.externalLinkName(for: member) == "kk_continuation_interceptor_intercept_continuation")
+        #expect(sema.symbols.symbol(member)?.flags.contains(.finalMember) == true)
+        #expect(sema.symbols.symbol(member)?.flags.contains(.overrideMember) == true)
+        try #require(signature.typeParameterSymbols.count == 1)
+        #expect(sema.symbols.symbol(signature.typeParameterSymbols[0])?.declSite?.start.file == file)
+        #expect(signature.classTypeParameterCount == 0)
+        #expect(signature.parameterTypes == [signature.returnType])
+        let bindings = sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == member
+        }
+        #expect(bindings.count == 3)
+        let inheritedContract = ["kotlin", "coroutines", "ContinuationInterceptor", "interceptContinuation"].map(ctx.interner.intern)
+        let contract = try #require(sema.symbols.lookupAll(fqName: inheritedContract).first)
+        #expect(sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == contract
+        }.count == 1)
+
+        let ownerPath = Array(path.dropLast())
+        let owner = try #require(sema.symbols.lookupNominal(fqName: ownerPath))
+        let plusPath = ownerPath + [ctx.interner.intern("plus")]
+        let plusMembers = sema.symbols.lookupAll(fqName: plusPath)
+        try #require(plusMembers.count == 1)
+        let plus = plusMembers[0]
+        #expect(sema.symbols.sourceFileID(for: plus) == file)
+        #expect(!sema.symbols.isSyntheticStubSymbol(plus))
+        #expect(sema.symbols.externalLinkName(for: plus) == "kk_context_plus")
+        #expect(sema.symbols.symbol(plus)?.flags.contains(.finalMember) == false)
+        #expect(sema.symbols.symbol(plus)?.flags.contains(.overrideMember) == true)
+        let dispatch = try #require(sema.symbols.lookupAll(fqName: ownerPath + [ctx.interner.intern("dispatch")]).first)
+        let dispatchNeeded = try #require(sema.symbols.lookupAll(fqName: ownerPath + [ctx.interner.intern("isDispatchNeeded")]).first)
+        let layout = try #require(sema.symbols.nominalLayout(for: owner))
+        // These are the already-published slots, not a new artificial ordering.
+        #expect(layout.vtableSize == 5)
+        #expect(layout.vtableSlots[member] == 0)
+        #expect(layout.vtableSlots[plus] == 1)
+        #expect(layout.vtableSlots[dispatch] == 2)
+        #expect(layout.vtableSlots[dispatchNeeded] == 3)
+        let local = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("LocalDispatcher")]))
+        let custom = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("CustomPlusDispatcher")]))
+        let customPlus = try #require(sema.symbols.lookupAll(fqName: ["CustomPlusDispatcher", "plus"].map(ctx.interner.intern)).first)
+        #expect(sema.bindings.callBindings.filter { id, binding in
+            guard let range = ast.arena.exprRange(id) else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user && binding.chosenCallee == customPlus
+        }.count == 1)
+        for nominal in [local, custom] {
+            let implementations = kirVtableImplementations(for: nominal, sema: sema)
+            #expect(implementations.first { $0.slot == 0 }?.implementation == member)
+            #expect(implementations.first { $0.slot == 1 }?.implementation == (nominal == local ? plus : customPlus))
+        }
+
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(symbols: sema.symbols, types: sema.types,
+            moduleName: ctx.options.moduleName, interner: ctx.interner,
+            functionLinkNames: [:], includeNonPublic: true, includeSynthetic: false,
+            includeSyntheticNominalAnchors: true, includePrecomputedStdlibSynthesis: true)
+        let dispatcherRecords = records.filter { ["kotlinx.coroutines.CoroutineDispatcher.interceptContinuation", "kotlinx.coroutines.CoroutineDispatcher.plus", "kotlinx.coroutines.CoroutineDispatcher"].contains($0.fqName) }
+        try #require(dispatcherRecords.count == 3)
+        let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(dispatcherRecords))
+        try #require(decoded.count == 3)
+        let record = try #require(decoded.first { $0.fqName.hasSuffix(".interceptContinuation") })
+        #expect(record.externalLinkName == "kk_continuation_interceptor_intercept_continuation")
+        #expect(record.arity == 1)
+        #expect(record.callableTypeParameterSignatures.count == 1)
+        #expect(record.modality == .final && record.isOverride)
+        let plusRecord = try #require(decoded.first { $0.fqName.hasSuffix(".plus") })
+        #expect(plusRecord.externalLinkName == "kk_context_plus")
+        #expect(plusRecord.arity == 1 && plusRecord.modality == .open && plusRecord.isOverride && plusRecord.isOperator)
+        let ownerRecord = try #require(decoded.first { $0.fqName == "kotlinx.coroutines.CoroutineDispatcher" })
+        let encodedSlots = try #require(ownerRecord.vtableSlots)
+        #expect(encodedSlots.split(separator: "|").contains { $0.contains(".interceptContinuation#") && $0.hasSuffix("@0") })
+        #expect(encodedSlots.split(separator: "|").contains { $0.contains(".plus#") && $0.hasSuffix("@1") })
+
+        try BuildKIRPhase().run(ctx)
+        try LoweringPhase().run(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        func userFunction(_ name: String) throws -> KIRFunction {
+            try #require(functions.first { function in
+                ctx.interner.resolve(function.name) == name && function.sourceRange.map {
+                    ctx.sourceManager.origin(of: $0.start.file) == .user
+                } == true
+            })
+        }
+        for (name, link) in [("direct", "kk_continuation_interceptor_intercept_continuation"),
+                             ("implicit", "kk_continuation_interceptor_intercept_continuation"),
+                             ("plusDirect", "kk_context_plus")] {
+            let function = try userFunction(name)
+            let calls = function.body.filter {
+                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == link
+                }
+                return false
+            }
+            #expect(calls.count == 1, "\(name): \(function.body)")
+            if let call = calls.first,
+               case let .call(_, _, arguments, result, canThrow, thrown, _, _) = call {
+                #expect(arguments.count == 2)
+                #expect(result != nil && !canThrow && thrown == nil)
+            }
+        }
+        for (name, link, slot) in [("inherited", "kk_continuation_interceptor_intercept_continuation", 0),
+                                   ("plusInherited", "kk_context_plus", 1)] {
+            let function = try userFunction(name)
+            let calls = function.body.filter {
+                if case let .virtualCall(_, callee, _, _, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == link
+                }
+                return false
+            }
+            try #require(calls.count == 1, "\(name)")
+            if case let .virtualCall(_, _, _, arguments, result, canThrow, thrown, dispatch) = calls[0] {
+                #expect(arguments.count == 1 && result != nil && !canThrow && thrown == nil)
+                #expect(dispatch == .vtable(slot: slot))
+            }
+        }
+        let customFunction = try userFunction("plusCustom")
+        #expect(customFunction.body.contains { instruction in
+            switch instruction {
+            case let .call(symbol, callee, _, _, _, _, _, _):
+                return symbol == customPlus && ctx.interner.resolve(callee) != "kk_context_plus"
+            case let .virtualCall(symbol, _, _, _, _, _, _, dispatch):
+                return symbol == customPlus && dispatch == .vtable(slot: 1)
+            default: return false
+            }
+        })
+        let indirect = try userFunction("indirect")
+        let indirectCalls = indirect.body.filter {
+            if case let .virtualCall(symbol, _, _, _, _, _, _, _) = $0 { return symbol == contract }
+            return false
+        }
+        try #require(indirectCalls.count == 1)
+        if case let .virtualCall(_, _, _, arguments, result, canThrow, _, dispatch) = indirectCalls[0] {
+            #expect(arguments.count == 1 && result != nil && canThrow)
+            switch dispatch {
+            case .itable(_, let methodSlot), .itableDynamic(_, let methodSlot): #expect(methodSlot == 0)
+            default: Issue.record("Expected the existing ContinuationInterceptor interface ABI slot")
+            }
+        }
     }
 
     @Test
@@ -605,6 +810,12 @@ extension CoroutineAPIShapeTests {
                     ids.append(candidate)
                 }
             }
+            let dispatcherPath = context.coroutinesPkg + [interner.intern("CoroutineDispatcher"), interner.intern("interceptContinuation")]
+            let dispatcherMethods = symbols.lookupAll(fqName: dispatcherPath)
+            try #require(dispatcherMethods.count == 1)
+            let dispatcherMethod = dispatcherMethods[0]
+            #expect(symbols.isSyntheticStubSymbol(dispatcherMethod))
+            #expect(symbols.externalLinkName(for: dispatcherMethod) == "kk_continuation_interceptor_intercept_continuation")
             #expect(ids.count == 7)
             #expect(Set(ids).count == 7)
             if !previousIDs.isEmpty {

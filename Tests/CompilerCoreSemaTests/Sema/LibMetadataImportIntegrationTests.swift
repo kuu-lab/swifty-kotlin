@@ -48,7 +48,7 @@ struct LibMetadataImportIntegrationTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 2, "moduleName": "InlineParameters", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "InlineParameters", "metadata": "metadata.bin"}
         """
         let records = [
             MetadataRecord(
@@ -105,7 +105,7 @@ struct LibMetadataImportIntegrationTests {
         try FileManager.default.createDirectory(at: libDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: libDir) }
         let manifest = """
-        {"formatVersion": 2, "moduleName": "InputOnly", "metadata": "metadata.bin"}
+        {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "InputOnly", "metadata": "metadata.bin"}
         """
         let metadata = """
         symbols=1
@@ -201,6 +201,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "metadata": "metadata.bin"
         }
         """
@@ -231,6 +232,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "",
           "metadata": "metadata.bin"
         }
@@ -262,6 +264,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "BadLang",
           "kotlinLanguageVersion": "1.9.0",
           "metadata": "metadata.bin"
@@ -294,6 +297,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "WrongTarget",
           "kotlinLanguageVersion": "2.3.10",
           "target": "fake-unknown-invalid",
@@ -333,6 +337,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "GoodTarget",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -371,6 +376,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NoMeta",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -398,6 +404,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "MissingObj",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -437,6 +444,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "MissingInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -476,6 +484,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "HugeInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -522,11 +531,18 @@ struct LibMetadataImportIntegrationTests {
         function NegativeRecord fq=lib.NegativeRecord schema=v1 arity=-1
         function OverflowRecord fq=lib.OverflowRecord schema=v1 arity=999999999999999999999999999
         """
-        try withTemporaryFile(contents: raw) { path in
+        do {
             let diagnostics = DiagnosticEngine()
-            let records = try #require(DataFlowSemaPhase().parseLibraryMetadata(
-                path: path, diagnostics: diagnostics, interner: StringInterner()
-            ))
+            let interner = StringInterner()
+            let phase = DataFlowSemaPhase()
+            let decoded = MetadataDecoder().decode(raw)
+            #expect(decoded.count == 4)
+            let records = decoded.compactMap { record in
+                phase.makeImportedLibraryRecord(
+                    record, path: "fixture.kklib/metadata.bin", diagnostics: diagnostics,
+                    interner: interner, nominalTypeParametersSignature: { _ in nil }
+                )
+            }
             #expect(records.count == 1)
             #expect(records.first?.arity == 1024)
             #expect(diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0024" }.count == 3)
@@ -543,6 +559,19 @@ struct LibMetadataImportIntegrationTests {
             moduleName: "BoundedCallableArityApp"
         )
         assertArityDiagnosticCount(1, in: boundedContext)
+
+        // A forged body can carry an invalid arity even when its registration
+        // shell is representable. Preserve the original negative and overflow
+        // bytes and reject them when the current importer demands the body.
+        for (name, body) in zip(["NegativeRecord", "OverflowRecord"], lines.dropFirst(2)) {
+            let fqName = "lib." + name
+            let context = try compileWithCurrentMetadata(
+                [MetadataRecord(kind: .function, mangledName: name, fqName: fqName, arity: 0)],
+                recordBodies: [Data(body.utf8)],
+                moduleName: "ForgedArityApp" + name, demand: fqName
+            )
+            assertArityDiagnosticCount(1, in: context)
+        }
 
         let functionContext = try compileWithCurrentMetadata(
             [MetadataRecord(kind: .function, mangledName: "HugeFunctionType", fqName: "lib.HugeFunctionType", arity: 0)],
@@ -572,6 +601,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "\(moduleName)",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -677,6 +707,7 @@ struct LibMetadataImportIntegrationTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "\(moduleName)",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -740,7 +771,7 @@ struct LibMetadataImportIntegrationTests {
         func library(_ module: String, records: [MetadataRecord]) throws -> String {
             let path = directory.appendingPathComponent(module).appendingPathExtension("kklib")
             try fm.createDirectory(at: path, withIntermediateDirectories: true)
-            try "{\"formatVersion\":2,\"moduleName\":\"\(module)\",\"metadata\":\"metadata.bin\"}"
+            try "{\"formatVersion\":2,\"sourceVarargStorageABI\":\"array-v1\",\"moduleName\":\"\(module)\",\"metadata\":\"metadata.bin\"}"
                 .write(to: path.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             let encoder = MetadataEncoder()
             let metadata = encoder.serializeCompactIndexed(records)
@@ -802,7 +833,7 @@ struct LibMetadataImportIntegrationTests {
             let libDir = baseDir.appendingPathComponent(moduleName).appendingPathExtension("kklib")
             try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
             try """
-            {"formatVersion": 2, "moduleName": "\(moduleName)", "metadata": "metadata.bin"}
+            {"formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "\(moduleName)", "metadata": "metadata.bin"}
             """.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
             var records = [
                 MetadataRecord(
@@ -915,7 +946,7 @@ struct LibMetadataImportIntegrationTests {
         let library = directory.appendingPathComponent("Dependency.kklib")
         try fm.createDirectory(at: library, withIntermediateDirectories: true)
         try """
-        {"formatVersion":2,"moduleName":"Dependency","metadata":"metadata.bin"}
+        {"formatVersion":2, "sourceVarargStorageABI": "array-v1","moduleName":"Dependency","metadata":"metadata.bin"}
         """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let records = [
             MetadataRecord(kind: .class, mangledName: "_Dependency_Foo", fqName: "dup.Foo"),

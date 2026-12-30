@@ -211,7 +211,10 @@ extension CallLowerer {
                     sema: sema, into: &instructions
                 )
             } else {
-                storedValue = lambdaResult
+                storedValue = UnsignedElementStore.convert(
+                    lambdaResult, arrayType: sema.bindings.exprTypes[exprID],
+                    sema: sema, arena: arena, interner: interner, instructions: &instructions
+                )
             }
             let setResult = arena.appendTemporary(type: anyType)
             instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, storedValue], result: setResult, canThrow: false))

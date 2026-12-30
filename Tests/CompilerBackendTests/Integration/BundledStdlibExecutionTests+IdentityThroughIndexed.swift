@@ -40,7 +40,6 @@ extension BundledStdlibExecutionTests {
             source,
             expectedOutput: "OK\n",
             moduleName: "KUU3096IndexedIntegerArrayOverflow",
-            allowDefaultStdlibLibrary: false,
             optLevel: optimizationLevel == 0 ? .O0 : .O2
         )
     }

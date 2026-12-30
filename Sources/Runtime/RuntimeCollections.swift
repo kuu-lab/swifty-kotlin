@@ -86,6 +86,10 @@ func runtimeElementKeyHash(_ value: Int, into hasher: inout Hasher, depth: Int =
     // evaluated twice) must hash identically. Without this branch they fell
     // through to the identity hash below and corrupted hashed collections
     // (KUU-3691: nondeterministic "Duplicate keys" fatal in Set/Dictionary).
+    if let original = tryCast(pointer, to: RuntimeFunctionValueBox.self)?.forwardedOriginal, original != 0 {
+        runtimeElementKeyHash(original, into: &hasher, depth: depth + 1)
+        return
+    }
     if let callableHash = runtimeCallableReferenceHashCode(value) {
         hasher.combine(17)
         hasher.combine(callableHash)
@@ -444,6 +448,23 @@ public func kk_list_size(_ listRaw: Int) -> Int {
     return runtimeSourceCollectionSize(listRaw) ?? 0
 }
 
+/// Checked List.size respects a real source override before native backing.
+@_cdecl("__kk_list_size_checked")
+public func kk_list_size_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceCollectionSize(listRaw, outThrown: $0) },
+        native: {
+            guard let list = runtimeListBox(from: listRaw) else { return nil }
+            guard list.isValidView else {
+                throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+            }
+            return list.count
+        },
+        missingMessage: "List.size is unavailable"
+    )
+}
+
 @_cdecl("__kk_list_check_modification")
 public func kk_list_check_modification(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
@@ -666,8 +687,7 @@ public func kk_list_iterator(_ listRaw: Int) -> Int {
     }
     // BUG-231: `listRaw` is none of the native runtime boxes above when it is
     // a hand-written class implementing List/Set/MutableList/MutableSet
-    // directly (Sema resolves their `iterator()` to this fast-path bridge —
-    // see ControlFlowLowerer.concreteListIteratorFastPath's doc comment —
+    // directly (Sema resolves their `iterator()` to this fast-path bridge
     // since List/Set are deliberately excluded from the generic dynamic-
     // dispatch iterator path). Without this fallback the object's own
     // `iterator()` override is silently skipped in favor of an iterator over
@@ -678,6 +698,16 @@ public func kk_list_iterator(_ listRaw: Int) -> Int {
     let raw = registerRuntimeObject(RuntimeListIteratorBox(elements: []))
     registerListIteratorItable(raw: raw)
     return raw
+}
+
+@_cdecl("__kk_list_iterator_checked")
+public func kk_list_iterator_checked(_ listRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeCheckedCollectionRead(
+        outThrown: outThrown,
+        source: { runtimeSourceIterableIterator(listRaw, outThrown: $0) },
+        native: { runtimeListBox(from: listRaw) == nil ? nil : kk_list_iterator(listRaw) },
+        missingMessage: "List.iterator is unavailable"
+    )
 }
 
 @_cdecl("kk_list_iterator_at")
@@ -811,18 +841,22 @@ public func kk_list_iterator_next(
         guard let iter = runtimeListIteratorBox(from: iterRaw) else {
             return kk_iterator_next(iterRaw, outThrown)
         }
-        guard iter.isInSyncWithBackingCollection() else {
-            runtimeSetThrown(outThrown, runtimeAllocateConcurrentModificationException(message: nil))
-            return runtimeExceptionCaughtSentinel
-        }
-        guard iter.index < iter.values.count else {
-            return runtimeThrowIteratorExhausted(outThrown)
-        }
-        let value = iter.currentValue?(iter.index) ?? iter.values[iter.index]
-        iter.lastReturnedIndex = iter.index
-        iter.index += 1
-        return runtimeCollectionABIValue(value)
+        return runtimeListIteratorAdvance(iter, outThrown)
     }
+}
+
+func runtimeListIteratorAdvance(_ iter: RuntimeListIteratorBox, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    guard iter.isInSyncWithBackingCollection() else {
+        runtimeSetThrown(outThrown, runtimeAllocateConcurrentModificationException(message: nil))
+        return runtimeExceptionCaughtSentinel
+    }
+    guard iter.index < iter.values.count else {
+        return runtimeThrowIteratorExhausted(outThrown)
+    }
+    let value = iter.currentValue?(iter.index) ?? iter.values[iter.index]
+    iter.lastReturnedIndex = iter.index
+    iter.index += 1
+    return runtimeCollectionABIValue(value)
 }
 
 func runtimeListIteratorRemove(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
@@ -1592,6 +1626,16 @@ public func kk_mutable_list_retainAll(_ listRaw: Int, _ collectionRaw: Int) -> I
 }
 // KSP-428: Keep asReversed lazy so mutations of a MutableList are visible
 // through the returned view.
+@_cdecl("__kk_list_copy_range")
+public func kk_list_copy_range(_ listRaw: Int, _ fromIndex: Int, _ toIndex: Int) -> Int {
+    guard let pointer = UnsafeMutableRawPointer(bitPattern: listRaw), runtimeIsObjectPointer(pointer),
+          let values = tryCast(pointer, to: RuntimeListBox.self)?.directValues(from: fromIndex, to: toIndex)
+    else {
+        return runtimeNullSentinelInt
+    }
+    return registerRuntimeObject(RuntimeListBox(values: values), typeID: arrayListRuntimeTypeID)
+}
+
 @_cdecl("__kk_list_as_reversed")
 public func kk_list_as_reversed(_ listRaw: Int) -> Int {
     guard let list = runtimeListBox(from: listRaw) else {

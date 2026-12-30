@@ -22,6 +22,7 @@ struct ImportedInlineFunctionStoreTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "LazyInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -110,6 +111,7 @@ struct ImportedInlineFunctionStoreTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "BadInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -186,6 +188,7 @@ struct ImportedInlineFunctionStoreTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "PendingInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",
@@ -299,6 +302,7 @@ struct ImportedInlineFunctionStoreTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "DemandLazyInline",
           "kotlinLanguageVersion": "2.3.10",
           "target": "\(targetStr)",

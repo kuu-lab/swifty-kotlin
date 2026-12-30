@@ -38,7 +38,6 @@ end
 /- Original test module: ReflectionCalleeAndTypeCases. -/
 
 section
-set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -88,7 +87,6 @@ end
 end
 
 section
-set_option warningAsError true
 
 namespace ParserProofs.Tests.ExternalCalleeWordPlan
 

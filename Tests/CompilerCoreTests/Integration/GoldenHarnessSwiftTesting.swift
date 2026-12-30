@@ -1,7 +1,7 @@
 #if canImport(Testing)
 import CompilerCore
 import Foundation
-import GoldenHarnessSupport
+@testable import GoldenHarnessSupport
 import Testing
 import TestStdlibCache
 
@@ -65,9 +65,10 @@ private enum GoldenHarnessStaticCases {
     /// preflight before selecting its batches. The cross-suite audit is kept
     /// outside the selected batch so a duplicate target cannot hide in a
     /// different shard.
-    private static let inventory: GoldenHarnessCaseInventory = {
+    private static let snapshot: GoldenHarnessCaseSnapshot = {
         do {
-            let inventory = try GoldenHarnessCaseDiscovery.preflightAllSuites()
+            let snapshot = try GoldenHarnessCaseDiscovery.validatedSnapshot()
+            let inventory = snapshot.inventory
             print(
                 "GoldenHarness inventory: cases=\(inventory.caseCount) "
                     + "suites=\(inventory.caseCountBySuite) "
@@ -75,7 +76,7 @@ private enum GoldenHarnessStaticCases {
                     + "targeted=\(inventory.targetedCaseKeys.count) "
                     + "target-contracts=\(inventory.targetContracts.count)"
             )
-            return inventory
+            return snapshot
         } catch {
             preconditionFailure("GoldenHarness inventory preflight failed: \(error)")
         }
@@ -87,8 +88,19 @@ private enum GoldenHarnessStaticCases {
     static let diagnostics = batches(suiteName: "Diagnostics")
 
     private static func batches(suiteName: String) -> [GoldenHarnessCaseBatch] {
-        _ = inventory
-        let cases = GoldenHarness.loadCasesOrCrash(suiteName: suiteName)
+        let validated = snapshot
+        let cases: [GoldenHarnessCase]
+        if ProcessInfo.processInfo.environment["UPDATE_GOLDEN"] == "1" {
+            // Updates can mutate fixture files; keep fresh discovery in this
+            // mode. The read-only runner uses only the static corpus snapshot.
+            cases = GoldenHarness.loadCasesOrCrash(suiteName: suiteName)
+        } else {
+            do {
+                cases = try validated.cases(suiteName: suiteName)
+            } catch {
+                preconditionFailure("GoldenHarness case discovery failed for \(suiteName): \(error)")
+            }
+        }
         let allBatches = stride(from: 0, to: cases.count, by: batchSize).map { startIndex in
             let endIndex = min(startIndex + batchSize, cases.count)
             return GoldenHarnessCaseBatch(cases: Array(cases[startIndex ..< endIndex]))
@@ -122,6 +134,109 @@ struct GoldenHarnessShardingTests {
             ])
         )
         #expect(shard.select(Array(0 ..< 8)) == [1, 7])
+    }
+}
+
+@Suite
+struct GoldenHarnessSnapshotTests {
+    @Test
+    func snapshotMatchesFreshCorpusAndEveryShard() throws {
+        let snapshot = try GoldenHarnessCaseDiscovery.validatedSnapshot()
+        let suites: [(GoldenHarnessGoldenSuite, [GoldenHarnessCaseBatch])] = [
+            (.lexer, GoldenHarnessStaticCases.lexer),
+            (.parser, GoldenHarnessStaticCases.parser),
+            (.sema, GoldenHarnessStaticCases.sema),
+            (.diagnostics, GoldenHarnessStaticCases.diagnostics),
+        ]
+        var total = 0
+        for (suite, actualBatches) in suites {
+            let fresh = GoldenHarness.loadCasesOrCrash(suiteName: suite.rawValue)
+            let selected = try snapshot.cases(suiteName: suite.rawValue)
+            #expect(selected.map(\.sourcePath) == fresh.map(\.sourcePath))
+            #expect(selected.map(\.spec) == fresh.map(\.spec))
+            #expect(selected.map(\.specErrorDescription) == fresh.map(\.specErrorDescription))
+            #expect(snapshot.inventory.caseCountBySuite[suite.rawValue] == fresh.count)
+            total += fresh.count
+            let expected = stride(from: 0, to: fresh.count, by: 8).map {
+                Array(fresh[$0 ..< min($0 + 8, fresh.count)]).map(\.sourcePath)
+            }
+            let expectedSelection = GoldenHarnessShard.fromEnvironment()?.select(expected) ?? expected
+            #expect(actualBatches.map { $0.cases.map(\.sourcePath) } == expectedSelection)
+            for count in [1, 2, 6, 12] {
+                let shards = (0 ..< count).flatMap { index in
+                    GoldenHarnessShard(index: index, count: count).select(expected)
+                }
+                #expect(shards.count == expected.count)
+                #expect(Set(shards.flatMap { $0 }) == Set(fresh.map(\.sourcePath)))
+            }
+        }
+        #expect(snapshot.inventory.caseCount == total)
+        #expect(snapshot.inventory == (try GoldenHarnessCaseDiscovery.preflightAllSuites()))
+        #expect(throws: GoldenHarnessAPIError.self) {
+            try snapshot.cases(suiteName: "unknown")
+        }
+    }
+
+    @Test
+    func freshPreflightRejectsMutableFixturesBeforeSelectingCases() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        func write(_ suite: GoldenHarnessGoldenSuite, _ name: String, _ contents: String) throws {
+            let directory = root.appendingPathComponent(suite.rawValue, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try contents.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        func failure() -> String {
+            do {
+                _ = try GoldenHarnessCaseDiscovery.validatedSnapshot(in: root)
+                Issue.record("Invalid corpus unexpectedly produced a snapshot")
+                return ""
+            } catch {
+                return String(describing: error)
+            }
+        }
+        for suite in GoldenHarnessGoldenSuite.allCases {
+            try write(suite, "base.kt", "val x = 1")
+            try write(suite, "base.golden", "")
+        }
+        let initial = try GoldenHarnessCaseDiscovery.validatedSnapshot(in: root)
+        #expect(initial.inventory.caseCount == 4)
+
+        for basename in ["a", "z"] {
+            try write(.sema, "\(basename).kt", "val x = 1")
+            try write(.sema, "\(basename).golden-spec", "version=1\nstdlib-profile=artifact\ntarget=kotlin.Any\n")
+            try write(.sema, "\(basename).artifact.golden", "section stdlib-targets\ntarget fq=kotlin.Any origin=bundledSource\n")
+        }
+        let duplicate = failure()
+        #expect(duplicate.contains("duplicate stdlib target contract 'artifact|kotlin.Any'"))
+        #expect(duplicate.contains("Sema/a.kt, Sema/z.kt"))
+
+        // Discovery failures still take precedence over target ownership checks.
+        try write(.lexer, "base.golden-spec", "version=bogus")
+        try write(.diagnostics, "base.source.golden", "")
+        let malformed = failure()
+        #expect(malformed.contains("invalid .golden-spec"))
+        #expect(malformed.contains("stale or mismatched profile golden"))
+        #expect(!malformed.contains("duplicate stdlib target contract"))
+        let diagnostics = try #require(malformed.range(of: "Diagnostics: Golden case inventory"))
+        let lexer = try #require(malformed.range(of: "Lexer: Golden case inventory"))
+        #expect(diagnostics.lowerBound < lexer.lowerBound)
+
+        // The caller's old static descriptors are not mutated. Fresh
+        // per-case validation and update mode still see changes on disk.
+        #expect(try initial.cases(suiteName: "Lexer").map(\.basename) == ["base.kt"])
+        let sourcePath = root.appendingPathComponent("Lexer/base.kt").path
+        #expect(throws: GoldenHarnessCaseDiscoveryError.self) {
+            try GoldenHarness.loadExpectedGolden(sourcePath: sourcePath)
+        }
+        #expect(throws: GoldenHarnessCaseDiscoveryError.self) {
+            try GoldenHarness.persistIfUpdating(
+                suiteName: "Lexer", sourcePath: sourcePath, actual: "must not update", updateMode: true
+            )
+        }
+        #expect(try String(contentsOf: root.appendingPathComponent("Lexer/base.golden"), encoding: .utf8).isEmpty)
     }
 }
 

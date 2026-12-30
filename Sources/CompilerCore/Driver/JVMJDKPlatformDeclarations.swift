@@ -86,7 +86,7 @@ extension JVMClasspathIndex {
             }
         }
         arraysSource += "\n                }\n            }\n"
-        let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+        var declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
             ("java/lang/Object", """
             package java.lang
             open class Object {
@@ -197,10 +197,6 @@ extension JVMClasspathIndex {
                 method("java/lang/System", "arraycopy", [object, .int, object, .int, .int], .unit, staticMember: true),
                 method("java/lang/System", "exit", [.int], .unit, staticMember: true),
             ]),
-            ("java/lang/ClassLoader", """
-            package java.lang
-            abstract class ClassLoader protected constructor()
-            """, 0x0401, "java/lang/Object", []),
             ("java/lang/StackTraceElement", """
             package java.lang
             class StackTraceElement {
@@ -215,6 +211,14 @@ extension JVMClasspathIndex {
                 constructor(path: kotlin.String)
                 constructor(parent: kotlin.String, child: kotlin.String)
                 external fun getPath(): kotlin.String
+                external fun getName(): kotlin.String
+                external fun getParentFile(): File?
+                external fun getCanonicalPath(): kotlin.String
+                external fun isFile(): Boolean
+                external fun delete(): Boolean
+                companion object {
+                    external fun createTempFile(prefix: kotlin.String, suffix: kotlin.String?, directory: File?): File
+                }
             }
             """, 0x0001, "java/lang/Object", [
                 method("java/io/File", "<init>", [.string], .reference("java/io/File", nullable: false)),
@@ -223,6 +227,14 @@ extension JVMClasspathIndex {
                 method("java/io/File", "getPath", [], .string),
                 method("java/io/File", "getAbsolutePath", [], .string),
                 method("java/io/File", "mkdirs", [], .boolean),
+                method("java/io/File", "getName", [], .string),
+                method("java/io/File", "getParentFile", [], .reference("java/io/File", nullable: true)),
+                method("java/io/File", "getCanonicalPath", [], .string),
+                method("java/io/File", "isFile", [], .boolean),
+                method("java/io/File", "delete", [], .boolean),
+                method("java/io/File", "createTempFile", [.string, .reference("java/lang/String", nullable: true),
+                                                           .reference("java/io/File", nullable: true)],
+                       .reference("java/io/File", nullable: false), staticMember: true),
             ]),
             ("java/lang/IllegalAccessError", """
             package java.lang
@@ -714,6 +726,15 @@ extension JVMClasspathIndex {
                 method("java/nio/charset/Charset", "availableCharsets", [], .reference("java/util/SortedMap", nullable: false), staticMember: true),
             ]),
         ]
+        // The empty shell is needed only when no JDK classfile is available
+        // (e.g. stdlib-only). Otherwise its real members and URLs belong to the
+        // classpath index, not this source projection.
+        if !hasClassFile("java/lang/ClassLoader") {
+            declarations.append(("java/lang/ClassLoader", """
+            package java.lang
+            abstract class ClassLoader protected constructor()
+            """, 0x0401, "java/lang/Object", []))
+        }
         let reflectionMethodName = "java/lang/reflect/Method"
         let methodMembers = [
             method(reflectionMethodName, "getName", [], .string),
@@ -752,7 +773,7 @@ extension JVMClasspathIndex {
             """
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/io/PrintStream.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[printStreamName] = info
@@ -774,7 +795,7 @@ extension JVMClasspathIndex {
             let path = "<kswiftk-jvm>/platform/" + name + ".kt"
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: path, contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[name] = info
@@ -839,7 +860,7 @@ extension JVMClasspathIndex {
                                     interfaces: ["java/io/Serializable"], methods: methods)
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/util/Random.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[randomName] = info
@@ -868,7 +889,7 @@ extension JVMClasspathIndex {
                                     interfaces: [], methods: methods)
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/time/Instant.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[instantName] = info
@@ -895,7 +916,7 @@ extension JVMClasspathIndex {
                                     interfaces: [], methods: methods)
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(
                 path: "<kswiftk-jvm>/platform/java/time/Duration.kt", contents: Data(source.utf8), provenance: .jdkPlatform
-            ) else { throw JVMClassReader.Invalid() }
+            ) else { throw JVMClassfileFormatError() }
             ctx.jvmJDKPlatformDeclarationFiles.insert(file)
             sourceClasses[file] = info
             classes[durationName] = info
@@ -937,6 +958,7 @@ extension JVMClasspathIndex {
                     method("java/util/AbstractCollection", "size", [], .int),
                     method("java/util/AbstractCollection", "isEmpty", [], .boolean),
                     method("java/util/AbstractCollection", "contains", [object], .boolean),
+                    method("java/util/AbstractCollection", "containsAll", [collection], .boolean),
                     method("java/util/AbstractCollection", "iterator", [], iterator),
                 ]),
                 ("java/util/AbstractSet", [

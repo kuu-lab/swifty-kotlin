@@ -493,7 +493,10 @@ extension CallLowerer {
                 into: &instructions
             )
         } else {
-            storedValueID = valueID
+            storedValueID = UnsignedElementStore.convert(
+                valueID, arrayType: assignReceiverType,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
         instructions.append(.call(
             callee: interner.intern("kk_array_set"),

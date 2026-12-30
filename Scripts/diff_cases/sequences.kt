@@ -4844,6 +4844,8 @@ fun main() {
     caseSequenceAllShortCircuit()
     println("[flatten_observed_child_cache]")
     caseFlattenObservedChildCache()
+    println("[sequence_plus_source_children]")
+    caseSequencePlusSourceChildren()
     println("[SequenceFindShortCircuit]")
     caseSequenceFindShortCircuit()
     println("[SequenceFindLastRuntime]")
@@ -5484,6 +5486,30 @@ private fun flattenProbeCursor(id: Int, trace: MutableList<String>): Iterator<St
     }
 }
 
+private fun caseSequencePlusSourceChildren() {
+    val a = Sequence { listOf("a").iterator() }
+    val b = sequenceOf("b")
+    println((a + b).toList())
+    println((a + "z").toList())
+    println((a + listOf("z")).toList())
+    println((a + arrayOf("z")).toList())
+    println((b.filter { true } + b).toList())
+    println((b.map { it + "!" } + b).toList())
+    println((sequenceOf("b", "b").distinct() + b).toList())
+    println(sequenceOf(a, b).flatten().toList())
+
+    var leftReads = 0
+    var rightReads = 0
+    val left = a.map { leftReads++; it }
+    val right = b.map { rightReads++; it }
+    val combined = left + right
+    println("created:$leftReads:$rightReads")
+    println(combined.take(1).toList())
+    println("first:$leftReads:$rightReads")
+    println(combined.toList())
+    println("full:$leftReads:$rightReads")
+}
+
 private fun caseFlattenObservedChildCache() {
     for (sequenceChild in listOf(false, true)) {
         val trace = mutableListOf<String>()
@@ -5817,6 +5843,15 @@ private fun caseEdgeSequenceTerminalOps() {
     println(sequenceOf(1, 2, 3, 4).sum())
     println(emptySequence<Int>().sum())
     println(sequenceOf(Int.MAX_VALUE, 1).sum())
+    println(sequenceOf<Byte>(1, 2).sum())
+    println(sequenceOf<Short>(1, 2).sum())
+    println(sequenceOf(4294967297L, 4294967299L).sum())
+    println(sequenceOf(1.0f, 2.5f).sum())
+    println(sequenceOf(1.0, 2.5).sum())
+    println(sequenceOf<UByte>(1u, 2u).sum().toString())
+    println(sequenceOf<UShort>(1u, 2u).sum().toString())
+    println(sequenceOf(4294967295u, 2u).sum().toString())
+    println(sequenceOf(18446744073709551615uL, 2uL).sum().toString())
     println(sequenceOf(Int.MAX_VALUE, Int.MAX_VALUE).average())
     println(emptySequence<Int>().average().isNaN())
 

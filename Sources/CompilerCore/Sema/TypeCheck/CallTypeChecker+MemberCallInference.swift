@@ -485,7 +485,9 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID {
-        if request.ctx.ast.arena.isInfixCall(request.id) {
+        if request.ctx.ast.arena.isInfixCall(request.id)
+            || prefersOrdinaryLocalExtensionCallable(request, receiverType: receiverType, locals: locals)
+        {
             return inferRegularMemberCall(request, receiverType: receiverType, locals: &locals)
         }
         // Run receiver-builder inference for a visible same-family extension
@@ -542,7 +544,8 @@ extension CallTypeChecker {
             }
         }
 
-        if requiresDeclaredFlatMapCallShape(request, receiverType: receiverType, locals: locals) {
+        if requiresDeclaredFlatMapCallShape(request, receiverType: receiverType, locals: locals)
+            || hasOrdinaryMutableListPredicateExtension(request, receiverType: receiverType, locals: locals) {
             return inferRegularMemberCall(request, receiverType: receiverType, locals: &locals)
         }
 
