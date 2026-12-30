@@ -301,6 +301,26 @@ struct JVMStdlibCatalogTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func timedValueHasOneCommonSourceOwner(stdlib: Bool) throws {
+        let path = "kotlin/time/TimedValue.kt"
+        let manifest = try JVMStdlibCatalog.manifest()
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let declarations = manifest.declarations.filter { $0.path == path }
+        #expect(declarations.count == 1)
+        let declaration = try #require(declarations.first)
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        let options = CompilerOptions(moduleName: "Catalog", inputs: stdlib ? [] : ["main.kt"],
+                                      outputPath: "probe.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib)
+        let ctx = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        try JVMPreparationPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let paths = ctx.sourceManager.fileIDs().map { ctx.sourceManager.path(of: $0) }
+        #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
+        #expect(paths.filter { $0.hasSuffix("/Stdlib/" + path) }.count == (stdlib ? 1 : 0))
+    }
+
     @Test
     func declarationsArePackagedSeparatelyFromCompiledBodies() throws {
         let manifest = try JVMStdlibCatalog.manifest()
