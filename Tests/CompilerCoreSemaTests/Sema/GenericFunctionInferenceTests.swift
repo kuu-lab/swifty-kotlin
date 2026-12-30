@@ -7,18 +7,6 @@ import Testing
 
 @Suite
 struct GenericFunInterfaceParameterLambdaInferenceTests {
-    private func context(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path],
-            includeStdlib: false,
-            stdlibLibraryPath: nil,
-            allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
-    }
 
     private func bundledStdlibContext(_ source: String) -> CompilationContext {
         TestStdlibCache.shared.prepare()
@@ -36,7 +24,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
 
     @Test
     func lambdaBodyInfersGenericSamReturnType() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface IFoo<T> { fun foo(): T }
         var state = ""
         fun <T> consume(foo: IFoo<T>) { foo.foo() }
@@ -62,7 +50,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
 
     @Test
     func genericSamParameterLambdaInfersFromSiblingValueArgument() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface Converter<T, R> { fun convert(t: T): R }
         fun <T, R> apply(c: Converter<T, R>, t: T) = c.convert(t)
         fun inferLambda() = apply({ it }, 5)
@@ -106,7 +94,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
 
     @Test
     func genericSamConstructorInfersFromSiblingValueArgument() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface Converter<T, R> { fun convert(t: T): R }
         fun <T, R> apply(c: Converter<T, R>, t: T) = c.convert(t)
         fun inferConstructor() = apply(Converter { it }, "abc")
@@ -126,7 +114,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
     func samConstructorValueSatisfiesExplicitGenericCallArgument() throws {
         // KUU-4027: `Sup { 3 }` is a value of type `Sup`; the argument check
         // must be `Sup <: Sup`, not `() -> Int <: Sup`.
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface Sup { fun get(): Int }
         fun <T> takeIt(x: T): T = x
         fun main() {
@@ -155,7 +143,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
     func samConstructorValueInfersGenericCallTypeArgument() throws {
         // KUU-4027: without an explicit type argument the call's type variable
         // binds to the SAM interface, so the converted value stays callable as `Sup`.
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface Sup { fun get(): Int }
         fun <T> takeIt(x: T): T = x
         fun main() {
@@ -199,7 +187,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
 
     @Test(arguments: ["make", "Factory.make"])
     func annotatedSamInputInfersGenericFactoryResult(factory: String) throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface Key<T> { fun read(value: T): Int }
         class Holder<T>
         class Item(val value: Int)
@@ -221,7 +209,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         "Factory.make(Other<Item> { value: Item -> 1 })",
     ])
     func annotatedSamInputRetainsConcreteTypesAndBounds(call: String) throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         interface Marker
         class Item: Marker
         fun interface Key<T> { fun read(value: T): Int }
@@ -239,7 +227,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
 
     @Test
     func explicitGenericSamArgumentStillChecksLambdaResult() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         fun interface IFoo<T> { fun foo(): T }
         fun <T> consume(foo: IFoo<T>) {}
         fun invalid() { consume<String> { 42 } }
@@ -251,7 +239,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
 
     @Test
     func inferredGenericSamArgumentStillChecksTypeParameterBounds() throws {
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         interface Marker
         fun interface IFoo<T> { fun foo(): T }
         fun <T : Marker> consume(foo: IFoo<T>) {}
@@ -269,7 +257,7 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
         // probe binds parameters to unresolved type parameters, and the
         // `error` types it caches for compound argument expressions leaked
         // into the real pass, failing `Box.of`'s type-variable inference.
-        let ctx = context("""
+        let ctx = makeContextFromSource("""
         class Box<T : Any>(val v: T) {
             companion object {
                 fun <T : Any> of(v: T): Box<T> = Box(v)
