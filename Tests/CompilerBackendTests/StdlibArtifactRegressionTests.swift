@@ -19,7 +19,7 @@ struct StdlibArtifactRegressionTests {
             return cached
         }
 
-        let artifactBase = FileManager.default.temporaryDirectory
+        let artifactBase = try stdlibArtifactFixtureTemporaryRoot()
             .appendingPathComponent(UUID().uuidString)
             .path
         let ctx = CompilerTestSupport.makeCompilationContext(
