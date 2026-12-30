@@ -217,6 +217,36 @@ extension CallTypeChecker {
             return true
         }
 
+        func fixedInputCall() -> CallExpr? {
+            // Boolean and String inputs have a fixed final type. The
+            // package-function case can also probe known nonnull primitive
+            // locals. Leave contextual arguments and numeric literals (which
+            // may acquire their width from a candidate) to ordinary inference.
+            var callArgs: [CallArg] = []
+            for argument in args {
+                guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
+                let type: TypeID
+                switch ctx.ast.arena.expr(argument.expr) {
+                case .boolLiteral:
+                    type = sema.types.booleanType
+                case .stringLiteral:
+                    type = sema.types.stringType
+                case let .nameRef(localName, _):
+                    guard let known = locals[localName]?.type else { return nil }
+                    if known != sema.types.booleanType, known != sema.types.stringType {
+                        guard originalPackageFunctions,
+                              case .primitive(_, .nonNull) = sema.types.kind(of: known)
+                        else { return nil }
+                    }
+                    type = known
+                default:
+                    return nil
+                }
+                callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+            }
+            return CallExpr(range: range, calleeName: name, args: callArgs)
+        }
+
         if originalPackageFunctions {
             // Nonreceiver package functions sit below an applicable explicitly
             // imported extension of an implicit receiver. A truly local
@@ -239,35 +269,23 @@ extension CallTypeChecker {
                 case .inapplicable:
                     continue
                 case .deferred:
-                    return nil
+                    // A generic declaration may have a deferred signature even
+                    // though its actual inputs are fixed. Probe the same
+                    // ordinary tier without inventing an input type, then let
+                    // normal resolution choose among all of its declarations.
+                    guard let call = fixedInputCall(),
+                          !ctx.resolver.probeCall(
+                              candidates: tier, call: call, expectedType: nil,
+                              implicitReceiverType: entry.type, ctx: sema
+                          ).viableCandidates.isEmpty
+                    else { return nil }
+                    return tier
                 }
             }
             return nil
         }
 
-        // Boolean and String inputs have a fixed final type. Leave numeric
-        // literals, contextual arguments and potentially narrowed local
-        // types to ordinary argument preparation rather than pretyping them.
-        var callArgs: [CallArg] = []
-        for argument in args {
-            guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
-            let type: TypeID
-            switch ctx.ast.arena.expr(argument.expr) {
-            case .boolLiteral:
-                type = sema.types.booleanType
-            case .stringLiteral:
-                type = sema.types.stringType
-            case let .nameRef(localName, _):
-                guard let known = locals[localName]?.type,
-                      known == sema.types.booleanType || known == sema.types.stringType
-                else { return nil }
-                type = known
-            default:
-                return nil
-            }
-            callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
-        }
-        let call = CallExpr(range: range, calleeName: name, args: callArgs)
+        guard let call = fixedInputCall() else { return nil }
         for entry in ctx.implicitReceiverMemberLookupEntries() {
             let tier = ctx.valueScopeLookup(name, matching: { candidate in
                 guard visibleExtension(candidate) else { return false }
