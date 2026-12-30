@@ -628,14 +628,23 @@ extension DataFlowSemaPhase {
                         symbols: symbols, interner: interner)
                 }
             }
-            // The bootstrap OutputStream hierarchy currently exposes a final
-            // toString. Keep the existing ByteArrayOutputStream compatibility
-            // member until the source override can legally replace it.
-            registerFileMemberFunction(
-                named: "toString", externalLinkName: "__kk_bytearray_output_stream_to_string",
-                ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
-                symbols: symbols, interner: interner
-            )
+            let descriptionLink = "__kk_bytearray_output_stream_to_string"
+            let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+            let descriptionOwner = javaIOPkg + [interner.intern("ByteArrayOutputStream")]
+            let sourceOwnsDescription = bundledIndex.containsNominal(fqName: descriptionOwner)
+                && bundledIndex.containsSourceLinkedConcreteMember(.init(
+                    ownerFQName: descriptionOwner, name: interner.intern("toString"),
+                    isOverride: true, isFinal: true, result: .init(["kotlin", "String"].map(interner.intern)),
+                    link: descriptionLink
+                ))
+            // Preserve the legacy source-free member and its original layout.
+            if !sourceOwnsDescription {
+                registerFileMemberFunction(
+                    named: "toString", externalLinkName: descriptionLink,
+                    ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
+                    symbols: symbols, interner: interner
+                )
+            }
         }
 
         let kotlinIOPkg = ensureSyntheticPackageHierarchy(

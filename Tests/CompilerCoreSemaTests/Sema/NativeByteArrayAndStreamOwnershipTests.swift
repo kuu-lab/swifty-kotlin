@@ -63,8 +63,11 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
         let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
             $0.path == sourcePath
         })
+        let rootSource = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
+            $0.path == "__bundled_native/OutputStream.kt"
+        })
         let wasmSources = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
-        #expect(!wasmSources.contains { $0.path == sourcePath })
+        #expect(!wasmSources.contains { $0.path == sourcePath || $0.path == rootSource.path })
         let linkage = [
             "__kk_bytearray_output_stream_new_default": 0,
             "__kk_bytearray_output_stream_new": 1,
@@ -77,6 +80,11 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
         for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
             let path = "output-stream-consumer.kt"
             let manager = SourceManager()
+            if bundled {
+                for file in [source, rootSource].sorted(by: { $0.path < $1.path }) {
+                    _ = manager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
+                }
+            }
             _ = manager.addFile(path: path, contents: Data("""
             import java.io.ByteArrayOutputStream
             import java.io.OutputStream
@@ -94,9 +102,6 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
                 stream.close()
             }
             """.utf8))
-            if bundled {
-                _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-            }
             let ctx = CompilationContext(options: CompilerOptions(
                 moduleName: "NativeByteArrayOutputStreamSourceOwnership", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
@@ -112,6 +117,17 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
             let owners = sema.symbols.lookupAll(fqName: ownerName)
             #expect(owners.count == 1)
             let owner = try #require(owners.first)
+            let layout = try #require(sema.symbols.nominalLayout(for: owner))
+            let description = try #require(sema.symbols.children(of: owner).first {
+                sema.symbols.externalLinkName(for: $0) == "__kk_bytearray_output_stream_to_string"
+            })
+            #expect(layout.vtableSlots[description] == (bundled ? 0 : 12))
+            #expect(layout.vtableSize == (bundled ? 12 : 13))
+            for (offset, link) in ["__kk_bytearray_output_stream_to_byte_array", "__kk_bytearray_output_stream_reset",
+                                   "__kk_bytearray_output_stream_size"].enumerated() {
+                let member = try #require(sema.symbols.children(of: owner).first { sema.symbols.externalLinkName(for: $0) == link })
+                #expect(layout.vtableSlots[member] == 9 + offset)
+            }
             var throwability: [String: Bool] = [:]
             var baseDispatch: [String: Int] = [:]
             for declaration in module.arena.declarations {
@@ -134,8 +150,7 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
                     #expect(arguments.count == arity)
                     let member = try #require(symbol.flatMap(sema.symbols.symbol))
                     #expect(sema.symbols.parentSymbol(for: member.id) == owner)
-                    let sourceOwned = bundled && label != "__kk_bytearray_output_stream_to_string"
-                    #expect(member.declSite.map { manager.path(of: $0.start.file) } == (sourceOwned ? sourcePath : nil))
+                    #expect(member.declSite.map { manager.path(of: $0.start.file) } == (bundled ? sourcePath : nil))
                 }
             }
             #expect(baseDispatch == ["write": 1, "flush": 0, "close": 0])
@@ -168,7 +183,7 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
                 )
                 let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
                 let members = decoded.filter { $0.fqName.hasPrefix("java.io.ByteArrayOutputStream.") }
-                #expect(Set(members.compactMap(\.externalLinkName)) == Set(linkage.keys).subtracting(["__kk_bytearray_output_stream_to_string"]))
+                #expect(Set(members.compactMap(\.externalLinkName)) == Set(linkage.keys))
             }
         }
     }
