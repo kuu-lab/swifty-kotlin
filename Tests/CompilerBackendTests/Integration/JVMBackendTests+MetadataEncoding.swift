@@ -328,6 +328,49 @@ extension JVMBackendTests {
                 let types = try payload.readOnlyCollectionSupertypes(byteLimit: size)
                 #expect(info.kotlinReadOnlyCollectionSupertypes == types)
                 #expect(types["java/util/List"] == "kotlin.collections.List<kotlin.String?>")
+                let original = payload
+                payload.data2 = []
+                #expect(throws: JVMClassfileFormatError.self) {
+                    try payload.readOnlyCollectionSupertypes(byteLimit: size)
+                }
+                try payload.cacheDecodedPayload(limit: size)
+                #expect(throws: JVMClassfileFormatError.self) {
+                    try payload.readOnlyCollectionSupertypes(byteLimit: size)
+                }
+                #expect(try original.readOnlyCollectionSupertypes(byteLimit: size) == types)
+                payload.data2 = original.data2
+                #expect(try payload.readOnlyCollectionSupertypes(byteLimit: size) == types)
+                try payload.cacheDecodedPayload(limit: size)
+                // A valid transport can contain an incomplete declaration table.
+                // Root parsing remains a query failure, not an eager decoder failure.
+                payload.data1 = ["\u{0}\u{7f}"]
+                try #require(try LeanParser.decodeKotlinMetadata(payload.data1, limit: size) != nil)
+                func rootError(_ payload: JVMKotlinMetadataPayload) -> String? {
+                    do {
+                        _ = try payload.functionTable(byteLimit: size)
+                        return nil
+                    } catch {
+                        return String(reflecting: error)
+                    }
+                }
+                let uncachedError = try #require(rootError(payload))
+                try payload.cacheDecodedPayload(limit: size)
+                #expect(rootError(payload) == uncachedError)
+                #expect(rootError(payload) == uncachedError)
+                payload.data1 = chunks
+                #expect(try payload.readOnlyCollectionSupertypes(byteLimit: size) == types)
+                for kind: Int32 in [4, 3] {
+                    payload.kind = kind
+                    try payload.cacheDecodedPayload(limit: size)
+                    #expect(try payload.functionTable(byteLimit: size) == nil)
+                    #expect(try payload.readOnlyCollectionSupertypes(byteLimit: size).isEmpty)
+                }
+                payload.kind = 1
+                payload.version = [3]
+                try payload.cacheDecodedPayload(limit: size)
+                #expect(try payload.functionTable(byteLimit: size) == nil)
+                payload.version = [2]
+                #expect(try payload.readOnlyCollectionSupertypes(byteLimit: size) == types)
                 #expect(try LeanParser.decodeKotlinMetadata(chunks, limit: size - 1) == nil)
                 #expect(throws: JVMClassfileFormatError.self) {
                     try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
