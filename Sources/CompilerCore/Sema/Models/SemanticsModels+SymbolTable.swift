@@ -302,6 +302,9 @@ public final class SymbolTable {
     private var byParentFQName: [[InternedString]: [SymbolID]] = [:]
     private var byDeclSite: [SourceRange: [SymbolID]] = [:]
     private var functionSignatures: [SymbolID: FunctionSignature] = [:]
+    // Header-generated source members are real declarations, unlike
+    // compatibility stubs. This provenance is compilation-local, not ABI.
+    private var generatedDataClassCopySymbols: Set<SymbolID> = []
     /// Owning function/constructor for each symbol listed in some signature's
     /// `valueParameterSymbols`; populated by `setFunctionSignature`. The first
     /// registrant wins: later signatures may copy a parameter list wholesale
@@ -638,6 +641,7 @@ public final class SymbolTable {
         worker.fqNameListVersions = fqNameListVersions
         worker.byDeclSite = byDeclSite
         worker.functionSignatures = functionSignatures
+        worker.generatedDataClassCopySymbols = generatedDataClassCopySymbols
         worker.jvmJavaMethods = jvmJavaMethods
         worker.jvmMutableCollectionViews = jvmMutableCollectionViews
         worker.jvmJavaBeanProperties = jvmJavaBeanProperties
@@ -1799,6 +1803,14 @@ public final class SymbolTable {
             }
         }
         bumpBindingVersions(startingAt: symbol)
+    }
+
+    func recordGeneratedDataClassCopy(_ symbol: SymbolID) {
+        generatedDataClassCopySymbols.insert(symbol)
+    }
+
+    func isGeneratedDataClassCopy(_ symbol: SymbolID) -> Bool {
+        generatedDataClassCopySymbols.contains(symbol)
     }
 
     public func valueParameterOwner(for symbol: SymbolID) -> SymbolID? {

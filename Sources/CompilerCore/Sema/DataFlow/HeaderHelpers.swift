@@ -1415,6 +1415,7 @@ extension DataFlowSemaPhase {
             flags: [.synthetic]
         )
         symbols.setParentSymbol(ownerSymbol, for: copySymbol)
+        symbols.recordGeneratedDataClassCopy(copySymbol)
 
         let localNamespaceFQName = copyFQName + [interner.intern("$\(copySymbol.rawValue)")]
         let file = ast.file(for: classDecl.range.start.file)
