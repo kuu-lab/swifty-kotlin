@@ -411,14 +411,34 @@ struct LazyDelegateLockTests {
                       interner.resolve(callee) == producer else { return nil }
                 return result
             }.first)
-            let lockArguments = body.compactMap { instruction -> KIRExprID? in
-                guard case let .call(symbol?, _, arguments, _, _, _, _, _) = instruction,
+            let constructorCalls = body.compactMap { instruction -> (arguments: [KIRExprID], result: KIRExprID)? in
+                guard case let .call(symbol?, _, arguments, result?, false, nil, false, nil) = instruction,
                       lazyConstructors.contains(symbol), arguments.count == 6 else { return nil }
-                return arguments[3]
+                return (arguments, result)
             }
-            try #require(lockArguments.count == 2)
-            #expect(lockArguments[0] == lock)
-            #expect(module.arena.expr(lockArguments[1]) == .null)
+            try #require(constructorCalls.count == 2)
+            #expect(constructorCalls[0].arguments[3] == lock)
+            #expect(module.arena.expr(constructorCalls[1].arguments[3]) == .null)
+            for call in constructorCalls {
+                // Preserve the legacy placeholder's arena representation and
+                // the actual emitted null/false constructor arguments.
+                #expect(module.arena.expr(call.arguments[4]) == .unit)
+                #expect(module.arena.exprType(call.arguments[4]) == sema.types.anyType)
+                #expect(module.arena.expr(call.arguments[5]) == .boolLiteral(false))
+                #expect(body.contains(.constValue(result: call.arguments[4], value: .null)))
+                #expect(body.contains(.constValue(result: call.arguments[5], value: .boolLiteral(false))))
+                if producer == "topLock" {
+                    #expect(body.contains { instruction in
+                        guard case let .storeGlobal(value, _) = instruction else { return false }
+                        return value == call.result
+                    })
+                } else {
+                    #expect(body.contains { instruction in
+                        guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return false }
+                        return interner.resolve(callee) == "kk_array_set" && arguments.last == call.result
+                    })
+                }
+            }
         }
     }
 }
