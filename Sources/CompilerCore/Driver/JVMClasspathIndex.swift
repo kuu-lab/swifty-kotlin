@@ -3294,7 +3294,7 @@ final class JVMClasspathIndex {
                   signature.valueParameterIsVararg[valueIndex]
             else { return mapped }
             let component: JVMValueType
-            if case .typeParam = sema.types.kind(of: type) { component = Self.boxed(mapped) }
+            if case .typeParam = sema.types.kind(of: type) { component = mapped.boxedCarrier }
             else { component = mapped }
             return .reference("[" + component.descriptor, nullable: false)
         }
@@ -3646,7 +3646,7 @@ final class JVMClasspathIndex {
                 // Final primitive bounds use primitive JVM descriptors. A
                 // nullable use or nullable bound still requires its wrapper.
                 let erased = parameter.nullability == .nonNull && (upper.isNumeric || upper == .boolean)
-                    ? upper : boxed(upper)
+                    ? upper : upper.boxedCarrier
                 if parameter.nullability == .nullable, let name = erased.referenceName { return .reference(name, nullable: true) }
                 return erased
             }

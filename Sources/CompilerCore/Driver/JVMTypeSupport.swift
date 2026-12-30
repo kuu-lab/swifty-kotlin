@@ -45,16 +45,12 @@ extension JVMClasspathIndex {
         if ["kotlin/concurrent/atomics/AtomicArray", "kotlin/concurrent/AtomicArray"].contains(name) { return "java/util/concurrent/atomic/AtomicReferenceArray" }
         return nil
     }
-    static func boxed(_ type: JVMValueType) -> JVMValueType {
-        if let name = type.boxName { return .reference(name, nullable: type.isNullable) }
-        return type
-    }
     static func argumentType(_ arg: TypeArg, sema: SemaModule, ctx: CompilationContext) throws -> JVMValueType {
         switch arg {
         case let .invariant(t), let .out(t):
             let value = try type(t, sema: sema, ctx: ctx)
             if value == .unit { return .reference("kotlin/Unit", nullable: false) }
-            return boxed(value)
+            return value.boxedCarrier
         case .in, .star: return .reference("java/lang/Object", nullable: true)
         }
     }
@@ -63,7 +59,7 @@ extension JVMClasspathIndex {
 extension JVMProgramBuilder {
     func varargComponentType(_ id: TypeID) throws -> JVMValueType {
         let component = try parameterType(id)
-        if case .typeParam = sema.types.kind(of: id) { return JVMClasspathIndex.boxed(component) }
+        if case .typeParam = sema.types.kind(of: id) { return component.boxedCarrier }
         return component
     }
 
@@ -286,7 +282,7 @@ extension JVMProgramBuilder {
         default:
             let t = try type(id)
             if (boxed || parameterPosition) && t == .unit { return "Lkotlin/Unit;" }
-            return (boxed ? JVMClasspathIndex.boxed(t) : t).descriptor
+            return (boxed ? t.boxedCarrier : t).descriptor
         }
     }
     private func wildcardAnnotationValue(

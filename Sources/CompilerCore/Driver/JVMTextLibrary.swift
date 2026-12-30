@@ -97,7 +97,7 @@ extension JVMProgramBuilder {
                    JVMClasspathIndex.primitiveArrays.values.contains(parameter) {
                     component = try varargComponentType(signature.parameterTypes[index])
                 } else {
-                    component = JVMClasspathIndex.boxed(parameter)
+                    component = parameter.boxedCarrier
                 }
                 explicitParameters[index] = .reference("[" + component.descriptor, nullable: false)
             }
