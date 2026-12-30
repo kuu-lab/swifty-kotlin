@@ -216,6 +216,40 @@ struct WhenBranchBodyEndLeanTests {
         #expect(elseExpr != nil)
     }
 
+    @Test(arguments: [
+        ("else -> mapOf<String, Int>()", 0),
+        ("0 -> mapOf<String, List<Int>>()\nelse -> null", 1),
+        ("0 -> Pair<String, Int>(\"a\", 1)\nelse -> null", 1),
+        ("else -> object : Comparable<Map.Entry<String, Int>> {}", 0),
+        ("0 -> x as Map<*, *>\nelse -> x as Map<String, () -> Int>", 1),
+        ("0 -> x < 1\n1 -> 1 > x\nelse -> x < 1 && 1 > x", 2),
+        ("0 -> run<Int, Int> { a, b -> a }\nelse -> null", 1),
+        ("0, 1, -> mapOf<String, Int>()\nelse -> null", 1),
+        ("is Map<*, *>, is List<*> -> 1\nelse -> mapOf<String, Int>()", 1),
+    ])
+    func typeArgumentCommasStayInBranchBody(entries: String, branchCount: Int) throws {
+        for source in [
+            "fun choose(x: Any) = when (x) {\n\(entries)\n}",
+            "fun choose(x: Any) = use(when (x) {\n\(entries)\n}, 2)",
+        ] {
+            let (ast, ctx) = try buildASTModule(from: source, includeStdlib: false)
+            #expect(ctx.diagnostics.diagnostics.isEmpty)
+            let whenExpr = try #require(ast.arena.exprs.compactMap { expr -> (Int, Bool)? in
+                guard case let .whenExpr(_, branches, elseExpr, _) = expr else { return nil }
+                return (branches.count, elseExpr != nil)
+            }.first)
+            #expect(whenExpr.0 == branchCount)
+            #expect(whenExpr.1)
+        }
+    }
+
+    @Test
+    func subjectlessWhenKeepsTypeArgumentCommas() throws {
+        let source = "fun choose(n: Int) = when {\nn < 0 -> emptyMap<String, Int>()\nelse -> Pair<Int, Int>(n, n)\n}"
+        let (_, ctx) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(ctx.diagnostics.diagnostics.isEmpty)
+    }
+
     @Test(arguments: ["Box", "`Box`", "pkg.`Box`", "`pkg`.Box"], ["as", "is"])
     func escapedGenericTypeEndsWhenBranch(typeName: String, operation: String) throws {
         let lexed = lex("when (x) { 1 -> value \(operation) \(typeName)<Int>\nelse -> 0 }")

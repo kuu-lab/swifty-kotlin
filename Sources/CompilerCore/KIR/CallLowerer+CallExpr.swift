@@ -578,6 +578,7 @@ extension CallLowerer {
             .flatMap { sema.symbols.functionSignature(for: $0) }
             .map { $0.parameterTypes.count == args.count } ?? false
         if args.count == 1,
+           callableValueCallBinding == nil,
            !chosenConsumesArgument,
            let loweredNumericConversion = lowerTopLevelNumericConversionCall(
                sourceCalleeName: sourceCalleeName,
