@@ -6,6 +6,61 @@ import Testing
 
 @Suite
 struct JVMAdaptedReferenceTargetIRTests {
+    @Test("local callable references preserve capture, receiver, value and source-name ordering")
+    func localReferenceCaptureShapesInIR() throws {
+        let root = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("LocalReferenceCapture.kt")
+        try """
+            class Host(val offset: Int)
+            fun ordinary(capture: Long): (Int) -> Long {
+                fun local(input: Int): Long = capture + input
+                return ::local
+            }
+            fun bound(capture: Long, host: Host): (Int) -> Long {
+                fun Host.local(input: Int): Long = capture + offset + input
+                return host::local
+            }
+            fun unbound(capture: Long): (Host, Int) -> Long {
+                fun Host.local(input: Int): Long = capture + offset + input
+                return Host::local
+            }
+            fun escaped(capture: Long): () -> Long {
+                fun `literal$unsigned$name`(): Long = capture
+                return ::`literal$unsigned$name`
+            }
+            """.write(to: input, atomically: true, encoding: .utf8)
+        let context = CompilerTestSupport.makeCompilationContext(
+            inputs: [input.path], moduleName: "LocalReferenceCapture", emit: .jvmClass,
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )
+        try CompilerTestSupport.runSema(context)
+        try JVMFrontendPhase().run(context)
+        let program = try #require(context.jvmProgram)
+        let localReferences = program.classes.filter { $0.name.contains("$LocalReference") }
+        #expect(localReferences.count == 4)
+        let functions = program.functions + program.classes.flatMap(\.functions)
+        let adapters = functions.filter { $0.reference.name.hasPrefix("$localReference") }
+        #expect(adapters.count == 4)
+        let shapes = adapters.flatMap { adapter in
+            adapter.instructions.compactMap { instruction -> [JVMValueType]? in
+                guard case let .call(target, arguments, _) = instruction,
+                      target.result == .long else { return nil }
+                return arguments.map(\.type)
+            }
+        }
+        #expect(shapes.filter { $0 == [.long, .reference("Host", nullable: false), .int] }.count == 2)
+        #expect(shapes.contains([.long, .int]))
+        #expect(shapes.contains([.long]))
+        let displayedNames = localReferences.flatMap { reference in
+            reference.functions.first?.instructions.compactMap { instruction -> String? in
+                guard case let .constant(.string(name), _) = instruction else { return nil }
+                return name
+            } ?? []
+        }
+        #expect(displayedNames.contains("literal$unsigned$name"))
+    }
+
     @Test("adapted bound, unbound, and inner-constructor references emit the expected captures")
     func adaptedReferenceCaptureShapesInIR() throws {
         let root = try makeBackendTestTemporaryDirectory()
