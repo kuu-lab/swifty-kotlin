@@ -6,6 +6,29 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func metadataVarintPreservesUnsignedAndZigzagBoundaries() throws {
+        let boundaries = (0..<(Int.bitWidth - 1)).flatMap { [(1 << $0) - 1, 1 << $0] } + [Int.max]
+        for value in boundaries {
+            var proto = JVMMetadata.Proto()
+            proto.varint(value)
+            var cursor = ProtoCursor(Array(proto.bytes)[...])
+            #expect(try cursor.readVarint() == UInt64(value))
+            #expect(cursor.isAtEnd)
+            #expect(proto.bytes.count == max(1, (Int.bitWidth - value.leadingZeroBitCount + 6) / 7))
+        }
+        let signed: [(Int64, UInt64)] = [(0, 0), (-1, 1), (1, 2), (-64, 127), (64, 128),
+                                       (Int64.min, UInt64.max), (Int64.max, UInt64.max - 1)]
+        for (value, encoded) in signed {
+            var proto = JVMMetadata.Proto()
+            proto.sint(2, value)
+            var cursor = ProtoCursor(Array(proto.bytes)[...])
+            #expect(try cursor.readVarint() == 16)
+            #expect(try cursor.readVarint() == encoded)
+            #expect(cursor.isAtEnd)
+        }
+    }
+
+    @Test
     func relocatedFileFacadesKeepTheirLogicalKotlinPackageInBothMetadataFormats() throws {
         let marker = JVMAnnotation(
             descriptor: JVMMetadata.filePackageAnnotation,
