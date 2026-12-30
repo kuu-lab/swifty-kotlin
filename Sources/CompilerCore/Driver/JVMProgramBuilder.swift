@@ -1140,6 +1140,14 @@ final class JVMFunctionBuilder {
             // function. Its qualifier is a namespace, not a runtime value.
             let runtimeCallee: ExprID?
             if case .call = expr { runtimeCallee = callee } else { runtimeCallee = nil }
+            if let runtimeCallee,
+               program.sema.bindings.callableValueCallBinding(for: id)?.isImplicitSafeChainInvoke == true
+            {
+                return try safeMemberExpression(
+                    id, receiver: runtimeCallee, name: context.interner.intern("invoke"),
+                    typeArgs: [], args: args, discarded: discarded
+                )
+            }
             if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
                isStdlibLazyGetValue(symbol) || isImplicitLazyGetValue(symbol, id: id, argumentCount: args.count) {
                 guard let receiver = implicitExtensionReceiver(id) else { throw fail("Missing implicit JVM Lazy receiver.", id) }
