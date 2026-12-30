@@ -730,6 +730,33 @@ for invalid in (alias_ops[:1], [alias_ops[0],alias_ops[0]]):
     else:
         raise AssertionError("accepted incomplete shared lookup pair")
 
+component_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute",
+                  "parameters": ["USize", "USize"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback",
+                       "parameters": ["USize"], "result": "IO USize"},
+                      {"function": "ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord",
+                       "parameters": ["USize", "USize"], "result": "IO UInt64"}]},
+}
+Generate.generate([component_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "lean_io_result_mk_ok(lean_box_usize(callbacks->query0(callbacks->state)))" in dispatch
+assert "lean_io_result_mk_ok(lean_box_uint64(callbacks->query1(callbacks->state, input0)))" in dispatch
+assert "uint64_t kswiftk_lean_parser_select_component_extension(void *state, size_t arg0, size_t (*query0)(void *), uint64_t (*query1)(void *, size_t))" in dispatch
+assert "struct ComponentExtensionBorrowedMultiQueryScan: Sendable" in swift
+bad = json.loads(json.dumps(component_op))
+bad["signature"]["callbacks"].reverse()
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedMultiQueryScan shape" in str(error)
+else:
+    raise AssertionError("accepted reordered heterogeneous callbacks")
+
 print("PASS: Python binding generator unit tests")
 PY
 
@@ -1249,6 +1276,22 @@ def member (context : USize) (owner : UInt32) (expectedKind : UInt8) (candidate 
   let second ← readFact context kind candidate
   return if first == second then 1 else 0
 end ParserProofs.Runtime.ActualTypeAlias
+
+namespace ParserProofs.Runtime.ComponentOperatorExtensionFFI
+@[extern "kswiftk_lean_component_extension_load_fallback"]
+opaque loadFallback (context : USize) : IO USize
+@[extern "kswiftk_lean_component_extension_read"]
+opaque readWord (context index : USize) : IO UInt64
+@[export kswiftk_lean_component_extension_compute]
+def compute (context scopedCount : USize) : IO UInt64 := do
+  if scopedCount != 0 then
+    let value ← readWord context scopedCount
+    if value == 255 then throw (IO.userError "fixture failure")
+    if value != 0 then return value
+  let count ← loadFallback context
+  if count == 0 then return 0
+  readWord context count
+end ParserProofs.Runtime.ComponentOperatorExtensionFFI
 EOF
 
 (cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
@@ -1364,6 +1407,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedByteEventScan ParserProofs.Runtime.JVMRawMethodCodeFFI.codeScan ParserProofs.Runtime.JVMRawMethodCodeFFI.readByte ParserProofs.Runtime.JVMRawMethodCodeFFI.matchesName ParserProofs.Runtime.JVMRawMethodCodeFFI.writeWord ParserProofs.Runtime.JVMRawMethodCodeFFI.emitRow
 #describe borrowedQueryScan ParserProofs.Runtime.ActualTypeAlias.target ParserProofs.Runtime.ActualTypeAlias.readFact
 #describe borrowedQueryScan ParserProofs.Runtime.ActualTypeAlias.member ParserProofs.Runtime.ActualTypeAlias.readFact
+#describe borrowedMultiQueryScan ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord
 EOF
 } > "$TMP_DIR/GoodDescribe.lean"
 
@@ -1455,6 +1499,7 @@ extern lean_object *kswiftk_lean_jvm_raw_method_scan(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_jvm_raw_code_scan(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_actual_typealias_target(size_t, uint32_t, uint8_t);
 extern lean_object *kswiftk_lean_actual_typealias_member(size_t, uint32_t, uint8_t, uint32_t, uint8_t);
+extern lean_object *kswiftk_lean_component_extension_compute(size_t, size_t);
 uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *);
 bool kswiftk_lean_bridge_prepare_thread(void);
 uint64_t kswiftk_lean_bridge_run_word_plan(
@@ -2199,6 +2244,43 @@ withUnsafeMutablePointer(to: &aliasState) { state in
         state.pointee = AliasQueryState(answer: 0)
         precondition(aliasTarget.call(pointer,aliasCallback,1,2) == UInt64.max)
         precondition(state.pointee.visited == [[2,1]])
+    }
+}
+let componentScan = ComponentExtensionBorrowedMultiQueryScan(resolve: LeanParser.resolve)!
+struct ComponentQueryState {
+    var first: UInt64
+    var count: Int
+    var visited: [Int] = []
+}
+var componentState = ComponentQueryState(first: 0, count: 7)
+let componentLoad: ComponentExtensionBorrowedMultiQueryScan.Query0 = { pointer in
+    let state = pointer.assumingMemoryBound(to: ComponentQueryState.self)
+    state.pointee.visited.append(-1)
+    return state.pointee.count
+}
+let componentRead: ComponentExtensionBorrowedMultiQueryScan.Query1 = { pointer,index in
+    let state = pointer.assumingMemoryBound(to: ComponentQueryState.self)
+    state.pointee.visited.append(index)
+    return index == 2 ? state.pointee.first : UInt64.max - 1
+}
+withUnsafeMutablePointer(to: &componentState) { state in
+    let pointer = UnsafeMutableRawPointer(state)
+    failPreparation(1)
+    precondition(componentScan.call(pointer,2,componentLoad,componentRead) == UInt64.max)
+    precondition(state.pointee.visited.isEmpty)
+    failPreparation(0)
+    precondition(componentScan.call(pointer,2,componentLoad,componentRead) == UInt64.max - 1)
+    precondition(state.pointee.visited == [2,-1,7])
+    state.pointee = ComponentQueryState(first: 1, count: 7)
+    precondition(componentScan.call(pointer,2,componentLoad,componentRead) == 1)
+    precondition(state.pointee.visited == [2])
+    state.pointee = ComponentQueryState(first: 0, count: 0)
+    precondition(componentScan.call(pointer,0,componentLoad,componentRead) == 0)
+    precondition(state.pointee.visited == [-1])
+    for _ in 0..<128 {
+        state.pointee = ComponentQueryState(first: 255, count: 7)
+        precondition(componentScan.call(pointer,2,componentLoad,componentRead) == UInt64.max)
+        precondition(state.pointee.visited == [2])
     }
 }
 print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option/borrowed token, scalar and event execution tests")

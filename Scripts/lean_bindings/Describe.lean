@@ -124,6 +124,28 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     ("parameters", toJson parameters), ("result", toJson result), ("callback", query)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
 
+elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident : command => liftTermElabM do
+  let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
+  let names ← #[first, second].mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
+  let shapes ← names.mapM fun callback => do
+    unless env.getModuleIdxFor? callback == some moduleIdx do
+      throwError "borrowedMultiQueryScan callbacks must belong to the operation's imported module"
+    describeBorrowedMachineFunction (← getConstInfo callback).type
+  unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
+      shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] do
+    throwError "borrowedMultiQueryScan requires an audited ordered callback shape"
+  let callbacks := (names.zip shapes).map fun (callback, inputs, output) =>
+    Json.mkObj [("function", toJson callback.toString),
+      ("parameters", toJson inputs), ("result", toJson output)]
+  let signature := Json.mkObj [("abi", toJson "borrowedMultiQueryScan"), ("function", toJson name.toString),
+    ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr callbacks)]
+  IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
 private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv

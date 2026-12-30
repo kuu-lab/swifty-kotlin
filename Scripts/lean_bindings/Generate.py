@@ -1472,6 +1472,32 @@ BORROWED_QUERY_SCAN_EXPORTS = {
 }
 
 
+QUERY_C_TYPES = {"USize": "size_t", "UInt8": "uint8_t", "UInt16": "uint16_t", "UInt32": "uint32_t", "UInt64": "uint64_t", "Bool": "uint8_t"}
+QUERY_SWIFT_TYPES = {"USize": "Int", "UInt8": "UInt8", "UInt16": "UInt16", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
+QUERY_RESULTS = {
+    "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
+    "IO USize": ("size_t", "UInt", "lean_box_usize"),
+    "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
+    "UInt64": ("uint64_t", "UInt64", None),
+    "BaseIO UInt8": ("uint8_t", "UInt8", None),
+}
+
+
+def borrowed_query_callback(context, symbol, field, args, result):
+    c_result, _, box = QUERY_RESULTS[result]
+    values = "".join(f", {arg}" for _, arg in args)
+    declarations = "".join(f", {QUERY_C_TYPES[ty]} {arg}" for ty, arg in args)
+    query_call = f"callbacks->{field}(callbacks->state{values})"
+    query_return = f"lean_io_result_mk_ok({box}({query_call}))" if box else query_call
+    callback_c_type = "lean_object *" if box else c_result + " "
+    return [
+        f"{callback_c_type}{symbol}(size_t context{declarations}) {{",
+        f"    const {context} *callbacks = (const {context} *)context;",
+        f"    return {query_return};",
+        "}",
+    ]
+
+
 def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     function = op["function"]
     if (function not in BORROWED_QUERY_SCAN_EXPORTS
@@ -1499,15 +1525,9 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_last = shape == "decision"
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
-    c_types = {"USize": "size_t", "UInt8": "uint8_t", "UInt32": "uint32_t", "UInt64": "uint64_t", "Bool": "uint8_t"}
-    swift_types = {"USize": "Int", "UInt8": "UInt8", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
-    query_c_result, query_swift_result, box = {
-        "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
-        "IO USize": ("size_t", "UInt", "lean_box_usize"),
-        "IO UInt64": ("uint64_t", "UInt64", "lean_box_uint64"),
-        "UInt64": ("uint64_t", "UInt64", None),
-        "BaseIO UInt8": ("uint8_t", "UInt8", None),
-    }[query_result]
+    c_types = QUERY_C_TYPES
+    swift_types = QUERY_SWIFT_TYPES
+    query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "status": ("uint8_t", "UInt8", "0"),
@@ -1526,22 +1546,14 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     entry_order = [1, 2, 0] if shape == "identity" else list(range(len(compute_args)))
     entry_args = [compute_args[i] for i in entry_order]
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
-    query_arg_decls = ", ".join(f"{c_types[ty]} {arg}" for ty, arg in query_args)
-    query_arg_names = ", ".join(arg for _, arg in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
     entry_arg_decls = "".join(f", {c_types[ty]} {arg}" for ty, arg in entry_args)
     entry_arg_names = "".join(f", {arg}" for _, arg in entry_args)
     c_entry_tail = f"{entry_arg_decls}, {query_decl}" if query_last else f", {query_decl}{entry_arg_decls}"
-    query_call = f"callbacks->query(callbacks->state, {query_arg_names})"
-    query_c_return = f"lean_io_result_mk_ok({box}({query_call}))" if box else query_call
-    callback_c_type = "lean_object *" if box else query_c_result + " "
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
-        f"{callback_c_type}{query}(size_t context, {query_arg_decls}) {{",
-        f"    const {context} *callbacks = (const {context} *)context;",
-        f"    return {query_c_return};",
-        "}",
+        *borrowed_query_callback(context, query, "query", query_args, query_result),
     ] if emit_adapter else []
     c.extend([
         f"{c_result} {entry}({state_type}state{c_entry_tail}) {{",
@@ -1605,6 +1617,87 @@ def borrowed_query_scans(operations):
         else:
             emitted[op["function"]] = borrowed_query_scan(op)
     return emitted
+
+
+# Explicit ordered operation and callback ABI. The shared query callback
+# renderer handles each result representation, including parameterless loaders.
+MULTI_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute": (
+        "ComponentExtensionBorrowedMultiQueryScan", "kswiftk_lean_parser_select_component_extension",
+        "kswiftk_lean_component_extension_compute", ["USize"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback", "kswiftk_lean_component_extension_load_fallback", [], "IO USize"),
+            ("ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord", "kswiftk_lean_component_extension_read", ["USize"], "IO UInt64"),
+        ],
+        ["state", "arg0", "query0", "query1"],
+    ),
+}
+
+
+def borrowed_multi_query_scan(op):
+    function = op["function"]
+    if function not in MULTI_QUERY_EXPORTS or set(op) != {"abi", "function", "parameters", "result", "callbacks"}:
+        raise ValueError(f"unsupported borrowedMultiQueryScan signature: {function}")
+    name, entry, compute, inputs, result, callbacks, order = MULTI_QUERY_EXPORTS[function]
+    expected = [{"function": callback, "parameters": ["USize"] + params, "result": output}
+                for callback, _, params, output in callbacks]
+    if op["parameters"] != ["USize"] + inputs or op["result"] != result or op["callbacks"] != expected:
+        raise ValueError(f"unsupported borrowedMultiQueryScan shape: {function}")
+    context = f"kswiftk_{name}_context"
+    c_decls = {"state": "void *state"}
+    swift_decls = {"state": "_ state: UnsafeMutableRawPointer"}
+    swift_types = {"state": "UnsafeMutableRawPointer"}
+    fields = []
+    adapters = []
+    aliases = []
+    initializers = [".state = state"]
+    args = [f"arg{i}" for i in range(len(inputs))]
+    for arg, ty in zip(args, inputs):
+        c_decls[arg] = f"{QUERY_C_TYPES[ty]} {arg}"
+        swift_decls[arg] = f"_ {arg}: {QUERY_SWIFT_TYPES[ty]}"
+        swift_types[arg] = QUERY_SWIFT_TYPES[ty]
+    for i, (_, query, params, output) in enumerate(callbacks):
+        field = f"query{i}"
+        c_result, swift_result, _ = QUERY_RESULTS[output]
+        if output == "IO USize":
+            swift_result = "Int"
+        c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in params)
+        swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in params)
+        c_decl = f"{c_result} (*{field})(void *{c_types})"
+        c_decls[field] = c_decl
+        fields.append(c_decl + ";")
+        initializers.append(f".{field} = {field}")
+        adapters.extend(borrowed_query_callback(context, query, field,
+                          [(ty, f"input{j}") for j,ty in enumerate(params)], output))
+        alias = f"Query{i}"
+        aliases.append(f"    typealias {alias} = @convention(c) (UnsafeMutableRawPointer{swift_args}) -> {swift_result}")
+        swift_decls[field] = f"_ {field}: {alias}"
+        swift_types[field] = alias
+    c = [
+        "",
+        f"typedef struct {{ void *state; {' '.join(fields)} }} {context};",
+        *adapters,
+        f"uint64_t {entry}({', '.join(c_decls[key] for key in order)}) {{",
+        f"    if ({' || '.join('!' + f'query{i}' for i in range(len(callbacks)))} || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        f"    {context} callbacks = {{ {', '.join(initializers)} }};",
+        f"    return kswiftk_lean_bridge_unpack_uint64({compute}((size_t)&callbacks, {', '.join(args)}));",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        *aliases,
+        f"    private typealias Entry = @convention(c) ({', '.join(swift_types[key] for key in order)}) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call({', '.join(swift_decls[key] for key in order)}) -> UInt64 {{",
+        f"        entry({', '.join(order)})",
+        "    }",
+        "}",
+    ]
+    return c, swift
 
 
 # Shared bounded borrowed byte read used by both scalar events and archive/
@@ -1828,10 +1921,12 @@ def generate(operations, out):
                        for op in operations if op["signature"]["abi"] == "borrowedScalarEventScan"}
     borrowed_queries = borrowed_query_scans([op["signature"] for op in operations
                                              if op["signature"]["abi"] == "borrowedQueryScan"])
+    borrowed_multi_queries = {op["signature"]["function"]: borrowed_multi_query_scan(op["signature"])
+                             for op in operations if op["signature"]["abi"] == "borrowedMultiQueryScan"}
     borrowed_byte_events = borrowed_byte_event_scans([op["signature"] for op in operations
                                                        if op["signature"]["abi"] == "borrowedByteEventScan"])
     enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
-                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedByteEventScan")])
+                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan")])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -1855,12 +1950,13 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
-        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedByteEventScan"):
+        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan"):
             c_borrowed, swift_borrowed = {
                 "borrowedTokenScan": borrowed,
                 "borrowedScalarScan": borrowed_scalar,
                 "borrowedScalarEventScan": borrowed_events,
                 "borrowedQueryScan": borrowed_queries,
+                "borrowedMultiQueryScan": borrowed_multi_queries,
                 "borrowedByteEventScan": borrowed_byte_events,
             }[op["abi"]][function]
             c_legacy_exports.extend(c_borrowed)
@@ -1966,13 +2062,13 @@ def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
+        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2,), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
         raise ValueError("no expected Lean describe directives")
     actual = Counter((op["abi"], op["function"], *([op["callback"]["function"]] if op["abi"] == "borrowedQueryScan" else
-                    [callback["function"] for callback in op["callbacks"]] if op["abi"] == "borrowedByteEventScan" else []))
+                    [callback["function"] for callback in op["callbacks"]] if op["abi"] in ("borrowedMultiQueryScan", "borrowedByteEventScan") else []))
                      for op in (operation["signature"] for operation in operations))
     if actual != expected:
         raise ValueError(f"Lean describe output does not match directives: "

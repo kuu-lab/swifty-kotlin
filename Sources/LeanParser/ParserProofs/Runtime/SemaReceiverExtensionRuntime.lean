@@ -24,6 +24,7 @@ private def readCandidates (context count : USize) : IO (List Candidate) :=
       receiverMatches := word &&& 4 != 0
     }
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ComponentOperatorExtensionFFI.compute ParserProofs.Runtime.ComponentOperatorExtensionFFI.loadFallback ParserProofs.Runtime.ComponentOperatorExtensionFFI.readWord
 @[export kswiftk_lean_component_extension_compute]
 def compute (context scopedCount : USize) : IO UInt64 := do
   let winner ← select (readCandidates context scopedCount) (do
