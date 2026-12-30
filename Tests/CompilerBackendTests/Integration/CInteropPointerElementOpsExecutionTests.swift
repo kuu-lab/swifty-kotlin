@@ -139,7 +139,7 @@ struct CInteropPointerPropertyTokenTests {
     private static let pointerCalls = """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
-        fun readInt(slot: CPointerVarOf<CPointer<IntVar>>): CPointer<IntVar> = slot.value
+        fun readInt(slot: CPointerVar<IntVar>): CPointer<IntVar> = slot.value
         fun readSafeInt(slot: CPointerVarOf<CPointer<IntVar>>?): CPointer<IntVar>? = slot?.value
         fun readByte(slot: CPointerVarOf<CPointer<ByteVar>>): CPointer<ByteVar> = slot.value
         fun readSafeByte(slot: CPointerVarOf<CPointer<ByteVar>>?): CPointer<ByteVar>? = slot?.value
@@ -148,9 +148,9 @@ struct CInteropPointerPropertyTokenTests {
         fun storeInt(slot: CPointerVarOf<CPointer<IntVar>>, value: CPointer<IntVar>) { slot.value = value }
         """
 
-    private func addFixture(to ctx: CompilationContext) throws {
+    private func addFixture(to ctx: CompilationContext, sourceOwned: Bool = true) throws {
         let sources = try BundledStdlib.collectBundledStdlibSources()
-        for suffix in ["/internal/Annotations.kt", "/cinterop/ArenaScopes.kt"] {
+        for suffix in ["/internal/Annotations.kt", "/cinterop/ArenaScopes.kt"] + (sourceOwned ? ["/cinterop/CPointer.kt", "/cinterop/CPointerVarOf.kt"] : []) {
             let source = try #require(sources.first { $0.path.hasSuffix(suffix) })
             _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
         }
@@ -164,9 +164,9 @@ struct CInteropPointerPropertyTokenTests {
         )
     }
 
-    private func produceArtifact(at library: URL) throws {
+    private func produceArtifact(at library: URL, sourceOwned: Bool = true) throws {
         let producer = makeCompilationContext(inputs: [], moduleName: "PointerToken", emit: .library, outputPath: library.path, includeStdlib: false, stdlibOnly: true)
-        try addFixture(to: producer)
+        try addFixture(to: producer, sourceOwned: sourceOwned)
         try runToLowering(producer)
         try #require(!producer.diagnostics.hasError)
         try CodegenPhase().run(producer)
@@ -244,8 +244,8 @@ struct CInteropPointerPropertyTokenTests {
         #expect(Set([tokens["readInt"], tokens["readByte"], tokens["readLong"]]).count == 3)
         let store = try #require(findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "storeInt" })
         #expect(store.body.contains { instruction in
-            guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(callee) == "kk_cvar_cpointer_store" && arguments.count == 2 && !canThrow
+            guard case let .call(symbol, callee, arguments, _, canThrow, _, _, _) = instruction else { return false }
+            return (symbol.flatMap { sema.symbols.externalLinkName(for: $0) } ?? ctx.interner.resolve(callee)) == "kk_cvar_cpointer_store" && arguments.count == 2 && !canThrow
         })
     }
 
@@ -334,13 +334,13 @@ struct CInteropPointerPropertyTokenTests {
         })
     }
 
-    @Test(arguments: [false, true])
-    func nativeBoundPointerPropertyReferencesKeepTypeAndIdentity(imported: Bool) throws {
+    @Test(arguments: ["source", "artifact", "legacyArtifact"])
+    func nativeBoundPointerPropertyReferencesKeepTypeAndIdentity(mode: String) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("PointerReference.kklib")
         let executable = directory.appendingPathComponent("pointer-reference")
-        if imported { try produceArtifact(at: library) }
+        if mode != "source" { try produceArtifact(at: library, sourceOwned: mode == "artifact") }
         let path = "/virtual/pointer-reference-native.kt"
         let program = Self.referenceCalls + """
 
@@ -380,9 +380,9 @@ struct CInteropPointerPropertyTokenTests {
             }
         }
         """
-        let ctx = makeCompilationContext(inputs: [path], emit: .executable, outputPath: executable.path, includeStdlib: false, stdlibLibraryPath: imported ? library.path : nil)
+        let ctx = makeCompilationContext(inputs: [path], emit: .executable, outputPath: executable.path, includeStdlib: false, stdlibLibraryPath: mode != "source" ? library.path : nil)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(program.utf8))
-        if !imported { try addFixture(to: ctx) }
+        if mode == "source" { try addFixture(to: ctx) }
         try runToLowering(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try CodegenPhase().run(ctx)
@@ -433,13 +433,13 @@ struct CInteropPointerPropertyTokenTests {
         })
     }
 
-    @Test(arguments: [false, true])
-    func nativeTypedPointerPropertyStrideAndNull(imported: Bool) throws {
+    @Test(arguments: ["source", "artifact", "legacyArtifact"])
+    func nativeTypedPointerPropertyStrideAndNull(mode: String) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let library = directory.appendingPathComponent("PointerToken.kklib")
         let executable = directory.appendingPathComponent("pointer-token")
-        if imported { try produceArtifact(at: library) }
+        if mode != "source" { try produceArtifact(at: library, sourceOwned: mode == "artifact") }
         let path = "/virtual/pointer-token-native.kt"
         let program = Self.pointerCalls + """
 
@@ -479,9 +479,9 @@ struct CInteropPointerPropertyTokenTests {
             }
         }
         """
-        let ctx = makeCompilationContext(inputs: [path], emit: .executable, outputPath: executable.path, includeStdlib: false, stdlibLibraryPath: imported ? library.path : nil)
+        let ctx = makeCompilationContext(inputs: [path], emit: .executable, outputPath: executable.path, includeStdlib: false, stdlibLibraryPath: mode != "source" ? library.path : nil)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(program.utf8))
-        if !imported { try addFixture(to: ctx) }
+        if mode == "source" { try addFixture(to: ctx) }
         try runToLowering(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try CodegenPhase().run(ctx)

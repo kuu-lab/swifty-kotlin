@@ -18,7 +18,7 @@ extension LibraryMetadataCacheBehaviorTests {
             try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
             libDirs.append(libDir.path)
             let manifest = """
-            { "formatVersion": 2, "moduleName": "Multi\(i)", "metadata": "metadata.bin" }
+            { "formatVersion": 2, "sourceVarargStorageABI": "array-v1", "moduleName": "Multi\(i)", "metadata": "metadata.bin" }
             """
             let metadata = MetadataEncoder().serializeCompactIndexed([
                 MetadataRecord(kind: .function, mangledName: "_", fqName: "multi\(i).fn\(i)", typeSignature: "F0<I>"),
@@ -56,7 +56,7 @@ extension LibraryMetadataCacheBehaviorTests {
         for directory in libDirs {
             let metadataPath = URL(fileURLWithPath: directory).resolvingSymlinksInPath().standardizedFileURL
                 .appendingPathComponent("metadata.bin").path
-            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3)
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 1)
         }
         // All functions share F0<I>, so only 1 distinct signature
         #expect(cache.signatureCacheCount == 1, "All functions share same signature")
@@ -73,6 +73,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "TypeIDCheck",
           "metadata": "metadata.bin"
         }
@@ -166,6 +167,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "SuspendTest",
           "metadata": "metadata.bin"
         }
@@ -232,6 +234,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "NullableTest",
           "metadata": "metadata.bin"
         }
@@ -290,6 +293,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let manifest = """
         {
           "formatVersion": 2,
+          "sourceVarargStorageABI": "array-v1",
           "moduleName": "CacheTest",
           "metadata": "metadata.bin"
         }
@@ -333,7 +337,7 @@ extension LibraryMetadataCacheBehaviorTests {
             )
 
             #expect(cache.manifestCacheCount == 1, "Manifest should be cached after first load")
-            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.metadataVersion == 3, "Compact index should be cached after first load")
+            #expect(cache.cachedIndexedMetadataFile(metadataPath: metadataPath)?.entries.count == 2, "Compact index should be cached after first load")
 
             let addSymbol = symbols1.lookupAll(fqName: ["cachetest", "add"].map(sharedInterner.intern))
                 .compactMap { symbols1.symbol($0) }
@@ -408,6 +412,7 @@ extension LibraryMetadataManifestValidationTests {
         let target = TargetTriple.wasmWASI
         let manifest: [String: Any] = [
             "formatVersion": 2,
+            "sourceVarargStorageABI": "array-v1",
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "stdlibManifestHash": BundledStdlib.manifestHash(),

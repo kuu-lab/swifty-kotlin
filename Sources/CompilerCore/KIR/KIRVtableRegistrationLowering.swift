@@ -54,7 +54,12 @@ final class KIRNominalDispatchCache {
         if let cached = itableImplementationsByNominal[nominalSymbol]?[interfaceMethod] {
             return cached
         }
-        let resolved = kirFindOverrideMethod(
+        let resolved = kirCharSequenceGetImplementation(
+            for: interfaceMethod,
+            in: nominalSymbol,
+            sema: sema,
+            interner: interner
+        ) ?? kirFindOverrideMethod(
             for: interfaceMethod,
             in: nominalSymbol,
             sema: sema,
@@ -936,6 +941,15 @@ private func throwableMessageGetterBridgeSymbol(
     return bridgeSymbol
 }
 
+extension SymbolTable {
+    package func runtimeDispatchRootSpec(for method: SymbolID) -> RuntimeABIFunctionSpec? {
+        guard let linkName = externalLinkName(for: method), linkName.hasPrefix("__kk_") else {
+            return nil
+        }
+        return RuntimeABISpec.byName[linkName]
+    }
+}
+
 public extension SymbolTable {
     /// by KIR vtable registration and the backend's virtual-call ABI choice,
     /// which must agree that this slot uses the raw String? handle ABI.
@@ -1064,12 +1078,7 @@ func itableBridgeSymbolForMethod(
     // Let the evaluation continue in that case; `needsBridge` still returns
     // the implementation untouched when no ABI adaptation is required
     // (KUU-3860).
-    let interfaceRuntimeSpec: RuntimeABIFunctionSpec? = {
-        guard let linkName = sema.symbols.externalLinkName(for: interfaceMethod),
-              linkName.hasPrefix("__kk_")
-        else { return nil }
-        return RuntimeABISpec.byName[linkName]
-    }()
+    let interfaceRuntimeSpec = sema.symbols.runtimeDispatchRootSpec(for: interfaceMethod)
     guard implementationFn != nil || implementationSignature != nil || hasRecoverableSourceSignature
         || implementationRuntimeSpec != nil || interfaceRuntimeSpec != nil
     else {
@@ -1805,6 +1814,25 @@ func kirTransitiveInterfaceSupertypes(
     }
 
     return interfaces.sorted { $0.rawValue < $1.rawValue }
+}
+
+private func kirCharSequenceGetImplementation(
+    for interfaceMethod: SymbolID,
+    in nominalSymbol: SymbolID,
+    sema: SemaModule,
+    interner: StringInterner
+) -> SymbolID? {
+    guard sema.symbols.symbol(interfaceMethod)?.fqName == ["kotlin", "CharSequence", "get"].map({ interner.intern($0) }),
+          let owner = sema.symbols.symbol(nominalSymbol)
+    else {
+        return nil
+    }
+    return sema.symbols.children(ofFQName: owner.fqName).first { candidate in
+        sema.symbols.parentSymbol(for: candidate) == nominalSymbol
+            && sema.symbols.annotations(for: candidate).contains {
+                KnownCompilerAnnotation.ksCharSequenceGet.matches($0.annotationFQName)
+            }
+    }
 }
 
 func kirFindOverrideMethod(

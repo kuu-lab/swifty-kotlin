@@ -347,7 +347,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             ) {
                 explicit
             } else {
@@ -405,7 +406,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: funDecl.range
+                usageRange: funDecl.range,
+                allowsBundledPlatformType: true
             )
             symbols.setFunctionSignature(
                 FunctionSignature(
@@ -653,7 +655,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             ) ?? types.nullableAnyType
             if propertyDecl.isSynthesizedPrimaryConstructorProperty,
                let constructor = symbols.lookupAll(fqName: ownerFQName + [interner.intern("<init>")])
@@ -704,7 +707,8 @@ extension DataFlowSemaPhase {
 
             let linkedAccessors = linkedExternalMutableMemberAccessors(
                 propertyDecl, owner: symbols.symbol(ownerSymbol),
-                hasClassTypeParameters: !classTypeParameterSymbols.isEmpty,
+                classTypeParameterSymbols: classTypeParameterSymbols, propertyType: resolvedType,
+                symbols: symbols, types: types, interner: interner,
                 sourceFileID: sourceFileID, sourceManager: sourceManager,
                 diagnostics: diagnostics
             )
@@ -721,7 +725,8 @@ extension DataFlowSemaPhase {
                 currentPackageFQName: sourcePackageFQName,
                 imports: sourceImports,
                 diagnostics: diagnostics,
-                usageRange: propertyDecl.range
+                usageRange: propertyDecl.range,
+                allowsBundledPlatformType: true
             ) {
                 symbols.insertFlags(.memberExtension, for: memberSymbol)
                 symbols.setExtensionPropertyReceiverType(receiverType, for: memberSymbol)
@@ -833,9 +838,20 @@ extension DataFlowSemaPhase {
                 && propertyDecl.initializer == nil
                 && !hasExplicitBackingField
                 && !getterUsesBackingField
+            // A fully custom mutable member with no field use is also
+            // computed storage-free. Keep a field for default accessors,
+            // explicit storage, and either accessor's references to `field`.
+            let isComputedMutable = propertyDecl.isVar
+                && propertyDecl.receiverType == nil
+                && propertyDecl.initializer == nil
+                && !hasExplicitBackingField
+                && declarationPositionValidator.accessorHasBody(propertyDecl.getter)
+                && declarationPositionValidator.accessorHasBody(propertyDecl.setter)
+                && !getterUsesBackingField
+                && !declarationPositionValidator.accessorUsesBackingField(propertyDecl.setter)
             let needsBackingField = !isAbstractProperty && !isInterfaceOwner && (
                 hasExplicitBackingField
-                || (!isGetterOnlyComputed
+                || (!isGetterOnlyComputed && !isComputedMutable
                     && (propertyDecl.getter != nil || propertyDecl.setter != nil))
             )
             if needsBackingField, propertyDecl.delegateExpression == nil {

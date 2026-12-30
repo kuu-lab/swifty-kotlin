@@ -46,8 +46,8 @@ bundled stdlib のソース注入は全 stdlib AST を frontend state に直列�
 `--no-incremental` は今回の実行でキャッシュを読み書きしない。既存キャッシュは削除しない。
 
 保存先未指定時は Foundation のユーザー caches directory 配下の
-`kswiftk/incremental/<namespace>` を使う。macOS では通常
-`~/Library/Caches/kswiftk/incremental/`。namespace は出力側の repository identity、
+`kswiftk/incremental-v2/<namespace>` を使う。macOS では通常
+`~/Library/Caches/kswiftk/incremental-v2/`。namespace は出力側の repository identity、
 `CompilerBuildInfo.version`、解決済み入力パス集合に基づく。
 明示的な保存先はキャッシュ専用ディレクトリにする。保存時に所有者専用権限へ変更される。
 信頼できない場所・認証不一致・互換性のない状態はキャッシュミスとなり、通常コンパイルへ戻る。
@@ -58,8 +58,10 @@ bundled stdlib のソース注入は全 stdlib AST を frontend state に直列�
 単独で上限を超える namespace を削除する。その後、合計が 4 GiB を超えていれば、
 最終利用が古い namespace から削除する。`--incremental-cache <path>` で指定した保存先は
 この合計容量の管理対象外。
-managed cache の `incremental-cache.key` は認証鍵であり、削除すると既存キャッシュが
-再利用できなくなる。
+managed cache の `incremental-cache-v2.key` は32バイトの認証鍵であり、削除すると既存キャッシュが
+再利用できなくなる。旧 `incremental/` ディレクトリと `incremental-cache.key` は変更せず、
+現行の namespace では旧認証 index をキャッシュミスとして扱う。
+明示指定したキャッシュディレクトリは従来どおり、その場所でミスから再構築される。
 
 ## ヒット率の可視化
 

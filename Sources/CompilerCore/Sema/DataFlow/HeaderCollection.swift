@@ -291,9 +291,7 @@ extension DataFlowSemaPhase {
         // plugin declarations are not those authored contracts, even if their
         // paths resemble a bundled source. User files never acquire ownership
         // from their filename.
-        guard sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
-              sourceManager.jvmProvenance(of: file.fileID)?.usesImportedDeclarationRules != true
-        else { return nil }
+        guard sourceManager.hasBundledDeclarationAuthority(for: file.fileID) else { return nil }
         // expect/actual declarations keep the coexistence path that
         // checkAndReportDuplicateDeclaration already grants them over
         // synthetic-only collisions, instead of claiming the placeholder.

@@ -20,7 +20,7 @@ extension DataFlowSemaPhase {
         let moduleName: String?
         let isValid: Bool
         var topLevelInitializerLinkName: String? = nil
-        var sourceArrayComponentABI: Bool = false
+        var isCurrentProjectArtifact: Bool = false
         var runtimeReflectionMetadataScope: String? = nil
         var hasPrecomputedSyntheticStubs: Bool = false
         var hasPrecomputedReflectionRecords: Bool = false
@@ -107,6 +107,10 @@ extension DataFlowSemaPhase {
         /// mirroring the eager path's "layout after bootstrap" ordering.
         var layoutBootstrapComplete = false
         var pendingLayoutRetries: [ImportedLibraryBinding] = []
+        // Only project nominals actually materialized before source layouts
+        // are available need a deferred source-parent compatibility check.
+        var sourceVTableLayoutsReady = false
+        var pendingSourceVTableValidation: [SymbolID: ImportedLibraryBinding] = [:]
         var indexedBindingsBySymbol: [SymbolID: ImportedLibraryBinding] = [:]
         var preloadedPropertiesByOwner: [SymbolID: [ImportedLibraryBinding]] = [:]
         var allImportedBindings: [ImportedLibraryBinding] = []
@@ -178,7 +182,6 @@ extension DataFlowSemaPhase {
         /// names still alias to the merged symbol so bodies in the losing
         /// library that reference the declaration keep resolving.
         var boundSymbolOrigins: [SymbolID: (origin: String, metadataPath: String)] = [:]
-        var sourceArrayComponentABIByMetadataPath: [String: Bool] = [:]
         var precomputedReflectionRecordsByMetadataPath: [String: Bool] = [:]
         var shadowedDuplicateRecords: [(record: ImportedLibrarySymbolRecord, symbol: SymbolID)] = []
         // Compact providers can drain in interleaved order. A shadowed
@@ -275,7 +278,8 @@ extension DataFlowSemaPhase {
             isKlib: Bool = false,
             materializeBody: (() -> ImportedLibrarySymbolRecord?)? = nil,
             hasCompleteInitializerInfo: Bool = false,
-            moduleFQN: InternedString?
+            moduleFQN: InternedString?,
+            projectProviderModule: InternedString? = nil
         ) -> SymbolID? {
             guard !record.fqName.isEmpty else { return nil }
             if activeLibraryMetadataPath != metadataPath {
@@ -326,9 +330,6 @@ extension DataFlowSemaPhase {
             }
             let name = record.fqName.last ?? interner.intern("_")
             var flags: SymbolFlags = [.synthetic, .importedLibrary]
-            if sourceArrayComponentABIByMetadataPath[metadataPath] != true {
-                flags.insert(.legacyReifiedClassTokenABI)
-            }
             if precomputedReflectionRecordsByMetadataPath[metadataPath] == true {
                 flags.insert(.precomputedRuntimeReflection)
             }
@@ -419,6 +420,9 @@ extension DataFlowSemaPhase {
                 return symbol
             }
             boundSymbolOrigins[symbol] = (origin: origin, metadataPath: metadataPath)
+            if let projectProviderModule {
+                symbols.markImportedProjectProvider(projectProviderModule, for: symbol)
+            }
             if isStdlibArtifact { symbols.markImportedStdlibSymbol(symbol) }
             if let scope = runtimeReflectionScopesByMetadataPath[metadataPath] {
                 symbols.markImportedRuntimeReflectionMetadata(scope, for: symbol)
@@ -610,7 +614,6 @@ extension DataFlowSemaPhase {
                 symbols.setExternalLinkName(linkName, for: symbol)
             }
             let metadataPath = manifestInfo.metadataPath
-            sourceArrayComponentABIByMetadataPath[metadataPath] = manifestInfo.sourceArrayComponentABI
             precomputedReflectionRecordsByMetadataPath[metadataPath] = manifestInfo.hasPrecomputedReflectionRecords
             let libraryModuleFQN: InternedString? = manifestInfo.moduleName.map { interner.intern($0) }
             if stdlibArtifact {
@@ -658,7 +661,7 @@ extension DataFlowSemaPhase {
                     ?? (try? Data(contentsOf: URL(fileURLWithPath: metadataPath), options: .mappedIfSafe))
                         .flatMap(IndexedMetadataFile.init(data:))
             }
-            guard let indexedFile, indexedFile.metadataVersion == 3 else {
+            guard let indexedFile else {
                 diagnostics.error(
                     "KSWIFTK-LIB-0024",
                     "Malformed compact metadata index at \(metadataPath); rebuild the library with a compatible compiler",
@@ -679,8 +682,8 @@ extension DataFlowSemaPhase {
                 var nominalFQNamesWithSignatures: Set<String> = []
                 var invalidCallableIndices: [Int] = []
                 for (index, entry) in indexedFile.entries.enumerated() {
-                    if let compactRecord = entry.compactRecord,
-                       (compactRecord.kind == .function || compactRecord.kind == .constructor),
+                    let compactRecord = entry.compactRecord
+                    if (compactRecord.kind == .function || compactRecord.kind == .constructor),
                        !(0 ... ImportedLibraryLimits.maxCallableArity).contains(compactRecord.arity)
                     {
                         invalidCallableIndices.append(index)
@@ -702,7 +705,7 @@ extension DataFlowSemaPhase {
             rejectedEntryIndices.reserveCapacity(validation.invalidCallableIndices.count)
             for index in validation.invalidCallableIndices {
                 let entry = indexedFile.entries[index]
-                let compactRecord = entry.compactRecord!
+                let compactRecord = entry.compactRecord
                 diagnostics.error(
                     "KSWIFTK-LIB-0024",
                     "Callable arity \(compactRecord.arity) in '\(metadataPath)' is outside the supported range 0...\(ImportedLibraryLimits.maxCallableArity)",
@@ -728,8 +731,8 @@ extension DataFlowSemaPhase {
             ) { [self, weak symbols, weak lazyLoaderState] index, nominalTypeParametersSignature in
                 guard let symbols, let lazyLoaderState else { return nil }
                 let entry = indexedFile.entries[index]
-                guard let compactRecord = entry.compactRecord,
-                      let shell = self.makeImportedLibraryIndexRecord(
+                let compactRecord = entry.compactRecord
+                guard let shell = self.makeImportedLibraryIndexRecord(
                           compactRecord, path: metadataPath, diagnostics: diagnostics,
                           interner: interner, nominalTypeParametersSignature: nominalTypeParametersSignature
                       )
@@ -742,18 +745,14 @@ extension DataFlowSemaPhase {
                     inlineKIRDir: manifestInfo.inlineKIRDir,
                     isStdlibArtifact: stdlibArtifact,
                     materializeBody: { [indexedFile] in
-                        guard let bodyRecord = indexedFile.record(for: entry)
-                        else { return nil }
-                        return self.makeImportedLibraryRecord(
-                            bodyRecord,
-                            path: metadataPath,
-                            diagnostics: diagnostics,
-                            interner: interner,
-                            nominalTypeParametersSignature: { indexedFile.nominalTypeParametersSignature(forFQName: $0) }
+                        self.decodeImportedLibraryRecord(
+                            entry, in: indexedFile, path: metadataPath,
+                            diagnostics: diagnostics, interner: interner
                         )
                     },
                     hasCompleteInitializerInfo: entry.hasCompleteInitializerInfo,
-                    moduleFQN: libraryModuleFQN
+                    moduleFQN: libraryModuleFQN,
+                    projectProviderModule: !stdlibArtifact && manifestInfo.isCurrentProjectArtifact ? libraryModuleFQN : nil
                 ) else { return nil }
                 guard boundSymbolOrigins[symbol]?.metadataPath == metadataPath else {
                     return symbol
@@ -1154,6 +1153,16 @@ extension DataFlowSemaPhase {
                         bundledIndex: lazyLoaderState.bundledIndex,
                         indexedBindingsBySymbol: lazyLoaderState.indexedBindingsBySymbol
                     )
+                    if lazyLoaderState.layoutBootstrapComplete {
+                        self.validateImportedProjectVTableCompatibility(
+                            binding, symbols: symbols, diagnostics: diagnostics, interner: interner,
+                            bindingForSymbol: { lazyLoaderState.indexedBindingsBySymbol[$0] }
+                        )
+                        self.validateOrDeferImportedSourceVTableCompatibility(
+                            binding, state: lazyLoaderState, symbols: symbols, types: types,
+                            diagnostics: diagnostics, interner: interner
+                        )
+                    }
                     self.normalizeImportedMemberBinding(
                         binding,
                         symbols: symbols,
@@ -1487,6 +1496,14 @@ extension DataFlowSemaPhase {
                     interner: interner,
                     indexedBindingsBySymbol: lazyLoaderState.indexedBindingsBySymbol
                 )
+                validateImportedProjectVTableCompatibility(
+                    binding, symbols: symbols, diagnostics: diagnostics, interner: interner,
+                    bindingForSymbol: { lazyLoaderState.indexedBindingsBySymbol[$0] }
+                )
+                validateOrDeferImportedSourceVTableCompatibility(
+                    binding, state: lazyLoaderState, symbols: symbols, types: types,
+                    diagnostics: diagnostics, interner: interner
+                )
             }
             // Indexed metadata owns its deferred work and resolves it from the
             // per-symbol materialization callback. Eagerly walking all nominal
@@ -1517,6 +1534,9 @@ extension DataFlowSemaPhase {
             )
         }
 
+        let bindingsBySymbol = Dictionary(
+            work.importedBindings.map { ($0.symbol, $0) }, uniquingKeysWith: { _, latest in latest }
+        )
         for binding in work.importedBindings where isNominalLayoutTargetSymbol(binding.record.kind) {
             applyImportedNominalLayout(
                 record: binding.record,
@@ -1526,6 +1546,10 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics,
                 metadataPath: binding.metadataPath,
                 interner: interner
+            )
+            validateImportedProjectVTableCompatibility(
+                binding, symbols: symbols, diagnostics: diagnostics, interner: interner,
+                bindingForSymbol: { bindingsBySymbol[$0] }
             )
         }
 
@@ -1835,9 +1859,18 @@ extension DataFlowSemaPhase {
                         : nil
                 })
             }
-            let normalizedUpperBoundsList = signature.typeParameterUpperBoundsList.map { $0.map(normalize) }
+            var normalizedUpperBoundsList = signature.typeParameterUpperBoundsList.map { $0.map(normalize) }
             for index in 0 ..< min(signature.classTypeParameterCount, normalizedTypeParameterSymbols.count) {
                 guard index < normalizedUpperBoundsList.count else {
+                    continue
+                }
+                // Constructor bounds supplemented from the owner below must
+                // never become shared producer-local parameter state, even if
+                // this materialized binding is normalized a second time.
+                if binding.record.kind == .constructor,
+                   !binding.record.typeParameterUpperBoundsSignatures.indices.contains(index)
+                    || binding.record.typeParameterUpperBoundsSignatures[index].isEmpty
+                {
                     continue
                 }
                 let upperBounds = normalizedUpperBoundsList[index]
@@ -1846,6 +1879,40 @@ extension DataFlowSemaPhase {
                    symbols.typeParameterUpperBounds(for: typeParameterSymbol).isEmpty
                 {
                     symbols.setTypeParameterUpperBounds(upperBounds, for: typeParameterSymbol)
+                }
+            }
+            // Constructor metadata may omit the leading nominal bounds while
+            // the owning imported class encodes them. Complete primitive bounds
+            // have no unresolved nominal or producer-local binder dependencies;
+            // restore only these onto this constructor's own signature, not the
+            // shared synthetic type-parameter IDs.
+            if binding.record.kind == .constructor,
+               ownerCount == signature.classTypeParameterCount,
+               let owner = symbols.parentSymbol(for: binding.symbol),
+               symbols.symbol(owner)?.flags.contains(.importedLibrary) == true,
+               case let .classType(resultType) = types.kind(of: signature.returnType),
+               resultType.classSymbol == owner,
+               let ownerBounds = types.nominalTypeParameterUpperBounds(for: owner)
+            {
+                let ownParameters = types.nominalTypeParameterSymbols(for: owner)
+                let ownStart = ownerCount - ownParameters.count
+                if ownStart >= 0, ownerBounds.count == ownParameters.count,
+                   Array(normalizedTypeParameterSymbols[ownStart..<ownerCount]) == ownParameters
+                {
+                    while normalizedUpperBoundsList.count < ownerCount { normalizedUpperBoundsList.append([]) }
+                    for (offset, bounds) in ownerBounds.enumerated() {
+                        let index = ownStart + offset
+                        guard !binding.record.typeParameterUpperBoundsSignatures.indices.contains(index)
+                                || binding.record.typeParameterUpperBoundsSignatures[index].isEmpty
+                        else { continue }
+                        let complete = bounds.filter { bound in
+                            if case .primitive(_, .nonNull) = types.kind(of: bound) { return true }
+                            return false
+                        }
+                        normalizedUpperBoundsList[index].append(contentsOf: complete.filter {
+                            !normalizedUpperBoundsList[index].contains($0)
+                        })
+                    }
                 }
             }
             symbols.setFunctionSignature(
@@ -2048,6 +2115,11 @@ extension DataFlowSemaPhase {
                 supertype.args.map { types.substitutingTypeParameterSymbols($0, mapping: mapping) }
             } ?? supertype.args
             types.setNominalSupertypeTypeArgs(args, for: binding.symbol, supertype: supertype.classSymbol)
+            if !binding.isKlib, !binding.isStdlibArtifact,
+               symbols.supertypeTypeArgs(for: binding.symbol, supertype: supertype.classSymbol).isEmpty
+            {
+                symbols.setSupertypeTypeArgs(args, for: binding.symbol, supertype: supertype.classSymbol)
+            }
         }
 
         if binding.record.kind == .enumClass,

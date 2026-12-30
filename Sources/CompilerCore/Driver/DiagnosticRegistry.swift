@@ -463,6 +463,12 @@ enum DiagnosticRegistry {
             summary: "Reserved external declaration used outside bundled stdlib."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Invalid bundled flexible type-parameter annotation."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-EXTERNAL-ACCESSOR",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1735,6 +1741,12 @@ enum DiagnosticRegistry {
             pass: "LIB",
             defaultSeverity: .error,
             summary: "A deferred inline body could not be registered into the stdlib Sema snapshot."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-LIB-0040",
+            pass: "LIB",
+            defaultSeverity: .error,
+            summary: "Incompatible inherited vtable layout between project libraries; rebuild the dependent library."
         ),
     ]
 
