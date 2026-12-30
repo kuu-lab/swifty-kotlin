@@ -331,6 +331,9 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         return runtimeIsUnitValue(value) ? 1 : 0
 
     case RuntimeTypeTokenEncoding.nominalBase:
+        func assignable(from sourceTypeID: Int64) -> Int {
+            runtimeIsAssignable(sourceTypeID: sourceTypeID, targetTypeID: payload) ? 1 : 0
+        }
         if payload == runtimeStableNominalTypeID(fqName: "kotlin.coroutines.Continuation"),
            runtimeContinuationState(from: value) != nil
         {
@@ -384,23 +387,14 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
             return 0
         }
         if runtimeIsStringBoxPointer(ptr) {
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeStringNominalTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeStringNominalTypeID)
         }
         if let primitiveTypeID = runtimePrimitiveBoxNominalTypeID(ptr) {
-            return runtimeIsAssignable(
-                sourceTypeID: primitiveTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: primitiveTypeID)
         }
         if let rangeBox = runtimeRangeBox(from: value) {
             registerRangeTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeRangeBoxNominalTypeID(rangeBox.kind),
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeRangeBoxNominalTypeID(rangeBox.kind))
         }
         let isFloatingRangeBox = runtimeStorage.withGCLock { state in
             state.objectPointers.contains(UInt(bitPattern: ptr))
@@ -410,12 +404,7 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         }
         if isFloatingRangeBox {
             registerRangeTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeStableNominalTypeID(
-                    fqName: "kotlin.ranges.ClosedFloatingPointRange"
-                ),
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeStableNominalTypeID(fqName: "kotlin.ranges.ClosedFloatingPointRange"))
         }
         // Range iterator handles (`(1..5).iterator()`) are likewise registered
         // without object type metadata. They are typed `kotlin.collections.Iterator`
@@ -427,12 +416,7 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         // interface checks (`is Iterator`, `as Iterator`) like kotlinc while
         // `is IntIterator`/`is MutableIterator` stay false.
         if runtimeRangeIteratorBox(from: value) != nil {
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeStableNominalTypeID(
-                    fqName: "kotlin.collections.Iterator"
-                ),
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterator"))
         }
         if isDispatcherTag(value) {
             registerCoroutineDispatcherTypeEdgesOnce()
@@ -442,30 +426,18 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
                     ? "kotlinx.coroutines.MainCoroutineDispatcher"
                     : "kotlinx.coroutines.CoroutineDispatcher"
             )
-            return runtimeIsAssignable(
-                sourceTypeID: tagSourceTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: tagSourceTypeID)
         }
         if let jobFamilyTypeID = runtimeJobFamilyNominalTypeID(rawValue: value) {
             registerJobFamilyTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: jobFamilyTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: jobFamilyTypeID)
         }
         if let deepRecursiveTypeID = runtimeDeepRecursiveNominalTypeID(rawValue: value) {
-            return runtimeIsAssignable(
-                sourceTypeID: deepRecursiveTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: deepRecursiveTypeID)
         }
         if let channelFamilyTypeID = runtimeChannelFamilyNominalTypeID(rawValue: value) {
             registerChannelFamilyTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: channelFamilyTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: channelFamilyTypeID)
         }
         if let bigNumberBox = runtimeStorage.withGCLock({ state in
             state.objectPointers.contains(UInt(bitPattern: ptr))
@@ -473,10 +445,7 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
                 : nil
         }), bigNumberBox.kind == .decimal {
             registerBigDecimalTypeEdgesOnce()
-            return runtimeIsAssignable(
-                sourceTypeID: runtimeBigDecimalNominalTypeID,
-                targetTypeID: payload
-            ) ? 1 : 0
+            return assignable(from: runtimeBigDecimalNominalTypeID)
         }
         let throwable = runtimeStorage.withGCLock { state in
             state.objectPointers.contains(UInt(bitPattern: ptr))
