@@ -5,6 +5,35 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func m16OfficialKotlinRegeneratesAnonymousReifiedReferenceAllocations(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let library = try compile("""
+            package api
+            inline fun <reified T> cast(v: Any?): T = v as T
+            interface Probe<T> { fun reference(): (Any?) -> T }
+            inline fun <reified T> probe(): Probe<T> = object: Probe<T> {
+                override fun reference(): (Any?) -> T = ::cast
+            }
+            """, root: root, mode: mode)
+            try #require(library.0 == 0, "\(library.1.map(\.message))")
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let runtime = try m11Runtime()
+            try """
+            import api.*
+            fun main() {
+                println(probe<String>().reference()("yes"))
+                println(probe<Int?>().reference()(null))
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["consumer.kt", "-cp", artifact + ":" + runtime, "-d", "consumer.jar"], root: root)
+            let classpath = root.appendingPathComponent("consumer.jar").path + ":" + artifact + ":" + runtime
+            let executed = try java(["-cp", classpath, "ConsumerKt"])
+            #expect(executed.stdout == "yes\nnull\n")
+            #expect(executed.stderr.isEmpty)
+        }
+    }
+
     @Test
     func m16OfficialKotlinConsumesReferencesAndAnonymousCaptures() throws {
         try withWorkspace { root in

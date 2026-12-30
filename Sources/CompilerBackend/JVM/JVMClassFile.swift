@@ -30,7 +30,7 @@ enum JVMClassFile {
         }
         let pool = JVMConstantPool()
         if let source = type.reifiedClones.first { try pool.seed(try source.body.analyze().pool) }
-        var methods = try type.functions.map { try emitMethod($0, owner: type.name, javaParameters: javaParameters, pool: pool) }
+        var methods = try type.functions.map { try emitMethod($0, owner: type.name, javaParameters: javaParameters, pool: pool, escapesInline: type.escapesInline) }
         methods += try type.reifiedClones.map { try JVMReifiedCloneEmitter.emit($0, owner: type.name, pool: pool) }
         return try write(name: type.name, superclass: type.superclass, interfaces: type.interfaces, access: type.access, fields: type.properties.compactMap(\.field) + type.extraFields, fieldSignatures: fieldSignatures(type.properties).merging(type.extraFieldSignatures, uniquingKeysWith: { _, moved in moved }), methods: methods, sourceFile: type.sourceFileName ?? program.sourceFileName, metadata: type.emitMetadata ? try JVMMetadata.annotation(program, type: type, pool: pool) : nil, annotations: type.annotations, signature: type.genericSignature, typeParameters: type.typeParameters, recordComponents: type.recordComponents, classIndex: classIndex, rootClassName: program.internalClassName, enclosingMethod: type.enclosingMethod, majorVersion: target.classFileMajorVersion, pool: pool)
     }
@@ -41,8 +41,8 @@ enum JVMClassFile {
             return (field.key, signature)
         })
     }
-    private static func emitMethod(_ function: JVMFunction, owner: String, javaParameters: Bool, pool: JVMConstantPool) throws -> JVMMethodCode {
-        var method = try JVMMethodEmitter(function: function, owner: owner, pool: pool).emit()
+    private static func emitMethod(_ function: JVMFunction, owner: String, javaParameters: Bool, pool: JVMConstantPool, escapesInline: Bool = false) throws -> JVMMethodCode {
+        var method = try JVMMethodEmitter(function: function, owner: owner, pool: pool, escapesInline: escapesInline).emit()
         method.annotations = function.annotations; method.parameterAnnotations = function.parameterAnnotations
         method.typeParameters = function.typeParameters
         method.declaredExceptions = function.declaredExceptions
