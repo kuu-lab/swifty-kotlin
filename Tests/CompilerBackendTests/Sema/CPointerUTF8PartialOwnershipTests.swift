@@ -91,6 +91,7 @@ struct CPointerUTF8PartialOwnershipTests {
         let second = receiver(.invariant(types.stringType))
 
         #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, second))
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(first), ordinary: first))
         types.setNominalTypeParameterSymbols([parameter], for: owner)
         // A declared arity with no variance list uses the canonical default
         // invariant semantics; missing *declaration arity* was not evidence.
@@ -98,10 +99,22 @@ struct CPointerUTF8PartialOwnershipTests {
         #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, first))
         #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, receiver(.out(types.stringType))))
         #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, receiver(.star)))
+        #expect(types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(first), ordinary: first))
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(first), ordinary: second))
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.withNullability(.platformType, for: first), ordinary: first))
+        let projected = receiver(.out(types.intType))
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(projected), ordinary: projected))
+        let platformArgument = receiver(.invariant(types.withNullability(.platformType, for: types.stringType)))
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(platformArgument), ordinary: platformArgument))
         let paramType = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
+        let generic = receiver(.invariant(paramType))
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(generic), ordinary: generic))
+        let starred = receiver(.star)
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(starred), ordinary: starred))
         #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, receiver(.invariant(paramType))))
         types.setNominalTypeParameterVariances([.out], for: owner)
         #expect(!types.areDistinctConcreteInvariantExtensionReceivers(first, second))
+        #expect(!types.isConcreteNullableReceiverSpecialization(fallback: types.makeNullable(first), ordinary: first))
     }
 
     @Test
