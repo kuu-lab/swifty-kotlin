@@ -221,6 +221,155 @@ struct AtomicArrayInitializerEvaluationTests {
         }
     }
 
+    @Test(arguments: ["ints", "longs", "capturedInts", "capturedLongs"])
+    func bareNumericMutableSizeFreezesBeforeSelectedInitializerFactory(function: String) throws {
+        let ctx = try kirContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.AtomicLongArray
+            private var intFactories = 0
+            private var longFactories = 0
+            private var intCallbacks = 0
+            private var longCallbacks = 0
+            fun intInitializer(): (Int) -> Int {
+                intFactories++
+                return { i -> intCallbacks++; i + 1 }
+            }
+            fun longInitializer(): (Int) -> Long {
+                longFactories++
+                return { i -> longCallbacks++; 4294967297L + i }
+            }
+            fun ints(initial: Int): AtomicIntArray {
+                var size = initial
+                val array = AtomicIntArray(size, intInitializer())
+                size += 1
+                return array
+            }
+            fun longs(initial: Int): AtomicLongArray {
+                var size = initial
+                val array = AtomicLongArray(size, longInitializer())
+                size += 1
+                return array
+            }
+            fun capturedInts(initial: Int): AtomicIntArray {
+                var size = initial
+                fun captureInt(): (Int) -> Int {
+                    intFactories++
+                    size = 9
+                    return { i -> intCallbacks++; i + size }
+                }
+                return AtomicIntArray(size, captureInt())
+            }
+            fun capturedLongs(initial: Int): AtomicLongArray {
+                var size = initial
+                fun captureLong(): (Int) -> Long {
+                    longFactories++
+                    size = 9
+                    return { i -> longCallbacks++; 4294967297L + size + i }
+                }
+                return AtomicLongArray(size, captureLong())
+            }
+            fun counters(): String = "$intFactories $intCallbacks $longFactories $longCallbacks"
+            """, includeStdlib: false)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let module = try #require(ctx.kir)
+        let captured = function.hasPrefix("captured")
+        let isLong = function.lowercased().contains("long")
+        let factory = captured
+            ? (isLong ? "captureLong" : "captureInt")
+            : (isLong ? "longInitializer" : "intInitializer")
+        let marker: StdlibSpecialCallKind = isLong ? .atomicLongArrayFactory : .atomicIntArrayFactory
+        let factorySymbol = try #require(sema.symbols.lookupByShortName(ctx.interner.intern(factory)).first)
+        let call = try #require(ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.first { id in
+            guard sema.bindings.stdlibSpecialCallKind(for: id) == marker,
+                  case let .call(_, _, arguments, _)? = ast.arena.expr(id), arguments.count == 2
+            else { return false }
+            return sema.bindings.callBinding(for: arguments[1].expr)?.chosenCallee == factorySymbol
+        })
+        guard case let .call(_, _, arguments, _)? = ast.arena.expr(call) else {
+            Issue.record("Expected positional mutable-size factory call")
+            return
+        }
+        #expect(arguments.allSatisfy { $0.label == nil && !$0.isSpread })
+        let sizeSymbol = try #require(sema.bindings.identifierSymbol(for: arguments[0].expr))
+        let sizeInfo = try #require(sema.symbols.symbol(sizeSymbol))
+        #expect(sizeInfo.kind == .local && sizeInfo.flags.contains(.mutable))
+        #expect(sema.bindings.exprTypes[arguments[0].expr] == sema.types.intType)
+        #expect(sema.symbols.isSourceBackedSymbol(factorySymbol))
+        let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+        func callIndices(_ name: String) -> [Int] {
+            body.indices.filter {
+                if case let .call(_, callee, _, _, _, _, _, _) = body[$0] {
+                    return ctx.interner.resolve(callee) == name
+                }
+                return false
+            }
+        }
+        let factoryIndices = body.indices.filter {
+            if case let .call(symbol, _, _, _, _, _, _, _) = body[$0] { return symbol == factorySymbol }
+            return false
+        }
+        try #require(factoryIndices.count == 1)
+        let evaluation = try #require(factoryIndices.first)
+        let allocation = try #require(callIndices(isLong ? "kk_atomic_long_array_create" : "kk_atomic_int_array_create").first)
+        let comparison = try #require(callIndices("kk_op_lt").first)
+        let gate = try #require(body.firstIndex {
+            if case .jumpIfEqual = $0 { return true }
+            return false
+        })
+        let invokes = callIndices("kk_function_invoke")
+        try #require(invokes.count == 1)
+        let invoke = try #require(invokes.first)
+        let store = try #require(callIndices(isLong ? "__kk_atomic_long_array_store" : "__kk_atomic_int_array_store").first)
+        #expect(evaluation < allocation)
+        #expect(allocation < comparison && comparison < gate && gate < invoke && invoke < store)
+        guard case let .call(_, _, factoryArgs, factoryResult?, _, _, _, _) = body[evaluation],
+              case let .call(_, _, allocationArgs, arrayResult?, _, _, _, _) = body[allocation],
+              case let .call(_, _, comparisonArgs, _, _, _, _, _) = body[comparison],
+              case let .call(_, _, invokeArgs, invokeResult?, _, _, _, _) = body[invoke],
+              case let .call(_, _, storeArgs, _, _, _, _, _) = body[store]
+        else {
+            Issue.record("Expected actual factory/allocation/comparison/invoke/store operands")
+            return
+        }
+        let frozen = try #require(allocationArgs.first)
+        #expect(module.arena.exprType(frozen) == sema.types.intType)
+        #expect(comparisonArgs.last == frozen)
+        #expect(invokeArgs.first == factoryResult)
+        #expect(storeArgs.first == arrayResult && storeArgs.last == invokeResult)
+        #expect(module.arena.exprType(invokeResult) == (isLong ? sema.types.longType : sema.types.intType))
+        let freezeIndex = try #require(body[..<evaluation].lastIndex {
+            if case let .copy(_, to) = $0 { return to == frozen }
+            return false
+        })
+        guard case let .copy(sourceSize, _) = body[freezeIndex] else {
+            Issue.record("Expected frozen mutable size copy")
+            return
+        }
+        #expect(sourceSize != frozen)
+        if captured {
+            let load = try #require(body[..<freezeIndex].lastIndex {
+                if case let .call(_, callee, _, result, _, _, _, _) = $0 {
+                    return ctx.interner.resolve(callee) == "kk_array_get_inbounds" && result == sourceSize
+                }
+                return false
+            })
+            guard case let .call(_, _, loadArgs, _, _, _, _, _) = body[load] else {
+                Issue.record("Expected actual captured size cell load")
+                return
+            }
+            #expect(factoryArgs.count == 1 && factoryArgs.first == loadArgs.first)
+        } else {
+            #expect(factoryArgs.isEmpty)
+            #expect(body[..<freezeIndex].contains {
+                if case let .copy(_, to) = $0 { return to == sourceSize }
+                return false
+            })
+        }
+    }
+
     @Test
     func bareNumericParameterSizesKeepLiteralLambdaBodiesInsideLoop() throws {
         let ctx = try kirContext(from: """
