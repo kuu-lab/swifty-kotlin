@@ -211,7 +211,6 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> (candidates: [SymbolID], preparedArgs: PreparedCallArguments, resolved: ResolvedCall, earlyReturnType: TypeID?) {
         var candidates = candidates
-        let memberNameText = request.interner.resolve(request.calleeName)
 
         let hasNonNullFlowFact = if let reference = request.ctx.dataFlow.resolveStableReference(
             request.receiverID, locals: locals, ast: request.ast, sema: request.sema, interner: request.interner
@@ -306,22 +305,9 @@ extension CallTypeChecker {
             ctx: request.ctx,
             locals: &locals
         )
-        if memberNameText == "replace",
-           request.args.count == 2,
-           request.sema.types.makeNonNullable(argTypes[0]) == request.sema.types.stringType,
-           preparedArgs.lambdaLiteralIndices.contains(1),
-           case let .functionType(lambdaType) = request.sema.types.kind(
-               of: request.sema.types.makeNonNullable(preparedArgs.argTypes[1])
-           ),
-           request.sema.types.isSubtype(lambdaType.returnType, request.sema.types.stringType)
-        {
-            let regexStringBridgeCandidates = candidates.filter {
-                request.sema.symbols.externalLinkName(for: $0) == "__kk_regex_replace_lambda"
-            }
-            if !regexStringBridgeCandidates.isEmpty {
-                candidates = regexStringBridgeCandidates
-            }
-        }
+        candidates = preferLegacyRegexStringBridge(
+            candidates, request: request, argTypes: argTypes, preparedArgs: preparedArgs
+        )
         let isDeferredAwait = candidates.contains {
             request.sema.symbols.externalLinkName(for: $0) == "kk_kxmini_async_await"
         }

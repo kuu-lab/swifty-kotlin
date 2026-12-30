@@ -747,17 +747,37 @@ extension CallTypeChecker {
         }
     }
 
+    func annotatedAnonymousFunctionParameterTypeRefs(
+        _ expr: ExprID,
+        ctx: TypeInferenceContext
+    ) -> [TypeRefID?]? {
+        guard ctx.ast.arena.isAnonymousFunction(expr),
+              case let .blockExpr(statements, _, _) = ctx.ast.arena.expr(expr),
+              statements.count == 1,
+              let declaration = statements.first,
+              case let .localFunDecl(_, receiver, parameters, _, _, _, _, typeParams, _) = ctx.ast.arena.expr(declaration),
+              receiver == nil, typeParams.isEmpty,
+              ctx.ast.arena.localFunContextReceivers(for: declaration).isEmpty
+        else { return nil }
+        let refs = parameters.map(\.type)
+        return refs.contains(where: { $0 != nil }) ? refs : nil
+    }
+
     private func explicitLambdaInputAnnotations(
         at index: Int,
         args: [CallArgument],
         ctx: TypeInferenceContext
     ) -> [TypeID?]? {
-        guard args.indices.contains(index),
-              case let .lambdaLiteral(parameters, _, _, _) = ctx.ast.arena.expr(args[index].expr),
-              ctx.ast.arena.lambdaParamTypeRefs(for: args[index].expr)?.contains(where: { $0 != nil }) == true
+        guard args.indices.contains(index) else { return nil }
+        let expr = args[index].expr
+        if let refs = annotatedAnonymousFunctionParameterTypeRefs(expr, ctx: ctx) {
+            return driver.exprChecker.resolveLambdaInputAnnotations(refs, ctx: ctx)
+        }
+        guard case let .lambdaLiteral(parameters, _, _, _) = ctx.ast.arena.expr(expr),
+              ctx.ast.arena.lambdaParamTypeRefs(for: expr)?.contains(where: { $0 != nil }) == true
         else { return nil }
         return driver.exprChecker.resolveLambdaParamAnnotations(
-            args[index].expr, ctx: ctx, paramCount: parameters.count
+            expr, ctx: ctx, paramCount: parameters.count
         )
     }
 
@@ -770,6 +790,7 @@ extension CallTypeChecker {
         explicitTypeArgs.isEmpty
             && index < args.count
             && ctx.ast.arena.lambdaParamTypeRefs(for: args[index].expr)?.contains(where: { $0 != nil }) != true
+            && annotatedAnonymousFunctionParameterTypeRefs(args[index].expr, ctx: ctx) == nil
     }
 
     func callableReferenceExpectedType(

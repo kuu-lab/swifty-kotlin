@@ -1018,6 +1018,22 @@ public func kk_map_keys(_ mapRaw: Int) -> Int {
         return runtimeSourceMapKeys(mapRaw)
             ?? registerRuntimeObject(RuntimeSetBox(elements: []))
     }
+    return runtimeMapKeysView(mapRaw, map: map)
+}
+
+@_cdecl("__kk_map_keys_checked")
+public func kk_map_keys_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    if let sourceKeys = runtimeSourceMapKeys(mapRaw, outThrown: outThrown) {
+        return sourceKeys
+    }
+    guard let map = runtimeMapBox(from: mapRaw) else {
+        return registerRuntimeObject(RuntimeSetBox(elements: []))
+    }
+    return runtimeMapKeysView(mapRaw, map: map)
+}
+
+private func runtimeMapKeysView(_ mapRaw: Int, map: RuntimeMapBox) -> Int {
     let view = RuntimeSetBox(mapKeysOf: mapRaw)
     if map.sorted {
         view.enableSorted(comparatorRaw: map.exposedComparatorRaw())

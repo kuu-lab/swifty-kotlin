@@ -1370,6 +1370,33 @@ private fun caseObservedCharSequencePadding() {
     if (end is StringBuilder) println(end.capacity())
 }
 
+private fun flagPlainArray(values: Array<String>): Int = values.size
+private fun flagTail(prefix: Int, vararg values: String): Int = prefix + values.size
+private fun flagNonTail(vararg values: Int, suffix: String): Int = values.size + suffix.length
+private fun String.flagExtension(vararg values: Int): Int = length + values.size
+private class VarargFlagOwner(vararg val names: String) {
+    var marker: String = "value"
+    fun collect(prefix: Int, vararg values: Int): Int = prefix + values.size
+}
+private annotation class VarargFlagAnnotation(vararg val values: String)
+
+private fun caseKParameterVarargMetadata() {
+    fun flags(reference: KFunction<*>) = println(reference.parameters.map { it.isVararg })
+    flags(::flagPlainArray)
+    flags(::flagTail)
+    flags(::flagNonTail)
+    flags(::VarargFlagOwner)
+    flags(VarargFlagOwner::collect)
+    flags(VarargFlagOwner()::collect)
+    flags(String::flagExtension)
+    flags("x"::flagExtension)
+    flags(VarargFlagOwner::marker.setter)
+    flags(VarargFlagAnnotation::class.constructors.single())
+
+    val javaCall: (ProcessBuilder, Array<out String>) -> ProcessBuilder = ProcessBuilder::command
+    flags(javaCall as KFunction<*>)
+}
+
 fun main() {
     println("[char_sequence_padding]")
     caseCharSequencePadding()
@@ -1453,6 +1480,8 @@ fun main() {
     caseSequenceRuntimeBoundaries()
     println("[callable_reference_call_by_extension_contracts]")
     caseCallableReferenceCallByExtensionContracts()
+    println("[kparameter_vararg_metadata]")
+    caseKParameterVarargMetadata()
     println("[reflection_mapped_types]")
     caseReflectionMappedTypes()
     println("[reflection_invocation_failures]")
