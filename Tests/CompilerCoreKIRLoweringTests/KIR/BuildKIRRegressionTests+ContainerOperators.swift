@@ -382,7 +382,7 @@ extension BuildKIRRegressionTests {
         #expect(!allCallees.contains(runtimeCallee(.rangeNext)), "User Iterable loop should not use __kk_range_next, got: \(allCallees)")
     }
 
-    @Test func concreteListIterationAvoidsGenericAndRangeBridges() throws {
+    @Test func concreteListIterationDispatchesIteratorAndAvoidsRangeBridges() throws {
         let source = """
         fun sumAll(): Int {
             val values: List<Int> = listOf(1, 2, 3)
@@ -398,8 +398,9 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
 
-        #expect(!callees.contains(runtimeCallee(.iterableIterator)), "Concrete List must not use the generic Iterable bridge, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.iteratorHasNext)), "Concrete List must not use generic hasNext, got: \(callees)")
+        #expect(callees.contains(runtimeCallee(.iterableIterator)), "Concrete List must dispatch iterator(), got: \(callees)")
+        #expect(callees.contains(runtimeCallee(.iteratorHasNext)), "Concrete List must dispatch hasNext(), got: \(callees)")
+        #expect(callees.contains(runtimeCallee(.listIteratorNext)), "Concrete List must keep the list next(), got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.iteratorNext)), "Concrete List must not use generic next, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.rangeIterator)), "Concrete List must not use the range iterator, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.rangeHasNext)), "Concrete List must not use range hasNext, got: \(callees)")
