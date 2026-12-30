@@ -516,14 +516,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    typealias ClassifyTemplateScalar = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt32
-    private typealias ScanTemplateIdentifier = @convention(c) (
-        UnsafePointer<UInt8>, Int, UInt8, ClassifyTemplateScalar
-    ) -> UInt
-
-    private static let scanTemplateIdentifier = featureSymbol(
-        "kswiftk_lean_parser_template_identifier", as: ScanTemplateIdentifier.self
-    )
+    typealias ClassifyTemplateScalar = TemplateIdentifierBorrowedScalarScan.Classifier
+    private static let scanTemplateIdentifier = TemplateIdentifierBorrowedScalarScan(resolve: resolveFeatureSymbol)
 
     enum TemplateIdentifierScan: UInt8 {
         case name = 0
@@ -546,7 +540,7 @@ extension LeanParser {
         return bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
             let index = start - bytes.startIndex
             let remaining = buffer.count - index
-            let width = scanTemplateIdentifier(
+            let width = scanTemplateIdentifier.call(
                 buffer.bindMemory(to: UInt8.self).baseAddress! + index, remaining, mode.rawValue, classifyTemplateScalar
             )
             guard width <= UInt(remaining) else { return nil }

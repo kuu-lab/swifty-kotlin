@@ -25,6 +25,10 @@ extension WasmCodegenTests {
             ("flush", "__kk_output_stream_flush", 1, true),
             ("close", "__kk_output_stream_close_throwing", 1, true),
             ("description", "__kk_bytearray_output_stream_to_string", 1, false),
+            ("anyMember", "kk_any_member_to_string", 1, false),
+            ("anyMemberChecked", "__kk_any_member_to_string_throwing", 1, true),
+            ("anyInterpolation", "kk_any_to_string", 2, false),
+            ("anyInterpolationChecked", "__kk_any_to_string_throwing", 2, true),
             ("array", "kk_array_new", 1, false),
             ("arraySet", "kk_array_set", 3, false),
             ("arrayGet", "kk_array_get_inbounds", 2, false),
@@ -121,6 +125,10 @@ extension WasmCodegenTests {
         function describe(expected){
          check(text(e.description(descriptionStream))===expected,'direct description');noError();
          check(text(e.virtualDescription(descriptionStream))===expected,'virtual description');noError();
+         check(text(e.anyMember(descriptionStream))===expected,'erased member description');noError();
+         check(text(e.anyMemberChecked(descriptionStream))===expected,'checked erased member description');noError();
+         check(text(e.anyInterpolation(descriptionStream,1n))===expected,'erased interpolation');noError();
+         check(text(e.anyInterpolationChecked(descriptionStream,1n))===expected,'checked erased interpolation');noError();
         }
         describe('');
         for(const value of [65,195,169,0,240,159,152,128,226,130,65,255]){e.writeByte(descriptionStream,BigInt(value));noError()}

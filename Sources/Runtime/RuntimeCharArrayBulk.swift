@@ -16,14 +16,18 @@ func runtimeCharArrayUnit(_ raw: Int) -> UInt16 {
     return UInt16(truncatingIfNeeded: kk_unbox_char(raw))
 }
 
+/// Shared lossless UTF-16 conversion for already validated array ranges.
+func runtimeCharArrayRangeText(_ array: RuntimeArrayBox, range: Range<Int>) -> String {
+    runtimeKotlinStringFromUTF16CodeUnits(array.rawValues(in: range).map(runtimeCharArrayUnit))
+}
+
 /// `chars[startIndex, endIndex)` as a String, preserving lone surrogates.
 @_cdecl("__kk_chararray_range_to_string")
 public func __kk_chararray_range_to_string(_ arrayRaw: Int, _ startIndex: Int, _ endIndex: Int) -> Int {
     guard let array = runtimeArrayBox(from: arrayRaw), startIndex < endIndex else {
         return runtimeMakeStringRaw("")
     }
-    let units = array.rawValues(in: startIndex ..< endIndex).map(runtimeCharArrayUnit)
-    return runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits(units))
+    return runtimeMakeStringRaw(runtimeCharArrayRangeText(array, range: startIndex ..< endIndex))
 }
 
 /// Copies `string[startIndex, endIndex)` into `destination` at `destinationOffset`.

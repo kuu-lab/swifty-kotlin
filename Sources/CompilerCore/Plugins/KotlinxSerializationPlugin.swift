@@ -1,6 +1,11 @@
 struct KotlinxSerializationPlugin: CompilerPlugin {
     let id = "org.jetbrains.kotlinx.serialization"
 
+    func jvmGeneratedDeclarations(in program: JVMProgramBuilder) -> (any JVMGeneratedDeclarationContribution)? {
+        guard !program.sema.serializationClasses.isEmpty else { return nil }
+        return JVMSerializationGeneration(program: program)
+    }
+
     private let defaultTriggers: Set<String> = [
         "kotlinx.serialization.Serializable",
     ]

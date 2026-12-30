@@ -422,7 +422,8 @@ jobs:
         run: |
           patterns="$RUNNER_TEMP/backend-stdlib-test-patterns"
           bash Scripts/nightly_backend_stdlib_tests.sh exclude-patterns > "$patterns"
-          bash Scripts/shard_swift_tests.sh \
+          bash Scripts/run_with_memory_samples.sh \
+            bash Scripts/shard_swift_tests.sh \
             --mode dynamic --require-matches --continue-on-failure \
             --list-filter '^CompilerBackendTests\.' --list-exclude-file "$patterns" \
             --target-prefix CompilerBackendTests \

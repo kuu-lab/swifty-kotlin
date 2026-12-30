@@ -33,6 +33,7 @@ struct BundledPredeclarationTests {
             ("__bundled_java/util/Locale.kt", "package java.util\nclass Locale"),
             ("__bundled_kotlin/collections/Set.kt", "package kotlin.collections\ninterface Set"),
             ("ordinary-name-row.kt", "package kotlin.random\nclass Random"),
+            ("renamed-sequence.kt", "package kotlin.sequences\ninterface Sequence<out T>\nfun Sequence() = Unit"),
         ]
         for (origin, provenance, authorized): (SourceOrigin, JVMSourceProvenance?, Bool) in [
             (.bundledStdlib, nil, true), (.residualStdlib, nil, false),
@@ -63,11 +64,61 @@ struct BundledPredeclarationTests {
             // bundled-source ownership from matching nominal names or filenames.
             let expected = ["kotlin.collections.Set",
                 "java.nio.charset.Charset", "kotlin.text.Charset",
-                "kotlin.text.Charsets", "java.util.Locale", "kotlin.random.Random",
+                "kotlin.text.Charsets", "java.util.Locale", "kotlin.random.Random", "kotlin.sequences.Sequence",
             ]
             #expect(scheduled == (authorized ? expected : ["kotlin.random.Random"]),
                     "\(origin), \(String(describing: provenance)): \(scheduled)")
         }
+    }
+
+    @Test
+    func sequenceEarlyNominalLeavesBinderAndIteratorToRealSourceHeader() throws {
+        let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: .full).first {
+            $0.path == "__bundled_kotlin/sequences/Sequence.kt"
+        })
+        let renamed = "renamed-sequence-declaration.kt"
+        let user = "sequence-consumer.kt"
+        let context = makeCompilationContext(inputs: [renamed, user], includeStdlib: false)
+        let sourceID = context.sourceManager.addFile(path: renamed, contents: source.contents, origin: .bundledStdlib)
+        _ = context.sourceManager.addFile(path: user, contents: Data("""
+        fun <T> explicit(sequence: Sequence<T>): Iterator<T> = sequence.iterator()
+        fun <T> Sequence<T>.implicit(): Iterator<T> = iterator()
+        """.utf8))
+        try runFrontend(context)
+        let ast = try #require(context.ast)
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let scopes = phase.buildFileScopes(ast: ast, symbols: symbols, interner: context.interner)
+        var predeclared: [DeclID: SymbolID] = [:]
+        phase.predeclareBundledEarlyHeaders(ast: ast, fileScopes: scopes, symbols: symbols, types: types,
+                                            sourceManager: context.sourceManager, diagnostics: context.diagnostics,
+                                            interner: context.interner, into: &predeclared)
+        let package = ["kotlin", "sequences"].map(context.interner.intern)
+        let fqName = package + [context.interner.intern("Sequence")]
+        let iteratorFQName = fqName + [context.interner.intern("iterator")]
+        let owner = try #require(symbols.lookupNominal(fqName: fqName))
+        #expect(symbols.symbol(owner)?.declSite?.start.file == sourceID)
+        #expect(phase.registerSyntheticSequenceStub(packageFQName: package, symbols: symbols, types: types, interner: context.interner) == owner)
+        #expect(types.nominalTypeParameterSymbols(for: owner).isEmpty)
+        #expect(symbols.lookupAll(fqName: iteratorFQName).isEmpty)
+
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.errorDiagnostics)")
+        let sema = try #require(context.sema)
+        let declared = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        #expect(sema.symbols.symbol(declared)?.declSite?.start.file == sourceID)
+        let binders = sema.types.nominalTypeParameterSymbols(for: declared)
+        try #require(binders.count == 1)
+        #expect(sema.symbols.symbol(binders[0])?.declSite?.start.file == sourceID)
+        #expect(sema.types.nominalTypeParameterVariances(for: declared) == [.out])
+        let iterators = sema.symbols.lookupAll(fqName: iteratorFQName)
+        try #require(iterators.count == 1)
+        let iterator = iterators[0]
+        #expect(sema.symbols.symbol(iterator)?.declSite?.start.file == sourceID)
+        #expect(sema.symbols.nominalLayout(for: declared)?.vtableSlots[iterator] == 0)
+        #expect(sema.bindings.callBindings.values.filter { $0.chosenCallee == iterator }.count == 2)
     }
 
     @Test

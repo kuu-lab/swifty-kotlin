@@ -769,6 +769,14 @@ extension DataFlowSemaPhase {
                 for: symbol
             )
 
+            if sourceManager.hasBundledDeclarationAuthority(for: file.fileID),
+               let receiverType, case .primitive = types.kind(of: receiverType) {
+                adoptBundledPrimitiveMemberIfOwned(
+                    symbol, receiverType: receiverType, symbols: symbols,
+                    types: types, interner: interner
+                )
+            }
+
             // KSP-INF-011: Attach public/internal top-level extension functions to their
             // receiver nominal type so member-call fallback resolution can find
             // source-backed stdlib replacements (e.g. List<T>.joinToString in
