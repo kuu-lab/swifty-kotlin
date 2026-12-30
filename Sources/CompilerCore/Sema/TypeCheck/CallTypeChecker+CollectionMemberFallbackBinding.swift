@@ -500,7 +500,7 @@ extension CallTypeChecker {
         // the runtime bridge and crash on vtable dispatch.
         if calleeName == knownNames.shuffled,
            !collectionFallbackShuffledArgumentIsAdmissible(
-               args: args,
+               callID: id, args: args,
                ctx: ctx,
                locals: &locals
            ) {
