@@ -177,6 +177,25 @@ struct RuntimeWriterRangeBridgeTests {
     }
 
     @Test(arguments: [false, true])
+    func readerCopyAndFlushUseTheSelectedWriterBox(buffered: Bool) throws {
+        let source = registerRuntimeObject(RuntimeInputStreamBox(data: Data("ABC".utf8)))
+        let reader = __kk_input_stream_reader_new(source)
+        let stringWriter = __kk_string_writer_new_default()
+        var thrown = -1
+        let writer = buffered ? __kk_writer_buffered(stringWriter, 16, &thrown) : stringWriter
+        #expect(kk_unbox_long(__kk_reader_copyTo(reader, writer, 0, &thrown)) == 0)
+        let failure = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(failure, RuntimeIllegalArgumentExceptionBox.self))
+        #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(stringWriter)).isEmpty)
+        #expect(kk_unbox_long(__kk_reader_copyTo(reader, writer, 2, &thrown)) == 3 && thrown == 0)
+        let beforeFlush: [UInt16] = buffered ? [] : [65, 66, 67]
+        #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(stringWriter)) == beforeFlush)
+        #expect(__kk_buffered_writer_flush(writer, &thrown) == 0 && thrown == 0)
+        #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(stringWriter)) == [65, 66, 67])
+        #expect(kk_unbox_long(__kk_reader_copyTo_default(reader, writer, &thrown)) == 0 && thrown == 0)
+    }
+
+    @Test(arguments: [false, true])
     func checkedRangePreservesUTF16AndClosedOrdering(buffered: Bool) throws {
         let stringWriter = __kk_string_writer_new_default()
         var thrown = -1
