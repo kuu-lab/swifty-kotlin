@@ -55,7 +55,8 @@ struct UShortConversionSourceTests {
                 ("toULong", sema.types.ulongType, "kk_ushort_to_ulong"),
             ]
             for (name, result, linkName) in cases {
-                let fqName = ["kotlin", name].map(context.interner.intern)
+                let nominal = !bundled
+                let fqName = (nominal ? ["kotlin", "UShort", name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == sema.types.ushortType && signature.parameterTypes.isEmpty
@@ -68,6 +69,12 @@ struct UShortConversionSourceTests {
                 #expect(targets.count == 1, "UShort.\(name)")
                 #expect(signature.returnType == result)
                 #expect(symbol.flags.contains(.synthetic) != bundled)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
+                let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", "UShort", name]).map(context.interner.intern)
+                #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
+                    guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
+                    return signature.receiverType == sema.types.ushortType && signature.parameterTypes.isEmpty
+                })
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (bundled ? bridgePath : nil))
