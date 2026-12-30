@@ -414,29 +414,49 @@ extension ExprLowerer {
                     driver.ctx.setLocalValue(valueID, for: symbol)
                 }
             } else {
+                // An assignment to an immutable local initializes a deferred
+                // value. Different branches may initialize the same slot
+                // with different functions, so neither branch's compile-time
+                // callable target dominates a later invocation. Use the
+                // existing materialized FunctionN value for this supported
+                // ordinary shape and let reads invoke the runtime slot.
+                let localType = driver.ctx.localDeclaredType(for: symbol)
+                    ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
+                let deferredFunctionType: FunctionType? = if let info = sema.symbols.symbol(symbol),
+                    info.kind == .local, !info.flags.contains(.mutable),
+                    case let .functionType(function) = sema.types.kind(of: sema.types.makeNonNullable(localType)),
+                    !function.isSuspend, function.contextReceivers.isEmpty,
+                    function.receiver == nil, function.params.count <= 6
+                {
+                    function
+                } else {
+                    nil
+                }
+                let storedValue = if let functionType = deferredFunctionType {
+                    driver.callLowerer.materializeFunctionValueArgument(
+                        loweredArgID: valueID, argExprID: valueExpr, functionType: functionType,
+                        sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    )
+                } else {
+                    valueID
+                }
+                let storedCallableInfo = deferredFunctionType == nil
+                    ? driver.ctx.callableValueInfo(for: storedValue)
+                    : nil
                 if let storageID = driver.ctx.localValue(for: symbol) {
-                    instructions.append(.copy(from: valueID, to: storageID))
-                    // Reassigning a callable-typed local to a different lambda/function
-                    // reference must overwrite storageID's callableValueInfo too, or a
-                    // later call through this local would still invoke the previous value.
-                    if let callableInfo = driver.ctx.callableValueInfo(for: valueID) {
-                        driver.ctx.callableValueInfoByExprID[storageID] = callableInfo
-                    } else {
-                        driver.ctx.callableValueInfoByExprID.removeValue(forKey: storageID)
-                    }
+                    instructions.append(.copy(from: storedValue, to: storageID))
+                    // Mutable local reassignment retains the existing known
+                    // target policy; an opaque/deferred slot clears it.
+                    driver.ctx.callableValueInfoByExprID[storageID] = storedCallableInfo
                 } else {
                     // An initializer-less local has no storage until this
                     // assignment. Bind it to a slot of its declared type
                     // instead of aliasing the RHS register: later writes to
                     // either variable update that register in place.
-                    let localSlot = arena.appendTemporary(
-                        type: driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
-                    )
-                    instructions.append(.copy(from: valueID, to: localSlot))
+                    let localSlot = arena.appendTemporary(type: localType)
+                    instructions.append(.copy(from: storedValue, to: localSlot))
                     driver.ctx.setLocalValue(localSlot, for: symbol)
-                    if let callableInfo = driver.ctx.callableValueInfo(for: valueID) {
-                        driver.ctx.callableValueInfoByExprID[localSlot] = callableInfo
-                    }
+                    driver.ctx.callableValueInfoByExprID[localSlot] = storedCallableInfo
                 }
             }
         }
